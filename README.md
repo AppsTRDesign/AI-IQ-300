@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.23.0-2563eb" alt="version">
+  <img src="https://img.shields.io/badge/version-0.24.0-2563eb" alt="version">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -24,27 +24,17 @@ AI IQ 300 is a **software development and automation hub** that runs on your own
 
 ## 🆕 What's new
 
-### v0.23.0 · PHP / MySQL test server in WSL2
+### v0.24.0 · Environment panel
 
-**The models now build, serve and test PHP + MySQL sites on a real Linux server on your own computer.**
-
-| | Highlight |
-|---|---|
-| 🐧 | **One question in `install.bat`:** WSL2 + Ubuntu 24.04 + Apache + PHP 8 + MySQL + phpMyAdmin + Composer, installed automatically with a live progress bar and time left. What is already there is kept: an existing Ubuntu is used, an existing MariaDB stays (MySQL is not forced next to it), only missing parts are added |
-| 🤖 | **The models know it:** a new `wsl_env` tool opens by itself for PHP, Laravel, WordPress or MySQL work. Ready: it is used; missing: the model installs it itself (WSL itself asks for admin once and a restart of Windows) |
-| 🌐 | **Every project on its own port:** `site` serves a folder with Apache (`.htaccess`, mod_rewrite, Laravel `public/` found by itself) at `http://localhost:8090/`..., reachable from Windows and the browser tools; phpMyAdmin at `http://localhost:8088/phpmyadmin/` |
-| 🗄️ | **Databases in one call:** `db` creates a utf8mb4 database and returns the DSN, user and password; `sql` runs SQL or imports a dump |
-| 🧪 | **Background tests:** `test` runs `php -l` on every file, PHPUnit / Pest when the project has them, requests the page and reports PHP errors from the page and the site's Apache log |
-
-### v0.22.0 · ElevenLabs, credit left, emotional voice-over
+**Everything that shapes how the model works in a chat, in one panel beside it.**
 
 | | Highlight |
 |---|---|
-| 🎙️ | **ElevenLabs, fully inside the app:** every model your key can use (v4, v3, Multilingual v2, Flash/Turbo v2.5 ...), the community voice library with search, language, accent, use case, gender, age and sort, add / remove voices, and **Send to ElevenLabs** to turn your cleaned clone recording into an Instant Voice Clone |
-| 🎛️ | **Pro voice settings:** stability, similarity, style, speaker boost, force language and audio quality; each one follows the emotion until you set it |
-| 💳 | **Credit left:** the real ElevenLabs balance (characters, reset date, voice slots), and this app's spend plus the free tier for OpenAI, Google, Gemini and Azure |
-| 🎭 | **Emotional voice-over everywhere:** one mood, an intensity and inline cues (`[laughs]`, `[whispers]`, `[sighs]` ...) in spoken replies, text to speech, the Video Studio and the clone studio, with cloud models and local packs alike |
-| 🗂️ | **Voices page in tabs**, with a cloud engine's model, settings, balance and library right under the voice picker; **Video Studio fits phones** |
+| 🗂️ | **Folder:** the chat's working folder with Show in Explorer, Open terminal, Copy path and Files |
+| 📜 | **Instructions:** the project's `AIIQ.md` and the rules for all chats, edited in place; **Draft with AI** writes a first AIIQ.md from the folder's README and manifest files |
+| 🧠 | **Memory you can see:** every remembered rule as a row with its scope and the date the model saved it; edit or delete one, or switch auto memory off |
+| 🔑 | **Environment variables per project:** `DATABASE_URL`, API keys... given to `run`, `start` and `wsl_env`; kept out of the project folder and git, secrets never shown back |
+| 📱 | **Fits any screen:** a side column (left or right) on desktops, a drawer on tablets, a bottom sheet on phones; the message box toolbar now fits its own width |
 
 Every version from v0.6 to today: **[CHANGELOG.md](CHANGELOG.md)** · Downloads: [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
@@ -185,7 +175,7 @@ From one sentence to a working app: the command is typed, the agent plans, write
   - It uses free OpenStreetMap, or Google/Yandex Places with a key for ratings and reviews.
   - It draws interactive map pages.
   - Skills: `/place-research`, `/place-compare`, `/map-market` (competitors, gaps, SWOT, marketing strategy) and `/catalog`.
-- **Project memory:** Per-project rules in `AIIQ.md` (Project rules in the project menu) and global rules in Settings are added to every chat; say "remember this" and the model saves the rule itself.
+- **Project memory:** Per-project rules in `AIIQ.md` (Project rules in the project menu) and global rules in Settings are added to every chat; say "remember this" and the model saves the rule itself. The **Environment panel** beside the chat lists every remembered rule (edit, delete, auto memory switch), edits the instructions, drafts an AIIQ.md with AI and holds per-project environment variables for commands.
 - **Images and pages:** Generated images open in a zoomable viewer; HTML pages open in an in-app browser.
 - **Voice control:** Answers are read aloud automatically or with the speaker under each answer. Natural Microsoft neural voices (edge-tts, free, no key) are listed with a female/male label and chosen per language; offline the browser's voices are used. Emoji, symbols and text emoticons are not read. In voice command mode speech is typed into the box and spoken commands run the app: "send", "stop", "approve", "deny", "new chat", "read", "quiet".
 - **Local Turkish voice packs:** 18 open-source Turkish TTS engines (Seda, Supertonic 3, Pocket-TTS, XTTS v2, Kızagan, Fish S2 Pro ...) install from Settings > Voices or the installer, each in its own environment, with the app checking whether the computer can run them. Voices are measured at install (female/male from real pitch), some have moods or clone a reference voice, and licences are shown. Measured results: [eval/TTS_BENCHMARK.md](eval/TTS_BENCHMARK.md). At most three voice models stay loaded; the least recently used idle one is closed first.

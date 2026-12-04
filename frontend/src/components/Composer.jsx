@@ -40,8 +40,8 @@ const PermissionMenu = memo(function PermissionMenu() {
   return (
     <div className="relative">
       <button onClick={() => setOpen(!open)}
-        title={t(cur.key)} className={`flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[13px] hover:bg-hover md:px-2.5 ${mode === "full" ? "text-warn" : "text-muted"}`}>
-        <cur.icon size={15} className="shrink-0" /><span className="hidden whitespace-nowrap md:inline">{t(cur.key)}</span><ChevronDown size={13} className="shrink-0" />
+        title={t(cur.key)} className={`flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[13px] hover:bg-hover @xl:px-2.5 ${mode === "full" ? "text-warn" : "text-muted"}`}>
+        <cur.icon size={15} className="shrink-0" /><span className="hidden whitespace-nowrap @xl:inline">{t(cur.key)}</span><ChevronDown size={13} className="shrink-0" />
       </button>
       {open && (
         <Popover onClose={() => setOpen(false)} className="bottom-full left-0 mb-2 w-[300px]">
@@ -79,8 +79,8 @@ const EffortMenu = memo(function EffortMenu() {
   return (
     <div className="relative">
       <button onClick={() => setOpen(!open)} title={t("effort")}
-        className={`flex h-8 shrink-0 items-center gap-1 rounded-full px-1.5 text-[12.5px] hover:bg-hover sm:px-2 ${open ? "bg-hover text-fg" : cur ? "text-accent" : "text-muted"}`}>
-        <Gauge size={14} /><span className="hidden sm:inline">{t(cur ? `effort_${cur}` : "effort_auto")}</span><ChevronDown size={12} className="hidden sm:block" />
+        className={`flex h-8 shrink-0 items-center gap-1 rounded-full px-1.5 text-[12.5px] hover:bg-hover @2xl:px-2 ${open ? "bg-hover text-fg" : cur ? "text-accent" : "text-muted"}`}>
+        <Gauge size={14} /><span className="hidden @2xl:inline">{t(cur ? `effort_${cur}` : "effort_auto")}</span><ChevronDown size={12} className="hidden @2xl:block" />
       </button>
       {open && (
         <Popover onClose={() => setOpen(false)} className="bottom-full right-0 mb-2 w-[290px]">
@@ -115,8 +115,8 @@ const ThinkToggle = memo(function ThinkToggle() {
   };
   return (
     <button onClick={flip} title={t(on ? "think_on_hint" : "think_off_hint")}
-      className={`flex h-8 shrink-0 items-center gap-1 rounded-full px-1.5 text-[12.5px] hover:bg-hover sm:px-2 ${on ? "text-accent" : "text-muted"}`}>
-      <Brain size={14} /><span className="hidden sm:inline">{t(on ? "think_on" : "think_off")}</span>
+      className={`flex h-8 shrink-0 items-center gap-1 rounded-full px-1.5 text-[12.5px] hover:bg-hover @2xl:px-2 ${on ? "text-accent" : "text-muted"}`}>
+      <Brain size={14} /><span className="hidden @2xl:inline">{t(on ? "think_on" : "think_off")}</span>
     </button>
   );
 });
@@ -186,11 +186,11 @@ const ModelPicker = memo(function ModelPicker() {
     || (local ? Math.min(m.default_ctx || 32768, m.context || Infinity) : m.context);
 
   return (
-    <div className="relative min-w-0 max-w-[150px] shrink sm:max-w-[240px]">
-      <button onClick={() => setOpen(!open)} className={`flex h-8 max-w-full items-center gap-1 rounded-full px-2 text-[13px] hover:bg-hover sm:px-2.5 ${open ? "bg-hover text-fg" : "text-muted"}`}>
+    <div className="relative min-w-0 max-w-[150px] shrink @lg:max-w-[240px]">
+      <button onClick={() => setOpen(!open)} className={`flex h-8 max-w-full items-center gap-1 rounded-full px-2 text-[13px] hover:bg-hover @lg:px-2.5 ${open ? "bg-hover text-fg" : "text-muted"}`}>
         {switching ? <Loader2 size={13} className="shrink-0 animate-spin text-accent" /> : null}
         <span className="truncate">{model && pidOf && <span className="text-subtle">{prefixOf(pidOf)}:</span>}{short}</span>
-        {ctx?.model === model && ctx.current && <span className="hidden shrink-0 font-mono text-[10.5px] text-subtle sm:inline">{formatTokens(ctx.current)}</span>}
+        {ctx?.model === model && ctx.current && <span className="hidden shrink-0 font-mono text-[10.5px] text-subtle @xl:inline">{formatTokens(ctx.current)}</span>}
         <ChevronDown size={13} className={`shrink-0 transition ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
@@ -551,7 +551,7 @@ export default function Composer() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[60rem] px-2.5 pb-[max(10px,env(safe-area-inset-bottom))] sm:px-4 sm:pb-5">
+    <div className="@container mx-auto w-full max-w-[60rem] px-2.5 pb-[max(10px,env(safe-area-inset-bottom))] sm:px-4 sm:pb-5">
       <div className="relative rounded-[26px] border border-line bg-elev shadow-[0_2px_12px_rgb(0_0_0/0.06)] transition focus-within:shadow-[0_4px_20px_rgb(0_0_0/0.09)]">
         {attachments.length > 0 && (
           <div className="flex gap-2 overflow-x-auto px-3 pt-3">
@@ -586,7 +586,7 @@ export default function Composer() {
             <MenuItem icon={Target} color="bg-rose-500/15 text-rose-500" label={t("goal")} desc={t("goal_desc")} onClick={() => { setGoalMode(!goalMode); setMenu(false); ta.current?.focus(); }} right={goalMode && <Check size={14} className="mt-0.5 text-accent" />} />
             <MenuItem icon={ListTodo} color="bg-teal-500/15 text-teal-500" label={t("plan_mode")} desc={t("plan_mode_desc")} onClick={() => { setPlanMode(!planMode); setMenu(false); ta.current?.focus(); }} right={planMode && <Check size={14} className="mt-0.5 text-accent" />} />
             <MenuItem icon={PenTool} color="bg-fuchsia-500/15 text-fuchsia-500" label={t("drawing")} desc={t("drawing_desc")} onClick={() => { setDrawing(true); setMenu(false); }} />
-            <div className="min-[420px]:hidden"><MenuItem icon={AudioLines} color="bg-emerald-500/15 text-emerald-500" label={t(voice === "on" ? "voice_mode_off" : "voice_mode_on")} onClick={() => { setMenu(false); toggleVoice(); }} /></div>
+            <div className="@min-[400px]:hidden"><MenuItem icon={AudioLines} color="bg-emerald-500/15 text-emerald-500" label={t(voice === "on" ? "voice_mode_off" : "voice_mode_on")} onClick={() => { setMenu(false); toggleVoice(); }} /></div>
             <MenuItem icon={Camera} color="bg-cyan-500/15 text-cyan-500" label={t("web_shot")} desc={t("web_shot_desc")} onClick={() => chooseMode("web_shot")} />
             <MenuItem icon={Plug} color="bg-violet-500/15 text-violet-500" label={t("mcp_tool")} desc={t("mcp_tool_desc")} shortcut="#" onClick={() => { setMenu(false); setPicker("#"); }} />
             <MenuSep />
@@ -652,7 +652,7 @@ export default function Composer() {
           }} />
         <MathPreview text={text} />
 
-        <div className="flex items-center gap-0.5 px-2 pb-2">
+        <div className="flex min-w-0 items-center gap-0.5 px-2 pb-2">
           <div className="relative">
             <button ref={plusRef} onClick={() => setMenu(!menu)} className={`grid h-8 w-8 place-items-center rounded-full hover:bg-hover ${menu ? "bg-hover text-fg" : "text-muted"}`} title={t("add")}><Plus size={18} className={`transition ${menu ? "rotate-45" : ""}`} /></button>
           </div>
@@ -679,7 +679,7 @@ export default function Composer() {
           <ThinkToggle />
           <ContextPanel />
           <button onClick={toggleVoice} title={t(voice === "on" ? "voice_mode_off" : "voice_mode_on")}
-            className={`h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-hover ${voice === "on" ? "grid bg-accent-soft text-accent" : "hidden text-muted min-[420px]:grid"}`}>
+            className={`h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-hover ${voice === "on" ? "grid bg-accent-soft text-accent" : "hidden text-muted @min-[400px]:grid"}`}>
             <AudioLines size={17} className={voice === "on" ? "animate-pulse" : ""} /></button>
           <button onClick={mic} title={t("dictate")} className={`grid h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-hover ${listening ? "text-danger" : "text-muted"}`}><Mic size={17} /></button>
           {running ? (

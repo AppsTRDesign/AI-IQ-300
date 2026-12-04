@@ -76,7 +76,10 @@ async def wsl_env(ctx, args, body):
                 return ToolResult(False, msg)
             cwd = args.get("cwd")
             cwd = str(policy.resolve_in(ctx.root, cwd, allow_outside=True)) if cwd and not cwd.startswith("/") else cwd or str(ctx.shell_cwd or ctx.root)
-            code, out = await wsl.run(text, cwd, timeout=float(args.get("timeout") or 900))
+            from .. import environment  # the project's variables (Environment panel) for composer / artisan / phpunit
+            exports = environment.wsl_exports(environment.get_env(
+                environment.owner_key(ctx.project, (ctx.owner or "").split(":")[0])))
+            code, out = await wsl.run(exports + text, cwd, timeout=float(args.get("timeout") or 900))
             ctx.commands.append(f"wsl: {text}")
             return ToolResult(code == 0, f"exit {code}\n{out[-5000:]}")
         if action == "db":

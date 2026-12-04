@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect } from "react";
-import { Menu, Moon, Sun, TerminalSquare, WifiOff } from "lucide-react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Menu, Moon, PanelRight, Sun, TerminalSquare, WifiOff } from "lucide-react";
 import { useStore, useT } from "./lib/store";
 import { connectEvents } from "./lib/socket";
 import IconRail from "./components/IconRail";
@@ -12,6 +12,7 @@ import FilesView from "./components/FilesView";
 import { AboutView, GuideView } from "./components/InfoPages";
 import ProjectDialog from "./components/ProjectDialog";
 import RulesDialog from "./components/RulesDialog";
+import EnvironmentPanel from "./components/EnvironmentPanel";
 import { ConfirmDialog, Toaster } from "./components/Feedback";
 
 // Heavy parts load on first use, so the chat opens fast (Monaco alone is ~3 MB).
@@ -42,6 +43,19 @@ if (typeof window !== "undefined") {
 const VIEWS = { chat: ChatView, home: ChatView, settings: SettingsView, skills: CatalogView, agents: CatalogView, files: FilesView,
   guide: GuideView, about: AboutView };
 
+// One Environment panel at a time: a side column on wide screens, a drawer over the chat on tablets / small
+// laptops, a bottom sheet on phones.
+function useWide(q = "(min-width: 1024px)") {
+  const [wide, setWide] = useState(() => matchMedia(q).matches);
+  useEffect(() => {
+    const mq = matchMedia(q);
+    const on = () => setWide(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, [q]);
+  return wide;
+}
+
 function useTheme() {
   const theme = useStore((s) => s.prefs.theme);
   useEffect(() => {
@@ -69,6 +83,8 @@ export default function App() {
   const connected = useStore((s) => s.connected);
   const dialog = useStore((s) => s.dialog);
   const dark = useStore((s) => s.dark);
+  const envOpen = useStore((s) => !!s.prefs.envOpen);
+  const envSide = useStore((s) => s.prefs.envSide || "right");
   const st = useStore.getState();
   useTheme();
   useEffect(() => {
@@ -76,6 +92,9 @@ export default function App() {
     return connectEvents();
   }, []);
   const View = VIEWS[view] || ChatView;
+  const docked = useWide("(min-width: 1280px)"); // a column beside the chat only where the chat keeps its width
+  const phone = !useWide("(min-width: 768px)");
+  const envShown = envOpen && (view === "chat" || view === "home");
 
   return (
     <div className="flex h-full overflow-hidden bg-bg text-[14px] text-fg">
@@ -88,6 +107,7 @@ export default function App() {
         </div>
       )}
 
+      {envShown && docked && envSide === "left" && <EnvironmentPanel />}
       <main className="relative flex min-w-0 flex-1 flex-col">
         <header className="flex h-12 shrink-0 items-center gap-1 px-2 sm:px-3">
           <button className="rounded-lg p-2 text-muted hover:bg-hover lg:hidden" onClick={() => st.toggle("sidebarOpen")}><Menu size={19} /></button>
@@ -99,6 +119,12 @@ export default function App() {
           <button title={t("theme")} onClick={() => st.setPref("theme", dark ? "light" : "dark")} className="rounded-lg p-2 text-muted hover:bg-hover">
             {dark ? <Sun size={17} /> : <Moon size={17} />}
           </button>
+          {(view === "chat" || view === "home") && (
+            <button title={t("env_toggle")} aria-label={t("env_panel")} aria-pressed={envOpen} onClick={() => st.setPref("envOpen", !envOpen)}
+              className={`rounded-lg p-2 text-muted hover:bg-hover ${envOpen ? "bg-hover text-fg" : ""}`}>
+              <PanelRight size={17} />
+            </button>
+          )}
           <button title={t("processes")} onClick={() => st.toggle("panel")} className={`rounded-lg p-2 text-muted hover:bg-hover ${panel ? "bg-hover text-fg" : ""}`}>
             <TerminalSquare size={17} />
           </button>
@@ -109,6 +135,8 @@ export default function App() {
         </div>
         {panel && <ProcessPanel />}
       </main>
+      {envShown && docked && envSide === "right" && <EnvironmentPanel />}
+      {envShown && !docked && <EnvironmentPanel mode={phone ? "sheet" : "drawer"} />}
       {dialog?.type === "project" && <ProjectDialog />}
       {dialog?.type === "rules" && <RulesDialog />}
       <Suspense fallback={null}>

@@ -4,6 +4,18 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md) dosyasında.
 
+## v0.24.0 ile gelenler (Ortam paneli: sohbetin yanında klasör, talimatlar, bellek listesi, ortam değişkenleri, bağlam ve çıktılar)
+
+- **Ortam paneli:** üst çubuktaki yeni düğme açar; açık/kapalı durumu ve açık bölümler hatırlanır. Geniş ekranda sohbetin yanında sütun (sola ya da sağa taşınır), tablette ve küçük dizüstünde sohbetin üstüne açılan çekmece, telefonda alt sayfa.
+  - **Klasör:** sohbetin çalıştığı klasör; Gezginde göster, Terminal aç (Windows Terminal, yoksa cmd; macOS'ta Terminal), Yolu kopyala, Dosyalar.
+  - **Talimatlar:** projenin `AIIQ.md` dosyası ve tüm sohbetler için genel kurallar, yerinde düzenlenir. **Yapay zekâ ile taslak:** seçili model klasörü (README, package.json, composer.json, pyproject...) okuyup yığını ve gerçek kurulum / çalıştırma / test komutlarını içeren bir AIIQ.md taslağı yazar; Kaydet'e basılana kadar hiçbir şey kaydedilmez.
+  - **Bellek:** hatırlanan her kural kapsamıyla (Proje / Genel) ayrı satırda; modelin kaydettiklerinde tarih ve 🤖 işareti. Tek kural düzenlenir ya da silinir; dosyanın diğer satırları olduğu gibi kalır.
+  - **Otomatik bellek anahtarı:** kapalıyken `remember` aracı hiçbir şey kaydetmez ve modele kuralı size bırakması söylenir.
+  - **Proje başına ortam değişkenleri:** `DATABASE_URL`, API anahtarları... `run`, `start` ve `wsl_env run` komutlarına verilir (WSL içinde export edilir). `data/project_env.json` içinde saklanır, proje klasörüne ve git'e asla yazılmaz; adında KEY, TOKEN, SECRET, PASS, AUTH geçenler sayfaya geri gönderilmez (değiştirmek için yeni değeri yazın). Projesiz sohbetin kendi değişkenleri olur; proje silinince değişkenleri de silinir.
+  - **Bağlam:** doluluk, kategorilere göre dağılım, sıkıştırma eşiği kaydırıcısı ve Şimdi sıkıştır. **Çıktılar:** bu sohbette yazılan dosyalar.
+- **Mesaj kutusu kendi genişliğine uyar:** araç çubuğu (izin, model, çaba, düşünme, ses) artık ekranın değil kutunun genişliğine göre davranır; masaüstünde yan paneller sohbeti daralttığında taşmaz.
+- **README:** "Yenilikler" yalnızca son sürümü içerir; eskileri bu dosyada.
+
 ## v0.23.0 ile gelenler (WSL2'de PHP / MySQL test sunucusu: install.bat ya da model kurar, her PHP sitesinde kullanılır)
 
 - **`install.bat`'ta tek soru:** WSL2'de PHP / MySQL test sunucusu - Ubuntu 24.04 + Apache + PHP 8 + MySQL + phpMyAdmin + Composer (ve curl, git, unzip, rsync). Kurulum bilgisayarda olanı gösterir ve yalnızca eksikleri kurar; canlı ilerleme çubuğu ve kalan süreyle (her paket açılırken ve kurulurken sayılır). `AIIQ_WSL=1` / `0` sormadan yanıtlar.
