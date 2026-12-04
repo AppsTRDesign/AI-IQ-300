@@ -13,6 +13,8 @@ import { AboutView, GuideView } from "./components/InfoPages";
 import ProjectDialog from "./components/ProjectDialog";
 import RulesDialog from "./components/RulesDialog";
 import EnvironmentPanel from "./components/EnvironmentPanel";
+import RemotePair from "./components/RemotePair";
+import { api } from "./lib/api";
 import { ConfirmDialog, Toaster } from "./components/Feedback";
 
 // Heavy parts load on first use, so the chat opens fast (Monaco alone is ~3 MB).
@@ -73,7 +75,7 @@ function useTheme() {
   }, [theme]);
 }
 
-export default function App() {
+function Main() {
   const t = useT();
   const view = useStore((s) => s.view);
   const projectsOpen = useStore((s) => s.projectsOpen);
@@ -153,4 +155,15 @@ export default function App() {
       <Toaster />
     </div>
   );
+}
+
+// Remote control: a phone that is not paired yet gets the pairing screen instead of the app (its /api calls would
+// all be refused). On the computer itself whoami answers at once with remote=false.
+export default function App() {
+  const [gate, setGate] = useState(null);
+  const check = () => api.get("/api/remote/whoami").then(setGate).catch(() => setGate({ remote: false, paired: true }));
+  useEffect(() => { check(); }, []);
+  if (!gate) return null;
+  if (gate.remote && !gate.paired) return <RemotePair onPaired={check} />;
+  return <Main />;
 }

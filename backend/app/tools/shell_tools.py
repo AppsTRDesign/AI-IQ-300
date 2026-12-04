@@ -497,7 +497,7 @@ async def _spawn(ctx: ToolContext, args: dict, body: str, background: bool):
     ctx.commands.append(command)
     timeout = None if background else float(args.get("timeout") or load_settings()["agent"]["command_timeout"])
     info = await manager.start(argv, str(cwd), env, owner=ctx.owner or ctx.run_id, timeout=timeout,
-                               background=background)
+                               background=background, label=command)
     # (No extra "process" step: the start tool's own step already shows the command; the copy appeared as a second,
     # untitled "Process started" line in the trace and the steps export.)
     return info, None

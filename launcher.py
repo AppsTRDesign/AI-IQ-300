@@ -82,6 +82,24 @@ def banner(url: str, verbose: bool) -> None:
     print()
 
 
+def open_when_ready(url: str, port: int, host: str = "127.0.0.1", limit: float = 180.0) -> None:
+    """Open the browser only when the app answers (/api/health): a fixed delay opened it before the server was up
+    on a slow or first start (database migration, model info), and the browser showed "can't reach this page"."""
+    import urllib.request
+    probe = f"http://{'127.0.0.1' if host in ('0.0.0.0', '::', '') else host}:{port}/api/health"
+    end = time.time() + limit
+    while time.time() < end:
+        try:
+            with urllib.request.urlopen(probe, timeout=2) as r:
+                if r.status == 200:
+                    webbrowser.open(url)
+                    return
+        except Exception:  # noqa: BLE001 - not listening yet / still starting
+            pass
+        time.sleep(0.4)
+    webbrowser.open(url)  # very slow start: open anyway, the page retries by itself
+
+
 def main() -> None:
     for s in (sys.stdout, sys.stderr):  # Windows consoles (cp1254 / cp437) cannot print every log line's symbols
         try:
@@ -99,7 +117,7 @@ def main() -> None:
 
     url = f"http://{args.host}:{args.port}"
     if not args.no_browser:
-        threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+        threading.Thread(target=open_when_ready, args=(url, args.port, args.host), name="aiiq-open-browser", daemon=True).start()
     banner(url, args.verbose)
     handler = {"class": "logging.StreamHandler", "formatter": "pretty", "stream": "ext://sys.stdout"}
     log_config = {

@@ -3,7 +3,8 @@ import {
   Bot, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, ExternalLink, Files, Gauge, Github, Globe, ListTree, Map, Mic, Rocket,
   Search, ShieldCheck, Sparkles, Star, Folder, Users, Wrench, Check, X, Clapperboard,
 } from "lucide-react";
-import { useStore } from "../lib/store";
+import { useStore, useT } from "../lib/store";
+import { api } from "../lib/api";
 import { AUTHOR, VERSION, pagesFor } from "../content/pages";
 import { guideFor } from "../content/guide";
 import { Logo } from "./Brand";
@@ -200,7 +201,10 @@ export function GuideView() {
 
 export function AboutView() {
   const lang = useStore((s) => s.prefs.lang);
+  const t = useT();
   const a = pagesFor(lang).about;
+  const [profile, setProfile] = useState("");
+  useEffect(() => { api.get("/api/health").then((h) => setProfile(h.install_profile || "")).catch(() => {}); }, []);
   return (
     <Shell>
       <div className="relative overflow-hidden rounded-3xl border border-line bg-gradient-to-br from-[#2563eb]/10 via-[#7c3aed]/10 to-[#db2777]/10 p-6 sm:p-10">
@@ -209,6 +213,12 @@ export function AboutView() {
           <div>
             <h1 className="text-3xl font-bold tracking-tight">AI IQ 300 <span className="ml-1 rounded-lg bg-elev px-2 py-0.5 align-middle font-mono text-sm font-medium text-muted">v{VERSION}</span></h1>
             <p className="mt-2 max-w-3xl text-[15px] leading-relaxed text-muted">{a.tagline}</p>
+            {profile && (
+              <p className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
+                <span className="rounded-lg bg-elev px-2 py-0.5 font-medium text-fg">{t("about_profile")}: {t(`profile_${profile}`)}</span>
+                <span className="text-subtle">{t("about_profile_hint")}</span>
+              </p>
+            )}
           </div>
         </div>
       </div>

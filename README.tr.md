@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/sürüm-0.24.0-2563eb" alt="sürüm">
+  <img src="https://img.shields.io/badge/sürüm-0.25.0-2563eb" alt="sürüm">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -24,17 +24,17 @@ AI IQ 300, bilgisayarınızda çalışan ve ChatGPT/Claude tarzı sade bir sohbe
 
 ## 🆕 Yenilikler
 
-### v0.24.0 · Ortam paneli
+### v0.25.0 · Uzaktan kontrol, kurulum profilleri, Uygulama fabrikası
 
-**Modelin bir sohbette nasıl çalışacağını belirleyen her şey, sohbetin yanındaki tek panelde.**
+**Telefondan yönetin, yalnızca gerekeni kurun, tek istekle koca bir uygulama çıkarın.**
 
 | | Öne çıkanlar |
 |---|---|
-| 🗂️ | **Klasör:** sohbetin çalışma klasörü; Gezginde göster, Terminal aç, Yolu kopyala ve Dosyalar |
-| 📜 | **Talimatlar:** projenin `AIIQ.md` dosyası ve tüm sohbetlerin kuralları yerinde düzenlenir; **Yapay zekâ ile taslak** klasördeki README ve proje dosyalarından ilk AIIQ.md'yi yazar |
-| 🧠 | **Görünen bellek:** hatırlanan her kural kapsamı ve modelin kaydettiği tarihle ayrı satırda; tek tek düzenleyin, silin ya da otomatik belleği kapatın |
-| 🔑 | **Proje başına ortam değişkenleri:** `DATABASE_URL`, API anahtarları... `run`, `start` ve `wsl_env` komutlarına verilir; proje klasörüne ve git'e girmez, gizliler geri gösterilmez |
-| 📱 | **Her ekrana uyar:** masaüstünde yan sütun (sol ya da sağ), tablette çekmece, telefonda alt sayfa; mesaj kutusunun araç çubuğu artık kendi genişliğine uyar |
+| 📱 | **Uzaktan kontrol:** telefonu QR kodla eşleştirin; bilgisayar açıkken görev verin, ilerlemeyi izleyin, adımları onaylayın; varsayılan kapalı, telefondan gelen görevler onay ister, ev dışı için Cloudflare tüneli, bildirimler |
+| 🧩 | **Kurulum profilleri:** `install.bat` AI Chat, Developer, Creator ya da Ultimate sorar ve yalnızca onu kurar; daha fazlası için yeniden çalıştırın |
+| 🏭 | **Uygulama fabrikası:** **+ > Uygulama fabrikası** bir uygulamayı sekiz aşamada (mimari, backend, frontend, veritabanı, sunucu, QA, güvenlik, yayın) canlı bir panoda kurar; önizleme, log, veritabanı ve paket düğmeleriyle |
+| ⌨️ | **Telefonda terminal:** tam genişlik terminal, süreçler için çip satırı, Çalıştır düğmesi ve Büyüt |
+| 🚀 | **`run.bat` tarayıcıyı sunucu hazır olunca açar,** önce değil |
 
 v0.6'dan bugüne her sürüm: **[CHANGELOG.tr.md](CHANGELOG.tr.md)** · İndirmeler: [GitHub sürümleri](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
@@ -180,6 +180,8 @@ Tek cümleden çalışan uygulamaya: komut yazılır, ajan planlar, bütün dosy
 - **Ses ile yönetim:** Cevaplar otomatik ya da her cevabın altındaki hoparlörle okunur. Doğal Microsoft sinir ağı sesleri (edge-tts, ücretsiz, anahtarsız) kadın/erkek etiketiyle listelenir ve her dil için ayrı seçilir; çevrimdışıyken tarayıcı sesleri kullanılır. Emojiler, semboller ve metin ifadeleri okunmaz. Sesli komut modunda konuşma kutuya yazılır, sesli komutlar uygulamayı yönetir: "gönder", "durdur", "onayla", "reddet", "yeni sohbet", "oku", "sus".
 - **Yerel Türkçe ses paketleri:** 18 açık kaynak Türkçe TTS motoru (Seda, Supertonic 3, Pocket-TTS, XTTS v2, Kızagan, Fish S2 Pro ...) Ayarlar > Sesler'den ya da kurulumdan, her biri kendi ortamına kuruluyor; uygulama bilgisayarın onları çalıştırıp çalıştıramayacağına bakıyor. Sesler kurulumda ölçülüyor (kadın/erkek gerçek perdeden), bazılarında duygu ya da referans sesten klonlama var, lisanslar görünüyor. Ölçülmüş sonuçlar: [eval/TTS_BENCHMARK.tr.md](eval/TTS_BENCHMARK.tr.md). Aynı anda en fazla üç ses modeli yüklü kalıyor; en uzun süredir boşta olan önce kapatılıyor.
 - **Bulut sesleri:** kendi anahtarınızla ElevenLabs, OpenAI TTS, Google Cloud TTS, Gemini TTS ve Azure AI Speech (sohbet sağlayıcıları gibi anahtar, test ve model). Sesleri tüm ses seçicilere katılıyor ve yalnızca seçildiğinde kullanılıyor. Her seçici motora göre süzüyor: her yerel motor, her kurulu ses paketi ve her bulut servisi, ses sayılarıyla.
+- **Uzaktan kontrol:** telefonu QR kodla eşleştirin (Ayarlar > Uzaktan kontrol) ve bilgisayar açıkken uygulamayı oradan kullanın: telefondan gelen görevler onay ister, Cloudflare tüneli ev dışında çalışır, görev bitince bildirim gelir. Varsayılan olarak kapalı.
+- **Uygulama fabrikası:** **+ > Uygulama fabrikası** tek isteği sekiz aşamada (mimari, backend, frontend, veritabanı, sunucu, QA, güvenlik, yayın) canlı bir panoda uygulamaya dönüştürür.
 - **PHP / MySQL test sunucusu (WSL2, Windows):** Ubuntu + Apache + PHP + MySQL + phpMyAdmin + Composer; `install.bat` ya da modelin kendisi kurar. `wsl_env` aracı her projeyi kendi portunda yayınlar, veritabanı oluşturur, Linux komutlarını (composer, artisan, phpunit) çalıştırır ve siteleri arka planda test eder.
 - **Tam ElevenLabs:** anahtarınızın tüm modelleri, uygulama içinde topluluk ses kütüphanesi (arama, dil, aksan, kullanım alanı, cinsiyet, yaş, sıralama), ses ekleme / silme, temizlenmiş klon kaydını anlık ses klonu olarak gönderme ve pro ses ayarları (stabilite, benzerlik, stil, konuşmacı güçlendirme, dil zorlama, kalite). Her bulut ses servisi için **kalan kredi** (ElevenLabs'te gerçek bakiye, diğerlerinde uygulamanın harcaması ve ücretsiz kota).
 - **Her yerde duygulu seslendirme:** sesli yanıtlarda, yazıdan seste, Video Stüdyosu'nda ve klon stüdyosunda tek duygu, yoğunluk ve satır içi etiketler (`[laughs]`, `[whispers]` ...). ElevenLabs v3/v4 bunları oynar, Gemini ve gpt-4o-mini-tts yönerge, Azure SSML stili olarak alır, duygulu yerel paketler ve Chatterbox kendi yoluyla uygular; Ayarlar > Sesler > Duygu rehberi hangi motorunuzun ne yaptığını gösterir.
@@ -313,7 +315,7 @@ docker run hello-world
 
 ## 🛠️ Kurulum
 
-`install.bat` / `install.sh` şunları otomatik yapar: Python sanal ortamı (`.venv`), `requirements.txt` bağımlılıkları (FastAPI, Uvicorn, httpx, Playwright, python-docx, openpyxl, reportlab, python-pptx…), Playwright Chromium, arayüz paketleri ve derleme. Ardından isteğe bağlı parçaları sorar: yerel Türkçe ses paketleri, Android test ortamı ve Windows'ta **WSL2 PHP / MySQL test sunucusu** (Ubuntu + Apache + PHP + MySQL + phpMyAdmin; kurulu olanlar korunur). `AIIQ_WSL=1` / `0` bu soruyu sormadan yanıtlar.
+`install.bat` / `install.sh` önce bir **kurulum profili** sorar: **AI Chat** (sohbet ve araştırma, en az bağımlılık), **Developer** (Git, GitHub CLI, WSL2'de PHP + MySQL, mobil test), **Creator** (FFmpeg, yerel sesler, Türkçe ses paketleri) ya da **Ultimate** (hepsi); daha büyük bir profille yeniden çalıştırınca yalnızca eksikler eklenir, `AIIQ_PROFILE=chat|developer|creator|ultimate` soruyu atlar. Ardından şunları otomatik yapar: Python sanal ortamı (`.venv`), `requirements.txt` bağımlılıkları (FastAPI, Uvicorn, httpx, Playwright, python-docx, openpyxl, reportlab, python-pptx…), Playwright Chromium, arayüz paketleri ve derleme. Ardından isteğe bağlı parçaları sorar: yerel Türkçe ses paketleri, Android test ortamı ve Windows'ta **WSL2 PHP / MySQL test sunucusu** (Ubuntu + Apache + PHP + MySQL + phpMyAdmin; kurulu olanlar korunur). `AIIQ_WSL=1` / `0` bu soruyu sormadan yanıtlar.
 
 ### Windows
 
@@ -342,7 +344,7 @@ Playwright'ın sistem kütüphaneleri eksikse (Linux):
 sudo .venv/bin/python -m playwright install-deps
 ```
 
-Uygulama `http://127.0.0.1:8300` adresinde açılır (farklı port: `run.bat 9000` / `./run.sh 9000`). İlk açılışta arayüz sistem dilinizde başlar (çeviri yoksa İngilizce).
+Sunucu yanıt verir vermez tarayıcıda `http://127.0.0.1:8300` açılır (farklı port: `run.bat 9000` / `./run.sh 9000`). İlk açılışta arayüz sistem dilinizde başlar (çeviri yoksa İngilizce).
 
 **İlk model:** Ollama kuruluysa bir model indirin:
 

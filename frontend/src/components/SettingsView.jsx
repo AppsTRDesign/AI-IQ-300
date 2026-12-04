@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle, AlertTriangle, Bot, Check, CheckCircle2, ChevronDown, Cloud, Cpu, Eye, EyeOff, FileText, Gauge, Globe,
   Info, KeyRound, Languages, Loader2, Monitor, Moon, Palette, Plus, RefreshCw, Save, Search, Server, ShieldCheck, Sun,
-  Trash2, X, Zap, Network, Plug, Volume2, Pencil, HardDrive, Power, LogIn, LogOut, Film, AudioLines, MessageSquarePlus, Play, Link2, Sparkles,
+  Trash2, X, Zap, Network, Plug, Volume2, Pencil, HardDrive, Power, LogIn, LogOut, Film, AudioLines, MessageSquarePlus, Play, Link2, Sparkles, Smartphone,
 } from "lucide-react";
 import VoicesPane from "./VoicesPane";
 import ConnectionsPane from "./ConnectionsPane";
+import RemotePane from "./RemotePane";
 import { GenderIcon } from "./VoiceLibrary";
 import { edgeVoices, speak, speechOpts, speechSupported, voicesFor } from "../lib/speech";
 import { useStore, useT } from "../lib/store";
@@ -31,6 +32,7 @@ const TABS = [
   { id: "connections", icon: Link2, key: "set_connections" },
   { id: "mcp", icon: Plug, key: "set_mcp" },
   { id: "security", icon: ShieldCheck, key: "set_security" },
+  { id: "remote", icon: Smartphone, key: "set_remote" },
   { id: "languages", icon: Languages, key: "set_languages" },
 ];
 
@@ -2083,7 +2085,7 @@ function McpServers() {
 
 
 
-const PANES = { general: General, models: Models, multi: MultiModel, providers: Providers, context: Context, web: Web, voices: Voices, connections: ConnectionsPane, mcp: McpServers, security: Security, languages: LanguagesTab };
+const PANES = { general: General, models: Models, multi: MultiModel, providers: Providers, context: Context, web: Web, voices: Voices, connections: ConnectionsPane, mcp: McpServers, security: Security, remote: RemotePane, languages: LanguagesTab };
 
 export default function SettingsView() {
   const t = useT();

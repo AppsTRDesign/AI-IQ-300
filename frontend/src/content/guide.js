@@ -15,8 +15,8 @@ const tr = {
     { id: "start", icon: "rocket", title: "Başlarken", articles: [
       { id: "install", title: "Kurulum ve ilk çalıştırma", summary: "install.bat, run.bat ve ilk açılış.", md: `
 ## Kurulum
-1. Proje klasöründe **install.bat** dosyasını çalıştırın. Python ve Node bağımlılıkları (tokenizer dahil) kurulur; her adım, ilerleme çubuğu, geçen ve kalan süre ekranda görünür, ayrıntılı kayıt \`data/logs\` klasörüne yazılır. Türkçe Windows'ta Türkçe, diğerlerinde İngilizce konuşur.
-2. **run.bat** ile uygulamayı başlatın. Tarayıcıda **http://127.0.0.1:8300** açılır. Pencerede okunaklı, renkli bir kayıt akar; sık yoklamalar gizlidir (\`run.bat --verbose\` hepsini gösterir, \`run.bat 8400\` başka port).
+1. Proje klasöründe **install.bat** dosyasını çalıştırın. Önce bir **kurulum profili** sorulur: **AI Chat** (sohbet ve araştırma, en az bağımlılık), **Developer** (Git, GitHub CLI, PHP + MySQL / WSL2, mobil test), **Creator** (FFmpeg, yerel sesler, Türkçe ses paketleri), **Ultimate** (hepsi). Seçilmeyen modüller kurulmaz; sonradan install.bat'ı yeniden çalıştırıp daha büyük bir profil seçince yalnızca eksikler eklenir (\`AIIQ_PROFILE=chat|developer|creator|ultimate\` sormadan seçer; seçilen profil Hakkında sayfasında görünür). Python ve Node bağımlılıkları (tokenizer dahil) kurulur; her adım, ilerleme çubuğu, geçen ve kalan süre ekranda görünür, ayrıntılı kayıt \`data/logs\` klasörüne yazılır. Türkçe Windows'ta Türkçe, diğerlerinde İngilizce konuşur.
+2. **run.bat** ile uygulamayı başlatın. Sunucu hazır olduğunda (yanıt verdiği an) tarayıcıda **http://127.0.0.1:8300** açılır. Pencerede okunaklı, renkli bir kayıt akar; sık yoklamalar gizlidir (\`run.bat --verbose\` hepsini gösterir, \`run.bat 8400\` başka port).
 3. Güncellemeden sonra install.bat'ı bir kez daha çalıştırın ve tarayıcıda **Ctrl+F5** yapın.
 
 ## Klasörler
@@ -329,6 +329,19 @@ Alt kısımda ortak **görev listesi** ve üyeler arası **mesajlar** görünür
 
 **Örnek:** *"Takım kur: biri Flask API'yi (api/app.py), biri HTML arayüzü (web/index.html), biri README'yi yazsın."*
 ` },
+      { id: "factory", title: "Uygulama fabrikası (App Factory)", summary: "Tek komutla çalışan, test edilmiş, paketlenmiş uygulama: 8 aşama.", md: `
+Mesaj kutusundaki **+** menüsünden **Uygulama fabrikası**'nı seçip isteği yazın (ör. *PHP ve MySQL tabanlı, Türkçe ve İngilizce destekleyen bir emlak ilan platformu oluştur*). Görev, sekiz sabit aşamalı bir **fabrika panosu** ile başlar; her aşama sırayla gerçekten yapılır:
+1. **Sistem mimarı:** yığın, klasör yapısı, veri modeli; \`docs/ARCHITECTURE.md\`.
+2. **Backend ajanı:** sunucu kodu / API, doğrulama, hazırlanmış sorgular, istenen her dil.
+3. **Frontend ajanı:** her sayfa çalışır ve mobil uyumlu.
+4. **Veritabanı ajanı:** \`database/schema.sql\` + \`seed.sql\`; veritabanı oluşturulup içe aktarılır.
+5. **Sunucu ajanı:** PHP / MySQL için WSL2 sunucusunda (\`wsl_env site\`), diğerleri \`start\` ile çalışır.
+6. **QA ajanı:** sayfalar, formlar ve API gerçekten test edilir, hatalar düzeltilir.
+7. **Güvenlik ajanı:** SQL enjeksiyonu, XSS, CSRF, parola saklama, oturum, dosya yükleme; bulgular düzeltilir, \`docs/SECURITY.md\`.
+8. **Yayın ajanı:** README, örnek ayar dosyası, SQL ve \`dist/<ad>-<sürüm>.zip\` paketi.
+
+Panonun altındaki düğmeler: **Canlı önizleme** (çalışan site), **Sunucu logları** (Süreçler paneli), **Veritabanı** (phpMyAdmin ya da SQL dosyası), **Proje paketi** (zip). Çok modelli havuz varsa model bir aşamanın bağımsız parçalarını \`team\` ile paralel yaptırabilir.
+` },
       { id: "pipeline", title: "Aşamalı takım (sıralı iş akışı)", summary: "1. takımın çıktısını 2. takımın kullandığı zincirler.", md: `
 Bazı işler birbirine bağlıdır: 2. takım 1. takımın çıktısına ihtiyaç duyar. Bunun için üyelere **aşama** (\`stage\`) verilir.
 
@@ -391,6 +404,14 @@ Bütün hata mesajları etkin dilde gösterilir.
 - **Proje kuralları** (proje menüsü ya da **Ortam paneli > Talimatlar**) proje kökünde \`AIIQ.md\` dosyasına yazılır ve o projedeki her sohbete eklenir.
 - **Ayarlar > Genel > Genel kurallar** tüm sohbetlere eklenir.
 - Sohbette **"bunu hatırla"** dediğinizde model kuralı kendisi kaydeder.
+` },
+      { id: "remote", title: "Uzaktan kontrol (telefondan)", summary: "QR ile eşleştirme, yerel ağ ya da tünel, onay modu, bildirimler.", md: `
+Bilgisayar açık kaldıkça uygulamayı telefondan kullanabilirsiniz: görev verin, ilerlemeyi izleyin, adımları onaylayın.
+- **Ayarlar > Uzaktan kontrol > Uzaktan kontrolü aç.** Varsayılan olarak kapalıdır. Açılınca uygulama yerel ağda ayrı bir portta da yayınlanır (varsayılan 8301); 8300'deki ana uygulama yalnızca bu bilgisayarda kalır. Windows güvenlik duvarı sorarsa "Özel ağlar"a izin verin.
+- **Telefon eşleştir:** QR kodu telefonun kamerasıyla okutun ya da bağlantıyı açıp 8 karakterlik kodu yazın. Kod 10 dakika geçerli ve tek kullanımlıktır. Eşleşen her cihaz listede görünür; çöp kutusuyla erişimi hemen kaldırılır. Eşleşmemiş bir cihaz hiçbir veriye ulaşamaz.
+- **Güvenlik:** telefondan gönderilen görevler varsayılan olarak **Onay iste** modunda çalışır. Uzaktan kontrol ayarları yalnızca bilgisayarda değiştirilir. **Bilgisayarı uyanık tut** açıkken Windows uykuya geçmez.
+- **Ev dışından (Cloudflare tüneli):** ücretsiz, hesap gerektirmeyen bir https adresi verir; mobil veriyle de bağlanılır. \`cloudflared\` yoksa aynı yerden kurulur. Adres her açılışta değişir: yeniden eşleştirmek gerekebilir.
+- **Bildirimler:** sayfa arka plandayken görev bitince ya da onay beklerken bildirim gelir. Tarayıcılar bunu yalnızca https'te (tünel) ya da bilgisayarın kendisinde izin verir.
 ` },
       { id: "environment", title: "Ortam paneli", summary: "Klasör, talimatlar, bellek listesi, ortam değişkenleri, bağlam, çıktılar tek yerde.", md: `
 Üst çubuktaki **panel düğmesi** sohbetin yanına **Ortam** panelini açar; açık/kapalı durumu ve açık bölümler hatırlanır. Geniş ekranda sohbetin yanında sütundur (başlıktaki düğmeyle **sola ya da sağa** taşınır), tablette sohbetin üstüne açılan çekmece, telefonda alt sayfadır.
@@ -727,8 +748,8 @@ const en = {
     { id: "start", icon: "rocket", title: "Getting started", articles: [
       { id: "install", title: "Install and first run", summary: "install.bat, run.bat and the first start.", md: `
 ## Install
-1. Run **install.bat** in the project folder. It installs the Python and Node dependencies (the tokenizer too) and shows each step with a progress bar, elapsed and remaining time; the full log goes to \`data/logs\`. It speaks Turkish on a Turkish Windows and English elsewhere.
-2. Start the app with **run.bat**. It opens at **http://127.0.0.1:8300**. The window shows a readable, coloured log; frequent polling is hidden (\`run.bat --verbose\` shows everything, \`run.bat 8400\` uses another port).
+1. Run **install.bat** in the project folder. It first asks for a **setup profile**: **AI Chat** (chat and research, the fewest dependencies), **Developer** (Git, GitHub CLI, PHP + MySQL / WSL2, mobile testing), **Creator** (FFmpeg, local voices, Turkish voice packs), **Ultimate** (everything). Modules you leave out are not installed; run install.bat again and pick a bigger profile to add only what is missing (\`AIIQ_PROFILE=chat|developer|creator|ultimate\` picks without asking; the chosen profile shows on the About page). It installs the Python and Node dependencies (the tokenizer too) and shows each step with a progress bar, elapsed and remaining time; the full log goes to \`data/logs\`. It speaks Turkish on a Turkish Windows and English elsewhere.
+2. Start the app with **run.bat**. The browser opens **http://127.0.0.1:8300** as soon as the server answers. The window shows a readable, coloured log; frequent polling is hidden (\`run.bat --verbose\` shows everything, \`run.bat 8400\` uses another port).
 3. After an update run install.bat once more and press **Ctrl+F5** in the browser.
 
 ## Folders
@@ -1041,6 +1062,19 @@ The shared **task list** and the **messages** between members are shown below.
 
 **Example:** *"Form a team: one writes the Flask API (api/app.py), one the HTML UI (web/index.html), one the README."*
 ` },
+      { id: "factory", title: "App Factory", summary: "One command: a running, tested, packaged application in 8 stages.", md: `
+Pick **App Factory** in the **+** menu of the message box and write the request (e.g. *build a real-estate listing platform on PHP and MySQL, in Turkish and English*). The task starts with a **factory board** of eight fixed stages, each really done in order:
+1. **System architect:** stack, folder layout, data model; \`docs/ARCHITECTURE.md\`.
+2. **Backend agent:** server code / API, validation, prepared statements, every language asked.
+3. **Frontend agent:** every page working and mobile-friendly.
+4. **Database agent:** \`database/schema.sql\` + \`seed.sql\`; the database is created and imported.
+5. **Server agent:** PHP / MySQL runs on the WSL2 server (\`wsl_env site\`), others with \`start\`.
+6. **QA agent:** pages, forms and the API tested for real, failures fixed.
+7. **Security agent:** SQL injection, XSS, CSRF, password storage, sessions, uploads; findings fixed, \`docs/SECURITY.md\`.
+8. **Release agent:** README, a sample config, the SQL and a \`dist/<name>-<version>.zip\` package.
+
+The buttons under the board: **Live preview** (the running site), **Server logs** (the Processes panel), **Database** (phpMyAdmin or the SQL file), **Project package** (the zip). With a multi-model pool the model may run independent parts of a stage in parallel with \`team\`.
+` },
       { id: "pipeline", title: "Staged team (a pipeline)", summary: "Chains where team 2 uses team 1's output.", md: `
 Some jobs depend on each other: team 2 needs what team 1 made. For that, members get a **stage**.
 
@@ -1103,6 +1137,14 @@ Every error message is shown in the active language.
 - **Project rules** (project menu or **Environment panel > Instructions**) are written to \`AIIQ.md\` at the project root and added to every chat of the project.
 - **Settings > General > Global rules** are added to all chats.
 - Say **"remember this"** in a chat and the model saves the rule itself.
+` },
+      { id: "remote", title: "Remote control (from your phone)", summary: "QR pairing, local network or tunnel, ask mode, notifications.", md: `
+While this PC stays on you can use the app from your phone: give tasks, watch progress, approve steps.
+- **Settings > Remote control > Turn on remote control.** Off by default. When on, the app is also served on the local network on its own port (default 8301); the main app on 8300 stays on this computer only. If the Windows firewall asks, allow "Private networks".
+- **Pair a phone:** scan the QR code with the phone's camera, or open the link and type the 8-character code. A code works once, for 10 minutes. Every paired device is listed; the bin removes its access at once. A device that is not paired reaches no data.
+- **Safety:** tasks sent from the phone run in **Ask** mode by default. Remote control settings can only be changed on the computer. With **Keep the PC awake** on, Windows does not go to sleep.
+- **From outside (Cloudflare tunnel):** a free https address with no account; works on mobile data too. Without \`cloudflared\` it is installed from the same place. The address changes on each start, so you may need to pair again.
+- **Notifications:** when the page is in the background you get one when a task finishes or waits for approval. Browsers allow this only on https (the tunnel) or on the computer itself.
 ` },
       { id: "environment", title: "Environment panel", summary: "Folder, instructions, memory list, environment variables, context, outputs in one place.", md: `
 The **panel button** in the top bar opens the **Environment** panel next to the chat; open/closed and the open sections are remembered. On wide screens it is a column beside the chat (the button in its header moves it **left or right**), on tablets a drawer over the chat, on phones a bottom sheet.

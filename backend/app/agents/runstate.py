@@ -125,10 +125,11 @@ class Run:
     chat: bool = False  # a conversation reply: streamed into the chat as the answer (see reply_mode)
     finishing: bool = False  # the task is storing its result: a second stop must not interrupt that
     memory_relief: int = 0  # times this task's local window was made smaller because RAM ran low
+    factory: bool = False  # App Factory mode: the to-do list is the eight factory stages (agents/factory.py)
 
     def snapshot(self) -> dict:
         return {"run_id": self.id, "session_id": self.session["id"], "text": self.text, "steps": self.steps,
-                "role": self.role, "todos": self.todos, "started": self.started, "chat": self.chat,
+                "role": self.role, "todos": self.todos, "started": self.started, "chat": self.chat, "factory": self.factory,
                 "approvals": approvals.pending_for(self.id), "seq": bus.last_seq}
 
 

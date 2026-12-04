@@ -4,6 +4,24 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](PROJECT_STATE.md).
 
+## New in v0.25.0 (remote control from your phone, setup profiles, App Factory, a terminal that works on phones)
+
+- **Remote control (Settings > Remote control):** use the app from your phone or another computer while this PC stays on: give tasks, watch progress, approve steps.
+  - **Off by default.** When on, the app is also served on the local network on its own port (default 8301); the main app on 8300 stays on this computer only.
+  - **Pairing with a QR code:** a one-time 8-character code that works for 10 minutes (void after 10 wrong tries). Each device gets its own key in an HttpOnly cookie; only its hash is stored (`data/remote.json`). Paired devices are listed with their last visit; the bin removes one at once. A device that is not paired reaches no data and no live events.
+  - **Safety:** tasks sent from the phone run in **Ask** mode by default; remote control settings can only be changed on the computer; **Keep the PC awake** stops Windows from sleeping while it is on.
+  - **From outside the home (Cloudflare tunnel):** a free https address with no account, mobile data included; `cloudflared` is installed from the same screen (winget).
+  - **Notifications:** a task that finishes or waits for approval while the page is in the background shows a system notification (https or this computer).
+- **Setup profiles in `install.bat` / `install.sh` (TR / EN):** the first question picks what gets installed:
+  - **AI Chat:** chat and research with the fewest dependencies
+  - **Developer:** Git, GitHub CLI, PHP + MySQL in WSL2, mobile testing
+  - **Creator:** FFmpeg, local voices, Turkish voice packs
+  - **Ultimate:** every module
+  Running it again with a bigger profile adds only what is missing; `AIIQ_PROFILE=chat|developer|creator|ultimate` (or 1-4) picks without asking. The About page shows the profile.
+- **App Factory (+ menu > App Factory):** one request, one application in eight fixed stages shown on a factory board: system architect, backend, frontend, database, server (WSL2 for PHP / MySQL), QA, security, release (ZIP, SQL, README, setup). Each stage shows Done / Running / Waiting; the buttons under the board open the live preview, the server logs, the database (phpMyAdmin or the SQL file) and the project package.
+- **Terminal (Processes panel) on phones:** the process list becomes a row of chips above a full-width terminal, long lines wrap, the command line is large enough to type in (no zoom on iPhone) and has a Run button; Enlarge opens the panel to most of the screen. Processes are named by the command you typed instead of a temp script name.
+- **`run.bat` / `run.sh` open the browser only when the server answers,** not after a fixed delay that showed "can't reach this page" on a slow start.
+
 ## New in v0.24.0 (Environment panel: folder, instructions, memory list, environment variables, context and outputs beside the chat)
 
 - **Environment panel:** a new button in the top bar opens it; open/closed and the open sections are remembered. A column beside the chat on wide screens (moves left or right), a drawer over the chat on tablets and small laptops, a bottom sheet on phones.
