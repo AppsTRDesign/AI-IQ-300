@@ -16,6 +16,21 @@
 
 ---
 
+## 🆕 New in v0.22.0
+
+**Full ElevenLabs integration, credit left for every cloud voice, emotional voice-over everywhere and a grouped Voices page.**
+
+| | Highlight |
+|---|---|
+| 🎙️ | **ElevenLabs, fully inside the app:** every model your key can use (v4, v3, Multilingual v2, Flash/Turbo v2.5 ...), the community voice library with search, language, accent, use case, gender, age and sort, add / remove voices, and **Send to ElevenLabs** to turn your cleaned clone recording into an Instant Voice Clone |
+| 🎛️ | **Pro voice settings:** stability, similarity, style, speaker boost, force language and audio quality; each one follows the emotion until you set it |
+| 💳 | **Credit left:** the real ElevenLabs balance (characters, reset date, voice slots), and this app's spend plus the free tier for OpenAI, Google, Gemini and Azure |
+| 🎭 | **Emotional voice-over everywhere:** one mood, an intensity and inline cues (`[laughs]`, `[whispers]`, `[sighs]` ...) in spoken replies, text to speech, the Video Studio and the clone studio. Cloud models (ElevenLabs v3/v4, Gemini, gpt-4o-mini-tts, Azure) and local packs with moods (Seda, Ahenk, Kızagan, Trendyol, Fish, Pocket, Chatterbox) act it in their own way |
+| 🗂️ | **Voices page in tabs:** default voice and tone, engines, local packs, cloud voices, clone studio, emotion guide; a cloud engine's model, settings, balance and library open right under the voice picker |
+| 📱 | **Video Studio fits phones**, and the cloud voice lists open at once after a restart |
+
+Every version from v0.6 to today: **[CHANGELOG.md](CHANGELOG.md)** · Downloads: [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases)
+
 ## ✨ What is AI IQ 300?
 
 AI IQ 300 is a **software development and automation hub** that runs on your own computer behind a clean ChatGPT/Claude-style chat. Give it a goal: it creates folders and files, runs PowerShell/CMD/Python/Node/PHP commands, debugs errors, tests the app in a browser and reports back. Your data never leaves your computer unless you choose a cloud provider.
@@ -389,12 +404,6 @@ A skills install command copies `SKILL.md` instructions into an agent's skills f
 **Where:** paste the command into the import box on the **Skills** page, or into the MCP server form - there the Save button is replaced by **Import skills**. A server card that failed with such a command gets the same button (and the useless server entry can be removed after the import).
 
 **How it works:** a picker lists the skills (grouped, searchable, with descriptions; already imported ones are marked). Each picked skill is saved with its source, so importing again updates it instead of making a copy; a built-in skill with the same name is never overwritten (the new one gets the owner's name in front). Files next to a skill (references, scripts) are listed as links the model opens when the skill points to them. Every skill adds a short line (~40 tokens) to the model's prompt, so the picker shows the total and allows at most 60 at once - pick only what you will use. Flags such as `--global`, `--force`, `--cursor`, `--claude` or `--dest` are ignored: skills always go to the app's own Skills.
-
-## 🆕 Release notes
-
-Latest: **New in v0.22.0 (full ElevenLabs integration, credit left for every cloud voice, emotional voice-over everywhere, a grouped Voices page)**
-
-What every version brought, from v0.6 to today: **[CHANGELOG.md](CHANGELOG.md)**. Downloads: [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases).
 
 ## 📌 Project status
 
