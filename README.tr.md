@@ -16,6 +16,21 @@
 
 ---
 
+## 🆕 v0.22.0 ile gelenler
+
+**Tam ElevenLabs entegrasyonu, tüm bulut sesleri için kalan kredi, her yerde duygulu seslendirme ve gruplanmış Sesler sayfası.**
+
+| | Öne çıkanlar |
+|---|---|
+| 🎙️ | **ElevenLabs tamamen uygulamanın içinde:** anahtarınızın kullanabildiği tüm modeller (v4, v3, Multilingual v2, Flash/Turbo v2.5 ...), arama, dil, aksan, kullanım alanı, cinsiyet, yaş ve sıralamalı topluluk ses kütüphanesi, ses ekleme / silme ve temizlenmiş klon kaydınızı anlık ses klonuna çeviren **ElevenLabs'e gönder** |
+| 🎛️ | **Pro ses ayarları:** stabilite, benzerlik, stil, konuşmacı güçlendirme, dil zorlama ve ses kalitesi; siz ayarlayana kadar her biri duyguyu izler |
+| 💳 | **Kalan kredi:** ElevenLabs'in gerçek bakiyesi (karakter, yenilenme tarihi, ses yuvaları); OpenAI, Google, Gemini ve Azure için uygulamanın harcaması ve ücretsiz kota |
+| 🎭 | **Her yerde duygulu seslendirme:** sesli yanıtlarda, yazıdan seste, Video Stüdyosu'nda ve klon stüdyosunda tek duygu, yoğunluk ve satır içi etiketler (`[laughs]`, `[whispers]`, `[sighs]` ...). Bulut modelleri (ElevenLabs v3/v4, Gemini, gpt-4o-mini-tts, Azure) ve duygulu yerel paketler (Seda, Ahenk, Kızagan, Trendyol, Fish, Pocket, Chatterbox) bunu kendi yoluyla uygular |
+| 🗂️ | **Sekmeli Sesler sayfası:** varsayılan ses ve ton, motorlar, yerel paketler, bulut sesleri, klon stüdyosu, duygu rehberi; bir bulut motorunun modeli, ayarları, bakiyesi ve kütüphanesi ses seçicinin hemen altında açılır |
+| 📱 | **Video Stüdyosu telefona sığıyor**, bulut ses listeleri yeniden başlatmadan sonra hemen açılıyor |
+
+v0.6'dan bugüne her sürüm: **[CHANGELOG.tr.md](CHANGELOG.tr.md)** · İndirmeler: [GitHub sürümleri](https://github.com/AppsTRDesign/AI-IQ-300/releases)
+
 ## ✨ AI IQ 300 nedir?
 
 AI IQ 300, bilgisayarınızda çalışan ve ChatGPT/Claude tarzı sade bir sohbet arayüzüne sahip bir **yazılım geliştirme ve otomasyon merkezidir**. Ona bir hedef verirsiniz: klasörleri ve dosyaları oluşturur, PowerShell/CMD/Python/Node/PHP komutlarını çalıştırır, hataları ayıklar, uygulamayı tarayıcıda test eder ve sonucu size raporlar. Siz bir bulut sağlayıcı seçmedikçe verileriniz bilgisayarınızdan çıkmaz.
@@ -389,12 +404,6 @@ Beceri kurulum komutları `SKILL.md` talimatlarını bir ajanın beceri klasör�
 **Nerede:** Komutu **Beceriler** sayfasındaki içe aktarma kutusuna ya da MCP sunucu formuna yapıştırın; formda Kaydet yerine **Becerileri içe aktar** düğmesi çıkar. Böyle bir komutla "Başlatılamadı" olan sunucu kartında da aynı düğme vardır (içe aktarmadan sonra işe yaramayan sunucu kaydı silinebilir).
 
 **Nasıl çalışır:** Bir seçim penceresi becerileri listeler (gruplu, aranabilir, açıklamalı; daha önce aktarılanlar işaretli). Seçilen her beceri kaynağıyla kaydedilir; tekrar içe aktarmak kopya oluşturmaz, günceller. Aynı adlı yerleşik bir beceri asla ezilmez (yenisinin önüne sahibinin adı eklenir). Becerinin yanındaki dosyalar (referanslar, betikler) bağlantı olarak eklenir; beceri onlara yönlendirince model açar. Her beceri modelin istemine kısa bir satır ekler (~40 token); pencere toplamı gösterir ve tek seferde en fazla 60 beceriye izin verir - yalnızca kullanacaklarınızı seçin. `--global`, `--force`, `--cursor`, `--claude`, `--dest` gibi bayraklar yok sayılır: beceriler her zaman uygulamanın kendi Beceriler bölümüne gider.
-
-## 🆕 Sürüm notları
-
-Son sürüm: **v0.22.0 ile gelenler (tam ElevenLabs entegrasyonu, tüm bulut sesleri için kalan kredi, her yerde duygulu seslendirme, gruplanmış Sesler sayfası)**
-
-v0.6'dan bugüne her sürümün getirdikleri: **[CHANGELOG.tr.md](CHANGELOG.tr.md)**. İndirmeler: [GitHub sürümleri](https://github.com/AppsTRDesign/AI-IQ-300/releases).
 
 ## 📌 Proje durumu
 
