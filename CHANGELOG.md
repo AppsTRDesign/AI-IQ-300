@@ -4,6 +4,28 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](PROJECT_STATE.md).
 
+## New in v0.22.0 (full ElevenLabs integration, credit left for every cloud voice, emotional voice-over everywhere, a grouped Voices page)
+
+- **ElevenLabs, fully integrated:**
+  - **every model** your key can use is listed live (v4, v4 Turbo, v3, v3 Conversational, Multilingual v2, Flash/Turbo v2.5 ...), named, with its language count; models that act emotion are grouped first
+  - **voice library inside the app:** the ElevenLabs community library (10,000+ Turkish voices) with search, language, accent, category, plan, use case, gender, age, featured and sort (trending, newest, most users, most characters); listen, **Add** to the account, ★ make it the default
+  - **My voices:** listen, make default, remove an own or added voice (frees a slot)
+  - **clone to ElevenLabs:** a recording cleaned in the clone studio, or a saved own voice, becomes an Instant Voice Clone with **Send to ElevenLabs** (optional ElevenLabs noise removal)
+  - **pro voice settings:** stability (v3: Creative / Natural / Robust), similarity, style exaggeration, speaker boost, force language and audio quality (MP3 128 / 192 / 32 kbps). Each one is automatic (follows the emotion) until you set it; settings a model does not take are greyed out, and a plan or model that refuses one falls back once to the plain request
+- **Credit left / balance:** ElevenLabs reports the real balance (characters left, reset date, voice slots, cloning allowed). OpenAI, Google, Gemini and Azure publish no balance through a key, so the app's own spend this month (characters, requests) and the remainder of the Google/Azure free tier are shown, with the service's billing page one click away.
+- **Emotional voice-over in every engine and every place that speaks:** one mood (14 moods), the emotion intensity and inline cues (`[laughs]`, `[sighs]`, `[whispers]` ...) work in spoken replies, text to speech, the Video Studio voice-over, the `text_to_speech` tool, the clone studio and previews. Each engine acts them its own way:
+  - ElevenLabs v3/v4 perform the audio tags
+  - Gemini TTS and gpt-4o-mini-tts get a speaking direction
+  - Azure uses the SSML express-as style
+  - local packs with moods (Seda, Ahenk, Ahenk Cep, Kızagan, Trendyol, Fish, Pocket) map the mood to their own style, sentence by sentence
+  - Chatterbox raises or lowers its exaggeration
+  - everyone else gets a small rate/pitch nudge
+  A cue is never read aloud and never shows in subtitles. A badge next to the chosen voice tells whether it really acts emotion; **Settings > Voices > Emotion guide** lists your engines by kind, and the in-app guide has a full article.
+- **Voices page grouped:** six tabs instead of one long page - Default voice and tone, Engines, Local packs, Cloud voices, Clone studio, Emotion guide. The tab is remembered.
+- **Cloud engine settings where you pick the voice:** when the default voice picker is filtered to a cloud engine (or the default voice is a cloud voice), that engine's model, voice settings, credit left and (ElevenLabs) the voice library open right under the picker. They are the same settings as the Cloud voices tab.
+- **Faster first voice list:** the last cloud voice lists are saved; after a restart the pickers open with them at once while fresh lists load in the background.
+- **Video Studio on phones:** the stage measured itself before it existed, so on a phone the preview overflowed the screen. It now measures when it appears and stays inside the screen.
+
 ## New in v0.21.0 (18 local Turkish voice packs, cloud voices, a voice clone studio, a translator that finishes, a measured voice benchmark)
 
 - **Voice packs ([eval/TTS_BENCHMARK.md](eval/TTS_BENCHMARK.md)):** 18 open-source Turkish TTS engines can be installed from Settings > Voices or the installer:

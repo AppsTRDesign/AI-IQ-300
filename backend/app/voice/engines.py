@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -205,9 +206,13 @@ def read_wav(path: Path) -> tuple[np.ndarray, int]:
 async def synth(vid: str, text: str, opts: dict) -> tuple[np.ndarray, int]:
     engine = engine_of(vid)
     name = vid.split(":", 1)[1] if ":" in vid else vid
+    from . import cloud, emotion, packs
+    if engine not in cloud.CLOUD:  # cues off, the mood as the engine's own style / intensity / pace
+        text, opts = emotion.local_opts(engine, text, opts)
+        if not re.search(r"\w", text):
+            raise VoiceError("nothing to read")
     if engine == "edge":
         return await _edge(name, text, opts)
-    from . import cloud, packs
     if engine in cloud.CLOUD:
         try:
             return await cloud.synth(engine, name, text, opts)

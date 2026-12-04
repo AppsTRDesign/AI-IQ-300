@@ -46,6 +46,9 @@ class FakeClient:
     async def post(self, url, **kw):
         return self._hit("POST", url, **kw)
 
+    async def delete(self, url, **kw):
+        return self._hit("DELETE", url, **kw)
+
 
 @pytest.fixture(autouse=True)
 def _clean_keys():
@@ -76,7 +79,7 @@ def test_keyed_services_add_their_voices(monkeypatch):
     set_secret("azure_speech_key", "test-az-key")
     save_settings({"voice_cloud": {"azure_region": "westeurope"}})
     _fake(monkeypatch, {
-        "elevenlabs.io/v1/voices": Resp(200, {"voices": [
+        "elevenlabs.io/v2/voices": Resp(200, {"voices": [
             {"voice_id": "abc123", "name": "Rachel", "labels": {"gender": "female"}, "category": "premade"},
             {"voice_id": "me456", "name": "My clone", "labels": {}, "category": "cloned"}]}),
         "voices/list": Resp(200, [
@@ -128,11 +131,11 @@ def test_synthesis_per_service(monkeypatch):
 
 def test_a_bad_key_is_reported_not_raised(monkeypatch):
     set_secret("elevenlabs_api_key", "wrong")
-    _fake(monkeypatch, {"elevenlabs.io/v1/voices": Resp(401, {"detail": {"message": "Invalid API key"}})})
+    _fake(monkeypatch, {"elevenlabs.io/v2/voices": Resp(401, {"detail": {"message": "Invalid API key"}})})
     r = asyncio.run(cloud.test("elevenlabs"))
     assert r["ok"] is False and "Invalid API key" in r["error"] and "wrong" not in r["error"]
     assert asyncio.run(cloud.voices("tr")) == [] or True  # the list stays usable
-    _fake(monkeypatch, {"elevenlabs.io/v1/voices": Resp(200, {"voices": [{"voice_id": "a", "name": "A"}]})})
+    _fake(monkeypatch, {"elevenlabs.io/v2/voices": Resp(200, {"voices": [{"voice_id": "a", "name": "A"}]})})
     assert asyncio.run(cloud.test("elevenlabs"))["ok"] is True
 
 

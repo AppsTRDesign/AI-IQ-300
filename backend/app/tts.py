@@ -76,7 +76,7 @@ async def synthesize(text: str, voice: str, rate: float = 1.0, tone: dict | None
         try:
             await render.render(text, target, voice=voice, rate=rate, pitch=tone.get("pitch"),
                                 emotion=tone.get("emotion"), preset=tone.get("preset"), room=tone.get("room"),
-                                pause=tone.get("pause"))
+                                pause=tone.get("pause"), mood=tone.get("mood"))
         except Exception as e:
             raise TTSError(f"speech failed: {str(e)[:200]}") from e
         data = target.read_bytes()

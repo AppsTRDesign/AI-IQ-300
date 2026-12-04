@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.21.0-2563eb" alt="version">
+  <img src="https://img.shields.io/badge/version-0.22.0-2563eb" alt="version">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -164,6 +164,8 @@ From one sentence to a working app: the command is typed, the agent plans, write
 - **Voice control:** Answers are read aloud automatically or with the speaker under each answer. Natural Microsoft neural voices (edge-tts, free, no key) are listed with a female/male label and chosen per language; offline the browser's voices are used. Emoji, symbols and text emoticons are not read. In voice command mode speech is typed into the box and spoken commands run the app: "send", "stop", "approve", "deny", "new chat", "read", "quiet".
 - **Local Turkish voice packs:** 18 open-source Turkish TTS engines (Seda, Supertonic 3, Pocket-TTS, XTTS v2, Kızagan, Fish S2 Pro ...) install from Settings > Voices or the installer, each in its own environment, with the app checking whether the computer can run them. Voices are measured at install (female/male from real pitch), some have moods or clone a reference voice, and licences are shown. Measured results: [eval/TTS_BENCHMARK.md](eval/TTS_BENCHMARK.md). At most three voice models stay loaded; the least recently used idle one is closed first.
 - **Cloud voices:** ElevenLabs, OpenAI TTS, Google Cloud TTS, Gemini TTS and Azure AI Speech with your own key (key, test and model like the chat providers). Their voices join every voice picker and are used only when chosen. Every picker filters by engine: each local engine, each installed voice pack and each cloud service, with voice counts.
+- **ElevenLabs, fully:** every model of your key, the community voice library inside the app (search, language, accent, use case, gender, age, sort), add / remove voices, send a cleaned clone recording as an Instant Voice Clone, and pro voice settings (stability, similarity, style, speaker boost, force language, quality). **Credit left** for every cloud voice service (real balance for ElevenLabs, this app's spend and the free tier for the others).
+- **Emotional voice-over everywhere:** one mood, an intensity and inline cues (`[laughs]`, `[whispers]` ...) in spoken replies, text to speech, the Video Studio and the clone studio. ElevenLabs v3/v4 perform them, Gemini and gpt-4o-mini-tts take them as a direction, Azure as an SSML style, local packs with moods and Chatterbox in their own way; Settings > Voices > Emotion guide shows which of your engines does what.
 - **Voice clone studio:** record or upload your voice, see its quality score (noise, clipping, length, pitch), clean it (noise, hum, clicks, harsh s, silences, loudness), compare the original with the cleaned one, hear it on each cloning engine, then keep it as a narrator or make it the default voice.
 - **Sessions:** Every chat keeps its transcript, summaries, state file and uploads in `chat/<id>-session/`.
 - **Safety:** Three permission modes (Ask / Approve for me / Full access). Even in full access, a smart fence guards destructive commands. **Diff before approval:** when a file change needs approval, the card shows exactly what will change (added lines green, removed red; full content for a new file, the content to be deleted for a deletion) before you decide.
@@ -390,7 +392,7 @@ A skills install command copies `SKILL.md` instructions into an agent's skills f
 
 ## 🆕 Release notes
 
-Latest: **New in v0.21.0 (18 local Turkish voice packs, cloud voices, a voice clone studio, a translator that finishes, a measured voice benchmark)**
+Latest: **New in v0.22.0 (full ElevenLabs integration, credit left for every cloud voice, emotional voice-over everywhere, a grouped Voices page)**
 
 What every version brought, from v0.6 to today: **[CHANGELOG.md](CHANGELOG.md)**. Downloads: [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases).
 

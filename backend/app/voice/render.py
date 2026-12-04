@@ -172,6 +172,24 @@ def parse_dialog(text: str, speakers: dict) -> list[tuple[str, str]] | None:
     return out
 
 
+def _emo_strip(text: str) -> str:
+    from .emotion import strip_tags
+    return strip_tags(text)
+
+
+def _glue_cues(pieces: list[tuple[str, bool, str]]) -> list[tuple[str, bool, str]]:
+    """A piece that is only inline cues ("[laughs]") goes in front of the next one of the same speaker."""
+    from .emotion import strip_tags
+    out: list[tuple[str, bool, str]] = []
+    carry: dict[str, str] = {}
+    for text, para, key in pieces:
+        if not re.search(r"\w", strip_tags(text)):
+            carry[key] = (carry.get(key, "") + " " + text).strip()
+            continue
+        out.append(((carry.pop(key, "") + " " + text).strip(), para, key))
+    return out
+
+
 async def _speak(pieces: list[tuple[str, bool, str]], opts: dict) -> tuple[np.ndarray, int, list, list[str]]:
     """pieces: [(text, paragraph end, voice chain key)] -> (samples, sr, segments, voices used)."""
     sr_out = 0
@@ -205,7 +223,7 @@ async def _speak(pieces: list[tuple[str, bool, str]], opts: dict) -> tuple[np.nd
         if not len(x):
             continue
         audio.append(x)
-        segs.append((t, t + len(x) / sr_out, text, key))
+        segs.append((t, t + len(x) / sr_out, _emo_strip(text), key))  # subtitles never show a [cue]
         t += len(x) / sr_out
         gap = float(opts["pause"]) * (2.0 if para else 1.0)
         if n + 1 < len(pieces) and pieces[n + 1][2] != key:
@@ -234,14 +252,17 @@ def srt_text(segs: list) -> str:
 async def render(text: str, target: Path, voice: str = "", lang: str = "", gender: str = "", rate: float | None = None,
                  pitch: float | None = None, emotion: float | None = None, pause: float | None = None,
                  preset: str | None = None, room: bool | None = None, speakers: dict | None = None,
-                 srt: bool = False) -> dict:
+                 srt: bool = False, mood: str | None = None) -> dict:
     cfg = settings()
     text = (text or "").strip()
     if not re.search(r"\w", text):
         raise engines.VoiceError("nothing to read")
     lang = (lang or (lang_of(voice) if voice else "") or load_settings().get("language") or "tr")[:2].lower()
+    from . import emotion as _emo
     opts = {"rate": float(rate or cfg["rate"]), "emotion": float(cfg["emotion"] if emotion is None else emotion),
             "pause": float(cfg["pause"] if pause is None else pause), "lang": lang, "_chains": {},
+            # the mood of the whole reading (voice/emotion.py): the call's, else the one of Settings > Voices
+            "feel": _emo.clean(cfg.get("mood") if mood is None else mood),
             "moods": dict(cfg.get("moods") or {})}  # voice packs: the style chosen per pack (Settings > Voices)
     dialog = parse_dialog(text, speakers or {})
     pieces: list[tuple[str, bool, str]] = []
@@ -258,6 +279,9 @@ async def render(text: str, target: Path, voice: str = "", lang: str = "", gende
     else:
         opts["_chains"]["_"] = await chain_for(voice, lang, gender)
         pieces = [(s, end, "_") for s, end in split(text)]
+    pieces = _glue_cues(pieces)
+    if not pieces:
+        raise engines.VoiceError("nothing to read")
     samples, sr, segs, used = await _speak(pieces, opts)
     await asyncio.to_thread(studio.encode, samples, sr, target, preset or cfg["studio"],
                             float(cfg["pitch"] if pitch is None else pitch), bool(cfg["room"] if room is None else room))

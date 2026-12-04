@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Cloud, Copy, Cpu, Download, FileAudio, Globe2, Loader2, Mic, Pause, Play, Save, Search, Sparkles, Volume2 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
-import { CLOUD_ENGINES, ENGINE_LABEL, LANG_NAMES, QUALITY_ORDER, SAMPLES, clampRate, defaultVoiceOf, installVoice, loadVoices, previewVoice, speaks, stopPreview } from "../lib/voices";
+import { CLOUD_ENGINES, CUES, ENGINE_LABEL, LANG_NAMES, MOODS, QUALITY_ORDER, SAMPLES, clampRate, defaultVoiceOf, emotionOf, installVoice, loadVoices, previewVoice, speaks, stopPreview } from "../lib/voices";
 import { Button, Modal, inputCls } from "./ui";
 import Select from "./Select";
 
@@ -21,7 +21,58 @@ export function EngineBadge({ engine }) {
   return <span className={`shrink-0 rounded-md px-1.5 py-px text-[10px] font-medium ${ENGINE_TONE[engine] || (CLOUD_ENGINES.includes(engine) ? CLOUD_TONE : PACK_TONE)}`}>{ENGINE_LABEL[engine] || engine}</span>;
 }
 
-export function ToneSliders({ value, onChange, presets }) {
+// How the chosen voice acts emotion (voice/emotion.py): a small badge with the guide's words for it
+export function EmotionBadge({ voice }) {
+  const t = useT();
+  const [s, setS] = useState(null);
+  useEffect(() => { let on = true; if (voice) emotionOf(voice).then((d) => on && setS(d?.voice || null)); else setS(null); return () => { on = false; }; }, [voice]);
+  if (!s) return null;
+  const strong = ["tags", "direction", "moods", "style"].includes(s.kind);
+  return <span title={t(`emo_kind_${s.kind}_d`)} className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-px text-[10px] font-medium ${strong ? "bg-ok/12 text-ok" : "bg-hover text-muted"}`}>
+    <Sparkles size={10} />{t(`emo_kind_${s.kind}`)}</span>;
+}
+
+// The mood of the reading: "" follows Settings > Voices (where `own` is set, the list is the setting itself)
+export function MoodSelect({ value, onChange, voice, own = false, moods }) {
+  const t = useT();
+  const list = moods || MOODS;
+  return (
+    <div className="flex items-center gap-2 text-[11.5px] text-muted">
+      <span className="w-20 shrink-0">{t("emo_mood")}</span>
+      <div className="min-w-0 flex-1">
+        <Select size="sm" value={value || ""} onChange={onChange} ariaLabel={t("emo_mood")}
+          options={[...(own ? [] : [{ value: "", label: t("emo_mood_default") }]),
+            ...list.map((m) => ({ value: m === "neutral" && own ? "" : m, label: t(`emo_m_${m}`) }))]} />
+      </div>
+      {voice && <EmotionBadge voice={voice} />}
+    </div>
+  );
+}
+
+// Inline cues for a text box: a click puts "[laughs] " at the caret (acted out by ElevenLabs v3/v4, Gemini, gpt-4o-mini-tts;
+// the first cue of a sentence is its mood on local packs with styles; removed elsewhere)
+export function CueBar({ areaRef, value, onChange }) {
+  const t = useT();
+  const put = (c) => {
+    const el = areaRef?.current;
+    const tag = `[${c}] `;
+    const a = el ? el.selectionStart : value.length, b = el ? el.selectionEnd : value.length;
+    const next = value.slice(0, a) + tag + value.slice(b);
+    onChange(next);
+    requestAnimationFrame(() => { if (el) { el.focus(); el.selectionStart = el.selectionEnd = a + tag.length; } });
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      <span className="mr-0.5 text-[10.5px] text-subtle" title={t("emo_cues_d")}>{t("emo_cues")}</span>
+      {CUES.map((c) => (
+        <button key={c} type="button" onClick={() => put(c)} title={t("emo_cues_d")}
+          className="rounded-md border border-line px-1.5 py-0.5 font-mono text-[10.5px] text-muted hover:border-accent hover:text-accent">[{c}]</button>
+      ))}
+    </div>
+  );
+}
+
+export function ToneSliders({ value, onChange, presets, voice, ownMood = false }) {
   const t = useT();
   const row = (k, label, min, max, step, fmt, def) => (
     <div className="flex items-center gap-2 text-[11.5px] text-muted">
@@ -35,6 +86,7 @@ export function ToneSliders({ value, onChange, presets }) {
       {row("rate", t("vl_rate"), 0.5, 2, 0.05, (v) => `${(+v).toFixed(2)}×`, 1)}
       {row("pitch", t("vl_pitch"), -6, 6, 0.5, (v) => `${v > 0 ? "+" : ""}${(+v).toFixed(1)}`, 0)}
       {row("emotion", t("vl_emotion"), 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`, 0.5)}
+      <MoodSelect value={value.mood} onChange={(m) => onChange({ ...value, mood: m })} voice={voice} own={ownMood} />
       {presets && (
         <div className="flex items-center gap-2 text-[11.5px] text-muted">
           <span className="w-20 shrink-0">{t("vl_studio")}</span>
@@ -48,7 +100,7 @@ export function ToneSliders({ value, onChange, presets }) {
   );
 }
 
-export function VoicePicker({ value, onChange, sample, height = "max-h-64", tone = false, installedOnly: onlyInst = false }) {
+export function VoicePicker({ value, onChange, sample, height = "max-h-64", tone = false, installedOnly: onlyInst = false, onEngine }) {
   const t = useT();
   const cur = value && typeof value === "object" ? value : value ? { voice: value } : {};
   const ui = useStore.getState().prefs?.lang || "tr";
@@ -61,6 +113,7 @@ export function VoicePicker({ value, onChange, sample, height = "max-h-64", tone
   const [busy, setBusy] = useState("");
   const [inst, setInst] = useState({}); // id -> frac while downloading
   useEffect(() => { loadVoices().then(setData).catch(() => setData({ voices: [] })); }, []);
+  useEffect(() => { onEngine?.(engine); }, [engine]); // the parent shows the chosen cloud engine's own settings
   const all = data?.voices || [];
   useEffect(() => { // the chosen voice's language is shown first
     const v = all.find((x) => x.id === cur.voice);
@@ -123,7 +176,7 @@ export function VoicePicker({ value, onChange, sample, height = "max-h-64", tone
     stopPreview(); setPlaying("");
     setBusy(v.id);
     try {
-      const a = await previewVoice({ text: textFor(v), voice: v.id, rate: cur.rate, pitch: cur.pitch, emotion: cur.emotion, preset: cur.studio || undefined });
+      const a = await previewVoice({ text: textFor(v), voice: v.id, rate: cur.rate, pitch: cur.pitch, emotion: cur.emotion, preset: cur.studio || undefined, mood: cur.mood || undefined });
       setPlaying(v.id);
       const end = () => setPlaying((p) => (p === v.id ? "" : p));
       a.addEventListener("ended", end); a.addEventListener("pause", end);
@@ -188,7 +241,7 @@ export function VoicePicker({ value, onChange, sample, height = "max-h-64", tone
           );
         })}
       </div>
-      {tone ? <ToneSliders value={cur} onChange={onChange} presets={data?.presets} /> : (
+      {tone ? <ToneSliders value={cur} onChange={onChange} presets={data?.presets} voice={cur.voice || auto} /> : (
         <div className="flex items-center gap-2 text-[11.5px] text-muted">
           <span className="shrink-0">{t("vl_rate")}</span>
           <input type="range" min={0.5} max={2} step={0.05} value={clampRate(cur.rate)} onChange={(e) => onChange({ ...cur, rate: +e.target.value })} className="min-w-0 flex-1" />
@@ -213,6 +266,7 @@ export function TTSDialog() {
   const [busy, setBusy] = useState(false);
   const [out, setOut] = useState(null); // {url, blob}
   const [saved, setSaved] = useState("");
+  const area = useRef(null);
   const close = () => useStore.setState({ dialog: null });
   const make = async () => {
     if (!text.trim()) return;
@@ -225,7 +279,7 @@ export function TTSDialog() {
       }
       const r = await fetch("/api/voices/preview", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: text.trim(), voice: v, rate: clampRate(voice.rate), pitch: voice.pitch, emotion: voice.emotion,
-          preset: voice.studio || undefined }) });
+          preset: voice.studio || undefined, mood: voice.mood || undefined }) });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail?.message || `HTTP ${r.status}`);
       const blob = await r.blob();
       setOut({ url: URL.createObjectURL(blob), blob, voice: v });
@@ -248,7 +302,8 @@ export function TTSDialog() {
         <Button variant="primary" onClick={make} disabled={busy || !text.trim()}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Mic size={14} />}{t("vl_make")}</Button></>}>
       <div className="space-y-3 text-[13px]">
         <p className="text-xs leading-snug text-muted">{t("vl_tts_desc")}</p>
-        <textarea className={`${inputCls} h-28`} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("vl_tts_ph")} maxLength={3000} />
+        <textarea ref={area} className={`${inputCls} h-28`} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("vl_tts_ph")} maxLength={3000} />
+        <CueBar areaRef={area} value={text} onChange={setText} />
         <div className="text-right text-[11px] text-subtle">{text.length} / 3000</div>
         <VoicePicker value={voice} onChange={setVoice} sample={text.trim().slice(0, 200)} tone />
         {out && (

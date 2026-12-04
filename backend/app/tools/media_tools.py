@@ -515,7 +515,10 @@ async def speech_to_text(ctx, args, body):
       "(tr-TR-EmelNeural). "
       "Leave voice empty: the user's default voice for the language (gender female/male picks one). Tone: rate "
       "0.5-2.0, pitch -6..+6 semitones, emotion 0-1, pause (seconds between sentences), studio natural|podcast|"
-      "broadcast|video|warm|none. Dialogs: lines 'Name: text' with speakers {\"Ayşe\": \"female\", \"Can\": "
+      "broadcast|video|warm|none. Emotion: mood happy|excited|calm|sad|angry|surprised|whisper|curious|mysterious|"
+      "sarcastic|fearful|tender|serious for the whole text, and inline cues in front of a sentence ([laughs], "
+      "[sighs], [whispers], [sad], [excited]...) that ElevenLabs v3/v4, Gemini and gpt-4o-mini-tts act out and "
+      "local packs with styles use as the sentence's mood (never read aloud). Dialogs: lines 'Name: text' with speakers {\"Ayşe\": \"female\", \"Can\": "
       "\"male\"} (or voice ids) are read by different voices. srt=true also writes subtitles with real timings.",
       {"text": S("The text to read"), "path": S("Output path (default speech.mp3)"),
        "language": S("Language code: tr, en, de..."), "gender": S("female | male"),
@@ -523,6 +526,9 @@ async def speech_to_text(ctx, args, body):
        "rate": {"type": "number", "description": "Speed 0.5-2.0 (default from settings)"},
        "pitch": {"type": "number", "description": "Semitones -6..+6"},
        "emotion": {"type": "number", "description": "0 calm .. 1 expressive"},
+       "mood": S("Mood of the whole reading", enum=["", "happy", "excited", "calm", "sad", "angry", "surprised",
+                                                     "whisper", "curious", "mysterious", "sarcastic", "fearful",
+                                                     "tender", "serious"]),
        "pause": {"type": "number", "description": "Seconds between sentences"},
        "studio": S("Finish", enum=["natural", "podcast", "broadcast", "video", "warm", "none"]),
        "speakers": {"type": "object", "description": "Dialog: {speaker name: voice id | female | male}"},
@@ -555,6 +561,7 @@ async def text_to_speech(ctx, args, body):
             text, target, (args.get("language") or ctx.lang or "tr").strip().lower()[:3],
             (args.get("voice") or "").strip(), (args.get("gender") or "").strip(), num("rate"),
             pitch=num("pitch"), emotion=num("emotion"), pause=num("pause"),
+            mood=(str(args.get("mood")).strip().lower() if args.get("mood") else None),
             preset=(args.get("studio") or None), speakers=speakers if isinstance(speakers, dict) else None,
             srt=str(args.get("srt", "")).lower() in ("true", "1", "yes"))
     except Exception as e:  # offline, unknown voice...

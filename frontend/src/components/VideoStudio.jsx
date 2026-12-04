@@ -8,7 +8,7 @@ import { api } from "../lib/api";
 import { inputCls } from "./ui";
 import Select from "./Select";
 import VideoPlayer from "./VideoPlayer";
-import { VoicePicker } from "./VoiceLibrary";
+import { CueBar, MoodSelect, VoicePicker } from "./VoiceLibrary";
 
 // Video Studio: a live, interactive editor over the same project file the edit_video tool renders
 // (<name>.timeline.json). The browser plays it with the engine's own timing (scene starts, transitions, Ken Burns,
@@ -131,15 +131,21 @@ function posStyle(v, axis, frame) {
   return { top: `${50 + off}%`, ty: -50 };
 }
 
-function useStageSize(ref) {
-  const [size, setSize] = useState({ w: 640, h: 360 });
+// The stage's inner size. A callback ref: the stage mounts only after the timeline loads (a spinner first), so an
+// effect on a ref object ran once with nothing to observe and the picture kept the 640x360 guess, which on phones
+// overflowed over the header and the controls.
+function useStageSize() {
+  const [el, setEl] = useState(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
-    if (!ref.current) return;
+    if (!el) return undefined;
+    const r = el.getBoundingClientRect();
+    setSize({ w: r.width, h: r.height });
     const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }));
-    ro.observe(ref.current);
+    ro.observe(el);
     return () => ro.disconnect();
-  }, [ref]);
-  return size;
+  }, [el]);
+  return [size, setEl];
 }
 
 // ---------------------------------------------------------------- effects (preview approximations of the ffmpeg ones)
@@ -405,11 +411,13 @@ function VoiceOverPanel({ t, st, onAdd, defaultVoice, onClose }) {
   const [text, setText] = useState("");
   const [voice, setVoice] = useState(defaultVoice || {});
   const [busy, setBusy] = useState(false);
+  const area = useRef(null);
   const make = async () => {
     if (!text.trim()) return;
     setBusy(true);
     try {
-      const r = await api.post(st.fileApi("/video/voice"), { text: text.trim(), voice: voice.voice || "", rate: num(voice.rate, 1) });
+      const r = await api.post(st.fileApi("/video/voice"), { text: text.trim(), voice: voice.voice || "", rate: num(voice.rate, 1),
+        ...(voice.mood ? { mood: voice.mood } : {}), ...(voice.emotion != null ? { emotion: voice.emotion } : {}) });
       onAdd(r);
       setText("");
     } catch (e) { st.notify(t("vs_voice_failed"), "error", e.message); }
@@ -420,8 +428,15 @@ function VoiceOverPanel({ t, st, onAdd, defaultVoice, onClose }) {
       <div className="flex items-center"><h3 className="mr-auto text-[13px] font-semibold">{t("vs_voiceover")}</h3>
         <button onClick={onClose} className="rounded-lg p-1 text-muted hover:bg-hover"><X size={15} /></button></div>
       <p className="text-[11.5px] leading-snug text-subtle">{t("vs_voiceover_desc")}</p>
-      <textarea className={`${fieldCls} h-20`} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("vs_voiceover_ph")} />
+      <textarea ref={area} className={`${fieldCls} h-20`} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("vs_voiceover_ph")} />
+      <CueBar areaRef={area} value={text} onChange={setText} />
       <VoicePicker value={voice} onChange={setVoice} sample={text} />
+      <MoodSelect value={voice.mood} onChange={(m) => setVoice({ ...voice, mood: m })} voice={voice.voice} />
+      <div className="flex items-center gap-2 text-[11.5px] text-muted">
+        <span className="w-20 shrink-0">{t("vl_emotion")}</span>
+        <input type="range" min={0} max={1} step={0.05} value={voice.emotion ?? 0.5} onChange={(e) => setVoice({ ...voice, emotion: +e.target.value })} className="min-w-0 flex-1" />
+        <span className="w-10 text-right font-mono tabular-nums">{Math.round((voice.emotion ?? 0.5) * 100)}%</span>
+      </div>
       <button onClick={make} disabled={busy || !text.trim()} className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent py-2 text-[12.5px] font-medium text-accent-fg disabled:opacity-50">
         {busy ? <Loader2 size={14} className="animate-spin" /> : <Mic size={14} />}{t("vs_voiceover_add")}</button>
     </div>
@@ -456,7 +471,6 @@ export default function VideoStudio() {
   const hist = useRef({ past: [], future: [] });
   const lastLocal = useRef(0);
   const lastSaved = useRef("");
-  const stageRef = useRef(null);
   const stageBox = useRef(null);
   const videoRefs = useRef({});
   const musicRef = useRef(null);
@@ -464,7 +478,7 @@ export default function VideoStudio() {
   const logEnd = useRef(null);
   const timelineRef = useRef(null);
   const propsRef = useRef(null);
-  const stage = useStageSize(stageRef);
+  const [stage, stageRef] = useStageSize();
 
   const raw = useCallback((p) => st.fileApi(`/fs/raw?path=${encodeURIComponent(p)}`), [st]);
   const media = useMemo(() => Object.fromEntries(mediaList.map((m) => [m.path, m])), [mediaList]);
@@ -950,11 +964,11 @@ export default function VideoStudio() {
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* phones: picture, controls and timeline keep their height; the settings panel below gets the rest and scrolls */}
         <section className="flex shrink-0 flex-col lg:min-h-0 lg:flex-1 lg:shrink">
-          <div ref={stageRef} className="relative flex h-[32vh] min-h-[170px] shrink-0 items-center justify-center bg-[#0b0b0f] p-1.5 sm:p-3 lg:h-auto lg:min-h-[200px] lg:flex-1"
+          <div ref={stageRef} className="relative flex h-[32vh] min-h-[170px] shrink-0 items-center justify-center overflow-hidden bg-[#0b0b0f] p-1.5 sm:p-3 lg:h-auto lg:min-h-[200px] lg:flex-1"
             onPointerDown={() => setSel(null)}>
             <div ref={stageBox} className="relative isolate overflow-hidden bg-black shadow-2xl"
               onPointerDown={(e) => { e.stopPropagation(); const k = sceneAt(time); if (k >= 0) focus({ kind: "scene", i: k }, { seek: false }); else setSel(null); }}
-              style={{ aspectRatio: `${frame.W} / ${frame.H}`, width: `min(100%, ${Math.max(stage.h - (stage.w < 640 ? 12 : 24), 40) * ratio}px)` }}>
+              style={{ aspectRatio: `${frame.W} / ${frame.H}`, maxHeight: "100%", width: stage.h ? `min(100%, ${Math.max(stage.h, 40) * ratio}px)` : "100%" }}>
               <StageInner tl={tl} tm={tm} time={time} raw={raw} frame={frame} sel={sel} setSel={(s) => focus(s, { seek: false })} playing={playing}
                 videoRefs={videoRefs} sceneVol={sceneVolDefault} dragLayer={dragLayer} resizeLayer={resizeLayer} globalOp={globalOp} T={T}
                 onTextDown={textDown} onTextResize={textResize} />
@@ -1101,8 +1115,7 @@ export default function VideoStudio() {
 const hasVoice = (tl) => !!(tl.voiceover || (tl.scenes || []).some((s) => s.say));
 
 function StageInner({ tl, tm, time, raw, frame, sel, setSel, playing, videoRefs, sceneVol, dragLayer, resizeLayer, globalOp, T, onTextDown, onTextResize }) {
-  const ref = useRef(null);
-  const size = useStageSize(ref);
+  const [size, ref] = useStageSize();
   const vign = VIGNETTE[tl.look];
   const gfx = fxLook(tl.effects || [], time);
   return (

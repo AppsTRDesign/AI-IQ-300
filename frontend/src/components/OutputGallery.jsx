@@ -43,14 +43,14 @@ function VoicePicker({ path, tts, voice, onDone }) {
   };
   // tone of the file: after "use this voice" the settings open, so speed / pitch / emotion / studio finish can be
   // tuned and the file written again with them
-  const [tone, setTone] = useState({ rate: tts.rate || 1, pitch: tts.pitch ?? 0, emotion: tts.emotion ?? 0.5, studio: tts.studio || "" });
+  const [tone, setTone] = useState({ rate: tts.rate || 1, pitch: tts.pitch ?? 0, emotion: tts.emotion ?? 0.5, studio: tts.studio || "", mood: tts.mood || "" });
   const [toneOpen, setToneOpen] = useState(false);
   const [presets, setPresets] = useState(null);
   useEffect(() => { loadVoices().then((d) => setPresets(d.presets || [])).catch(() => setPresets([])); }, []);
   const write = async (v, withTone) => {
     await api.post(useStore.getState().fileApi("/tts-file").split("?")[0], {
       text: tts.text, voice: v, path, rate: withTone.rate || 1, pitch: withTone.pitch, emotion: withTone.emotion,
-      preset: withTone.studio || undefined });
+      preset: withTone.studio || undefined, mood: withTone.mood || undefined });
   };
   const choose = async (v) => {
     setBusy(v); setError("");
@@ -100,7 +100,7 @@ function VoicePicker({ path, tts, voice, onDone }) {
         </button>
         {toneOpen && (
           <div className="space-y-2 border-t border-line px-2.5 py-2">
-            <ToneSliders value={tone} onChange={setTone} presets={presets} />
+            <ToneSliders value={tone} onChange={setTone} presets={presets} voice={current} />
             <div className="flex justify-end">
               <button onClick={applyTone} disabled={!!busy}
                 className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-accent-fg disabled:opacity-50">
