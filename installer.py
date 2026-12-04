@@ -71,6 +71,24 @@ T = {
     "mob_new": ("Android SDK bulunamadı: kullanıcı klasörüne kurulur (yönetici izni gerekmez, birkaç GB, bir kez).",
                 "No Android SDK found: it is installed in the user folder (no admin, several GB, once)."),
     "tts": ("Türkçe ses paketleri (TTS, seçilenler)", "Turkish voice packs (TTS, the chosen ones)"),
+    "wsl": ("PHP/MySQL test sunucusu (WSL2 Ubuntu + Apache + PHP + MySQL + phpMyAdmin)",
+            "PHP/MySQL test server (WSL2 Ubuntu + Apache + PHP + MySQL + phpMyAdmin)"),
+    "wsl_title": ("PHP / MySQL test sunucusu (WSL2): modeller PHP, Laravel, WordPress ve MySQL sitelerini burada "
+                  "çalıştırıp test eder; phpMyAdmin dahil.",
+                  "PHP / MySQL test server (WSL2): the models run and test PHP, Laravel, WordPress and MySQL sites "
+                  "here; phpMyAdmin included."),
+    "wsl_found": ("Bu bilgisayarda bulunanlar (yeniden kurulmaz, sadece eksikler eklenir):",
+                  "Already on this computer (not installed again; only missing parts are added):"),
+    "wsl_no_wsl": ("WSL kurulu değil: Windows yönetici izni ister (UAC) ve ardından yeniden başlatma gerekir; "
+                   "sonra install.bat'ı tekrar çalıştırın.",
+                   "WSL is not installed: Windows asks for administrator permission (UAC) and then a restart; "
+                   "run install.bat again after it."),
+    "wsl_no_ubuntu": ("Ubuntu yok: Ubuntu 24.04 kurulur (~400 MB) ve paketler eklenir (~350 MB).",
+                      "No Ubuntu yet: Ubuntu 24.04 is installed (~400 MB) and the packages added (~350 MB)."),
+    "wsl_ask": ("PHP/MySQL test sunucusu kurulsun/tamamlansın mı? [E/h]: ",
+                "Set up / complete the PHP/MySQL test server? [Y/n]: "),
+    "wsl_restart": ("WSL açıldı: Windows'u yeniden başlatıp install.bat'ı tekrar çalıştırın",
+                    "WSL switched on: restart Windows and run install.bat again"),
     "tts_title": ("Türkçe yerel ses paketleri (TTS) kurulsun mu? Her paket kendi ortamına kurulur; sonradan "
                   "Ayarlar > Sesler'den de eklenip silinebilir.",
                   "Install the local Turkish voice packs (TTS)? Each pack gets its own environment; they can also be "
@@ -630,14 +648,96 @@ def pack_table() -> dict:
 
 
 def step_mobile(ui: UI) -> str:
+    me = next(s for s in ui.steps if s.key == "mobile")
     if OFFLINE:
-        ui.steps[-1].note = tr("offline")
+        me.note = tr("offline")
         return "warn"
     # mobile_setup.py reports "PROGRESS <0..1> <detail>" (bytes downloaded, sdkmanager's own %) -> live bars + ETA
     code = sh(ui, [str(VENV_PY), str(ROOT / "backend" / "mobile_setup.py")])
     if code != 0:
-        ui.steps[-1].note = (ui.err or "")[:120]
+        me.note = (ui.err or "")[:120]
     return "ok" if code == 0 else "warn"
+
+
+def step_wsl(ui: UI) -> str:
+    """WSL2 + Ubuntu + Apache + PHP + MySQL + phpMyAdmin (backend/wsl_setup.py: PROGRESS lines -> live bar + ETA).
+    Exit 3: WSL was switched on and Windows must restart; a failure is a warning (the app works without it)."""
+    me = next(s for s in ui.steps if s.key == "wsl")
+    if OFFLINE:
+        me.note = tr("offline")
+        return "warn"
+    code = sh(ui, [str(VENV_PY), str(ROOT / "backend" / "wsl_setup.py")])
+    if code == 3:
+        me.note = tr("wsl_restart")
+    elif code != 0:
+        me.note = (ui.err or ui.last or "")[:120]
+    return "ok" if code == 0 else "warn"
+
+
+def _wsl_out(argv: list[str], stdin: str | None = None, timeout: int = 90) -> tuple[int, str]:
+    try:
+        r = subprocess.run(argv, input=stdin.encode() if stdin else None, capture_output=True, timeout=timeout,
+                           env={**os.environ, "WSL_UTF8": "1"})
+    except (OSError, subprocess.TimeoutExpired):
+        return 1, ""
+    raw = r.stdout or b""
+    text = raw.decode("utf-16-le", "replace") if raw.count(b"\x00") > len(raw) // 4 else raw.decode("utf-8", "replace")
+    return r.returncode, text.replace("\x00", "")
+
+
+def wsl_check() -> dict | None:
+    """What WSL has already (standard library only; the virtual environment may not exist yet). None: not Windows."""
+    if os.name != "nt":
+        return None
+    exe = shutil.which("wsl")
+    if not exe or _wsl_out([exe, "--status"])[0] != 0:
+        return {"wsl": False}
+    _, out = _wsl_out([exe, "-l", "-v"])
+    names = []
+    for line in out.splitlines()[1:]:
+        m = re.match(r"^\s*\*?\s*(\S+)\s+\S+\s+(\d)\s*$", line)
+        if m and m.group(1).lower().startswith("ubuntu") and m.group(2) == "2":
+            names.append(m.group(1))
+    if not names:
+        return {"wsl": True, "ubuntu": None}
+    distro = sorted(names, reverse=True)[0]
+    probe = ("for c in php mysql apache2 composer; do command -v $c >/dev/null && echo HAVE=$c; done; "
+             "[ -f /usr/share/phpmyadmin/index.php ] && echo HAVE=phpmyadmin; "
+             "mysql --version 2>/dev/null | grep -qi mariadb && echo HAVE=mariadb; true\n")
+    _, have = _wsl_out([exe, "-d", distro, "-u", "root", "--", "bash", "-s"], probe, timeout=120)
+    found = set(re.findall(r"HAVE=(\w+)", have))
+    return {"wsl": True, "ubuntu": distro, "have": found}
+
+
+def ask_wsl(info: dict | None) -> bool:
+    if info is None:  # not Windows
+        return False
+    pre = os.environ.get("AIIQ_WSL", "").strip().lower()
+    if pre in ("1", "y", "e", "yes", "evet"):
+        return True
+    if pre in ("0", "n", "h", "no", "hayir", "hayır"):
+        return False
+    print(f"\n {C['b']}{tr('wsl_title')}{C['r']}")
+    if not info.get("wsl"):
+        print(f"   {C['ye']}{tr('wsl_no_wsl')}{C['r']}")
+    elif not info.get("ubuntu"):
+        print(f"   {C['d']}{tr('wsl_no_ubuntu')}{C['r']}")
+    else:
+        have = info.get("have") or set()
+        print(f"   {C['d']}{tr('wsl_found')}{C['r']}")
+        rows = [("WSL2 Ubuntu", info["ubuntu"]), ("PHP", "php" in have), ("Apache", "apache2" in have),
+                ("MariaDB" if "mariadb" in have else "MySQL", "mysql" in have), ("phpMyAdmin", "phpmyadmin" in have),
+                ("Composer", "composer" in have)]
+        for name, val in rows:
+            mark = f"{C['gr']}{G['have']}{C['r']}" if val else f"{C['re']}{G['miss']}{C['r']}"
+            print(f"   {mark} {name:<12} {C['d']}{val if isinstance(val, str) else tr('found') if val else tr('missing')}{C['r']}")
+    if not sys.stdin or not sys.stdin.isatty():
+        return False
+    try:
+        ans = input(" " + tr("wsl_ask")).strip().lower()
+    except EOFError:
+        return False
+    return ans in ("", "e", "y", "evet", "yes")
 
 
 def _dirs(p: Path) -> list[str]:
@@ -725,7 +825,8 @@ def main() -> int:
             print(f"   {C['d']}{tr('net_proxy', px=next(iter(NET_ENV.values())))}{C['r']}")
     steps = [Step("tools", 60, step_tools), Step("venv", 15, step_venv), Step("pip", 240, step_pip),
              Step("browser", 90, step_browser), Step("npm", 120, step_npm), Step("build", 45, step_build),
-             Step("voices", 90, step_voices), Step("tts", 900, step_tts), Step("mobile", 600, step_mobile)]
+             Step("voices", 90, step_voices), Step("tts", 900, step_tts), Step("mobile", 600, step_mobile),
+             Step("wsl", 600, step_wsl)]
     TTS_PICK[:] = ask_tts()
     tts_step = next(s for s in steps if s.key == "tts")
     if not TTS_PICK:
@@ -734,10 +835,18 @@ def main() -> int:
         tts_step.weight = 900 if TTS_PICK == ["light"] else 3600 if "all" not in TTS_PICK else 9000
     info = mobile_check()
     mobile = ask_mobile(info)
+    mobile_step = next(s for s in steps if s.key == "mobile")
     if not mobile:
-        steps[-1].state = "skip"
+        mobile_step.state = "skip"
     elif info and info.get("sdk_found"):
-        steps[-1].weight = 120  # an SDK is there: only updates and missing parts
+        mobile_step.weight = 120  # an SDK is there: only updates and missing parts
+    winfo = wsl_check()
+    wsl_step = next(s for s in steps if s.key == "wsl")
+    if not ask_wsl(winfo):
+        wsl_step.state = "skip"
+    else:  # the weight follows the work left: a new Ubuntu, only packages, or only the settings
+        have = (winfo or {}).get("have") or set()
+        wsl_step.weight = 900 if not (winfo or {}).get("ubuntu") else 60 if {"php", "apache2", "mysql", "phpmyadmin"} <= have else 420
     print(f"\n {C['b']}{tr('plan')}{C['r']}")
     for i, s in enumerate(x for x in steps if x.state != "skip"):
         print(f"   {C['d']}{i + 1}.{C['r']} {tr(s.key)}")

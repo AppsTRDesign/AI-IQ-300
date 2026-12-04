@@ -4,6 +4,22 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](PROJECT_STATE.md).
 
+## New in v0.23.0 (PHP / MySQL test server in WSL2: installed by install.bat or by the model, used for every PHP site)
+
+- **One question in `install.bat`:** the PHP / MySQL test server in WSL2 - Ubuntu 24.04 + Apache + PHP 8 + MySQL + phpMyAdmin + Composer (and curl, git, unzip, rsync). The installer shows what the computer already has and installs only what is missing, with the live progress bar and time left (each package counted as it is unpacked and set up). `AIIQ_WSL=1` / `0` answers without a prompt.
+  - an Ubuntu distro already in WSL is used (Docker Desktop's default distro is never touched); without one Ubuntu 24.04 is installed without a Linux user prompt
+  - a MariaDB already in that Ubuntu is kept and used: MySQL is not installed next to it (that would remove MariaDB and its data)
+  - without WSL itself Windows asks for administrator permission once and a restart; the installer says so and the next run continues
+- **The models know it - `wsl_env` tool:** it opens by itself for PHP, Laravel, WordPress, MySQL, phpMyAdmin or Composer work. `status` first; not ready -> the model runs `setup` itself. Then:
+  - `site`: serves a project folder with Apache on its own port (`http://localhost:8090/`, `8091`...), `.htaccess` and mod_rewrite on, Laravel / Symfony `public/` found by itself; `copy=true` serves a copy inside Linux (faster, writable uploads)
+  - `db`: a utf8mb4 database with its DSN, user and password; `sql`: SQL or a dump import
+  - `run`: any Linux command in the project folder (composer install, php artisan migrate, phpunit)
+  - `test`: `php -l` on every file, PHPUnit / Pest when the project has them, the page requested, PHP errors from the page and the site's own Apache log
+  - phpMyAdmin at `http://localhost:8088/phpmyadmin/`; everything is reachable from Windows and the browser tools
+- **Prompts and skill:** the work rules and the `localhost-project` skill send PHP / MySQL sites to the WSL server instead of `php -S` or XAMPP (`php -S` stays the fallback when WSL cannot be set up).
+- **Measured on a real computer:** an Ubuntu 24.04 with PHP 8.3 and MariaDB 10.11 got Apache 2.4.58, phpMyAdmin and Composer 2.7.1 (110 packages); a PHP + MariaDB page answered from Windows on port 8090 and phpMyAdmin on 8088.
+- **README:** the release highlights now sit under "What is AI IQ 300?"; the roadmap is gone (video editor, image generation and stock services shipped in earlier versions, the WSL2 server in this one).
+
 ## New in v0.22.0 (full ElevenLabs integration, credit left for every cloud voice, emotional voice-over everywhere, a grouped Voices page)
 
 - **ElevenLabs, fully integrated:**

@@ -7,13 +7,20 @@ description: Finds or takes any project that needs a local server (Node, Python,
 description_tr: Yerel sunucu isteyen her projeyi (Node, Python, PHP, Ruby, Java, Go, Rust, .NET / ASP, statik site, Docker Compose) bulur veya alır; Windows, macOS ya da Linux'ta eksik çalışma ortamını, paketleri ve veritabanını kurar, kurulum hatalarını giderir, localhost'ta başlatır ve gerçek tarayıcıda uçtan uca test edip rapor verir.
 description_en: Finds or takes any project that needs a local server (Node, Python, PHP, Ruby, Java, Go, Rust, .NET / ASP, static sites, Docker Compose), installs every missing runtime, package and database on Windows, macOS or Linux, fixes the setup, starts it on localhost and tests it end to end in a real browser with a report.
 triggers: localhost|127\.0\.0\.1|yerel sunucu|local (dev )?server|sunucu(yu)? (kur|başlat|ayağa)|(start|run) the (dev )?server|xampp|wamp|mamp|\blamp\b|docker.compose|projeyi (kur|çalıştır|ayağa)|(kur|indir)(up|ip) (çalıştır|başlat|test)|(install|set ?up|run|clone) (and (run|test) )?(the|this|a|my) (repo|project|app)
-tools: run, start, stop, write_file, read_file, edit_file, list_dir, search_code, web_search, fetch_url, system_info, browser_navigate, browser_snapshot, browser_find, browser_click, browser_form, browser_type, browser_key, browser_wait, browser_inspect, browser_screenshot, browser_batch, browser_check, web_screenshot, make_doc, todo
+tools: run, start, stop, wsl_env, write_file, read_file, edit_file, list_dir, search_code, web_search, fetch_url, system_info, browser_navigate, browser_snapshot, browser_find, browser_click, browser_form, browser_type, browser_key, browser_wait, browser_inspect, browser_screenshot, browser_batch, browser_check, web_screenshot, make_doc, todo
 ---
 Goal: the project really answers on http://127.0.0.1:<port> and a test report says what works. Work like a senior
 DevOps + QA engineer: fast, one step at a time, read every command's output, fix the cause, never claim "running"
 or "passed" without a tool result that shows it (an HTTP 200, a page snapshot, a test runner summary).
 
 ## 0. Rules
+- PHP / MySQL / WordPress / Laravel / Symfony / CodeIgniter on Windows: the app's own WSL2 server does it
+  (`wsl_env`: Apache + PHP 8 + MySQL or MariaDB + phpMyAdmin + Composer in Ubuntu). `wsl_env action=status` first;
+  ready=false -> `action=setup` without asking (it is part of the app and installs only what is missing; only when
+  WSL itself is missing it needs admin and a Windows restart: tell the user). Then `action=db name=<proj>` for the
+  database, `action=run cwd=<folder>` for composer / artisan / migrations, `action=site path=<folder>` for the url,
+  the browser tools on that url, `action=test` for lint + PHPUnit + PHP errors. No XAMPP, no `php -S` on Windows
+  unless WSL cannot be set up.
 - Light, user-level installs need no question: language packages (pip / npm / composer / cargo / go / dotnet
   tools), portable zips, a runtime the project cannot start without (PHP, Node, Python, Go, .NET SDK).
 - Ask first (one line: what, why, the lighter option) and wait for the answer: database servers (MySQL, MariaDB,
@@ -64,9 +71,9 @@ smoke test, browser tests, automated tests, report.
 | `app.py` / `wsgi.py` with Flask | Flask | venv + requirements | `flask --app app run --port 5000` |
 | FastAPI in `main.py` / `pyproject` | FastAPI | venv (or `uv sync`) | `uvicorn main:app --port 8000` |
 | `streamlit` / `gradio` in requirements | Python UI | venv | `streamlit run app.py` / `python app.py` |
-| `artisan` | Laravel | `composer install`, `.env`, `php artisan key:generate` | `php artisan serve --port 8000` (+ `npm run dev` for Vite assets) |
-| `wp-config-sample.php` | WordPress | DB + `wp-config.php` | `php -S 127.0.0.1:8000` then the install page |
-| `spark` / `bin/console` / `index.php` | CodeIgniter / Symfony / PHP | `composer install` | `php spark serve` / `php -S 127.0.0.1:8000 -t public` |
+| `artisan` | Laravel | `composer install`, `.env`, `php artisan key:generate` (Windows: `wsl_env action=run`) | Windows: `wsl_env action=site` (finds `public/`); else `php artisan serve --port 8000` (+ `npm run dev` for Vite assets) |
+| `wp-config-sample.php` | WordPress | DB (`wsl_env action=db`) + `wp-config.php` | Windows: `wsl_env action=site copy=true` (writable uploads); else `php -S 127.0.0.1:8000`; then the install page |
+| `spark` / `bin/console` / `index.php` | CodeIgniter / Symfony / PHP | `composer install` | Windows: `wsl_env action=site`; else `php spark serve` / `php -S 127.0.0.1:8000 -t public` |
 | `Gemfile` + `config/routes.rb` | Rails | `bundle install` | `bin/rails db:prepare` then `bin/rails s -p 3000` |
 | `pom.xml` / `build.gradle(.kts)` | Java / Spring | wrapper first: `./mvnw` / `./gradlew` | `./mvnw spring-boot:run` / `./gradlew bootRun` |
 | `go.mod` | Go | `go mod download` | `go run .` (or `./cmd/<name>`) |
@@ -107,6 +114,8 @@ path of the new binary (winget: `%LOCALAPPDATA%\Microsoft\WinGet\Packages\...`) 
   (Stripe, mail, maps): use the framework's fake / log drivers (`MAIL_MAILER=log`) or leave the feature off and
   say so.
 - Database (prefer what needs no service):
+  - PHP + MySQL on Windows: `wsl_env action=db name=<proj>` (MySQL / MariaDB already running there; host 127.0.0.1,
+    port 3306, the user and password it returns; phpMyAdmin at the url of `wsl_env action=status`).
   - SQLite when the framework supports it (Django default, Laravel `DB_CONNECTION=sqlite`, Rails `sqlite3`,
     EF Core `Data Source=app.db`, Prisma `file:./dev.db`).
   - Docker available: `docker run -d --name <proj>-db -p 5432:5432 -e POSTGRES_PASSWORD=dev postgres:16`
