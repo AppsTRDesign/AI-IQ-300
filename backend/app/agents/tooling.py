@@ -50,7 +50,7 @@ VERIFY_ASK = re.compile(r"test\s*et|\btest\b|dene(yin|yip|)\b|çalıştır(?!abi
 WEB_FILE = re.compile(r"\.(?:html?|php|jsx?|tsx?|vue|svelte|css|astro)$|(?:^|[\\/])package\.json$", re.I)
 
 
-VERIFY_TOOLS = {"start", "web_screenshot", "browser_check", "browser_navigate", "browser_batch", "mobile_env",
+VERIFY_TOOLS = {"start", "web_screenshot", "browser_check", "browser_navigate", "browser_batch", "mobile_env", "wsl_env",
                 "browser_snapshot"}
 
 

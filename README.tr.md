@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/sürüm-0.22.0-2563eb" alt="sürüm">
+  <img src="https://img.shields.io/badge/sürüm-0.23.0-2563eb" alt="sürüm">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -16,26 +16,37 @@
 
 ---
 
-## 🆕 v0.22.0 ile gelenler
+## ✨ AI IQ 300 nedir?
 
-**Tam ElevenLabs entegrasyonu, tüm bulut sesleri için kalan kredi, her yerde duygulu seslendirme ve gruplanmış Sesler sayfası.**
+AI IQ 300, bilgisayarınızda çalışan ve ChatGPT/Claude tarzı sade bir sohbet arayüzüne sahip bir **yazılım geliştirme ve otomasyon merkezidir**. Ona bir hedef verirsiniz: klasörleri ve dosyaları oluşturur, PowerShell/CMD/Python/Node/PHP komutlarını çalıştırır, hataları ayıklar, uygulamayı tarayıcıda test eder ve sonucu size raporlar. Siz bir bulut sağlayıcı seçmedikçe verileriniz bilgisayarınızdan çıkmaz.
+
+> "PHP ile tam bir e-ticaret sitesi kur" deyin; proje yapısı, veritabanı, arayüz ve test adım adım oluşur. Model işi bir yapılacaklar listesine böler, her adımı sohbette canlı izlersiniz.
+
+## 🆕 Yenilikler
+
+### v0.23.0 · WSL2'de PHP / MySQL test sunucusu
+
+**Modeller artık PHP + MySQL sitelerini kendi bilgisayarınızdaki gerçek bir Linux sunucusunda kurup çalıştırıyor ve test ediyor.**
+
+| | Öne çıkanlar |
+|---|---|
+| 🐧 | **`install.bat`'ta tek soru:** WSL2 + Ubuntu 24.04 + Apache + PHP 8 + MySQL + phpMyAdmin + Composer, canlı ilerleme çubuğu ve kalan süreyle otomatik kurulur. Var olan korunur: kurulu Ubuntu kullanılır, kurulu MariaDB kalır (yanına zorla MySQL kurulmaz), yalnızca eksikler eklenir |
+| 🤖 | **Modeller bunu tanıyor:** yeni `wsl_env` aracı PHP, Laravel, WordPress ya da MySQL işinde kendiliğinden açılır. Kuruluysa kullanılır; eksikse model kendisi kurar (WSL'in kendisi bir kez yönetici izni ve Windows'un yeniden başlatılmasını ister) |
+| 🌐 | **Her proje kendi portunda:** `site` bir klasörü Apache ile yayınlar (`.htaccess`, mod_rewrite, Laravel `public/` kendiliğinden bulunur), `http://localhost:8090/`... adresinden Windows'tan ve tarayıcı araçlarından açılır; phpMyAdmin `http://localhost:8088/phpmyadmin/` adresinde |
+| 🗄️ | **Tek çağrıda veritabanı:** `db` utf8mb4 veritabanı oluşturur, DSN, kullanıcı ve şifreyi verir; `sql` SQL çalıştırır ya da döküm içe aktarır |
+| 🧪 | **Arka plan testleri:** `test` her dosyada `php -l` çalıştırır, projede varsa PHPUnit / Pest'i koşar, sayfayı ister ve sayfadaki ve sitenin Apache kaydındaki PHP hatalarını raporlar |
+
+### v0.22.0 · ElevenLabs, kalan kredi, duygulu seslendirme
 
 | | Öne çıkanlar |
 |---|---|
 | 🎙️ | **ElevenLabs tamamen uygulamanın içinde:** anahtarınızın kullanabildiği tüm modeller (v4, v3, Multilingual v2, Flash/Turbo v2.5 ...), arama, dil, aksan, kullanım alanı, cinsiyet, yaş ve sıralamalı topluluk ses kütüphanesi, ses ekleme / silme ve temizlenmiş klon kaydınızı anlık ses klonuna çeviren **ElevenLabs'e gönder** |
 | 🎛️ | **Pro ses ayarları:** stabilite, benzerlik, stil, konuşmacı güçlendirme, dil zorlama ve ses kalitesi; siz ayarlayana kadar her biri duyguyu izler |
 | 💳 | **Kalan kredi:** ElevenLabs'in gerçek bakiyesi (karakter, yenilenme tarihi, ses yuvaları); OpenAI, Google, Gemini ve Azure için uygulamanın harcaması ve ücretsiz kota |
-| 🎭 | **Her yerde duygulu seslendirme:** sesli yanıtlarda, yazıdan seste, Video Stüdyosu'nda ve klon stüdyosunda tek duygu, yoğunluk ve satır içi etiketler (`[laughs]`, `[whispers]`, `[sighs]` ...). Bulut modelleri (ElevenLabs v3/v4, Gemini, gpt-4o-mini-tts, Azure) ve duygulu yerel paketler (Seda, Ahenk, Kızagan, Trendyol, Fish, Pocket, Chatterbox) bunu kendi yoluyla uygular |
-| 🗂️ | **Sekmeli Sesler sayfası:** varsayılan ses ve ton, motorlar, yerel paketler, bulut sesleri, klon stüdyosu, duygu rehberi; bir bulut motorunun modeli, ayarları, bakiyesi ve kütüphanesi ses seçicinin hemen altında açılır |
-| 📱 | **Video Stüdyosu telefona sığıyor**, bulut ses listeleri yeniden başlatmadan sonra hemen açılıyor |
+| 🎭 | **Her yerde duygulu seslendirme:** sesli yanıtlarda, yazıdan seste, Video Stüdyosu'nda ve klon stüdyosunda tek duygu, yoğunluk ve satır içi etiketler (`[laughs]`, `[whispers]`, `[sighs]` ...), bulut modelleri ve yerel paketlerle |
+| 🗂️ | **Sekmeli Sesler sayfası**, bulut motorunun modeli, ayarları, bakiyesi ve kütüphanesi ses seçicinin hemen altında; **Video Stüdyosu telefona sığıyor** |
 
 v0.6'dan bugüne her sürüm: **[CHANGELOG.tr.md](CHANGELOG.tr.md)** · İndirmeler: [GitHub sürümleri](https://github.com/AppsTRDesign/AI-IQ-300/releases)
-
-## ✨ AI IQ 300 nedir?
-
-AI IQ 300, bilgisayarınızda çalışan ve ChatGPT/Claude tarzı sade bir sohbet arayüzüne sahip bir **yazılım geliştirme ve otomasyon merkezidir**. Ona bir hedef verirsiniz: klasörleri ve dosyaları oluşturur, PowerShell/CMD/Python/Node/PHP komutlarını çalıştırır, hataları ayıklar, uygulamayı tarayıcıda test eder ve sonucu size raporlar. Siz bir bulut sağlayıcı seçmedikçe verileriniz bilgisayarınızdan çıkmaz.
-
-> "PHP ile tam bir e-ticaret sitesi kur" deyin; proje yapısı, veritabanı, arayüz ve test adım adım oluşur. Model işi bir yapılacaklar listesine böler, her adımı sohbette canlı izlersiniz.
 
 ## 📊 Benchmark: dokuz gerçek görev, gerçek çıktıdan puan
 
@@ -179,6 +190,7 @@ Tek cümleden çalışan uygulamaya: komut yazılır, ajan planlar, bütün dosy
 - **Ses ile yönetim:** Cevaplar otomatik ya da her cevabın altındaki hoparlörle okunur. Doğal Microsoft sinir ağı sesleri (edge-tts, ücretsiz, anahtarsız) kadın/erkek etiketiyle listelenir ve her dil için ayrı seçilir; çevrimdışıyken tarayıcı sesleri kullanılır. Emojiler, semboller ve metin ifadeleri okunmaz. Sesli komut modunda konuşma kutuya yazılır, sesli komutlar uygulamayı yönetir: "gönder", "durdur", "onayla", "reddet", "yeni sohbet", "oku", "sus".
 - **Yerel Türkçe ses paketleri:** 18 açık kaynak Türkçe TTS motoru (Seda, Supertonic 3, Pocket-TTS, XTTS v2, Kızagan, Fish S2 Pro ...) Ayarlar > Sesler'den ya da kurulumdan, her biri kendi ortamına kuruluyor; uygulama bilgisayarın onları çalıştırıp çalıştıramayacağına bakıyor. Sesler kurulumda ölçülüyor (kadın/erkek gerçek perdeden), bazılarında duygu ya da referans sesten klonlama var, lisanslar görünüyor. Ölçülmüş sonuçlar: [eval/TTS_BENCHMARK.tr.md](eval/TTS_BENCHMARK.tr.md). Aynı anda en fazla üç ses modeli yüklü kalıyor; en uzun süredir boşta olan önce kapatılıyor.
 - **Bulut sesleri:** kendi anahtarınızla ElevenLabs, OpenAI TTS, Google Cloud TTS, Gemini TTS ve Azure AI Speech (sohbet sağlayıcıları gibi anahtar, test ve model). Sesleri tüm ses seçicilere katılıyor ve yalnızca seçildiğinde kullanılıyor. Her seçici motora göre süzüyor: her yerel motor, her kurulu ses paketi ve her bulut servisi, ses sayılarıyla.
+- **PHP / MySQL test sunucusu (WSL2, Windows):** Ubuntu + Apache + PHP + MySQL + phpMyAdmin + Composer; `install.bat` ya da modelin kendisi kurar. `wsl_env` aracı her projeyi kendi portunda yayınlar, veritabanı oluşturur, Linux komutlarını (composer, artisan, phpunit) çalıştırır ve siteleri arka planda test eder.
 - **Tam ElevenLabs:** anahtarınızın tüm modelleri, uygulama içinde topluluk ses kütüphanesi (arama, dil, aksan, kullanım alanı, cinsiyet, yaş, sıralama), ses ekleme / silme, temizlenmiş klon kaydını anlık ses klonu olarak gönderme ve pro ses ayarları (stabilite, benzerlik, stil, konuşmacı güçlendirme, dil zorlama, kalite). Her bulut ses servisi için **kalan kredi** (ElevenLabs'te gerçek bakiye, diğerlerinde uygulamanın harcaması ve ücretsiz kota).
 - **Her yerde duygulu seslendirme:** sesli yanıtlarda, yazıdan seste, Video Stüdyosu'nda ve klon stüdyosunda tek duygu, yoğunluk ve satır içi etiketler (`[laughs]`, `[whispers]` ...). ElevenLabs v3/v4 bunları oynar, Gemini ve gpt-4o-mini-tts yönerge, Azure SSML stili olarak alır, duygulu yerel paketler ve Chatterbox kendi yoluyla uygular; Ayarlar > Sesler > Duygu rehberi hangi motorunuzun ne yaptığını gösterir.
 - **Ses klonlama stüdyosu:** sesinizi kaydedin ya da yükleyin, kalite puanını görün (gürültü, kırpılma, süre, perde), temizleyin (gürültü, uğultu, tık, sert s, sessizlikler, seviye), orijinalle temizlenmişi karşılaştırın, her klonlama motorunda dinleyin, sonra seslendirici olarak saklayın ya da varsayılan ses yapın.
@@ -311,7 +323,7 @@ docker run hello-world
 
 ## 🛠️ Kurulum
 
-`install.bat` / `install.sh` şunları otomatik yapar: Python sanal ortamı (`.venv`), `requirements.txt` bağımlılıkları (FastAPI, Uvicorn, httpx, Playwright, python-docx, openpyxl, reportlab, python-pptx…), Playwright Chromium, arayüz paketleri ve derleme.
+`install.bat` / `install.sh` şunları otomatik yapar: Python sanal ortamı (`.venv`), `requirements.txt` bağımlılıkları (FastAPI, Uvicorn, httpx, Playwright, python-docx, openpyxl, reportlab, python-pptx…), Playwright Chromium, arayüz paketleri ve derleme. Ardından isteğe bağlı parçaları sorar: yerel Türkçe ses paketleri, Android test ortamı ve Windows'ta **WSL2 PHP / MySQL test sunucusu** (Ubuntu + Apache + PHP + MySQL + phpMyAdmin; kurulu olanlar korunur). `AIIQ_WSL=1` / `0` bu soruyu sormadan yanıtlar.
 
 ### Windows
 
@@ -421,14 +433,7 @@ Projenin tam durumu iki dilde tutuluyor: vizyon, mimari ve klasör yapısı, sü
 | MCP | `mcp_add`: npm, PyPI, GitHub'dan derlenen ve uzak sunucular; uçtan uca test edildi |
 | Araç zinciri | ffmpeg, git, gh, php, composer otomatik kurulur (winget / brew / apt) |
 | Beceriler | site-test, remote-server, social-media, ads-manager, graphics, mcp-servers, packages, code-review |
-| Sıradaki | Zaman çizelgeli video düzenleyici, görsel üretimi, stok servisleri, isteğe bağlı Docker sandbox |
-
-## 🗺️ Yol haritası
-
-1. **Tam zaman çizelgeli video düzenleyici (ffmpeg):** kırpma, kesme, birleştirme, yazı ve logo, müzik, geçişler, format dönüştürme; altyazı konuşmadan otomatik (faster-whisper) ya da verilen metinden; sohbette önizleme.
-2. **Güçlü resim üretimi:** varsayılan ücretsiz Pollinations (FLUX), anahtarla Hugging Face, Together, OpenAI, Gemini, Stability; istenen format ve ölçüyü algılar, yazıları resmin üstüne keskin basar.
-3. **Stok resim ve video servisleri:** Pexels, Pixabay, Unsplash, Openverse, Wikimedia (ücretsiz) ve Shutterstock, Getty, Adobe Stock, Storyblocks (ücretli; her indirmede fiyatıyla onay).
-4. **İsteğe bağlı Docker (WSL2) sandbox:** Komutları yalıtılmış konteynerde çalıştırma.
+| Test sunucuları | Mobil uygulamalar için Android emülatörü + Maestro; PHP siteleri için WSL2 Ubuntu + Apache + PHP + MySQL + phpMyAdmin |
 
 ## 👤 Geliştirici
 

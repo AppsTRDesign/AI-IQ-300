@@ -101,7 +101,9 @@ SYSTEM_CONTRACT = """# How this system works (the app enforces these; calls that
 2. Files: write_file writes a whole file; edit_file changes a file you read in this task. Code goes into files,
    never into the chat. Paths are from the task folder exactly as list_dir / tool results show them.
 3. Pictures: only stock_photo (real photos, several in one call) or generate_image. Never write_file an image.
-4. Servers: start (command and port, e.g. `php -S 127.0.0.1:8000`), then open the address the start result prints.
+4. Servers: start (command and port, e.g. `npm run dev`), then open the address the start result prints. PHP / MySQL
+   sites on Windows: wsl_env (Apache + PHP + MySQL in WSL2: status, setup if missing, site, test); `php -S` only when
+   WSL cannot be set up.
 5. Errors: read the error, fix its cause, never send the same failing call again. Repeated calls are stopped.
 6. Done means checked: a run-and-test job ends only after you ran / opened it; report only what results show. A web
    app / site is opened in the real browser (browser_navigate) and every console / network error it lists is fixed.
@@ -133,7 +135,8 @@ places: maps, nearby venues, my_location | memory: remember (the user's lasting 
 project: symbols, impact | team: an agent team on other models, ask_model | mcp, mcp_setup: MCP servers (mcp_search
 finds one for any service, mcp_add connects it yourself) |
 system: system_info (quick overview + date), hardware_info, software_info (CLIs, packages, MCP, skills), mobile_info | mobile: mobile_env (Android emulator, iOS simulator on macOS, Maestro
-UI tests: how to test a mobile app you built).
+UI tests: how to test a mobile app you built) | wsl: wsl_env (PHP + MySQL + phpMyAdmin server in WSL2 Ubuntu:
+serve and test PHP / MySQL sites; it installs itself when missing).
 Skills (ready instructions for a kind of work) load with use_skill NAME."""
 CHAT_NOTE = ("# What you can do\nBesides talking you can work on this computer when asked: files and code, commands, web "
              "research, documents (PDF/Word/Excel/PowerPoint), images, audio and video, websites in a browser, maps. "

@@ -209,6 +209,7 @@ GROUP_TOOLS = {
               "animate_image", "generate_video", "render_diagram"},
     "system": {"system_info", "hardware_info", "software_info", "mobile_info"},
     "mobile": {"mobile_env"},
+    "wsl": {"wsl_env"},
 }
 GROUPED = set().union(*GROUP_TOOLS.values())
 # The user's own account data (answered only from a tool, never from memory)
@@ -227,6 +228,8 @@ GOOGLE_ACT = re.compile(
 GROUP_WORDS = {
     "mobile": re.compile(r"\b(android|ios|iphone|apk|ipa|flutter|react\s*native|expo|capacitor|emülatör|emulator|"
                          r"simülatör|simulator|adb|maestro)\b|mobil\s*uygulama|mobile\s*app", re.I),
+    "wsl": re.compile(r"\b(php|mysql|mariadb|phpmyadmin|laravel|wordpress|symfony|codeigniter|cakephp|yii|apache|lamp|"
+                      r"wsl2?|ubuntu|composer|phpunit|pest)\b|\.php\b", re.I),
     "system": re.compile(r"donan[ıi]m|sistem\s*(bilgi|[öo]zellik)|bilgisayar[ıi]m|pc'?\s*(m|nin|imin)|[öo]zellikler|"
                          r"i[şs]lemci|ekran\s*kart|anakart|\bram\b|bellek|\bgpu\b|\bcpu\b|\bvram\b|disk|hardware|specs?\b|"
                          r"system\s*info|my\s*(pc|computer|machine)|processor|graphics\s*card|motherboard|"

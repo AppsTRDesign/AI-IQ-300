@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.22.0-2563eb" alt="version">
+  <img src="https://img.shields.io/badge/version-0.23.0-2563eb" alt="version">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -16,26 +16,37 @@
 
 ---
 
-## 🆕 New in v0.22.0
+## ✨ What is AI IQ 300?
 
-**Full ElevenLabs integration, credit left for every cloud voice, emotional voice-over everywhere and a grouped Voices page.**
+AI IQ 300 is a **software development and automation hub** that runs on your own computer behind a clean ChatGPT/Claude-style chat. Give it a goal: it creates folders and files, runs PowerShell/CMD/Python/Node/PHP commands, debugs errors, tests the app in a browser and reports back. Your data never leaves your computer unless you choose a cloud provider.
+
+> Say "build a full e-commerce site in PHP". The project structure, database, UI and tests are built step by step. The model splits the work into a to-do list and you follow every step live in the chat.
+
+## 🆕 What's new
+
+### v0.23.0 · PHP / MySQL test server in WSL2
+
+**The models now build, serve and test PHP + MySQL sites on a real Linux server on your own computer.**
+
+| | Highlight |
+|---|---|
+| 🐧 | **One question in `install.bat`:** WSL2 + Ubuntu 24.04 + Apache + PHP 8 + MySQL + phpMyAdmin + Composer, installed automatically with a live progress bar and time left. What is already there is kept: an existing Ubuntu is used, an existing MariaDB stays (MySQL is not forced next to it), only missing parts are added |
+| 🤖 | **The models know it:** a new `wsl_env` tool opens by itself for PHP, Laravel, WordPress or MySQL work. Ready: it is used; missing: the model installs it itself (WSL itself asks for admin once and a restart of Windows) |
+| 🌐 | **Every project on its own port:** `site` serves a folder with Apache (`.htaccess`, mod_rewrite, Laravel `public/` found by itself) at `http://localhost:8090/`..., reachable from Windows and the browser tools; phpMyAdmin at `http://localhost:8088/phpmyadmin/` |
+| 🗄️ | **Databases in one call:** `db` creates a utf8mb4 database and returns the DSN, user and password; `sql` runs SQL or imports a dump |
+| 🧪 | **Background tests:** `test` runs `php -l` on every file, PHPUnit / Pest when the project has them, requests the page and reports PHP errors from the page and the site's Apache log |
+
+### v0.22.0 · ElevenLabs, credit left, emotional voice-over
 
 | | Highlight |
 |---|---|
 | 🎙️ | **ElevenLabs, fully inside the app:** every model your key can use (v4, v3, Multilingual v2, Flash/Turbo v2.5 ...), the community voice library with search, language, accent, use case, gender, age and sort, add / remove voices, and **Send to ElevenLabs** to turn your cleaned clone recording into an Instant Voice Clone |
 | 🎛️ | **Pro voice settings:** stability, similarity, style, speaker boost, force language and audio quality; each one follows the emotion until you set it |
 | 💳 | **Credit left:** the real ElevenLabs balance (characters, reset date, voice slots), and this app's spend plus the free tier for OpenAI, Google, Gemini and Azure |
-| 🎭 | **Emotional voice-over everywhere:** one mood, an intensity and inline cues (`[laughs]`, `[whispers]`, `[sighs]` ...) in spoken replies, text to speech, the Video Studio and the clone studio. Cloud models (ElevenLabs v3/v4, Gemini, gpt-4o-mini-tts, Azure) and local packs with moods (Seda, Ahenk, Kızagan, Trendyol, Fish, Pocket, Chatterbox) act it in their own way |
-| 🗂️ | **Voices page in tabs:** default voice and tone, engines, local packs, cloud voices, clone studio, emotion guide; a cloud engine's model, settings, balance and library open right under the voice picker |
-| 📱 | **Video Studio fits phones**, and the cloud voice lists open at once after a restart |
+| 🎭 | **Emotional voice-over everywhere:** one mood, an intensity and inline cues (`[laughs]`, `[whispers]`, `[sighs]` ...) in spoken replies, text to speech, the Video Studio and the clone studio, with cloud models and local packs alike |
+| 🗂️ | **Voices page in tabs**, with a cloud engine's model, settings, balance and library right under the voice picker; **Video Studio fits phones** |
 
 Every version from v0.6 to today: **[CHANGELOG.md](CHANGELOG.md)** · Downloads: [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases)
-
-## ✨ What is AI IQ 300?
-
-AI IQ 300 is a **software development and automation hub** that runs on your own computer behind a clean ChatGPT/Claude-style chat. Give it a goal: it creates folders and files, runs PowerShell/CMD/Python/Node/PHP commands, debugs errors, tests the app in a browser and reports back. Your data never leaves your computer unless you choose a cloud provider.
-
-> Say "build a full e-commerce site in PHP". The project structure, database, UI and tests are built step by step. The model splits the work into a to-do list and you follow every step live in the chat.
 
 ## 📊 Benchmark: nine real tasks, scored from real output
 
@@ -179,6 +190,7 @@ From one sentence to a working app: the command is typed, the agent plans, write
 - **Voice control:** Answers are read aloud automatically or with the speaker under each answer. Natural Microsoft neural voices (edge-tts, free, no key) are listed with a female/male label and chosen per language; offline the browser's voices are used. Emoji, symbols and text emoticons are not read. In voice command mode speech is typed into the box and spoken commands run the app: "send", "stop", "approve", "deny", "new chat", "read", "quiet".
 - **Local Turkish voice packs:** 18 open-source Turkish TTS engines (Seda, Supertonic 3, Pocket-TTS, XTTS v2, Kızagan, Fish S2 Pro ...) install from Settings > Voices or the installer, each in its own environment, with the app checking whether the computer can run them. Voices are measured at install (female/male from real pitch), some have moods or clone a reference voice, and licences are shown. Measured results: [eval/TTS_BENCHMARK.md](eval/TTS_BENCHMARK.md). At most three voice models stay loaded; the least recently used idle one is closed first.
 - **Cloud voices:** ElevenLabs, OpenAI TTS, Google Cloud TTS, Gemini TTS and Azure AI Speech with your own key (key, test and model like the chat providers). Their voices join every voice picker and are used only when chosen. Every picker filters by engine: each local engine, each installed voice pack and each cloud service, with voice counts.
+- **PHP / MySQL test server (WSL2, Windows):** Ubuntu + Apache + PHP + MySQL + phpMyAdmin + Composer, set up by `install.bat` or by the model itself. The `wsl_env` tool serves each project on its own port, creates databases, runs Linux commands (composer, artisan, phpunit) and tests the sites in the background.
 - **ElevenLabs, fully:** every model of your key, the community voice library inside the app (search, language, accent, use case, gender, age, sort), add / remove voices, send a cleaned clone recording as an Instant Voice Clone, and pro voice settings (stability, similarity, style, speaker boost, force language, quality). **Credit left** for every cloud voice service (real balance for ElevenLabs, this app's spend and the free tier for the others).
 - **Emotional voice-over everywhere:** one mood, an intensity and inline cues (`[laughs]`, `[whispers]` ...) in spoken replies, text to speech, the Video Studio and the clone studio. ElevenLabs v3/v4 perform them, Gemini and gpt-4o-mini-tts take them as a direction, Azure as an SSML style, local packs with moods and Chatterbox in their own way; Settings > Voices > Emotion guide shows which of your engines does what.
 - **Voice clone studio:** record or upload your voice, see its quality score (noise, clipping, length, pitch), clean it (noise, hum, clicks, harsh s, silences, loudness), compare the original with the cleaned one, hear it on each cloning engine, then keep it as a narrator or make it the default voice.
@@ -311,7 +323,7 @@ With [Homebrew](https://brew.sh/): `brew install python@3.12 node git` · Ollama
 
 ## 🛠️ Installation
 
-`install.bat` / `install.sh` set up everything automatically: the Python virtual environment (`.venv`), the `requirements.txt` packages (FastAPI, Uvicorn, httpx, Playwright, python-docx, openpyxl, reportlab, python-pptx…), Playwright Chromium, and the UI packages plus build.
+`install.bat` / `install.sh` set up everything automatically: the Python virtual environment (`.venv`), the `requirements.txt` packages (FastAPI, Uvicorn, httpx, Playwright, python-docx, openpyxl, reportlab, python-pptx…), Playwright Chromium, and the UI packages plus build. It then asks about the optional parts: local Turkish voice packs, the Android test environment and, on Windows, the **PHP / MySQL test server in WSL2** (Ubuntu + Apache + PHP + MySQL + phpMyAdmin; what is already installed is kept). `AIIQ_WSL=1` / `0` answers that question without a prompt.
 
 ### Windows
 
@@ -421,14 +433,7 @@ The full project state (vision, architecture and folder layout, every completed 
 | MCP | `mcp_add`: npm, PyPI, GitHub-built and remote servers; tested end to end |
 | Toolchain | ffmpeg, git, gh, php, composer installed automatically (winget / brew / apt) |
 | Skills | site-test, remote-server, social-media, ads-manager, graphics, mcp-servers, packages, code-review |
-| Next | Timeline video editor, image generation, stock services, optional Docker sandbox |
-
-## 🗺️ Roadmap
-
-1. **Full timeline video editor (ffmpeg):** trim, cut, join, text and logo, music, transitions, format conversion; subtitles from speech (faster-whisper) or from given text; preview in the chat.
-2. **Stronger image generation:** free Pollinations (FLUX) by default, Hugging Face, Together, OpenAI, Gemini, Stability with a key; detects the wanted format and size and prints text sharply over the image.
-3. **Stock image and video services:** Pexels, Pixabay, Unsplash, Openverse, Wikimedia (free) and Shutterstock, Getty, Adobe Stock, Storyblocks (paid, approval with the price on every download).
-4. **Optional Docker (WSL2) sandbox:** run commands in an isolated container.
+| Test servers | Android emulator + Maestro for mobile apps; WSL2 Ubuntu + Apache + PHP + MySQL + phpMyAdmin for PHP sites |
 
 ## 👤 Developer
 

@@ -251,7 +251,7 @@ Listede olmayan bir araç kurulu değildir; model önce kontrol eder ya da kurul
 ## Sürüme uygun komut yeteneği
 \`/host-commands\` (otomatik de seçilir): bir bayrak ya da cmdlet o sürümde var mı emin değilse, model önce yerel yardıma (\`--help\`, \`Get-Help\`, \`man\`), sonra o sürümün resmî belgesine bakar (Microsoft Learn, git-scm.com, docs.python.org, nodejs.org…). Eski sürümler için o sürümün belgesini seçer. Sonucu doğrular, hata tekrar ederse teşhis yazar.
 ` },
-      { id: "testing", title: "Projeyi localhost'ta ve mobilde test etme", summary: "localhost-project ve mobile-app-test yetenekleri, mobile_env.", md: `
+      { id: "testing", title: "Projeyi localhost'ta ve mobilde test etme", summary: "localhost-project ve mobile-app-test yetenekleri, mobile_env, WSL2 PHP / MySQL sunucusu (wsl_env).", md: `
 **Web projeleri (PHP, ASP.NET, Node, Python, Ruby, Java, Go, Rust, statik, Docker Compose):** "şu projeyi localhost'ta kur ve test et" deyin; **localhost-project** yeteneği kendiliğinden yüklenir:
 1. Depoyu bulur ya da sizinkini alır (ZIP tek adımda indirilir, git şart değil), yığını tanır.
 2. Eksik çalışma ortamını ve paketleri kurar; veritabanında önce SQLite. Veritabanı sunucusu, XAMPP, Docker gibi büyük kurulumlar için önce size sorar.
@@ -263,6 +263,11 @@ Listede olmayan bir araç kurulu değildir; model önce kontrol eder ya da kurul
 - Tam yol: \`mobile_env\` aracı Android emülatörünü (Windows, macOS, Linux) kurar ve başlatır, APK'yı yükler, ekran görüntüsü alır, **Maestro** UI akışlarını çalıştırır. iOS simülatörü yalnızca macOS + Xcode'da.
 - Kurulum: \`install.bat\` / \`install.sh\` başta sorar (\`AIIQ_MOBILE=1\` sormadan kurar) ve bilgisayarda zaten olanı gösterir: Android Studio'nun SDK'sı, JDK'sı veya daha önce kurulmuş araçlar yeniden indirilmez, sadece eksikler eklenir ve eskiler güncellenir (JDK 21, Gradle 8.13, platform-tools, build-tools, Android 36 imajı). Ajan da gerektiğinde \`mobile_env action=setup\` ile kurabilir.
 - \`mobile_env action=status\` tüm yolları (ANDROID_HOME, JAVA_HOME, gradle, adb, emülatör, sdkmanager), kurulu platform / build-tools / imajları ve compileSdk 36 / 37 için doğrulanmış sürüm setlerini verir; \`action=gradle\` Gradle'ı, \`action=sdk\` SDK paketlerini kurar.
+
+**PHP / MySQL siteleri (Windows, WSL2):** uygulamanın kendi Linux test sunucusu: Ubuntu + Apache + PHP 8 + MySQL (ya da kurulu MariaDB) + phpMyAdmin + Composer.
+- Kurulum: \`install.bat\` sorar (\`AIIQ_WSL=1\` sormadan kurar), bulunanı gösterir ve yalnızca eksikleri ekler; canlı ilerleme çubuğu ve kalan süre ile. WSL'in kendisi yoksa Windows bir kez yönetici izni ister ve yeniden başlatma gerekir. Model de eksik görürse \`wsl_env action=setup\` ile kendisi kurar.
+- PHP, Laravel, WordPress ya da MySQL geçen her işte \`wsl_env\` aracı kendiliğinden açılır: \`status\` (kurulu olanlar, adresler, veritabanı kullanıcısı), \`site\` (bir klasörü kendi portunda yayınlar: http://localhost:8090/ ...; \`copy=true\` Linux içine kopyalar: daha hızlı ve yazılabilir), \`db\` (utf8mb4 veritabanı + DSN), \`sql\` (SQL ya da döküm içe aktarma), \`run\` (composer, artisan, phpunit), \`test\` (her dosyada \`php -l\`, PHPUnit / Pest, sayfa isteği, sayfadaki ve Apache kaydındaki PHP hataları), \`logs\`.
+- phpMyAdmin: http://localhost:8088/phpmyadmin/ (kullanıcı \`aiiq\`, şifre \`wsl_env action=status\` sonucunda). Windows yolları Linux'ta \`/mnt/e/...\` olur.
 
 **Takılmazlar:** aynı hata tekrar gelince model denediği komutları görür ve farklı bir yol seçmek zorundadır; yaygın hatalar için bilinen çözümler (program PATH'te yok, yanlış yol, izin, dolu port, eksik paket) otomatik verilir.
 ` },
@@ -949,7 +954,7 @@ A tool that is not listed is not installed; the model checks first or gives the 
 ## Version-aware command skill
 \`/host-commands\` (also picked automatically): when the model is not sure a flag or cmdlet exists in this version, it checks the local help first (\`--help\`, \`Get-Help\`, \`man\`), then the official docs of that exact version (Microsoft Learn, git-scm.com, docs.python.org, nodejs.org…). For older releases it opens that release's documentation. It verifies the result and writes a diagnosis when a failure repeats.
 ` },
-      { id: "testing", title: "Testing a project on localhost and on mobile", summary: "The localhost-project and mobile-app-test skills, mobile_env.", md: `
+      { id: "testing", title: "Testing a project on localhost and on mobile", summary: "The localhost-project and mobile-app-test skills, mobile_env, the WSL2 PHP / MySQL server (wsl_env).", md: `
 **Web projects (PHP, ASP.NET, Node, Python, Ruby, Java, Go, Rust, static, Docker Compose):** say "set up this project on localhost and test it"; the **localhost-project** skill loads by itself:
 1. It finds the repository or takes yours (the ZIP comes in one step, git is not required) and detects the stack.
 2. It installs the missing runtimes and packages; SQLite first for the database. Big installs (database servers, XAMPP, Docker) are asked first.
@@ -961,6 +966,11 @@ A tool that is not listed is not installed; the model checks first or gives the 
 - Full path: the \`mobile_env\` tool sets up and starts the Android emulator (Windows, macOS, Linux), installs the APK, takes screenshots and runs **Maestro** UI flows. The iOS simulator needs macOS + Xcode.
 - Setup: \`install.bat\` / \`install.sh\` ask at the start (\`AIIQ_MOBILE=1\` installs without asking) and show what the computer already has: Android Studio's SDK and JDK or tools installed earlier are not downloaded again; only missing parts are added and old ones updated (JDK 21, Gradle 8.13, platform-tools, build-tools, the Android 36 image). The agent can also run \`mobile_env action=setup\` when needed.
 - \`mobile_env action=status\` returns every path (ANDROID_HOME, JAVA_HOME, gradle, adb, emulator, sdkmanager), the installed platforms / build-tools / images and the verified version sets for compileSdk 36 / 37; \`action=gradle\` installs Gradle, \`action=sdk\` installs SDK packages.
+
+**PHP / MySQL sites (Windows, WSL2):** the app's own Linux test server: Ubuntu + Apache + PHP 8 + MySQL (or the MariaDB already there) + phpMyAdmin + Composer.
+- Setup: \`install.bat\` asks (\`AIIQ_WSL=1\` installs without asking), shows what is found and adds only what is missing, with a live progress bar and time left. Without WSL itself Windows asks for admin permission once and a restart is needed. The model also installs it with \`wsl_env action=setup\` when it finds it missing.
+- Any request with PHP, Laravel, WordPress or MySQL opens the \`wsl_env\` tool by itself: \`status\` (what is installed, urls, the database user), \`site\` (serves a folder on its own port: http://localhost:8090/ ...; \`copy=true\` copies it into Linux: faster and writable), \`db\` (a utf8mb4 database + DSN), \`sql\` (SQL or a dump import), \`run\` (composer, artisan, phpunit), \`test\` (\`php -l\` on every file, PHPUnit / Pest, the page requested, PHP errors in it and in the Apache log), \`logs\`.
+- phpMyAdmin: http://localhost:8088/phpmyadmin/ (user \`aiiq\`, the password in \`wsl_env action=status\`). Windows paths are \`/mnt/e/...\` in Linux.
 
 **No loops:** when the same error comes back the model sees the commands it already tried and must take a different route; known fixes for common errors (program not on PATH, wrong path, permission, busy port, missing package) are given automatically.
 ` },

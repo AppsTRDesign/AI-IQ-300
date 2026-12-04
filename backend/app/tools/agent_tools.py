@@ -890,7 +890,7 @@ STATUS_ALIASES = {"done": "completed", "complete": "completed", "finished": "com
 
 
 NEED_GROUPS = ["web", "media", "design", "browser", "places", "docs", "memory", "project", "team", "mcp", "mcp_setup",
-               "system", "mobile"]
+               "system", "mobile", "wsl"]
 
 
 @tool("need_tools", '<tool name="need_tools" groups="web,docs"></tool>',
@@ -900,7 +900,8 @@ NEED_GROUPS = ["web", "media", "design", "browser", "places", "docs", "memory", 
       "docs (make/read PDF, Word, Excel, PowerPoint), memory (remember rules, recall earlier tasks of this chat, save skills/agents), project (symbols, "
       "impact), team (agent team, ask another model), mcp (connected MCP servers), mcp_setup (mcp_search: find an "
       "MCP server for any service on the registry / npm / GitHub; mcp_add: connect it), system (system_info overview, hardware_info, software_info, mobile_info), mobile (mobile_env: Android emulator / iOS simulator, "
-      "Maestro UI tests for mobile apps).",
+      "Maestro UI tests for mobile apps), wsl (wsl_env: PHP + MySQL + phpMyAdmin server in WSL2 Ubuntu: serve, "
+      "test and debug PHP / Laravel / WordPress sites).",
       {"groups": S("Comma separated group names: " + ", ".join(NEED_GROUPS))}, main="groups", required=("groups",))
 async def need_tools(ctx, args, body):  # handled by the orchestrator (it owns the task's tool offer)
     return ToolResult(False, "need_tools is handled by the agent loop.")

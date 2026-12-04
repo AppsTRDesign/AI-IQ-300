@@ -4,6 +4,22 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md) dosyasında.
 
+## v0.23.0 ile gelenler (WSL2'de PHP / MySQL test sunucusu: install.bat ya da model kurar, her PHP sitesinde kullanılır)
+
+- **`install.bat`'ta tek soru:** WSL2'de PHP / MySQL test sunucusu - Ubuntu 24.04 + Apache + PHP 8 + MySQL + phpMyAdmin + Composer (ve curl, git, unzip, rsync). Kurulum bilgisayarda olanı gösterir ve yalnızca eksikleri kurar; canlı ilerleme çubuğu ve kalan süreyle (her paket açılırken ve kurulurken sayılır). `AIIQ_WSL=1` / `0` sormadan yanıtlar.
+  - WSL'de zaten olan Ubuntu kullanılır (Docker Desktop'ın varsayılan dağıtımına dokunulmaz); yoksa Ubuntu 24.04 Linux kullanıcısı sorulmadan kurulur
+  - o Ubuntu'da kurulu MariaDB korunur ve kullanılır: yanına MySQL kurulmaz (bu MariaDB'yi ve verisini kaldırırdı)
+  - WSL'in kendisi yoksa Windows bir kez yönetici izni ve yeniden başlatma ister; kurulum bunu söyler, sonraki çalıştırma devam eder
+- **Modeller bunu tanıyor - `wsl_env` aracı:** PHP, Laravel, WordPress, MySQL, phpMyAdmin ya da Composer işinde kendiliğinden açılır. Önce `status`; hazır değilse model `setup`'ı kendisi çalıştırır. Sonra:
+  - `site`: proje klasörünü Apache ile kendi portunda yayınlar (`http://localhost:8090/`, `8091`...), `.htaccess` ve mod_rewrite açık, Laravel / Symfony `public/` kendiliğinden bulunur; `copy=true` Linux içindeki bir kopyayı yayınlar (daha hızlı, yüklemeler yazılabilir)
+  - `db`: DSN, kullanıcı ve şifresiyle utf8mb4 veritabanı; `sql`: SQL ya da döküm içe aktarma
+  - `run`: proje klasöründe her Linux komutu (composer install, php artisan migrate, phpunit)
+  - `test`: her dosyada `php -l`, projede varsa PHPUnit / Pest, sayfa isteği, sayfadaki ve sitenin kendi Apache kaydındaki PHP hataları
+  - phpMyAdmin `http://localhost:8088/phpmyadmin/` adresinde; hepsi Windows'tan ve tarayıcı araçlarından açılır
+- **İstemler ve yetenek:** çalışma kuralları ve `localhost-project` yeteneği PHP / MySQL sitelerini `php -S` ya da XAMPP yerine WSL sunucusuna yönlendirir (`php -S` WSL kurulamadığında yedek olarak kalır).
+- **Gerçek bilgisayarda ölçüldü:** PHP 8.3 ve MariaDB 10.11 olan bir Ubuntu 24.04'e Apache 2.4.58, phpMyAdmin ve Composer 2.7.1 eklendi (110 paket); PHP + MariaDB sayfası Windows'tan 8090 portunda, phpMyAdmin 8088'de açıldı.
+- **README:** sürümün öne çıkanları artık "AI IQ 300 nedir?" bölümünün altında; yol haritası kaldırıldı (video düzenleyici, görsel üretimi ve stok servisleri önceki sürümlerde, WSL2 sunucusu bu sürümde geldi).
+
 ## v0.22.0 ile gelenler (tam ElevenLabs entegrasyonu, tüm bulut sesleri için kalan kredi, her yerde duygulu seslendirme, gruplanmış Sesler sayfası)
 
 - **ElevenLabs tam entegrasyon:**
