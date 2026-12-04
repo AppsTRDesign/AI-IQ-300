@@ -4,6 +4,18 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](PROJECT_STATE.md).
 
+## New in v0.24.0 (Environment panel: folder, instructions, memory list, environment variables, context and outputs beside the chat)
+
+- **Environment panel:** a new button in the top bar opens it; open/closed and the open sections are remembered. A column beside the chat on wide screens (moves left or right), a drawer over the chat on tablets and small laptops, a bottom sheet on phones.
+  - **Folder:** the folder the chat works in; Show in Explorer, Open terminal (Windows Terminal, else cmd; Terminal on macOS), Copy path, Files.
+  - **Instructions:** the project's `AIIQ.md` and the global rules for all chats, edited in place. **Draft with AI:** the selected model reads the folder (README, package.json, composer.json, pyproject...) and drafts an AIIQ.md with the stack and the real install / run / test commands; nothing is saved until you press Save.
+  - **Memory:** every remembered rule as its own row with its scope (Project / Global); rules the model saved carry the date and a 🤖 mark. Edit or delete one rule; the other lines of the file stay as they were.
+  - **Auto memory switch:** off = the `remember` tool saves nothing and the model is told to leave it to you.
+  - **Environment variables per project:** `DATABASE_URL`, API keys... given to `run`, `start` and `wsl_env run` (exported inside WSL). Stored in `data/project_env.json`, never in the project folder or git; names with KEY, TOKEN, SECRET, PASS, AUTH are never sent back to the page (type a new value to change one). A chat without a project has its own; deleting a project deletes its variables.
+  - **Context:** fill level, split by category, the compression threshold slider and Compress now. **Outputs:** the files this chat wrote.
+- **Message box fits its own width:** the toolbar (permission, model, effort, thinking, voice) now follows the box's width instead of the screen's, so it no longer overflows when side panels make the chat narrow on a desktop.
+- **README:** "What's new" holds only the latest version; older ones are in this file.
+
 ## New in v0.23.0 (PHP / MySQL test server in WSL2: installed by install.bat or by the model, used for every PHP site)
 
 - **One question in `install.bat`:** the PHP / MySQL test server in WSL2 - Ubuntu 24.04 + Apache + PHP 8 + MySQL + phpMyAdmin + Composer (and curl, git, unzip, rsync). The installer shows what the computer already has and installs only what is missing, with the live progress bar and time left (each package counted as it is unpacked and set up). `AIIQ_WSL=1` / `0` answers without a prompt.

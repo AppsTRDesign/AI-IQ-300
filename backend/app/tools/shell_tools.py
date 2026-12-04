@@ -459,6 +459,8 @@ async def _spawn(ctx: ToolContext, args: dict, body: str, background: bool):
     if msg := await gate(ctx, op, policy.decide_command(command, ctx.mode)):
         return None, ToolResult(False, msg)
     env = policy.minimal_env()  # the PATH as it is now (a program installed a moment ago is found)
+    from .. import environment  # the project's own variables (Environment panel): DATABASE_URL, API keys...
+    env.update(environment.get_env(environment.owner_key(ctx.project, (ctx.owner or "").split(":")[0])))
     try:  # the app's Android / Kotlin toolchain (data/mobile): gradle, adb, emulator, sdkmanager work in commands
         from . import mobile
         mobile.add_to_run_env(env)

@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/sürüm-0.23.0-2563eb" alt="sürüm">
+  <img src="https://img.shields.io/badge/sürüm-0.24.0-2563eb" alt="sürüm">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -24,27 +24,17 @@ AI IQ 300, bilgisayarınızda çalışan ve ChatGPT/Claude tarzı sade bir sohbe
 
 ## 🆕 Yenilikler
 
-### v0.23.0 · WSL2'de PHP / MySQL test sunucusu
+### v0.24.0 · Ortam paneli
 
-**Modeller artık PHP + MySQL sitelerini kendi bilgisayarınızdaki gerçek bir Linux sunucusunda kurup çalıştırıyor ve test ediyor.**
-
-| | Öne çıkanlar |
-|---|---|
-| 🐧 | **`install.bat`'ta tek soru:** WSL2 + Ubuntu 24.04 + Apache + PHP 8 + MySQL + phpMyAdmin + Composer, canlı ilerleme çubuğu ve kalan süreyle otomatik kurulur. Var olan korunur: kurulu Ubuntu kullanılır, kurulu MariaDB kalır (yanına zorla MySQL kurulmaz), yalnızca eksikler eklenir |
-| 🤖 | **Modeller bunu tanıyor:** yeni `wsl_env` aracı PHP, Laravel, WordPress ya da MySQL işinde kendiliğinden açılır. Kuruluysa kullanılır; eksikse model kendisi kurar (WSL'in kendisi bir kez yönetici izni ve Windows'un yeniden başlatılmasını ister) |
-| 🌐 | **Her proje kendi portunda:** `site` bir klasörü Apache ile yayınlar (`.htaccess`, mod_rewrite, Laravel `public/` kendiliğinden bulunur), `http://localhost:8090/`... adresinden Windows'tan ve tarayıcı araçlarından açılır; phpMyAdmin `http://localhost:8088/phpmyadmin/` adresinde |
-| 🗄️ | **Tek çağrıda veritabanı:** `db` utf8mb4 veritabanı oluşturur, DSN, kullanıcı ve şifreyi verir; `sql` SQL çalıştırır ya da döküm içe aktarır |
-| 🧪 | **Arka plan testleri:** `test` her dosyada `php -l` çalıştırır, projede varsa PHPUnit / Pest'i koşar, sayfayı ister ve sayfadaki ve sitenin Apache kaydındaki PHP hatalarını raporlar |
-
-### v0.22.0 · ElevenLabs, kalan kredi, duygulu seslendirme
+**Modelin bir sohbette nasıl çalışacağını belirleyen her şey, sohbetin yanındaki tek panelde.**
 
 | | Öne çıkanlar |
 |---|---|
-| 🎙️ | **ElevenLabs tamamen uygulamanın içinde:** anahtarınızın kullanabildiği tüm modeller (v4, v3, Multilingual v2, Flash/Turbo v2.5 ...), arama, dil, aksan, kullanım alanı, cinsiyet, yaş ve sıralamalı topluluk ses kütüphanesi, ses ekleme / silme ve temizlenmiş klon kaydınızı anlık ses klonuna çeviren **ElevenLabs'e gönder** |
-| 🎛️ | **Pro ses ayarları:** stabilite, benzerlik, stil, konuşmacı güçlendirme, dil zorlama ve ses kalitesi; siz ayarlayana kadar her biri duyguyu izler |
-| 💳 | **Kalan kredi:** ElevenLabs'in gerçek bakiyesi (karakter, yenilenme tarihi, ses yuvaları); OpenAI, Google, Gemini ve Azure için uygulamanın harcaması ve ücretsiz kota |
-| 🎭 | **Her yerde duygulu seslendirme:** sesli yanıtlarda, yazıdan seste, Video Stüdyosu'nda ve klon stüdyosunda tek duygu, yoğunluk ve satır içi etiketler (`[laughs]`, `[whispers]`, `[sighs]` ...), bulut modelleri ve yerel paketlerle |
-| 🗂️ | **Sekmeli Sesler sayfası**, bulut motorunun modeli, ayarları, bakiyesi ve kütüphanesi ses seçicinin hemen altında; **Video Stüdyosu telefona sığıyor** |
+| 🗂️ | **Klasör:** sohbetin çalışma klasörü; Gezginde göster, Terminal aç, Yolu kopyala ve Dosyalar |
+| 📜 | **Talimatlar:** projenin `AIIQ.md` dosyası ve tüm sohbetlerin kuralları yerinde düzenlenir; **Yapay zekâ ile taslak** klasördeki README ve proje dosyalarından ilk AIIQ.md'yi yazar |
+| 🧠 | **Görünen bellek:** hatırlanan her kural kapsamı ve modelin kaydettiği tarihle ayrı satırda; tek tek düzenleyin, silin ya da otomatik belleği kapatın |
+| 🔑 | **Proje başına ortam değişkenleri:** `DATABASE_URL`, API anahtarları... `run`, `start` ve `wsl_env` komutlarına verilir; proje klasörüne ve git'e girmez, gizliler geri gösterilmez |
+| 📱 | **Her ekrana uyar:** masaüstünde yan sütun (sol ya da sağ), tablette çekmece, telefonda alt sayfa; mesaj kutusunun araç çubuğu artık kendi genişliğine uyar |
 
 v0.6'dan bugüne her sürüm: **[CHANGELOG.tr.md](CHANGELOG.tr.md)** · İndirmeler: [GitHub sürümleri](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
@@ -185,7 +175,7 @@ Tek cümleden çalışan uygulamaya: komut yazılır, ajan planlar, bütün dosy
   - Ücretsiz OpenStreetMap ile çalışır; anahtar girilirse Google/Yandex Places ile puan ve yorum da gelir.
   - Etkileşimli harita sayfaları çizer.
   - Yetenekler: `/place-research`, `/place-compare`, `/map-market` (rakipler, boşluklar, SWOT, pazarlama stratejisi) ve `/catalog`.
-- **Proje hafızası:** Proje başına `AIIQ.md` kuralları (proje menüsü > Proje kuralları) ve Ayarlar'daki genel kurallar her sohbete eklenir; "bunu hatırla" dediğinizde model kuralı kendisi kaydeder.
+- **Proje hafızası:** Proje başına `AIIQ.md` kuralları (proje menüsü > Proje kuralları) ve Ayarlar'daki genel kurallar her sohbete eklenir; "bunu hatırla" dediğinizde model kuralı kendisi kaydeder. Sohbetin yanındaki **Ortam paneli** hatırlanan her kuralı listeler (düzenle, sil, otomatik bellek anahtarı), talimatları düzenler, yapay zekâyla AIIQ.md taslağı yazar ve komutlar için proje başına ortam değişkenlerini tutar.
 - **Resim ve sayfalar:** Üretilen resimler yakınlaştırılabilir görüntüleyicide, HTML sayfaları uygulama içi tarayıcıda açılır.
 - **Ses ile yönetim:** Cevaplar otomatik ya da her cevabın altındaki hoparlörle okunur. Doğal Microsoft sinir ağı sesleri (edge-tts, ücretsiz, anahtarsız) kadın/erkek etiketiyle listelenir ve her dil için ayrı seçilir; çevrimdışıyken tarayıcı sesleri kullanılır. Emojiler, semboller ve metin ifadeleri okunmaz. Sesli komut modunda konuşma kutuya yazılır, sesli komutlar uygulamayı yönetir: "gönder", "durdur", "onayla", "reddet", "yeni sohbet", "oku", "sus".
 - **Yerel Türkçe ses paketleri:** 18 açık kaynak Türkçe TTS motoru (Seda, Supertonic 3, Pocket-TTS, XTTS v2, Kızagan, Fish S2 Pro ...) Ayarlar > Sesler'den ya da kurulumdan, her biri kendi ortamına kuruluyor; uygulama bilgisayarın onları çalıştırıp çalıştıramayacağına bakıyor. Sesler kurulumda ölçülüyor (kadın/erkek gerçek perdeden), bazılarında duygu ya da referans sesten klonlama var, lisanslar görünüyor. Ölçülmüş sonuçlar: [eval/TTS_BENCHMARK.tr.md](eval/TTS_BENCHMARK.tr.md). Aynı anda en fazla üç ses modeli yüklü kalıyor; en uzun süredir boşta olan önce kapatılıyor.

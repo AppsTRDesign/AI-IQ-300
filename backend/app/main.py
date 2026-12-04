@@ -300,6 +300,8 @@ def remove_project(pid: str):
         sessions.remove(srow["id"])
     db.execute("DELETE FROM sessions WHERE project_id=?", (pid,))
     db.execute("DELETE FROM projects WHERE id=?", (pid,))
+    from . import environment
+    environment.set_env(f"p:{pid}", [])  # its variables (secrets) go with it
     return {"ok": True}
 
 
@@ -342,6 +344,133 @@ def reveal_project(pid: str):
     else:
         subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", proj["path"]])
     return {"ok": True}
+
+
+# --- Environment panel: folder, instructions, memory list, variables (environment.py) ---------------------------
+class EnvWhere(BaseModel):
+    sid: str | None = None
+    project_id: str | None = None
+
+
+def _env_where(sid: str | None, project_id: str | None) -> tuple[dict | None, str | None]:
+    """The chat's project wins over the one the sidebar shows (an opened chat belongs to its own project)."""
+    if sid and sid != "new":
+        rows = db.query("SELECT project_id FROM sessions WHERE id=?", (sid,))
+        if rows:
+            return workspace.get_project(rows[0]["project_id"]), sid
+        sid = None
+    return workspace.get_project(project_id), None
+
+
+@app.get("/api/environment")
+def get_environment(sid: str | None = None, project_id: str | None = None):
+    from . import environment
+    proj, sid = _env_where(sid, project_id)
+    key = environment.owner_key(proj, sid)
+    return {
+        "folder": str(environment.folder(proj, sid)),
+        "project": {"id": proj["id"], "name": proj["name"]} if proj else None,
+        "rules": {"text": workspace.read_rules(proj), "path": str(workspace.rules_path(proj))} if proj else None,
+        "global_rules": load_settings().get("rules") or "",
+        "rules_max": workspace.RULES_MAX,
+        "memory": environment.memory_items(proj),
+        "auto_memory": environment.auto_memory(),
+        "env": environment.masked(environment.get_env(key)),
+        "env_scope": "project" if proj else ("chat" if sid else ""),
+    }
+
+
+class EnvVarsIn(EnvWhere):
+    items: list[dict] = []
+
+
+@app.put("/api/environment/env")
+def put_environment_env(body: EnvVarsIn):
+    from . import environment
+    proj, sid = _env_where(body.sid, body.project_id)
+    try:
+        env = environment.set_env(environment.owner_key(proj, sid), body.items)
+    except ValueError as e:
+        raise fail(400, "env_invalid", str(e))
+    return {"env": environment.masked(env)}
+
+
+class MemoryEditIn(EnvWhere):
+    scope: str
+    old: str
+    new: str | None = None  # None: delete
+
+
+@app.post("/api/environment/memory")
+def edit_environment_memory(body: MemoryEditIn):
+    from . import environment
+    proj, _ = _env_where(body.sid, body.project_id)
+    try:
+        environment.edit_memory(proj, body.scope, body.old, body.new)
+    except KeyError:
+        raise fail(404, "memory_not_found", "This rule is no longer in the file")
+    return {"memory": environment.memory_items(proj)}
+
+
+class OnIn(BaseModel):
+    on: bool
+
+
+@app.put("/api/environment/auto_memory")
+def put_auto_memory(body: OnIn):
+    save_settings({"agent": {"auto_memory": body.on}})
+    return {"auto_memory": body.on}
+
+
+@app.put("/api/environment/global_rules")
+def put_global_rules(body: RulesIn):
+    if len(body.text) > workspace.RULES_MAX:
+        raise fail(400, "rules_too_long", f"Rules are limited to {workspace.RULES_MAX} characters")
+    save_settings({"rules": body.text.strip()})
+    return {"text": body.text.strip()}
+
+
+class EnvOpenIn(EnvWhere):
+    what: str = "folder"  # folder | terminal
+
+
+@app.post("/api/environment/open")
+def environment_open(body: EnvOpenIn):
+    from . import environment
+    proj, sid = _env_where(body.sid, body.project_id)
+    path = environment.folder(proj, sid)
+    path.mkdir(parents=True, exist_ok=True)
+    try:
+        if body.what == "terminal":
+            return {"ok": True, "program": environment.open_terminal(path)}
+        environment.reveal(path)
+    except OSError as e:
+        raise fail(500, "open_failed", str(e))
+    return {"ok": True}
+
+
+class DraftIn(EnvWhere):
+    model: str
+    lang: str | None = None
+
+
+@app.post("/api/environment/draft")
+async def environment_draft(body: DraftIn):
+    """A first AIIQ.md written by the chosen model from the folder; the user reviews it before saving."""
+    from . import environment
+    proj, sid = _env_where(body.sid, body.project_id)
+    if not proj:
+        raise fail(400, "no_project", "Instructions are drafted for a project")
+    lang = (body.lang or load_settings().get("language") or "tr").lower()
+    msgs = environment.draft_messages(Path(proj["path"]), lang, workspace.read_rules(proj))
+    try:
+        reply = await asyncio.wait_for(router.complete(body.model, msgs, {"temperature": 0.2}), 180)
+    except Exception as e:  # noqa: BLE001  busy / out of quota / offline
+        raise fail(502, "draft_failed", f"{type(e).__name__}: {str(e)[:300]}") from None
+    text = environment.clean_draft(reply)
+    if not text:
+        raise fail(502, "draft_failed", "The model returned nothing")
+    return {"text": text}
 
 
 class MkdirIn(BaseModel):

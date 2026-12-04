@@ -783,11 +783,14 @@ async def ask_model(ctx, args, body):
       {"rule": S("The rule, short and self-contained"), "scope": S("project or global", enum=["project", "global"])},
       main="rule", required=("rule",))
 async def remember(ctx, args, body):
-    from .. import workspace
+    from .. import environment, workspace
     from ..config import load_settings, save_settings
     rule = (body.strip() or args.get("rule", "")).strip()
     if not rule or len(rule) > 500:
         return ToolResult(False, "Give one short rule (at most 500 characters).")
+    if not environment.auto_memory():
+        return ToolResult(False, "Auto memory is off (Environment panel > Memory), so nothing was saved. Follow the "
+                                 "rule in this chat and tell the user they can add it in the Environment panel.")
     scope = args.get("scope") or ("project" if ctx.project else "global")
     if scope == "project" and ctx.project:
         before = workspace.read_rules(ctx.project)
@@ -798,11 +801,13 @@ async def remember(ctx, args, body):
         if len(after) > workspace.RULES_MAX:
             return ToolResult(False, "The project rules file is full; ask the user to tidy it in the project's Rules.")
         workspace.write_rules(ctx.project, after)
+        environment.log_memory("project", ctx.project["id"], " ".join(rule.split()).lstrip("-* ").strip())
         return ToolResult(True, f"Saved to {workspace.RULES_FILE}: {rule}", {"scope": "project", "rule": rule})
     before = load_settings().get("rules") or ""
     after = workspace.add_rule(before, rule)
     if after != before:
         save_settings({"rules": after[:workspace.RULES_MAX]})
+        environment.log_memory("global", "", " ".join(rule.split()).lstrip("-* ").strip())
     return ToolResult(True, f"Saved as a global rule: {rule}", {"scope": "global", "rule": rule})
 
 

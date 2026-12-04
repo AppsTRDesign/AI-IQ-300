@@ -6,7 +6,7 @@ import { formatTokens } from "../lib/fileTypes";
 import { Popover } from "./ui";
 
 // Category -> color; keys come from backend orchestrator.context_breakdown.
-const CATS = [
+export const CATS = [
   ["messages", "#3b82f6"], ["tool_io", "#f97316"], ["tools", "#14b8a6"], ["system", "#71717a"], ["skills", "#8b5cf6"],
   ["summary", "#ec4899"], ["attachments", "#84cc16"], ["project", "#06b6d4"], ["state", "#eab308"], ["plan", "#6366f1"],
 ];

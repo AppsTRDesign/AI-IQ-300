@@ -388,9 +388,18 @@ Bütün hata mesajları etkin dilde gösterilir.
 - Özetin sonuna **yapılmış araç çağrılarının kesin listesi** eklenir; model aynı adımları tekrarlamaz ve yapmadığı bir şeyi yaptım demez.
 ` },
       { id: "memory", title: "Proje hafızası ve kurallar", summary: "AIIQ.md, genel kurallar, bunu hatırla.", md: `
-- **Proje kuralları** (proje menüsü) proje kökünde \`AIIQ.md\` dosyasına yazılır ve o projedeki her sohbete eklenir.
+- **Proje kuralları** (proje menüsü ya da **Ortam paneli > Talimatlar**) proje kökünde \`AIIQ.md\` dosyasına yazılır ve o projedeki her sohbete eklenir.
 - **Ayarlar > Genel > Genel kurallar** tüm sohbetlere eklenir.
 - Sohbette **"bunu hatırla"** dediğinizde model kuralı kendisi kaydeder.
+` },
+      { id: "environment", title: "Ortam paneli", summary: "Klasör, talimatlar, bellek listesi, ortam değişkenleri, bağlam, çıktılar tek yerde.", md: `
+Üst çubuktaki **panel düğmesi** sohbetin yanına **Ortam** panelini açar; açık/kapalı durumu ve açık bölümler hatırlanır. Geniş ekranda sohbetin yanında sütundur (başlıktaki düğmeyle **sola ya da sağa** taşınır), tablette sohbetin üstüne açılan çekmece, telefonda alt sayfadır.
+- **Klasör:** sohbetin çalıştığı klasör (proje klasörü ya da sohbetin kendi klasörü); **Gezginde göster**, **Terminal aç** (Windows Terminal, yoksa cmd), **Yolu kopyala**, **Dosyalar**.
+- **Talimatlar:** projenin \`AIIQ.md\` dosyası ve **tüm sohbetler** için genel kurallar tek yerde, yerinde düzenlenir. **Yapay zekâ ile taslak** seçili modele klasörü (README, package.json, composer.json...) okutup bir AIIQ.md taslağı yazdırır; kaydetmeden önce düzenleyebilirsiniz.
+- **Bellek:** kaydedilmiş her kural tek tek listelenir: kapsamı (Proje / Genel), modelin kaydettiği kurallarda tarih ve 🤖 işareti; kalem ile düzenleyin, çöp kutusu ile silin (dosyadaki diğer satırlar olduğu gibi kalır). **Otomatik bellek** kapalıyken model "bunu hatırla" dense de kaydetmez; kuralları yalnızca siz eklersiniz.
+- **Ortam değişkenleri:** \`DATABASE_URL\`, API anahtarları gibi değerler \`run\`, \`start\` ve \`wsl_env run\` komutlarına verilir. \`data/\` içinde saklanır, proje klasörüne ve git'e yazılmaz; adında KEY, TOKEN, SECRET, PASS geçenler gizlidir (geri gösterilmez, yeniden yazarak değiştirilir). Projesiz sohbette değişkenler o sohbete özeldir; proje silinince değişkenleri de silinir.
+- **Bağlam:** doluluk, kategorilere göre dağılım, **sıkıştırma eşiği** kaydırıcısı ve **Şimdi sıkıştır**.
+- **Çıktılar:** bu sohbette yazılan dosyalar; tıklayınca açılır.
 ` },
       { id: "language", title: "Dil", summary: "Etkin dil, başka dil sızıntısı.", md: `
 - Etkin dil her yerde geçerlidir: düşünme, planlar, notlar, takım raporları ve cevap o dilde yazılır.
@@ -1091,9 +1100,18 @@ Every error message is shown in the active language.
 - The summary ends with an **exact list of the tool calls already made**, so the model does not repeat steps or claim things it did not do.
 ` },
       { id: "memory", title: "Project memory and rules", summary: "AIIQ.md, global rules, remember this.", md: `
-- **Project rules** (project menu) are written to \`AIIQ.md\` at the project root and added to every chat of the project.
+- **Project rules** (project menu or **Environment panel > Instructions**) are written to \`AIIQ.md\` at the project root and added to every chat of the project.
 - **Settings > General > Global rules** are added to all chats.
 - Say **"remember this"** in a chat and the model saves the rule itself.
+` },
+      { id: "environment", title: "Environment panel", summary: "Folder, instructions, memory list, environment variables, context, outputs in one place.", md: `
+The **panel button** in the top bar opens the **Environment** panel next to the chat; open/closed and the open sections are remembered. On wide screens it is a column beside the chat (the button in its header moves it **left or right**), on tablets a drawer over the chat, on phones a bottom sheet.
+- **Folder:** the folder the chat works in (the project folder or the chat's own folder); **Show in Explorer**, **Open terminal** (Windows Terminal, else cmd), **Copy path**, **Files**.
+- **Instructions:** the project's \`AIIQ.md\` and the global rules for **all chats** in one place, edited in place. **Draft with AI** lets the selected model read the folder (README, package.json, composer.json...) and draft an AIIQ.md; edit it before you save.
+- **Memory:** every saved rule one by one: its scope (Project / Global), and for rules the model saved, the date and a 🤖 mark; edit with the pencil, delete with the bin (the other lines of the file stay as they are). With **Auto memory** off the model saves nothing even when you say "remember this"; only you add rules.
+- **Environment variables:** values like \`DATABASE_URL\` or API keys are given to \`run\`, \`start\` and \`wsl_env run\` commands. They are stored in \`data/\`, never in the project folder or git; names with KEY, TOKEN, SECRET or PASS are secret (never shown back, changed by typing a new value). In a chat without a project the variables belong to that chat; deleting a project deletes its variables.
+- **Context:** how full it is, the split by category, the **compression threshold** slider and **Compress now**.
+- **Outputs:** the files this chat wrote; click to open.
 ` },
       { id: "language", title: "Language", summary: "Active language, words in other languages.", md: `
 - The active language applies everywhere: thinking, plans, notes, team reports and the answer are written in it.

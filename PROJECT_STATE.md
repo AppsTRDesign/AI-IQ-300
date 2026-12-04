@@ -29,6 +29,13 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
 
+## v0.24.0 (2026-12-04): Environment panel
+- **`backend/app/environment.py`:** `get_env` / `set_env` / `masked` / `wsl_exports` (variables per `owner_key`: `p:<project>` or `s:<chat>`, in `data/project_env.json`; `RESERVED` names refused; secrets by `SECRET_RX` never returned), `memory_items` / `edit_memory` (bullets of AIIQ.md and the global rules; `data/memory_log.json` keeps the date the `remember` tool saved each one), `auto_memory()`, `folder` / `reveal` / `open_terminal`, `overview` + `draft_messages` + `clean_draft` for the AIIQ.md draft.
+- **API:** `GET /api/environment`, `PUT /api/environment/env`, `POST /api/environment/memory`, `PUT /api/environment/auto_memory`, `PUT /api/environment/global_rules`, `POST /api/environment/open`, `POST /api/environment/draft`; `DELETE /api/projects/{id}` also drops the project's variables.
+- **Tools:** `run` / `start` (`shell_tools`) add the variables to the child environment; `wsl_env run` prefixes them as exports; `remember` refuses when `agent.auto_memory` is off and logs the date.
+- **Frontend:** `EnvironmentPanel.jsx` (modes dock / drawer / sheet chosen in `App.jsx` by width: 1280 px and 768 px), `CATS` exported from `ContextPanel.jsx`; `Composer.jsx` toolbar breakpoints moved to container queries (`@container`, `@lg` / `@xl` / `@2xl`, `@min-[400px]`).
+- **Tests:** `tests/test_environment.py`.
+
 ## v0.23.0 (2026-12-04): PHP / MySQL test server in WSL2
 - **`backend/app/tools/wsl.py`:** `status()`, `setup(meter, progress)` (WSL feature via an elevated `wsl --install --no-distribution` -> `NeedsRestart`; `Ubuntu-24.04` with `--no-launch --web-download`; apt plan counted with `apt-get install -s`, progress from Unpacking / Setting up lines; MariaDB kept via `HAS_DB`; phpMyAdmin preseeded with dbconfig off; `configure_script()`: Apache on `PORT` 8088, mod_rewrite, MySQL user `aiiq` with a password in `data/wsl_env.json`), `site()` / `site_up()` (one vhost per project on 8090+, `public/` detection, `copy` via rsync to `/var/www/aiiq/<name>`), `run()`, `db()`, `sql()`, `test()`, `logs()`, `services()`. Every script goes in through stdin as root (`wsl -d <distro> -u root -- bash -s`); the distro is chosen by `pick()` (saved, else the newest Ubuntu on WSL 2), never the default distro.
 - **`backend/app/tools/wsl_tools.py`:** the `wsl_env` tool (status, setup, start, stop, site, unsite, run, db, sql, test, logs); policy gates on setup, run and DROP DATABASE / USER; setup progress as one live step.

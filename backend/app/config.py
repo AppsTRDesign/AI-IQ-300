@@ -54,7 +54,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
               "split_write_chars": 0,
               # prompt_mode: how much the first request carries. "auto" = the lean prompt for local models, small
               # windows and models measured as slow, the full one otherwise; "lean" / "full" force one.
-              "prompt_mode": "auto"},
+              "prompt_mode": "auto",
+              # auto_memory: the model saves lasting rules the user states (remember tool); off = only the user adds them
+              "auto_memory": True},
     # RAM / VRAM guard for local models (llm/memguard.py). Under pressure the app frees its own caches, unloads
     # unused models and makes the window of the model in use smaller - the model itself stays loaded. Only with
     # emergency_unload does it unload the model in use as the very last step (the task keeps its checkpoint).
