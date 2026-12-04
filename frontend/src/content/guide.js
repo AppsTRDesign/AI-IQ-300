@@ -626,6 +626,37 @@ Model ekran görüntüsünden tahmin etmez: sayfayı **erişilebilirlik ağacı*
 ` },
     ] },
     { id: "voice", title: "Ses", icon: "mic", articles: [
+      { id: "emotion", title: "Duygulu seslendirme ve bulut sesleri", summary: "Duygu, satır içi etiketler, ElevenLabs kütüphanesi, klon, bakiye.", md: `
+## Tek duygu sistemi
+Her seslendirme (sesli yanıt, yazıdan ses, Video Stüdyosu seslendirmesi, \`text_to_speech\` aracı, klon stüdyosu, önizlemeler) aynı üç ayarı kullanır:
+- **Duygu (ruh hâli):** Doğal, Mutlu, Heyecanlı, Sakin, Üzgün, Kızgın, Şaşkın, Fısıltı, Meraklı, Gizemli, Alaycı, Korkmuş, Şefkatli, Ciddi. Varsayılanı **Ayarlar > Sesler > Varsayılan ses ve ton** sekmesinde seçilir; her pencerede ayrıca değiştirilebilir.
+- **Duygu yoğunluğu:** 0 sakin … 1 çok canlı.
+- **Satır içi etiketler:** cümlenin başına \`[laughs]\`, \`[sighs]\`, \`[whispers]\`, \`[sad]\`, \`[excited]\`… yazın (metin kutusunun altındaki düğmeler ekler). Etiket hiçbir zaman sesli okunmaz; altyazıda da görünmez.
+
+## Hangi model nasıl uygular?
+| Tür | Motorlar | Ne olur |
+|---|---|---|
+| Ses etiketleri | ElevenLabs **v3 / v4** | Etiketler oyunlaştırılır (gülme, iç çekme, fısıltı); duygu, cümlenin başına uygun etiketi ekler |
+| Yönerge | **Gemini TTS**, OpenAI **gpt-4o-mini-tts** | Duygu ve etiketler konuşma yönergesine çevrilir ("üzgün, yumuşak ve yavaş konuş") |
+| SSML stil | **Azure Speech** | express-as stili (destekleyen seslerde) + perde/hız |
+| Paket stili | Yerel paketler: **Seda, Ahenk, Kızagan, Trendyol, Ahenk Cep, Fish S2, Pocket** | Duygu paketin kendi stiline eşlenir; cümle başındaki etiket o cümlenin duygusu olur |
+| Yoğunluk | **Chatterbox** | Abartı (exaggeration) duyguya göre artar/azalır |
+| Hız/perde | Piper, Kokoro, Google, Microsoft çevrimiçi, diğer paketler | Yalnızca küçük hız ayarı (Google'da perde de) |
+
+Seçili sesin yanında yeşil rozet duyguyu tam uyguladığını, gri rozet yalnızca hız/perde kullandığını gösterir.
+
+## ElevenLabs tam entegrasyon
+- **Modeller:** hesabınızın kullanabildiği tüm metinden sese modeller (v4, v4 Turbo, v3, v3 Conversational, Multilingual v2, Flash/Turbo v2.5…) canlı listelenir; yeni model güncelleme beklemeden görünür.
+- **Ses kütüphanesi:** ElevenLabs'in topluluk kütüphanesi uygulamanın içinde: arama, dil, aksan, kullanım alanı (sohbet, anlatı, karakter, sosyal medya, eğitim, reklam, eğlence), cinsiyet, yaş, plan ve sıralama (öne çıkanlar, en yeni, en çok kullanılan, en çok karakter). ▶ dinleyin, **Ekle** ile hesabınıza ekleyin, ★ ile varsayılan yapın.
+- **Hesabımdaki sesler:** dinleme, varsayılan yapma, kendi eklediğiniz/klonladığınız sesi silme (yuva boşaltır).
+- **Ayarlar:** model, stabilite, benzerlik, stil, konuşmacı güçlendirme, dil zorlama ve ses kalitesi **Bulut sesleri** sekmesinde; varsayılan ses seçicisini ElevenLabs'e süzdüğünüzde aynı ayarlar, kalan kredi ve kütüphane seçicinin hemen altında da açılır. Otomatik bırakılan ayar duygu yoğunluğunu izler.
+- **Klon:** Klon stüdyosunda temizlenen kayıt ya da kayıtlı kendi sesiniz **ElevenLabs'e gönder** ile anlık ses klonu olur (ücretli plan ve boş ses yuvası gerekir; isteğe bağlı ElevenLabs gürültü temizliği).
+
+## Kalan kredi / bakiye
+**Ayarlar > Sesler > Bulut sesleri sekmesi > Kalan kredi**: ElevenLabs gerçek bakiyeyi verir (kalan karakter, yenilenme tarihi, ses yuvaları, klon izni). OpenAI, Google, Gemini ve Azure anahtarla bakiye yayımlamaz: bu uygulamanın bu ayki harcaması (karakter, istek) ve Google/Azure ücretsiz kotasına göre tahmini kalan gösterilir; servisin fatura sayfası bir tıkla açılır.
+
+> İpucu: anahtarınızda **user_read** izni yoksa ElevenLabs bakiyesi okunamaz; anahtarı bu izinle yeniden oluşturun.
+` },
       { id: "speech", title: "Sesli yanıt ve sesli komut", summary: "Okutma, ses seçimi, komutlar.", md: `
 ## Sesli yanıt
 Cevabın altındaki hoparlöre basın veya **Ayarlar > Genel > Sesli yanıt**'tan otomatik okumayı açın. Doğal Microsoft sesleri kadın/erkek etiketiyle listelenir. Emojiler ve semboller okunmaz.
@@ -1293,6 +1324,37 @@ When you say "test this", the model no longer just reads code: it starts the pro
 ` },
     ] },
     { id: "voice", title: "Voice", icon: "mic", articles: [
+      { id: "emotion", title: "Emotional voice-over and cloud voices", summary: "Mood, inline cues, ElevenLabs library, cloning, balance.", md: `
+## One emotion system
+Every reading (spoken replies, text to speech, the Video Studio voice-over, the \`text_to_speech\` tool, the clone studio, previews) uses the same three settings:
+- **Mood:** Neutral, Happy, Excited, Calm, Sad, Angry, Surprised, Whisper, Curious, Mysterious, Sarcastic, Fearful, Tender, Serious. The default is set in **Settings > Voices > Default voice and tone**; every window can change it.
+- **Intensity:** the emotion slider, 0 calm … 1 vivid.
+- **Inline cues:** put \`[laughs]\`, \`[sighs]\`, \`[whispers]\`, \`[sad]\`, \`[excited]\`… in front of a sentence (the buttons under the text box add them). A cue is never read aloud and never shows in subtitles.
+
+## How each model acts it out
+| Kind | Engines | What happens |
+|---|---|---|
+| Audio tags | ElevenLabs **v3 / v4** | Cues are performed (laughs, sighs, whispers); the mood adds its tag in front |
+| Direction | **Gemini TTS**, OpenAI **gpt-4o-mini-tts** | Mood and cues become a speaking direction ("speak sadly, softly and slower") |
+| SSML style | **Azure Speech** | express-as style (voices that have it) + pitch/rate |
+| Pack style | Local packs: **Seda, Ahenk, Kızagan, Trendyol, Ahenk Cep, Fish S2, Pocket** | The mood maps to the pack's own style; a leading cue is that sentence's mood |
+| Intensity | **Chatterbox** | Exaggeration follows the mood |
+| Pace/pitch | Piper, Kokoro, Google, Microsoft online, other packs | A small rate nudge only (Google also pitch) |
+
+A green badge next to the chosen voice means it really acts the emotion; a grey one means pace/pitch only.
+
+## ElevenLabs, fully integrated
+- **Models:** every text-to-speech model your account can use (v4, v4 Turbo, v3, v3 Conversational, Multilingual v2, Flash/Turbo v2.5…) is listed live; new models appear without an update.
+- **Voice library:** ElevenLabs' community library inside the app: search, language, accent, use case (conversational, narration, characters, social media, educational, advertisement, entertainment), gender, age, plan and sort (trending, newest, most users, most characters). ▶ listen, **Add** to your account, ★ make it the default.
+- **My voices:** listen, make default, remove a voice you added or cloned (frees a slot).
+- **Settings:** model, stability, similarity, style, speaker boost, force language and audio quality are in the **Cloud voices** tab; when you filter the default voice picker to ElevenLabs the same settings, the credit left and the library also open right under the picker. A setting left on automatic follows the emotion intensity.
+- **Cloning:** a recording cleaned in the clone studio, or a saved own voice, becomes an Instant Voice Clone with **Send to ElevenLabs** (needs a paid plan and a free voice slot; optional ElevenLabs noise removal).
+
+## Credit left / balance
+**Settings > Voices > Cloud voices tab > Credit left**: ElevenLabs reports the real balance (characters left, reset date, voice slots, cloning allowed). OpenAI, Google, Gemini and Azure publish no balance through a key: this app's own spend this month (characters, requests) and the estimated remainder of the Google/Azure free tier are shown, with a link to the service's billing page.
+
+> Tip: without the **user_read** permission on the key ElevenLabs cannot report the balance; create the key again with it.
+` },
       { id: "speech", title: "Spoken replies and voice commands", summary: "Reading aloud, voices, commands.", md: `
 ## Spoken replies
 Press the speaker under an answer, or turn on automatic reading in **Settings > General > Spoken replies**. Natural Microsoft voices are listed with a female/male label. Emoji and symbols are not read.

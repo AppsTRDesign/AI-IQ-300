@@ -29,6 +29,13 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
 
+## v0.22.0 (2026-12-04): full ElevenLabs, cloud balance, one emotion system
+- **`backend/app/voice/cloud.py`:** live model lists (`live_models`, `MODEL_INFO`, `EXPRESSIVE`), ElevenLabs library / add / IVC clone / delete (`eleven_library`, `eleven_add`, `eleven_clone`, `eleven_delete`, `ElevenError.code`), balance (`balance()`, `_eleven_balance()`, usage ledger `data/voice_cloud_usage.json` via `record()` / `usage()`, free tiers in `FREE`), emotion delivery per service (`MOODS`, `tags_supported`, `strip_tags`, `direction`, `eleven_text`, `_AZURE_STYLE`, `_NUDGE`), user voice settings `voice_cloud.eleven` applied by `eleven_overrides()` (stability, similarity, style, boost, lang, format; plain retry on 400/403/422), disk-backed list cache `data/voice_cloud_lists.json` (`_SEEDED`, background `_fetch`).
+- **`backend/app/voice/emotion.py`:** local engines: `local_opts` (pack moods via `pack_mood`, leading cue as the sentence mood, Chatterbox exaggeration, prosody nudge), `support(vid)`, `table()`; `/api/voices/emotion`.
+- **Mood through every path:** `render(..., mood)`, `tts.py`, `media_tools.text_to_speech(mood)`, `video_edit._voice`, `VoicePreviewIn` / `TTSFileIn` / `VoiceClipIn`; cues glued to their sentence and stripped from subtitles.
+- **Frontend:** `CloudVoiceExtras.jsx` (`CloudBalance`, `ElevenStudio`, `EmotionGuide`, `VoiceModelSelect`, `ElevenSettings`, `BalanceLine`, `CloudEnginePanel`), `VoicesPane.jsx` tabs (`aiiq_voices_tab`), `VoicePicker.onEngine`, `MoodSelect` / `CueBar` / `EmotionBadge` in `VoiceLibrary.jsx`, ElevenLabs IVC in `CloneStudio.jsx`, `useStageSize` callback ref in `VideoStudio.jsx`.
+- **Tests:** `tests/test_eleven_full.py`, `tests/test_voice_emotion.py`.
+
 ## v0.21.0 (2026-11-26): local Turkish voice packs
 - **`backend/app/voice/packs.py`:** the 18-pack registry (tier, env, size, needs, licence, clone, emotion), `hardware()` / `fit()`, `install()` / `remove()` with uv, `Worker` (JSON lines, 600 s idle stop) and `voices(lang)`.
 - **`backend/app/voice/pack_worker.py`:** runs inside a pack's venv, one adapter per engine. Its stdout carries only JSON.

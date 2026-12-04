@@ -51,10 +51,22 @@ export async function installVoice(id, onProgress) {
 
 let playing = null;
 export function stopPreview() { playing?.pause(); playing = null; }
-export async function previewVoice({ text, voice, rate = 1, pitch, emotion, preset, room, pause }) {
+// Moods of the one emotion system (backend voice/emotion.py) and the inline cues the expressive models act out
+export const MOODS = ["neutral", "happy", "excited", "calm", "sad", "angry", "surprised", "whisper", "curious", "mysterious",
+  "sarcastic", "fearful", "tender", "serious"];
+export const CUES = ["laughs", "chuckles", "sighs", "whispers", "gasps", "exhales", "short pause", "crying", "shouting", "sad", "excited"];
+const EMO_CACHE = new Map();
+export async function emotionOf(voice) {
+  const k = voice || "";
+  if (!EMO_CACHE.has(k)) EMO_CACHE.set(k, api.get(`/api/voices/emotion${k ? `?voice=${encodeURIComponent(k)}` : ""}`).catch(() => null));
+  return EMO_CACHE.get(k);
+}
+export const forgetEmotion = () => EMO_CACHE.clear();
+
+export async function previewVoice({ text, voice, rate = 1, pitch, emotion, preset, room, pause, mood }) {
   stopPreview();
   const r = await fetch("/api/voices/preview", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, voice, rate: clampRate(rate), pitch, emotion, preset, room, pause }) });
+    body: JSON.stringify({ text, voice, rate: clampRate(rate), pitch, emotion, preset, room, pause, mood }) });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail?.message || `HTTP ${r.status}`);
   const a = new Audio(URL.createObjectURL(await r.blob()));
   playing = a;

@@ -4,6 +4,28 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md) dosyasında.
 
+## v0.22.0 ile gelenler (tam ElevenLabs entegrasyonu, tüm bulut sesleri için kalan kredi, her yerde duygulu seslendirme, gruplanmış Sesler sayfası)
+
+- **ElevenLabs tam entegrasyon:**
+  - anahtarınızın kullanabildiği **tüm modeller** canlı listelenir (v4, v4 Turbo, v3, v3 Conversational, Multilingual v2, Flash/Turbo v2.5 ...), adı ve dil sayısıyla; duygu oynayan modeller önce gruplanır
+  - **uygulama içinde ses kütüphanesi:** ElevenLabs topluluk kütüphanesi (10.000'den fazla Türkçe ses): arama, dil, aksan, kategori, plan, kullanım alanı, cinsiyet, yaş, öne çıkanlar ve sıralama (popüler, en yeni, en çok kullanan, en çok karakter); dinleyin, hesabınıza **Ekle**yin, ★ ile varsayılan yapın
+  - **Seslerim:** dinleme, varsayılan yapma, kendi veya eklenen sesi silme (yuva boşaltır)
+  - **ElevenLabs'e klon:** klon stüdyosunda temizlenen kayıt ya da kayıtlı kendi sesiniz **ElevenLabs'e gönder** ile anlık ses klonu olur (isteğe bağlı ElevenLabs gürültü temizliği)
+  - **pro ses ayarları:** stabilite (v3: Yaratıcı / Doğal / Sağlam), benzerlik, stil abartısı, konuşmacı güçlendirme, dil zorlama ve ses kalitesi (MP3 128 / 192 / 32 kbps). Siz ayarlayana kadar hepsi otomatiktir (duyguyu izler); modelin kullanmadığı ayarlar soluk görünür, bir ayarı reddeden plan ya da model bir kez sade istekle yeniden denenir
+- **Kalan kredi / bakiye:** ElevenLabs gerçek bakiyeyi verir (kalan karakter, yenilenme tarihi, ses yuvaları, klon izni). OpenAI, Google, Gemini ve Azure anahtarla bakiye yayımlamaz; bu yüzden uygulamanın bu ayki harcaması (karakter, istek) ve Google/Azure ücretsiz kotasından kalan gösterilir, servisin fatura sayfası bir tık uzakta.
+- **Her motorda ve ses çıkan her yerde duygulu seslendirme:** tek duygu (14 ruh hâli), duygu yoğunluğu ve satır içi etiketler (`[laughs]`, `[sighs]`, `[whispers]` ...) sesli yanıtlarda, yazıdan seste, Video Stüdyosu seslendirmesinde, `text_to_speech` aracında, klon stüdyosunda ve önizlemelerde çalışır. Her motor kendi yoluyla uygular:
+  - ElevenLabs v3/v4 ses etiketlerini oynar
+  - Gemini TTS ve gpt-4o-mini-tts konuşma yönergesi alır
+  - Azure SSML express-as stilini kullanır
+  - duygulu yerel paketler (Seda, Ahenk, Ahenk Cep, Kızagan, Trendyol, Fish, Pocket) duyguyu kendi stillerine eşler, cümle cümle
+  - Chatterbox abartı (exaggeration) değerini artırır/azaltır
+  - diğerleri küçük hız/perde ayarı alır
+  Etiket hiçbir zaman sesli okunmaz ve altyazıda görünmez. Seçili sesin yanındaki rozet duyguyu gerçekten oynayıp oynamadığını söyler; **Ayarlar > Sesler > Duygu rehberi** motorlarınızı türe göre listeler, uygulama içi rehberde tam bir makale var.
+- **Sesler sayfası gruplandı:** tek uzun sayfa yerine altı sekme - Varsayılan ses ve ton, Motorlar, Yerel paketler, Bulut sesleri, Klon stüdyosu, Duygu rehberi. Son sekme hatırlanır.
+- **Bulut motoru ayarları sesi seçtiğiniz yerde:** varsayılan ses seçicisi bir bulut motoruna süzüldüğünde (ya da varsayılan ses bir bulut sesiyse) o motorun modeli, ses ayarları, kalan kredisi ve (ElevenLabs'te) ses kütüphanesi seçicinin hemen altında açılır. Bulut sesleri sekmesiyle aynı ayarlardır.
+- **İlk ses listesi daha hızlı:** son bulut ses listeleri saklanır; yeniden başlatmadan sonra seçiciler onlarla hemen açılır, taze listeler arka planda gelir.
+- **Telefonda Video Stüdyosu:** sahne, kendisi oluşmadan önce ölçülüyordu; telefonda önizleme ekrandan taşıyordu. Artık göründüğü anda ölçülür ve ekranın içinde kalır.
+
 ## v0.21.0 ile gelenler (18 yerel Türkçe ses paketi, bulut sesleri, ses klonlama stüdyosu, sonuna kadar çalışan dil çevirici, ölçülmüş ses benchmark'ı)
 
 - **Ses paketleri ([eval/TTS_BENCHMARK.tr.md](eval/TTS_BENCHMARK.tr.md)):** 18 açık kaynak Türkçe TTS motoru Ayarlar > Sesler'den ya da kurulumdan kurulabiliyor:

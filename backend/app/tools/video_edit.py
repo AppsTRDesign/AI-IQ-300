@@ -1050,7 +1050,7 @@ async def make_music(kind: str, seconds: float, target: Path, seed: int = 0) -> 
 async def _voice(text: str, target: Path, lang: str, cfg: dict) -> dict:
     from . import speech
     # the video's own mix sets the loudness, so the voice gets the "video" finish unless one is given
-    tone = {k: cfg[k] for k in ("pitch", "emotion", "pause", "room") if cfg.get(k) is not None}
+    tone = {k: cfg[k] for k in ("pitch", "emotion", "pause", "room", "mood") if cfg.get(k) is not None}
     return await speech.text_to_speech(text, target, (cfg.get("language") or lang or "tr")[:3],
                                        str(cfg.get("voice") or ""), str(cfg.get("gender") or ""),
                                        float(cfg["rate"]) if cfg.get("rate") else None,

@@ -1122,7 +1122,9 @@ The patch changes ONLY what was asked; everything else stays. Patch format:
   glitch, shake, letterbox, glow, light_leak, sepia, bw, dreamy, vignette, sharpen, flash_in), "transition",
   "voice" ({"voice": "" (the user's default) | "piper:tr_TR-fettah-medium" (female) | "piper:tr_TR-99eren99-medium"
   (male) | "kokoro:af_heart" (English) | "tr-TR-EmelNeural" (online), "gender": female|male, "rate": 1, "pitch": 0,
-  "emotion": 0.5, "studio": "video"}), "subtitles" (true: the voice-over's sentences burned in with real timings),
+  "emotion": 0.5, "mood": ""|happy|excited|calm|sad|angry|surprised|whisper|curious|mysterious|sarcastic|fearful|
+  tender|serious, "studio": "video"}; inline cues like [laughs] [whispers] in the text are acted out where the voice
+  can), "subtitles" (true: the voice-over's sentences burned in with real timings),
   "animate" (true: every photo really moves)
 Use only media paths from the list. If the request needs pictures or clips that are not in the list (find, download,
 generate), or information from the web, reply {"need_agent": true, "message": "<short sentence in LANG>"} instead."""
@@ -1317,6 +1319,8 @@ class VoiceClipIn(BaseModel):
     voice: str = ""
     rate: float = 1.0
     project_id: str | None = None
+    mood: str | None = None  # voice/emotion.py: happy, sad, whisper ... ("" none, null = Settings > Voices)
+    emotion: float | None = None
 
 
 @app.post("/api/sessions/{sid}/video/voice")
@@ -1328,13 +1332,19 @@ async def video_voice(sid: str, body: VoiceClipIn):
         raise fail(400, "empty", "Nothing to read")
     from .voice.render import lang_of, settings as voice_settings
     lang = (lang_of(body.voice) if body.voice else (load_settings().get("language") or "tr")).lower()
-    tone = {k: voice_settings()[k] for k in ("pitch", "emotion", "studio", "room", "pause")}
+    vs = voice_settings()
+    tone = {k: vs.get(k) for k in ("pitch", "emotion", "studio", "room", "pause", "mood")}
+    if body.mood is not None:
+        tone["mood"] = body.mood
+    if body.emotion is not None:
+        tone["emotion"] = max(0.0, min(1.0, body.emotion))
     h = hashlib.sha1(f"{body.voice}|{body.rate}|{tone}|{body.text}".encode()).hexdigest()[:10]
     target = _resolve(sid, f"media/voice/voice-{h}.mp3", body.project_id)
     if not target.is_file():
         target.parent.mkdir(parents=True, exist_ok=True)
         try:
-            await speech.text_to_speech(body.text.strip(), target, lang, body.voice, "", float(body.rate or 1.0))
+            await speech.text_to_speech(body.text.strip(), target, lang, body.voice, "", float(body.rate or 1.0),
+                                        mood=tone.get("mood") or "", emotion=tone.get("emotion"))
         except Exception as e:  # noqa: BLE001
             raise fail(502, "tts_failed", str(e)[:300]) from None
     root = _root(sid, body.project_id).resolve()
@@ -1809,12 +1819,118 @@ def voices_cloud():
 
 
 @app.get("/api/voices/cloud/models/{sid}")
-def voices_cloud_models(sid: str):
+async def voices_cloud_models(sid: str):
+    """The built-in models plus the ones the key can use right now (a new model shows up without an update)."""
     from .voice import cloud
     if sid not in cloud.CLOUD:
         raise fail(404, "not_found", "Unknown voice service")
     models = cloud.CLOUD[sid]["models"]
-    return {"choices": models, "default": models[0] if models else "", "current": cloud.model_of(sid)}
+    live = await cloud.live_models(sid)
+    choices = list(dict.fromkeys(live + models)) if live else models  # the account's own list (newest first) leads
+    return {"choices": choices, "live": live, "default": models[0] if models else "", "current": cloud.model_of(sid),
+            "info": cloud.MODEL_INFO.get(sid, {}), "expressive": [m for m in choices if cloud.EXPRESSIVE.search(m)]}
+
+
+@app.get("/api/voices/cloud/balance")
+async def voices_cloud_balance():
+    """Remaining credit per keyed cloud voice service (exact for ElevenLabs, this app's spend for the others)."""
+    from .voice import cloud
+    return {"services": await cloud.balance()}
+
+
+def _eleven_fail(e):
+    code = getattr(e, "code", "failed")
+    status = {"not_configured": 400, "key_rejected": 401, "missing_permissions": 403, "rate_limit": 429,
+              "voice_limit": 409, "plan_required": 402}.get(code, 502)
+    return fail(status, f"eleven_{code}", str(e)[:300])
+
+
+@app.get("/api/voices/cloud/elevenlabs/library")
+async def eleven_library(search: str = "", language: str = "", gender: str = "", age: str = "", category: str = "",
+                         sort: str = "cloned_by_count", page: int = 0, accent: str = "", use_case: str = "",
+                         featured: bool = False, free: bool = False):
+    from .voice import cloud
+    try:
+        return await cloud.eleven_library(search, language, gender, age, category, sort, page, accent, use_case,
+                                          featured, free)
+    except cloud.CloudError as e:
+        raise _eleven_fail(e)
+    except Exception as e:  # noqa: BLE001 - offline
+        raise fail(502, "eleven_failed", str(e)[:300] or type(e).__name__)
+
+
+class ElevenAddIn(BaseModel):
+    owner: str
+    voice_id: str
+    name: str = ""
+
+
+_ELEVEN_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")
+
+
+@app.post("/api/voices/cloud/elevenlabs/add")
+async def eleven_add(body: ElevenAddIn):
+    """A Voice Library voice is added to the user's ElevenLabs account (needed once before it can speak)."""
+    from .voice import cloud
+    if not (_ELEVEN_ID.fullmatch(body.owner) and _ELEVEN_ID.fullmatch(body.voice_id)):
+        raise fail(400, "bad_voice", "Unknown voice")
+    try:
+        return await cloud.eleven_add(body.owner, body.voice_id, body.name.strip()[:80])
+    except cloud.CloudError as e:
+        raise _eleven_fail(e)
+    except Exception as e:  # noqa: BLE001
+        raise fail(502, "eleven_failed", str(e)[:300] or type(e).__name__)
+
+
+class ElevenCloneIn(BaseModel):
+    name: str
+    studio: str = ""  # a clone studio recording (its id) ...
+    kind: str = "clean"
+    ref: str = ""  # ... or a saved own voice (refs/<name>.wav)
+    denoise: bool = True
+    consent: bool = False
+
+
+@app.post("/api/voices/cloud/elevenlabs/clone")
+async def eleven_clone(body: ElevenCloneIn):
+    """Instant Voice Cloning on ElevenLabs from a clone-studio clip or a saved own voice (the user's consent again:
+    the clip leaves the computer)."""
+    from .voice import catalog, clone, cloud
+    if not body.consent:
+        raise fail(400, "consent_required", "Confirm that this is your voice or that you have permission to use it")
+    name = re.sub(r"[\x00-\x1f\x7f]", "", body.name).strip()[:80]
+    if not name:
+        raise fail(400, "bad_name", "Give the voice a name")
+    if body.studio:
+        if not clone.ok_id(body.studio) or body.kind not in ("raw", "clean"):
+            raise HTTPException(404)
+        src = clone.file_of(body.studio, body.kind)
+    elif re.fullmatch(r"[\w-]{1,40}", body.ref):
+        src = catalog.REFS_DIR / f"{body.ref}.wav"
+    else:
+        raise fail(400, "bad_voice", "Pick a recording or a saved voice")
+    if not src.exists():
+        raise fail(404, "studio_gone", "This recording is no longer here; add it again")
+    try:
+        return await cloud.eleven_clone(name, src.read_bytes(), body.denoise)
+    except cloud.CloudError as e:
+        raise _eleven_fail(e)
+    except Exception as e:  # noqa: BLE001
+        raise fail(502, "eleven_failed", str(e)[:300] or type(e).__name__)
+
+
+@app.delete("/api/voices/cloud/elevenlabs/voice/{voice_id}")
+async def eleven_delete(voice_id: str):
+    from .voice import cloud
+    if not _ELEVEN_ID.fullmatch(voice_id):
+        raise fail(400, "bad_voice", "Unknown voice")
+    try:
+        await cloud.eleven_delete(voice_id)
+    except cloud.CloudError as e:
+        raise _eleven_fail(e)
+    except Exception as e:  # noqa: BLE001
+        raise fail(502, "eleven_failed", str(e)[:300] or type(e).__name__)
+    return {"ok": True}
 
 
 @app.post("/api/voices/cloud/test/{sid}")
@@ -1889,12 +2005,20 @@ class VoicePreviewIn(BaseModel):
     preset: str | None = None
     room: bool | None = None
     pause: float | None = None
+    mood: str | None = None
+
+
+@app.get("/api/voices/emotion")
+def voices_emotion(voice: str = ""):
+    """How a voice (or every engine of the user) acts emotion: tags, direction, style, moods, intensity, prosody."""
+    from .voice import emotion
+    return {"moods": emotion.MOODS, **({"voice": emotion.support(voice)} if voice else {}), "engines": emotion.table()}
 
 
 @app.post("/api/voices/preview")
 async def voices_preview(body: VoicePreviewIn):
     from . import tts
-    tone = {k: v for k, v in body.model_dump().items() if k in ("pitch", "emotion", "preset", "room", "pause") and v is not None}
+    tone = {k: v for k, v in body.model_dump().items() if k in ("pitch", "emotion", "preset", "room", "pause", "mood") and v is not None}
     try:
         audio = await tts.synthesize(body.text, body.voice, body.rate, tone)
     except tts.TTSError as e:
@@ -2013,7 +2137,7 @@ async def studio_try(sid: str, body: StudioTryIn):
     name = clone.voice_name(sid, body.kind)
     vid = f"chatterbox:{name}@tr" if body.engine == "chatterbox" else f"{body.engine}:{name}"
     try:
-        audio = await tts.synthesize(body.text[:600], vid, 1.0, {"preset": "natural"})
+        audio = await tts.synthesize(body.text[:600], vid, 1.0, {"preset": "natural", **({"mood": body.mood} if body.mood else {})})
     except tts.TTSError as e:
         raise fail(502, "tts_failed", str(e))
     return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
@@ -2097,6 +2221,7 @@ class TTSFileIn(BaseModel):
     emotion: float | None = None
     preset: str | None = None
     pause: float | None = None
+    mood: str | None = None
 
 
 @app.post("/api/sessions/{sid}/tts-file")
@@ -2110,7 +2235,8 @@ async def tts_file(sid: str, body: TTSFileIn):
         raise fail(400, "bad_path", "Only an .mp3 inside the chat's folder")
     try:
         res = await speech.text_to_speech(body.text[:20000], target, "", body.voice, "", body.rate, pitch=body.pitch,
-                                          emotion=body.emotion, preset=body.preset or None, pause=body.pause)
+                                          emotion=body.emotion, preset=body.preset or None, pause=body.pause,
+                                          mood=body.mood)
     except Exception as e:  # offline, unknown voice
         raise fail(502, "tts_failed", str(e)[:300])
     # The chosen voice is kept with the answer, so the card shows it after a reload too.
