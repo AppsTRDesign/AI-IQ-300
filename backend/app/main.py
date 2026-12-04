@@ -20,7 +20,7 @@ from pydantic import BaseModel
 from . import approvals, db, i18n, policy, sessions, workspace
 from .errors import fail, to_http
 from .agents import catalog, orchestrator
-from .config import FRONTEND_DIST, LANG_DIR, load_settings, save_settings, secret_status, set_secret
+from .config import DATA_DIR, FRONTEND_DIST, LANG_DIR, load_settings, save_settings, secret_status, set_secret
 from .events import bus
 from .llm import router
 from .process_manager import manager
@@ -80,7 +80,11 @@ async def lifespan(app: FastAPI):
     health = asyncio.create_task(_health_watch())  # local servers / settings changes pushed to the UI
     from . import netwatch
     net = asyncio.create_task(netwatch.watch())  # internet drops / returns pushed to the UI; tasks wait and resume
+    from . import remote
+    if remote.conf().get("enabled"):  # remote control (phone) - off by default
+        _bg(remote.start(app))
     yield
+    await remote.stop()
     net.cancel()
     warm.cancel()
     guard.cancel()
@@ -229,18 +233,23 @@ def _bg(coro) -> asyncio.Task:
 LOOPBACK = ("127.0.0.1", "localhost", "[::1]")
 
 
-def _origin_ok(origin: str | None, host: str | None = None) -> bool:
+def _origin_ok(origin: str | None, host: str | None = None, remote: bool = False) -> bool:
     """Allowed origins from settings, plus the app's own page on a loopback address at whatever port it runs on.
-    Only loopback names count for the same-origin case, so a DNS-rebinding page cannot pass as the app."""
+    Only loopback names count for the same-origin case, so a DNS-rebinding page cannot pass as the app.
+    Requests through the remote server (remote.py) may come from any host name of that server (a LAN address, the
+    tunnel's https name): there every /api call also needs a paired device's token, which a foreign page never has."""
     if origin is None or origin in load_settings()["allowed_origins"]:
         return True
+    if remote and host:
+        return origin.split("://", 1)[-1] == host
     return bool(host) and origin == f"http://{host}" and host.rsplit(":", 1)[0] in LOOPBACK
 
 
 @app.middleware("http")
 async def origin_guard(request: Request, call_next):
     # Blocks cross-site browser requests to the control API (backend binds to loopback by default).
-    if request.url.path.startswith("/api") and not _origin_ok(request.headers.get("origin"), request.headers.get("host")):
+    if request.url.path.startswith("/api") and not _origin_ok(request.headers.get("origin"), request.headers.get("host"),
+                                                              bool(request.scope.get("aiiq_remote"))):
         return JSONResponse({"detail": "origin not allowed"}, status_code=403)
     return await call_next(request)
 
@@ -820,6 +829,7 @@ class ChatIn(BaseModel):
     permission_mode: str | None = None
     plan_mode: bool = False
     goal_mode: bool = False
+    factory_mode: bool = False  # App Factory: eight stages from design to the release package
     attachments: list[dict] = []
     images: list[str] = []
     ui_lang: str | None = None
@@ -827,7 +837,11 @@ class ChatIn(BaseModel):
 
 
 @app.post("/api/sessions/{sid}/chat")
-async def chat(sid: str, body: ChatIn):
+async def chat(sid: str, body: ChatIn, request: Request):
+    if request.scope.get("aiiq_remote"):
+        from . import remote
+        if remote.conf().get("ask_mode"):  # a task sent from the phone: every risky step waits for an approval
+            body.permission_mode = "ask"
     session = {**_session(sid), "context_used": 0}
     if orchestrator.active_run(sid):
         # The chat is working: the message does not start a second task (two would write over each other) and does
@@ -1669,7 +1683,7 @@ async def start_process(body: ProcIn):
     cwd = policy.resolve_in(root, body.cwd)
     ctx = ToolContext("user", root, "full", asyncio.Event())
     info = await manager.start(build_argv(ctx, body.shell, body.command), str(cwd), policy.minimal_env(),
-                               owner=f"{body.session_id}:user")
+                               owner=f"{body.session_id}:user", label=body.command)
     return info.public()
 
 
@@ -3204,10 +3218,119 @@ def save_language(code: str, body: dict):
     return {"ok": True}
 
 
+@app.get("/api/sessions/{sid}/factory")
+def factory_info(sid: str):
+    """Quick links of the App Factory board: the running site, phpMyAdmin, the newest package, the SQL file."""
+    from .agents import factory
+    return factory.info(sid, workspace.session_root(_session(sid)))
+
+
+# ---------- remote control (remote.py) ----------
+def _local_only(request: Request) -> None:
+    if request.scope.get("aiiq_remote"):
+        raise fail(403, "remote_local_only", "Remote control settings can only be changed on the computer")
+
+
+@app.get("/api/remote")
+def remote_status(request: Request):
+    from . import remote
+    _local_only(request)
+    return remote.status()
+
+
+class RemoteConfIn(BaseModel):
+    enabled: bool | None = None
+    port: int | None = None
+    ask_mode: bool | None = None
+    keep_awake: bool | None = None
+    tunnel: bool | None = None
+
+
+@app.put("/api/remote")
+async def remote_update(body: RemoteConfIn, request: Request):
+    from . import remote
+    _local_only(request)
+    before = remote.conf()
+    c = remote.save_conf({k: v for k, v in body.model_dump().items() if v is not None})
+    if not c["enabled"]:
+        await remote.stop()
+    elif not remote.running() or c["port"] != before["port"]:
+        await remote.start(app)
+    else:
+        if c["keep_awake"] != before["keep_awake"]:
+            remote.keep_awake(c["keep_awake"])
+        if c["tunnel"] != before["tunnel"]:
+            await (remote.tunnel_start() if c["tunnel"] else remote.tunnel_stop())
+    return remote.status()
+
+
+@app.post("/api/remote/code")
+def remote_code(request: Request):
+    """A one-time pairing code (10 minutes) and the links / QR codes that carry it."""
+    from . import remote
+    _local_only(request)
+    if not remote.running():
+        raise fail(400, "remote_off", "Turn remote control on first")
+    c = remote.new_code()
+    st = remote.status()
+    links = ([st["tunnel_url"].rstrip("/") + "/"] if st["tunnel_url"] else []) + st["urls"]
+    return {**c, "links": [{"url": f"{u}?pair={c['code']}", "qr": remote.qr_svg(f"{u}?pair={c['code']}")} for u in links]}
+
+
+@app.delete("/api/remote/devices/{dev_id}")
+def remote_forget(dev_id: str, request: Request):
+    from . import remote
+    _local_only(request)
+    if not remote.forget(dev_id):
+        raise HTTPException(404)
+    return {"devices": remote.devices()}
+
+
+@app.post("/api/remote/cloudflared")
+async def remote_cloudflared(request: Request):
+    from . import remote
+    _local_only(request)
+    ok, out = await remote.install_cloudflared()
+    if not ok:
+        raise fail(500, "cloudflared_install_failed", out)
+    return remote.status()
+
+
+class PairIn(BaseModel):
+    code: str
+
+
+@app.post("/api/remote/pair")
+def remote_pair(body: PairIn, request: Request):
+    from . import remote
+    if not request.scope.get("aiiq_remote"):
+        raise fail(400, "remote_not_remote", "Pairing is for a phone or another computer, through the remote address")
+    try:
+        token = remote.pair(body.code, remote.device_name(request.headers.get("user-agent", "")),
+                            request.client.host if request.client else "")
+    except PermissionError as e:
+        raise fail(403, f"remote_code_{e}", "The pairing code is wrong or expired; make a new one on the computer")
+    resp = JSONResponse({"ok": True})
+    https = (request.headers.get("origin") or "").startswith("https://")
+    resp.set_cookie(remote.COOKIE, token, max_age=365 * 86400, httponly=True, samesite="strict", secure=https, path="/")
+    return resp
+
+
+@app.get("/api/remote/whoami")
+def remote_whoami(request: Request):
+    """The page asks this once: remote or not, and paired or not (to show the pairing screen)."""
+    from . import remote
+    if not request.scope.get("aiiq_remote"):
+        return {"remote": False, "paired": True}
+    dev = remote.check(request.cookies.get(remote.COOKIE), request.client.host if request.client else "")
+    return {"remote": True, "paired": bool(dev), "device": (dev or {}).get("name"),
+            "ask_mode": bool(remote.conf().get("ask_mode"))}
+
+
 # ---------- events websocket ----------
 @app.websocket("/ws/events")
 async def events_ws(ws: WebSocket):
-    if not _origin_ok(ws.headers.get("origin"), ws.headers.get("host")):
+    if not _origin_ok(ws.headers.get("origin"), ws.headers.get("host"), bool(ws.scope.get("aiiq_remote"))):
         await ws.close(code=4403)
         return
     await ws.accept()
@@ -3367,7 +3490,11 @@ def model_stats_reset(model: str = ""):
 def health():
     p = perf(50)
     from .config import VERSION
-    return {"ok": True, "version": VERSION, "runs": list(orchestrator.RUNS), "processes": len(manager.procs),
+    try:  # the setup profile install.bat chose (installer.py): shown on the About page
+        prof = json.loads((DATA_DIR / "install_profile.json").read_text(encoding="utf-8")).get("profile", "")
+    except (OSError, ValueError):
+        prof = ""
+    return {"ok": True, "version": VERSION, "install_profile": prof, "runs": list(orchestrator.RUNS), "processes": len(manager.procs),
             "perf": {k: p[k] for k in ("tasks", "first_ms", "model_wait_ms", "tools_ms", "overhead_ms")}}
 
 

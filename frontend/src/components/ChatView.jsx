@@ -16,6 +16,7 @@ import { Thinking, Logo } from "./Brand";
 import { FileChip } from "./ui";
 import { SentChips, chipsFromText } from "./ComposerModes";
 import { ErrorNote } from "./Feedback";
+import FactoryBoard from "./FactoryBoard";
 import TodoList from "./TodoList";
 import { DocCard } from "./DocPreview";
 import OutputGallery from "./OutputGallery";
@@ -166,7 +167,7 @@ const Message = memo(function Message({ m, last }) {
       <ActivityTrace steps={m.meta?.steps} timing={m.meta?.timing} />
       <TaskBoard steps={m.meta?.steps} />
       {m.content && <div className="msg-body"><Markdown text={m.content} /></div>}
-      <TodoList todos={m.meta?.todos} />
+      {m.meta?.factory ? <FactoryBoard todos={m.meta.todos} /> : <TodoList todos={m.meta?.todos} />}
       {docsOf(m.meta?.steps, m.meta?.docs).length > 0 && <div className="mt-3 flex flex-wrap gap-2">{docsOf(m.meta.steps, m.meta.docs).map((p) => <DocCard key={p} path={p} />)}</div>}
       <OutputGallery paths={withoutShots(m.meta?.outputs, m.meta?.steps)} steps={m.meta?.steps} />
       {m.meta?.changes?.files?.length > 0 && <ChangesCard changes={m.meta.changes} steps={m.meta?.steps} />}
@@ -491,7 +492,7 @@ function LiveRun({ sid }) {
       {thinkLive && <LiveThinking text={thinking.detail} />}
       {slot && <LiveNote text={slot} thought={thought} />}
       {asAnswer && <Markdown text={text} live />}
-      <TodoList todos={run.todos} live />
+      {run.factory ? <FactoryBoard todos={run.todos} live /> : <TodoList todos={run.todos} live />}
       <LiveChanges steps={run.steps} />
       {waiting && !run.error && <RetryNotice key={waiting.id} step={waiting} />}
       {/* Before the first step: show that the task started (later the live step line shows the activity; toggling

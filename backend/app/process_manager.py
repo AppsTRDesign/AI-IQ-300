@@ -49,10 +49,12 @@ class ProcInfo:
     last_output: float = 0.0  # monotonic time of the latest output line
     expires_at: float | None = None  # wall time when an agent-started server is stopped automatically
     expiry_task: asyncio.Task | None = None
+    label: str = ""  # the command as typed (argv ends in a temp script for PowerShell, useless as a name)
 
     def public(self) -> dict:
         return {"id": self.id, "argv": self.argv, "cwd": self.cwd, "owner": self.owner, "state": self.state,
-                "pid": self.pid, "exit_code": self.exit_code, "started": self.started, "expires_at": self.expires_at}
+                "pid": self.pid, "exit_code": self.exit_code, "started": self.started, "expires_at": self.expires_at,
+                "label": self.label}
 
 
 class ProcessManager:
@@ -72,9 +74,10 @@ class ProcessManager:
         )
 
     async def start(self, argv: list[str], cwd: str, env: dict[str, str], owner: str = "user",
-                    timeout: float | None = None, background: bool = False) -> ProcInfo:
+                    timeout: float | None = None, background: bool = False, label: str = "") -> ProcInfo:
         self._sem = self._sem or asyncio.Semaphore(MAX_CONCURRENT)
-        info = ProcInfo(id=uuid.uuid4().hex[:12], argv=argv, cwd=cwd, owner=owner, background=background)
+        info = ProcInfo(id=uuid.uuid4().hex[:12], argv=argv, cwd=cwd, owner=owner, background=background,
+                        label=" ".join(label.split())[:160])
         finished = [k for k, p in self.procs.items() if p.state in TERMINAL]
         for k in finished[:max(0, len(finished) - KEEP_FINISHED)]:  # oldest first (insertion order)
             del self.procs[k]
@@ -110,7 +113,7 @@ class ProcessManager:
             return info
         info.pid, info.state = info.proc.pid, "running"
         self._persist(info)
-        self._emit(info, "started", argv=argv, pid=info.pid, cwd=cwd)
+        self._emit(info, "started", argv=argv, pid=info.pid, cwd=cwd, label=info.label)
         task = asyncio.create_task(self._supervise(info, timeout))
         self._tasks.add(task)  # a reference until it ends (an unreferenced task can be collected mid-flight)
         task.add_done_callback(self._tasks.discard)

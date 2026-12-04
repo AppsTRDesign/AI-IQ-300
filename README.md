@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.24.0-2563eb" alt="version">
+  <img src="https://img.shields.io/badge/version-0.25.0-2563eb" alt="version">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -24,17 +24,17 @@ AI IQ 300 is a **software development and automation hub** that runs on your own
 
 ## 🆕 What's new
 
-### v0.24.0 · Environment panel
+### v0.25.0 · Remote control, setup profiles, App Factory
 
-**Everything that shapes how the model works in a chat, in one panel beside it.**
+**Run it from your phone, install only what you need, build a whole app with one request.**
 
 | | Highlight |
 |---|---|
-| 🗂️ | **Folder:** the chat's working folder with Show in Explorer, Open terminal, Copy path and Files |
-| 📜 | **Instructions:** the project's `AIIQ.md` and the rules for all chats, edited in place; **Draft with AI** writes a first AIIQ.md from the folder's README and manifest files |
-| 🧠 | **Memory you can see:** every remembered rule as a row with its scope and the date the model saved it; edit or delete one, or switch auto memory off |
-| 🔑 | **Environment variables per project:** `DATABASE_URL`, API keys... given to `run`, `start` and `wsl_env`; kept out of the project folder and git, secrets never shown back |
-| 📱 | **Fits any screen:** a side column (left or right) on desktops, a drawer on tablets, a bottom sheet on phones; the message box toolbar now fits its own width |
+| 📱 | **Remote control:** pair your phone with a QR code and give tasks, watch progress and approve steps while the PC stays on; off by default, phone tasks ask for approval, Cloudflare tunnel for outside the home, notifications |
+| 🧩 | **Setup profiles:** `install.bat` asks AI Chat, Developer, Creator or Ultimate and installs only that; run it again to add more |
+| 🏭 | **App Factory:** **+ > App Factory** builds an app in eight stages (architect, backend, frontend, database, server, QA, security, release) on a live board with preview, logs, database and package buttons |
+| ⌨️ | **Terminal on phones:** a full-width terminal with a chip row of processes, a Run button and Enlarge |
+| 🚀 | **`run.bat` opens the browser when the server is ready,** not before |
 
 Every version from v0.6 to today: **[CHANGELOG.md](CHANGELOG.md)** · Downloads: [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
@@ -180,6 +180,8 @@ From one sentence to a working app: the command is typed, the agent plans, write
 - **Voice control:** Answers are read aloud automatically or with the speaker under each answer. Natural Microsoft neural voices (edge-tts, free, no key) are listed with a female/male label and chosen per language; offline the browser's voices are used. Emoji, symbols and text emoticons are not read. In voice command mode speech is typed into the box and spoken commands run the app: "send", "stop", "approve", "deny", "new chat", "read", "quiet".
 - **Local Turkish voice packs:** 18 open-source Turkish TTS engines (Seda, Supertonic 3, Pocket-TTS, XTTS v2, Kızagan, Fish S2 Pro ...) install from Settings > Voices or the installer, each in its own environment, with the app checking whether the computer can run them. Voices are measured at install (female/male from real pitch), some have moods or clone a reference voice, and licences are shown. Measured results: [eval/TTS_BENCHMARK.md](eval/TTS_BENCHMARK.md). At most three voice models stay loaded; the least recently used idle one is closed first.
 - **Cloud voices:** ElevenLabs, OpenAI TTS, Google Cloud TTS, Gemini TTS and Azure AI Speech with your own key (key, test and model like the chat providers). Their voices join every voice picker and are used only when chosen. Every picker filters by engine: each local engine, each installed voice pack and each cloud service, with voice counts.
+- **Remote control:** pair a phone with a QR code (Settings > Remote control) and use the app from it while the PC stays on: tasks from the phone ask for approval, a Cloudflare tunnel works outside the home, notifications when a task finishes. Off by default.
+- **App Factory:** **+ > App Factory** turns one request into an application in eight stages (architect, backend, frontend, database, server, QA, security, release) on a live board.
 - **PHP / MySQL test server (WSL2, Windows):** Ubuntu + Apache + PHP + MySQL + phpMyAdmin + Composer, set up by `install.bat` or by the model itself. The `wsl_env` tool serves each project on its own port, creates databases, runs Linux commands (composer, artisan, phpunit) and tests the sites in the background.
 - **ElevenLabs, fully:** every model of your key, the community voice library inside the app (search, language, accent, use case, gender, age, sort), add / remove voices, send a cleaned clone recording as an Instant Voice Clone, and pro voice settings (stability, similarity, style, speaker boost, force language, quality). **Credit left** for every cloud voice service (real balance for ElevenLabs, this app's spend and the free tier for the others).
 - **Emotional voice-over everywhere:** one mood, an intensity and inline cues (`[laughs]`, `[whispers]` ...) in spoken replies, text to speech, the Video Studio and the clone studio. ElevenLabs v3/v4 perform them, Gemini and gpt-4o-mini-tts take them as a direction, Azure as an SSML style, local packs with moods and Chatterbox in their own way; Settings > Voices > Emotion guide shows which of your engines does what.
@@ -313,7 +315,7 @@ With [Homebrew](https://brew.sh/): `brew install python@3.12 node git` · Ollama
 
 ## 🛠️ Installation
 
-`install.bat` / `install.sh` set up everything automatically: the Python virtual environment (`.venv`), the `requirements.txt` packages (FastAPI, Uvicorn, httpx, Playwright, python-docx, openpyxl, reportlab, python-pptx…), Playwright Chromium, and the UI packages plus build. It then asks about the optional parts: local Turkish voice packs, the Android test environment and, on Windows, the **PHP / MySQL test server in WSL2** (Ubuntu + Apache + PHP + MySQL + phpMyAdmin; what is already installed is kept). `AIIQ_WSL=1` / `0` answers that question without a prompt.
+`install.bat` / `install.sh` first ask for a **setup profile**: **AI Chat** (chat and research, the fewest dependencies), **Developer** (Git, GitHub CLI, PHP + MySQL in WSL2, mobile testing), **Creator** (FFmpeg, local voices, Turkish voice packs) or **Ultimate** (everything); run it again with a bigger profile to add only what is missing, or set `AIIQ_PROFILE=chat|developer|creator|ultimate` to skip the question. Then they set up automatically: the Python virtual environment (`.venv`), the `requirements.txt` packages (FastAPI, Uvicorn, httpx, Playwright, python-docx, openpyxl, reportlab, python-pptx…), Playwright Chromium, and the UI packages plus build. It then asks about the optional parts: local Turkish voice packs, the Android test environment and, on Windows, the **PHP / MySQL test server in WSL2** (Ubuntu + Apache + PHP + MySQL + phpMyAdmin; what is already installed is kept). `AIIQ_WSL=1` / `0` answers that question without a prompt.
 
 ### Windows
 
@@ -342,7 +344,7 @@ If Playwright's system libraries are missing (Linux):
 sudo .venv/bin/python -m playwright install-deps
 ```
 
-The app opens at `http://127.0.0.1:8300` (another port: `run.bat 9000` / `./run.sh 9000`). On first start the UI uses your system language (English if there is no translation).
+The browser opens `http://127.0.0.1:8300` as soon as the server answers (another port: `run.bat 9000` / `./run.sh 9000`). On first start the UI uses your system language (English if there is no translation).
 
 **First model:** with Ollama installed, pull a model:
 

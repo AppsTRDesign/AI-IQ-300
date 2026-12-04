@@ -518,6 +518,12 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             skill_note += ("\n[Agents invoked in order: " + ", ".join(f"@{a}" for a in [forced_role, *extra_agents])
                            + ". Do each one's part of the request in that order, following its section under "
                              "# Also invoked agents, in this same task.]")
+        if opts.get("factory_mode"):  # App Factory (+ menu): the eight stages are the task's list from the start
+            from . import factory
+            run.factory = True
+            run.todos = factory.todos(lambda k, fb: ui_text(_ui(lang), k, fb))
+            _emit(run, "todos", todos=run.todos, factory=True)
+            skill_note += factory.NOTE
         if opts.get("goal_mode"):
             skill_note += ("\n[Goal mode: this is a goal to reach autonomously. Keep a to-do list, work through every "
                            "item, verify the result yourself and finish only when the goal is fully achieved.]")
@@ -2103,6 +2109,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 docs_made = []
             db.add_message(session["id"], "assistant", answer,
                            {"steps": run.steps, "status": status, "model": model, "todos": run.todos, "outputs": outputs,
+                            **({"factory": True} if run.factory else {}),
                             "timing": timing, **({"changes": changed} if changed else {}),
                             **({"docs": docs_made} if docs_made else {}),
                             # the files this task changed can be put back (offered under a stopped or failed task)
@@ -2139,7 +2146,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             stored = {**(run.stats or {}), **({"_peak": run.ctx_peak} if run.ctx_peak else {})}
             db.execute("UPDATE sessions SET context_used=?, context_stats=? WHERE id=?",
                        (used, json.dumps(stored) if stored else None, session["id"]))
-            _emit(run, "done", status=status, text=answer, steps=run.steps, context_used=used, todos=run.todos,
+            _emit(run, "done", status=status, text=answer, steps=run.steps, context_used=used, todos=run.todos, factory=run.factory,
                   outputs=outputs, timing=timing, changes=changed)
             done_sent = True
             RUNS.pop(run.id, None)

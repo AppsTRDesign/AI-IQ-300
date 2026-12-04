@@ -4,6 +4,7 @@ import { docKind, isAudio, isImage, isTextFile, isVideo, isWebPage } from "./fil
 // Static: the chat, settings and voice library import speech.js directly, so a dynamic import here split nothing off
 // and only made Vite warn on every build.
 import * as speech from "./speech";
+import { systemNotify } from "./notify";
 
 // The device's position for map searches (the browser asks the user's permission once; Wi-Fi/GPS through the OS).
 function answerLocation(id) {
@@ -375,7 +376,7 @@ export const useStore = create((set, get) => ({
     if (get().sessionId !== id) return;
     set((st) => {
       const runs = { ...st.runs };
-      if (active?.run_id && !runs[id]) runs[id] = emptyRun({ id: active.run_id, text: active.text, steps: active.steps, todos: active.todos || [], role: active.role, status: "running", started: active.started ? active.started * 1000 : Date.now() });
+      if (active?.run_id && !runs[id]) runs[id] = emptyRun({ id: active.run_id, text: active.text, steps: active.steps, todos: active.todos || [], factory: !!active.factory, role: active.role, status: "running", started: active.started ? active.started * 1000 : Date.now() });
       // Live events may have created the run first (after a reload) with "now" as its start: the server's start
       // time wins, so the elapsed time goes on instead of starting again at 0.
       else if (active?.run_id && active.started) runs[id] = { ...runs[id], id: runs[id].id || active.run_id, started: active.started * 1000 };
@@ -574,13 +575,13 @@ export const useStore = create((set, get) => ({
     const busy = !!get().runs[sid] && get().runs[sid].status !== "error";
     set((s) => ({
       messages: [...s.messages, { id: `local-${Date.now()}`, role: "user", content: text, meta: { attachments: meta, steer: busy, ...(opts.chips?.length ? { chips: opts.chips } : {}) } }],
-      runs: busy ? s.runs : { ...s.runs, [sid]: emptyRun() },
+      runs: busy ? s.runs : { ...s.runs, [sid]: emptyRun({ factory: !!opts.factoryMode }) },
       attachments: [],
     }));
     try {
       const { run_id, steered } = await api.post(`/api/sessions/${sid}/chat`, {
         text, model: get().currentModel(), permission_mode: settings?.permission_mode,
-        plan_mode: !!opts.planMode, goal_mode: !!opts.goalMode, images, attachments: meta, ui_lang: get().prefs.lang,
+        plan_mode: !!opts.planMode, goal_mode: !!opts.goalMode, factory_mode: !!opts.factoryMode, images, attachments: meta, ui_lang: get().prefs.lang,
         chips: opts.chips || [],
       });
       if (steered) { get().notify(get().t("steer_sent"), "ok"); return; }
@@ -729,7 +730,7 @@ export const useStore = create((set, get) => ({
       lastSeq = Math.max(lastSeq, e.seq || 0);
       if (e.topic === "run" && e.type === "snapshot") { // a running task as it is right now (see "hello")
         if (runs === s.runs) runs = { ...runs };
-        runs[p.session_id] = emptyRun({ id: p.run_id, text: p.text || "", steps: p.steps || [], todos: p.todos || [], role: p.role,
+        runs[p.session_id] = emptyRun({ id: p.run_id, text: p.text || "", steps: p.steps || [], todos: p.todos || [], factory: !!p.factory, role: p.role,
           chat: !!p.chat, approvals: p.approvals || [], status: "running", started: p.started ? p.started * 1000 : Date.now() });
         continue;
       }
@@ -741,7 +742,7 @@ export const useStore = create((set, get) => ({
         } else {
           if (processes === s.processes) processes = { ...processes };
           const next = { ...(processes[p.process_id] || { id: p.process_id, owner: p.owner }) };
-          if (e.type === "started") Object.assign(next, { argv: p.argv, pid: p.pid, cwd: p.cwd, state: "running", started: e.ts });
+          if (e.type === "started") Object.assign(next, { argv: p.argv, pid: p.pid, cwd: p.cwd, label: p.label || "", state: "running", started: e.ts });
           if (e.type === "state") Object.assign(next, { state: p.state, ...("expires_at" in p ? { expires_at: p.expires_at } : {}) });
           if (e.type === "exit") Object.assign(next, { state: p.state, exit_code: p.exit_code });
           processes[p.process_id] = next;
@@ -776,6 +777,7 @@ export const useStore = create((set, get) => ({
         const run = touchRun(sid);
         const rest = run.approvals.filter((x) => x.approval_id !== p.approval_id);
         run.approvals = e.type === "approval.request" ? [...rest, p] : rest;
+        if (e.type === "approval.request" && Date.now() / 1000 - e.ts < 20) systemNotify(get().t("rc_n_approval"), p.summary || p.tool || "", `approval-${sid}`);
         continue;
       }
       const sid = p.session_id;
@@ -783,6 +785,8 @@ export const useStore = create((set, get) => ({
       if (e.type === "done") {
         // The error may have arrived in this same batch (only in the local copy yet): read it before the run goes.
         const live = runs[sid] || s.runs[sid];
+        if (live && Date.now() / 1000 - e.ts < 20) systemNotify(get().t(p.status === "ok" ? "rc_n_done" : "rc_n_stopped"),
+          `${s.sessions.find((x) => x.id === sid)?.title || ""}${p.text ? " — " + p.text : ""}`, `done-${sid}`);
         if (runs[sid]) { if (runs === s.runs) runs = { ...runs }; delete runs[sid]; }
         // A replayed "done" (the page loaded after the task ended) of an answer already loaded from the chat is not
         // added a second time (it showed twice, and the copy could not be selected or deleted).
@@ -790,7 +794,7 @@ export const useStore = create((set, get) => ({
           && (m.content || "").trim() === (p.text || "").trim());
         if (sid === s.sessionId && !known) {
           messages = [...messages, { id: `run-${p.run_id}`, role: "assistant", content: p.text,
-            meta: { steps: p.steps, todos: p.todos, outputs: p.outputs, timing: p.timing, changes: p.changes, status: p.status, error: live?.error, errorCode: live?.errorCode } }];
+            meta: { steps: p.steps, todos: p.todos, factory: p.factory, outputs: p.outputs, timing: p.timing, changes: p.changes, status: p.status, error: live?.error, errorCode: live?.errorCode } }];
           setTimeout(() => get().syncIds(sid), 400); // the stored ids replace the live ones (select, delete)
           context = p.context_used;
           setTimeout(() => get().loadContext(), 0); // refresh the detailed context stats
@@ -834,7 +838,7 @@ export const useStore = create((set, get) => ({
       else if (e.type === "reset_text") run.text = "";
       else if (e.type === "agent") run.role = p.role;
       else if (e.type === "reply_mode") run.chat = !!p.chat;
-      else if (e.type === "todos") run.todos = p.todos;
+      else if (e.type === "todos") { run.todos = p.todos; if (p.factory) run.factory = true; }
       else if (e.type === "step_remove") run.steps = run.steps.filter((x) => x.id !== p.step_id);
       else if (e.type === "error") { run.error = p.message; run.errorCode = p.code; }
       else if (e.type === "step") {

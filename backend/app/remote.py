@@ -1,0 +1,377 @@
+"""Remote control: the app on a phone (or another computer) while this PC stays on.
+
+Off by default. When it is on, a second web server serves the same app on the LAN (0.0.0.0:<port>, 8301 by
+default); the main one stays on 127.0.0.1. Every /api and /ws request that comes through the remote server needs a
+paired device: the PC shows a one-time pairing code as a QR code (10 minutes, single use), the phone opens the link,
+and gets its own device token as an HttpOnly cookie. Devices are listed and can be removed; only a hash of each
+token is stored (data/remote.json). Settings of the remote feature itself can only be changed on the PC.
+
+Optional: a Cloudflare quick tunnel (cloudflared) gives an https address that works outside the home network (and
+lets the phone show notifications, which browsers allow only on https). Tasks sent from a remote device run in
+"ask" mode by default (every risky step waits for an approval on the phone). While remote control is on, Windows is
+kept from sleeping (the screen may still turn off)."""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import hmac
+import io
+import json
+import os
+import re
+import secrets
+import shutil
+import socket
+import sys
+import threading
+import time
+from pathlib import Path
+
+from .config import DATA_DIR, load_settings, save_settings
+
+STATE_FILE = DATA_DIR / "remote.json"
+COOKIE = "aiiq_remote"
+CODE_TTL = 600
+MAX_DEVICES = 20
+DEFAULTS = {"enabled": False, "port": 8301, "ask_mode": True, "keep_awake": True, "tunnel": False}
+_LOCK = threading.Lock()
+# Paths a remote page may load before it is paired: the app shell (so it can show the pairing screen) and pairing.
+OPEN_PATHS = ("/api/remote/pair", "/api/remote/whoami")
+
+
+def conf() -> dict:
+    return {**DEFAULTS, **(load_settings().get("remote") or {})}
+
+
+def _read() -> dict:
+    try:
+        d = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write(d: dict) -> None:
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, STATE_FILE)
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+# --- pairing ----------------------------------------------------------------------------------------------------
+_CODE: dict = {}  # {"code", "expires", "fails"} - in memory only: a restart cancels a code nobody used
+
+
+def new_code() -> dict:
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I: easy to type by hand too
+    code = "".join(secrets.choice(alphabet) for _ in range(8))
+    _CODE.clear()
+    _CODE.update(code=code, expires=time.time() + CODE_TTL, fails=0)
+    return {"code": code, "expires": _CODE["expires"]}
+
+
+def pair(code: str, name: str, ip: str = "") -> str:
+    """A valid code -> a new device token (returned once, stored only as a hash). Wrong codes count; after 10 the
+    code is void (an 8-character code from 32 letters cannot be guessed in 10 tries)."""
+    c = _CODE
+    if not c or time.time() > c.get("expires", 0):
+        raise PermissionError("expired")
+    if not hmac.compare_digest(code.strip().upper(), c["code"]):
+        c["fails"] = c.get("fails", 0) + 1
+        if c["fails"] >= 10:
+            c.clear()
+        raise PermissionError("wrong")
+    c.clear()  # single use
+    token = secrets.token_urlsafe(32)
+    with _LOCK:
+        d = _read()
+        devs = d.setdefault("devices", [])
+        devs.append({"id": secrets.token_hex(6), "name": (name or "device")[:80], "hash": _hash(token),
+                     "created": time.time(), "last_seen": time.time(), "ip": ip})
+        d["devices"] = devs[-MAX_DEVICES:]
+        _write(d)
+    return token
+
+
+def check(token: str | None, ip: str = "") -> dict | None:
+    """The device a token belongs to (and its last-seen time updated at most once a minute), or None."""
+    if not token:
+        return None
+    h = _hash(token)
+    d = _read()
+    for dev in d.get("devices", []):
+        if hmac.compare_digest(dev.get("hash", ""), h):
+            if time.time() - dev.get("last_seen", 0) > 60:
+                with _LOCK:
+                    d2 = _read()
+                    for x in d2.get("devices", []):
+                        if x.get("id") == dev["id"]:
+                            x["last_seen"], x["ip"] = time.time(), ip or x.get("ip", "")
+                    _write(d2)
+            return dev
+    return None
+
+
+def devices() -> list[dict]:
+    return [{k: v for k, v in x.items() if k != "hash"} for x in _read().get("devices", [])]
+
+
+def forget(dev_id: str) -> bool:
+    with _LOCK:
+        d = _read()
+        before = len(d.get("devices", []))
+        d["devices"] = [x for x in d.get("devices", []) if x.get("id") != dev_id]
+        _write(d)
+        return len(d["devices"]) < before
+
+
+def device_name(ua: str) -> str:
+    ua = ua or ""
+    for rx, name in ((r"iPhone", "iPhone"), (r"iPad", "iPad"), (r"Android[^;)]*;\s*([^;)]+?)(?:\s+Build|\))", None),
+                     (r"Android", "Android"), (r"Macintosh", "Mac"), (r"Windows", "Windows"), (r"Linux", "Linux")):
+        m = re.search(rx, ua)
+        if m:
+            base = name or m.group(1).strip()
+            br = "Edge" if "Edg/" in ua else "Firefox" if "Firefox" in ua else "Safari" if "Safari" in ua and "Chrome" not in ua else "Chrome"
+            return f"{base} · {br}"
+    return "device"
+
+
+# --- addresses ----------------------------------------------------------------------------------------------------
+def lan_ips() -> list[str]:
+    ips: list[str] = []
+    try:  # the address of the interface that reaches the internet (no packet is sent)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))
+            ips.append(s.getsockname()[0])
+    except OSError:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if ip not in ips and not ip.startswith("127.") and not ip.startswith("169.254."):
+                ips.append(ip)
+    except OSError:
+        pass
+    # private ranges first (the phone on the same Wi-Fi), virtual adapters (WSL / Hyper-V 172.x) last
+    def rank(ip: str) -> int:
+        return 0 if ip.startswith("192.168.") else 1 if ip.startswith("10.") else 2
+    return sorted(ips, key=rank)
+
+
+def qr_svg(text: str) -> str:
+    import qrcode
+    import qrcode.image.svg
+    img = qrcode.make(text, image_factory=qrcode.image.svg.SvgPathImage, box_size=8, border=2)
+    buf = io.BytesIO()
+    img.save(buf)
+    return buf.getvalue().decode("utf-8")
+
+
+# --- the remote server ------------------------------------------------------------------------------------------
+def _cookie(scope: dict) -> str | None:
+    for k, v in scope.get("headers") or []:
+        if k == b"cookie":
+            for part in v.decode("latin-1").split(";"):
+                name, _, val = part.strip().partition("=")
+                if name == COOKIE:
+                    return val
+        if k == b"authorization":
+            val = v.decode("latin-1")
+            if val.lower().startswith("bearer "):
+                return val[7:].strip()
+    return None
+
+
+class RemoteApp:
+    """The ASGI app of the remote server: marks every request as remote and lets /api and /ws through only for a
+    paired device. The page itself (index.html, assets) loads without pairing so it can show the pairing screen."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] not in ("http", "websocket"):
+            return await self.app(scope, receive, send)
+        scope["aiiq_remote"] = True
+        path = scope.get("path", "")
+        guarded = path.startswith("/api") or path.startswith("/ws")
+        if guarded and path not in OPEN_PATHS:
+            ip = (scope.get("client") or ("", 0))[0]
+            dev = check(_cookie(scope), ip)
+            if not dev:
+                if scope["type"] == "websocket":
+                    await send({"type": "websocket.close", "code": 4401})
+                    return
+                body = json.dumps({"detail": {"code": "remote_unpaired", "message": "Pair this device first"}}).encode()
+                await send({"type": "http.response.start", "status": 401,
+                            "headers": [(b"content-type", b"application/json"), (b"cache-control", b"no-store")]})
+                await send({"type": "http.response.body", "body": body})
+                return
+            scope["aiiq_device"] = dev.get("id")
+        return await self.app(scope, receive, send)
+
+
+class _State:
+    server = None  # uvicorn.Server
+    task: asyncio.Task | None = None
+    port = 0
+    error = ""
+    tunnel = None  # subprocess
+    tunnel_url = ""
+    tunnel_error = ""
+    awake: threading.Event | None = None
+
+
+S = _State()
+
+
+async def start(app) -> None:
+    import uvicorn
+    await stop()
+    c = conf()
+    S.port, S.error = int(c["port"]), ""
+    cfg = uvicorn.Config(RemoteApp(app), host="0.0.0.0", port=S.port, log_level="warning", ws_ping_interval=20.0,
+                         ws_ping_timeout=60.0, timeout_keep_alive=30, lifespan="off", proxy_headers=False)
+    S.server = uvicorn.Server(cfg)
+    S.server.install_signal_handlers = lambda: None  # the main server owns Ctrl+C
+    S.task = asyncio.create_task(S.server.serve())
+    await asyncio.sleep(0.4)
+    if S.task.done():  # the port is taken, or the firewall / OS refused
+        exc = S.task.exception() if not S.task.cancelled() else None
+        S.error = f"port {S.port}: {exc or 'could not listen'}"
+        S.server = S.task = None
+        return
+    if c.get("keep_awake"):
+        keep_awake(True)
+    if c.get("tunnel"):
+        await tunnel_start()
+
+
+async def stop() -> None:
+    await tunnel_stop()
+    keep_awake(False)
+    if S.server:
+        S.server.should_exit = True
+        try:
+            await asyncio.wait_for(S.task, 5)
+        except (asyncio.TimeoutError, Exception):  # noqa: BLE001
+            S.task.cancel()
+    S.server = S.task = None
+
+
+def running() -> bool:
+    return bool(S.server and S.task and not S.task.done())
+
+
+def keep_awake(on: bool) -> None:
+    """Windows: the system does not go to sleep while remote control is on (SetThreadExecutionState is per thread,
+    so a small thread holds it until it is released)."""
+    if sys.platform != "win32":
+        return
+    if not on:
+        if S.awake:
+            S.awake.set()
+            S.awake = None
+        return
+    if S.awake:
+        return
+    ev = threading.Event()
+    S.awake = ev
+
+    def hold():
+        import ctypes
+        ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
+        ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)
+        ev.wait()
+        ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS)
+
+    threading.Thread(target=hold, name="aiiq-keep-awake", daemon=True).start()
+
+
+# --- Cloudflare quick tunnel --------------------------------------------------------------------------------------
+def cloudflared() -> str | None:
+    found = shutil.which("cloudflared")
+    if found:
+        return found
+    for p in (Path(os.environ.get("ProgramFiles(x86)", "")) / "cloudflared" / "cloudflared.exe",
+              Path(os.environ.get("ProgramFiles", "")) / "cloudflared" / "cloudflared.exe",
+              Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Links" / "cloudflared.exe"):
+        if p.is_file():
+            return str(p)
+    return None
+
+
+TUNNEL_RX = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+
+
+async def tunnel_start() -> None:
+    await tunnel_stop()
+    exe = cloudflared()
+    if not exe:
+        S.tunnel_error = "cloudflared_missing"
+        return
+    S.tunnel_error = ""
+    kw = {"creationflags": 0x08000000} if sys.platform == "win32" else {}
+    S.tunnel = await asyncio.create_subprocess_exec(
+        exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{S.port}",
+        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE, **kw)
+
+    async def read():
+        while S.tunnel and S.tunnel.stderr:
+            line = await S.tunnel.stderr.readline()
+            if not line:
+                break
+            if not S.tunnel_url and (m := TUNNEL_RX.search(line.decode("utf-8", "replace"))):
+                S.tunnel_url = m.group(0)
+        if S.tunnel and not S.tunnel_url:
+            S.tunnel_error = "tunnel_failed"
+
+    asyncio.create_task(read())
+    for _ in range(60):  # the address usually comes within 5-15 s
+        if S.tunnel_url or S.tunnel_error:
+            break
+        await asyncio.sleep(0.5)
+
+
+async def tunnel_stop() -> None:
+    p, S.tunnel, S.tunnel_url = S.tunnel, None, ""
+    if p and p.returncode is None:
+        p.terminate()
+        try:
+            await asyncio.wait_for(p.wait(), 5)
+        except asyncio.TimeoutError:
+            p.kill()
+
+
+async def install_cloudflared() -> tuple[bool, str]:
+    winget = shutil.which("winget")
+    if sys.platform != "win32" or not winget:
+        return False, "Install cloudflared: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/"
+    p = await asyncio.create_subprocess_exec(
+        winget, "install", "--id", "Cloudflare.cloudflared", "--exact", "--silent", "--accept-source-agreements",
+        "--accept-package-agreements", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+        creationflags=0x08000000)
+    out, _ = await asyncio.wait_for(p.communicate(), 600)
+    return bool(cloudflared()), out.decode("utf-8", "replace")[-400:]
+
+
+def status() -> dict:
+    c = conf()
+    port = S.port or int(c["port"])
+    urls = [f"http://{ip}:{port}/" for ip in lan_ips()] if running() else []
+    return {**c, "running": running(), "error": S.error, "urls": urls, "tunnel_url": S.tunnel_url,
+            "tunnel_error": S.tunnel_error, "cloudflared": bool(cloudflared()), "devices": devices(),
+            "code": {"code": _CODE["code"], "expires": _CODE["expires"]} if _CODE.get("code") and time.time() < _CODE.get("expires", 0) else None}
+
+
+def save_conf(patch: dict) -> dict:
+    allowed = {k: patch[k] for k in DEFAULTS if k in patch}
+    if "port" in allowed:
+        allowed["port"] = max(1024, min(65535, int(allowed["port"])))
+    save_settings({"remote": allowed})
+    return conf()

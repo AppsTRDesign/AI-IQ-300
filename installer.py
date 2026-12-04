@@ -118,6 +118,20 @@ T = {
                 "installed by accepting the Coqui CPML terms."),
     "tts_ask": ("Seçim [0-5, Enter=1]: ", "Choice [0-5, Enter=1]: "),
     "tts_pick": ("Paketler (ör. 1 2 10 ya da seda xtts): ", "Packs (e.g. 1 2 10 or seda xtts): "),
+    "prof_title": ("Kurulum profili: ne için kullanacaksınız? Seçmediğiniz modüller kurulmaz; sonradan install.bat'ı "
+                   "yeniden çalıştırıp başka bir profil seçerek eklenir (kurulu olanlar yeniden kurulmaz).",
+                   "Setup profile: what will you use it for? Modules you leave out are not installed; run install.bat "
+                   "again and pick another profile to add them later (what is installed stays)."),
+    "prof_chat": ("AI Chat - sohbet ve web araştırması, en az bağımlılık (~1 GB, ~5 dk)",
+                  "AI Chat - chat and web research, the fewest dependencies (~1 GB, ~5 min)"),
+    "prof_developer": ("Developer - kod, Git, GitHub CLI, PHP + MySQL (WSL2) ve mobil test ortamları (~6-12 GB)",
+                       "Developer - code, Git, GitHub CLI, PHP + MySQL (WSL2) and mobile test environments (~6-12 GB)"),
+    "prof_creator": ("Creator - video, ses, müzik ve görsel üretimi: FFmpeg, yerel sesler, Türkçe ses paketleri (~2-20 GB)",
+                     "Creator - video, voice, music and image making: FFmpeg, local voices, Turkish voice packs (~2-20 GB)"),
+    "prof_ultimate": ("Ultimate - bütün modüller (her şey sorulur)", "Ultimate - every module (everything is asked)"),
+    "prof_ask": ("Seçim [1-4, Enter={d}]: ", "Choice [1-4, Enter={d}]: "),
+    "prof_last": ("önceki kurulum", "previous setup"),
+    "prof_chosen": ("Profil: {p}", "Profile: {p}"),
     "done": ("Kurulum tamamlandı", "Setup complete"),
     "done_warn": ("Kurulum tamamlandı (uyarılarla)", "Setup complete (with warnings)"),
     "failed": ("Kurulum durdu", "Setup stopped"),
@@ -477,7 +491,8 @@ def step_tools(ui: UI) -> str:
     if not shutil.which("winget"):
         ui.steps[0].note = tr("no_winget")
         return "warn"
-    want = [("ffmpeg", "Gyan.FFmpeg"), ("git", "Git.Git"), ("gh", "GitHub.cli"), ("php", "PHP.PHP.8.4")]
+    want = [(n, i) for n, i in (("ffmpeg", "Gyan.FFmpeg"), ("git", "Git.Git"), ("gh", "GitHub.cli"), ("php", "PHP.PHP.8.4"))
+            if n in PROFILES[PROFILE]["tools"]]
     missing = [(n, i) for n, i in want if not shutil.which(n)]
     have = [n for n, _ in want if shutil.which(n)]
     for k, (name, wid) in enumerate(missing):
@@ -809,6 +824,62 @@ def ask_mobile(info: dict | None) -> bool:
     return ans in ("", "e", "y", "evet", "yes")
 
 
+# --- setup profiles -----------------------------------------------------------------------------------------------
+# What each profile installs. The core (Python packages, browser engine, the interface) is always there; the rest is
+# per profile. Re-running install.bat with a bigger profile adds only what is missing.
+CORE = {"tools", "venv", "pip", "browser", "npm", "build"}
+PROFILES = {
+    "chat": {"steps": CORE, "tools": ("git",)},
+    "developer": {"steps": CORE | {"mobile", "wsl"}, "tools": ("git", "gh", "php")},
+    "creator": {"steps": CORE | {"voices", "tts"}, "tools": ("ffmpeg", "git")},
+    "ultimate": {"steps": CORE | {"voices", "tts", "mobile", "wsl"}, "tools": ("ffmpeg", "git", "gh", "php")},
+}
+PROFILE_ORDER = ["chat", "developer", "creator", "ultimate"]
+PROFILE_FILE = ROOT / "data" / "install_profile.json"
+PROFILE = "ultimate"
+
+
+def last_profile() -> str:
+    try:
+        return json.loads(PROFILE_FILE.read_text(encoding="utf-8")).get("profile", "")
+    except (OSError, ValueError):
+        return ""
+
+
+def save_profile(name: str) -> None:
+    """The app reads it (About page) and the next install.bat offers it as the default."""
+    try:
+        PROFILE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        PROFILE_FILE.write_text(json.dumps({"profile": name, "at": time.time()}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def ask_profile() -> str:
+    """AIIQ_PROFILE=chat|developer|creator|ultimate (or 1-4) answers without asking (unattended installs)."""
+    pre = os.environ.get("AIIQ_PROFILE", "").strip().lower()
+    if pre:
+        if pre.isdigit() and 1 <= int(pre) <= 4:
+            return PROFILE_ORDER[int(pre) - 1]
+        if pre in PROFILES:
+            return pre
+    last = last_profile()
+    default = last if last in PROFILES else "ultimate"
+    if not sys.stdin or not sys.stdin.isatty():
+        return default
+    print(f"\n {C['b']}{tr('prof_title')}{C['r']}")
+    for i, name in enumerate(PROFILE_ORDER, 1):
+        mark = f"  {C['d']}({tr('prof_last')}){C['r']}" if name == last else ""
+        print(f"   {C['cy']}{i}{C['r']}) {tr('prof_' + name)}{mark}")
+    try:
+        ans = input(" " + tr("prof_ask", d=PROFILE_ORDER.index(default) + 1)).strip().lower()
+    except EOFError:
+        return default
+    if ans.isdigit() and 1 <= int(ans) <= 4:
+        return PROFILE_ORDER[int(ans) - 1]
+    return ans if ans in PROFILES else default
+
+
 def main() -> int:
     global OFFLINE
     LOG_DIR.mkdir(parents=True, exist_ok=True)
@@ -827,22 +898,29 @@ def main() -> int:
              Step("browser", 90, step_browser), Step("npm", 120, step_npm), Step("build", 45, step_build),
              Step("voices", 90, step_voices), Step("tts", 900, step_tts), Step("mobile", 600, step_mobile),
              Step("wsl", 600, step_wsl)]
-    TTS_PICK[:] = ask_tts()
+    global PROFILE
+    PROFILE = ask_profile()
+    print(f" {C['gr']}{G['ok']}{C['r']} {tr('prof_chosen', p=tr('prof_' + PROFILE).split(' - ')[0])}")
+    wanted = PROFILES[PROFILE]["steps"]
+    for s in steps:
+        if s.key not in wanted:
+            s.state = "skip"
+    TTS_PICK[:] = ask_tts() if "tts" in wanted else []
     tts_step = next(s for s in steps if s.key == "tts")
     if not TTS_PICK:
         tts_step.state = "skip"
     else:  # the weight follows the download: about 3 GB light, 17 GB with medium, 53 GB with everything
         tts_step.weight = 900 if TTS_PICK == ["light"] else 3600 if "all" not in TTS_PICK else 9000
-    info = mobile_check()
-    mobile = ask_mobile(info)
+    info = mobile_check() if "mobile" in wanted else None
+    mobile = "mobile" in wanted and ask_mobile(info)
     mobile_step = next(s for s in steps if s.key == "mobile")
     if not mobile:
         mobile_step.state = "skip"
     elif info and info.get("sdk_found"):
         mobile_step.weight = 120  # an SDK is there: only updates and missing parts
-    winfo = wsl_check()
+    winfo = wsl_check() if "wsl" in wanted else None
     wsl_step = next(s for s in steps if s.key == "wsl")
-    if not ask_wsl(winfo):
+    if "wsl" not in wanted or not ask_wsl(winfo):
         wsl_step.state = "skip"
     else:  # the weight follows the work left: a new Ubuntu, only packages, or only the settings
         have = (winfo or {}).get("have") or set()
@@ -856,6 +934,8 @@ def main() -> int:
             f"python: {sys.version.split()[0]}; lang: {LANG}")
     t0 = time.time()
     ok = ui.run()
+    if ok:
+        save_profile(PROFILE)
     warn = any(s.state == "warn" for s in steps)
     color = C["gr"] if ok and not warn else C["ye"] if ok else C["re"]
     title = tr("done") if ok and not warn else tr("done_warn") if ok else tr("failed")

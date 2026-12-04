@@ -4,6 +4,24 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md) dosyasında.
 
+## v0.25.0 ile gelenler (telefondan uzaktan kontrol, kurulum profilleri, Uygulama fabrikası, telefonda çalışan terminal)
+
+- **Uzaktan kontrol (Ayarlar > Uzaktan kontrol):** bilgisayar açık kaldıkça uygulamayı telefondan ya da başka bir bilgisayardan kullanın: görev verin, ilerlemeyi izleyin, adımları onaylayın.
+  - **Varsayılan olarak kapalı.** Açılınca uygulama yerel ağda ayrı bir portta da yayınlanır (varsayılan 8301); 8300'deki ana uygulama yalnızca bu bilgisayarda kalır.
+  - **QR kodla eşleştirme:** 10 dakika geçerli, tek kullanımlık 8 karakterlik kod (10 yanlış denemede geçersiz olur). Her cihaz HttpOnly çerezde kendi anahtarını alır; yalnızca özeti saklanır (`data/remote.json`). Eşleşen cihazlar son ziyaretleriyle listelenir; çöp kutusu erişimi hemen kaldırır. Eşleşmemiş bir cihaz hiçbir veriye ve canlı olaya ulaşamaz.
+  - **Güvenlik:** telefondan gönderilen görevler varsayılan olarak **Onay iste** modunda çalışır; uzaktan kontrol ayarları yalnızca bilgisayarda değiştirilir; **Bilgisayarı uyanık tut** açıkken Windows uykuya geçmez.
+  - **Ev dışından (Cloudflare tüneli):** hesap gerektirmeyen ücretsiz bir https adresi, mobil veriyle de; `cloudflared` aynı ekrandan kurulur (winget).
+  - **Bildirimler:** sayfa arka plandayken biten ya da onay bekleyen görev sistem bildirimi gösterir (https ya da bu bilgisayar).
+- **`install.bat` / `install.sh` kurulum profilleri (TR / EN):** ilk soru neyin kurulacağını seçer:
+  - **AI Chat:** sohbet ve araştırma, en az bağımlılık
+  - **Developer:** Git, GitHub CLI, WSL2'de PHP + MySQL, mobil test
+  - **Creator:** FFmpeg, yerel sesler, Türkçe ses paketleri
+  - **Ultimate:** bütün modüller
+  Daha büyük bir profille yeniden çalıştırınca yalnızca eksikler eklenir; `AIIQ_PROFILE=chat|developer|creator|ultimate` (ya da 1-4) sormadan seçer. Profil Hakkında sayfasında görünür.
+- **Uygulama fabrikası (+ menüsü > Uygulama fabrikası):** tek istek, sekiz sabit aşamada bir uygulama; aşamalar fabrika panosunda görünür: sistem mimarı, backend, frontend, veritabanı, sunucu (PHP / MySQL için WSL2), QA, güvenlik, yayın (ZIP, SQL, README, kurulum). Her aşama Tamamlandı / Çalışıyor / Bekliyor gösterir; panonun altındaki düğmeler canlı önizlemeyi, sunucu loglarını, veritabanını (phpMyAdmin ya da SQL dosyası) ve proje paketini açar.
+- **Telefonda terminal (Süreçler paneli):** süreç listesi tam genişlikteki terminalin üstünde çip satırına dönüşür, uzun satırlar sarılır, komut satırı rahat yazılacak boyutta (iPhone'da yakınlaştırma yok) ve Çalıştır düğmesi var; Büyüt paneli ekranın çoğuna açar. Süreçler geçici betik adı yerine yazdığınız komutla adlandırılır.
+- **`run.bat` / `run.sh` tarayıcıyı ancak sunucu yanıt verince açar;** sabit bekleme yavaş açılışta "bu sayfaya ulaşılamıyor" gösteriyordu.
+
 ## v0.24.0 ile gelenler (Ortam paneli: sohbetin yanında klasör, talimatlar, bellek listesi, ortam değişkenleri, bağlam ve çıktılar)
 
 - **Ortam paneli:** üst çubuktaki yeni düğme açar; açık/kapalı durumu ve açık bölümler hatırlanır. Geniş ekranda sohbetin yanında sütun (sola ya da sağa taşınır), tablette ve küçük dizüstünde sohbetin üstüne açılan çekmece, telefonda alt sayfa.

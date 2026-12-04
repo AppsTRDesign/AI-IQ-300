@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Film, Palette, Volume2, FileAudio, Image as ImageIcon, Clapperboard,
+import { Factory, Film, Palette, Volume2, FileAudio, Image as ImageIcon, Clapperboard,
   ArrowUp, Bot, Camera, Check, ChevronDown, Chrome, Cpu, Cloud, FileSpreadsheet, FileText, FileType2, FolderGit2, FolderUp, ListTodo, Loader2, Mic,
   Paperclip, PenTool, Plus, Presentation, RefreshCw, Search, Settings2, Shield, ShieldCheck, ShieldAlert, SlidersHorizontal, Sparkles, Square, Target, Gauge, AudioLines,
   MessageSquareQuote, Pencil, Trash2, X, Brain, LayoutTemplate, Plug,
@@ -314,6 +314,7 @@ export default function Composer() {
   const [picker, setPicker] = useState(null); // "/" or "@" browse list opened from the + menu
   const [planMode, setPlanMode] = useState(false);
   const [goalMode, setGoalMode] = useState(false);
+  const [factoryMode, setFactoryMode] = useState(false); // App Factory: eight stages, design to package
   const [drawing, setDrawing] = useState(false);
   const folderInput = useRef(null);
   const [listening, setListening] = useState(false);
@@ -436,9 +437,10 @@ export default function Composer() {
     if (!typed && !(mode && (tpl || image || mode.tool))) return; // while a task runs the message steers it (store.send)
     const prefix = modeInstruction(t, mode, tpl, image);
     const value = (prefix + typed).trim();
-    st.send(value, { planMode, goalMode, chips: modeChips(t, mode, tpl, image, prefix) });
+    st.send(value, { planMode, goalMode, factoryMode, chips: modeChips(t, mode, tpl, image, prefix) });
     if (override == null) ta.current?.clear();
     clearMode();
+    setFactoryMode(false);
   };
   const insert = (name, sig = mention?.trigger) => {
     if (sig === "#") { ta.current?.dropTrigger(); setPicker(null); pickMcp(name); return; } // the tool chip + its fields
@@ -518,7 +520,8 @@ export default function Composer() {
       if (!full) return s.notify(t("voice_nothing_to_send"), "warn");
       if (running) return s.notify(t("voice_busy"), "warn");
       setText("");
-      s.send(full, { planMode, goalMode });
+      s.send(full, { planMode, goalMode, factoryMode });
+      setFactoryMode(false);
       return done("voice_cmd_send");
     }
     if (cmd === "stop") { if (running) { s.cancelRun(); done("voice_cmd_stop"); } return; }
@@ -583,6 +586,7 @@ export default function Composer() {
             <MenuItem icon={Bot} color="bg-violet-500/15 text-violet-500" label={t("agents")} desc={t("agents_pick_desc")} shortcut="@" onClick={() => { setMenu(false); setPicker("@"); }} />
             <MenuItem icon={Chrome} color="bg-green-500/15 text-green-600" label={t("add_chrome")} desc={t("add_chrome_desc")} onClick={() => prefix("@tester ")} />
             <MenuItem icon={FolderGit2} color="bg-indigo-500/15 text-indigo-500" label={t("work_in_project")} onClick={() => { useStore.setState({ dialog: { type: "project" } }); setMenu(false); }} />
+            <MenuItem icon={Factory} color="bg-emerald-500/15 text-emerald-600" label={t("factory")} desc={t("factory_desc")} onClick={() => { setFactoryMode(!factoryMode); setMenu(false); ta.current?.focus(); }} right={factoryMode && <Check size={14} className="mt-0.5 text-accent" />} />
             <MenuItem icon={Target} color="bg-rose-500/15 text-rose-500" label={t("goal")} desc={t("goal_desc")} onClick={() => { setGoalMode(!goalMode); setMenu(false); ta.current?.focus(); }} right={goalMode && <Check size={14} className="mt-0.5 text-accent" />} />
             <MenuItem icon={ListTodo} color="bg-teal-500/15 text-teal-500" label={t("plan_mode")} desc={t("plan_mode_desc")} onClick={() => { setPlanMode(!planMode); setMenu(false); ta.current?.focus(); }} right={planMode && <Check size={14} className="mt-0.5 text-accent" />} />
             <MenuItem icon={PenTool} color="bg-fuchsia-500/15 text-fuchsia-500" label={t("drawing")} desc={t("drawing_desc")} onClick={() => { setDrawing(true); setMenu(false); }} />
@@ -672,6 +676,7 @@ export default function Composer() {
           )}
           <PermissionMenu />
           {planMode && <button onClick={() => setPlanMode(false)} className="flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-medium text-accent"><ListTodo size={12} />{t("plan_mode")} ✕</button>}
+          {factoryMode && <button onClick={() => setFactoryMode(false)} title={t("factory_desc")} className="flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300"><Factory size={12} /><span className="hidden @md:inline">{t("factory")}</span> ✕</button>}
           {goalMode && <button onClick={() => setGoalMode(false)} className="flex items-center gap-1 rounded-full bg-violet-500/12 px-2.5 py-0.5 text-xs font-medium text-violet-600 dark:text-violet-300"><Target size={12} />{t("goal")} ✕</button>}
           <div className="flex-1" />
           <ModelPicker />

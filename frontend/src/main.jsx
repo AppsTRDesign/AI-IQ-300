@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App";
 import { useStore } from "./lib/store";
+import { registerWorker } from "./lib/notify";
 
 // Automated layout checks (Playwright) switch views through the store; nothing in the app reads this.
 window.__aiiq = useStore;
@@ -29,3 +30,5 @@ window.addEventListener("error", (e) => {
 }, true);
 
 createRoot(document.getElementById("root")).render(<App />);
+
+registerWorker(); // notifications (task finished / approval waiting) on phones and background tabs
