@@ -47,7 +47,7 @@ export function McpArgFields({ schema, vals, onChange, compact = false }) {
             {req.has(k) && <span className="text-danger">*</span>}
             <span className="font-mono text-[10.5px] font-normal text-subtle">{p.type || "json"}</span></span>
           {p.enum ? (
-            <Select value={vals[k] ?? ""} onChange={(v) => set(k, v)} options={[{ id: "", label: "—" }, ...p.enum.map((x) => ({ id: String(x), label: String(x) }))]} />
+            <Select value={vals[k] ?? ""} onChange={(v) => set(k, v)} options={[{ value: "", label: "—" }, ...p.enum.map((x) => ({ value: String(x), label: String(x) }))]} />
           ) : p.type === "boolean" ? (
             <Toggle checked={!!vals[k]} onChange={(v) => set(k, v)} />
           ) : complex(p) ? (

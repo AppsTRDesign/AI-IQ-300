@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/sürüm-0.25.1-2563eb" alt="sürüm">
+  <img src="https://img.shields.io/badge/sürüm-0.25.2-2563eb" alt="sürüm">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -24,9 +24,9 @@ AI IQ 300, bilgisayarınızda çalışan ve ChatGPT/Claude tarzı sade bir sohbe
 
 ## 🆕 Yenilikler
 
-### v0.25.1 · Claude / GPT / Gemini için yerel araçlar, açık kalan WSL siteleri, sohbete özel bellek, canlı çalışma belleği
+### v0.25.2 · Claude / GPT / Gemini için yerel araçlar, açık kalan WSL siteleri, sohbete özel bellek, canlı çalışma belleği
 
-**Bulut modelleri araçları yerel kullanır, PHP siteleri testler boyunca çalışır, model hatırlar.**
+**Bulut modelleri araçları yerel kullanır, PHP siteleri testler boyunca çalışır, model hatırlar.** v0.25.2, Ayarlar > MCP > Dene penceresindeki araç seçiciyi düzeltir ve Hakkında sayfasındaki yol haritasını günceller.
 
 | | Öne çıkanlar |
 |---|---|

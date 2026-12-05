@@ -11,9 +11,12 @@ const isPhone = () => typeof window !== "undefined" && window.matchMedia?.("(max
  * options: [{ value, label, group?, hint?, badge?, icons?, keywords?, disabled?, dot?: css color, icon?: node }]
  * size: "md" (default) | "sm" (toolbars, filters)
  */
-export default function Select({ value, onChange, options, placeholder, searchable, className = "", allowClear, renderValue,
+export default function Select({ value, onChange, options: given, placeholder, searchable, className = "", allowClear, renderValue,
   mono, size = "md", title, disabled, ariaLabel }) {
   const t = useT();
+  // an option given as { id, label } (the Segmented shape) works too: without this its value was undefined, a pick
+  // set the value to undefined and every row showed as chosen
+  const options = useMemo(() => (given || []).map((o) => (o.value === undefined && o.id !== undefined ? { ...o, value: o.id } : o)), [given]);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [hi, setHi] = useState(0);
