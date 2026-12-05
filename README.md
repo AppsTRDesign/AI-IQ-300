@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.25.1-2563eb" alt="version">
+  <img src="https://img.shields.io/badge/version-0.25.2-2563eb" alt="version">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -24,9 +24,9 @@ AI IQ 300 is a **software development and automation hub** that runs on your own
 
 ## 🆕 What's new
 
-### v0.25.1 · Native tools for Claude / GPT / Gemini, WSL sites stay up, per-chat memory, live working memory
+### v0.25.2 · Native tools for Claude / GPT / Gemini, WSL sites stay up, per-chat memory, live working memory
 
-**Cloud models use the tools natively, PHP sites keep running through the tests, and the model remembers.**
+**Cloud models use the tools natively, PHP sites keep running through the tests, and the model remembers.** v0.25.2 fixes the tool picker of Settings > MCP > Try and brings the About page's roadmap up to date.
 
 | | Highlight |
 |---|---|

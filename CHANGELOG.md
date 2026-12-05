@@ -4,6 +4,11 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](PROJECT_STATE.md).
 
+## New in v0.25.2 (the MCP Try dialog picks tools again, an up-to-date roadmap)
+
+- **MCP > Try:** choosing another tool from the list in the Run tool dialog did nothing: the list sent no value, every row showed a tick, and the dialog said "This tool takes no arguments." even for `echo` or `get-sum`. The chosen tool now opens with its own fields (each row shows the tool's description), and lists of allowed values inside a tool's arguments work the same way. The app's dropdown also accepts options written as `{ id, label }`, so the same mistake cannot return elsewhere.
+- **About > Roadmap:** the timeline video editor, image generation, stock media and the WSL2 server are done; they moved to the highlights (with Remote control), and the roadmap now shows what comes next: an automation studio with drag-and-drop workflows, scheduled runs, workflows from a sentence and phone notifications while the page is closed.
+
 ## New in v0.25.1 (Claude / GPT / Gemini use the tools natively, WSL sites stay up, safer multi-block edits, a Claude-like Environment panel, per-chat memory and a live working memory, JavaScript compiled after every write)
 
 - **Claude, GPT, Gemini, Grok, DeepSeek and Mistral get native function calling.** Native tool calls were enabled only for EVREN; every other cloud model got the text tag protocol, so Claude sometimes answered "I can't do this, run it yourself" or asked for an approval it already had. These providers now stream their tool calls natively, and an older install's saved "sends tools only at the end" guess for them is dropped.

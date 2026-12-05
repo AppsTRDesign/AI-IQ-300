@@ -4,6 +4,11 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md) dosyasında.
 
+## v0.25.2 ile gelenler (MCP Dene penceresi araç seçebiliyor, güncel yol haritası)
+
+- **MCP > Dene:** Aracı çalıştır penceresinde listeden başka bir araç seçmek işe yaramıyordu: liste değer göndermiyor, her satırda onay işareti görünüyor ve pencere `echo` ya da `get-sum` için bile "Bu araç argüman almıyor." diyordu. Seçilen araç artık kendi alanlarıyla açılır (her satırda aracın açıklaması görünür); bir aracın argümanlarındaki izinli değer listeleri de aynı şekilde çalışır. Uygulamanın açılır listesi `{ id, label }` biçimindeki seçenekleri de kabul eder, aynı hata başka yerde tekrar çıkamaz.
+- **Hakkında > Yol haritası:** zaman çizelgeli video düzenleyici, resim üretimi, stok medya ve WSL2 sunucusu tamamlandı; öne çıkanlara taşındı (Uzaktan kontrol ile birlikte), yol haritası artık sıradakileri gösteriyor: sürükle-bırak iş akışlı otomasyon stüdyosu, zamanlanmış çalıştırmalar, cümleden iş akışı ve sayfa kapalıyken telefona bildirim.
+
 ## v0.25.1 ile gelenler (Claude / GPT / Gemini araçları yerel kullanır, WSL siteleri açık kalır, daha güvenli çoklu düzenleme, Claude benzeri Ortam paneli, sohbete özel bellek ve canlı çalışma belleği, her yazımda derlenen JavaScript)
 
 - **Claude, GPT, Gemini, Grok, DeepSeek ve Mistral yerel işlev çağrısı (native tool calling) kullanır.** Yerel araç çağrısı yalnızca EVREN için açıktı; diğer bulut modelleri metin etiketi protokolünü alıyordu ve Claude zaman zaman "bunu yapamam, siz çalıştırın" diyor ya da zaten verilmiş onayı yeniden istiyordu. Bu sağlayıcılar artık araç çağrılarını yerel olarak akış halinde gönderir; eski bir kurulumun bunlar için kaydettiği "araçları sonda gönderir" tahmini silinir.

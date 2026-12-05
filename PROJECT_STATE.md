@@ -29,6 +29,10 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
 
+## v0.25.2 (2026-12-05): MCP Try tool picker, About roadmap
+- **`components/Select.jsx`:** options are `{ value, label }`; `SettingsView.McpTry` and `McpArgs` (enum fields) passed `{ id, label }`, so a pick set the value to `undefined` (every row ticked, no schema found, "takes no arguments"). Both pass `value` now (the tool picker also shows each tool's description as `hint`), and `Select` maps an `id`-only option to `value` itself.
+- **`content/pages.js`:** the four roadmap items (video studio, image generation, stock media, WSL2 server) moved to `features` with Remote control; the roadmap lists the v0.26 automation studio plan.
+
 ## v0.25.1 (2026-12-04): native tools for first-party providers, WSL keep-alive, safer edits, memory notes
 - **`llm/router.py`:** `_STREAMS_ARGS` also holds `anthropic`, `openai`, `gemini`, `xai`, `deepseek`, `mistral`, so `native_tools()` gives them native function calling (it was EVREN only; the rest got the text tag protocol). Saved `_NO_NATIVE_TOOLS` entries of those providers are dropped on load.
 - **`llm/families.py`:** `FRONTIER` and `frontier(model)`; the orchestrator's soft "answer from knowledge" gate skips frontier models.

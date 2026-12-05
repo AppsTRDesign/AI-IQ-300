@@ -39,6 +39,10 @@ const tr = {
       ["Ajan takımları", "Büyük işleri parçalara bölüp farklı bulut modellerde çalıştırır: bağımsız parçalar aynı anda, birbirine bağlı parçalar aşama aşama (1. takımın çıktısı 2. takıma). Üyeler mesajlaşır, ortak görev listesi kullanır; canlı görev panosu."],
       ["Ses ile yönetim", "Cevapları sesli okuma ve sesli komutlar: \"gönder\", \"durdur\", \"onayla\", \"reddet\", \"yeni sohbet\"."],
       ["Çizim ve ekler", "Çizim ekranı, dosya ve klasör yükleme, hedef ve plan modları."],
+      ["Video Stüdyosu", "Zaman çizelgeli video düzenleyici (ffmpeg): sahneler, resim ve logo katmanları, yazılar, seslendirme ve müzik; sürükleme, kırpma, geri al; telefonda da çalışır."],
+      ["Resim üretimi ve stok medya", "Hugging Face, Together, OpenAI, Gemini, Stability ve Cloudflare FLUX; kotası dolan servisten sonrakine geçer, hepsi kapalıysa ücretsiz FLUX (Pollinations). Stok fotoğraf: Pexels, Pixabay, Unsplash, Openverse, Wikimedia."],
+      ["WSL sunucusu", "WSL2 içinde Ubuntu, PHP ve MariaDB ile yerel siteler; açık kalır, Sunucular listesinden durdurulur ve devam ettirilir."],
+      ["Uzaktan kontrol", "Telefonu QR ile eşleştirip sohbet, onay ve terminali telefondan kullanma; kurulum profilleri ve Uygulama fabrikası."],
     ],
     adv_title: "Avantajlar",
     advantages: [
@@ -49,11 +53,10 @@ const tr = {
     ],
     roadmap_title: "Yol haritası",
     roadmap: [
-      "İsteğe bağlı Docker (WSL2) sandbox ile yalıtılmış komut çalıştırma",
-      "Tam zaman çizelgeli video düzenleyici (ffmpeg): kırpma, kesme, birleştirme, yazı ve logo, müzik, geçişler, format dönüştürme; altyazı konuşmadan otomatik (faster-whisper) veya verilen metinden; sohbette önizleme",
-      "Güçlü resim üretimi: varsayılan ücretsiz Pollinations (FLUX), anahtar girilirse Hugging Face, Together, OpenAI, Gemini, Stability; istenen format ve ölçüyü (hikâye, kapak, A4, banner) algılama, yazıların resmin üstüne keskin basılması",
-      "Stok resim ve video servisleri: Pexels, Pixabay, Unsplash, Openverse, Wikimedia (ücretsiz) ve Shutterstock, Getty, Adobe Stock, Storyblocks (ücretli; her indirmede fiyatıyla onay); lisans ve kaynak kaydı",
-
+      "Otomasyon stüdyosu: sürükle-bırak iş akışları (zamanlayıcı → web araştırması → yapay zekâ metni → resim → seslendirme → video → telefona bildirim); uygulamadaki her araç bir düğüm",
+      "Zamanlanmış görevler: saat, cron ve aralık tetikleyicileri; çalıştırma geçmişi, her düğümün çıktısı ve dosyaları, canlı düğüm durumu",
+      "Cümleden iş akışı: model bir cümleyi hazır akışa çevirir; şablonlar (günlük haber videosu, site erişim kontrolü ve bildirim, Drive'a haftalık rapor)",
+      "Sayfa kapalıyken de telefona anlık bildirim (Web Push) ve onayların telefondan verilmesi",
     ],
     dev_title: "Geliştirici",
     dev_desc: "Yazılım geliştirici; WordPress eklentileri, yapay zekâ araçları ve otomasyon çözümleri üretiyor.",
@@ -92,6 +95,10 @@ const en = {
       ["Agent teams", "Splits big jobs into parts on different cloud models: independent parts at the same time, dependent parts stage by stage (team 1's output goes to team 2). Members message each other and share a task list; live task board."],
       ["Voice control", "Answers read aloud and spoken commands: \"send\", \"stop\", \"approve\", \"deny\", \"new chat\"."],
       ["Drawing and attachments", "Drawing pad, file and folder upload, goal and plan modes."],
+      ["Video Studio", "A timeline video editor (ffmpeg): scenes, picture and logo layers, texts, voice-over and music; drag, trim, undo; works on phones too."],
+      ["Image generation and stock media", "Hugging Face, Together, OpenAI, Gemini, Stability and Cloudflare FLUX; when one runs out of quota the next takes over, and the free FLUX (Pollinations) answers when all are unavailable. Stock photos: Pexels, Pixabay, Unsplash, Openverse, Wikimedia."],
+      ["WSL server", "Local sites with Ubuntu, PHP and MariaDB inside WSL2; they stay up and are paused or resumed from the Servers list."],
+      ["Remote control", "Pair your phone with a QR code and use the chat, approvals and the terminal from it; setup profiles and the App Factory."],
     ],
     adv_title: "Advantages",
     advantages: [
@@ -102,11 +109,10 @@ const en = {
     ],
     roadmap_title: "Roadmap",
     roadmap: [
-      "Optional Docker (WSL2) sandbox for isolated command execution",
-      "Full timeline video editor (ffmpeg): trim, cut, join, text and logo, music, transitions, format conversion; subtitles automatic from speech (faster-whisper) or from given text; preview in the chat",
-      "Stronger image generation: free Pollinations (FLUX) by default, Hugging Face, Together, OpenAI, Gemini, Stability with a key; detects the wanted format and size (story, cover, A4, banner) and prints text sharply over the image",
-      "Stock image and video services: Pexels, Pixabay, Unsplash, Openverse, Wikimedia (free) and Shutterstock, Getty, Adobe Stock, Storyblocks (paid; approval with the price on every download); licence and source recorded",
-
+      "Automation studio: drag-and-drop workflows (timer → web research → AI text → images → voice-over → video → phone notification); every tool in the app is a node",
+      "Scheduled runs: time, cron and interval triggers; run history with each node's output and files, live node status",
+      "Workflow from a sentence: the model turns one sentence into a ready flow; templates (daily news video, site uptime check with a notification, weekly report to Drive)",
+      "Instant phone notifications even with the page closed (Web Push), and approvals given from the phone",
     ],
     dev_title: "Developer",
     dev_desc: "Software developer building WordPress plugins, AI tools and automation solutions.",

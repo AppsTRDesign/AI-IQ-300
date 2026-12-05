@@ -1772,7 +1772,7 @@ function McpTry({ sid, server, init, onClose }) {
         <Button variant="primary" disabled={busy || !name || missing} onClick={run}>
           {busy ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />} {t("mcp_run")}</Button></>}>
       <div className="space-y-3 text-[13px]">
-        <Select value={name} onChange={setName} options={tools.map((x) => ({ id: x.name, label: x.name }))} />
+        <Select value={name} onChange={setName} options={tools.map((x) => ({ value: x.name, label: x.name, hint: x.description ? String(x.description).slice(0, 90) : undefined }))} />
         {tool.description && <p className="text-xs leading-snug text-muted">{tool.description}</p>}
         <McpArgFields schema={schema} vals={vals} onChange={setVals} />
         {res && (
