@@ -247,8 +247,27 @@ def change_preview(kind: str, before: str | None, after: str | None, rel: str) -
             "added": added, "removed": removed, "truncated": cut}
 
 
+def extra_roots(ctx: ToolContext) -> list[str]:
+    """The environment's other folders (Edit environment > Folders > Add)."""
+    try:
+        from .. import environment
+        return environment.extra_folders(environment.owner_key(getattr(ctx, "project", None),
+                                                               (getattr(ctx, "owner", "") or "").split(":")[0]))
+    except Exception:  # noqa: BLE001 - no environment: the main folder only
+        return []
+
+
 def _path(ctx: ToolContext, rel: str) -> Path:
-    return policy.resolve_in(ctx.root, rel, allow_outside=ctx.mode == "full")
+    try:
+        return policy.resolve_in(ctx.root, rel, allow_outside=ctx.mode == "full")
+    except PermissionError:
+        # a path in one of the environment's added folders is as allowed as the main folder
+        target = policy.resolve_in(ctx.root, rel, allow_outside=True)
+        for extra in extra_roots(ctx):
+            base = Path(extra).resolve()
+            if target == base or base in target.parents:
+                return target
+        raise
 
 
 def _rel(ctx: ToolContext, target: Path) -> str:
@@ -261,7 +280,15 @@ def _rel(ctx: ToolContext, target: Path) -> str:
 
 
 APP_MARKS = re.compile(r"characters omitted to save context|\[older step shortened|characters of file content "
-                       r"\(it is on disk\) left out", re.I)
+                       r"\(it is on disk\) left out|\[older step\b[^\]\n]{0,40}\bfile body\b|"
+                       r"is on disk, not repeated here", re.I)  # the note also comes back shortened ("[older step: ...")
+# A whole "file" that is only a bracketed note of the same kind, invented by the model rather than copied: a 30B model
+# wrote "[content redacted - see disk]" as the content of new files (a page became that one line, live 2026-12-05).
+# Bracketed prose only: no '=', quotes or ';' inside, so a one-line partial (<input placeholder="Ara">) is a file.
+PLACEHOLDER_BODY = re.compile(r"^\s*[\[(<{][^\n=\"';<>]{0,160}\b(?:redacted|omitted|shortened|truncated|see disk|"
+                              r"on disk|left out|placeholder|same as (?:before|above)|unchanged|content (?:here|above|"
+                              r"below)|rest of (?:the )?(?:file|code)|previous content|existing content)\b"
+                              r"[^\n=\"';<>]{0,160}[\])>}]\s*$", re.I)
 # The app's own bookkeeping lines a model copied into a file ("[To-do item continues below]" ended up as line 161 of
 # app.js and broke it): taken out of the content before it is written.
 APP_LINES = re.compile(r"(?m)^[ \t]*\[(?:To-do (?:item|\d+/\d+)|App note|App record)[^\n]*\][ \t]*\r?\n?")
@@ -292,15 +319,23 @@ def broken_chars_note(text: str) -> str:
             "ASCII is safest).")
 
 
-def app_placeholder(text: str, path: str) -> str:
+def app_placeholder(text: str, path: str, whole: bool = True) -> str:
     """The app shortens a file the model wrote earlier in what it sends back ("[1202 characters omitted to save
     context; read_file shows the current file]"); a model that forgot the file copied that line into it as the
-    content and the page showed only that line. Such text is never written."""
-    if text and APP_MARKS.search(text):
-        return (f"Refused: this contains the app's note for a shortened earlier step, not real file content. The "
-                f"conversation only keeps a short form of files written earlier - read_file {path} to get its real "
-                "content, then write or edit with the actual text.")
-    return ""
+    content and the page showed only that line. Such text is never written. `whole`: text is a whole file body (an
+    invented one-line stand-in counts too); an edit's texts are checked for the app's own notes only."""
+    if not text:
+        return ""
+    m = APP_MARKS.search(text) or (PLACEHOLDER_BODY.fullmatch(text) if whole else None)
+    if not m:
+        return ""
+    # The line that matched, so the model (and the trace) sees which part was the note, not file content.
+    a = text.rfind("\n", 0, m.start()) + 1
+    b = text.find("\n", m.end())
+    found = text[a:b if b >= 0 else len(text)].strip()[:160]
+    return (f"Refused (the text holds {found!r}, the app's note for a shortened earlier step, not file content). The "
+            f"conversation only keeps a short form of files written earlier - read_file {path} to get its real "
+            "content, then write or edit with the actual text.")
 
 
 async def _network_gate(ctx: ToolContext, op: dict) -> str | None:
@@ -360,8 +395,25 @@ def _current_file_note(text: str, rel: str) -> str:
     """A failed edit usually means the model edited from an old memory of the file (its earlier text was shortened
     in the context): a small file comes back whole, so the next SEARCH text is copied from what is really there."""
     if len(text) > 7000:
-        return f"\n(The file has changed since you last saw it: read_file {rel} the part you edit before retrying.)"
+        return (f"\n(Nothing of this edit was saved. Copy the SEARCH text from the file as it is now: read_file {rel} "
+                "lines=... for the part you edit, then retry with one block per change.)" + file_outline(text, rel))
     return f"\nCurrent content of {rel} (copy SEARCH text exactly from here):\n{text}"
+
+
+_OUTLINE = re.compile(r"^\s*(?:(?:export\s+)?(?:async\s+)?(?:function|def|class)\s+[\w$]+|(?:public|private|protected|static)"
+                      r"\s+(?:static\s+)?function\s+\w+|<(?:form|section|header|footer|nav|main|table)\b[^>]*>|"
+                      r"CREATE\s+TABLE\b.*|#{1,3}\s+\S.*|(?:const|let|var)\s+\w+\s*=\s*(?:async\s*)?\(?[\w,\s]*\)?\s*=>)",
+                      re.I)
+
+
+def file_outline(text: str, rel: str, limit: int = 40) -> str:
+    """Where things are in a large file (definitions, forms, tables, headings with their line numbers): the next
+    read_file lines=... goes straight to the right part instead of reading the whole file again."""
+    rows = [f"{i}: {ln.strip()[:110]}" for i, ln in enumerate(text.split("\n"), 1) if _OUTLINE.match(ln)]
+    if not rows:
+        return ""
+    more = f"\n... {len(rows) - limit} more" if len(rows) > limit else ""
+    return f"\nOutline of {rel} ({text.count(chr(10)) + 1} lines):\n" + "\n".join(rows[:limit]) + more
 
 
 async def _syntax_note(target: Path) -> str:

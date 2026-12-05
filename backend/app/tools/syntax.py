@@ -103,6 +103,12 @@ def syntax_errors(path: Path, wait: float = 3.0, limit: int = 3) -> list[tuple[i
             return [(e.lineno or 0, f"{e.msg}: {line_text(e.lineno or 0)}")]
         except ValueError:  # null bytes
             return []
+    # JavaScript - a .js file or a page's inline <script> blocks - is compiled by Node (exact, with the line), see
+    # jscheck: the grammar below let `x?.y = 1` through.
+    from .jscheck import JS_EXT, file_errors
+    js = file_errors(path, src.decode("utf-8", errors="replace"))
+    if js is not None and (js or path.suffix.lower() in JS_EXT):
+        return js[:limit]
     lang = LANG.get(path.suffix.lower())
     if not lang or parser(path.suffix, wait) is None:
         return []

@@ -360,6 +360,25 @@ def write_rules(project: dict, text: str) -> None:
     p.write_text(text[:RULES_MAX] + "\n", encoding="utf-8")
 
 
+def read_folder_rules(folder) -> str:
+    """AIIQ.md of any working folder (a chat without a project has its own)."""
+    try:
+        return (Path(folder) / RULES_FILE).read_text(encoding="utf-8", errors="replace")[:RULES_MAX] if folder else ""
+    except OSError:
+        return ""
+
+
+def write_folder_rules(folder, text: str) -> Path:
+    p = Path(folder) / RULES_FILE
+    text = text.strip()
+    if not text:
+        p.unlink(missing_ok=True)
+        return p
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text[:RULES_MAX] + "\n", encoding="utf-8")
+    return p
+
+
 RULES_HEADING = {"tr": "# Proje kuralları", "en": "# Project rules"}
 
 

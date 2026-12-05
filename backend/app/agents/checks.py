@@ -184,7 +184,7 @@ QUESTION = re.compile(r"\?\s*$|\b(nasıl|neden|nedir|ne demek|hangi|kaç|mı|mi|
 # Dynamic tool offer: the core set always, each group only when the conversation is about it (or the model asks for
 # it with need_tools). Group names are what need_tools accepts.
 CORE_TOOLS = {"read_file", "list_dir", "search_code", "write_file", "edit_file", "delete_file", "run", "start", "stop",
-              "todo", "use_skill", "need_tools", "browser_check"}
+              "todo", "use_skill", "need_tools", "browser_check", "remember"}
 WEB_WORDS = re.compile(
     r"ara[şs]t[ıi]r|internet|\bweb\s*(de|den|te|ten|search)|google|g[üu]ncel|son\s*s[üu]r[üu]m|fiyat|haber|kaynak|"
     r"https?://|www\.|sitesin|sitede|siteyi|\bkur\b|kurulu|kurul|y[üu]kle|indir|install|download|setup|"

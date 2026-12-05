@@ -1,0 +1,153 @@
+"""JavaScript syntax check with a real engine: Node compiles the code (vm.Script, nothing runs) and says the exact
+line of a syntax error. Used after every write / edit of a .js file and of a page with inline <script> blocks (HTML,
+PHP, templates), and to locate the "Uncaught SyntaxError" a browser reports without a place.
+
+Why: tree-sitter's grammar is lenient - `this.el?.textContent = total` ("Invalid left-hand side in assignment") parsed
+fine, the page stopped working and the model searched a 1,200-line file from the console message alone (live
+2026-12-05). Without Node the old check (tree-sitter) stays."""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+CHECKER = r"""
+const vm = require('vm');
+let data = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', d => data += d);
+process.stdin.on('end', () => {
+  const out = [];
+  for (const it of JSON.parse(data)) {
+    let code = it.code, pre = 0;
+    if (it.module) {
+      code = code.replace(/^[ \t]*import\s+(?:[\s\S]*?\sfrom\s*)?['"][^'"\n]+['"][ \t]*;?/gm, m => m.replace(/[^\n]/g, ' '))
+                 .replace(/^([ \t]*)export\s+default\s+/gm, '$1void ')
+                 .replace(/^([ \t]*)export\s+(?=(?:async\s+)?(?:const|let|var|function|class)\b)/gm, '$1')
+                 .replace(/^[ \t]*export\s*(?:\*|\{[^}]*\})(?:\s*from\s*['"][^'"\n]+['"])?[ \t]*;?/gm, m => m.replace(/[^\n]/g, ' '));
+      code = "(async function(){'use strict';\n" + code + "\n})";
+      pre = 1;
+    }
+    try {
+      new vm.Script(code, {filename: 'chk.js'});
+      out.push(null);
+    } catch (e) {
+      if (!(e instanceof SyntaxError)) { out.push(null); continue; }
+      const m = /chk\.js:(\d+)/.exec(String(e.stack || ''));
+      out.push({line: m ? Math.max(1, +m[1] - pre) : 0, message: e.message});
+    }
+  }
+  process.stdout.write(JSON.stringify(out));
+});
+"""
+
+JS_EXT = {".js", ".mjs", ".cjs"}
+PAGE_EXT = {".html", ".htm", ".php", ".phtml", ".twig", ".tpl", ".ejs", ".hbs", ".vue", ".svelte"}
+_SCRIPT = re.compile(r"<script\b([^>]*)>(.*?)</script\s*>", re.S | re.I)
+_PHP = re.compile(r"<\?(?:php\b|=)?(.*?)(?:\?>|$)", re.S)
+_TPL = re.compile(r"\{\{.*?\}\}|\{%.*?%\}|@\{.*?\}", re.S)
+_MODULE = re.compile(r"(?m)^[ \t]*(?:import\s+(?:[\w*{]|['\"])|export\s+(?:default|const|let|var|function|class|async|\{|\*))")
+_JS_TYPES = ("", "text/javascript", "application/javascript", "module")
+
+HINTS = [
+    (re.compile(r"Invalid left-hand side in assignment"), r"\?\.[\w$]+(?:\[[^\]]*\])?\s*[-+*/]?=(?!=)",
+     "optional chaining (?.) cannot be assigned to - write `if (x) x.prop = value;` instead of `x?.prop = value`"),
+    (re.compile(r"Unexpected token '?<'?"), r"<\?|<%",
+     "server template code (<?php ... ?>) inside the script printed something that is not JavaScript - use "
+     "json_encode for values"),
+    (re.compile(r"Unexpected (?:identifier|string)"), r"'[^']*\w'\w",
+     "an unescaped quote inside a string ('6'li') ends it early - use \" or \\'"),
+]
+
+_NODE: list = []
+
+
+def node() -> str | None:
+    if not _NODE:
+        _NODE.append(shutil.which("node"))
+    return _NODE[0]
+
+
+def check(items: list[dict], timeout: float = 20) -> list[dict | None] | None:
+    """[{"code", "module"}] -> per item None (it compiles) or {"line", "message"}; None when Node is not there."""
+    exe = node()
+    if not exe or not items:
+        return None if not exe else []
+    try:
+        r = subprocess.run([exe, "-e", CHECKER], input=json.dumps(items), capture_output=True, text=True,
+                           encoding="utf-8", timeout=timeout,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        out = json.loads(r.stdout or "null")
+        return out if isinstance(out, list) and len(out) == len(items) else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def _blank(m: re.Match, value: str = "") -> str:
+    """Server template code inside a script: an echoed value becomes null, a statement nothing; lines are kept."""
+    return value + "\n" * m.group(0).count("\n")
+
+
+def _php_part(m: re.Match) -> str:
+    head = m.group(0)[:12].lower()
+    echo = head.startswith("<?=") or re.match(r"<\?php\s+(echo|print)\b", m.group(0), re.I)
+    return _blank(m, "null" if echo else "")
+
+
+def inline_scripts(text: str) -> list[dict]:
+    """The page's inline scripts: code (template parts neutralised), first line in the file, module or not."""
+    out = []
+    for m in _SCRIPT.finditer(text):
+        attrs, body = m.group(1), m.group(2)
+        kind = (re.search(r"\btype\s*=\s*[\"']?([\w/+.-]+)", attrs, re.I) or [None, ""])[1].lower()
+        if kind not in _JS_TYPES or not body.strip() or re.search(r"\bsrc\s*=", attrs, re.I):
+            continue
+        code = _TPL.sub(lambda x: _blank(x, "null"), _PHP.sub(_php_part, body))
+        out.append({"code": code, "module": kind == "module" or bool(_MODULE.search(code)),
+                    "line": text.count("\n", 0, m.start(2)) + 1})
+    return out
+
+
+def hint(message: str, line_text: str) -> str:
+    for msg_rx, code_rx, text in HINTS:
+        if msg_rx.search(message) and re.search(code_rx, line_text):
+            return text
+    return ""
+
+
+def file_errors(path: Path, text: str | None = None) -> list[tuple[int, str]] | None:
+    """[(line, "message: code of that line (hint)")] for a .js file or a page's inline scripts; [] when it compiles,
+    None when this check cannot run (no Node, other file type)."""
+    ext = path.suffix.lower()
+    if ext not in JS_EXT and ext not in PAGE_EXT:
+        return None
+    if text is None:
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return None
+    if ext in JS_EXT:
+        items = [{"code": text.lstrip("﻿"), "module": ext == ".mjs" or (ext == ".js" and bool(_MODULE.search(text))),
+                  "line": 1}]
+        if text.startswith("#!"):
+            items[0]["code"] = "//" + items[0]["code"]
+    else:
+        items = inline_scripts(text)
+        if not items:
+            return []
+    res = check([{"code": i["code"], "module": i["module"]} for i in items])
+    if res is None:
+        return None
+    lines = text.split("\n")
+    out = []
+    for item, err in zip(items, res):
+        if not err:
+            continue
+        ln = item["line"] + max(0, int(err.get("line") or 1) - 1)
+        code = lines[ln - 1].strip()[:160] if 0 < ln <= len(lines) else ""
+        tip = hint(err.get("message", ""), code)
+        out.append((ln, f"{err.get('message', 'syntax error')}: {code}" + (f"  (fix: {tip})" if tip else "")
+                    + ("" if ext in JS_EXT else "  [inline <script>]")))
+    return out

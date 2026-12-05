@@ -4,6 +4,7 @@ chat/<id>/.session/traces/<run_id>.jsonl
   line 1   {"type": "run", run, model, status, request, started, ended, timing, files, commands, error}
   then     {"type": "turn", i, wait_ms, total_ms, in_tokens, out_tokens, tps} one per model request
            {"type": "step", t, ms, kind, tool, title, status, path, error}    one per step, in time order
+           {"type": "todo", t, args, body, ok, out}                           one per todo call (the live list)
 
 Written by the app from the task's own records (steps, per-turn timing), never by the model. Long values are cut,
 secrets in commands are already redacted in the steps. Writing a trace never fails a task. The last KEEP traces of
@@ -69,7 +70,8 @@ def events(steps: list[dict], perf: dict | None) -> list[dict]:
 
 def record(session_id: str, run_id: str, *, model: str, status: str, request: str, started: float,
            timing: dict, steps: list[dict], perf: dict | None, files: list[str] | None = None,
-           commands: list | None = None, error: str = "") -> Path | None:
+           commands: list | None = None, error: str = "", end: dict | None = None,
+           todo_log: list | None = None) -> Path | None:
     """Writes the task's trace; returns its path (None when it could not be written)."""
     try:
         folder = _dir(session_id, create=True)
@@ -77,8 +79,9 @@ def record(session_id: str, run_id: str, *, model: str, status: str, request: st
         head = {"type": "run", "run": run_id, "model": model, "status": status, "request": _short(request or ""),
                 "started": round(started, 3), "ended": round(time.time(), 3), "timing": timing or {},
                 "files": list(dict.fromkeys(files or []))[:200], "commands": len(commands or []),
-                **({"error": error[:500]} if error else {})}
-        lines = [head, *events(steps, perf)]
+                **({"error": error[:500]} if error else {}),
+                **({"end": {k: _short(v) if isinstance(v, str) else v for k, v in end.items()}} if end else {})}
+        lines = [head, *events(steps, perf), *({"type": "todo", **x} for x in (todo_log or []))]
         path = folder / f"{run_id}.jsonl"
         tmp = path.with_suffix(".tmp")
         tmp.write_text("\n".join(json.dumps(x, ensure_ascii=False, default=str) for x in lines) + "\n", encoding="utf-8")

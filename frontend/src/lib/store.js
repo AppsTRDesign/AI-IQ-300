@@ -86,6 +86,8 @@ export const useStore = create((set, get) => ({
   lastSeq: 0,
   boot: "", // the backend's start id: a different one after a reconnect means the app restarted (see socket.js)
   fsTick: 0, // bumps whenever an agent writes/deletes a file -> file manager refreshes at once
+  memoryTick: 0, // bumps when a memory note is saved or deleted (by the model, the app or the user)
+  serversTick: 0, // bumps when a server / WSL site starts, stops or is served -> Servers list reloads at once
 
   setView: (view) => set({ view, sidebarOpen: false }),
   toggle: (k) => set((s) => ({ [k]: !s[k] })),
@@ -319,8 +321,14 @@ export const useStore = create((set, get) => ({
   },
 
   // projects & sessions
-  async createProject(name, path) {
-    const p = await api.post("/api/projects", { name, path });
+  async createProject(name, path, extra = {}) {
+    // extra: { goal, folders, files: [{ file, dir }] } from the New project dialog; files are uploaded into the
+    // project folder (folder uploads keep their structure) before the panel and the chat switch to the project.
+    const p = await api.post("/api/projects", { name, path, goal: extra.goal || null, folders: extra.folders || [] });
+    for (const { file, dir } of extra.files || []) {
+      const q = new URLSearchParams({ project_id: p.id, ...(dir ? { path: dir } : {}) });
+      await api.upload(`/api/sessions/new/fs/upload?${q}`, file).catch(() => {});
+    }
     set((s) => ({ projects: [p, ...s.projects], projectId: p.id, scope: "project", expanded: { ...s.expanded, [p.id]: true } }));
     get().newChat();
     return p;
@@ -700,7 +708,8 @@ export const useStore = create((set, get) => ({
     const s = get();
     let runs = s.runs, processes = s.processes, logs = s.logs, messages = s.messages;
     let { modelStatus, lastSeq } = s;
-    let refresh = false, context = null, fsTick = s.fsTick;
+    let refresh = false, context = null, fsTick = s.fsTick, serversTick = s.serversTick, memoryTick = s.memoryTick;
+    const newOut = []; // files the open chat's task just wrote: the Outputs list shows them at once
     const touchRun = (sid) => {
       if (runs === s.runs) runs = { ...runs };
       runs[sid] = { ...(runs[sid] || emptyRun({ status: "running" })) };
@@ -734,7 +743,10 @@ export const useStore = create((set, get) => ({
           chat: !!p.chat, approvals: p.approvals || [], status: "running", started: p.started ? p.started * 1000 : Date.now() });
         continue;
       }
+      if (e.topic === "servers") { serversTick += 1; continue; }
+      if (e.topic === "memory") { memoryTick += 1; continue; }
       if (e.topic === "process") {
+        if (e.type === "started" || e.type === "exit" || (e.type === "state" && p.background)) serversTick += 1;
         if (e.type === "log") {
           if (logs === s.logs) logs = { ...logs };
           if (!logCopied.has(p.process_id)) { logs[p.process_id] = [...(logs[p.process_id] || [])]; logCopied.add(p.process_id); }
@@ -742,8 +754,8 @@ export const useStore = create((set, get) => ({
         } else {
           if (processes === s.processes) processes = { ...processes };
           const next = { ...(processes[p.process_id] || { id: p.process_id, owner: p.owner }) };
-          if (e.type === "started") Object.assign(next, { argv: p.argv, pid: p.pid, cwd: p.cwd, label: p.label || "", state: "running", started: e.ts });
-          if (e.type === "state") Object.assign(next, { state: p.state, ...("expires_at" in p ? { expires_at: p.expires_at } : {}) });
+          if (e.type === "started") Object.assign(next, { argv: p.argv, pid: p.pid, cwd: p.cwd, label: p.label || "", state: "running", started: e.ts, background: !!p.background });
+          if (e.type === "state") Object.assign(next, { state: p.state, ...("expires_at" in p ? { expires_at: p.expires_at } : {}), ...(p.background ? { background: true } : {}) });
           if (e.type === "exit") Object.assign(next, { state: p.state, exit_code: p.exit_code });
           processes[p.process_id] = next;
         }
@@ -843,6 +855,9 @@ export const useStore = create((set, get) => ({
       else if (e.type === "error") { run.error = p.message; run.errorCode = p.code; }
       else if (e.type === "step") {
         if (p.step.status === "done" && ["write_file", "edit_file", "delete_file", "make_doc"].includes(p.step.data?.tool)) fsTick += 1;
+        if (p.step.status === "done" && sid === s.sessionId && ["write_file", "edit_file", "make_doc"].includes(p.step.data?.tool) && p.step.data?.path)
+          newOut.push({ path: p.step.data.path, ts: p.step.ts });
+        if (p.step.status === "done" && p.step.data?.tool === "wsl_env") serversTick += 1;
         if (p.step.status === "done" && p.step.data?.tool === "save_catalog") get().loadCatalog(); // new skill/agent shows at once
         // A Markdown file the task wrote in the open chat opens in the editor (Monaco) at once: once per file and run.
         const mdPath = p.step.data?.path;
@@ -857,8 +872,13 @@ export const useStore = create((set, get) => ({
       }
     }
     for (const id of logCopied) if (logs[id].length > 2000) logs[id] = logs[id].slice(-2000);
-    set({ runs, processes, logs, messages, modelStatus, lastSeq, fsTick, boot,
-      ...(context != null && s.context ? { context: { ...s.context, used: context } } : {}) });
+    let ctxNext = context != null && s.context ? { ...s.context, used: context } : null;
+    if (newOut.length && (ctxNext || s.context)) {
+      const base = ctxNext || s.context, seen = new Set();
+      const outputs = [...newOut.reverse(), ...(base.outputs || [])].filter((o) => !seen.has(o.path) && seen.add(o.path));
+      ctxNext = { ...base, outputs };
+    }
+    set({ runs, processes, logs, messages, modelStatus, lastSeq, fsTick, serversTick, memoryTick, boot, ...(ctxNext ? { context: ctxNext } : {}) });
     if (refresh) get().refreshSessions();
     if (resync && s.boot) get().resync(); // not on the first connection of a page (bootstrap loads everything)
     if (netEvt) get().applyNet(netEvt);

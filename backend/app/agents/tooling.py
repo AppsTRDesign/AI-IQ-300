@@ -210,7 +210,7 @@ def todo_noop(run, text: str) -> ToolResult:
     """A todo call that changed nothing. Twice in a row: the list is closed for the task (the app ticks it from the
     work done and at the final answer) and the model is told to move on - it never loops on the list again."""
     run.todo_noops = getattr(run, "todo_noops", 0) + 1
-    if run.todo_noops >= 2:
+    if run.todo_noops >= 2 and not getattr(run, "factory", False):  # the factory stages stay the model's to tick
         run.todo_closed = True
         return ToolResult(True, "No change again. The to-do list is now closed for this task and the app updates it "
                           "itself. Do not call todo again: continue with the next real step using the other tools, or "
@@ -570,6 +570,13 @@ async def _run_tool(run: Run, ctx: ToolContext, name: str, args: dict, body: str
     if net and not netwatch.is_online() and not await _hold_offline(run):
         return ToolResult(False, "Not run: this computer is offline and the task was stopped.")
     res = await _run_tool_once(run, ctx, name, args, body, allowed)
+    if name == "todo":
+        # todo is the live list, not a step, so its calls were missing from the trace: a factory run ended at 2/8
+        # ticked with "all 8 stages done" in the answer and three failed todo calls nobody could see.
+        log = run.__dict__.setdefault("todo_log", [])
+        if len(log) < 60:
+            log.append({"t": round(time.time(), 3), "args": {k: str(v)[:120] for k, v in (args or {}).items()},
+                        "body": str(body or "")[:300], "ok": res.ok, "out": str(res.output or "")[:200]})
     if net and not res.ok and netwatch.looks_like_network(res.output) and not await netwatch.check_now():
         run.seen.discard(f"{name}:{json.dumps(args, sort_keys=True, ensure_ascii=False)}:{(body or '').strip()}")
         if await _hold_offline(run):
@@ -639,11 +646,44 @@ def path_alias(name: str, args: dict) -> dict:
     return args
 
 
+# Tools whose body is JSON by design (a list, a timeline, an MCP tool's own arguments): never split into arguments.
+JSON_BODY_TOOLS = {"mcp", "google", "todo", "team", "edit_video", "browser_batch", "save_catalog", "browser_form",
+                   "write_file", "make_doc"}
+
+
+def _json_body_args(name: str, args: dict, body: str) -> tuple[dict, str]:
+    """<tool name="wsl_env" action="db">{"name": "shop"}</tool>: the arguments written as a JSON object in the body.
+    The tool got an empty name, refused "letters, digits and _ only" and the model renamed the database four times
+    (nemotron, live). Lifted only when every key is one of the tool's own arguments."""
+    spec = TOOLS.get(name)
+    s = (body or "").strip()
+    if not spec or name in JSON_BODY_TOOLS or not s.startswith("{") or not s.endswith("}") or not spec.params:
+        return args, body
+    try:
+        obj = json.loads(s)
+    except ValueError:
+        return args, body
+    if not isinstance(obj, dict) or not obj or not set(obj) <= set(spec.params) or set(obj) == {spec.main}:
+        return args, body
+    lifted = {k: v if isinstance(v, str) else json.dumps(v, ensure_ascii=False) if isinstance(v, (list, dict)) else str(v)
+              for k, v in obj.items() if v is not None}
+    main = lifted.pop(spec.main, "") if spec.main else ""
+    return {**lifted, **args}, main
+
+
 def _unwrap_args(name: str, args: dict, body: str) -> tuple[dict, str]:
     """A call whose body is '<arguments>{"owner": ..}</arguments>' (nemotron, every GitHub call in a row): the wrapper
     goes. A JSON object inside becomes the tool's arguments, except for mcp / google, whose body is that JSON. Values
     that are only the wrapper's opening tag (fetch_url url="<arguments>") are dropped."""
     from ..tools.agent_tools import unwrap_arg
+    spec = TOOLS.get(name)
+    if (spec and not (body or "").strip() and isinstance(args.get("body"), str) and args["body"].strip()
+            and "body" not in (spec.params or {})):
+        # A native call that named the tool's text "body" ({"action": "run", "body": "mysql ..."}): the tool saw no
+        # body and refused "needs the bash command as the body" (Nemotron 3.5 30B, wsl_env, live).
+        args = dict(args)
+        body = args.pop("body")
+    args, body = _json_body_args(name, args, body)
     inner = unwrap_arg(body or "")
     if inner is body or not isinstance(inner, str):
         return args, body
@@ -785,6 +825,21 @@ async def _run_tool_once(run: Run, ctx: ToolContext, name: str, args: dict, body
             # ticking a list that does not exist: "The list is empty" made a model resend done=[1,2] turn after turn
             return ToolResult(True, "There is no to-do list in this task, so there is nothing to tick. Do not call "
                               "todo again: give the final answer now.")
+        if listed and getattr(run, "factory", False) and run.todos and isinstance(listed, list):
+            # App Factory: the eight stages are the list. A model that retyped them in its own words made a second
+            # copy under the first stage (9 items, the stage board out of step; nemotron 550B, live). Its list only
+            # says how far it got: the leading finished items tick the same number of stages.
+            from ..tools.agent_tools import STATUS_ALIASES
+            st = [STATUS_ALIASES.get(str((x or {}).get("status", "") if isinstance(x, dict) else "").lower(),
+                                     str((x or {}).get("status", "") if isinstance(x, dict) else "").lower())
+                  for x in listed]
+            n = next((i for i, s in enumerate(st) if s != "completed"), len(st))
+            n = max(n, sum(t.get("status") == "completed" for t in run.todos))
+            spec = {"done": list(range(1, min(n, len(run.todos)) + 1))} if n else {}
+            if n < len(run.todos):
+                spec["start"] = n + 1
+            spec = spec or {"add": []}
+            body = ""
         if (patched := todo_patch(run.todos, spec)) is not None:  # advance / done / start / add: no retyped list
             body = json.dumps(patched, ensure_ascii=False)
         res = await TOOLS[name].fn(ctx, args, body)

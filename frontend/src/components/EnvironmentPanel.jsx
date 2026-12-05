@@ -1,155 +1,325 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Archive, BookMarked, Bot, Brain, ChevronRight, Code2, Copy, Eye, EyeOff, FolderOpen, Gauge, KeyRound, Loader2,
-  PanelLeft, PanelRight, Pencil, Plus, Sparkles, SquareTerminal, Trash2, X,
+  Archive, ArrowLeft, Brain, ChevronRight, CircleCheck, Code2, Copy, Eye, EyeOff, Folder, FolderOpen, FolderPlus, Gauge,
+  Globe, KeyRound, Laptop, Loader2, MonitorSmartphone, PanelLeft, PanelRight, Pencil, Play, Plus, Server, Settings2, Sparkles,
+  Square, SquareTerminal, StickyNote, Trash2, X,
 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
 import { formatTokens } from "../lib/fileTypes";
-import { CATS } from "./ContextPanel";
+import { CATS, elapsed } from "./ContextPanel";
+import { FolderBrowser } from "./ProjectDialog";
+import { pickFolder } from "../lib/folders";
+import Markdown from "./Markdown";
 import { Button, Toggle, inputCls } from "./ui";
 
-// The Environment panel: everything that shapes how the model works in this chat, in one place -
-// the folder, the instructions it reads (project AIIQ.md + global rules), what it remembered, the project's
-// environment variables, the context use and the files this chat made. Wide screens: a side column (left or right);
-// tablets: a drawer over the chat; phones: a bottom sheet.
+// The Environment panel, laid out like Claude's: a short list on top (the workspace, its folder with a menu,
+// Instructions, Memory, Remote Control), then the context use and the files this chat made. Instructions, Memory and
+// "Edit environment" open as dialogs; on phones every dialog is a full-height sheet and Memory goes list -> note.
+// Wide screens: a side column (left or right); tablets: a drawer over the chat; phones: a bottom sheet.
 const SEC_KEY = "aiiq_env_sections";
 const loadSecs = () => { try { return JSON.parse(localStorage.getItem(SEC_KEY)) || {}; } catch { return {}; } };
-const DEFAULT_OPEN = { folder: true, instructions: true, memory: true, vars: false, context: true, outputs: true };
+const DEFAULT_OPEN = { context: true, outputs: false, servers: true, tasks: true };
 
-function Section({ id, icon: Icon, title, count, open, onToggle, children, right }) {
+const IconBtn = ({ icon: Icon, title, onClick, danger, disabled }) => (
+  <button title={title} aria-label={title} onClick={onClick} disabled={disabled}
+    className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg hover:bg-hover disabled:opacity-40 ${danger ? "text-danger" : "text-muted hover:text-fg"}`}>
+    <Icon size={15} />
+  </button>
+);
+
+function Row({ icon: Icon, label, sub, right, onClick, active, title }) {
   return (
-    <section className="border-b border-line last:border-0">
-      <div className="flex items-center gap-1 px-3 py-2">
-        <button onClick={() => onToggle(id)} aria-expanded={open}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1 py-1 text-[13px] font-medium hover:bg-hover">
-          <ChevronRight size={14} className={`shrink-0 text-subtle transition ${open ? "rotate-90" : ""}`} />
-          <Icon size={15} className="shrink-0 text-accent" />
-          <span className="truncate text-left">{title}</span>
-          {count != null && <span className="ml-auto shrink-0 text-xs font-normal text-subtle">{count}</span>}
-        </button>
-        {right}
-      </div>
-      {open && <div className="fade-in px-3 pb-3">{children}</div>}
+    <div className={`group flex min-h-[40px] items-center gap-2.5 rounded-xl px-2.5 text-[13.5px] ${active ? "bg-hover" : ""} ${onClick ? "cursor-pointer hover:bg-hover" : ""}`}
+      onClick={onClick} role={onClick ? "button" : undefined} tabIndex={onClick ? 0 : undefined} title={title}
+      onKeyDown={(e) => { if (onClick && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onClick(e); } }}>
+      <Icon size={17} className="shrink-0 text-muted" />
+      <span className="min-w-0 flex-1 truncate">{label}{sub && <span className="text-muted"> · {sub}</span>}</span>
+      {right}
+    </div>
+  );
+}
+
+function Section({ id, icon: Icon, title, count, open, onToggle, children }) {
+  return (
+    <section className="border-t border-line">
+      <button onClick={() => onToggle(id)} aria-expanded={open}
+        className="flex w-full items-center gap-2 px-4 py-2.5 text-[13px] font-medium hover:bg-hover/60">
+        <Icon size={15} className="shrink-0 text-muted" />
+        <span className="flex-1 truncate text-left">{title}</span>
+        {count != null && <span className="text-xs font-normal text-subtle">{count}</span>}
+        <ChevronRight size={14} className={`shrink-0 text-subtle transition ${open ? "rotate-90" : ""}`} />
+      </button>
+      {open && <div className="fade-in px-4 pb-3">{children}</div>}
     </section>
   );
 }
 
-const IconBtn = ({ icon: Icon, title, onClick, danger, disabled }) => (
-  <button title={title} aria-label={title} onClick={onClick} disabled={disabled}
-    className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg hover:bg-hover disabled:opacity-40 ${danger ? "text-danger" : "text-muted hover:text-fg"}`}>
-    <Icon size={14} />
-  </button>
-);
+// A dialog: centred card on wide screens, a full-height sheet on phones. `back` puts an arrow before the title.
+function Dialog({ title, onClose, back, children, footer, wide }) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const k = (e) => { if (e.key === "Escape" && !e.defaultPrevented) close.current(); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, []);
+  return (
+    <div role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-[2px] sm:items-center sm:p-4"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`fade-in flex h-[100dvh] w-full flex-col overflow-hidden border-line bg-elev shadow-2xl sm:h-auto sm:max-h-[88vh] sm:rounded-3xl sm:border ${wide ? "sm:max-w-4xl" : "sm:max-w-2xl"}`}>
+        <div className="flex items-center gap-1 px-4 pb-2 pt-[max(1rem,env(safe-area-inset-top))] sm:px-5 sm:pt-4">
+          {back && <IconBtn icon={ArrowLeft} title="back" onClick={back} />}
+          <h2 className="min-w-0 flex-1 truncate text-[15.5px] font-semibold">{title}</h2>
+          <IconBtn icon={X} title="close" onClick={onClose} />
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 sm:px-5">{children}</div>
+        {footer && <div className="flex flex-wrap items-center gap-2 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-5">{footer}</div>}
+      </div>
+    </div>
+  );
+}
 
-function FolderSection({ env, where }) {
+// Folder row menu (Show in Explorer, Copy path, Open in terminal, Files)
+function FolderMenu({ env, where, onClose, anchor }) {
   const t = useT();
   const notify = useStore((s) => s.notify);
+  const ref = useRef(null);
+  useEffect(() => {
+    const h = (e) => { if (ref.current && !ref.current.contains(e.target) && !anchor.current?.contains(e.target)) onClose(); };
+    document.addEventListener("pointerdown", h);
+    return () => document.removeEventListener("pointerdown", h);
+  }, []);
   const open = async (what) => {
+    onClose();
     try { await api.post("/api/environment/open", { ...where, what }); }
     catch (e) { notify(t("env_open_failed"), "error", e.message); }
   };
   const copy = async () => {
+    onClose();
     try { await navigator.clipboard.writeText(env.folder); notify(t("env_path_copied"), "ok"); }
     catch (e) { notify(t("env_open_failed"), "error", e.message); }
   };
+  const Item = ({ icon: Icon, label, onClick }) => (
+    <button onClick={onClick} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] hover:bg-hover">
+      <Icon size={15} className="text-muted" /> {label}
+    </button>
+  );
   return (
-    <div className="space-y-2">
-      <div className="text-[12.5px] font-medium">{env.project?.name || t("env_chat_folder")}</div>
-      <div className="break-all rounded-lg bg-hover/60 px-2 py-1.5 font-mono text-[11.5px] text-muted" title={env.folder}>{env.folder}</div>
-      <div className="grid grid-cols-2 gap-1.5">
-        <Button className="!px-2 !text-[12px]" onClick={() => open("folder")}><FolderOpen size={13} /> {t("env_reveal")}</Button>
-        <Button className="!px-2 !text-[12px]" onClick={() => open("terminal")}><SquareTerminal size={13} /> {t("env_terminal")}</Button>
-        <Button className="!px-2 !text-[12px]" onClick={copy}><Copy size={13} /> {t("env_copy_path")}</Button>
-        <Button className="!px-2 !text-[12px]" onClick={() => useStore.getState().setView("files")}><Code2 size={13} /> {t("files")}</Button>
-      </div>
+    <div ref={ref} className="fade-in absolute left-2 right-2 top-full z-30 mt-1 rounded-2xl border border-line bg-elev p-1.5 shadow-xl shadow-black/15">
+      <Item icon={FolderOpen} label={t("env_reveal")} onClick={() => open("folder")} />
+      <div className="my-1 border-t border-line" />
+      <Item icon={Copy} label={t("env_copy_path")} onClick={copy} />
+      <Item icon={Code2} label={t("files")} onClick={() => { onClose(); useStore.getState().setView("files"); }} />
+      <div className="my-1 border-t border-line" />
+      <Item icon={SquareTerminal} label={t("env_open_terminal")} onClick={() => open("terminal")} />
     </div>
   );
 }
 
-// One instructions file: a short preview, inline editing, and (for the project) a model-written draft.
-function RulesBox({ title, desc, text, max, onSave, onDraft }) {
+// Instructions: the folder's AIIQ.md, or (personal) the rules for every chat.
+function InstructionsDialog({ env, where, start = "folder", onClose, onSaved }) {
   const t = useT();
-  const [edit, setEdit] = useState(null);
+  const st = useStore.getState();
+  const [mode, setMode] = useState(start);
+  const initial = mode === "folder" ? env.rules?.text || "" : env.global_rules || "";
+  const [text, setText] = useState(initial);
   const [busy, setBusy] = useState("");
-  useEffect(() => { setEdit(null); }, [text]);
+  useEffect(() => { setText(mode === "folder" ? env.rules?.text || "" : env.global_rules || ""); }, [mode]);
+  const dirty = text !== initial;
+  const over = text.length > env.rules_max;
   const save = async () => {
     setBusy("save");
-    try { await onSave(edit); setEdit(null); } finally { setBusy(""); }
+    try {
+      if (mode === "folder") await api.put("/api/environment/folder_rules", { ...where, text });
+      else await api.put("/api/environment/global_rules", { text });
+      st.notify(t("rules_saved"), "ok");
+      await onSaved();
+      onClose();
+    } catch (e) { st.notify(t("rules_save_failed"), "error", e.message); } finally { setBusy(""); }
   };
   const draft = async () => {
+    const model = st.currentModel();
+    if (!model) { st.notify(t("env_no_model"), "error"); return; }
     setBusy("draft");
-    try { const d = await onDraft(); if (d != null) setEdit(d); } finally { setBusy(""); }
+    try {
+      const r = await api.post("/api/environment/draft", { ...where, model, lang: st.prefs.lang });
+      setText(r.text);
+      st.notify(t("env_draft_ready"), "ok");
+    } catch (e) { st.notify(t("env_draft_failed"), "error", e.message); } finally { setBusy(""); }
   };
-  const lines = (text || "").trim().split("\n").filter(Boolean);
+  const name = env.project?.name || env.folder_name;
   return (
-    <div className="rounded-xl border border-line p-2.5">
-      <div className="flex items-start gap-1">
-        <div className="min-w-0 flex-1">
-          <div className="text-[12.5px] font-medium">{title}</div>
-          <div className="text-[11px] leading-snug text-subtle">{desc}</div>
-        </div>
-        {edit == null && <IconBtn icon={Pencil} title={t("edit")} onClick={() => setEdit(text || "")} />}
-      </div>
-      {edit == null ? (
-        lines.length ? (
-          <pre className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap break-words font-mono text-[11.5px] leading-relaxed text-muted">{lines.slice(0, 12).join("\n")}{lines.length > 12 ? "\n…" : ""}</pre>
-        ) : <div className="mt-2 text-[12px] text-subtle">{t("env_rules_empty")}</div>
-      ) : (
-        <>
-          <textarea value={edit} onChange={(e) => setEdit(e.target.value)} autoFocus spellCheck={false} placeholder={t("rules_placeholder")}
-            className="mt-2 h-48 w-full resize-y rounded-lg border border-line bg-bg p-2 font-mono text-[12px] leading-relaxed outline-none focus:border-accent" />
-          <div className={`text-right text-[10.5px] tabular-nums ${edit.length > max ? "text-danger" : "text-subtle"}`}>{edit.length} / {max}</div>
-          <div className="mt-1 flex justify-end gap-1.5">
-            <Button variant="ghost" className="!px-2.5 !py-1 !text-[12px]" onClick={() => setEdit(null)}>{t("cancel")}</Button>
-            <Button variant="primary" className="!px-2.5 !py-1 !text-[12px]" disabled={!!busy || edit.length > max} onClick={save}>
-              {busy === "save" ? <Loader2 size={13} className="animate-spin" /> : t("save")}
-            </Button>
+    <Dialog title={mode === "folder" ? t("env_instr_title", { name }) : t("env_personal_rules")} onClose={onClose}
+      back={mode === "personal" && start === "folder" ? () => setMode("folder") : onClose}
+      footer={<>
+        {mode === "folder" ? (
+          <div className="flex min-w-0 flex-1 items-center gap-2 text-[12px] text-muted">
+            <code className="font-mono text-[11.5px] text-fg">AIIQ.md</code>
+            <span className="truncate" title={env.rules?.path}>{env.rules?.exists ? env.rules.path : t("env_created_on_save")}</span>
           </div>
-        </>
-      )}
-      {onDraft && (
-        <button onClick={draft} disabled={!!busy} title={t("env_draft_desc")}
-          className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-line py-1.5 text-[12px] text-muted hover:bg-hover hover:text-fg disabled:opacity-60">
-          {busy === "draft" ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} className="text-accent" />}
-          {t(busy === "draft" ? "env_drafting" : "env_draft")}
-        </button>
-      )}
+        ) : <div className="flex-1 text-[12px] text-muted">{t("env_personal_desc")}</div>}
+        {mode === "folder" && (
+          <button onClick={() => setMode("personal")} className="flex items-center gap-0.5 rounded-lg px-2 py-1 text-[12.5px] text-muted hover:bg-hover hover:text-fg">
+            {t("env_personal_rules")} <ChevronRight size={14} />
+          </button>
+        )}
+        <div className="flex w-full justify-end sm:w-auto">
+          <Button variant="primary" disabled={!dirty || over || !!busy} onClick={save}>
+            {busy === "save" ? <Loader2 size={14} className="animate-spin" /> : t("save")}
+          </Button>
+        </div>
+      </>}>
+      <p className="mb-3 text-[13px] text-muted">{t(mode === "folder" ? "env_instr_desc" : "env_personal_lead")}</p>
+      <div className="relative">
+        <textarea value={text} onChange={(e) => setText(e.target.value)} autoFocus spellCheck={false}
+          placeholder={t(mode === "folder" ? "env_instr_placeholder" : "rules_placeholder")}
+          className="h-[52vh] w-full resize-none rounded-2xl border border-transparent bg-hover/70 p-3.5 pb-14 font-mono text-[12.5px] leading-relaxed outline-none focus:border-accent sm:h-80" />
+        {mode === "folder" && (
+          <button onClick={draft} disabled={!!busy} title={t("env_draft_desc")}
+            className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-xl border border-line bg-elev px-3 py-1.5 text-[12.5px] font-medium shadow-sm hover:bg-hover disabled:opacity-60">
+            {busy === "draft" ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} className="text-accent" />}
+            {t(busy === "draft" ? "env_drafting" : "env_draft")}
+          </button>
+        )}
+      </div>
+      <div className={`mt-1 text-right text-[10.5px] tabular-nums ${over ? "text-danger" : "text-subtle"}`}>{text.length} / {env.rules_max}</div>
+    </Dialog>
+  );
+}
+
+const TYPES = ["user", "feedback", "project", "reference"];
+
+function ago(ts, lang) {
+  const s = Date.now() / 1000 - ts;
+  const rtf = new Intl.RelativeTimeFormat(lang === "tr" ? "tr" : "en", { numeric: "auto" });
+  if (s < 60) return rtf.format(0, "second");
+  if (s < 3600) return rtf.format(-Math.round(s / 60), "minute");
+  if (s < 86400) return rtf.format(-Math.round(s / 3600), "hour");
+  if (s < 86400 * 30) return rtf.format(-Math.round(s / 86400), "day");
+  return new Date(ts * 1000).toLocaleDateString(lang === "tr" ? "tr-TR" : "en-US", { day: "numeric", month: "short", year: "numeric" });
+}
+
+// Each chat has its own memory: a new note belongs to this chat (or its project) unless "All chats" is picked.
+const ownScope = (project, sid) => (project ? `project:${project.id}` : sid ? `chat:${sid}` : "global");
+
+function NoteEditor({ note, project, sid, onCancel, onSaved }) {
+  const t = useT();
+  const st = useStore.getState();
+  const [f, setF] = useState({ name: note?.name || "", description: note?.description || "", type: note?.type || "user",
+    scope: note?.scope || ownScope(project, sid), body: note?.body || "" });
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try {
+      const r = note ? await api.put(`/api/memory/${note.id}`, f) : await api.post("/api/memory", f);
+      onSaved(r);
+    } catch (e) { st.notify(t("env_note_failed"), "error", e.message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="space-y-2.5">
+      <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={t("env_note_name")} className={inputCls} autoFocus />
+      <input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder={t("env_note_desc")} className={inputCls} />
+      <div className="flex flex-wrap gap-2">
+        <select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} className={`${inputCls} !w-auto`}>
+          {TYPES.map((x) => <option key={x} value={x}>{t(`env_type_${x}`)}</option>)}
+        </select>
+        <select value={f.scope} onChange={(e) => setF({ ...f, scope: e.target.value })} className={`${inputCls} !w-auto`}>
+          {!project && sid && <option value={`chat:${sid}`}>{t("env_scope_chat")}</option>}
+          {project && <option value={`project:${project.id}`}>{t("env_scope_project")}: {project.name}</option>}
+          <option value="global">{t("env_scope_global")}</option>
+        </select>
+      </div>
+      <textarea value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} placeholder={t("env_note_body")}
+        className={`${inputCls} h-56 resize-y font-mono !text-[12.5px] leading-relaxed`} />
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" onClick={onCancel}>{t("cancel")}</Button>
+        <Button variant="primary" disabled={busy || !f.name.trim() || !f.body.trim()} onClick={save}>
+          {busy ? <Loader2 size={14} className="animate-spin" /> : t("save")}
+        </Button>
+      </div>
     </div>
   );
 }
 
-function MemoryItem({ m, onEdit, onDelete }) {
+const scopeKind = (n) => (n.scope === "global" ? "global" : n.scope.startsWith("chat:") ? "chat" : "project");
+
+function MemoryDialog({ env, sid, onClose, onChanged, onAuto }) {
   const t = useT();
+  const st = useStore.getState();
   const lang = useStore((s) => s.prefs.lang);
-  const [edit, setEdit] = useState(null);
-  const commit = async () => {
-    if (edit != null && edit.trim() && edit.trim() !== m.text) await onEdit(m, edit.trim());
-    setEdit(null);
+  const notes = env.notes || [];
+  const [sel, setSel] = useState(notes[0]?.id || null);
+  const [mobileDetail, setMobileDetail] = useState(false);
+  const [edit, setEdit] = useState(null); // null | "new" | note
+  const note = notes.find((n) => n.id === sel);
+  const pick = (id) => { setSel(id); setEdit(null); setMobileDetail(true); };
+  const del = async (n) => {
+    if (!(await st.confirm({ title: t("env_delete_note_q"), message: n.name, danger: true, confirmLabel: t("delete") }))) return;
+    try { await api.del(`/api/memory/${n.id}`); st.notify(t("env_rule_deleted"), "ok"); setSel(null); setMobileDetail(false); await onChanged(); }
+    catch (e) { st.notify(t("env_note_failed"), "error", e.message); }
   };
-  return (
-    <li className="group rounded-lg px-2 py-1.5 hover:bg-hover/60">
-      <div className="mb-0.5 flex items-center gap-1.5 text-[10.5px] text-subtle">
-        <span className={`rounded px-1.5 py-px font-medium ${m.scope === "project" ? "bg-accent/10 text-accent" : "bg-hover text-muted"}`}>
-          {t(m.scope === "project" ? "env_scope_project" : "env_scope_global")}
-        </span>
-        {m.auto && <span title={t("env_saved_by_model")}><Bot size={11} /></span>}
-        {m.ts && <span>{new Date(m.ts * 1000).toLocaleDateString(lang === "tr" ? "tr-TR" : "en-US", { day: "numeric", month: "short", year: "numeric" })}</span>}
-        <span className="ml-auto flex gap-0.5 opacity-100 transition @md:opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
-          {edit == null && <IconBtn icon={Pencil} title={t("edit")} onClick={() => setEdit(m.text)} />}
-          <IconBtn icon={Trash2} title={t("delete")} danger onClick={() => onDelete(m)} />
-        </span>
+  const scopeLabel = (n) => t(`env_scope_${scopeKind(n)}_long`);
+  // this chat's (or project's) own notes first, then the ones for every chat
+  const groups = ["chat", "project", "global"].map((k) => [k, notes.filter((n) => scopeKind(n) === k)]).filter(([, l]) => l.length);
+  const list = (
+    <div className={`flex min-h-0 flex-col sm:w-72 sm:shrink-0 sm:border-r sm:border-line sm:pr-3 ${mobileDetail ? "hidden sm:flex" : "flex"}`}>
+      <div className="mb-1 flex items-center justify-between px-1">
+        <span className="text-[12px] text-subtle">{t("env_saved_notes")}</span>
+        <button onClick={() => { setEdit("new"); setMobileDetail(true); }} className="flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] text-muted hover:bg-hover hover:text-fg">
+          <Plus size={13} /> {t("env_new_note")}
+        </button>
       </div>
-      {edit == null ? <div className="break-words text-[12.5px] leading-snug">{m.text}</div> : (
-        <input value={edit} autoFocus onChange={(e) => setEdit(e.target.value)} onBlur={commit}
-          onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEdit(null); }}
-          className={`${inputCls} !py-1 !text-[12.5px]`} />
-      )}
-    </li>
+      <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
+        {notes.length ? groups.map(([k, list]) => (
+          <div key={k} className="pb-1">
+            <div className="px-2.5 pb-0.5 pt-2 text-[11px] font-medium uppercase tracking-wide text-subtle">{t(`env_group_${k}`)}</div>
+            {list.map((n) => (
+              <button key={n.id} onClick={() => pick(n.id)}
+                className={`w-full rounded-xl px-2.5 py-2 text-left text-[13px] hover:bg-hover ${n.id === sel && !edit ? "bg-hover" : ""}`}>
+                <div className="truncate">{n.name}</div>
+                <div className="truncate text-[11px] text-subtle">{t(`env_type_${n.type}`)} · {ago(n.updated, lang)}</div>
+              </button>
+            ))}
+          </div>
+        )) : <p className="px-2 py-6 text-center text-[12.5px] text-subtle">{t("env_memory_empty")}</p>}
+      </div>
+    </div>
+  );
+  const detail = (
+    <div className={`min-h-0 min-w-0 flex-1 overflow-y-auto sm:pl-1 ${mobileDetail ? "block" : "hidden sm:block"}`}>
+      {edit ? (
+        <NoteEditor note={edit === "new" ? null : edit} project={env.project} sid={sid}
+          onCancel={() => { setEdit(null); if (edit === "new") setMobileDetail(false); }}
+          onSaved={async (r) => { setEdit(null); await onChanged(); setSel(r.id); }} />
+      ) : note ? (
+        <div>
+          <h3 className="text-[15px] font-semibold leading-snug">{note.name}</h3>
+          {note.description && <p className="mt-0.5 text-[13px] text-muted">{note.description}</p>}
+          <div className="mt-1 break-all font-mono text-[11px] text-subtle">{note.path}</div>
+          <div className="mt-1 text-[12px] text-subtle">{t("env_saved_ago", { when: ago(note.updated, lang) })} · {t(`env_type_${note.type}`)} · {scopeLabel(note)}</div>
+          <div className="mt-3 flex gap-2">
+            <Button className="!py-1 !text-[12.5px]" onClick={() => setEdit(note)}><Pencil size={13} /> {t("edit")}</Button>
+            <Button variant="danger" className="!py-1 !text-[12.5px]" onClick={() => del(note)}><Trash2 size={13} /> {t("delete")}</Button>
+          </div>
+          <div className="mt-3 rounded-2xl border border-line p-3.5 text-[13.5px]"><Markdown text={note.body} /></div>
+        </div>
+      ) : <p className="py-10 text-center text-[13px] text-subtle">{t("env_pick_note")}</p>}
+    </div>
+  );
+  return (
+    <Dialog wide title={t("env_memory")} onClose={onClose} back={mobileDetail ? () => { setMobileDetail(false); setEdit(null); } : undefined}
+      footer={<div className="flex w-full items-center gap-2 text-[12.5px] text-muted">
+        <Toggle checked={env.auto_memory} onChange={onAuto} />
+        <span className="min-w-0 flex-1">{t(env.auto_memory ? "env_auto_on" : "env_auto_off")}</span>
+      </div>}>
+      <div className="flex min-h-[55vh] flex-col gap-3 sm:h-[60vh] sm:min-h-0 sm:flex-row">{list}{detail}</div>
+    </Dialog>
   );
 }
 
-function VarsSection({ env, where, onSaved }) {
+function VarsEditor({ env, where, onSaved }) {
   const t = useT();
   const notify = useStore((s) => s.notify);
   const fresh = () => env.env.map((v) => ({ key: v.key, value: v.secret ? null : v.value, secret: v.secret, set: v.set, show: false }));
@@ -157,7 +327,7 @@ function VarsSection({ env, where, onSaved }) {
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => { setRows(fresh()); setDirty(false); }, [env.env]);
-  if (!env.env_scope) return <p className="text-[12px] text-subtle">{t("env_vars_none")}</p>;
+  if (!env.env_scope) return <p className="text-[12.5px] text-subtle">{t("env_vars_none")}</p>;
   const upd = (i, patch) => { setRows((r) => r.map((x, k) => (k === i ? { ...x, ...patch } : x))); setDirty(true); };
   const save = async () => {
     setBusy(true);
@@ -169,30 +339,136 @@ function VarsSection({ env, where, onSaved }) {
   };
   return (
     <div className="space-y-2">
-      <p className="text-[11px] leading-snug text-subtle">{t("env_vars_desc")}</p>
-      {env.env_scope === "chat" && <p className="text-[11px] text-warn">{t("env_vars_chat")}</p>}
+      <p className="text-[12px] leading-snug text-subtle">{t("env_vars_desc")}</p>
+      {env.env_scope === "chat" && <p className="text-[12px] text-warn">{t("env_vars_chat")}</p>}
       {rows.map((r, i) => (
-        <div key={i} className="flex items-center gap-1">
+        <div key={i} className="flex flex-wrap items-center gap-1 sm:flex-nowrap">
           <input value={r.key} title={r.key} placeholder={t("env_var_name")} spellCheck={false}
             onChange={(e) => upd(i, { key: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "_") })}
-            className={`${inputCls} !w-[42%] !px-2 !py-1 font-mono !text-[11.5px]`} />
+            className={`${inputCls} !w-full !px-2 !py-1.5 font-mono !text-[12px] sm:!w-[40%]`} />
           <input value={r.value ?? ""} spellCheck={false} type={r.secret && !r.show ? "password" : "text"} autoComplete="off"
             placeholder={r.value == null && r.set ? t("env_secret_set") : t("env_var_value")}
             onChange={(e) => upd(i, { value: e.target.value })}
-            className={`${inputCls} min-w-0 flex-1 !px-2 !py-1 font-mono !text-[11.5px]`} />
+            className={`${inputCls} min-w-0 flex-1 !px-2 !py-1.5 font-mono !text-[12px]`} />
           {r.secret && r.value != null && <IconBtn icon={r.show ? EyeOff : Eye} title={t("env_var_value")} onClick={() => upd(i, { show: !r.show })} />}
           <IconBtn icon={X} title={t("delete")} danger onClick={() => { setRows((x) => x.filter((_, k) => k !== i)); setDirty(true); }} />
         </div>
       ))}
       <div className="flex items-center gap-1.5">
-        <Button variant="ghost" className="!px-2 !py-1 !text-[12px]" onClick={() => { setRows((r) => [...r, { key: "", value: "", secret: false, set: false }]); setDirty(true); }}>
+        <Button variant="ghost" className="!px-2 !py-1 !text-[12.5px]" onClick={() => { setRows((r) => [...r, { key: "", value: "", secret: false, set: false }]); setDirty(true); }}>
           <Plus size={13} /> {t("env_add_var")}
         </Button>
         <div className="flex-1" />
-        {dirty && <Button variant="primary" className="!px-2.5 !py-1 !text-[12px]" disabled={busy} onClick={save}>
+        {dirty && <Button variant="primary" className="!px-3 !py-1 !text-[12.5px]" disabled={busy} onClick={save}>
           {busy ? <Loader2 size={13} className="animate-spin" /> : t("save")}</Button>}
       </div>
     </div>
+  );
+}
+
+function EditEnvDialog({ env, where, onClose, onOpen, onSaved, setEnv }) {
+  const t = useT();
+  const st = useStore.getState();
+  const [page, setPage] = useState("main");
+  const [name, setName] = useState(env.project?.name || "");
+  const [busy, setBusy] = useState("");
+  const [browsing, setBrowsing] = useState(false);
+  const extra = env.folders || [];
+  const saveFolders = async (folders) => {
+    setBusy("save");
+    try {
+      const r = await api.put("/api/environment/folders", { ...where, folders });
+      setEnv((e) => ({ ...e, folders: r.folders }));
+    } catch (e) { st.notify(t("env_folder_failed"), "error", e.message); } finally { setBusy(""); }
+  };
+  const addFolder = async () => {
+    setBusy("add");
+    const p = await pickFolder(t("env_pick_folder"), env.folder);
+    setBusy("");
+    if (p === "browse") setBrowsing(true);
+    else if (p) saveFolders([...extra.map((f) => f.path), p]);
+  };
+  const save = async () => {
+    if (env.project && name.trim() && name.trim() !== env.project.name) {
+      try { await st.renameProject(env.project.id, name.trim()); await onSaved(); }
+      catch (e) { st.notify(t("env_open_failed"), "error", e.message); return; }
+    }
+    onClose();
+  };
+  const Card = ({ children, onClick }) => (
+    <button onClick={onClick} className="flex w-full items-center gap-3 rounded-2xl border border-line px-4 py-3 text-left hover:bg-hover/60">
+      <div className="min-w-0 flex-1">{children}</div>
+      <ChevronRight size={16} className="shrink-0 text-subtle" />
+    </button>
+  );
+  if (page === "vars") {
+    return (
+      <Dialog title={t("env_vars")} onClose={onClose} back={() => setPage("main")}>
+        <VarsEditor env={env} where={where} onSaved={(v) => setEnv((e) => ({ ...e, env: v }))} />
+      </Dialog>
+    );
+  }
+  return (
+    <Dialog title={t("env_edit")} onClose={onClose}
+      footer={<div className="flex w-full justify-end gap-2"><Button variant="ghost" onClick={onClose}>{t("cancel")}</Button><Button variant="primary" onClick={save}>{t("save")}</Button></div>}>
+      <div className="space-y-4">
+        <div>
+          <div className="mb-1.5 text-[13px] font-medium">{t("env_name")}</div>
+          <div className="flex items-center gap-2 rounded-xl bg-hover/70 px-3">
+            <Laptop size={16} className="text-muted" />
+            <input value={env.project ? name : t("env_chat_folder")} disabled={!env.project} onChange={(e) => setName(e.target.value)}
+              className="min-w-0 flex-1 bg-transparent py-2.5 text-[13.5px] outline-none disabled:text-muted" />
+          </div>
+        </div>
+        <div>
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="text-[13px] font-medium">{t("env_folders")}</span>
+            <Button className="!px-2.5 !py-1 !text-[12.5px]" disabled={!!busy} onClick={addFolder}>
+              {busy === "add" ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} {t("add")}
+            </Button>
+          </div>
+          {browsing && (
+            <div className="mb-2">
+              <FolderBrowser onPick={(p) => { setBrowsing(false); saveFolders([...extra.map((f) => f.path), p]); }} onCancel={() => setBrowsing(false)} />
+            </div>
+          )}
+          <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line">
+            <div className="flex items-center gap-3 px-4 py-3">
+              <Folder size={17} className="shrink-0 text-muted" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[13.5px]" title={env.folder}>{env.folder_name}</div>
+                <button onClick={() => onOpen("instructions")} className="flex items-center gap-0.5 text-[12px] text-muted hover:text-fg">
+                  {env.rules?.exists ? "AIIQ.md" : t("env_add_rules_file")} <ChevronRight size={12} />
+                </button>
+              </div>
+              <span className="hidden text-[12px] text-subtle sm:inline">{t(env.git ? "env_git_repo" : "env_not_git")}</span>
+              <IconBtn icon={FolderOpen} title={t("env_reveal")} onClick={() => api.post("/api/environment/open", { ...where, what: "folder" }).catch(() => {})} />
+            </div>
+            {extra.map((f) => (
+              <div key={f.path} className="flex items-center gap-3 px-4 py-3">
+                <Folder size={17} className="shrink-0 text-muted" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13.5px]" title={f.path}>{f.name}</div>
+                  <div className="truncate text-[12px] text-subtle">{f.path}</div>
+                </div>
+                <span className="hidden text-[12px] text-subtle sm:inline">{t(f.git ? "env_git_repo" : "env_not_git")}</span>
+                <IconBtn icon={FolderOpen} title={t("env_reveal")} onClick={() => api.post("/api/environment/open", { ...where, what: "folder", path: f.path }).catch(() => {})} />
+                <IconBtn icon={X} title={t("env_remove_folder")} onClick={() => saveFolders(extra.map((x) => x.path).filter((p) => p !== f.path))} />
+              </div>
+            ))}
+          </div>
+          {!where.sid && !env.project && <p className="mt-1.5 text-[11.5px] text-subtle">{t("env_folders_after_start")}</p>}
+        </div>
+        <Card onClick={() => onOpen("memory")}>
+          <div className="text-[13.5px] font-medium">{t("env_memory")}</div>
+          <div className="text-[12px] text-muted">{t("env_n_notes", { n: (env.notes || []).length })}</div>
+        </Card>
+        <Card onClick={() => setPage("vars")}>
+          <div className="text-[13.5px] font-medium">{t("env_vars")}</div>
+          <div className="text-[12px] text-muted">{env.env.length ? t("env_n_vars", { n: env.env.length }) : t("env_vars_empty_short")}</div>
+        </Card>
+      </div>
+    </Dialog>
   );
 }
 
@@ -205,9 +481,9 @@ function ContextSection() {
   if (!ctx) return <p className="text-[12px] text-subtle">{t("ctx_no_stats")}</p>;
   const used = ctx.used || 0, cap = ctx.current || 1;
   const pct = Math.min(100, (used / cap) * 100);
-  const color = pct >= ctx.threshold ? "var(--danger)" : pct >= ctx.threshold * 0.75 ? "var(--warn)" : "var(--accent)";
   const stats = ctx.stats || {};
   const rows = CATS.filter(([k]) => stats[k] > 0).map(([k, c]) => ({ k, c, v: stats[k] }));
+  const free = Math.max(0, cap - used);
   const st = useStore.getState();
   const commit = async () => {
     if (val == null) return;
@@ -215,32 +491,41 @@ function ContextSection() {
     setVal(null);
     st.loadContext();
   };
+  const p = (v) => `%${((v / cap) * 100).toFixed(1)}`;
   return (
     <div>
-      <div className="flex items-baseline justify-between text-[12.5px]">
+      <div className="flex items-baseline justify-between text-[13px]">
         <span className="font-medium">{t("pct_used", { n: pct.toFixed(0) })}</span>
-        <span className="font-mono text-[11px] text-muted">{formatTokens(used)} / {formatTokens(cap)}</span>
+        <span className="font-mono text-[11.5px] text-muted">{formatTokens(used)} / {formatTokens(cap)}</span>
       </div>
-      <div className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-hover">
+      <div className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-hover">
         {rows.length ? rows.map((r) => <div key={r.k} style={{ width: `${(r.v / cap) * 100}%`, background: r.c }} />)
-          : <div style={{ width: `${pct}%`, background: color }} />}
+          : <div style={{ width: `${pct}%`, background: "var(--accent)" }} />}
       </div>
-      <div className="mt-2 space-y-0.5">
+      <div className="mt-2.5 space-y-1">
         {rows.map((r) => (
-          <div key={r.k} className="flex items-center gap-2 text-[11.5px]">
-            <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ background: r.c }} />
-            <span className="flex-1 text-muted">{t(`ctx_${r.k}`)}</span>
-            <span className="font-mono text-[11px]">{formatTokens(r.v)}</span>
+          <div key={r.k} className="flex items-center gap-2 text-[12px]">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: r.c }} />
+            <span className="flex-1 truncate text-muted">{t(`ctx_${r.k}`)}</span>
+            <span className="font-mono text-[11.5px]">{formatTokens(r.v)}</span>
+            <span className="w-12 text-right font-mono text-[11.5px] text-subtle">{p(r.v)}</span>
           </div>
         ))}
+        <div className="flex items-center gap-2 text-[12px]">
+          <span className="h-2.5 w-2.5 shrink-0 rounded-[3px] bg-hover" />
+          <span className="flex-1 text-muted">{t("ctx_free")}</span>
+          <span className="font-mono text-[11.5px]">{formatTokens(free)}</span>
+          <span className="w-12 text-right font-mono text-[11.5px] text-subtle">{p(free)}</span>
+        </div>
       </div>
       <div className="mt-3">
-        <div className="flex justify-between text-[11.5px]"><span className="text-muted">{t("compress_threshold")}</span><span className="font-mono">%{val ?? threshold}</span></div>
+        <div className="flex justify-between text-[12px]"><span className="text-muted">{t("compress_threshold")}</span><span className="font-mono">%{val ?? threshold}</span></div>
+        <p className="text-[11px] leading-snug text-subtle">{t("env_threshold_desc")}</p>
         <input type="range" className="slider mt-1 w-full" min={40} max={95} step={1} value={val ?? threshold} aria-label={t("compress_threshold")}
           onChange={(e) => setVal(+e.target.value)} onMouseUp={commit} onTouchEnd={commit} onKeyUp={commit} />
       </div>
       <button disabled={compressing} onClick={() => st.compressNow()}
-        className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-line py-1.5 text-[12px] font-medium hover:bg-hover disabled:opacity-50">
+        className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-line py-2 text-[12.5px] font-medium hover:bg-hover disabled:opacity-50">
         {compressing ? <Loader2 size={13} className="animate-spin" /> : <Archive size={13} />} {t(compressing ? "compressing" : "compress_now")}
       </button>
     </div>
@@ -256,7 +541,7 @@ function OutputsSection() {
     <div>
       {outputs.slice(0, more ? 200 : 6).map((o) => (
         <button key={o.path} onClick={() => useStore.getState().openFile(o.path)} title={o.path}
-          className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-[12.5px] hover:bg-hover">
+          className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-[12.5px] hover:bg-hover">
           <Code2 size={13} className="shrink-0 text-subtle" /><span className="truncate">{o.path.split(/[\\/]/).pop()}</span>
         </button>
       ))}
@@ -265,14 +550,133 @@ function OutputsSection() {
   );
 }
 
+// Servers: dev servers tasks started (they keep running until stopped here) and the WSL PHP sites. A site whose
+// port does not answer is shown as down; opening it starts WSL again (the in-app browser wakes it first).
+function useServers() {
+  const procs = useStore((s) => s.processes);
+  const [data, setData] = useState(null);
+  const load = useCallback(() => api.get("/api/servers").then(setData).catch(() => {}), []);
+  const tick = useStore((s) => s.serversTick); // a server / site started, stopped or served: reload at once
+  const sig = Object.values(procs).filter((p) => p.background).map((p) => p.id + p.state).join();
+  useEffect(() => { load(); const i = setInterval(load, 15000); return () => clearInterval(i); }, [load, sig, tick]);
+  const list = data ? [...data.processes.map((p) => ({ ...p, kind: "proc" })), ...data.sites.map((x) => ({ ...x, kind: "site", id: `site:${x.name}` }))] : null;
+  return [list, load];
+}
+
+function ServersSection({ list, reload }) {
+  const t = useT();
+  const [busy, setBusy] = useState("");
+  const open = (url) => url && useStore.setState({ dialog: { type: "browser", url } });
+  const stop = async (s, start = false) => {
+    setBusy(s.id);
+    try {
+      await (s.kind === "site" ? api.post(`/api/servers/sites/${encodeURIComponent(s.name)}/${start ? "start" : "stop"}`)
+        : api.post(`/api/processes/${s.id}/stop`));
+    } catch (e) { useStore.getState().notify(t(start ? "env_server_start_failed" : "env_server_stop_failed"), "error", e.message); }
+    setBusy(""); reload();
+  };
+  if (!list) return <div className="py-1"><Loader2 size={14} className="animate-spin text-subtle" /></div>;
+  if (!list.length) return <p className="text-[12px] text-subtle">{t("env_no_servers")}</p>;
+  return (
+    <div>
+      {list.map((s) => (
+        <div key={s.id} className="flex items-center gap-2 rounded-lg px-1.5 py-1.5 text-[12.5px] hover:bg-hover/60" title={s.path || s.label}>
+          {s.kind === "site" ? <Globe size={14} className="shrink-0 text-subtle" /> : <Server size={14} className="shrink-0 text-subtle" />}
+          <span className="min-w-0 flex-1 truncate">
+            {s.kind === "site" ? s.name : <span className="font-mono text-[12px]">{s.label}</span>}
+            {s.kind === "site" && <span className="text-subtle"> · {t("env_wsl_site")}</span>}
+          </span>
+          {s.kind === "site" && (s.stopped ? <span className="text-[11px] text-subtle">{t("env_site_paused")}</span>
+            : !s.up && <span className="text-[11px] text-warn">{t("env_site_down")}</span>)}
+          {s.expires_at && <span className="text-[11px] text-warn">{t("stops_in", { m: Math.max(1, Math.ceil((s.expires_at - Date.now() / 1000) / 60)) })}</span>}
+          {s.url && !s.stopped && <button onClick={() => open(s.url)} title={t("env_open_page")}
+            className="shrink-0 rounded px-1 font-mono text-[11.5px] text-muted hover:bg-hover hover:text-fg">localhost:{s.port}</button>}
+          {s.stopped ? (
+            <button onClick={() => stop(s, true)} disabled={busy === s.id} title={t("env_start_site")} aria-label={t("env_start_site")}
+              className="grid h-6 w-6 shrink-0 place-items-center rounded text-ok hover:bg-hover disabled:opacity-40">
+              {busy === s.id ? <Loader2 size={11} className="animate-spin" /> : <Play size={11} fill="currentColor" />}
+            </button>
+          ) : (
+            <button onClick={() => stop(s)} disabled={busy === s.id} title={t(s.kind === "site" ? "env_stop_site" : "env_stop_server")}
+              aria-label={t("stop")} className="grid h-6 w-6 shrink-0 place-items-center rounded text-danger hover:bg-hover disabled:opacity-40">
+              {busy === s.id ? <Loader2 size={11} className="animate-spin" /> : <Square size={10} fill="currentColor" />}
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Background tasks of this chat: commands still running (with their time) and how many finished / failed; a row
+// opens the process panel with its output.
+const isLive = (p) => p.state === "running" || p.state === "cancelling" || p.state === "queued";
+// this chat's commands; servers (listed under Servers) are left out
+const chatTasks = (procs, sid, servers) => Object.values(procs).filter((p) => sid && String(p.owner || "").startsWith(`${sid}:`)
+  && !(servers || []).some((x) => x.id === p.id));
+
+function TasksSection({ tasks }) {
+  const t = useT();
+  const [, tick] = useState(0);
+  const running = tasks.filter(isLive);
+  const finished = tasks.filter((p) => !isLive(p));
+  const failed = finished.filter((p) => p.state === "failed" || p.state === "timed_out" || (p.exit_code != null && p.exit_code !== 0)).length;
+  useEffect(() => {
+    if (!running.length) return;
+    const i = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(i);
+  }, [running.length]);
+  const show = () => useStore.setState({ panel: true });
+  const name = (p) => p.label || (p.argv || []).slice(-1)[0]?.split(/[\\/]/).pop() || p.id;
+  if (!tasks.length) return <p className="text-[12px] text-subtle">{t("no_running_tasks")}</p>;
+  return (
+    <div>
+      {running.map((p) => (
+        <div key={p.id} onClick={show} role="button" className="flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1.5 text-[12.5px] hover:bg-hover" title={name(p)}>
+          <SquareTerminal size={14} className="shrink-0 text-subtle" />
+          <span className="min-w-0 flex-1 truncate font-mono text-[12px]">{name(p)}</span>
+          {p.started && <span className="text-[11px] text-subtle">{elapsed(t, p.started)}</span>}
+          <button onClick={(e) => { e.stopPropagation(); api.post(`/api/processes/${p.id}/stop`); }} title={t("stop")} aria-label={t("stop")}
+            className="grid h-6 w-6 shrink-0 place-items-center rounded text-danger hover:bg-hover"><Square size={10} fill="currentColor" /></button>
+        </div>
+      ))}
+      {finished.length > 0 && (
+        <button onClick={show} className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-[12.5px] text-muted hover:bg-hover">
+          <CircleCheck size={14} className="shrink-0 text-subtle" />
+          <span className="flex-1">{t("finished_n", { n: finished.length })}</span>
+          {failed > 0 && <span className="text-[11.5px] text-danger">{t("failed_n", { n: failed })}</span>}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function RemoteToggle() {
+  const [on, setOn] = useState(null);
+  useEffect(() => { api.get("/api/remote").then((r) => setOn(!!r.enabled)).catch(() => setOn(undefined)); }, []);
+  if (on === undefined) return null; // the phone itself (remote endpoints are local only)
+  const flip = async (v) => {
+    setOn(v);
+    try { const r = await api.put("/api/remote", { enabled: v }); setOn(!!r.enabled); } catch { setOn(!v); }
+  };
+  return <span onClick={(e) => e.stopPropagation()}><Toggle checked={!!on} onChange={flip} disabled={on === null} /></span>;
+}
+
 export default function EnvironmentPanel({ mode = "dock" }) {
   const t = useT();
   const sid = useStore((s) => s.sessionId);
+  const dict = useStore((s) => s.dict);
   const projectId = useStore((s) => (s.scope === "project" ? s.projectId : null));
   const running = useStore((s) => !!(s.sessionId && s.runs[s.sessionId]?.status === "running"));
   const side = useStore((s) => s.prefs.envSide || "right");
   const nOut = useStore((s) => s.context?.outputs?.length || 0);
+  const procs = useStore((s) => s.processes);
+  const [servers, reloadServers] = useServers();
+  const tasks = chatTasks(procs, sid, servers);
   const [env, setEnv] = useState(null);
+  const [dialog, setDialog] = useState(null); // instructions | personal | memory | edit
+  const [menu, setMenu] = useState(false);
+  const folderRef = useRef(null);
   const [secs, setSecs] = useState(() => ({ ...DEFAULT_OPEN, ...loadSecs() }));
   const where = { sid: sid || null, project_id: projectId };
   const st = useStore.getState();
@@ -280,90 +684,67 @@ export default function EnvironmentPanel({ mode = "dock" }) {
     const q = new URLSearchParams();
     if (sid) q.set("sid", sid);
     if (projectId) q.set("project_id", projectId);
-    return api.get(`/api/environment?${q}`).then(setEnv).catch((e) => st.notify(t("env_open_failed"), "error", e.message));
-  }, [sid, projectId]);
-  useEffect(() => { load(); }, [load, running]); // a finished task may have remembered rules
+    // before the chat exists its folder is the placeholder "_new": show "New chat" instead of the internal name
+    return api.get(`/api/environment?${q}`).then((e) => setEnv(e.folder_name === "_new" ? { ...e, folder_name: t("new_chat") } : e)).catch((e) => st.notify(t("env_open_failed"), "error", e.message));
+  }, [sid, projectId, dict]); // dict: the "New chat" label follows the language once it has loaded
+  const memoryTick = useStore((s) => s.memoryTick);
+  useEffect(() => { load(); }, [load, running, memoryTick]); // notes saved while a task runs show at once
   const toggle = (id) => setSecs((x) => { const n = { ...x, [id]: !x[id] }; try { localStorage.setItem(SEC_KEY, JSON.stringify(n)); } catch {} return n; });
   const close = () => st.setPref("envOpen", false);
-
-  const saveProjectRules = async (text) => {
-    try { await api.put(`/api/projects/${env.project.id}/rules`, { text }); st.notify(t("rules_saved"), "ok"); await load(); }
-    catch (e) { st.notify(t("rules_save_failed"), "error", e.message); throw e; }
-  };
-  const saveGlobalRules = async (text) => {
-    try { await api.put("/api/environment/global_rules", { text }); st.notify(t("rules_saved"), "ok"); await load(); }
-    catch (e) { st.notify(t("rules_save_failed"), "error", e.message); throw e; }
-  };
-  const draft = async () => {
-    const model = st.currentModel();
-    if (!model) { st.notify(t("env_no_model"), "error"); return null; }
-    try {
-      const r = await api.post("/api/environment/draft", { ...where, model, lang: st.prefs.lang });
-      st.notify(t("env_draft_ready"), "ok");
-      return r.text;
-    } catch (e) { st.notify(t("env_draft_failed"), "error", e.message); return null; }
-  };
-  const editMemory = async (m, text) => {
-    try {
-      const r = await api.post("/api/environment/memory", { ...where, scope: m.scope, old: m.text, new: text });
-      setEnv((e) => ({ ...e, memory: r.memory }));
-      load();
-      if (text == null) st.notify(t("env_rule_deleted"), "ok");
-    } catch (e) { st.notify(t("env_rule_missing"), "error", e.message); load(); }
-  };
-  const deleteMemory = async (m) => {
-    if (await st.confirm({ title: t("env_delete_rule_q"), message: m.text, danger: true, confirmLabel: t("delete") })) editMemory(m, null);
-  };
   const setAuto = async (on) => {
     setEnv((e) => ({ ...e, auto_memory: on }));
     await api.put("/api/environment/auto_memory", { on }).catch(() => load());
   };
 
+  const parent = env ? env.folder.replace(/[\\/][^\\/]*$/, "") : "";
   const body = !env ? (
     <div className="grid h-40 place-items-center"><Loader2 size={18} className="animate-spin text-accent" /></div>
   ) : (
     <>
-      <Section id="folder" icon={FolderOpen} title={t("env_folder")} open={secs.folder} onToggle={toggle}>
-        <FolderSection env={env} where={where} />
-      </Section>
-      <Section id="instructions" icon={BookMarked} title={t("env_instructions")} open={secs.instructions} onToggle={toggle}>
-        <div className="space-y-2">
-          {env.project ? (
-            <RulesBox title={t("env_project_rules")} desc={t("env_project_rules_desc")} text={env.rules?.text} max={env.rules_max}
-              onSave={saveProjectRules} onDraft={draft} />
-          ) : <p className="text-[12px] text-subtle">{t("env_no_project_rules")}</p>}
-          <RulesBox title={t("env_global_rules")} desc={t("env_global_rules_desc")} text={env.global_rules} max={env.rules_max} onSave={saveGlobalRules} />
+      <div className="space-y-0.5 px-2 py-2">
+        <Row icon={Laptop} label={env.project?.name || t("env_chat_folder")}
+          right={<IconBtn icon={Settings2} title={t("env_edit")} onClick={(e) => { e.stopPropagation(); setDialog("edit"); }} />} />
+        <div className="relative" ref={folderRef}>
+          <Row icon={Folder} label={env.folder_name} sub={parent.split(/[\\/]/).slice(-2).join("\\")} title={env.folder}
+            active={menu} onClick={() => setMenu(!menu)} />
+          {menu && <FolderMenu env={env} where={where} anchor={folderRef} onClose={() => setMenu(false)} />}
         </div>
-      </Section>
-      <Section id="memory" icon={Brain} title={t("env_memory")} count={env.memory.length || null} open={secs.memory} onToggle={toggle}>
-        <div className="mb-2 flex items-start gap-2 rounded-xl border border-line p-2.5">
-          <div className="min-w-0 flex-1">
-            <div className="text-[12.5px] font-medium">{t("env_auto_memory")}</div>
-            <div className="text-[11px] leading-snug text-subtle">{t("env_auto_memory_desc")}</div>
-          </div>
-          <Toggle checked={env.auto_memory} onChange={setAuto} />
-        </div>
-        {env.memory.length ? (
-          <ul className="space-y-0.5">
-            {env.memory.map((m) => <MemoryItem key={`${m.scope}|${m.text}`} m={m} onEdit={editMemory} onDelete={deleteMemory} />)}
-          </ul>
-        ) : <p className="text-[12px] text-subtle">{t("env_memory_empty")}</p>}
-      </Section>
-      <Section id="vars" icon={KeyRound} title={t("env_vars")} count={env.env.length || null} open={secs.vars} onToggle={toggle}>
-        <VarsSection env={env} where={where} onSaved={(v) => setEnv((e) => ({ ...e, env: v }))} />
-      </Section>
+        {(env.folders || []).map((f) => (
+          <Row key={f.path} icon={FolderOpen} label={f.name} sub={f.path.split(/[\\/]/).slice(-3, -1).join("\\")} title={f.path}
+            onClick={() => api.post("/api/environment/open", { ...where, what: "folder", path: f.path }).catch(() => {})} />
+        ))}
+        <Row icon={StickyNote} label={t("env_instructions")} onClick={() => setDialog("instructions")}
+          right={<span className="text-[12.5px] text-muted">{env.rules?.text?.trim() ? t("edit") : t("add")}</span>} />
+        <Row icon={Brain} label={t("env_memory")} onClick={() => setDialog("memory")}
+          right={<span className="text-[12px] text-subtle">{(env.notes || []).length || ""}</span>} />
+        <Row icon={MonitorSmartphone} label={t("env_remote")} right={<RemoteToggle />} />
+      </div>
       <Section id="context" icon={Gauge} title={t("env_context")} open={secs.context} onToggle={toggle}>
         <ContextSection />
       </Section>
       <Section id="outputs" icon={Code2} title={t("outputs")} count={nOut || null} open={secs.outputs} onToggle={toggle}>
         <OutputsSection />
       </Section>
+      <Section id="servers" icon={Server} title={t("env_servers")} count={servers?.length || null} open={secs.servers} onToggle={toggle}>
+        <ServersSection list={servers} reload={reloadServers} />
+      </Section>
+      <Section id="tasks" icon={SquareTerminal} title={t("bg_tasks")} count={tasks.filter(isLive).length || null} open={secs.tasks} onToggle={toggle}>
+        <TasksSection tasks={tasks} />
+      </Section>
+      {(dialog === "instructions" || dialog === "personal") && (
+        <InstructionsDialog env={env} where={where} start={dialog === "personal" ? "personal" : "folder"} onClose={() => setDialog(null)} onSaved={load} />
+      )}
+      {dialog === "memory" && <MemoryDialog env={env} sid={sid} onClose={() => setDialog(null)} onChanged={load} onAuto={setAuto} />}
+      {dialog === "edit" && (
+        <EditEnvDialog env={env} where={where} setEnv={setEnv} onClose={() => setDialog(null)} onSaved={load}
+          onOpen={(d) => setDialog(d)} />
+      )}
     </>
   );
 
   const head = (
-    <div className="flex h-12 shrink-0 items-center gap-1 border-b border-line px-3">
-      <span className="flex-1 text-[14px] font-semibold">{t("env_panel")}</span>
+    <div className="flex h-12 shrink-0 items-center gap-1 px-4">
+      <span className="flex-1 text-[13px] font-medium text-muted">{t("env_panel")}</span>
       {mode === "dock" && <IconBtn icon={side === "right" ? PanelLeft : PanelRight} title={t(side === "right" ? "env_dock_left" : "env_dock_right")}
         onClick={() => st.setPref("envSide", side === "right" ? "left" : "right")} />}
       <IconBtn icon={X} title={t("close")} onClick={close} />
@@ -373,8 +754,8 @@ export default function EnvironmentPanel({ mode = "dock" }) {
   if (mode === "sheet") {
     return (
       <div className="fixed inset-0 z-40 flex flex-col justify-end">
-        <button className="min-h-[15vh] flex-1 bg-black/40" aria-label={t("close")} onClick={close} />
-        <div className="fade-in flex max-h-[85vh] flex-col rounded-t-2xl border-t border-line bg-bg shadow-2xl">
+        <button className="min-h-[10vh] flex-1 bg-black/40" aria-label={t("close")} onClick={close} />
+        <div className="fade-in flex max-h-[90dvh] flex-col rounded-t-3xl border-t border-line bg-bg shadow-2xl">
           <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-active" />
           {head}
           <div className="min-h-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">{body}</div>

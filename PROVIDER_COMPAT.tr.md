@@ -33,6 +33,12 @@ Bu belge, ayarlardaki sağlayıcıların akış (streaming), araç çağrısı v
 6. ✓ NIM: akış sırasında araç ayrıştırıcısı hata veren araçlı istek `stream:false` ile tekrarlanıyor.
 7. ✓ Kimi / Z.ai `thinking:{type}`, Cerebras `reasoning_effort:"none"`, Groq `reasoning_format`, xAI düşünen modelleri / SambaNova / OpenAI o-serisi için `frequency_penalty` gönderilmiyor.
 
+## 3. tur (2026-12-04): birinci taraf sağlayıcılar yerel araçlarla
+
+- ✓ **Anthropic, OpenAI, Gemini, xAI, DeepSeek, Mistral** yerel işlev çağrısı alır (`router._STREAMS_ARGS`); önceden yalnızca EVREN alıyordu, diğerleri metin etiketi protokolündeydi ve Claude buna çoğu kez "yapamam, siz çalıştırın" diye yanıt veriyordu.
+- ✓ **Anthropic `stop_reason: refusal` (reasoning_extraction):** uygulamanın modelin kendi düşünmesine dair talimatlarından kaynaklanıyordu. `providers.claude_safe()` bunları Claude için kaldırır; yine de gelen ret görevi bitirmez, ilk / başka modele devreder.
+- ✓ Canlı (2026-12-04): Claude Haiku 5.5 yerel çağrılarla 15 sn'de bir modül ve testlerini yazdı, pytest çalıştırdı ve bellek notu kaydetti; ret yok.
+
 ## Sağlayıcı başına derin plan (2. tur, 2026-11-22)
 
 Her sağlayıcı kendi güncel belgesiyle karşılaştırıldı. ✓ = artık kodda.

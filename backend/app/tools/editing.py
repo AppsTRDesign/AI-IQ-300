@@ -87,6 +87,9 @@ def parse_blocks(body) -> list[tuple[str, str]]:
         import json
         body = json.dumps(body, ensure_ascii=False)
     body = body or ""
+    pairs = line_blocks(body)
+    if pairs:
+        return pairs
     pairs = [(m.group(1), m.group(2)) for m in BLOCK.finditer(body)]
     if pairs:
         return pairs
@@ -112,6 +115,45 @@ def parse_blocks(body) -> list[tuple[str, str]]:
     if re.search(r"^@@ ", body, re.M):
         return unified_pairs(body)
     return []
+
+
+_OPEN = re.compile(r"^[ \t]*<{3,9} ?(?:SEARCH|ORIGINAL|OLD|FIND|BEFORE)\b", re.I)
+_DIV = re.compile(r"^[ \t]*={3,9}[ \t]*(?:(?:REPLACE|UPDATED|NEW|AFTER|DIVIDER)\b.*)?$", re.I)
+_CLOSE = re.compile(r"^[ \t]*>{3,9} ?(?:REPLACE|UPDATED|NEW|AFTER)\b", re.I)
+_FENCE = re.compile(r"^[ \t]*```[\w.+-]*[ \t]*$")
+
+
+def line_blocks(body: str) -> list[tuple[str, str]]:
+    """SEARCH/REPLACE blocks read line by line. A block whose '>>>>>>> REPLACE' was left out ended at the NEXT block's
+    closing marker with the regex: the next block's '<<<<<<< SEARCH ... =======' became replacement text and the edit
+    was refused as "would write markers" (live, several blocks in one call). Here a new SEARCH marker closes the block
+    before it, and the last block may end without its marker."""
+    out: list[tuple[str, str]] = []
+    state, old, new = None, [], []
+    for line in body.replace("\r\n", "\n").split("\n"):
+        if _OPEN.match(line):
+            if state == "new":
+                out.append(("\n".join(old), "\n".join(_trim_fence(new))))
+            state, old, new = "old", [], []
+        elif state == "old" and _DIV.match(line):
+            state = "new"
+        elif state == "new" and _CLOSE.match(line):
+            out.append(("\n".join(old), "\n".join(new)))
+            state, old, new = None, [], []
+        elif state == "old":
+            old.append(line)
+        elif state == "new":
+            new.append(line)
+    if state == "new":
+        out.append(("\n".join(old), "\n".join(_trim_fence(new))))
+    return [(o, n) for o, n in out if o.strip()]
+
+
+def _trim_fence(lines: list[str]) -> list[str]:
+    """A ``` closing the fence the blocks were written in, caught at the end of a block left without its marker."""
+    while lines and (not lines[-1].strip() or _FENCE.match(lines[-1])):
+        lines = lines[:-1]
+    return lines
 
 
 OLD_KEYS = ("old", "old_string", "old_text", "old_str", "search", "find", "original", "before", "from", "target",
@@ -269,7 +311,31 @@ def _near_unique(text: str, old: str, need: float = 0.9) -> tuple[int, int] | No
     rivals = [r for r, j, s in scored[1:] if j + s <= i or j >= i + size]
     if best < need or (rivals and rivals[0] > best - 0.05):
         return None
+    window = lines[i:i + size]
+    # The window must hold the same definitions as the old text and start / end where it does. A long SEARCH retyped
+    # from memory (a few lines missing) matched a window that stopped short of the real end: the rest of the old
+    # code stayed below the new one and app.js had addTask / toggleDone twice (live).
+    if _defs("\n".join(window)) != _defs(old) or not _same_line(window[0], want[0]) or not _same_line(window[-1], want[-1]):
+        return None
     return spans[i][0], spans[i + size - 1][1]
+
+
+_DEF = re.compile(r"\b(?:function\s*\*?\s*([A-Za-z_$][\w$]*)|def\s+(\w+)|class\s+(\w+)|(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*"
+                  r"(?:async\s*)?(?:function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>))")
+
+
+def _defs(text: str) -> dict[str, int]:
+    """How many times each function / class / arrow-function name is defined in a piece of code."""
+    out: dict[str, int] = {}
+    for m in _DEF.finditer(text or ""):
+        name = next(g for g in m.groups() if g)
+        out[name] = out.get(name, 0) + 1
+    return out
+
+
+def _same_line(a: str, b: str) -> bool:
+    a, b = a.strip(), b.strip()
+    return a == b or difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
 
 
 def _closest(text: str, old: str) -> str:

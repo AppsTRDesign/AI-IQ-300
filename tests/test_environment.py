@@ -21,34 +21,53 @@ def proj(tmp_path):
     config.save_settings({"rules": "", "agent": {"auto_memory": True}})
 
 
-def _remember(proj, rule, scope="project"):
+def _remember(proj, note, scope="project", **kw):
     ctx = ToolContext("t", __import__("pathlib").Path(proj["path"]), "full", asyncio.Event())
     ctx.project = proj
-    return asyncio.run(get_tool("remember").fn(ctx, {"rule": rule, "scope": scope}, ""))
+    return asyncio.run(get_tool("remember").fn(ctx, {"scope": scope, **kw}, note))
 
 
-def test_memory_list_dates_edit_delete(proj):
-    assert _remember(proj, "Always use Tailwind").ok
-    assert _remember(proj, "Answer in English", "global").ok
-    items = environment.memory_items(proj)
-    by = {i["text"]: i for i in items}
-    assert by["Always use Tailwind"]["scope"] == "project" and by["Always use Tailwind"]["ts"]
-    assert by["Answer in English"]["scope"] == "global" and by["Answer in English"]["auto"]
-    environment.edit_memory(proj, "project", "Always use Tailwind", "Always use Tailwind 4")
-    text = workspace.read_rules(proj)
-    assert "- Always use Tailwind 4" in text and text.startswith("#")  # heading kept
-    assert environment.memory_items(proj)[0]["ts"]  # the date follows the edit
-    environment.edit_memory(proj, "global", "Answer in English", None)
-    assert "English" not in (config.load_settings().get("rules") or "")
-    with pytest.raises(KeyError):
-        environment.edit_memory(proj, "project", "not there", None)
+def test_memory_notes_saved_listed_updated_deleted(proj):
+    from app import memory
+    assert _remember(proj, "Always use Tailwind", name="Styling").ok
+    assert _remember(proj, "Answer in English", "global", name="Language", type="user").ok
+    mine = {n["name"]: n for n in memory.notes_for(proj["id"])}
+    assert mine["Styling"]["scope"] == f"project:{proj['id']}" and mine["Styling"]["updated"]
+    assert mine["Language"]["scope"] == "global" and mine["Language"]["type"] == "user"
+    assert "Styling" not in {n["name"] for n in memory.notes_for("other")}
+    # same name and scope: the note is updated, not duplicated
+    assert _remember(proj, "Always use Tailwind 4", name="Styling").ok
+    same = [n for n in memory.notes_for(proj["id"]) if n["name"] == "Styling"]
+    assert len(same) == 1 and "Tailwind 4" in same[0]["body"]
+    block = memory.prompt_block(proj["id"])
+    assert "Tailwind 4" in block and "Answer in English" in block
+    assert memory.delete(same[0]["id"]) and not memory.get(same[0]["id"])
+    # secrets are never saved
+    assert not _remember(proj, "the key is sk-ant-abcdefghijklmnopqrstuvwxyz123456", name="Key").ok
 
 
 def test_auto_memory_off_saves_nothing(proj):
+    from app import memory
     config.save_settings({"agent": {"auto_memory": False}})
-    r = _remember(proj, "Use tabs")
+    r = _remember(proj, "Use tabs", name="Tabs")
     assert not r.ok and "off" in r.output
-    assert "tabs" not in workspace.read_rules(proj)
+    assert not any(n["name"] == "Tabs" for n in memory.all_notes())
+
+
+def test_memory_api_and_folder_rules(proj, tmp_path):
+    c = TestClient(app)
+    n = c.post("/api/memory", json={"name": "Deploy", "body": "Deploy with make ship", "type": "project",
+                                     "scope": f"project:{proj['id']}", "description": "how to deploy"}).json()
+    nid = n["note"]["id"] if "note" in n else n["id"]
+    env = c.get("/api/environment", params={"project_id": proj["id"]}).json()
+    assert any(x["name"] == "Deploy" for x in env["notes"])
+    assert c.put(f"/api/memory/{nid}", json={"name": "Deploy", "body": "Deploy with make release"}).status_code == 200
+    assert c.delete(f"/api/memory/{nid}").status_code == 200
+    assert not any(x["name"] == "Deploy" for x in c.get("/api/memory").json()["notes"])
+    folder = tmp_path / "plain"
+    folder.mkdir()
+    workspace.write_folder_rules(folder, "# Rules\n- keep it short\n")
+    assert "keep it short" in workspace.read_folder_rules(folder)
 
 
 def test_env_vars_masked_and_kept(proj):

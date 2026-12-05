@@ -402,10 +402,18 @@ async def web_screenshot(ctx, args, body):
         return ToolResult(False, msg)
     flag = lambda k, d=False: str(args.get(k, d)).lower() in ("true", "1", "yes")  # noqa: E731
     num = lambda k: int(re.sub(r"\D", "", str(args.get(k) or "")) or 0) or None  # noqa: E731
-    try:
-        info = await shot.capture(url, target, device=args.get("device") or "desktop", width=num("width"),
+    async def take():
+        return await shot.capture(url, target, device=args.get("device") or "desktop", width=num("width"),
                                   height=num("height"), full_page=flag("full_page", True), selector=args.get("selector") or "",
                                   dark=flag("dark"), wait_ms=num("wait_ms") or 0, hide=args.get("hide") or "", lang=ctx.lang)
+    try:
+        try:
+            info = await take()
+        except Exception as e0:  # noqa: BLE001 - a WSL site whose distro WSL stopped: woken, then taken again
+            from . import wsl
+            if "ERR_CONNECTION_REFUSED" not in str(e0) or not await wsl.wake_for(url):
+                raise
+            info = await take()
     except ImportError:
         return ToolResult(False, "Playwright is not installed (run install.bat / install.sh).")
     except Exception as e:  # navigation errors, missing browser, bad selector

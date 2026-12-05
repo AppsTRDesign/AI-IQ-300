@@ -44,6 +44,19 @@ export function BrowserDialog() {
   const [loading, setLoading] = useState(true);
   const [nonce, setNonce] = useState(0);
   const frame = useRef(null);
+  // A local server address (a WSL PHP site whose VM stopped): the server is woken before the page loads, instead of
+  // "localhost refused to connect" until a task touched it again.
+  const [frameUrl, setFrameUrl] = useState("");
+  useEffect(() => {
+    if (!url) return;
+    if (!/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(url)) { setFrameUrl(url); return; }
+    let alive = true;
+    setFrameUrl("");
+    // frame_url: the same site through the app's frame proxy (a site sending X-Frame-Options still shows here)
+    api.post("/api/servers/wake", { url }).then((r) => alive && setFrameUrl(r?.frame_url || url))
+      .catch(() => alive && setFrameUrl(url));
+    return () => { alive = false; };
+  }, [url, nonce]);
 
   useEffect(() => {
     if (!dialog.path) return;
@@ -99,9 +112,9 @@ export function BrowserDialog() {
             <div className="grid h-full place-items-center p-6 text-center text-[13px] text-muted">
               <div><AlertTriangle size={22} className="mx-auto mb-2 text-warn" />{t("preview_failed")}<div className="mt-1 font-mono text-xs text-subtle">{error}</div></div>
             </div>
-          ) : url ? (
+          ) : frameUrl ? (
             <>
-              <iframe key={nonce} ref={frame} src={url} title={title} onLoad={() => setLoading(false)}
+              <iframe key={nonce} ref={frame} src={frameUrl} title={title} onLoad={() => setLoading(false)}
                 sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"
                 className="mx-auto block h-full border-0 bg-white transition-[width]" style={{ width, maxWidth: "100%" }} />
               {loading && <div className="pointer-events-none absolute inset-x-0 top-0 h-0.5 overflow-hidden"><div className="h-full w-1/3 animate-pulse bg-accent" /></div>}

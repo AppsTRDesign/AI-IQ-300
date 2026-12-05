@@ -54,7 +54,7 @@ class ProcInfo:
     def public(self) -> dict:
         return {"id": self.id, "argv": self.argv, "cwd": self.cwd, "owner": self.owner, "state": self.state,
                 "pid": self.pid, "exit_code": self.exit_code, "started": self.started, "expires_at": self.expires_at,
-                "label": self.label}
+                "label": self.label, "background": self.background}
 
 
 class ProcessManager:
@@ -113,7 +113,7 @@ class ProcessManager:
             return info
         info.pid, info.state = info.proc.pid, "running"
         self._persist(info)
-        self._emit(info, "started", argv=argv, pid=info.pid, cwd=cwd, label=info.label)
+        self._emit(info, "started", argv=argv, pid=info.pid, cwd=cwd, label=info.label, background=info.background)
         task = asyncio.create_task(self._supervise(info, timeout))
         self._tasks.add(task)  # a reference until it ends (an unreferenced task can be collected mid-flight)
         task.add_done_callback(self._tasks.discard)

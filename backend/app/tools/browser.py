@@ -377,6 +377,7 @@ class BrowserAgent:
         self.downloads: list[str] = []
         self.download_dir: Path | None = None
         self.seen_console: dict = {}  # tab id -> console count already reported
+        self.located: dict = {}  # tab id -> (page url, task) of the syntax check that places a SyntaxError
         self.bad: dict = {}  # tab id -> failed requests not reported yet (4xx / 5xx, failed loads)
         self.last = 0.0
         self.reaper: asyncio.Task | None = None
@@ -559,7 +560,7 @@ class BrowserAgent:
         self.network[tid] = deque(maxlen=400)
         page.on("console", lambda m, t=tid: None if self.fast and "Failed to load resource" in m.text else self.console[t].append(
             {"type": m.type, "text": m.text[:1000], "url": (m.location or {}).get("url", ""), "ts": time.time()}))
-        page.on("pageerror", lambda e, t=tid: self.console[t].append(_page_error(e)))
+        page.on("pageerror", lambda e, t=tid, pg=page: self._on_page_error(t, pg, e))
         # The status straight from the response event: request.response() came back empty for 404 / 500 answers, so
         # failed requests were listed without a status and never reported as failed.
         page.on("response", lambda r, t=tid: self._on_response(t, r))
@@ -577,8 +578,62 @@ class BrowserAgent:
             self.active = self.pages[-1] if self.pages else None
         tid = self.ids.get(page)
         if tid:  # a long test opens and closes many tabs: their logs do not stay in memory
-            for d in (self.console, self.network, self.bad, self.seen_console):
+            for d in (self.console, self.network, self.bad, self.seen_console, self.located):
                 d.pop(tid, None)
+
+    def _on_page_error(self, tid, page, e) -> None:
+        entry = _page_error(e)
+        self.console[tid].append(entry)
+        if entry["text"].startswith("Uncaught SyntaxError") and "(at " not in entry["text"]:
+            # A script that does not parse comes without a place ("Invalid left-hand side in assignment" and nothing
+            # else): the app compiles the page's scripts itself and adds file:line and the code of that line.
+            url = (page.url or "").split("#")[0]
+            if self.located.get(tid, ("",))[0] != url:
+                self.located[tid] = (url, asyncio.ensure_future(self._locate_syntax(tid, page, url)))
+
+    async def wait_located(self, tid) -> None:
+        """Lets a running syntax check finish (at most a few seconds) before the console is reported."""
+        task = self.located.get(tid, ("", None))[1]
+        if task and not task.done():
+            try:
+                await asyncio.wait_for(asyncio.shield(task), 6)
+            except Exception:  # noqa: BLE001
+                pass
+
+    async def _locate_syntax(self, tid, page, url: str) -> None:
+        try:
+            files = await page.evaluate("""async () => {
+                const get = (u) => fetch(u, {credentials: 'include'}).then(r => r.text()).catch(() => '');
+                const out = [{url: location.href, text: await get(location.href), page: true}];
+                for (const s of Array.from(document.scripts)) {
+                    if (!s.src) continue;
+                    let u; try { u = new URL(s.src, location.href); } catch (e) { continue; }
+                    if (u.origin !== location.origin || out.length > 25) continue;
+                    out.push({url: u.href, text: await get(u.href), module: s.type === 'module'});
+                }
+                return out;
+            }""")
+        except Exception:  # noqa: BLE001 - the page went away
+            return
+        from .jscheck import file_errors
+
+        def run() -> list[str]:
+            found = []
+            for f in files or []:
+                if not f.get("text"):
+                    continue
+                name = "page.html" if f.get("page") else ("x.mjs" if f.get("module") else "x.js")
+                for ln, msg in file_errors(Path(name), f["text"]) or []:
+                    found.append(f"Uncaught SyntaxError located by the app's syntax check: {f['url'][:200]} line {ln}: "
+                                 f"{msg[:400]}")
+            return found
+        try:
+            found = await asyncio.to_thread(run)
+        except Exception:  # noqa: BLE001
+            return
+        log = self.console.get(tid)
+        for text in found[:5] if log is not None else []:
+            log.append({"type": "error", "text": text, "url": "", "ts": time.time()})
 
     def _on_response(self, tid, resp):
         """Sync with the page: a 4xx / 5xx is noted at once for the next page check (the request log fills later)."""
@@ -664,7 +719,15 @@ class BrowserAgent:
             except Exception:  # noqa: BLE001 - not Chromium: a normal load
                 pass
         try:
-            resp = await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+            try:
+                resp = await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+            except Exception as e0:  # noqa: BLE001
+                # A site of the WSL PHP server whose distro WSL stopped: woken and opened again, instead of telling the
+                # model to "start the project" (it re-ran wsl_env site again and again).
+                from . import wsl
+                if "ERR_CONNECTION_REFUSED" not in str(e0) or not await wsl.wake_for(url):
+                    raise
+                resp = await page.goto(url, wait_until="domcontentloaded", timeout=30000)
         except Exception as e:
             text = str(e)
             if "ERR_CONNECTION_REFUSED" in text:
@@ -859,6 +922,7 @@ class BrowserAgent:
             head.append("[BOT CHECK / CAPTCHA on this page: never try to solve or click it. Call browser_handoff now "
                         "(reason: the CAPTCHA): the window is shown to the user, and as soon as they solve it the task "
                         "continues by itself - then go on with the next step. For plain reading, another source also works.]")
+        await self.wait_located(self.tab_id())  # a SyntaxError without a place gets file:line first
         notes = self.news()
         if notes:
             head.append(notes)

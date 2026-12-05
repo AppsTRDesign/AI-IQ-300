@@ -123,6 +123,15 @@ def think_key(model: str) -> str | None:
     return family(model)[1].get("think_key")
 
 
+FRONTIER = {"claude", "gpt", "gemini", "grok"}
+
+
+def frontier(model: str) -> bool:
+    """Claude, GPT, Gemini, Grok: they judge for themselves when a request needs tools. A keyword guess that took the
+    work tools away ("this looks like a question") made them answer "I cannot change files; approve and I will"."""
+    return family(model)[0] in FRONTIER
+
+
 def always_thinks(model: str) -> bool:
     return bool(family(model)[1].get("always_thinks"))
 

@@ -883,6 +883,36 @@ def claude_gen(model: str) -> str:
     return "new"
 
 
+_THINK_REMINDERS: list[str] | None = None
+
+
+def claude_safe(text: str) -> str:
+    """The app's notes about the model's own thinking ("the user sees your thinking too: think in Turkish", the
+    per-turn "(Think and reply in Turkish.)") are for models whose raw reasoning is shown. Claude's thinking is its
+    own (summarized by the API); instructions about it made the API decline whole tasks (stop_reason refusal,
+    reasoning_extraction, live 2026-12-04). Claude gets the same rules about the reply only."""
+    global _THINK_REMINDERS
+    if not text or not isinstance(text, str):
+        return text
+    if _THINK_REMINDERS is None:
+        from ..config import LANG_DIR
+        found = set()
+        for f in LANG_DIR.glob("*.json"):
+            try:
+                v = json.loads(f.read_text(encoding="utf-8")).get("ai_think_reply")
+            except (OSError, ValueError):
+                continue
+            if isinstance(v, str) and v.strip():
+                found.add(v.strip())
+        _THINK_REMINDERS = sorted(found, key=len, reverse=True)
+    for r in _THINK_REMINDERS:
+        text = text.replace(r, "")
+    text = re.sub(r"The user sees your thinking too: think and reason in [^,]+, and write plans", "Write plans", text)
+    text = re.sub(r"\bThink, write notes, to-do items and the reply ONLY in", "Write notes, to-do items and the reply ONLY in", text)
+    text = re.sub(r"\(Think and reply in ([^.)]+)\.\)", r"(Reply in \1.)", text)
+    return re.sub(r"Think, write notes and write the report in", "Write notes and the report in", text)
+
+
 class AnthropicProvider(Provider):
     native_tools = True
 
@@ -919,9 +949,11 @@ class AnthropicProvider(Provider):
                     out.append({"role": "user", "content": [block]})
                 continue
             content: Any = m.get("content") or ""
+            if m["role"] == "user" and isinstance(content, str):
+                content = claude_safe(content) or "(continue)"
             if m.get("images"):
                 content = [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": b}}
-                           for b in m["images"]] + [{"type": "text", "text": m["content"]}]
+                           for b in m["images"]] + [{"type": "text", "text": content}]
             if m.get("tool_calls"):
                 # Extended thinking with tools: the turn's thinking blocks (with their signatures) go back first.
                 content = list(m.get("thinking_blocks") or []) + (
@@ -931,7 +963,7 @@ class AnthropicProvider(Provider):
         return out
 
     async def stream(self, model, messages, opts):
-        system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+        system = claude_safe("\n\n".join(m["content"] for m in messages if m["role"] == "system"))
         body: dict = {"model": model, "max_tokens": opts.get("max_tokens", 8192), "messages": self._messages(messages),
                       "stream": True}
         gen = claude_gen(model)

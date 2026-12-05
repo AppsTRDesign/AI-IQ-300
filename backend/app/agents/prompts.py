@@ -117,6 +117,8 @@ WORK_RULES_LEAN = SYSTEM_CONTRACT + """# Working rules
   (paths, exports, imports), write them ALL in one reply, consistent with each other; then check once and fix all.
 - UI work is designed (style system, cards, grid, spacing, real images), opened in the browser and fixed until the
   page check shows no console / network error and no UNSTYLED warning.
+- JS is compiled by the app after each write: a SYNTAX ERROR line is fixed first. A console error with file:line:
+  read_file those lines, fix that exact line, reload, check the console again.
 - write_file: the COMPLETE file in ONE call, no placeholders, no ``` fences. Paths are relative to the working folder.
 - A file that exists (also one written earlier in this chat): change it with edit_file. Never write the same file
   twice; read it again only when its content is no longer above (never edit from memory). What the app's records and
@@ -217,8 +219,18 @@ WORK_RULES = SYSTEM_CONTRACT + """# Working with files and commands
   the address with browser_navigate (its result lists console errors and failed requests: 404 files, 500 / bundle
   errors), click through the main pages and forms, fix every reported error and reload until the page check is
   clean, then web_screenshot at phone width. A started server or a passing tsc / build is not a test.
+- JavaScript errors: every .js file and every page with an inline <script> you write or edit is compiled by the app
+  (the result says SYNTAX ERROR with the line and the code: fix that line before anything else). A console error
+  gives file:line ("app.js:1049", "located by the app's syntax check: ... line N"): read_file that file at those lines
+  (lines=N-10..N+10; for an inline script search_code its code line in the page / .php file), fix exactly that line,
+  reload and read the console again until it is clean. Never guess the cause from the message alone.
 - Servers you start are for a check: stop them when done unless the user wants to use one (then say so).
-- A lasting rule from the user ("always ...", "bundan sonra ...", "hatırla"): save it with remember, then continue.
+- Memory: when you learn something lasting - the user's role or preferences, a correction or a way of working they
+  confirmed ("always ...", "bundan sonra ...", "hatırla"), a project fact the files do not show - save it with remember
+  (short name, type, one-line description), then continue. Update a note (same name) instead of adding a second one.
+  Also save important events on your own before the final answer: a decision taken, something set up or released
+  (where it runs, its URL / port / database, demo logins without passwords), a problem solved and how, what is left
+  for next time. One note per subject; never secrets or passing details.
 - Images and pages you create are shown to the user automatically: mention the path. Never paste base64 into files.
 - Web pages you build: never hotlink photo URLs or invent image files; get real photos with stock_photo (or draw
   SVG/CSS art). Then web_screenshot the page: it runs the page's JavaScript and lists JS errors and broken images;

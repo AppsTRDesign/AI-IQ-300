@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/sürüm-0.25.0-2563eb" alt="sürüm">
+  <img src="https://img.shields.io/badge/sürüm-0.25.1-2563eb" alt="sürüm">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -24,17 +24,21 @@ AI IQ 300, bilgisayarınızda çalışan ve ChatGPT/Claude tarzı sade bir sohbe
 
 ## 🆕 Yenilikler
 
-### v0.25.0 · Uzaktan kontrol, kurulum profilleri, Uygulama fabrikası
+### v0.25.1 · Claude / GPT / Gemini için yerel araçlar, açık kalan WSL siteleri, sohbete özel bellek, canlı çalışma belleği
 
-**Telefondan yönetin, yalnızca gerekeni kurun, tek istekle koca bir uygulama çıkarın.**
+**Bulut modelleri araçları yerel kullanır, PHP siteleri testler boyunca çalışır, model hatırlar.**
 
 | | Öne çıkanlar |
 |---|---|
-| 📱 | **Uzaktan kontrol:** telefonu QR kodla eşleştirin; bilgisayar açıkken görev verin, ilerlemeyi izleyin, adımları onaylayın; varsayılan kapalı, telefondan gelen görevler onay ister, ev dışı için Cloudflare tüneli, bildirimler |
-| 🧩 | **Kurulum profilleri:** `install.bat` AI Chat, Developer, Creator ya da Ultimate sorar ve yalnızca onu kurar; daha fazlası için yeniden çalıştırın |
-| 🏭 | **Uygulama fabrikası:** **+ > Uygulama fabrikası** bir uygulamayı sekiz aşamada (mimari, backend, frontend, veritabanı, sunucu, QA, güvenlik, yayın) canlı bir panoda kurar; önizleme, log, veritabanı ve paket düğmeleriyle |
-| ⌨️ | **Telefonda terminal:** tam genişlik terminal, süreçler için çip satırı, Çalıştır düğmesi ve Büyüt |
-| 🚀 | **`run.bat` tarayıcıyı sunucu hazır olunca açar,** önce değil |
+| 🛠️ | **Claude, GPT, Gemini, Grok, DeepSeek, Mistral için yerel işlev çağrısı:** artık "yapamam, siz çalıştırın" yok; Anthropic reddi görevi bitirmez, devam ettirir |
+| 🐧 | **WSL siteleri açık kalır:** siteler varken WSL canlı tutulur; tarayıcı araçları uyandırıp yeniden dener; `/mnt/...` yolları her yerde çalışır |
+| ✏️ | **Daha güvenli çoklu düzenleme:** eksik REPLACE işareti sonraki bloğu bozmaz; bir fonksiyonu iki kez tanımlayacak düzenleme reddedilir |
+| 🧠 | **Sohbete ve projeye özel bellek:** `remember` notları `data/memory/` içine kaydeder; iş bilgileri kendi sohbetinde / projesinde kalır, tercihler her yerde geçerlidir; site, veritabanı, sunucu ve biten adımlar görev sürerken kaydedilir |
+| 🗺️ | **Canlı çalışma belleği:** her tur diskten okunan gerçek dosyaları, her birinin tanımladıklarını ve kullandıklarını, eksikleri (dosya, tablo, çeviri anahtarı) alır |
+| 🧪 | **Her yazımda derlenen JavaScript:** `.js` dosyaları ve satır içi `<script>` blokları Node'dan geçer; hata satır, kod ve düzeltme ipucuyla gelir; konsol SyntaxError'larına dosya:satır eklenir |
+| 🗂️ | **Claude benzeri Ortam paneli:** Çalışma alanı, Klasör, Talimatlar (AIIQ.md), Bellek, Uzaktan kontrol, Bağlam; telefonda tam ekran |
+| 📁 | **Claude gibi proje ve klasörler:** hedefli Yeni proje, dosya / klasör yükleme ve sistem penceresinden yerel klasör bağlama; Ortamı düzenle > Klasörler > Ekle |
+| 🖥️ | **Sunucular açık kalır:** bir izleyici WSL sitelerini her yeniden başlatmadan sonra saniyeler içinde geri getirir; Ortam paneli Sunucular ve Arka plan görevlerini Durdur düğmeleriyle listeler |
 
 v0.6'dan bugüne her sürüm: **[CHANGELOG.tr.md](CHANGELOG.tr.md)** · İndirmeler: [GitHub sürümleri](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 

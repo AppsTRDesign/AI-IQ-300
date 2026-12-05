@@ -62,6 +62,12 @@ This document compares how the providers in Settings stream, send tool calls and
 6. ✓ NIM: a tool request whose tool parser fails while streaming is repeated with `stream:false`.
 7. ✓ Kimi / Z.ai `thinking:{type}`, Cerebras `reasoning_effort:"none"`, Groq `reasoning_format`, no `frequency_penalty` for xAI reasoning / SambaNova / OpenAI o-series.
 
+## Round 3 (2026-12-04): first-party providers on native tools
+
+- ✓ **Anthropic, OpenAI, Gemini, xAI, DeepSeek, Mistral** get native function calling (`router._STREAMS_ARGS`); before, only EVREN did and the others got the text tag protocol, which Claude often answered with "I can't, run it yourself".
+- ✓ **Anthropic `stop_reason: refusal` (reasoning_extraction):** caused by the app's instructions about the model's own thinking. `providers.claude_safe()` removes them for Claude; a refusal that still happens hands the task to the first / another model instead of ending it.
+- ✓ Live (2026-12-04): Claude Haiku 5.5 wrote a module and its tests, ran pytest and saved a memory note with native calls in 15 s, no refusal.
+
 ## Deep plan per provider (round 2, 2026-11-22)
 
 Each provider was checked against its own current documentation. ✓ = in the code now.

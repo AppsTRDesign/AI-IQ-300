@@ -186,7 +186,22 @@ async def _write_file(ctx, args, body):
         return ToolResult(False, text_into_binary(target))
     op = {"tool": "write_file", "path": str(target), "sha": hashlib.sha256(body.encode()).hexdigest()[:16]}
     from .editing import MARKER_LINE, collapse_repeats
-    if msg := app_placeholder(body, args["path"]):
+    if (msg := app_placeholder(body, args["path"])) and target.is_file() and "\n" not in body.strip() \
+            and len(body.strip()) < 400:
+        # Only the note, nothing else, for a file that exists: the model meant "leave it as it is" (it re-sent its own
+        # shortened earlier call). Nothing is written and nothing failed, so it does not loop on the refusal.
+        size = target.stat().st_size
+        return ToolResult(True, f"{args['path']} left unchanged ({size} bytes on disk): that line was the app's note "
+                                "for your earlier write, not content. Change the file with edit_file if it needs it.")
+    if msg:
+        # What is really there goes with the refusal (told only to "read_file it", weak models copied the note
+        # again and again): the file as it is now, or - a new file - that there is nothing to copy from.
+        if target.is_file():
+            msg += _current_file_note(target.read_bytes().decode("utf-8", errors="replace"), args["path"]).replace(
+                "copy SEARCH text exactly from here", "this is on disk now; keep what is right, change with edit_file")
+        else:
+            msg += (f"\n{args['path']} does not exist yet: there is no earlier text to copy. Write its complete real "
+                    "content now (the working memory lists the names other files expect from it).")
         return ToolResult(False, msg)
     if msg := garbled_path(args["path"]):
         return ToolResult(False, msg)
@@ -357,7 +372,7 @@ async def _edit_file(ctx, args, body):
     target = _path(ctx, args["path"])
     if not target.is_file():
         return ToolResult(False, f"not found: {args['path']}. Use write_file to create a new file.")
-    if msg := app_placeholder(body + json.dumps(args, ensure_ascii=False), args["path"]):
+    if msg := app_placeholder(body + "\n" + json.dumps(args, ensure_ascii=False), args["path"], whole=False):
         # The real text goes with the refusal: told to "read_file it", a weak model read it and still copied the
         # shortened form from its memory, three times in a row.
         return ToolResult(False, msg + _current_file_note(target.read_bytes().decode("utf-8", errors="replace"), args["path"]))
@@ -376,14 +391,25 @@ async def _edit_file(ctx, args, body):
         pairs = [(before.replace("\r\n", "\n"), whole + ("\n" if before.endswith(("\n", "\r\n")) else ""))]
     if not pairs:
         got = (body or "").strip()[:160]
-        return ToolResult(False, "No edit found. Send old= (exact text from the file) and new=, or SEARCH/REPLACE "
-                                 "blocks:\n<<<<<<< SEARCH\nexact old lines\n=======\nnew lines\n>>>>>>> REPLACE\n"
-                                 "For a complete rewrite use write_file." + (f" (received: {got!r})" if got else ""))
+        from .editing import _CLOSE, _DIV, _OPEN
+        rows = (body or "").replace("\r\n", "\n").split("\n")
+        has = [any(rx.match(r) for r in rows) for rx in (_OPEN, _DIV, _CLOSE)]
+        # Which marker is missing is said plainly: told only "No edit found", a model sent the same broken block again.
+        why = (" Your block has '<<<<<<< SEARCH' but no '=======' line on its own between the old and the new text."
+               if has[0] and not has[1] else
+               " Your block has '=======' but no '<<<<<<< SEARCH' line before the old text." if has[1] and not has[0]
+               else " The SEARCH part of your block is empty." if all(has[:2]) else "")
+        return ToolResult(False, "No edit found." + why + " Send old= (exact text from the file) and new=, or "
+                                 "SEARCH/REPLACE blocks, each marker on its own line:\n<<<<<<< SEARCH\nexact old lines\n"
+                                 "=======\nnew lines\n>>>>>>> REPLACE\nFor a complete rewrite use write_file."
+                                 + (f" (received: {got!r})" if got else ""))
     crlf = "\r\n" in before
     text = before.replace("\r\n", "\n")
     replace_all = str(args.get("replace_all", "")).lower() in ("true", "1", "yes")
     done = 0
     failed: list[str] = []
+    from .editing import _defs
+    expect = dict(_defs(text))
     for i, (old, new) in enumerate(pairs, 1):
         try:
             text, n = apply_edit(text, old.replace("\r\n", "\n"), new.replace("\r\n", "\n"), replace_all)
@@ -392,7 +418,18 @@ async def _edit_file(ctx, args, body):
             # the ones that do not are reported for a retry against the file as it is now.
             failed.append(f"Edit {i} of {len(pairs)} NOT applied: {e}" if len(pairs) > 1 else str(e))
             continue
+        for k, v in _defs(old).items():
+            expect[k] = expect.get(k, 0) - v * n
+        for k, v in _defs(new).items():
+            expect[k] = expect.get(k, 0) + v * n
         done += n
+    doubled = [k for k, v in _defs(text).items() if v > max(1, expect.get(k, 0))]
+    if done and doubled:
+        # The edit would leave the same function twice (the old copy stayed under the new one): never saved.
+        return ToolResult(False, f"Not saved: after this edit {', '.join(doubled[:5])} would be defined twice - the "
+                                 "SEARCH text did not cover the whole old code, so the old copy would stay below the new "
+                                 "one. Copy the SEARCH text exactly from the file, or rewrite the file with write_file."
+                          + _current_file_note(before, args["path"]))
     if failed and not done:
         current = text.replace("\n", "\r\n") if crlf else text
         return ToolResult(False, "\n".join(failed) + _current_file_note(current, args["path"]))
@@ -469,10 +506,34 @@ async def search_code(ctx, args, body):
     return ToolResult(True, f"{total} matches in {scanned} files:\n" + "\n".join(lines) + more, {"matches": total})
 
 
+def line_range(args: dict) -> dict:
+    """The line range under the names models use: lines=1 count=60, offset/limit, start/end, start_line/end_line,
+    a number instead of "40-120" ("lines": 1030 crashed the range check)."""
+    def num(k):
+        v = args.get(k)
+        return int(v) if isinstance(v, (int, float)) or (isinstance(v, str) and v.strip().isdigit()) else None
+    lines = args.get("lines")
+    start = num("start_line") or num("start") or num("offset") or num("from") or (num("lines") if lines is not None else None)
+    if isinstance(lines, str) and re.fullmatch(r"\s*\d+\s*-\s*\d+\s*", lines):
+        return args
+    if isinstance(lines, (list, tuple)) and len(lines) == 2 and all(str(x).isdigit() for x in lines):
+        return {**args, "lines": f"{lines[0]}-{lines[1]}"}
+    count = num("count") or num("limit") or num("n")
+    end = num("end_line") or num("end") or num("to")
+    if start is None and (count or end):
+        start = 1
+    if start is None:
+        return {**args, "lines": str(lines)} if lines is not None and not isinstance(lines, str) else args
+    if end is None and count:
+        end = start + count - 1
+    return {**args, "lines": f"{start}-{end}" if end else str(start)}  # a start alone: from there to the end
+
+
 @tool("read_file", '<tool name="read_file" path="REL/PATH" lines="40-120"></tool>',
       "Read a text file. For big files read only the lines you need (lines=\"start-end\", e.g. from search_code).",
       {"path": S("File path"), "lines": S("Optional line range, e.g. 40-120")}, required=("path",))
 async def read_file(ctx, args, body):
+    args = line_range(args)
     target = _path(ctx, args["path"])
     if not target.is_file():
         if target.is_dir():

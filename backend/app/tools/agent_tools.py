@@ -776,39 +776,53 @@ async def ask_model(ctx, args, body):
     return ToolResult(False, "The other models failed or returned nothing. Do this part yourself.", {"model": ""})
 
 
-@tool("remember", '<tool name="remember" scope="project|global">a lasting rule or preference</tool>',
-      "Save a lasting rule the user gave (\"always use Tailwind\", \"bundan sonra yorumları Türkçe yaz\", \"remember that ...\") "
-      "so every later chat follows it. scope=project (default in a project: the project's AIIQ.md) or global (all chats). "
-      "One short rule per call; not for one-off task details.",
-      {"rule": S("The rule, short and self-contained"), "scope": S("project or global", enum=["project", "global"])},
-      main="rule", required=("rule",))
+@tool("remember", '<tool name="remember" name="short title" type="user|feedback|project|reference" description="one line">the note</tool>',
+      "Save a memory note that later turns and tasks get (this chat's own memory, or every chat's): who the user is and what they prefer (user), how they want the work "
+      "done - corrections and confirmed ways (feedback, with why), facts about the project that the files do not show "
+      "(project), where things are - urls, accounts, dashboards (reference). Save on your own when you learn something "
+      "lasting, and when the user says \"always ...\", \"bundan sonra ...\", \"hatırla\", \"remember\". Same name = the "
+      "note is updated, so keep one note per fact. Scope: chat (default for project / reference facts - this chat's "
+      "site, database, files, decisions; the chat's project when it has one), global (default for user / feedback: "
+      "every chat). Never save secrets "
+      "(keys, passwords) or one-off task details.",
+      {"note": S("The note itself: the fact, and for feedback why and how to apply it"),
+       "name": S("Short title of the note (same title updates it)"),
+       "description": S("One line: what the note is about"),
+       "type": S("Kind of note", enum=["user", "feedback", "project", "reference"]),
+       "scope": S("chat (this chat / its project only) or global (every chat)", enum=["chat", "project", "global"]),
+       "rule": S("Old name of note")},
+      main="note", required=("note",))
 async def remember(ctx, args, body):
-    from .. import environment, workspace
-    from ..config import load_settings, save_settings
-    rule = (body.strip() or args.get("rule", "")).strip()
-    if not rule or len(rule) > 500:
-        return ToolResult(False, "Give one short rule (at most 500 characters).")
+    from .. import environment, memory
+    text = (body.strip() or args.get("note", "") or args.get("rule", "")).strip()
+    if not text:
+        return ToolResult(False, "Give the note text (and a short name=).")
+    if re.search(r"(sk-[A-Za-z0-9_-]{16,}|nvapi-|gsk_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|password\s*[:=]\s*\S+)", text, re.I):
+        return ToolResult(False, "Not saved: the note holds a key or password. Memory never keeps secrets.")
     if not environment.auto_memory():
-        return ToolResult(False, "Auto memory is off (Environment panel > Memory), so nothing was saved. Follow the "
-                                 "rule in this chat and tell the user they can add it in the Environment panel.")
-    scope = args.get("scope") or ("project" if ctx.project else "global")
-    if scope == "project" and ctx.project:
-        before = workspace.read_rules(ctx.project)
-        heading = workspace.RULES_HEADING.get(ctx.lang, workspace.RULES_HEADING["en"])
-        after = workspace.add_rule(before, rule, heading)
-        if after == before:
-            return ToolResult(True, "This rule is already saved.", {"scope": "project"})
-        if len(after) > workspace.RULES_MAX:
-            return ToolResult(False, "The project rules file is full; ask the user to tidy it in the project's Rules.")
-        workspace.write_rules(ctx.project, after)
-        environment.log_memory("project", ctx.project["id"], " ".join(rule.split()).lstrip("-* ").strip())
-        return ToolResult(True, f"Saved to {workspace.RULES_FILE}: {rule}", {"scope": "project", "rule": rule})
-    before = load_settings().get("rules") or ""
-    after = workspace.add_rule(before, rule)
-    if after != before:
-        save_settings({"rules": after[:workspace.RULES_MAX]})
-        environment.log_memory("global", "", " ".join(rule.split()).lstrip("-* ").strip())
-    return ToolResult(True, f"Saved as a global rule: {rule}", {"scope": "global", "rule": rule})
+        return ToolResult(False, "Auto memory is off (Environment panel > Memory), so nothing was saved. Follow it in "
+                                 "this chat and tell the user they can turn memory on or add the note there.")
+    kind = str(args.get("type") or "").lower()
+    if kind not in memory.TYPES:
+        kind = "feedback" if re.search(r"\b(always|never|from now on|bundan sonra|her zaman|asla|kural)\b", text, re.I) else "user"
+    # Each chat has its own memory: facts about this work (its site, database, files, decisions) stay in this chat
+    # (or its project); only what is true of the user everywhere (who they are, how they want the work done) is global.
+    want = str(args.get("scope") or "").lower() or ("global" if kind in ("user", "feedback") else "chat")
+    sid = (ctx.owner or "").split(":")[0]
+    if want in ("project", "chat") and ctx.project:
+        scope = f"project:{ctx.project['id']}"
+    elif want in ("project", "chat") and sid:
+        scope = f"chat:{sid}"
+    else:
+        scope = "global"
+    try:
+        note = memory.save(str(args.get("name") or args.get("title") or ""), text, str(args.get("description") or ""),
+                           kind, scope)
+    except ValueError as e:
+        return ToolResult(False, f"Not saved: {e}")
+    environment.log_memory("note", note.get("id", ""), note.get("name", ""))
+    return ToolResult(True, f"Saved to memory: {note.get('name')} ({note.get('type')}, {'all chats' if scope == 'global' else 'this project' if scope.startswith('project:') else 'this chat'}).",
+                      {"scope": scope, "rule": note.get("name"), "note": note.get("id")})
 
 
 @tool("recall", '<tool name="recall" part="files|commands|failures|tasks|env|tools|open|all" query="optional word"></tool>',
