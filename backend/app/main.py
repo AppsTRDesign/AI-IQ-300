@@ -82,6 +82,8 @@ async def lifespan(app: FastAPI):
     net = asyncio.create_task(netwatch.watch())  # internet drops / returns pushed to the UI; tasks wait and resume
     from .tools import wsl as _wsl
     sites = asyncio.create_task(_wsl.watch())  # WSL PHP sites stay reachable while the app runs
+    from .workflows import schedule as _wf_schedule
+    flows = asyncio.create_task(_wf_schedule.watch())  # timed workflows (Workflow Studio) start on their own
     from . import remote
     if remote.conf().get("enabled"):  # remote control (phone) - off by default
         _bg(remote.start(app))
@@ -89,6 +91,7 @@ async def lifespan(app: FastAPI):
     await remote.stop()
     net.cancel()
     sites.cancel()
+    flows.cancel()
     warm.cancel()
     guard.cancel()
     health.cancel()
@@ -222,6 +225,8 @@ def _stop_orphans() -> None:
 
 
 app = FastAPI(title="AI IQ 300", lifespan=lifespan)
+from .workflows.api import router as _workflows_router  # noqa: E402  Workflow Studio (/api/workflows)
+app.include_router(_workflows_router)
 _BG: set[asyncio.Task] = set()
 
 

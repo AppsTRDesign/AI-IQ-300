@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/sürüm-0.25.2-2563eb" alt="sürüm">
+  <img src="https://img.shields.io/badge/sürüm-0.26.0-2563eb" alt="sürüm">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -24,21 +24,20 @@ AI IQ 300, bilgisayarınızda çalışan ve ChatGPT/Claude tarzı sade bir sohbe
 
 ## 🆕 Yenilikler
 
-### v0.25.2 · Claude / GPT / Gemini için yerel araçlar, açık kalan WSL siteleri, sohbete özel bellek, canlı çalışma belleği
+### v0.26.0 · İş akışı stüdyosu: zamanlanabilen sürükle-bırak otomasyonlar
 
-**Bulut modelleri araçları yerel kullanır, PHP siteleri testler boyunca çalışır, model hatırlar.** v0.25.2, Ayarlar > MCP > Dene penceresindeki araç seçiciyi düzeltir ve Hakkında sayfasındaki yol haritasını günceller.
+**Uygulamanın araçlarını tek tıkla ya da kendiliğinden çalışan iş akışlarına bağlayın.** Yeni **Otomasyonlar** sayfası her aracı (web araması, resim üretimi, seslendirme, video kurgu, belge, Google Drive, MCP…) yapay zekâ, koşul, bekleme ve bildirim adımlarının yanında tuvale bir adım olarak koyar.
 
 | | Öne çıkanlar |
 |---|---|
-| 🛠️ | **Claude, GPT, Gemini, Grok, DeepSeek, Mistral için yerel işlev çağrısı:** artık "yapamam, siz çalıştırın" yok; Anthropic reddi görevi bitirmez, devam ettirir |
-| 🐧 | **WSL siteleri açık kalır:** siteler varken WSL canlı tutulur; tarayıcı araçları uyandırıp yeniden dener; `/mnt/...` yolları her yerde çalışır |
-| ✏️ | **Daha güvenli çoklu düzenleme:** eksik REPLACE işareti sonraki bloğu bozmaz; bir fonksiyonu iki kez tanımlayacak düzenleme reddedilir |
-| 🧠 | **Sohbete ve projeye özel bellek:** `remember` notları `data/memory/` içine kaydeder; iş bilgileri kendi sohbetinde / projesinde kalır, tercihler her yerde geçerlidir; site, veritabanı, sunucu ve biten adımlar görev sürerken kaydedilir |
-| 🗺️ | **Canlı çalışma belleği:** her tur diskten okunan gerçek dosyaları, her birinin tanımladıklarını ve kullandıklarını, eksikleri (dosya, tablo, çeviri anahtarı) alır |
-| 🧪 | **Her yazımda derlenen JavaScript:** `.js` dosyaları ve satır içi `<script>` blokları Node'dan geçer; hata satır, kod ve düzeltme ipucuyla gelir; konsol SyntaxError'larına dosya:satır eklenir |
-| 🗂️ | **Claude benzeri Ortam paneli:** Çalışma alanı, Klasör, Talimatlar (AIIQ.md), Bellek, Uzaktan kontrol, Bağlam; telefonda tam ekran |
-| 📁 | **Claude gibi proje ve klasörler:** hedefli Yeni proje, dosya / klasör yükleme ve sistem penceresinden yerel klasör bağlama; Ortamı düzenle > Klasörler > Ekle |
-| 🖥️ | **Sunucular açık kalır:** bir izleyici WSL sitelerini her yeniden başlatmadan sonra saniyeler içinde geri getirir; Ortam paneli Sunucular ve Arka plan görevlerini Durdur düğmeleriyle listeler |
+| 🧩 | **Sürükle-bırak tuval:** adımları taşıyın, noktalarından bağlayın, yakınlaştırıp sığdırın; telefonda tuval adım listesine döner, ayarlar alttan açılır |
+| ⏰ | **Tetikleyiciler:** elle, her gün belirli saatte (gün seçimiyle), N dakikada bir ya da cron; kaçan çalıştırmayı yapma, zamanlı akış açıkken bilgisayar uyumaz |
+| 🔀 | **Yapay zekâ, koşul, bekleme, bildirim:** yapay zekâ adımı sonraki adımlar için JSON cevap verebilir; koşul akışı evet / hayır dallarına ayırır |
+| 🔗 | **Adımlar arası değerler:** `{{adım.output}}`, `{{adım.files}}`, `{{adım.json.alan}}`, `{{trigger.date}}`, çiplerle eklenir; JSON metinlerde otomatik kaçışlanır |
+| 📜 | **Çalıştırma geçmişi:** canlı adım renkleri, adım başına yeniden deneme ve süre sınırı, son 40 çalıştırma çıktı ve dosya bağlantılarıyla, dosyalar akışın kendi klasöründe |
+| 🛡️ | **Sohbetteki izin modlarının aynısı:** Onay iste modunda onay gereken her adım editörün üstünde ve bildirimle sizi bekler |
+| ✨ | **Şablonlar ve Cümleden:** günlük haber videosu, site kontrolü, Drive'a haftalık rapor; ya da akışı tek cümleyle anlatın, model tuvale yerleştirsin |
+| 🤝 | **Topluluk dosyaları:** katkı rehberi, davranış kuralları, güvenlik politikası, erişilebilirlik beyanı, sorun ve çekme isteği şablonları; İngilizce ve Türkçe |
 
 v0.6'dan bugüne her sürüm: **[CHANGELOG.tr.md](CHANGELOG.tr.md)** · İndirmeler: [GitHub sürümleri](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
@@ -193,6 +192,11 @@ Tek cümleden çalışan uygulamaya: komut yazılır, ajan planlar, bütün dosy
 - **Oturum sistemi:** Her sohbet için `chat/<id>-session/` klasöründe transcript, özetler, durum dosyası ve yüklemeler.
 - **Güvenlik:** Üç izin modu (Onay iste / Benim için onayla / Tam erişim). Tam erişimde bile yıkıcı komutlar için akıllı güvenlik çiti. **Onaydan önce fark:** bir dosya değişikliği onay istediğinde kart, karar vermeden önce tam olarak neyin değişeceğini gösterir (eklenecek satırlar yeşil, silinecekler kırmızı; yeni dosyada tüm içerik, silmede silinecek içerik).
 - **Arayüz:** Gece/gündüz teması, tam mobil uyum (ayarlar ve paneller kendi sütun genişliğine göre düzenlenir; dar pencerede metin sıkışmaz), tıklayınca açılıp kapanan menüler, yukarı kaydırınca en son mesaja indiren düğme ve otomatik düzen denetimi (4 genişlik × TR/EN: taşma, üst üste binme ve yapışık düğme yok); TR/EN hazır, yeni diller tek tıkla otomatik çevrilir (ajan ve yetenek metinleri dahil).
+
+**Otomasyonlar**
+- **İş akışı stüdyosu:** **Otomasyonlar** sayfası araçları sürükle-bırak tuvalde adımlara bağlar: kayıtlı her araç bir adımdır (argümanları aracın şemasından form olarak gelir); ayrıca yapay zekâ istemi (isteğe bağlı JSON cevap), koşul (evet / hayır dalları), bekleme ve bildirim adımları. Değerler adımlar arasında `{{adım.output}}`, `{{adım.files}}` ve `{{adım.json.alan}}` ile akar.
+- **Zamanlama:** elle, gün seçimiyle her gün belirli saatte, N dakikada bir ya da cron ifadesiyle; açık bir zamanlı akış uygulama açıkken çalışır, kaçan çalıştırmayı yapabilir ve çalıştırmalar kaçmasın diye Windows'u uyanık tutar.
+- **Çalıştırmalar:** canlı adım durumları, adım başına yeniden deneme ve süre sınırı, onaylarıyla sohbetteki izin modları, son 40 çalıştırmanın çıktı ve dosya bağlantılı geçmişi. Şablonlar (günlük haber videosu, site kontrolü, Drive'a haftalık rapor) ve modelin tek cümleyi iş akışına çevirdiği **Cümleden**.
 
 ## 📦 Gereksinimler
 
@@ -382,7 +386,7 @@ Ayrıntılı kullanım için uygulamadaki **Rehber** bölümüne bakın.
 
 ```
 backend/   FastAPI · ajan orkestratörü · ajan takımları · sağlayıcı adaptörleri · MCP istemcisi · Tree-sitter · süreç yöneticisi · politika
-           Playwright ekran görüntüleri · edge-tts sesleri
+           Playwright ekran görüntüleri · edge-tts sesleri · iş akışı motoru ve zamanlayıcı (backend/app/workflows)
 frontend/  React + Vite + Tailwind · Monaco · Zustand · SheetJS · docx-preview
 agents/    Ajan rolleri (Markdown)        skills/    Yetenekler (Markdown)
 languages/ tr.json · en.json
@@ -420,7 +424,7 @@ Projenin tam durumu iki dilde tutuluyor: vizyon, mimari ve klasör yapısı, sü
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 
-**Şu an:** v0.14.1 tamamlandı (Android emülatörü ve Maestro ile mobil uygulama testi, yazıdan / resimden AI klip, HTML öncelikli belgeler, pro PowerPoint / Excel önizleme, daha sağlam araçlar: .venv'e pip, döngü yok, sıralı yapılacaklar; büyük görev düzeltmeleri: devir teslimli dikkatli model değişimi, görev ortasında kota geçişi, döngü ve üzerine yazma koruması, bütün dosya okuma, çevrilmiş hatalar). v0.13.0 tamamlandı (sürüklenip biçimlendirilen yazılarla Video Stüdyosu, canlı AI düzenleme, efektler, AI ile resimden video, özgün ve kütüphane müziği, mobil düzen; logo yapıcı; yazıdan ses ve sesten yazıyla ses kütüphanesi; kota yedekli anahtarlı görsel ve fotoğraf servisleri; MCP OAuth ve kendi kendine kurulum; `localhost-project` yeteneği). v0.12.0 tamamlandı (yalan "bitti" yok: düz metin araç çağrıları çalıştırılır, istenen dosya diskte denetlenir; zayıf modellere `system_info` ve doğru araç ipucu; sohbetlerde tam metin araması; model karnesi; LM Studio bellek koruması; depoda test paketi). v0.11.0 tamamlandı (kapsamlı tarama: tıkanma yok, kopma ve model değişiminde unutma yok, yarı boyutta ilk istem, modeli kapatmayan RAM / VRAM koruması, eksiksiz yeniden bağlanma). v0.10.7 tamamlandı (toplu seçme ve silme, ilk mesajda tüm yetenekler, 14 dilde araç algılama, bölmeden yazım). v0.10.6 tamamlandı (gerçek stok fotoğraflarla profesyonel web tasarımı, JS hatası ve kırık görsel için test edilen sayfalar, sağlayıcının gerçek sayılarına çapalı bağlam sayacı, yerel pencerede taşma yok, Markdown olarak akan canlı yanıt). v0.10.5: gerçek token verisiyle bağlam, ekran görüntülerinde görsel model, ayar denetimi. v0.10.4: Ayarlar, yerel GPU ayarları, canlı senkron, npm / PyPI / GitHub'dan MCP, otomatik araç kurulumu ve sekiz yeni beceri canlı test edildi.
+**Şu an:** v0.26.0 tamamlandı: İş akışı stüdyosu (zamanlanabilen sürükle-bırak otomasyonlar, yapay zekâ / koşul / bekleme / bildirim adımları, çalıştırma geçmişi, şablonlar ve cümleden akış) ve topluluk dosyaları (katkı, davranış kuralları, güvenlik, erişilebilirlik, sorun ve çekme isteği şablonları). Önceki tüm sürümler [CHANGELOG.tr.md](CHANGELOG.tr.md) dosyasında.
 
 | Alan | Durum |
 |---|---|
@@ -430,6 +434,14 @@ Projenin tam durumu iki dilde tutuluyor: vizyon, mimari ve klasör yapısı, sü
 | Araç zinciri | ffmpeg, git, gh, php, composer otomatik kurulur (winget / brew / apt) |
 | Beceriler | site-test, remote-server, social-media, ads-manager, graphics, mcp-servers, packages, code-review |
 | Test sunucuları | Mobil uygulamalar için Android emülatörü + Maestro; PHP siteleri için WSL2 Ubuntu + Apache + PHP + MySQL + phpMyAdmin |
+
+## 🤝 Topluluk
+
+- **Katkıda bulunma:** [CONTRIBUTING.tr.md](CONTRIBUTING.tr.md) · [English](CONTRIBUTING.md)
+- **Davranış kuralları:** [CODE_OF_CONDUCT.tr.md](CODE_OF_CONDUCT.tr.md) · [English](CODE_OF_CONDUCT.md)
+- **Güvenlik politikası** (açıkları gizli bildirin): [SECURITY.tr.md](SECURITY.tr.md) · [English](SECURITY.md)
+- **Erişilebilirlik:** [ACCESSIBILITY.tr.md](ACCESSIBILITY.tr.md) · [English](ACCESSIBILITY.md)
+- **Hata ve fikirler:** [sorun bildirin](https://github.com/AppsTRDesign/AI-IQ-300/issues/new/choose) · Lisans: [MIT](LICENSE)
 
 ## 👤 Geliştirici
 

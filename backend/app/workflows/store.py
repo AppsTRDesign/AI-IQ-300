@@ -1,0 +1,174 @@
+"""Workflows on disk: data/workflows.json (the graphs) and data/workflow_runs/<wid>/<rid>.json (the history).
+
+Each workflow keeps its own files folder (chat/workflows/<wid>/): the tools of its nodes write there, like a chat's
+folder, and the run history links to what they made."""
+from __future__ import annotations
+
+import json
+import threading
+import time
+import uuid
+from pathlib import Path
+
+from ..config import DATA_DIR, atomic_write
+from ..sessions import CHAT_DIR
+
+FILE = DATA_DIR / "workflows.json"
+RUNS_DIR = DATA_DIR / "workflow_runs"
+FILES_DIR = CHAT_DIR / "workflows"
+KEEP_RUNS = 40  # runs kept per workflow (older ones are deleted)
+_lock = threading.RLock()
+
+PERMISSION_MODES = ("ask", "auto", "full")
+
+
+def _read() -> dict:
+    try:
+        data = json.loads(FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write(data: dict) -> None:
+    FILE.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(FILE, json.dumps(data, ensure_ascii=False, indent=1))
+
+
+def new_id(prefix: str = "") -> str:
+    return prefix + uuid.uuid4().hex[:10]
+
+
+def blank(name: str = "") -> dict:
+    """A new workflow: a manual trigger alone, ready for its first node."""
+    return {"name": name or "Workflow", "description": "", "enabled": False, "permission_mode": "auto",
+            "nodes": [{"id": "trigger", "type": "trigger", "label": "", "params": {"kind": "manual"}, "pos": {"x": 80, "y": 60}}],
+            "edges": []}
+
+
+def normalize(wf: dict) -> dict:
+    """The fields the engine and the editor rely on, whatever a client or a model sent."""
+    out = {
+        "id": str(wf.get("id") or new_id()),
+        "name": str(wf.get("name") or "Workflow")[:120],
+        "description": str(wf.get("description") or "")[:2000],
+        "enabled": bool(wf.get("enabled")),
+        "permission_mode": wf.get("permission_mode") if wf.get("permission_mode") in PERMISSION_MODES else "auto",
+        "catch_up": bool(wf.get("catch_up", False)),
+        "nodes": [],
+        "edges": [],
+        "created": float(wf.get("created") or time.time()),
+        "updated": time.time(),
+    }
+    seen: set[str] = set()
+    for i, n in enumerate(wf.get("nodes") or []):
+        if not isinstance(n, dict):
+            continue
+        nid = str(n.get("id") or f"n{i + 1}")[:40]
+        if nid in seen:
+            nid = f"{nid}_{i}"
+        seen.add(nid)
+        pos = n.get("pos") if isinstance(n.get("pos"), dict) else {}
+        out["nodes"].append({
+            "id": nid, "type": str(n.get("type") or "tool"), "label": str(n.get("label") or "")[:120],
+            "params": n.get("params") if isinstance(n.get("params"), dict) else {},
+            "pos": {"x": float(pos.get("x") or 0), "y": float(pos.get("y") or 0)},
+            "retry": max(0, min(5, int(n.get("retry") or 0))),
+            "timeout": max(5, min(7200, int(n.get("timeout") or 600))),
+            "disabled": bool(n.get("disabled")),
+        })
+    pairs: set[tuple] = set()
+    for e in wf.get("edges") or []:
+        if not isinstance(e, dict):
+            continue
+        a, b = str(e.get("from") or ""), str(e.get("to") or "")
+        cond = e.get("cond") if e.get("cond") in ("true", "false") else ""
+        if a in seen and b in seen and a != b and (a, b, cond) not in pairs:
+            pairs.add((a, b, cond))
+            out["edges"].append({"from": a, "to": b, "cond": cond})
+    return out
+
+
+def all_workflows() -> list[dict]:
+    with _lock:
+        return sorted(_read().values(), key=lambda w: -w.get("updated", 0))
+
+
+def get(wid: str) -> dict | None:
+    with _lock:
+        return _read().get(wid)
+
+
+def save(wf: dict, keep_state: bool = True) -> dict:
+    with _lock:
+        data = _read()
+        old = data.get(wf.get("id") or "") or {}
+        wf = normalize({**wf, "created": old.get("created") or wf.get("created")})
+        if keep_state:  # scheduler bookkeeping and the last run survive an edit from the editor
+            for k in ("next_at", "last_run"):
+                if k in old:
+                    wf[k] = old[k]
+        data[wf["id"]] = wf
+        _write(data)
+        return wf
+
+
+def patch_state(wid: str, **fields) -> None:
+    """Scheduler / engine bookkeeping (next_at, last_run) without touching updated."""
+    with _lock:
+        data = _read()
+        if wid in data:
+            data[wid].update(fields)
+            _write(data)
+
+
+def delete(wid: str) -> bool:
+    with _lock:
+        data = _read()
+        if data.pop(wid, None) is None:
+            return False
+        _write(data)
+    for f in (RUNS_DIR / wid).glob("*.json"):
+        f.unlink(missing_ok=True)
+    try:
+        (RUNS_DIR / wid).rmdir()
+    except OSError:
+        pass
+    return True
+
+
+def files_dir(wid: str) -> Path:
+    d = FILES_DIR / wid
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+# ---------- run history ----------
+def save_run(run: dict) -> None:
+    d = RUNS_DIR / run["workflow_id"]
+    d.mkdir(parents=True, exist_ok=True)
+    atomic_write(d / f"{run['id']}.json", json.dumps(run, ensure_ascii=False, indent=1))
+    old = sorted(d.glob("*.json"), key=lambda p: p.stat().st_mtime)
+    for p in old[:-KEEP_RUNS]:
+        p.unlink(missing_ok=True)
+
+
+def runs(wid: str, limit: int = 40) -> list[dict]:
+    """Newest first, without each node's full output (the list stays light)."""
+    out = []
+    for p in sorted((RUNS_DIR / wid).glob("*.json"), key=lambda p: -p.stat().st_mtime)[:limit]:
+        try:
+            r = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        out.append({k: r.get(k) for k in ("id", "workflow_id", "status", "started", "ended", "trigger", "error")}
+                   | {"nodes": {k: {"status": v.get("status")} for k, v in (r.get("nodes") or {}).items()}})
+    return out
+
+
+def get_run(wid: str, rid: str) -> dict | None:
+    p = RUNS_DIR / wid / f"{Path(rid).name}.json"
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
