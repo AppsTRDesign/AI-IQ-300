@@ -1,4 +1,4 @@
-<p align="center"><img src="screenshots/banner.en.png" alt="AI IQ 300 — Autonomous AI Command Center" width="100%"></p>
+<p align="center"><img src="screenshots/banner_en_2.png" alt="AI IQ 300 — Your personal AI operating environment: more than just a chat, it develops, creates and automates" width="100%"></p>
 
 <p align="center">
   <b>An autonomous AI command center that writes, tests and runs code with local and cloud AI models.</b><br>

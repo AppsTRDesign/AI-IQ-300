@@ -45,7 +45,9 @@ npm run dev
 3. **The version is consistent:** `python set_version.py --check`. Do not change `VERSION` in a pull request; the
    maintainers set it at release time.
 4. **Both languages:** every new interface text, guide page and README change exists in English and Turkish. Use
-   `t("key")` in the frontend and add the key to both language files; never hardcode a text.
+   `t("key")` in the frontend and add the key to both language files; never hardcode a text. Every `X.md` has a
+   Turkish twin `X.tr.md` with the same headings, version sections, tables, code blocks, images and links:
+   `python check_docs.py` (CI runs it too).
 5. **Release notes:** add a line under the newest section of `CHANGELOG.md` and `CHANGELOG.tr.md`, and the technical
    detail to `PROJECT_STATE.md` / `PROJECT_STATE.tr.md`.
 6. **No secrets:** never commit `data/`, `chat/`, `workspace/`, `.env` files, API keys or tokens.

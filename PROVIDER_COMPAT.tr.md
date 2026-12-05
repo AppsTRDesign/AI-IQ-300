@@ -1,5 +1,7 @@
 # Sağlayıcı uyumluluğu: araştırma ve plan (2026-11-22)
 
+**Türkçe** · [English](PROVIDER_COMPAT.md)
+
 Bu belge, ayarlardaki sağlayıcıların akış (streaming), araç çağrısı ve düşünme davranışlarını, AI IQ 300'ün bunları nasıl karşıladığıyla karşılaştırır. "Kopma" sorunlarının çoğunun kökü burada: sağlayıcı/sunucu davranışı ile bizim varsayımlarımız uyuşmadığında akış susuyor ya da kesiliyor.
 
 ## Kopmaların asıl nedenleri (kayıtlardan + belgelerden)

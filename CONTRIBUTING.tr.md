@@ -46,7 +46,9 @@ npm run dev
 3. **Sürüm tutarlı olmalı:** `python set_version.py --check`. Pull request'te `VERSION` dosyasını değiştirmeyin;
    sürümü yöneticiler yayın sırasında belirler.
 4. **İki dil:** her yeni arayüz metni, rehber sayfası ve README değişikliği İngilizce ve Türkçe olmalı. Ön yüzde
-   `t("anahtar")` kullanın ve anahtarı iki dil dosyasına da ekleyin; metni koda gömmeyin.
+   `t("anahtar")` kullanın ve anahtarı iki dil dosyasına da ekleyin; metni koda gömmeyin. Her `X.md` dosyasının
+   aynı başlıklara, sürüm bölümlerine, tablolara, kod bloklarına, görsellere ve bağlantılara sahip Türkçe ikizi
+   `X.tr.md` vardır: `python check_docs.py` (CI de çalıştırır).
 5. **Sürüm notları:** `CHANGELOG.md` ve `CHANGELOG.tr.md` dosyalarının en yeni bölümüne bir satır, teknik ayrıntıyı
    `PROJECT_STATE.md` / `PROJECT_STATE.tr.md` dosyalarına ekleyin.
 6. **Gizli bilgi yok:** `data/`, `chat/`, `workspace/`, `.env` dosyalarını, API anahtarlarını ya da jetonları asla

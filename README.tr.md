@@ -1,4 +1,4 @@
-<p align="center"><img src="screenshots/banner.tr.png" alt="AI IQ 300 — Otonom AI Komuta Merkezi" width="100%"></p>
+<p align="center"><img src="screenshots/banner_tr_2.png" alt="AI IQ 300 — Kişisel yapay zekâ çalışma ortamınız: sadece konuşmaz, geliştirir, üretir, otomatikleştirir" width="100%"></p>
 
 <p align="center">
   <b>Yerel ve bulut yapay zekâ modelleriyle çalışan, kendi kendine kod yazan, test eden ve çalıştıran otonom AI komuta merkezi.</b><br>

@@ -1,5 +1,7 @@
 # Provider compatibility: research and plan (2026-11-22)
 
+[Türkçe](PROVIDER_COMPAT.tr.md) · **English**
+
 This document compares how the providers in Settings stream, send tool calls and handle reasoning with how AI IQ 300 handles them. Most "connection dropped" problems come from a mismatch here: the stream goes silent or is cut when a provider or server behaves differently from what we assumed.
 
 ## Real causes of the drops (logs + docs)
