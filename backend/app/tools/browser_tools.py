@@ -134,6 +134,9 @@ async def _navigate(ctx, args):
         if not page:
             raise BrowserError("No page is open yet.")
         before = page.url
+        if url == "reload" and is_local(before):
+            from . import wsl
+            await wsl.sync_copy(url=before)
         try:
             resp = await {"back": page.go_back, "forward": page.go_forward, "reload": page.reload}[url](
                 wait_until="domcontentloaded", timeout=30000)
@@ -182,14 +185,56 @@ async def _navigate(ctx, args):
     if _flag(args.get("new_tab")) or not page:
         page = await AGENT.context.new_page()
         AGENT._on_page(page)
-    resp = await AGENT.goto(page, url)
+    if is_local(url):  # a WSL site served as a copy shows the project's current files, not a stale copy
+        from . import wsl
+        await wsl.sync_copy(url=url)
+    try:
+        resp = await AGENT.goto(page, url)
+    except BrowserError as e:
+        # a WSL page answering 500 with no body (ERR_HTTP_RESPONSE_CODE_FAILURE): the PHP error comes with it
+        if is_local(url) and (extra := await _wsl_site_errors(page, None, url)):
+            raise BrowserError(f"{e}\n{extra}") from e
+        raise
     status = f" (HTTP {resp.status})" if resp is not None and resp.status >= 400 else ""
     if is_local(url) and not status:
         await _rendered(page)
     await AGENT.dismiss_popups(page)  # cookie banner (rejected) and pop-ups covering the page
     note = AGENT.popup_note()
+    if is_local(url) and (resp is None or resp.status >= 500 or not status):
+        note = (note + "\n" if note else "") + await _wsl_site_errors(page, resp)
+        note = note.strip()
     return args.pop("_local_note", "") + f"opened {page.url}{status}" + (f"\n{note}" if note else ""), \
         {"url": page.url, "status": resp.status if resp is not None else None}
+
+
+async def _wsl_site_errors(page, resp, url: str = "") -> str:
+    """A page of a WSL PHP site that failed (HTTP 5xx) or came back blank: PHP hides its error from the page, so the
+    model saw "(no readable elements)" and searched for Apache's log in the wrong shell for 200 steps (Nemotron 3.5
+    30B, live: a parse error on line 106). The site's own error log tail is added to the result."""
+    import re as _re
+    from . import wsl
+    m = _re.match(r"^https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::(\d+))?", url or page.url or "", _re.I)
+    if not m:
+        return ""
+    port = int(m.group(1) or 80)
+    name = next((n for n, s in (wsl.load().get("sites") or {}).items() if int(s.get("port") or 0) == port), None)
+    if not name:
+        return ""
+    if resp is not None and resp.status < 500:
+        try:  # a 200 page with text is fine; only a blank one is suspicious
+            if len((await page.inner_text("body", timeout=3000)).strip()) > 20:
+                return ""
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        txt = await asyncio.wait_for(wsl.logs(name, 12), 30)
+    except Exception:  # noqa: BLE001
+        return ""
+    php = "\n".join(ln for ln in txt.split("--- mysql")[0].splitlines() if ln.strip())[-1500:]
+    if not php or "No such file" in php:
+        return ""
+    return (f"[WSL site {name}: the page failed or is blank; the last lines of its Apache / PHP error log follow. Fix "
+            f"the error they name, then open the page again.]\n{php}")
 
 
 async def _rendered(page, limit: float = 20.0) -> None:
@@ -781,7 +826,8 @@ async def _inspect(ctx, args):
     pattern = str(args.get("pattern") or "").lower()
     if what == "console":
         from .browser import AUTO_REQUEST
-        items = [m for m in AGENT.console.get(tid, []) if (not _flag(args.get("only_errors")) or m["type"] in ("error", "warning"))
+        await AGENT.wait_located(tid)
+        items =[m for m in AGENT.console.get(tid, []) if (not _flag(args.get("only_errors")) or m["type"] in ("error", "warning"))
                  and (not pattern or pattern in m["text"].lower())
                  and not ("Failed to load resource" in m["text"] and AUTO_REQUEST.search(m.get("url") or ""))][-limit:]
         AGENT.seen_console[tid] = len(AGENT.console.get(tid, []))
@@ -816,7 +862,9 @@ async def _inspect(ctx, args):
         return (f"{len(cookies)} cookie(s) for {host}: " + ", ".join(sorted({c['name'] for c in cookies}))[:1500]
                 if cookies else f"no cookies for {host} (not signed in here)"), {}
     if what == "js":
-        code = str(args.get("code") or "").strip()
+        # the code under the names models give it (browser_batch steps: {"action": "js", "script": ...})
+        code = str(next((args[k] for k in ("code", "script", "expression", "js", "javascript", "expr", "source",
+                                           "function", "value", "text", "_raw") if args.get(k)), "")).strip()
         if not code:
             raise BrowserError("Give code: a JavaScript expression, e.g. document.querySelectorAll('tr').length")
         if ctx.mode == "ask":

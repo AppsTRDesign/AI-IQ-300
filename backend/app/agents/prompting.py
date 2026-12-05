@@ -251,12 +251,21 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
     # Headings inside the rule texts are flattened, so they cannot break the prompt's own sections.
     flat = lambda text: re.sub(r"(?m)^#+[ \t]*", "", text).strip()  # noqa: E731
     global_rules = flat(load_settings().get("rules") or "")
-    project_rules = flat(workspace.read_rules(project))
+    # The folder's AIIQ.md: the project's, or (a chat without a project) the one in the chat's own folder, written in
+    # the Environment panel's Instructions.
+    project_rules = flat(workspace.read_rules(project) if project else workspace.read_folder_rules(root))
     if global_rules or project_rules:
         parts.append("# Rules from the user (always follow them; they override the defaults above)"
                      + (f"\n## For every chat\n{global_rules[:workspace.RULES_MAX]}" if global_rules else "")
-                     + (f"\n## For this project ({workspace.RULES_FILE})\n{project_rules}" if project_rules else ""))
+                     + (f"\n## For this {'project' if project else 'folder'} ({workspace.RULES_FILE})\n{project_rules}"
+                        if project_rules else ""))
         sizes["project" if project_rules else "system"] = sizes.get("project" if project_rules else "system", 0) + tokens.count(parts[-1])
+    from .. import environment as _env, memory as _memory
+    if _env.auto_memory() or _memory.all_notes():
+        if mem_block := _memory.prompt_block(project["id"] if project else None, lean,
+                                             None if project else session_id):
+            parts.append(mem_block)
+            sizes["system"] += tokens.count(parts[-1])
     if project:
         parts.append("# Project files\n" + workspace.summarize_tree(root, 30 if lean else 60))
         code_map = "" if lean else project_map(root)  # lean: the symbols / search_code tools answer the same on demand
@@ -270,6 +279,15 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
         if tree != "(empty)":
             parts.append("# Files in the working folder (real paths; use exactly these)\n" + tree)
             sizes["project"] = sizes.get("project", 0) + tokens.count(parts[-1])
+    try:
+        extra = _env.extra_folders(_env.owner_key(project, session_id))
+    except Exception:  # noqa: BLE001
+        extra = []
+    if extra:  # Edit environment > Folders > Add: more folders this chat / project works in
+        parts.append("# More folders of this environment (read and change files there with full paths)\n"
+                     + "\n".join(f"- {f}" + (f" ({workspace.RULES_FILE}: {flat(workspace.read_folder_rules(Path(f)))[:600]})"
+                                             if (Path(f) / workspace.RULES_FILE).is_file() else "") for f in extra))
+        sizes["project"] = sizes.get("project", 0) + tokens.count(parts[-1])
     state = sessions.state_file(session_id)
     if led := ledger.view(session_id, lean):  # the app's own record of earlier tasks (env, files, servers, failures)
         parts.append(led)

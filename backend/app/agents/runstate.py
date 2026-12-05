@@ -44,6 +44,7 @@ class Run:
     cancel: asyncio.Event = field(default_factory=asyncio.Event)
     task: asyncio.Task | None = None
     steps: list[dict] = field(default_factory=list)
+    end: dict = field(default_factory=dict)  # why the agent loop ended + the last reply's tail (trace head)
     text: str = ""  # live visible answer, for snapshots when a client re-opens the chat
     role: str = DEFAULT_ROLE
     user_msg_id: int = 0

@@ -22,7 +22,7 @@ from ..process_manager import manager as proc_manager
 from . import ledger, trace
 from ..tools import undo
 from ..events import bus
-from ..llm import memguard, modelstats, router
+from ..llm import families, memguard, modelstats, router
 from ..llm.usage import cooldown as usage_cooldown
 from ..llm.providers import ProviderError
 from ..tools.symbols import project_map
@@ -43,6 +43,7 @@ from .runstate import Run, PERF, _timing, RUNS, _emit, _step, TOOL_TITLES, ACTIO
 from .guards import PAGE_TOOLS, PAGE_ERR, page_state, output_checked, failed_outputs, failure_signature, _UNIT, _loop_cut, _babble_cut, _SALAD_WORD, _salad_cut  # noqa: F401
 from .history import OLD_STEP_MARK, KEEP_RECENT, _short, _gone_body, READ_TOOLS, CHANGE_TOOLS, _RESULT_BLOCK, _READ_HEAD, _TAG_CALL, _pkey, _kept_reads, shrink_old_steps, _tag_call, _for_model, estimate_tokens, SHRUNK, shrink_messages, COMPRESS_PROMPT, compress, context_breakdown, OVERFLOW_DIGEST, DIGEST_TAG, _overflow, _history, _action, _action_log  # noqa: F401
 from .continuity import without_todo_line  # noqa: E402
+from . import workmem as _workmem  # noqa: E402
 from .checks import OWN_DATA, GOOGLE_ACT, asks_for, printed_code, admits_failure  # noqa: E402  (not in checks' star export)
 from .continuity import cap_chars, RUN_STATE, RESUME_TAG, _calls_done, _team_board, _checkpoint, _results_kept, PARTIAL, WRITERS, _file_loop_check, _partial_call, _persist_partial, save_partial, _salvage, _drop_partial_file, RECORD_TAG, CONTINUE_TAG, THINK_CARRY, CARRY_MAX, _carry_thinking, LOOK_TOOLS, _ledger, _load_checkpoint, _drop_checkpoint, resume_note, recover_interrupted, HANDOVER, _handover, SPLIT_HINT_HEAD, _split_rule, split_hint, todo_board, todo_line, _short_desc, EVIDENCE_TOOLS  # noqa: F401
 from .prompting import BROWSER_GUIDE, TEAM_GUIDE, ABILITIES, ABILITY_TASKS, _abilities_load, _abilities_open, _abilities_save, _system_prompt, _parse_mentions  # noqa: F401
@@ -465,6 +466,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         if chat_only:
             allowed = set()
         elif (not skill_names and not forced_role and not project and is_knowledge_question(clean_text)
+              and not families.frontier(model)
               and not MD_WORDS.search(clean_text) and not GROUP_WORDS["media"].search(clean_text)
               and not sessions.state_file(session["id"]).exists()):
             # (browser_* only when the question is about acting on a site: ~1K tokens of definitions otherwise)
@@ -599,6 +601,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         ran_ok, last_err_count = False, None  # progress since the last failure (see the debug cap below)
         same_rounds = 0  # the same failure in a row (each one forces a different route)
         empty_retries = 0
+
+        def stage_left() -> str:  # the first open to-do item / factory stage
+            return next((str(t.get("content", "")) for t in (run.todos or []) if t.get("status") != "completed"), "")
         round_sigs: dict[str, int] = {}  # the set of calls of each tool round -> how often it was made
         off_calls = 0  # tool calls sent after the tools were closed for this task
         net_waits = 0  # waits for this computer's internet to come back (DNS failing for every host)
@@ -748,6 +753,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         agent_off: set[str] = set()  # roles whose assigned model failed in this task
         switches = 0
         busy_tried: set[str] = set()  # models left because they were busy (never switched back to in this task)
+        start_model = model  # the task's own model (a refusing fallback hands the task back to it)
         offer = allowed
         run.restricted = allowed is not None and not skill_limited  # a read-only / chat-only task: tools outside it stay closed
         work_mode = allowed is None or skill_limited  # a real task (a skill only narrows its tools): the delivery checks apply
@@ -1009,9 +1015,13 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             if run.no_think:  # right after a break: the carried reasoning is the plan (see _carry_thinking)
                 t_opts["no_think"] = True
             turn_opts = {**t_opts, "tools": schemas} if schemas else t_opts
+            # Working memory: the chat's files as they are on disk now (names, links, missing files / tables / keys,
+            # the plan), with the latest message of every turn of every task; events go to memory as they happen.
+            _workmem.note_events(run, session["id"], project, lang, root)
+            work_note = _workmem.view(run, root, session["id"], lean) if not chat_only else ""
             try:
                 run.session["usage_input"] = None
-                raw, tag_blocks, calls = await _stream_turn(run, turn_model, [system] + _for_model(messages, turn_model, t_native),
+                raw, tag_blocks, calls = await _stream_turn(run, turn_model, _workmem.attach([system] + _for_model(messages, turn_model, t_native), work_note),
                                                             visible, turn_opts)
                 resume_text = ""  # the turn came through: the answer is whole again
                 run.no_think = False  # the carried plan was acted on; later turns reason normally again
@@ -1126,6 +1136,30 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     if est2 < est or (tpm and ctx_relief == 1):  # the shorter tool definitions alone may be enough
                         _step(run, "compress", "context", "done",
                               json.dumps({"before": _shown_tokens(est, turn_model), "after": _shown_tokens(est2, turn_model), "mode": "trim"}))
+                        continue
+                if e.code == "refused" and switches < 3 and not router.is_local(turn_model):
+                    # The provider's safety layer declined this request (Claude: stop_reason refusal). The task used to
+                    # end with the raw refusal; the main model (when a fallback refused) or another one goes on with the
+                    # same conversation. The refusing model is not asked again in this task.
+                    busy_tried.add(turn_model)
+                    back = model if turn_model != model else (start_model if start_model != model else None)
+                    busy_tried.discard(back or "")
+                    alt = back or await _busy_alternative(model, {model} | busy_tried,
+                                                          estimate_tokens([system] + messages))
+                    if alt and alt not in busy_tried:
+                        switches += 1
+                        retries = 0
+                        broke()
+                        _step(run, "fallback", alt, detail=f"{turn_model}: {e}",
+                              data={"from": turn_model, "to": alt, "reason": e.code})
+                        if turn_model != model:
+                            agent_off.add(role)
+                        else:
+                            model = alt
+                            ctx_info, native = await model_info(model)
+                            base_opts, budget = {}, _budget(ctx_info)
+                        messages.append({"role": "user", "content": _handover(run)})
+                        prompts.clear()
                         continue
                 # A provider that cannot be reached at all (connection refused, DNS) is not busy: two short retries,
                 # and switching only to models of another provider (the same server is down for all its models).
@@ -1328,7 +1362,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 kept = "".join(visible)
                 run.truncated = None
                 try:
-                    raw2, tag_blocks, calls = await _stream_turn(run, turn_model, [system] + _for_model(messages, turn_model, t_native),
+                    raw2, tag_blocks, calls = await _stream_turn(run, turn_model, _workmem.attach([system] + _for_model(messages, turn_model, t_native), work_note),
                                                                  visible, turn_opts)
                 except ProviderError:
                     raw2 = ""  # the first part stands; the answer is simply shorter
@@ -1366,7 +1400,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 [c["name"] for c in calls] if calls else [p.name if p else "" for p in parsed]))
             answer_now = "".join(visible).strip()
             if (only_todo and used_tools and len(answer_now) >= 200 and not is_announcement(answer_now)
-                    and not is_promise(answer_now)):
+                    and not is_promise(answer_now) and not run.factory):
                 # The final answer written next to a last tick of the list: the answer stands and the list is done.
                 # Run as a tool turn, the todo result said "Next: ... Keep going" and the model wrote the same final
                 # answer again, three times (nemotron, AI IQ 300 GitHub report).
@@ -1455,6 +1489,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     visible[:] = [f"> {warning}\n\n{ACTION_ECHO.sub(chr(10), text_now).strip()}"]
                     _emit(run, "reset_text")
                     _emit(run, "delta", text=visible[0])
+                    run.end = {**run.end, "why": "claims_only", "tail": raw[-600:]}
                     break
                 elif not used_tools and work_mode and (
                         ACTION_ECHO.search(text_now) or (asks_for(CHANGE_REQUEST, clean_text) and CHANGE_CLAIM.search(text_now))):
@@ -1482,6 +1517,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                         _emit(run, "reset_text")
                         _emit(run, "delta", text=visible[0])
                         best = ""
+                        run.end = {**run.end, "why": "promises_only", "tail": raw[-600:]}
                         break
                     run.hold = True
                     _step(run, "note", "tools", "done", ui_text(_ui(lang), "ai_note_promise",
@@ -1702,10 +1738,13 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                   "used: your answer is from memory and may be outdated. Call research (or web_search + "
                                   "fetch_url) now, then answer with the facts the sources give and their links."}]
                     continue
-                elif (used_tools and work_mode and not run.tools_off and not run.todo_closed and pending_nudges < 8
+                elif (used_tools and work_mode and not run.tools_off and pending_nudges < 8
                       and not _mcp_picked(clean_text)
-                      and len([t for t in open_todos if t["status"] == "pending"]) >= 1
-                      and len(open_todos) >= 2 and len(text_now) >= 200 and not is_announcement(text_now)
+                      # App Factory: every stage has a deliverable, so a stage left open is never "done" by a
+                      # summary (Nemotron 3.5 30B reported all eight stages done with no site, tests or package)
+                      and (run.factory and open_todos or (not run.todo_closed
+                           and len([t for t in open_todos if t["status"] == "pending"]) >= 1 and len(open_todos) >= 2))
+                      and len(text_now) >= 200 and not is_announcement(text_now)
                       # an honest "this part failed / could not be done" after a reminder is the answer, not a loop
                       and not (pending_nudges and admits_failure(text_now))):
                     # (A short note or an announcement - "now I write app.js, reading api.php in parallel:" with the
@@ -1737,8 +1776,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     keep_held(text_now)
                     await fix_language("".join(visible).strip())
                     flag_unresolved()
+                    run.end = {**run.end, "why": "answer_open_todos", "tail": raw[-600:]}
                     break
-                elif used_tools and nudges < (6 if opts.get("goal_mode") else 3) and work_mode and (
+                elif used_tools and nudges < (6 if opts.get("goal_mode") or (run.factory and open_todos) else 3) and work_mode and (
                         not text_now or is_announcement(text_now) or open_todos):
                     # The model stopped mid-task: it announced a next step without calling a tool, returned
                     # nothing, or left to-do items open. Ask it to carry on (the Claude-style agent loop).
@@ -1753,19 +1793,25 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                   + " When everything is really finished, reply with a short final summary of what was "
                                   "done and how to use it."}]
                     continue
-                elif not text_now and empty_retries < 2:
+                elif not text_now and empty_retries < (4 if run.factory and stage_left() else 2):
                     # Nothing visible and no tool call (only reasoning, or a call the model never sent): an empty
-                    # reply is never an answer. Ask once more instead of ending the task silently.
+                    # reply is never an answer. Ask once more instead of ending the task silently. A factory run with
+                    # stages still open gets a few more tries, each naming the stage (550B stopped at stage 2 of 8
+                    # after two empty turns, live 2026-12-04).
                     empty_retries += 1
+                    left = stage_left()
                     messages += [{"role": "assistant", "content": raw or "(no reply)"},
                                  {"role": "user", "content": "Your last turn produced no answer and no tool call. "
                                   "If you meant to use a tool, call it now with the available tools; otherwise write "
-                                  "the answer."}]
+                                  "the answer." + (f" Open stage: {left}. Continue it with a tool call now." if left else "")}]
                     continue
                 else:
                     keep_held(text_now)
                     await fix_language("".join(visible).strip())
                     flag_unresolved()
+                    run.end = {**run.end, "why": "answer" if text_now else "empty_reply", "tail": raw[-600:],
+                               "nudges": nudges, "empty_retries": empty_retries, "work_mode": bool(work_mode),
+                               "open_todos": len(open_todos)}
                     break
             if not used_tools and not run.todos and work_mode:
                 # The user asked for a list (or gave 3+ numbered steps) and the model started without one: the app
@@ -1857,6 +1903,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 run.bookkeeping_turns += 1
                 if run.bookkeeping_turns >= 6:
                     run.tools_off = True
+                    run.end = {"closed_by": "bookkeeping_only"}
                 elif run.bookkeeping_turns >= 3 and not run.todo_closed:
                     run.todo_closed = True
                     messages.append({"role": "user", "content": "[App note] You have only been updating the to-do "
@@ -1890,6 +1937,15 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                  if c["name"] not in BOOKKEEPING]
                 if calls else [[c.name, json.dumps(c.args, sort_keys=True, ensure_ascii=False, default=str), (c.body or "").strip()]
                                for c in (parsed or []) if c and c.name not in BOOKKEEPING])
+            if any(str(it[0]).startswith(("browser_", "visual", "web_screenshot")) for it in sig_items):
+                # The same look at a different page is not a loop: browser_snapshot interactive=true after each of six
+                # navigations counted as "the same calls 6 times", the tools were closed and the factory stopped at
+                # its QA stage (Nemotron 3.5 30B, live 2026-12-04). The page the browser is on is part of the call.
+                try:
+                    from ..tools.browser import AGENT as _B
+                    sig_items.append(["@page", _B.page.url if _B.pages else ""])
+                except Exception:  # noqa: BLE001
+                    pass
             round_sig = hashlib.sha1(json.dumps(sig_items, ensure_ascii=False, default=str).encode()).hexdigest()
             if sig_items:
                 round_sigs[round_sig] = round_sigs.get(round_sig, 0) + 1
@@ -1903,6 +1959,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                  "show, or answer with what is done and what blocks the rest)."})
             elif round_sigs[round_sig] >= 6:  # only a real, stubborn loop of identical calls ends the tool use
                 run.tools_off = True
+                run.end = {"closed_by": "same_calls_6x", "calls": json.dumps(sig_items, ensure_ascii=False, default=str)[:300]}
                 messages.append({"role": "user", "content": "[App note] The very same calls a 6th time: tools are closed for "
                                  "this task. Answer now: what was done, what did not work (the exact error), and what "
                                  "the user can do."})
@@ -1915,6 +1972,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 off_calls += 1
                 failure = None
                 if off_calls >= 2:
+                    run.end = {**run.end, "why": "tools_closed_loop", "tail": raw[-600:]}
                     break
             if failure:
                 # The cap is on attempts at ONE problem, not on every failure of a long task: a 20-file app compiled
@@ -2034,11 +2092,11 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     if p.owner == f"{session['id']}:{run.id}" and p.state == "running":
                         await asyncio.shield(proc_manager.stop(p.id))
             # Servers the agent started and did not stop: stopped automatically a while after the task (safety net).
-            ttl = float(limits.get("server_ttl_minutes", 10) or 0)
+            ttl = float(limits.get("server_ttl_minutes", 0) or 0)
             if ttl > 0 and (left := proc_manager.expire(f"{session['id']}:", ttl * 60)):
                 _step(run, "note", "process", "done", ui_text(_ui(lang), "ai_note_server_ttl",
                       "{n} server(s) started in this task are still running; they stop automatically in {m} min "
-                      "(or stop them now under Context > Background tasks).", n=len(left), m=int(ttl)))
+                      "(or stop them now under Environment panel > Servers).", n=len(left), m=int(ttl)))
             # A finished run never keeps spinning steps (closed chat, error, cancel...).
             for s in run.steps:
                 if s["status"] == "running":
@@ -2073,7 +2131,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     changed = None
             # (Not when the "answer" is the app's own "stopped without a final answer" message: the list showed 7/7
             # done for a task that had stopped at item 3.)
-            if status == "ok" and answer and not no_final and not answer.rstrip().endswith("?") and any(
+            if status == "ok" and answer and not no_final and not run.factory and not answer.rstrip().endswith("?") and any(
                     t["status"] != "completed" for t in run.todos):
                 # The task ended with a real final answer: items the model forgot to tick are done (they showed as open
                 # next to a finished task, e.g. 1/3 checked). An answer that asks the user something leaves them open.
@@ -2094,6 +2152,18 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     pass
             if status == "ok":
                 _drop_checkpoint(session["id"])  # finished: nothing to resume
+                if ctx.files_changed or ctx.commands:
+                    try:  # important events stay in memory (Environment > Memory > Project / Chat history)
+                        from .. import environment as _envmod, memory as _memory
+                        if _envmod.auto_memory():
+                            files = list(dict.fromkeys(ctx.files_changed))
+                            _memory.log_event(project["id"] if project else None, " ".join(clean_text.split())[:140]
+                                              + (f" → {len(files)} " + ("dosya" if lang == "tr" else "files")
+                                                 + (": " + ", ".join(files[:5]) if files else "") if files else "")
+                                              + (" [factory]" if run.factory else ""), lang,
+                                              session_id=None if project else session["id"])
+                    except Exception:  # noqa: BLE001 - memory never breaks a task
+                        pass
             if run.steps and not run.restricted:
                 _abilities_save(run)  # groups and skills this chat used stay open for its next tasks
             elif run.steps or run.carried_calls:
@@ -2128,7 +2198,8 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 if run.steps or run.perf.get("turns"):  # the task's trace: turns and steps in order (evaluation)
                     trace.record(session["id"], run.id, model=model or "", status=status, request=clean_text,
                                  started=run.started, timing=timing, steps=run.steps, perf=run.perf,
-                                 files=ctx.files_changed, commands=ctx.commands,
+                                 files=ctx.files_changed, commands=ctx.commands, end=run.end,
+                                 todo_log=run.__dict__.get("todo_log"),
                                  error=str(failed.get("error") or "") if status == "error" else "")
                 title = db.query("SELECT title FROM sessions WHERE id=?", (session["id"],))
                 sessions.write_meta({**session, "title": title[0]["title"] if title else ""}, model=model,

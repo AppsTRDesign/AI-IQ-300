@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.25.0-2563eb" alt="version">
+  <img src="https://img.shields.io/badge/version-0.25.1-2563eb" alt="version">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -24,17 +24,21 @@ AI IQ 300 is a **software development and automation hub** that runs on your own
 
 ## 🆕 What's new
 
-### v0.25.0 · Remote control, setup profiles, App Factory
+### v0.25.1 · Native tools for Claude / GPT / Gemini, WSL sites stay up, per-chat memory, live working memory
 
-**Run it from your phone, install only what you need, build a whole app with one request.**
+**Cloud models use the tools natively, PHP sites keep running through the tests, and the model remembers.**
 
 | | Highlight |
 |---|---|
-| 📱 | **Remote control:** pair your phone with a QR code and give tasks, watch progress and approve steps while the PC stays on; off by default, phone tasks ask for approval, Cloudflare tunnel for outside the home, notifications |
-| 🧩 | **Setup profiles:** `install.bat` asks AI Chat, Developer, Creator or Ultimate and installs only that; run it again to add more |
-| 🏭 | **App Factory:** **+ > App Factory** builds an app in eight stages (architect, backend, frontend, database, server, QA, security, release) on a live board with preview, logs, database and package buttons |
-| ⌨️ | **Terminal on phones:** a full-width terminal with a chip row of processes, a Run button and Enlarge |
-| 🚀 | **`run.bat` opens the browser when the server is ready,** not before |
+| 🛠️ | **Native function calling for Claude, GPT, Gemini, Grok, DeepSeek, Mistral:** no more "I can't, run it yourself"; an Anthropic refusal moves the task on instead of ending it |
+| 🐧 | **WSL sites stay up:** a keep-alive holds WSL running while sites exist; browser tools wake it and retry; `/mnt/...` paths work everywhere |
+| ✏️ | **Safer multi-block edits:** a missing REPLACE marker no longer breaks the next block; an edit that would define a function twice is refused |
+| 🧠 | **Memory per chat and project:** `remember` saves notes in `data/memory/`; work facts stay in their chat / project, preferences apply everywhere; site, database, server and finished steps are saved while the task runs |
+| 🗺️ | **Live working memory:** every turn gets the real files, what each defines and uses, and what is missing (files, tables, translation keys), read from disk |
+| 🧪 | **JavaScript compiled after every write:** `.js` files and inline `<script>` blocks go through Node; errors come with line, code and a fix hint; console SyntaxErrors get file:line |
+| 🗂️ | **Claude-like Environment panel:** Workspace, Folder, Instructions (AIIQ.md), Memory, Remote Control, Context; full screen on phones |
+| 📁 | **Projects and folders like Claude's:** New project with a goal, file / folder upload and a linked local folder from the system dialog; Edit environment > Folders > Add |
+| 🖥️ | **Servers stay open:** a watch brings WSL sites back within seconds after any restart; the Environment panel lists Servers and Background tasks, each with Stop |
 
 Every version from v0.6 to today: **[CHANGELOG.md](CHANGELOG.md)** · Downloads: [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 

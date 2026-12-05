@@ -719,6 +719,13 @@ except (OSError, ValueError):
 # 2.7 s). Known from the start, so a fresh install (or a cleaned data/ folder) never treats its pauses as "sends tool
 # calls only at the end" and never moves its models to the text protocol for that.
 _STREAMS_ARGS |= {"evren"}
+# First-party APIs stream a tool call's arguments as they are generated (Anthropic with eager_input_streaming, OpenAI,
+# Gemini's OpenAI endpoint, xAI, DeepSeek, Mistral). Not listed, Claude / GPT / Gemini got the text tag protocol instead
+# of their own function calling: they wrote no calls, said "I cannot do this, approve and I will" or printed the code
+# for the user to run (live, 2026-12-04).
+_STREAMS_ARGS |= {"anthropic", "openai", "gemini", "xai", "deepseek", "mistral"}
+# An older install may have saved one of them as "sends tool calls only at the end": that guess no longer holds.
+_NO_NATIVE_TOOLS -= {m for m in _NO_NATIVE_TOOLS if m.partition(":")[0] in _STREAMS_ARGS}
 
 
 # A provider that ends every request after a fixed time (NVIDIA's hosted API: ~300 s; a file streaming at 35 tok/s

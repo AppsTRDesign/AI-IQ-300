@@ -125,6 +125,33 @@ def resolve_in(base: Path, rel: str, allow_outside: bool = False) -> Path:
     # took it for a folder named "$HOME" in the workspace and reported "not found".
     if m := re.match(r"(~|\$HOME|\$env:(?:USERPROFILE|HOME)|%USERPROFILE%|%HOME%)(?=[\\/]|$)", str(rel or ""), re.I):
         rel = str(Path.home()) + str(rel)[m.end():]
+    # A WSL path on Windows (/mnt/e/Claude/x, what wsl_env itself reports): it became E:\mnt\e\Claude\x, "not a
+    # folder", and the model guessed its way round it every time (live, wsl_env site / test).
+    if os.name == "nt" and (m := re.match(r"^/mnt/([a-zA-Z])(?:/(.*))?$", str(rel or ""))):
+        rel = f"{m.group(1).upper()}:/{m.group(2) or ''}"
+    # A Windows path written URL-style ("/C:/Users/x", Nemotron 3.5 30B in wsl_env site): it became "C:Users\x",
+    # a drive-relative path, and the site served nothing.
+    if os.name == "nt" and re.match(r"^[\\/]+[A-Za-z]:[\\/]", str(rel or "")):
+        rel = str(rel).lstrip("\\/")
+    # Git Bash paths (what the run tool's bash prints): /c/Users/x is C:\Users\x and /tmp is the user's temp folder.
+    # They became C:\c\Users\x and C:\tmp\... ("no such folder" for a folder the model had just listed).
+    if os.name == "nt" and (m := re.match(r"^/([a-zA-Z])(?:/(.*))?$", str(rel or ""))):
+        rel = f"{m.group(1).upper()}:/{m.group(2) or ''}"
+    elif os.name == "nt" and (m := re.match(r"^/tmp(?:/(.*))?$", str(rel or ""))):
+        import tempfile
+        rel = str(Path(tempfile.gettempdir()) / (m.group(1) or ""))
+    elif os.name == "nt" and (m := re.match(r"^/var/www/aiiq/([a-z0-9-]+)(?:/(.*))?$", str(rel or ""))):
+        # The served copy of a WSL site (copy=true): the file belongs in the project folder it is copied from. Written
+        # as is it became C:\var\www\aiiq\...\test_db.php, a file nothing served (550B, live 2026-12-04).
+        from .tools import wsl as _wsl
+        site = (_wsl.load().get("sites") or {}).get(m.group(1)) or {}
+        if not site.get("windows_path"):
+            raise PermissionError(f"{rel} is a Linux path inside WSL: write the file in the project folder, the site "
+                                  "copy is refreshed from it")
+        rel = str(Path(site["windows_path"]) / (m.group(2) or ""))
+    elif os.name == "nt" and re.match(r"^/(var|etc|usr|home|opt|srv|root|bin|sbin|lib|proc|run|mnt)(/|$)", str(rel or "")):
+        raise PermissionError(f"{rel} is a Linux path inside WSL, not a Windows file: read or change it with wsl_env "
+                              "action=run (e.g. cat / tee), or work in the project folder")
     p = Path(rel)
     target = (p if p.is_absolute() else base / p).resolve()
     if not allow_outside and target != base and base not in target.parents:

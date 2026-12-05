@@ -1311,7 +1311,7 @@ function Security() {
         </Row>
         {!s.agent.unlimited_debug && <SliderRow label={t("max_debug")} value={s.agent.max_debug_attempts} min={0} max={50} onCommit={agent("max_debug_attempts")} />}
         <SliderRow label={t("command_timeout")} desc={t("command_timeout_desc")} value={s.agent.command_timeout} min={10} max={3600} step={10} unit="s" onCommit={agent("command_timeout")} />
-        <SliderRow label={t("server_ttl")} desc={t("server_ttl_desc")} value={s.agent.server_ttl_minutes ?? 10} min={0} max={120} unit={t("unit_m")} zeroLabel={t("vs_off")}
+        <SliderRow label={t("server_ttl")} desc={t("server_ttl_desc")} value={s.agent.server_ttl_minutes ?? 0} min={0} max={120} unit={t("unit_m")} zeroLabel={t("vs_off")}
           onCommit={agent("server_ttl_minutes")} />
         <Row label={t("split_write")} desc={t("split_write_desc")}>
           <RangeField value={s.agent.split_write_chars ? +s.agent.split_write_chars : null} min={10000} max={500000} step={5000}

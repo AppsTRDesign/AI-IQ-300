@@ -179,6 +179,50 @@ def auto_memory() -> bool:
 
 
 # --- the folder -------------------------------------------------------------------------------------------------
+FOLDERS_FILE = DATA_DIR / "env_folders.json"
+MAX_FOLDERS = 10
+
+
+def extra_folders(key: str) -> list[str]:
+    """More folders of one environment (Edit environment > Folders > Add): the model may read and change files in
+    them like in the main folder. Folders that no longer exist are left out."""
+    if not key:
+        return []
+    return [p for p in (_read(FOLDERS_FILE).get(key) or []) if isinstance(p, str) and Path(p).is_dir()]
+
+
+def set_extra_folders(key: str, paths: list[str]) -> list[str]:
+    if not key:
+        raise ValueError("no environment")
+    out: list[str] = []
+    for p in paths:
+        p = str(p or "").strip()
+        if not p:
+            continue
+        path = Path(p).expanduser()
+        if not path.is_absolute() or not path.is_dir():
+            raise ValueError(f"not a folder: {p}")
+        r = str(path.resolve())
+        if r not in out:
+            out.append(r)
+    if len(out) > MAX_FOLDERS:
+        raise ValueError(f"at most {MAX_FOLDERS} folders")
+    with _LOCK:
+        data = _read(FOLDERS_FILE)
+        if out:
+            data[key] = out
+        else:
+            data.pop(key, None)
+        _write(FOLDERS_FILE, data)
+    return out
+
+
+def folder_info(path: str) -> dict:
+    p = Path(path)
+    return {"path": str(p), "name": p.name or str(p), "git": (p / ".git").exists(),
+            "rules": (p / workspace.RULES_FILE).is_file()}
+
+
 def folder(project: dict | None, sid: str | None) -> Path:
     from . import db
     sess = None

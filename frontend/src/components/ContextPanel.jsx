@@ -12,7 +12,7 @@ export const CATS = [
 ];
 
 const fmtPct = (n) => `%${n.toFixed(1)}`;
-const elapsed = (t, start) => {
+export const elapsed = (t, start) => {
   const s = Math.max(0, Math.floor(Date.now() / 1000 - start));
   const [h, m, sec] = [t("unit_h"), t("unit_m"), t("unit_s")];
   return s >= 3600 ? `${Math.floor(s / 3600)}${h} ${Math.floor((s % 3600) / 60)}${m}` : s >= 60 ? `${Math.floor(s / 60)}${m} ${s % 60}${sec}` : `${s}${sec}`;

@@ -80,12 +80,15 @@ async def lifespan(app: FastAPI):
     health = asyncio.create_task(_health_watch())  # local servers / settings changes pushed to the UI
     from . import netwatch
     net = asyncio.create_task(netwatch.watch())  # internet drops / returns pushed to the UI; tasks wait and resume
+    from .tools import wsl as _wsl
+    sites = asyncio.create_task(_wsl.watch())  # WSL PHP sites stay reachable while the app runs
     from . import remote
     if remote.conf().get("enabled"):  # remote control (phone) - off by default
         _bg(remote.start(app))
     yield
     await remote.stop()
     net.cancel()
+    sites.cancel()
     warm.cancel()
     guard.cancel()
     health.cancel()
@@ -258,6 +261,8 @@ async def origin_guard(request: Request, call_next):
 class ProjectIn(BaseModel):
     name: str
     path: str | None = None
+    goal: str | None = None  # "What are you working on?": starts the project's AIIQ.md
+    folders: list[str] = []  # more folders of the project (Context > Link local folder)
 
 
 class ProjectPatch(BaseModel):
@@ -280,9 +285,20 @@ def create_project(body: ProjectIn):
     if not body.name.strip():
         raise fail(400, "project_name_required", "Project name is required")
     try:
-        return workspace.create_project(body.name.strip(), body.path or None)
+        proj = workspace.create_project(body.name.strip(), body.path or None)
     except ValueError as e:
         raise to_http(e, 400)
+    goal = (body.goal or "").strip()
+    if goal and not workspace.read_rules(proj).strip():
+        # the project's first instruction: the model reads it at the start of every task (Environment > Instructions)
+        workspace.write_rules(proj, f"# {proj['name']}\n\n## Goal\n{goal[:workspace.RULES_MAX - 200]}\n")
+    if body.folders:
+        from . import environment
+        try:
+            environment.set_extra_folders(f"p:{proj['id']}", [f for f in body.folders if f != proj["path"]])
+        except ValueError:
+            pass  # a folder gone in the meantime: the project is still made
+    return proj
 
 
 @app.patch("/api/projects/{pid}")
@@ -311,6 +327,7 @@ def remove_project(pid: str):
     db.execute("DELETE FROM projects WHERE id=?", (pid,))
     from . import environment
     environment.set_env(f"p:{pid}", [])  # its variables (secrets) go with it
+    environment.set_extra_folders(f"p:{pid}", [])
     return {"ok": True}
 
 
@@ -361,6 +378,10 @@ class EnvWhere(BaseModel):
     project_id: str | None = None
 
 
+class FolderRulesIn(EnvWhere):
+    text: str = ""
+
+
 def _env_where(sid: str | None, project_id: str | None) -> tuple[dict | None, str | None]:
     """The chat's project wins over the one the sidebar shows (an opened chat belongs to its own project)."""
     if sid and sid != "new":
@@ -376,17 +397,77 @@ def get_environment(sid: str | None = None, project_id: str | None = None):
     from . import environment
     proj, sid = _env_where(sid, project_id)
     key = environment.owner_key(proj, sid)
+    from . import memory
+    folder = environment.folder(proj, sid)
+    rules_file = workspace.rules_path(proj) if proj else folder / workspace.RULES_FILE
     return {
-        "folder": str(environment.folder(proj, sid)),
+        "folder": str(folder),
+        "folder_name": folder.name,
         "project": {"id": proj["id"], "name": proj["name"]} if proj else None,
-        "rules": {"text": workspace.read_rules(proj), "path": str(workspace.rules_path(proj))} if proj else None,
+        "rules": {"text": workspace.read_rules(proj) if proj else workspace.read_folder_rules(folder),
+                  "path": str(rules_file), "exists": rules_file.is_file()},
+        "notes": memory.notes_for(proj["id"] if proj else None, None if proj else sid),
+        "git": (folder / ".git").exists(),
         "global_rules": load_settings().get("rules") or "",
         "rules_max": workspace.RULES_MAX,
         "memory": environment.memory_items(proj),
         "auto_memory": environment.auto_memory(),
         "env": environment.masked(environment.get_env(key)),
         "env_scope": "project" if proj else ("chat" if sid else ""),
+        "folders": [environment.folder_info(f) for f in environment.extra_folders(key)],
     }
+
+
+class FoldersIn(EnvWhere):
+    folders: list[str] = []
+
+
+@app.put("/api/environment/folders")
+def put_environment_folders(body: FoldersIn):
+    """Edit environment > Folders: more folders the model may work in besides the main one."""
+    from . import environment
+    proj, sid = _env_where(body.sid, body.project_id)
+    key = environment.owner_key(proj, sid)
+    if not key:
+        raise fail(400, "env_no_chat", "Start the chat first, then add folders")
+    main_folder = str(environment.folder(proj, sid).resolve())
+    try:
+        out = environment.set_extra_folders(key, [f for f in body.folders if str(Path(f).resolve()) != main_folder])
+    except ValueError as e:
+        raise fail(400, "folder_not_found", str(e))
+    return {"folders": [environment.folder_info(f) for f in out]}
+
+
+PICK_FOLDER = r'''
+import sys, tkinter as tk
+from tkinter import filedialog
+root = tk.Tk(); root.withdraw(); root.attributes("-topmost", True); root.update()
+p = filedialog.askdirectory(parent=root, initialdir=sys.argv[1] or None, title=sys.argv[2], mustexist=True)
+sys.stdout.write(p or "")
+'''
+
+
+class PickFolderIn(BaseModel):
+    start: str = ""
+    title: str = ""
+
+
+@app.post("/api/fs/pick_folder")
+async def pick_folder(body: PickFolderIn, request: Request):
+    """The system's own folder dialog (Explorer on Windows), opened on this computer. A phone (remote control)
+    cannot see it, so it gets 403 and the page uses its in-app folder browser instead."""
+    _local_only(request)
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            sys.executable, "-c", PICK_FOLDER, body.start or "", body.title or "Select a folder",
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        out, err = await asyncio.wait_for(proc.communicate(), 600)
+    except (OSError, asyncio.TimeoutError) as e:
+        raise fail(501, "picker_unavailable", f"The system folder dialog is not available: {e}")
+    if proc.returncode:
+        raise fail(501, "picker_unavailable", (err or b"").decode("utf-8", "replace")[-300:] or "no folder dialog")
+    path = out.decode("utf-8", "replace").strip()
+    return {"path": str(Path(path).resolve()) if path else None}
 
 
 class EnvVarsIn(EnvWhere):
@@ -431,6 +512,62 @@ def put_auto_memory(body: OnIn):
     return {"auto_memory": body.on}
 
 
+@app.put("/api/environment/folder_rules")
+def put_folder_rules(body: FolderRulesIn):
+    """The folder's AIIQ.md (a project's, or a chat's own folder): read at the start of every task there."""
+    from . import environment
+    if len(body.text) > workspace.RULES_MAX:
+        raise fail(400, "rules_too_long", f"Rules are limited to {workspace.RULES_MAX} characters")
+    proj, sid = _env_where(body.sid, body.project_id)
+    if proj:
+        workspace.write_rules(proj, body.text)
+        return {"text": body.text.strip(), "path": str(workspace.rules_path(proj))}
+    path = workspace.write_folder_rules(environment.folder(proj, sid), body.text)
+    return {"text": body.text.strip(), "path": str(path)}
+
+
+class NoteIn(BaseModel):
+    name: str
+    body: str
+    description: str = ""
+    type: str = "user"
+    scope: str = "global"
+
+
+@app.get("/api/memory")
+def list_memory(project_id: str | None = None, sid: str | None = None):
+    from . import memory
+    return {"notes": memory.notes_for(project_id, sid) if project_id or sid else memory.all_notes()}
+
+
+@app.post("/api/memory")
+def create_memory(body: NoteIn):
+    from . import memory
+    try:
+        return memory.save(body.name, body.body, body.description, body.type, body.scope)
+    except ValueError as e:
+        raise fail(400, "memory_invalid", str(e))
+
+
+@app.put("/api/memory/{note_id}")
+def update_memory(note_id: str, body: NoteIn):
+    from . import memory
+    if not memory.get(note_id):
+        raise fail(404, "memory_not_found", "This note no longer exists")
+    try:
+        return memory.save(body.name, body.body, body.description, body.type, body.scope, note_id=note_id)
+    except ValueError as e:
+        raise fail(400, "memory_invalid", str(e))
+
+
+@app.delete("/api/memory/{note_id}")
+def delete_memory(note_id: str):
+    from . import memory
+    if not memory.delete(note_id):
+        raise fail(404, "memory_not_found", "This note no longer exists")
+    return {"ok": True}
+
+
 @app.put("/api/environment/global_rules")
 def put_global_rules(body: RulesIn):
     if len(body.text) > workspace.RULES_MAX:
@@ -441,6 +578,7 @@ def put_global_rules(body: RulesIn):
 
 class EnvOpenIn(EnvWhere):
     what: str = "folder"  # folder | terminal
+    path: str | None = None  # one of the environment's added folders instead of the main one
 
 
 @app.post("/api/environment/open")
@@ -448,6 +586,10 @@ def environment_open(body: EnvOpenIn):
     from . import environment
     proj, sid = _env_where(body.sid, body.project_id)
     path = environment.folder(proj, sid)
+    if body.path:  # only a folder the environment really holds
+        if body.path not in environment.extra_folders(environment.owner_key(proj, sid)):
+            raise fail(404, "folder_not_found", "This folder is not part of the environment")
+        path = Path(body.path)
     path.mkdir(parents=True, exist_ok=True)
     try:
         if body.what == "terminal":
@@ -468,10 +610,9 @@ async def environment_draft(body: DraftIn):
     """A first AIIQ.md written by the chosen model from the folder; the user reviews it before saving."""
     from . import environment
     proj, sid = _env_where(body.sid, body.project_id)
-    if not proj:
-        raise fail(400, "no_project", "Instructions are drafted for a project")
     lang = (body.lang or load_settings().get("language") or "tr").lower()
-    msgs = environment.draft_messages(Path(proj["path"]), lang, workspace.read_rules(proj))
+    folder = Path(proj["path"]) if proj else environment.folder(proj, sid)
+    msgs = environment.draft_messages(folder, lang, workspace.read_rules(proj) if proj else workspace.read_folder_rules(folder))
     try:
         reply = await asyncio.wait_for(router.complete(body.model, msgs, {"temperature": 0.2}), 180)
     except Exception as e:  # noqa: BLE001  busy / out of quota / offline
@@ -689,9 +830,13 @@ async def session_context(sid: str, model: str):
         sess.get("context_used") or (orchestrator.estimate_tokens(orchestrator._history(sid)) if sess else 0))
     stats = (live or {}).get("stats") or (json.loads(sess["context_stats"]) if sess.get("context_stats") else {})
     outputs: dict[str, dict] = {}
-    if sess:  # files this chat wrote (newest first), from the recorded tool steps
-        for row in db.query("SELECT meta FROM messages WHERE session_id=? AND role='assistant' ORDER BY id DESC", (sid,)):
-            for st in json.loads(row["meta"] or "{}").get("steps", []):
+    if sess:  # files this chat wrote (newest first): the running task's steps, then the recorded ones
+        running = [list(reversed(r.steps)) for r in list(orchestrator.RUNS.values())
+                   if (r.session or {}).get("id") == sid]
+        stored = (json.loads(row["meta"] or "{}").get("steps", []) for row in
+                  db.query("SELECT meta FROM messages WHERE session_id=? AND role='assistant' ORDER BY id DESC", (sid,)))
+        for steps in (*running, *stored):
+            for st in steps:
                 d = st.get("data") or {}
                 if d.get("tool") in ("write_file", "edit_file", "make_doc") and d.get("path") and st.get("status") == "done":
                     outputs.setdefault(d["path"], {"path": d["path"], "ts": st.get("ts")})
@@ -1690,6 +1835,77 @@ async def start_process(body: ProcIn):
 @app.post("/api/processes/{pid}/stop")
 async def stop_process(pid: str):
     return {"ok": await manager.stop(pid)}
+
+
+# ---------- servers (Environment panel > Servers) ----------
+_URL_IN_LOG = re.compile(r"https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::(\d{2,5}))", re.I)
+
+
+@app.get("/api/servers")
+async def servers():
+    """What serves pages right now: the servers tasks started (start tool, kept running until stopped) and the WSL
+    PHP sites, with their address and whether the port answers."""
+    from .tools import wsl
+    from .tools.shell_tools import _port_of
+    procs = []
+    for p in manager.procs.values():
+        if not (p.background and p.state == "running"):
+            continue
+        m = next((m for ln in reversed(list(p.tail)) if (m := _URL_IN_LOG.search(ln))), None)
+        port = int(m.group(1)) if m else _port_of(p.label or " ".join(p.argv))
+        procs.append({"id": p.id, "label": p.label or Path(p.argv[-1]).name, "owner": p.owner, "started": p.started,
+                      "expires_at": p.expires_at, "port": port, "url": f"http://localhost:{port}/" if port else ""})
+    sites = []
+    if wsl.windows():
+        st = wsl.load()
+        rows = [(n, s) for n, s in (st.get("sites") or {}).items() if s.get("port")]
+        ups = await asyncio.gather(*(wsl.answers(int(s["port"]), 1.0) for _, s in rows))
+        sites = [{"name": n, "port": int(s["port"]), "url": s.get("url") or f"http://localhost:{s['port']}/",
+                  "path": s.get("windows_path") or s.get("src") or "", "up": up,
+                  "stopped": bool(s.get("stopped"))}
+                 for (n, s), up in zip(rows, ups)]
+        stopped = bool(st.get("stopped"))
+    else:
+        stopped = False
+    return {"processes": procs, "sites": sites, "wsl_stopped": stopped}
+
+
+class WakeIn(BaseModel):
+    url: str
+
+
+@app.post("/api/servers/wake")
+async def wake_server(body: WakeIn, request: Request):
+    """The in-app browser opens a local address: a WSL site whose VM had stopped is started (and a copy site
+    refreshed) before the page loads; `frame_url` is the address for the frame (frame_proxy: a site that forbids
+    framing is still shown)."""
+    from . import frame_proxy, preview_server
+    from .tools import wsl
+    ok = await wsl.wake_for(body.url)
+    await wsl.sync_copy(url=body.url)
+    own = {request.url.port or 0}
+    if preview_server._SERVER is not None:
+        own.add(preview_server._SERVER.server_address[1])
+    try:
+        from . import remote
+        own.add(int(remote.conf().get("port") or 0))
+    except Exception:  # noqa: BLE001
+        pass
+    return {"ok": ok, "frame_url": frame_proxy.frame_url(body.url, own)}
+
+
+@app.post("/api/servers/sites/{name}/{action}")
+async def stop_start_site(name: str, action: str):
+    """Pause (stop) or serve again (start) one WSL site: its record, port, files and database stay."""
+    from .tools import wsl
+    sites = wsl.load().get("sites") or {}
+    if action not in ("stop", "start") or not re.fullmatch(r"[a-z0-9-]{1,60}", name) or name not in sites:
+        raise fail(404, "site_not_found", "No such site")
+    try:
+        out = await (wsl.site_stop(name) if action == "stop" else wsl.site_start(name))
+    except wsl.WslError as e:
+        raise to_http(e, 400)
+    return out
 
 
 # ---------- models, settings, catalog ----------

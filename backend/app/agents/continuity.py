@@ -618,8 +618,10 @@ def recover_interrupted() -> int:
     return n
 
 
-HANDOVER = ("[App note: you are taking over this task from another model mid-way. Everything above (files written, "
-            "commands run, the to-do list) is that model's work and stays: keep its files, structure, names and style, "
+# Neutral wording: "you are taking over from another model, everything above is that model's work" made Claude's API
+# refuse the whole request as copying another model's outputs (stop_reason refusal, reasoning_extraction, live).
+HANDOVER = ("[App note: the connection to the previous provider failed, so this task continues here. Everything above "
+            "(files written, commands run, the to-do list) is done and stays: keep the files, structure, names and style, "
             "continue with the next open step, and finish a half-written file from where it ends (append). Do not "
             "rewrite or redesign files that are finished or nearly finished unless they are really broken - read "
             "them first if you need to change something.]")

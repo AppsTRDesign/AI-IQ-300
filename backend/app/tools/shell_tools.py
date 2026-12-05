@@ -414,6 +414,12 @@ async def _spawn(ctx: ToolContext, args: dict, body: str, background: bool):
         # (NameError): it belongs to the system shell.
         shell = DEFAULT_SHELL
     cwd = _path(ctx, args.get("cwd") or ctx.shell_cwd or ".")
+    if not cwd.is_dir() and not args.get("cwd"):
+        ctx.shell_cwd, cwd = "", Path(ctx.root)  # the folder a cd went to was removed since
+    if not cwd.is_dir():
+        # "[WinError 267] The directory name is invalid" said nothing (a guessed /mnt/e/... path of another folder)
+        return None, ToolResult(False, f"cwd does not exist: {args.get('cwd') or ctx.shell_cwd}. Paths are relative to "
+                                f"the task folder ({ctx.root}); leave cwd out to run there.")
     if shell in ("python", "node", "php") and re.match(r"\s*-{1,2}[A-Za-z]", command) and "\n" not in command.strip():
         # shell=php with "-S 127.0.0.1:8000": the flags were run as PHP code, the "server" exited at once, and the
         # model concluded that servers cannot run here. They are the interpreter's arguments.
@@ -470,6 +476,8 @@ async def _spawn(ctx: ToolContext, args: dict, body: str, background: bool):
     # ran php printed "VeritabanÄ± baÅŸarÄ±yla" (Turkish text decoded twice).
     env.setdefault("PYTHONUTF8", "1")
     env.setdefault("PYTHONIOENCODING", "utf-8")
+    # Git Bash turned "wsl cat /mnt/c/..." into "D:/Program Files/Git/mnt/c/..." (live run): /mnt/ paths are WSL's.
+    env.setdefault("MSYS2_ARG_CONV_EXCL", "/mnt/")
     # Java programs (Maestro, Gradle's client, sdkmanager) print with the Windows code page: Maestro showed "Tanmsz"
     # for "Tanımsız" and 'Tap on ""' for ÷. Their start scripts read JAVA_OPTS (silently, unlike JAVA_TOOL_OPTIONS,
     # which prints a note on every start): UTF-8 output, the same as everything else the app reads.
@@ -570,6 +578,19 @@ def error_context(ctx, out: str) -> str:
 async def run(ctx, args, body):
     if redirected := await _tool_as_command(ctx, args, body):
         return redirected
+    body, via_wsl = wsl_distro(body)
+    if (sys.platform == "win32" and (args.get("shell") or "bash").lower() in ("bash", "sh", "") and not via_wsl
+            and LINUX_SERVER_CMD.search(body or "")):
+        from . import wsl
+        if wsl.load().get("db_password"):
+            # Git Bash on Windows maps /var/www, /etc/apache2, /tmp to its own install folder: "ls /var/www" and
+            # "mkdir -p /var/www/aiiq/x" seemed to work there, apache2ctl / service were "not found", and Nemotron 3.5
+            # 30B spent 200 steps debugging a server that runs in WSL (live). Nothing is run here.
+            return ToolResult(False, "Not run: this shell is Git Bash on Windows, not the WSL Linux where Apache, "
+                              "PHP and MySQL run (its /var/www, /etc and /var/log are not WSL's). Run the same command "
+                              "with wsl_env action=run (body = the command). For a site's errors use wsl_env "
+                              "action=logs name=<site>, to check every PHP file and the page use wsl_env action=test "
+                              "path=<project folder>.")
     if SERVER_CMD.search(body or "") or SERVER_CMD.search(" ".join(map(str, args.get("argv") or []))):
         # A server never "finishes": with run the task would wait for the command timeout (minutes). It is started
         # in the background instead and returns once it is up (it is stopped later with stop, or automatically).
@@ -635,6 +656,16 @@ async def run(ctx, args, body):
     if info.exit_code not in (0, None):
         where += error_context(ctx, out)
     where += git_unborn_note(ctx.root, args.get("cwd"), body or " ".join(map(str, args.get("argv") or [])), out)
+    if info.exit_code not in (0, None) and sys.platform == "win32" and re.search(
+            r"\b(mysql|mariadb|php|composer|artisan|apache2ctl|phpunit)\b[^\n]*(command not found|not recognized|tanınmıyor)"
+            r"|(command not found|not recognized)[^\n]*\b(mysql|mariadb|php|composer)\b", out, re.I):
+        from . import wsl
+        if wsl.load().get("db_password"):
+            # Git Bash / PowerShell on Windows has no mysql or (often) php: the WSL server has them. The model ran
+            # mysql in Git Bash, got "command not found" and looked for the client for several turns (live).
+            where += ("\n[App note: this shell runs on Windows, where this program is not installed. The PHP/MySQL "
+                      "server is in WSL: run the same command with wsl_env action=run (cwd=<project folder>), SQL with "
+                      "wsl_env action=sql db=<name>, a new database with wsl_env action=db name=<name>.]")
     return ToolResult(info.state == "exited" and not broken,
                       f"exit_code={info.exit_code} state={info.state}\n{clip(out)}{broken}{where}",
                       {"process_id": info.id, "exit_code": info.exit_code})
@@ -804,6 +835,30 @@ def _http_port(pid: int | None) -> int:
     return next((p for p in _listen_ports(pid)[:6] if _speaks_http(p)), 0)
 
 
+# A line that calls wsl without naming a distro (and is not a wsl management command).
+WSL_LINE = re.compile(r"(?m)^(\s*wsl(?:\.exe)?)\s+(?!-d\b|--distribution\b|-l\b|--list\b|--status\b|--shutdown\b|-t\b|"
+                      r"--terminate\b|--set-|--install\b|--update\b|--unregister\b|--import\b|--export\b|--help\b)")
+
+
+
+def wsl_distro(body: str) -> tuple[str, bool]:
+    """(command, True) with -d <the server's distro> added to plain wsl calls. "wsl bash -c ..." went to the default
+    distro (docker-desktop here: "/bin/sh: bash: not found", four times in a live run)."""
+    if sys.platform != "win32" or not body or not WSL_LINE.search(body):
+        return body, False
+    from . import wsl
+    distro = wsl.load().get("distro")
+    if not distro:
+        return body, False
+    return WSL_LINE.sub(lambda m: f"{m.group(1)} -d {distro} ", body), True
+
+
+# Commands meant for the WSL Linux server (Apache / MySQL / its folders), never for Git Bash on Windows.
+LINUX_SERVER_CMD = re.compile(
+    r"\b(?:apache2ctl|apachectl|a2ensite|a2dissite|a2enmod|systemctl|mysqld|mariadb)\b"
+    r"|\bservice\s+(?:apache2|mysql|mariadb|php[\d.]*-fpm)\b"
+    r"|(?<![\w:.])/(?:var/www|etc/apache2|etc/php|etc/mysql|var/log/apache2|var/log/mysql|var/lib/mysql)\b", re.I)
+
 # Commands that start a server or a watcher (they run until stopped).
 SERVER_CMD = re.compile(
     r"http\.server|\bphp\s+(-\w+\s+)*-S\s|\bnpm\s+(run\s+)?(dev|start|serve|watch|web|preview)\b|"
@@ -849,6 +904,12 @@ async def wait_ready(info, limit: float = 15.0) -> str:
        "argv": {"type": "array", "items": {"type": "string"}, "description": "Program and arguments, run without a shell"}},
       main="command", required=())
 async def start(ctx, args, body):
+    body, _ = wsl_distro(body)
+    if body and "\n" not in body.strip():
+        # "php -S localhost:8000 -t . &": the shell put the server in the background of its own and exited, so the
+        # app saw the process end, lost track of the server and reported the port as taken by "another program";
+        # eight such servers outlived the task (live run). start already runs it in the background.
+        body = re.sub(r"^\s*nohup\s+|(?<![&|])\s*&\s*$", "", body.strip())
     command = (body or "") + " " + " ".join(map(str, args.get("argv") or []))
     restarted = ""
     # The same server started again and again (npx expo start --web, six times): after the second start, while it
@@ -901,8 +962,11 @@ async def start(ctx, args, body):
     if denied:
         return denied
     why = await wait_ready(info)
-    note = ("\nStop it with stop id=" + info.id + " when your check is done; if left running it is stopped "
-            "automatically a few minutes after this task.") if info.state == "running" else ""
+    ttl = float((load_settings().get("agent") or {}).get("server_ttl_minutes", 0) or 0)
+    note = ("\nIt keeps running after this task (the user sees it under Servers in the Environment panel and can "
+            "open or stop it there); stop it with stop id=" + info.id + " only when it is no longer needed"
+            + (f" - otherwise it is stopped {int(ttl)} min after this task." if ttl > 0 else ".")) \
+        if info.state == "running" else ""
     return ToolResult(info.state in ("running", "exited"),
                       f"{restarted}process_id={info.id} state={info.state} ({why}) cwd={_rel(ctx, Path(info.cwd))}\n"
                       f"{clip(chr(10).join(info.tail), 3000)}{note}",

@@ -36,7 +36,12 @@ def _j(d) -> str:
       main="command", required=("action",))
 async def wsl_env(ctx, args, body):
     action = (args.get("action") or "status").strip().lower()
-    text = (args.get("command") or body or "").strip()
+    text = (args.get("command") or body or args.get("sql") or args.get("query") or args.get("cmd") or "").strip()
+    # A closing tag of the call that ended up inside the command ("bash: syntax error near `</tool>'", live run).
+    text = re.sub(r"(?:\n[ \t]*</(?:tool|tools|parameter|command|wsl_env|function|invoke)>[ \t]*)+\s*$", "", text).strip()
+    # The command / SQL wrapped in a tag of its own (<sql>CREATE TABLE ...</sql>): MariaDB got the tags as SQL.
+    if (w := re.fullmatch(r"<(sql|query|command|cmd|body|code|script|bash)>\s*(.*?)\s*</\1>", text, re.S | re.I)):
+        text = w.group(2)
     try:
         if action == "status":
             return ToolResult(True, _j(await wsl.status()))
@@ -75,7 +80,8 @@ async def wsl_env(ctx, args, body):
             if msg := await gate(ctx, {"tool": "wsl_env", "command": text}, policy.decide_command(text, ctx.mode)):
                 return ToolResult(False, msg)
             cwd = args.get("cwd")
-            cwd = str(policy.resolve_in(ctx.root, cwd, allow_outside=True)) if cwd and not cwd.startswith("/") else cwd or str(ctx.shell_cwd or ctx.root)
+            cwd = (str(policy.resolve_in(ctx.root, cwd, allow_outside=True)) if cwd and (not cwd.startswith("/") or cwd.startswith("/mnt/"))
+                   else cwd or str(ctx.shell_cwd or ctx.root))
             from .. import environment  # the project's variables (Environment panel) for composer / artisan / phpunit
             exports = environment.wsl_exports(environment.get_env(
                 environment.owner_key(ctx.project, (ctx.owner or "").split(":")[0])))
@@ -83,11 +89,32 @@ async def wsl_env(ctx, args, body):
             ctx.commands.append(f"wsl: {text}")
             return ToolResult(code == 0, f"exit {code}\n{out[-5000:]}")
         if action == "db":
-            return ToolResult(True, _j(await wsl.db(args.get("name") or args.get("db") or "")))
+            name = args.get("name") or args.get("db") or ""
+            if not name and (m := re.search(r"[\"']?(?:name|db|database)[\"']?\s*[:=]\s*[\"']?([A-Za-z0-9_]+)", text)):
+                name = m.group(1)  # the name written into the body ({"name": "shop"} or name=shop)
+            elif not name and re.fullmatch(r"[A-Za-z0-9_]{1,64}", text):
+                name = text
+            return ToolResult(True, _j(await wsl.db(name)))
         if action == "sql":
-            path = args.get("path")
+            path = args.get("path") or args.get("file") or args.get("source") or args.get("sql_file")
+            # The file named instead of SQL: sql="db/schema.sql", or a "SOURCE /mnt/e/.../schema.sql;" line (the
+            # mysql client then could not open a guessed path, or the name itself went to MariaDB as SQL: 550B live).
+            if not path and (m := re.fullmatch(r"(?:(?:SOURCE|\\\.)\s+)?['\"]?([^\s'\";]+\.sql)['\"]?\s*;?", text, re.I)):
+                path, text = m.group(1), ""
             if path:
-                path = str(policy.resolve_in(ctx.root, path, allow_outside=True))
+                p = policy.resolve_in(ctx.root, path, allow_outside=True)
+                if not p.exists() and (alt := ctx.root / p.name).exists():
+                    p = alt
+                if not p.exists():
+                    hits = [str(h.relative_to(ctx.root)).replace("\\", "/") for h in ctx.root.rglob(p.name)][:5]
+                    given = "/" + path.replace("\\", "/").lower().lstrip("/")
+                    same = [h for h in hits if given.endswith("/" + h.lower())]
+                    if len(same) == 1:  # a guessed absolute path of this very file (/mnt/e/<another folder>/db/x.sql)
+                        p = ctx.root / same[0]
+                if not p.exists():
+                    return ToolResult(False, f"SQL file not found: {path}. Paths are relative to the task folder"
+                                      + (f"; files with that name: {', '.join(hits)}" if hits else "") + ".")
+                path = str(p)
             elif not text:
                 return ToolResult(False, "action=sql needs the SQL as the body, or path=dump.sql")
             if re.search(r"\b(drop\s+database|drop\s+user)\b", text, re.I):

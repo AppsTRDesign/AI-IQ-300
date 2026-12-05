@@ -37,7 +37,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # request counts as stalled and is retried; first_token_timeout: the wait for the first token (a long prompt is
     # read first); local_stream_timeout: the same for local servers (0 = no limit, CPU models are slow);
     # provider_retries: retries of a stalled/busy request before the task stops (the work done so far is kept).
-    "agent": {"max_iterations": 60, "max_debug_attempts": 3, "command_timeout": 300, "server_ttl_minutes": 10,
+    "agent": {"max_iterations": 60, "max_debug_attempts": 3, "command_timeout": 300, "server_ttl_minutes": 0,
               "stream_timeout": 300, "first_token_timeout": 300, "local_stream_timeout": 0, "provider_retries": 5,
               # Silence watchdogs of a cloud stream (seconds; Settings > Agent > model connection):
               # silent_tool_limit: silence after visible output while no tool call is open, then the turn is redone

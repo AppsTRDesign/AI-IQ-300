@@ -121,8 +121,11 @@ def test_site_vhost_and_test_report(monkeypatch):
 
     async def fake_distros():
         return [{"name": "Ubuntu-24.04", "state": "Running", "version": 2, "default": False}]
+    async def nothing_answers(port, timeout=1.5):
+        return False  # this computer's own servers (a real site on 8090) never decide the test
     monkeypatch.setattr(wsl, "sh", fake_sh)
     monkeypatch.setattr(wsl, "distros", fake_distros)
+    monkeypatch.setattr(wsl, "answers", nothing_answers)
     res = asyncio.run(wsl.site(r"E:\shop"))
     assert res["url"] == "http://localhost:8090/" and res["docroot"] == "/mnt/e/shop/public" and res["http"] == "200"
     conf = next(s for s in scripts if "a2ensite" in s)

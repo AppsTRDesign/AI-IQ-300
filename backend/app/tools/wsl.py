@@ -37,7 +37,11 @@ RULES = (
     "returns host/port/user/password for the project's config; action=sql db=shop with the SQL as body, or path=dump.sql "
     "to import. phpMyAdmin: the phpmyadmin url with the same user. Any other Linux command (composer install, php "
     "artisan migrate, npm, apt): action=run cwd=<folder> with the command as body. Windows paths (E:\\x) are /mnt/e/x "
-    "inside Linux. Use this instead of 'php -S' or XAMPP on Windows; 'php -S' only when WSL cannot be set up "
+    "inside Linux (either form works for path= and cwd=). The run tool (shell=bash) is Git Bash on Windows, where php, "
+    "mysql and composer do not exist: Linux commands go through wsl_env action=run. The app keeps WSL running while "
+    "sites are served; a refused connection to a site port wakes it again. A page that fails: action=logs name=<site> "
+    "(its own Apache / PHP error log) and action=test. Restart Apache / MySQL yourself (action=stop then action=start, "
+    "or action=run with 'service apache2 restart'); never ask the user to run a command you can run. Use this instead of 'php -S' or XAMPP on Windows; 'php -S' only when WSL cannot be set up "
     "(no WSL and the user did not restart, or setup failed).")
 
 
@@ -203,6 +207,8 @@ async def status() -> dict:
     out.update({"wsl": bool(exe), "distros": rows, "distro": distro})
     if not distro:
         return {**out, "ready": False, "missing": ["wsl"] if not exe else ["ubuntu"], "rules": RULES}
+    if st.get("sites") and st.get("db_password"):
+        keep_alive(distro)  # served sites stay reachable after this probe started the distro
     code, txt = await sh(PROBE, distro, timeout=120)
     info = _kv(txt) if code == 0 else {}
     stack = {k: info.get(k) or None for k in ("php", "mysql", "apache", "phpmyadmin", "composer")}
@@ -371,9 +377,120 @@ async def ensure(distro: str | None = None) -> str:
     distro = distro or pick(await distros())
     if not distro or not st.get("db_password"):
         raise WslError("the PHP/MySQL server is not set up yet: call wsl_env action=setup (once, 5-20 min)")
+    if st.pop("stopped", None):  # started again (by a task, a page or the user): the watch keeps it up again
+        save(st)
+    keep_alive(distro)
     await sh("pgrep -x 'mysqld|mariadbd' >/dev/null || { " + DB_START + "; }; "
              "pgrep -x apache2 >/dev/null || service apache2 start >/dev/null 2>&1; true", distro, timeout=120)
     return distro
+
+
+# --- keeping the distro up ----------------------------------------------------------------------------------------
+# WSL shuts a distro down a few seconds after its last wsl.exe client exits, Apache and MySQL with it: a site answered
+# for a moment after "site", then every browser / curl / screenshot got "connection refused" and the model restarted
+# it again and again (live, 2026-12-04). One idle client per distro keeps it running while the app runs. It reads
+# stdin: when the app exits the pipe closes and the client ends by itself, so nothing is left behind.
+_KEEP: dict[str, object] = {}
+
+
+def keep_alive(distro: str) -> None:
+    import subprocess
+    exe = wsl_exe()
+    if not exe or not distro:
+        return
+    p = _KEEP.get(distro)
+    if p is not None and p.poll() is None:  # type: ignore[attr-defined]
+        return
+    try:
+        _KEEP[distro] = subprocess.Popen(
+            [exe, "-d", distro, "-u", "root", "--", "sh", "-c", "exec cat >/dev/null"],
+            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except OSError:
+        pass
+
+
+def release() -> None:
+    """Lets WSL stop the distros again (services stopped, app shutting down)."""
+    for p in list(_KEEP.values()):
+        try:
+            p.stdin.close()  # type: ignore[attr-defined]
+            p.terminate()  # type: ignore[attr-defined]
+        except (OSError, AttributeError):
+            pass
+    _KEEP.clear()
+
+
+def site_ports() -> set[int]:
+    """Ports that should answer: the server's own and every site not paused by the user."""
+    return {int(s.get("port")) for s in (load().get("sites") or {}).values()
+            if s.get("port") and not s.get("stopped")} | {PORT}
+
+
+async def answers(port: int, timeout: float = 1.5) -> bool:
+    """Something accepts connections on localhost:port (from Windows, the way a browser reaches the site)."""
+    try:
+        _, w = await asyncio.wait_for(asyncio.open_connection("127.0.0.1", port), timeout)
+        w.close()
+        return True
+    except (OSError, asyncio.TimeoutError):
+        return False
+
+
+async def watch(interval: float = 30.0) -> None:
+    """Served sites stay up while the app runs, like a dev server: WSL stops its VM a few seconds after the last
+    client exits, so every restart of the app (or of a test instance) took Apache and MySQL down with it and the
+    page in the browser said "connection refused" until a task touched wsl_env again (live, 2026-12-04, twice).
+    Every `interval` seconds: a site port that does not answer, or no keep-alive client, starts the distro and its
+    services again. Stopped on purpose (Stop in the Servers list, action=stop): left stopped until started again."""
+    if not windows():
+        return
+    await asyncio.sleep(3)
+    while True:
+        try:
+            st = load()
+            if st.get("sites") and st.get("db_password") and not st.get("stopped"):
+                ports = sorted(site_ports())
+                down = [p for p, ok in zip(ports, await asyncio.gather(*(answers(p) for p in ports))) if not ok]
+                kept = any(p.poll() is None for p in _KEEP.values())  # type: ignore[attr-defined]
+                if down or not kept:
+                    distro = await ensure()
+                    # A site whose Apache config went missing (removed elsewhere, a reset distro) is set up again
+                    # from what the app recorded, instead of staying "connection refused" for good.
+                    for name, s in (st.get("sites") or {}).items():
+                        if s.get("port") in down and not s.get("stopped") and not await answers(int(s["port"]), 3):
+                            try:
+                                await site_up(name, s, distro)
+                            except WslError:
+                                pass
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - WSL missing / busy: tried again next round
+            pass
+        await asyncio.sleep(interval)
+
+
+async def wake_for(url: str) -> bool:
+    """A local URL on a port this server serves that refused the connection: WSL had stopped the distro. Starts it
+    (Apache and MySQL come back with it) and waits until the port answers. False: not ours or not reachable."""
+    m = re.match(r"^https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::(\d+))?", url or "", re.I)
+    if not windows() or not m or int(m.group(1) or 80) not in site_ports():
+        return False
+    port = int(m.group(1) or 80)
+    if await answers(port, 1.0):
+        return True
+    try:
+        await ensure()
+    except WslError:
+        return False
+    for _ in range(40):
+        try:
+            _, w = await asyncio.wait_for(asyncio.open_connection("127.0.0.1", port), 2)
+            w.close()
+            return True
+        except (OSError, asyncio.TimeoutError):
+            await asyncio.sleep(0.5)
+    return False
 
 
 # --- sites ------------------------------------------------------------------------------------------------------
@@ -382,12 +499,27 @@ def _site_name(path: str) -> str:
     return base[:40] or "site"
 
 
-def _free_port(st: dict, name: str) -> int:
-    used = {s.get("port") for n, s in (st.get("sites") or {}).items() if n != name}
+def _free_port(st: dict, name: str, taken: set | None = None) -> int:
+    used = {s.get("port") for n, s in (st.get("sites") or {}).items() if n != name} | set(taken or ())
     own = (st.get("sites") or {}).get(name, {}).get("port")
     if own and own not in used:
         return own
     return next(p for p in SITE_PORTS if p not in used)
+
+
+async def _apache_ports(distro: str, name: str) -> set[int]:
+    """Ports Apache already listens on by any config but this site's own. Another AI IQ 300 (a second copy, a test
+    instance) or a hand-made vhost has sites this state file does not know: a second 'Listen 8090' made Apache refuse
+    every config ("Cannot define multiple Listeners on the same IP:port", live 2026-12-05)."""
+    own = f"/etc/apache2/sites-available/aiiq-{name}.conf"
+    script = ("for f in /etc/apache2/ports.conf /etc/apache2/sites-available/*.conf /etc/apache2/sites-enabled/*.conf; "
+              f"do [ -f \"$f\" ] || continue; [ \"$(readlink -f \"$f\")\" = {_q(own)} ] && continue; "
+              "grep -hoE '^[[:space:]]*Listen[[:space:]]+[0-9.:]*[0-9]+' \"$f\"; done 2>/dev/null; true")
+    try:
+        _, out = await sh(script, distro, timeout=30)
+    except WslError:
+        return set()
+    return {int(m) for m in re.findall(r"(\d+)\s*$", out, re.M) if m.isdigit()}
 
 
 def _vhost(name: str, port: int, root: str) -> str:
@@ -425,12 +557,51 @@ async def site_up(name: str, site: dict, distro: str) -> tuple[int, str]:
     return await sh(script, distro, timeout=900)
 
 
+def _changed(name: str, what: str) -> None:
+    """The Servers list in the Environment panel refreshes at once (a site served, paused, started or removed)."""
+    try:
+        from ..events import bus
+        bus.publish("servers", "changed", {"site": name, "action": what})
+    except Exception:  # noqa: BLE001
+        pass
+
+
+async def sync_copy(url: str = "", name: str = "") -> str:
+    """A site served as a copy (copy=true) gets the project folder's current files before its page is opened or
+    tested. The model edited the Windows files and then copied them over by hand with cp, ten times, failing for every
+    new folder (Nemotron 3 Ultra 550B, live 2026-12-04); the page showed old code in between. Returns the site name
+    when it synced, "" otherwise (not a copy site, not ours)."""
+    if not windows():
+        return ""
+    sites = load().get("sites") or {}
+    if not name and (m := re.match(r"^https?://(?:localhost|127\.0\.0\.1|\[::1\]):(\d+)", url or "", re.I)):
+        name = next((n for n, s in sites.items() if int(s.get("port") or 0) == int(m.group(1))), "")
+    s = sites.get(name) if name else None
+    if not s or not s.get("copy") or not s.get("src"):
+        return ""
+    root = f"/var/www/aiiq/{name}"
+    try:
+        distro = await ensure()
+        code, _ = await sh(f"mkdir -p {_q(root)} && rsync -a --delete --exclude .git {_q(s['src'].rstrip('/') + '/')} "
+                           f"{_q(root + '/')} && chown -R www-data:www-data {_q(root)}", distro, timeout=300)
+    except WslError:
+        return ""
+    return name if code == 0 else ""
+
+
 async def site(path: str, copy: bool = False, name: str | None = None) -> dict:
     distro = await ensure()
     st = load()
     name = re.sub(r"[^a-z0-9-]+", "-", (name or _site_name(path)).lower()).strip("-") or "site"
     src = to_linux(path)
-    port = _free_port(st, name)
+    taken = await _apache_ports(distro, name)
+    own = (st.get("sites") or {}).get(name, {}).get("port")
+    port = _free_port(st, name, taken)
+    for _ in range(20):  # a port some other program (or another app's site) already answers on is skipped too
+        if port == own or not await answers(port, 0.4):
+            break
+        taken.add(port)
+        port = _free_port(st, name, taken)
     entry = {"src": src, "port": port, "copy": bool(copy), "windows_path": str(path)}
     code, out = await site_up(name, entry, distro)
     if code != 0:
@@ -439,8 +610,43 @@ async def site(path: str, copy: bool = False, name: str | None = None) -> dict:
     entry.update({"docroot": info.get("DOCROOT"), "url": f"http://localhost:{port}/"})
     st.setdefault("sites", {})[name] = entry
     save(st)
+    _changed(name, "site")
     return {**entry, "name": name, "http": info.get("HTTP"), "db": db_info(st),
-            "note": "copy=true: run site again after changing files" if copy else "files are served from the project folder live"}
+            "error_log": f"/var/log/apache2/aiiq-{name}-error.log (read it with wsl_env action=logs name={name})",
+            "note": ("copy=true: the copy is refreshed from the project folder by itself before every browser visit and "
+                     "test - edit the project's files, never the copy under /var/www/aiiq (no cp needed)")
+                    if copy else "files are served from the project folder live"}
+
+
+async def site_stop(name: str) -> dict:
+    """Pause a site (Stop in the Servers list): Apache stops serving it, its record, port, files and database stay,
+    and Start serves it again. Removing it for good (site_down) took the user's own site off Apache and another
+    site was given its port (live 2026-12-05)."""
+    st = load()
+    s = (st.get("sites") or {}).get(name)
+    if not s:
+        raise WslError(f"no site named {name}")
+    distro = await ensure()
+    await sh(f"a2dissite aiiq-{name} >/dev/null 2>&1; service apache2 reload >/dev/null 2>&1; true", distro)
+    s["stopped"] = True
+    save(st)
+    _changed(name, "stop")
+    return {"stopped": name}
+
+
+async def site_start(name: str) -> dict:
+    st = load()
+    s = (st.get("sites") or {}).get(name)
+    if not s:
+        raise WslError(f"no site named {name}")
+    distro = await ensure()
+    s.pop("stopped", None)
+    code, out = await site_up(name, s, distro)
+    if code != 0:
+        raise WslError(f"the site could not be served: {out[-400:]}")
+    save(st)
+    _changed(name, "start")
+    return {"started": name, "url": s.get("url") or f"http://localhost:{s['port']}/"}
 
 
 async def site_down(name: str) -> dict:
@@ -450,6 +656,7 @@ async def site_down(name: str) -> dict:
                          f"rm -rf /var/www/aiiq/{_q(name)}; service apache2 reload >/dev/null 2>&1; true", distro)
     (st.get("sites") or {}).pop(name, None)
     save(st)
+    _changed(name, "removed")
     return {"removed": name}
 
 
@@ -461,8 +668,13 @@ async def run(command: str, cwd: str | None = None, timeout: float = 900, on_lin
 
 
 def _ident(name: str) -> str:
-    if not re.fullmatch(r"[A-Za-z0-9_]{1,64}", name or ""):
-        raise WslError("database names: letters, digits and _ only")
+    name = str(name or "").strip().strip("`'\"")
+    if not name:
+        # The model sent the name in another shape (a JSON body): "letters, digits and _ only" for "gorev" sent it
+        # through four renames before it gave up on the tool (live).
+        raise WslError("no database name received: give it as the name argument, e.g. wsl_env action=db name=shop")
+    if not re.fullmatch(r"[A-Za-z0-9_]{1,64}", name):
+        raise WslError(f"database name {name[:80]!r}: letters, digits and _ only (1-64 characters)")
     return name
 
 
@@ -485,7 +697,15 @@ async def sql(statements: str = "", db_name: str = "", path: str = "") -> tuple[
         return await sh(f"mysql --default-character-set=utf8mb4 {target} < {_q(to_linux(path))} && echo IMPORTED", distro, timeout=1800)
     if "AIIQSQL" in statements:
         raise WslError("the SQL may not contain the word AIIQSQL")
-    return await sh(f"mysql --default-character-set=utf8mb4 --table {target} <<'AIIQSQL'\n{statements}\nAIIQSQL", distro, timeout=600)
+    run_sql = f"mysql --default-character-set=utf8mb4 --table {target} <<'AIIQSQL'\n{statements}\nAIIQSQL"
+    code, out = await sh(run_sql, distro, timeout=600)
+    if code and target and "Unknown database" in out:
+        # The database was never created (the model's create step had failed): create it and run the SQL again,
+        # instead of "ERROR 1049 Unknown database" and another round of guessing (Nemotron 3.5 30B, live).
+        await db(target)
+        code, out = await sh(run_sql, distro, timeout=600)
+        out = f"(database {target} did not exist: created it first)\n{out}"
+    return code, out
 
 
 TEST = r"""
@@ -508,6 +728,10 @@ async def test(path: str = "", url: str = "", name: str = "") -> dict:
         src = to_linux(path)
         name = next((n for n, s in sites.items() if s.get("src") == src), "")
     s = sites.get(name) if name else None
+    if s and s.get("copy"):
+        await sync_copy(name=name)
+    elif url and not s:
+        await sync_copy(url=url)
     out: dict = {}
     if path or s:
         code, txt = await sh(TEST.format(src=_q((s or {}).get("src") or to_linux(path))), distro, timeout=1200)
@@ -529,7 +753,9 @@ async def test(path: str = "", url: str = "", name: str = "") -> dict:
     if name:
         code, txt = await sh(f"tail -n 25 /var/log/apache2/aiiq-{name}-error.log 2>/dev/null", distro, timeout=60)
         out["apache_errors"] = [ln for ln in txt.splitlines() if ln.strip()][-15:]
-    out["ok"] = (out.get("lint", {}).get("failed", 0) == 0 and not out.get("page", {}).get("php_errors")
+    # a lint that could not run at all ("cd: no such folder") is not a pass: it reported ok and the model moved on
+    out["ok"] = (out.get("lint", {}).get("failed", 0) == 0 and "error" not in out.get("lint", {})
+                 and not out.get("page", {}).get("php_errors")
                  and str(out.get("page", {}).get("status", "200")).startswith(("2", "3"))
                  and not re.search(r"FAILURES!|ERRORS!|Tests:.*Failed", out.get("unit_tests", "")))
     return out
@@ -547,6 +773,10 @@ async def services(start: bool) -> str:
         await ensure()
         return "Apache and MySQL running"
     distro = pick(await distros())
+    release()
+    st = load()
+    st["stopped"] = True  # the watch leaves it stopped until something starts it again
+    save(st)
     if distro:
         await sh("service apache2 stop >/dev/null 2>&1; service mariadb stop >/dev/null 2>&1 || service mysql stop >/dev/null 2>&1; true",
                  distro, timeout=120)

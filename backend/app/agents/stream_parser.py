@@ -22,7 +22,10 @@ TAGS = [(f"<{DSML}invoke ", f"</{DSML}invoke>"),
         ("<|channel|>analysis<|message|>", "<|end|>"),  # gpt-oss (harmony) reasoning channel
         ("<|channel|>commentary to=", "<|call|>"),  # gpt-oss (harmony) tool call written as text
         ("<|tool_call_begin|>", "<|tool_call_end|>"),  # Kimi K2: functions.NAME:0<|tool_call_argument_begin|>{json}
+        ("<|tool_call>", "<|tool_call|>"),  # Gemma-style: <|tool_call>call:NAME{args}<tool_call|> (closer variants: GEMMA_END)
         ('<invoke name="', "</invoke>")]  # MiniMax M2: <invoke name="x"><parameter name="k">v</parameter></invoke>
+GEMMA_OPEN = "<|tool_call>"
+GEMMA_END = re.compile(r"<\|?/?tool_call\|>")
 HARMONY_RUN = re.compile(r"(?:<\|\w+\|>[\w .=]*)*(?:<\|?\w*\|?)?")  # complete or partial control-token run
 THINK_OPENERS = {"<think>", "<thinking>", "<reasoning>", "<|channel|>analysis<|message|>"}
 # Closing tags without an opener, and harmony control tokens around the final answer: never shown.
@@ -51,6 +54,20 @@ ATTR = re.compile(r'(\w+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|(\[[^\]\n<>]*\])|(\{[^
 
 def attrs(text: str) -> dict:
     return {k: html.unescape(a or b or c or d) for k, a, b, c, d in ATTR.findall(text or "")}
+
+
+def tool_attrs(text: str) -> tuple[str, dict]:
+    """(tool name, arguments) of a <tool name="x" ...> head. The first name= is the tool; a second name= is the tool's
+    own argument: <tool name="wsl_env" action="db" name="task_tracker"> was read as a call of an unknown tool
+    "task_tracker", eight times in a row, until the model gave up (Nemotron 3 Ultra 550B, live 2026-12-04)."""
+    name, args = "", {}
+    for k, a, b, c, d in ATTR.findall(text or ""):
+        v = html.unescape(a or b or c or d)
+        if k == "name" and not name:
+            name = v
+        else:
+            args[k] = v
+    return name, args
 
 
 # Arguments that hold a whole file, an edit or a command. Weak models put them into the opening tag as an attribute
@@ -131,7 +148,11 @@ def big_attr_call(raw: str) -> tuple[str, dict, str] | None:
     if not rest.endswith(quote):
         return None
     value = rest[:-1]
-    args = attrs(before)
+    if tag in ("tool", "tools"):  # the first name= is the tool, a second one its own argument
+        tname, args = tool_attrs(before)
+        args = {"\0tool": tname, **args}
+    else:
+        args = attrs(before)
     args.update({k: html.unescape(v) for k, v in tail.items()})
     if key in ("old", "old_string", "search") and (p := list(_PAIR_SPLIT.finditer(value))):
         # old="..." new="...": both are big; the last  " new="  splits them
@@ -195,6 +216,36 @@ def _dsml(raw: str) -> ToolCall | None:
     return ToolCall(m.group(1), {}, "", params)
 
 
+def loose_args(text: str) -> dict | None:
+    """Arguments as weak models write them outside a real function call: JSON, JSON in a list ([{...}]), with
+    unquoted keys or ranges ("lines": 1030-1070), single quotes, Gemma's <escape> quotes, or nothing at all."""
+    text = (text or "").strip()
+    if not text or text in ("()", "{}", "[]"):
+        return {}
+    if text.startswith("(") and text.endswith(")"):
+        text = text[1:-1].strip()
+    if text.startswith("[") and text.endswith("]"):
+        text = text[1:-1].strip()
+    if not text.startswith("{"):
+        text = "{" + text + "}"
+    tries = [text]
+    fixed = text.replace("<escape>", '"')
+    fixed = re.sub(r"(?<=[{,])\s*([A-Za-z_][\w-]*)\s*:", r'"\1":', fixed)  # bare keys
+    fixed = re.sub(r':\s*(\d+\s*-\s*\d+)\s*(?=[,}])', r': "\1"', fixed)  # 1030-1070
+    tries.append(fixed)
+    tries.append(re.sub(r"'([^'\n]*)'", r'"\1"', fixed))
+    for t in tries:
+        try:
+            d = json.loads(t)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(d, dict):
+            if isinstance(d.get("arguments"), dict) and len(d) <= 2:
+                return d["arguments"]
+            return d
+    return None
+
+
 def parse_tool(raw: str, names: set[str] | frozenset[str] = frozenset()) -> ToolCall | None:
     raw = _normalize(raw.strip())
     if raw.startswith(f"<{DSML}invoke"):
@@ -207,6 +258,11 @@ def parse_tool(raw: str, names: set[str] | frozenset[str] = frozenset()) -> Tool
         except json.JSONDecodeError:
             args = None
         return ToolCall(m.group(1), {}, "", args) if m and isinstance(args, dict) else None
+    if raw.startswith(GEMMA_OPEN):  # <|tool_call>call:NAME[{"path": "a", "lines": 1030-1070}]<|tool_call|>
+        m = re.match(r"<\|tool_call>\s*(?:call\s*:\s*)?(?:functions\.)?([\w.-]+)\s*(.*?)\s*(?:<\|?/?tool_call\|>)?\s*$",
+                     raw, re.S)
+        args = loose_args(m.group(2)) if m else None
+        return ToolCall(m.group(1), {}, "", args) if m and args is not None else None
     if raw.startswith('<invoke name="'):  # MiniMax M2: the DSML shape without its prefix
         return _dsml(raw.replace("<invoke", f"<{DSML}invoke").replace("</invoke>", f"</{DSML}invoke>")
                      .replace("<parameter", f"<{DSML}parameter").replace("</parameter>", f"</{DSML}parameter>"))
@@ -247,14 +303,13 @@ def parse_tool(raw: str, names: set[str] | frozenset[str] = frozenset()) -> Tool
         return ToolCall(d.get("name", ""), {}, "", args) if d.get("name") else None
     if raw.startswith("<tool") and (big := big_attr_call(raw)):
         args = big[1]
-        name = args.pop("name", "")
+        name = args.pop("\0tool", "") or args.pop("name", "")
         return ToolCall(name, args, big[2]) if name else None
     m = re.match(r"<tool\b([^>]*)>(.*?)(?:</tool>)?\s*$", raw, re.S)
     if not m:
         return None
     head, body = _split_open(m.group(1), m.group(2))
-    args = attrs(head)
-    name = args.pop("name", "")
+    name, args = tool_attrs(head)
     if not name and body.strip().startswith("{"):  # <tool>{"name": ..., "arguments": {...}}</tool>
         return parse_tool(f"<tool_call>{body.strip()}</tool_call>")
     return ToolCall(name, *_lift_args(args, body)) if name else None
@@ -277,7 +332,10 @@ _ARG_NAMES = ("path", "format", "title", "url", "query", "command", "source", "t
               "file", "save", "name", "lang", "language", "mode", "id", "shell", "cwd", "append", "theme", "style")
 _LEAD_ARG = re.compile(
     r'\s*(?:<parameter\s+name\s*=\s*"([\w.-]+)"\s*>(.*?)</parameter>|<parameter=([\w.-]+)>(.*?)</parameter>'
-    r'|<(arguments|args|parameters)>\s*(\{.*?\})\s*</\5>|<(' + "|".join(_ARG_NAMES) + r')>([^<]{0,400})</\7>)',
+    r'|<(arguments|args|parameters)>\s*(\{.*?\})\s*</\5>|<(' + "|".join(_ARG_NAMES) + r')>([^<]{0,400})</\7>'
+    # GLM pairs inside a <tool> body (<arg_key>db</arg_key><arg_value>shop</arg_value>; a value closed with
+    # </arg_key> by mistake too): they went to MariaDB as the SQL and to bash as the command (30B on NVIDIA, live).
+    r'|<arg_key>\s*([\w.-]+)\s*</arg_key>\s*<arg_value>(.*?)</arg_(?:value|key)>)',
     re.S)
 _CONTENT_KEYS = ("content", "body", "html", "markdown", "text", "code", "command", "query")
 
@@ -296,6 +354,8 @@ def _lift_args(args: dict, body: str) -> tuple[dict, str]:
             if not isinstance(obj, dict):
                 break
             lifted.update({k: v if isinstance(v, str) else json.dumps(v, ensure_ascii=False) for k, v in obj.items()})
+        elif m.group(9):
+            lifted[m.group(9)] = m.group(10).strip("\n")
         else:
             lifted[m.group(7)] = m.group(8).strip()
         pos = m.end()
@@ -552,6 +612,20 @@ class StreamSplitter:
                 self.buf, self.open = self.buf[idx:], self.tags[i]
                 self._scan = 0
             opener, close = self.open
+            if opener == GEMMA_OPEN:
+                # <|tool_call>call:NAME[...]<|tool_call|> / <tool_call|> / <|/tool_call|>, or the next call's opener
+                # with no closer at all (nemotron on NVIDIA wrote three in a row; they reached the chat as text).
+                m = GEMMA_END.search(self.buf, len(opener))
+                nxt = self.buf.find(opener, len(opener))
+                if m and (nxt < 0 or m.start() < nxt):
+                    block, self.buf = self.buf[:m.start()] + close, self.buf[m.end():]
+                elif nxt >= 0:
+                    block, self.buf = self.buf[:nxt].rstrip() + close, self.buf[nxt:]
+                else:
+                    return out
+                out.append(("tool", block)) if parse_tool(block, self.names) else self._visible(out, block)
+                self.open = None
+                continue
             # Searched from where the last chunk's search stopped (minus a split closing tag): a whole file streamed
             # as one tool call was scanned from its start on every chunk, slower and slower as it grew.
             start = getattr(self, "_scan", 0)
@@ -563,6 +637,14 @@ class StreamSplitter:
                 block, self.buf = self.buf[:gt + 1], self.buf[gt + 1:]
                 out.append(("tool", block)) if parse_named(block, self.names) else self._visible(out, block)
                 self.open = None
+                continue
+            if opener in ("<tool ", "<tools ") and (two := split_unclosed(self.buf)) and two[0].endswith("/>"):
+                # <tool name="wsl_env" action="sql" path="a.sql" /> and the next call right after it: complete on its
+                # own. Waiting for a </tool> that never came read every later call of the reply into the first one
+                # (a body="..." value ran into '" />\n<tool name="wsl_env', the second import never ran; 550B live).
+                block, self.buf = two[0], two[1]
+                out.append(("tool", block)) if parse_tool(block, self.names) else self._visible(out, block)
+                self.open, self._scan = None, 0
                 continue
             if end < 0:
                 if opener in THINK_OPENERS:
@@ -603,6 +685,8 @@ class StreamSplitter:
             out = []
             self._visible(out, rest)
             return out
+        if self.open and self.open[0] == GEMMA_OPEN and parse_tool(rest.rstrip() + self.open[1], self.names):
+            return [("tool", rest.rstrip() + self.open[1])]  # the last call of the reply, never closed
         if self.open and self.open[0] in ("<tool ", "<tools ") and rest.rstrip().endswith("/>") \
                 and parse_tool(rest.rstrip(), self.names):
             return [("tool", rest.rstrip())]  # <tool name="write_file" path="a" content="..."/>: complete, self-closed
