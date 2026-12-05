@@ -6,9 +6,22 @@
 A full-scale software development and command center: autonomous, multi-agent, working with local and cloud LLMs.
 
 ## Current State
-- **Date:** 2026-11-21
-- **Active task:** v0.16.0 done (connection check of silent streams, paid + free AI video, media model pickers, live model lists without embeddings / retired models, MCP tabs, installer progress). v0.15.1 done (internet drops: detected, shown, tasks wait and resume on the same model; installer offline / proxy handling). v0.15.0 done (step-log fixes, modular orchestrator / registry, pro installer). v0.12.0 done (weak models: plain-text tool calls run, requested files checked on disk, system_info, chat search, model record, LM Studio memory relief, test suite, orchestrator split). v0.11.0 done (full audit: lean prompt, continuity after drops and model switches, RAM / VRAM guard that keeps the model loaded, exact WebSocket reconnects, race fixes). v0.10.7 done (bulk select/delete, abilities from the first message, tool detection in 14 languages, no-split writing). v0.10.6 done (web design + stock_photo, page JS/broken-image testing, context anchored on real counts, local window growth, Markdown live answers). v0.10.5 done (real token data, vision model, settings audit). v0.10.4 done (settings, local GPU, MCP, toolchain, skills). v0.10.3 done (live tests: Evren auto, NVIDIA Nemotron 3 Ultra 550B, Groq).
-- **Last major release:** v0.10.0, which added:
+- **Date:** 2026-12-05
+- **Current version:** v0.26.0 (released 2026-12-05; `VERSION`, tag `v0.26.0`, asset `AI_IQ_300_v0.26.0.zip`).
+- **Active task:** none open. Documentation sync after v0.26.0: new README banners (`screenshots/banner_en_2.png`, `banner_tr_2.png`), this header brought up to date, `check_docs.py` English / Turkish parity check in CI.
+- **Last release:** v0.26.0, Workflow Studio (drag-and-drop automations on a schedule: daily / interval / cron triggers, AI and tool nodes, branches, retries, time limits, run history, templates, AI drafts) and the community files (`CONTRIBUTING`, `CODE_OF_CONDUCT`, `SECURITY`, `ACCESSIBILITY`, issue / PR templates).
+- **Recent releases:**
+  - v0.25.2: MCP Try tool picker works again, About roadmap up to date
+  - v0.25.1: native tools for Claude / GPT / Gemini, WSL keep-alive, safer multi-block edits, per-chat / per-project memory, live working memory, JavaScript compile check
+  - v0.25.0: remote control from the phone (QR pairing), setup profiles, App Factory, phone terminal
+  - v0.24.0: Environment panel (folder, instructions, memory, environment variables, context, outputs)
+  - v0.23.0: PHP / MySQL test server in WSL2
+  - v0.22.0: full ElevenLabs integration, cloud voice balance, one emotion system
+  - v0.21.0: 18 local Turkish voice packs, voice clone studio
+- **Release notes:** [CHANGELOG.md](CHANGELOG.md) (user-facing, newest first). The sections below are the technical record per version, newest first.
+- **Older milestones:** v0.10.x–v0.16.0 (document engine, resume after interruption, parallel tools, weak-model tool parsing, RAM / VRAM guard, internet-drop recovery, AI video, MCP); v0.6 (uninterrupted orchestration, todo tool, automatic skills). Their earlier summary, kept for history:
+- **v0.16.0 and before:** v0.16.0 done (connection check of silent streams, paid + free AI video, media model pickers, live model lists without embeddings / retired models, MCP tabs, installer progress). v0.15.1 done (internet drops: detected, shown, tasks wait and resume on the same model; installer offline / proxy handling). v0.15.0 done (step-log fixes, modular orchestrator / registry, pro installer). v0.12.0 done (weak models: plain-text tool calls run, requested files checked on disk, system_info, chat search, model record, LM Studio memory relief, test suite, orchestrator split). v0.11.0 done (full audit: lean prompt, continuity after drops and model switches, RAM / VRAM guard that keeps the model loaded, exact WebSocket reconnects, race fixes). v0.10.7 done (bulk select/delete, abilities from the first message, tool detection in 14 languages, no-split writing). v0.10.6 done (web design + stock_photo, page JS/broken-image testing, context anchored on real counts, local window growth, Markdown live answers). v0.10.5 done (real token data, vision model, settings audit). v0.10.4 done (settings, local GPU, MCP, toolchain, skills). v0.10.3 done (live tests: Evren auto, NVIDIA Nemotron 3 Ultra 550B, Groq).
+- **v0.10.0** added:
   - a professional document engine (Chromium PDF/HTML + KaTeX, designed DOCX/PPTX/XLSX)
   - adjustable stream timeouts and chunked writing
   - resume after interruption with run_state.json
@@ -17,7 +30,7 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - a rich message box with message paging, copy, delete and quote
   - right-click menus and a grouped changes card
   - media players, service cards and a quota/balance screen
-- **Earlier:** v0.6, which added:
+- **v0.6** added:
   - uninterrupted orchestration: resume, heartbeat during silent tool writing, in-task context trimming and summarizing, live context counting, cleanup of stuck steps, guards against repeated calls and unfounded file claims
   - the todo tool with a live to-do list
   - automatic skill detection (use_skill)
