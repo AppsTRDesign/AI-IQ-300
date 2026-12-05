@@ -1,0 +1,59 @@
+name: Bug report / Hata bildirimi
+description: Something does not work as expected. / Bir şey beklendiği gibi çalışmıyor.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Security problems go through the [security policy](https://github.com/AppsTRDesign/AI-IQ-300/blob/main/SECURITY.md), not here. Remove API keys and personal data from logs and screenshots.
+        Bildirdiğiniz için teşekkürler! Güvenlik sorunları burada değil [güvenlik politikası](https://github.com/AppsTRDesign/AI-IQ-300/blob/main/SECURITY.tr.md) üzerinden bildirilir. Kayıtlardan ve ekran görüntülerinden API anahtarlarını ve kişisel bilgileri silin.
+  - type: input
+    id: version
+    attributes:
+      label: Version / Sürüm
+      description: About page or the VERSION file. / Hakkında sayfası ya da VERSION dosyası.
+      placeholder: "0.25.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system / İşletim sistemi
+      options: ["Windows 11", "Windows 10", "Linux", "macOS", "Phone (remote control) / Telefon (uzaktan kontrol)"]
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model and provider / Model ve sağlayıcı
+      placeholder: "qwen3-coder:30b (Ollama), claude-sonnet (Anthropic) ..."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? / Ne oldu?
+      description: What you did, what you expected and what happened instead. / Ne yaptınız, ne beklediniz, bunun yerine ne oldu.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Yeniden oluşturma adımları
+      placeholder: |
+        1.
+        2.
+        3.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or console output / Kayıtlar ya da konsol çıktısı
+      description: From data/logs/ or the browser console. / data/logs/ klasöründen ya da tarayıcı konsolundan.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks / Kontroller
+      options:
+        - label: I use the latest release. / En yeni sürümü kullanıyorum.
+          required: true
+        - label: I removed API keys and personal data. / API anahtarlarını ve kişisel bilgileri sildim.
+          required: true
