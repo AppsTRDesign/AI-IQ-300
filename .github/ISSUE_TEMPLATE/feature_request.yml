@@ -1,0 +1,42 @@
+name: Feature request / Özellik isteği
+description: An idea that would make AI IQ 300 better. / AI IQ 300'ü daha iyi yapacak bir fikir.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / Sorun
+      description: What are you trying to do, and what gets in the way? / Ne yapmaya çalışıyorsunuz, önünüze ne çıkıyor?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Proposed solution / Önerilen çözüm
+      description: How should it work? Screens, settings, tools. / Nasıl çalışmalı? Ekranlar, ayarlar, araçlar.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives / Alternatifler
+      description: Other ways you considered or use today. / Düşündüğünüz ya da bugün kullandığınız başka yollar.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area / Alan
+      options:
+        - Chat and agents / Sohbet ve ajanlar
+        - Models and providers / Modeller ve sağlayıcılar
+        - Tools (files, shell, browser, web) / Araçlar (dosya, kabuk, tarayıcı, web)
+        - Workflows and automation / İş akışları ve otomasyon
+        - Media (images, voices, video) / Medya (resim, ses, video)
+        - Remote control and phone / Uzaktan kontrol ve telefon
+        - Interface and accessibility / Arayüz ve erişilebilirlik
+        - Other / Diğer
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contribution / Katkı
+      options:
+        - label: I would like to help build it. / Geliştirilmesine yardım etmek isterim.

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability / Güvenlik açığı
+    url: https://github.com/AppsTRDesign/AI-IQ-300/security/advisories/new
+    about: Report privately, never in a public issue. / Herkese açık issue ile değil, özel olarak bildirin.
+  - name: Releases and downloads / Sürümler ve indirmeler
+    url: https://github.com/AppsTRDesign/AI-IQ-300/releases
+    about: The newest version and its release notes. / En yeni sürüm ve sürüm notları.
