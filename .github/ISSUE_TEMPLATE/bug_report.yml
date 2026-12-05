@@ -12,7 +12,7 @@ body:
     attributes:
       label: Version / Sürüm
       description: About page or the VERSION file. / Hakkında sayfası ya da VERSION dosyası.
-      placeholder: "0.25.2"
+      placeholder: "0.26.0"
     validations:
       required: true
   - type: dropdown

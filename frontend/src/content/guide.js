@@ -664,6 +664,52 @@ Model ekran görüntüsünden tahmin etmez: sayfayı **erişilebilirlik ağacı*
 - Hatalar (hız sınırı, kota, eksik anahtar, engel) Türkçe ve İngilizce gösterilir.
 ` },
     ] },
+    { id: "flows", title: "Otomasyonlar", icon: "flow", articles: [
+      { id: "workflows", title: "İş akışı stüdyosu", summary: "Araçları sürükle-bırak adımlarla zincirleyin; tek tıkla ya da zamanında çalışsın.", md: `
+**Açmak:** sol çubukta **Otomasyonlar** simgesi.
+
+Bir iş akışı, uygulamanın araçlarını (web araması, resim üretimi, seslendirme, video kurgu, belge, Google Drive, MCP…) sırayla çalıştıran adımlardan oluşur. Ajanların kullandığı araçların aynısıdır; model sohbetine gerek kalmadan, her seferinde aynı düzende çalışır.
+
+**Adım türleri**
+- **Tetikleyici:** akışın nasıl başladığı: **elle**, **her gün belirli saatte** (gün seçimiyle), **N dakikada bir** ya da **cron ifadesi** (\`0 9 * * 1-5\` = hafta içi 09:00).
+- **Yapay zekâ:** bir modele istem gönderir (otomatik ya da seçtiğiniz model). **JSON cevap** açıksa sonraki adımlar alanları \`{{adım.json.alan}}\` olarak okur.
+- **Araç:** kayıtlı her araç; argümanlar aracın şemasından form olarak gelir.
+- **Koşul:** bir değeri karşılaştırır (içerir, eşittir, kalıba uyar, büyüktür…); yeşil nokta **evet**, kırmızı nokta **hayır** dalıdır.
+- **Bekle:** sonraki adımdan önce saniye cinsinden bekler.
+- **Bildirim:** açık her uygulama penceresine, bilgisayara ve eşleşmiş telefonlara mesaj.
+
+**Tuval**
+- Adımı sürükleyerek taşıyın; alttaki noktadan başka bir adıma sürükleyerek bağlayın. Bir bağlantıya tıklayıp **Delete** ile silin.
+- Fare tekerleği yakınlaştırır, boş alanı sürüklemek kaydırır, **Ekrana sığdır** hepsini gösterir.
+- Telefonda tuval yerine adım listesi görünür; bir adıma dokununca ayarları alttan açılır.
+
+**Değerler (şablonlar)**
+- \`{{adım}}\` ya da \`{{adım.output}}\`: o adımın ürettiği metin. \`{{adım.files}}\`: yazdığı dosyalar, \`{{adım.file}}\`: ilki.
+- \`{{trigger.date}}\`, \`{{trigger.time}}\`, \`{{now}}\`: çalıştırmanın başlangıç zamanı; \`{{workflow.name}}\`: akışın adı.
+- Alanın altındaki **Değer ekle** çipleri imlecin olduğu yere ekler. JSON metinlerde (video zaman çizelgesi, MCP argümanları) eklenen değerler otomatik kaçışlanır.
+
+**Çalıştırma**
+- **Çalıştır** akışı şimdi başlatır; adımlar canlı olarak mavi (çalışıyor), yeşil (bitti), kırmızı (hata) ya da gri (atlandı) olur.
+- Her adımın **Yeniden deneme** (0-5) ve **Süre sınırı** ayarı vardır. Kapalı bir adım atlanmadan geçilir.
+- **Çalıştırma geçmişi** son 40 çalıştırmayı adım adım çıktılar ve dosya bağlantılarıyla gösterir.
+- Dosyalar akışın kendi klasörüne kaydedilir (**İş akışı ayarları > Dosya klasörü**).
+` },
+      { id: "workflow-schedule", title: "Zamanlanmış çalıştırma ve izinler", summary: "Açık/Kapalı, kaçan çalıştırmalar, uyku modu, onay gereken adımlar.", md: `
+- Zamanlı bir akış yalnızca **Açık** iken ve uygulama çalışırken kendiliğinden çalışır. Listede bir sonraki çalıştırma saati görünür.
+- **Kaçan çalıştırmayı yap:** planlanan saatte uygulama kapalıysa açıldığında bir kez çalışır; kapalıysa o çalıştırma atlanır.
+- Zamanlı bir akış açıkken Windows'ta bilgisayar uyku moduna geçmez; böylece çalıştırmalar kaçmaz.
+- **İzinler** sohbetteki modların aynısıdır: **Onay iste**, **Benim için onayla**, **Tam erişim**. *Onay iste* modunda onay gereken her adım editörün üstünde ve bildirimle sizi bekler.
+- Şablonlar ve cümleden oluşturulan akışlar **kapalı** başlar: adımlarına bakın, sonra açın.
+` },
+      { id: "workflow-templates", title: "Şablonlar ve cümleden akış", summary: "Günlük haber videosu, site kontrolü, haftalık rapor; tek cümleyle yeni akış.", md: `
+**Şablonlar** (Otomasyonlar > Şablonlar):
+- **Günlük haber videosu:** her gün 09:00'da haberleri arar, bir model senaryo yazar, üç resim ve seslendirme üretir, videoyu kurgular ve bildirir.
+- **Site kontrolü:** 30 dakikada bir bir adresi açar; hata görürse bildirir.
+- **Haftalık rapor:** pazartesi 09:00'da bir konuyu araştırır, Word raporu yazar, Google Drive'a yükler.
+
+**Cümleden** düğmesi: *"Hafta içi her gün 08:30'da dolar kurunu ara, 40'ın üstündeyse bana bildir"* gibi bir cümle yazın; model bunu adımlara çevirir, eksik bir şey varsa bir kez düzeltir ve akışı tuvale yerleştirir. Açmadan önce adımları kontrol edin.
+` },
+    ] },
     { id: "voice", title: "Ses", icon: "mic", articles: [
       { id: "emotion", title: "Duygulu seslendirme ve bulut sesleri", summary: "Duygu, satır içi etiketler, ElevenLabs kütüphanesi, klon, bakiye.", md: `
 ## Tek duygu sistemi
@@ -1399,6 +1445,52 @@ When you say "test this", the model no longer just reads code: it starts the pro
 - A service out of quota or rate limited is skipped until it resets and the next one is used; when all are off the free **Pollinations (FLUX)** steps in (system services show green without a test).
 - **Stock photos:** Pexels, Pixabay, Unsplash (with keys), then Openverse and Wikimedia Commons. The step line names the provider a photo came from; pages get an author/licence line.
 - Errors (rate limit, quota, missing key, blocked) are shown in English and Turkish.
+` },
+    ] },
+    { id: "flows", title: "Automations", icon: "flow", articles: [
+      { id: "workflows", title: "Workflow Studio", summary: "Chain tools into drag-and-drop steps that run with one click or on a schedule.", md: `
+**Open it:** the **Automations** icon in the left rail.
+
+A workflow is a set of steps that run the app's tools in order (web search, image generation, voice-over, video editing, documents, Google Drive, MCP…). They are the same tools the agents use; a workflow runs them the same way every time, without a chat with a model.
+
+**Step types**
+- **Trigger:** how the workflow starts: **by hand**, **every day at a time** (with weekdays), **every N minutes**, or a **cron expression** (\`0 9 * * 1-5\` = weekdays at 09:00).
+- **AI prompt:** sends a prompt to a model (automatic or the one you pick). With **JSON answer** on, later steps read fields as \`{{step.json.field}}\`.
+- **Tool:** any registered tool; its arguments come as a form built from the tool's schema.
+- **Condition:** compares a value (contains, equals, matches a pattern, greater than…); the green dot is the **yes** branch, the red dot the **no** branch.
+- **Wait:** waits a number of seconds before the next step.
+- **Notification:** a message on every open app window, the computer and paired phones.
+
+**Canvas**
+- Drag a step to move it; drag from its bottom dot onto another step to connect them. Click a connection and press **Delete** to remove it.
+- The mouse wheel zooms, dragging empty space pans, **Fit to screen** shows everything.
+- On a phone the canvas becomes a step list; tap a step to open its settings in a sheet.
+
+**Values (templates)**
+- \`{{step}}\` or \`{{step.output}}\`: the text that step produced. \`{{step.files}}\`: the files it wrote, \`{{step.file}}\`: the first one.
+- \`{{trigger.date}}\`, \`{{trigger.time}}\`, \`{{now}}\`: when the run started; \`{{workflow.name}}\`: the workflow's name.
+- The **Insert a value** chips under a field insert at the cursor. In JSON texts (a video timeline, MCP arguments) inserted values are escaped for you.
+
+**Running**
+- **Run** starts the workflow now; steps turn blue (running), green (done), red (failed) or grey (skipped) live.
+- Every step has **Retries** (0-5) and a **Time limit**. A switched-off step is passed through.
+- **Run history** shows the last 40 runs step by step, with outputs and file links.
+- Files are saved in the workflow's own folder (**Workflow settings > Files folder**).
+` },
+      { id: "workflow-schedule", title: "Scheduled runs and permissions", summary: "On/off, missed runs, sleep, steps that need approval.", md: `
+- A timed workflow runs by itself only while it is switched **On** and the app is running. The list shows the next run time.
+- **Catch up missed runs:** if the app was closed at the scheduled time, the workflow runs once when it opens; otherwise that run is skipped.
+- While a timed workflow is on, Windows does not put the computer to sleep, so its runs are not missed.
+- **Permissions** are the same modes as the chat: **Ask for approval**, **Approve for me**, **Full access**. With *Ask for approval*, each step that needs it waits for you above the editor and as a notification.
+- Templates and workflows made from a sentence start **switched off**: check their steps, then switch them on.
+` },
+      { id: "workflow-templates", title: "Templates and workflows from a sentence", summary: "Daily news video, uptime check, weekly report; a new workflow from one sentence.", md: `
+**Templates** (Automations > Templates):
+- **Daily news video:** every day at 09:00 it searches the news, a model writes a script, it makes three images and a voice-over, edits the video and notifies you.
+- **Uptime check:** opens an address every 30 minutes and notifies you when it sees an error.
+- **Weekly report:** on Mondays at 09:00 it researches a topic, writes a Word report and uploads it to Google Drive.
+
+The **From a sentence** button: write a sentence such as *"Every weekday at 08:30 search the dollar rate, and notify me if it is above 40"*; the model turns it into steps, fixes anything missing once, and lays the workflow out on the canvas. Check the steps before switching it on.
 ` },
     ] },
     { id: "voice", title: "Voice", icon: "mic", articles: [

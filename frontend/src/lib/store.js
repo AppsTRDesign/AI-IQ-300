@@ -64,6 +64,11 @@ export const useStore = create((set, get) => ({
   catalog: { skills: [], agents: [] },
   mcpTools: [], // [{name: "server/tool", description}] of the running MCP servers (the composer's # picker)
   mcpTool: null, // a tool sent from Settings > MCP > Try to the composer
+  // Workflow Studio: live runs ({run_id: {workflow_id, status, nodes: {node_id: {status, output, error, files}}}}),
+  // approval cards of workflow steps, and a counter the list watches to reload.
+  wfLive: {},
+  wfApprovals: [],
+  wfTick: 0,
   projects: [],
   sessions: [],
   expanded: {},
@@ -716,6 +721,7 @@ export const useStore = create((set, get) => ({
       return runs[sid];
     };
     let boot = s.boot, resync = false, netEvt = null;
+    let wfLive = s.wfLive, wfApprovals = s.wfApprovals, wfTick = s.wfTick;
     const logCopied = new Set(); // a process's log array is copied once per batch, not once per line
     for (const e of events) {
       const p = e.payload || {};
@@ -744,6 +750,25 @@ export const useStore = create((set, get) => ({
         continue;
       }
       if (e.topic === "servers") { serversTick += 1; continue; }
+      if (e.topic === "workflow") {
+        if (wfLive === s.wfLive) wfLive = { ...wfLive };
+        if (e.type === "run") {
+          const cur = wfLive[p.id] || { nodes: {} };
+          const nodes = { ...cur.nodes };
+          for (const [k, v] of Object.entries(p.nodes || {})) nodes[k] = { ...(nodes[k] || {}), status: v };
+          wfLive[p.id] = { ...cur, workflow_id: p.workflow_id, status: p.status, error: p.error, started: p.started, ended: p.ended, nodes };
+          if (p.status !== "running") wfTick += 1;
+          if (p.status !== "running" && Date.now() / 1000 - e.ts < 20 && p.status !== "stopped")
+            systemNotify(p.name || "", get().t(p.status === "ok" ? "wf_run_ok" : "wf_run_error"), `wf-${p.workflow_id}`);
+        } else if (e.type === "node") {
+          const cur = wfLive[p.run_id] || { workflow_id: p.workflow_id, status: "running", nodes: {} };
+          wfLive[p.run_id] = { ...cur, nodes: { ...cur.nodes, [p.node_id]: { status: p.status, output: p.output, error: p.error, files: p.files, attempts: p.attempts } } };
+        } else if (e.type === "notify" && Date.now() / 1000 - e.ts < 20) {
+          setTimeout(() => get().notify(p.title, "ok", p.text), 0);
+          systemNotify(p.title, p.text || "", `wfn-${p.run_id}`);
+        }
+        continue;
+      }
       if (e.topic === "memory") { memoryTick += 1; continue; }
       if (e.topic === "process") {
         if (e.type === "started" || e.type === "exit" || (e.type === "state" && p.background)) serversTick += 1;
@@ -781,6 +806,11 @@ export const useStore = create((set, get) => ({
       if (e.topic !== "run") continue;
       if (e.type === "title") { // the model named the chat after its first answer
         set((st) => ({ sessions: st.sessions.map((x) => (x.id === p.session_id ? { ...x, title: p.title, title_auto: 2 } : x)) }));
+        continue;
+      }
+      if (e.type.startsWith("approval.") && String(p.run_id || "").startsWith("wf-")) { // a workflow step asks
+        wfApprovals = [...wfApprovals.filter((x) => x.approval_id !== p.approval_id), ...(e.type === "approval.request" ? [p] : [])];
+        if (e.type === "approval.request" && Date.now() / 1000 - e.ts < 20) systemNotify(get().t("rc_n_approval"), p.op?.tool || "", `approval-${p.run_id}`);
         continue;
       }
       if (e.type.startsWith("approval.")) {
@@ -878,7 +908,7 @@ export const useStore = create((set, get) => ({
       const outputs = [...newOut.reverse(), ...(base.outputs || [])].filter((o) => !seen.has(o.path) && seen.add(o.path));
       ctxNext = { ...base, outputs };
     }
-    set({ runs, processes, logs, messages, modelStatus, lastSeq, fsTick, serversTick, memoryTick, boot, ...(ctxNext ? { context: ctxNext } : {}) });
+    set({ runs, processes, logs, messages, modelStatus, lastSeq, fsTick, serversTick, memoryTick, boot, wfLive, wfApprovals, wfTick, ...(ctxNext ? { context: ctxNext } : {}) });
     if (refresh) get().refreshSessions();
     if (resync && s.boot) get().resync(); // not on the first connection of a page (bootstrap loads everything)
     if (netEvt) get().applyNet(netEvt);

@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.25.2-2563eb" alt="version">
+  <img src="https://img.shields.io/badge/version-0.26.0-2563eb" alt="version">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -24,21 +24,20 @@ AI IQ 300 is a **software development and automation hub** that runs on your own
 
 ## 🆕 What's new
 
-### v0.25.2 · Native tools for Claude / GPT / Gemini, WSL sites stay up, per-chat memory, live working memory
+### v0.26.0 · Workflow Studio: drag-and-drop automations on a schedule
 
-**Cloud models use the tools natively, PHP sites keep running through the tests, and the model remembers.** v0.25.2 fixes the tool picker of Settings > MCP > Try and brings the About page's roadmap up to date.
+**Chain the app's tools into workflows that run with one click or by themselves.** A new **Automations** page puts every tool (web search, image generation, voice-over, video editing, documents, Google Drive, MCP…) on a canvas as a step, next to AI, condition, wait and notification steps.
 
 | | Highlight |
 |---|---|
-| 🛠️ | **Native function calling for Claude, GPT, Gemini, Grok, DeepSeek, Mistral:** no more "I can't, run it yourself"; an Anthropic refusal moves the task on instead of ending it |
-| 🐧 | **WSL sites stay up:** a keep-alive holds WSL running while sites exist; browser tools wake it and retry; `/mnt/...` paths work everywhere |
-| ✏️ | **Safer multi-block edits:** a missing REPLACE marker no longer breaks the next block; an edit that would define a function twice is refused |
-| 🧠 | **Memory per chat and project:** `remember` saves notes in `data/memory/`; work facts stay in their chat / project, preferences apply everywhere; site, database, server and finished steps are saved while the task runs |
-| 🗺️ | **Live working memory:** every turn gets the real files, what each defines and uses, and what is missing (files, tables, translation keys), read from disk |
-| 🧪 | **JavaScript compiled after every write:** `.js` files and inline `<script>` blocks go through Node; errors come with line, code and a fix hint; console SyntaxErrors get file:line |
-| 🗂️ | **Claude-like Environment panel:** Workspace, Folder, Instructions (AIIQ.md), Memory, Remote Control, Context; full screen on phones |
-| 📁 | **Projects and folders like Claude's:** New project with a goal, file / folder upload and a linked local folder from the system dialog; Edit environment > Folders > Add |
-| 🖥️ | **Servers stay open:** a watch brings WSL sites back within seconds after any restart; the Environment panel lists Servers and Background tasks, each with Stop |
+| 🧩 | **Drag-and-drop canvas:** move steps, connect them from their dots, zoom and fit; on phones the canvas becomes a step list with settings in a sheet |
+| ⏰ | **Triggers:** by hand, every day at a time (with weekdays), every N minutes, or cron; catch-up for missed runs, and the PC stays awake while a timed workflow is on |
+| 🔀 | **AI, condition, wait, notify:** an AI step can answer in JSON for later steps; a condition splits the flow into yes / no branches |
+| 🔗 | **Values between steps:** `{{step.output}}`, `{{step.files}}`, `{{step.json.field}}`, `{{trigger.date}}`, inserted with chips; JSON texts are escaped for you |
+| 📜 | **Run history:** live step colours, retries and time limits per step, the last 40 runs with outputs and file links, files in the workflow's own folder |
+| 🛡️ | **Same permission modes as the chat:** with Ask for approval, each step that needs it waits for you above the editor and as a notification |
+| ✨ | **Templates and From a sentence:** daily news video, uptime check, weekly report to Drive; or describe a workflow in one sentence and the model lays it out |
+| 🤝 | **Community files:** contributing guide, code of conduct, security policy, accessibility statement, issue and pull request templates, in English and Turkish |
 
 Every version from v0.6 to today: **[CHANGELOG.md](CHANGELOG.md)** · Downloads: [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
@@ -193,6 +192,11 @@ From one sentence to a working app: the command is typed, the agent plans, write
 - **Sessions:** Every chat keeps its transcript, summaries, state file and uploads in `chat/<id>-session/`.
 - **Safety:** Three permission modes (Ask / Approve for me / Full access). Even in full access, a smart fence guards destructive commands. **Diff before approval:** when a file change needs approval, the card shows exactly what will change (added lines green, removed red; full content for a new file, the content to be deleted for a deletion) before you decide.
 - **UI:** Light/dark themes, fully responsive (settings and panels adapt to the width of their own column, so a narrow window never squeezes the text), menus that toggle open/closed on click, a jump-to-latest button while you scroll up, and an automated layout audit (4 widths × TR/EN: no overflow, overlap or controls stuck together); TR/EN built in and new languages translated automatically in one click (agent and skill texts included).
+
+**Automations**
+- **Workflow Studio:** the **Automations** page chains tools into steps on a drag-and-drop canvas: every registered tool is a step (its arguments are a form built from the tool's schema), plus AI prompt (optional JSON answer), condition (yes / no branches), wait and notification steps. Values flow between steps with `{{step.output}}`, `{{step.files}}` and `{{step.json.field}}`.
+- **Schedules:** by hand, every day at a time with weekdays, every N minutes or a cron expression; a switched-on timed workflow runs while the app is open, can catch up a missed run, and keeps Windows awake so runs are not missed.
+- **Runs:** live step states, retries and time limits per step, the chat's permission modes with approvals, a history of the last 40 runs with outputs and file links. Templates (daily news video, uptime check, weekly report to Drive) and **From a sentence**, where the model turns one sentence into a workflow.
 
 ## 📦 Requirements
 
@@ -382,7 +386,7 @@ See the in-app **Guide** for details.
 
 ```
 backend/   FastAPI · agent orchestrator · agent teams · provider adapters · MCP client · Tree-sitter · process manager · policy
-           Playwright screenshots · edge-tts voices
+           Playwright screenshots · edge-tts voices · workflow engine and scheduler (backend/app/workflows)
 frontend/  React + Vite + Tailwind · Monaco · Zustand · SheetJS · docx-preview
 agents/    Agent roles (Markdown)          skills/    Skills (Markdown)
 languages/ tr.json · en.json
@@ -420,7 +424,7 @@ The full project state (vision, architecture and folder layout, every completed 
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 
-**Now:** v0.14.1 is complete (mobile app testing with the Android emulator and Maestro, AI clips from text or images, HTML-first documents, pro PowerPoint / Excel previews, sturdier tools: pip into .venv, no loops, ordered to-do lists; big-task fixes: careful model switching with handover, quota switch mid-task, loop and overwrite protection, whole-file reads, translated errors). v0.13.0 is complete (Video Studio with draggable styled texts, live AI edits, effects, AI image-to-video, original and library music, mobile layout; logo maker; voice library with text to speech and speech to text; keyed image and photo services with quota fallback; MCP OAuth and self-install; `localhost-project` skill). v0.12.0 is complete (no false "done": plain-text tool calls are run, the requested file is checked on disk; `system_info` and the right-tool hint for weak models; full-text chat search; model report card; LM Studio memory guard; a test suite in the repo). v0.11.0 is complete (full audit: no stalls, nothing forgotten after drops and model switches, half-size first prompt, RAM / VRAM guard that keeps the model loaded, exact reconnects). v0.10.7 is complete (bulk select and delete, every ability from the first message, tool detection in 14 languages, no-split writing). v0.10.6 is complete (professional web design with real stock photos, pages tested for JS errors and broken images, a context meter anchored on the provider's real counts, no local-window overflow, Markdown-rendered live answers). v0.10.5: context from real token counts, vision model on screenshots, settings audit. v0.10.4: Settings, local GPU tuning, live sync, MCP from npm / PyPI / GitHub, automatic tool setup and eight new skills were all tested live.
+**Now:** v0.26.0 is complete: the Workflow Studio (drag-and-drop automations with schedules, AI / condition / wait / notification steps, run history, templates and workflows from a sentence) and the community files (contributing, code of conduct, security, accessibility, issue and pull request templates). Every earlier version is in [CHANGELOG.md](CHANGELOG.md).
 
 | Area | State |
 |---|---|
@@ -430,6 +434,14 @@ The full project state (vision, architecture and folder layout, every completed 
 | Toolchain | ffmpeg, git, gh, php, composer installed automatically (winget / brew / apt) |
 | Skills | site-test, remote-server, social-media, ads-manager, graphics, mcp-servers, packages, code-review |
 | Test servers | Android emulator + Maestro for mobile apps; WSL2 Ubuntu + Apache + PHP + MySQL + phpMyAdmin for PHP sites |
+
+## 🤝 Community
+
+- **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) · [Türkçe](CONTRIBUTING.tr.md)
+- **Code of conduct:** [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [Türkçe](CODE_OF_CONDUCT.tr.md)
+- **Security policy** (report vulnerabilities privately): [SECURITY.md](SECURITY.md) · [Türkçe](SECURITY.tr.md)
+- **Accessibility:** [ACCESSIBILITY.md](ACCESSIBILITY.md) · [Türkçe](ACCESSIBILITY.tr.md)
+- **Bugs and ideas:** [open an issue](https://github.com/AppsTRDesign/AI-IQ-300/issues/new/choose) · License: [MIT](LICENSE)
 
 ## 👤 Developer
 

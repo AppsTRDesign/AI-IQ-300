@@ -1,4 +1,4 @@
-import { BookOpen, Bot, FolderOpen, History, Home, Info, Settings, Sparkles } from "lucide-react";
+import { BookOpen, Bot, FolderOpen, History, Home, Info, Settings, Sparkles, Workflow } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 
 const ITEMS = [
@@ -7,6 +7,7 @@ const ITEMS = [
   { id: "sessions", icon: History, key: "sessions" },
   { id: "files", icon: FolderOpen, key: "files" },
   { id: "agents", icon: Bot, key: "agents" },
+  { id: "workflows", icon: Workflow, key: "wf_title" },
 ];
 
 export default function IconRail({ mobile }) {

@@ -14,6 +14,7 @@ import ProjectDialog from "./components/ProjectDialog";
 import RulesDialog from "./components/RulesDialog";
 import EnvironmentPanel from "./components/EnvironmentPanel";
 import RemotePair from "./components/RemotePair";
+import WorkflowsView from "./components/WorkflowsView";
 import { api } from "./lib/api";
 import { ConfirmDialog, Toaster } from "./components/Feedback";
 
@@ -43,7 +44,7 @@ if (typeof window !== "undefined") {
 }
 
 const VIEWS = { chat: ChatView, home: ChatView, settings: SettingsView, skills: CatalogView, agents: CatalogView, files: FilesView,
-  guide: GuideView, about: AboutView };
+  guide: GuideView, about: AboutView, workflows: WorkflowsView };
 
 // One Environment panel at a time: a side column on wide screens, a drawer over the chat on tablets / small
 // laptops, a bottom sheet on phones.
