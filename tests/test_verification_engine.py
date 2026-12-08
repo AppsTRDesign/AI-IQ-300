@@ -161,7 +161,10 @@ def test_media_check(tmp_path):
     r = asyncio.run(media_check.verify(tmp_path / "a.wav"))
     assert r.status == "PASS" and abs(r.facts["duration"] - 1.0) < 0.05
     (tmp_path / "v.mp4").write_bytes(b"not a video at all" * 10)
-    assert asyncio.run(media_check.verify(tmp_path / "v.mp4")).status == "FAILED"
+    # without ffprobe (a bare CI runner: the app adds static-ffmpeg's build at start) a video is never called good
+    import shutil
+    expected = "FAILED" if shutil.which("ffprobe") else "UNVERIFIED"
+    assert asyncio.run(media_check.verify(tmp_path / "v.mp4")).status == expected
 
 
 # ---- browser_verify ------------------------------------------------------------------------------------------------
