@@ -105,6 +105,10 @@ pypdf>=4.3
 pdfplumber>=0.11
 pypdfium2>=4.30
 #
+# pymupdf: the document verification engine reads every generated PDF back with it (pages, text, headings,
+#  tables, images: backend/app/tools/doc_check.py). Required: without it no PDF passes make_doc's check.
+pymupdf>=1.24
+#
 # svglib: Convert .svg vector graphics into ReportLab drawings for crisp PDF embedding.
 svglib>=1.5
 #
