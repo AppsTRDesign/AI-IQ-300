@@ -36,6 +36,7 @@ def test_a_browser_todo_stays_verified_after_a_document_is_written():
                           todos=[{"content": "Try the cart in the browser", "status": "completed",
                                   "verify": "verified", "verified_at": len(changed)}])
     changed.append("README.md")
-    assert tooling.todo_states(run, len(changed))[0]["state"] == "verified"
+    assert tooling.todo_states(run, len(changed))[0]["state"] == "completed"
     changed.append("shop/app.js")
-    assert tooling.todo_states(run, len(changed))[0]["state"] == "stale"
+    # v1.0.0: the list shows only pending / in_progress / completed; a later change does not relabel the item
+    assert tooling.todo_states(run, len(changed))[0]["state"] == "completed"

@@ -133,7 +133,7 @@ def test_deleting_delivery_invalidates_its_todo(monkeypatch):
                           written_names={"app.js"}, auto_ticked=0)
     tooling.reconcile_written(run, 1)
     tooling._auto_todo(run, "delete_file", {"path": "app.js"}, ToolResult(True, "deleted"), 2)
-    assert tooling.todo_states(run, 2)[0]["state"] == "stale"
+    assert tooling.todo_states(run, 2)[0]["state"] != "completed"
     assert run.todos[0]["status"] != "completed"
 
 

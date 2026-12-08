@@ -133,18 +133,18 @@ def test_a_passing_check_ticks_and_verifies_the_item(run):
     tooling.evidence_todo(run, ev.record("pytest", True, "4 passed in 1s", 3), 3)
     assert run.todos[1]["status"] == "completed" and run.todos[1]["verify"] == "verified"
     states = [t["state"] for t in tooling.todo_states(run, 3)]
-    assert states == ["unverified", "verified", "pending"]
-    assert tooling.todo_states(run, 4)[1]["state"] == "stale"  # a file changed after the check
+    assert states == ["completed", "completed", "in_progress"]  # v1.0.0: three plain states; the next one starts
 
 
 def test_a_failing_check_marks_the_item_failed(run):
     ev = Evidence()
     tooling.evidence_todo(run, ev.record("pytest", False, "1 failed in 1s", 1), 1)
-    assert run.todos[1]["status"] == "in_progress" and tooling.todo_states(run, 1)[1]["state"] == "failed"
+    assert run.todos[1]["status"] == "in_progress" and tooling.todo_states(run, 1)[1]["state"] == "in_progress"
+    assert run.todos[1].get("verify") == "failed"  # the engine still keeps the verdict
 
 
 def test_a_model_tick_without_proof_is_unverified(run):
-    assert tooling.todo_states(run, 0)[0]["state"] == "unverified"
+    assert tooling.todo_states(run, 0)[0]["state"] == "completed"
 
 
 def test_writing_a_later_file_does_not_close_earlier_items(monkeypatch):

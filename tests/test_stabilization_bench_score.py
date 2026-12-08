@@ -5,7 +5,11 @@ the Comparable Score uses the same rule for both agents."""
 import sys
 from pathlib import Path
 
+import pytest
+
 BENCH = Path(__file__).resolve().parents[1] / "eval" / "agent-benchmark"
+if not (BENCH / "score.py").is_file():  # the benchmark kit is local only until its results are published
+    pytest.skip("eval/agent-benchmark is not in this checkout", allow_module_level=True)
 sys.path.insert(0, str(BENCH))
 import score  # noqa: E402
 

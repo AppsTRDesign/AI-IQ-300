@@ -312,7 +312,10 @@ def test_the_same_failing_build_is_not_repeated_forever(tmp_path):
     bad = f"<h1>Python Report</h1><h2>Introduction</h2><p>{PARA * 9}</p>"
     first = _make(ctx, {"path": "docs/r.docx"}, bad)
     again = _make(ctx, {"path": "docs/r.docx"}, bad)
-    assert first.ok and not again.ok and "same content" in again.output
+    # v1.0.0: the same content may be built again (a converter error is not the source's fault); only the
+    # third identical result stops the loop.
+    third = _make(ctx, {"path": "docs/r.docx"}, bad)
+    assert first.ok and again.ok and "REPAIR_LIMIT" in third.output
     for i in range(3):  # different text, the same findings each time
         last = _make(ctx, {"path": "docs/r.docx"}, bad + f"<p>Extra line number {i} about the language.</p>")
     assert "REPAIR_LIMIT" in last.output or "same findings" in last.output
