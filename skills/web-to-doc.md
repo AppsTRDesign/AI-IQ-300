@@ -10,7 +10,7 @@ tools: research, web_search, fetch_url, read_file, list_dir, make_doc, write_fil
 ---
 Research, then write the result into the target document without damaging what is already there.
 
-1. Target: find the document the user named (`list_dir` if the path is unclear). Read it first (`read_file`; for .docx/.xlsx run a short Python script that prints its headings / sheet names) so the new content fits its structure, tone and language.
+1. Target: find the document the user named (`list_dir` if the path is unclear). Read it first (`read_file` for text files, `read_document` for .docx / .xlsx / .pdf / .pptx) so the new content fits its structure, tone and language.
 2. Research the requested content with `research` (one call per sub-topic, no repeats); keep URLs.
 3. Write the content type asked for:
    - Summary: TL;DR + key points.
@@ -21,4 +21,4 @@ Research, then write the result into the target document without damaging what i
    - .docx: Python with python-docx - open, add heading + paragraphs/table at the end or after the named heading, save to the same file.
    - .xlsx: Python with openpyxl - new sheet named after the topic, header row bold, sources in a last column.
    - No existing file: `make_doc` with a suitable type.
-5. Verify by reading the file back (headings or row count), then reply with the path, what was added where, and the sources.
+5. Verify by reading the file back (`read_document`: the new heading / rows are there; make_doc results already report what the new file holds), then reply with the path, what was added where, and the sources.

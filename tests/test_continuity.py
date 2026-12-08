@@ -100,3 +100,13 @@ def test_system_info_software_part(tmp_path):
     assert d["working_folder"]["path"] == str(tmp_path)
     assert d["working_folder"]["manifests"][0]["dependencies"] == ["express"]
     assert "httpx" in d["python_packages"] and "download" in d["github"] and "skills" in d
+def test_resume_requires_checkpoint_for_the_latest_request(monkeypatch):
+    from app.agents import continuity
+
+    state = {"run_id": "run", "user_msg_id": 53, "status": "cancelled", "request": "Build a report"}
+    monkeypatch.setattr(continuity, "_load_checkpoint", lambda sid: state)
+    assert continuity.resumable_checkpoint("session", 54) is None
+    assert continuity.resumable_checkpoint("session", 53) == state
+    assert "Build a report" in continuity.resume_note(state)
+    state["status"] = "ok"
+    assert continuity.resumable_checkpoint("session", 53) is None

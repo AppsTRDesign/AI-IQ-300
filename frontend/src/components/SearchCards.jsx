@@ -1,3 +1,4 @@
+import { thumbProps } from "../lib/thumb";
 import { memo, useState } from "react";
 import { ChevronDown, ExternalLink, Globe, BookOpenCheck } from "lucide-react";
 import { useStore, useT } from "../lib/store";
@@ -89,7 +90,7 @@ export function PhotoResults({ photos, rawUrl }) {
           <div key={p.path} className="group/ph flex min-w-0 gap-2.5 rounded-xl border border-line bg-elev p-1.5 pr-3 transition-colors hover:border-accent/50 hover:bg-hover">
             <button onClick={() => useStore.getState().openFile(p.path)} title={p.path}
               className="h-[68px] w-[92px] shrink-0 overflow-hidden rounded-lg bg-hover">
-              <img src={rawUrl(p.path)} alt={p.title} loading="lazy" decoding="async"
+              <img {...thumbProps(rawUrl(p.path))} alt={p.title} loading="lazy" decoding="async"
                 className="h-full w-full object-cover transition-transform duration-300 group-hover/ph:scale-[1.04]" />
             </button>
             <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">

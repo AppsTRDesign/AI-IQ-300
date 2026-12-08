@@ -43,6 +43,7 @@ CTX_RATIO: dict[str, float] = {}
 
 
 LAST_REAL: dict[str, tuple[str, int]] = {}  # chat id -> (model, the provider's prompt count of its last request)
+FIXED_EST: dict[str, int] = {}  # chat id -> system prompt + tool definitions + working memory of its last request
 
 
 _RATIO_FILE = None  # data/ctx_ratio.json: the learned ratios survive a restart (first turn uses real data too)

@@ -13,6 +13,7 @@ a chat are kept.
 from __future__ import annotations
 
 import json
+import re
 import time
 from pathlib import Path
 
@@ -38,8 +39,21 @@ def _short(v):
 def _first_error(step: dict) -> str:
     if step.get("status") != "error":
         return ""
-    text = str((step.get("data") or {}).get("output") or step.get("detail") or "")
-    line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+    d = step.get("data") or {}
+    text = str(d.get("output") or step.get("detail") or "")
+    if d.get("tool") in ("write_file", "edit_file"):
+        # The whole refusal: its later lines say what was received and which marker was missing.
+        return " ⏎ ".join(ln.strip() for ln in text.splitlines() if ln.strip())[:500]
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    if len(lines) > 1 and re.fullmatch(r"#{1,6}\s*\w+", lines[0]):
+        lines = lines[1:]  # MCP answers start with a "### Error" / "### Result" heading: the message is below it
+    line = lines[0] if lines else ""
+    if d.get("tool") in ("run", "start") and len(lines) > 1:
+        # A failed command's first line is only "exit_code=1 state=failed"; the error itself (a traceback's last
+        # lines, a compiler message) is at the end. Without it a trace could not say why a command failed.
+        if len(lines) <= 7:  # short output: all of it, each line once
+            return " ⏎ ".join(lines)[:700]
+        return (line[:120] + " ⏎ … ⏎ " + " ⏎ ".join(lines[-6:]))[:700]
     return line[:300]
 
 
@@ -47,7 +61,7 @@ def events(steps: list[dict], perf: dict | None) -> list[dict]:
     out: list[dict] = []
     for i, t in enumerate((perf or {}).get("turns") or []):
         out.append({"type": "turn", "i": i + 1, **{k: (round(t[k]) if isinstance(t.get(k), float) else t.get(k))
-                                                   for k in ("wait_ms", "total_ms", "in_tokens", "out_tokens", "tps")
+                                                   for k in ("wait_ms", "total_ms", "in_tokens", "out_tokens", "tps", "provider_gen_ms", "prefill_ms", "load_ms", "sig")
                                                    if k in t}})
     for s in sorted(steps or [], key=lambda s: s.get("t0") or s.get("ts") or 0):
         d = s.get("data") or {}
@@ -60,10 +74,14 @@ def events(steps: list[dict], perf: dict | None) -> list[dict]:
                 ev["args"] = {k: _short(v) for k, v in list(args.items())[:8]}
             if d.get("command"):
                 ev["command"] = _short(d["command"])
+            if d.get("engine"):
+                ev["engine"] = d["engine"]  # browser steps: Playwright MCP or the built-in engine
         if s.get("kind") in ("retry", "fallback", "debug", "budget") and s.get("detail"):
             ev["detail"] = _short(str(s["detail"]))
         if err := _first_error(s):
             ev["error"] = err
+            if d.get("received"):
+                ev["received"] = d["received"]
         out.append(ev)
     return out
 

@@ -16,6 +16,12 @@ def _j(d) -> str:
     return json.dumps(d, ensure_ascii=False, indent=1)
 
 
+def _owner(ctx) -> str:
+    """Whose sites this call may see: the chat's project, or the chat itself (as the Environment panel keys them)."""
+    from .. import environment
+    return environment.owner_key(getattr(ctx, "project", None), (getattr(ctx, "owner", "") or "").split(":")[0])
+
+
 @tool("wsl_env", '<tool name="wsl_env" action="status"></tool>',
       "PHP / MySQL test server in WSL2 on Windows: Ubuntu + Apache + PHP 8 + MySQL (or the MariaDB already there) + "
       "phpMyAdmin + Composer. Use it for every PHP, Laravel, WordPress or MySQL site you build or test. "
@@ -42,9 +48,10 @@ async def wsl_env(ctx, args, body):
     # The command / SQL wrapped in a tag of its own (<sql>CREATE TABLE ...</sql>): MariaDB got the tags as SQL.
     if (w := re.fullmatch(r"<(sql|query|command|cmd|body|code|script|bash)>\s*(.*?)\s*</\1>", text, re.S | re.I)):
         text = w.group(2)
+    owner = _owner(ctx)
     try:
         if action == "status":
-            return ToolResult(True, _j(await wsl.status()))
+            return ToolResult(True, _j(await wsl.status(owner, ctx.root)))
         if action == "setup":
             if msg := await gate(ctx, {"tool": "wsl_env", "command": "WSL: install Ubuntu + Apache + PHP + MySQL + phpMyAdmin"},
                                  policy.decide_command("apt-get install apache2 php mysql-server phpmyadmin", ctx.mode)):
@@ -71,8 +78,9 @@ async def wsl_env(ctx, args, body):
             if not target.is_dir():
                 return ToolResult(False, f"not a folder: {target}")
             return ToolResult(True, _j(await wsl.site(str(target), copy=str(args.get("copy", "")).lower() in ("true", "1", "yes"),
-                                                       name=args.get("name"))))
+                                                       name=args.get("name"), owner=owner)))
         if action == "unsite":
+            wsl.own_site(args.get("name") or "", owner, ctx.root)
             return ToolResult(True, _j(await wsl.site_down(args.get("name") or "")))
         if action == "run":
             if not text:
@@ -129,9 +137,11 @@ async def wsl_env(ctx, args, body):
                 path = str(policy.resolve_in(ctx.root, path, allow_outside=True))
             if not (path or args.get("url") or args.get("name")):
                 path = str(ctx.root)
-            res = await wsl.test(path or "", args.get("url") or "", args.get("name") or "")
+            wsl.own_site(args.get("name") or "", owner, ctx.root)
+            res = await wsl.test(path or "", args.get("url") or "", args.get("name") or "", owner, ctx.root)
             return ToolResult(bool(res.get("ok")), _j(res))
         if action == "logs":
+            wsl.own_site(args.get("name") or "", owner, ctx.root)
             return ToolResult(True, (await wsl.logs(args.get("name") or ""))[-5000:])
         return ToolResult(False, f"unknown action {action}; one of: {', '.join(ACTIONS)}")
     except wsl.WslError as e:

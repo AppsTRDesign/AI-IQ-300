@@ -18,6 +18,8 @@ from dataclasses import dataclass, field
 from .. import approvals, db, sessions, tokens, workspace
 from ..config import load_settings, redact
 from ..process_manager import manager as proc_manager
+from .evidence import Evidence
+from .progress import FileHistory
 from ..events import bus
 from ..llm import memguard, modelstats, router
 from ..llm.usage import cooldown as usage_cooldown
@@ -25,7 +27,7 @@ from ..llm.providers import ProviderError
 from ..tools.symbols import project_map
 from ..tools.registry import figures as registry_figures
 from ..tools.registry import READ_ONLY, TOOLS, ToolContext, ToolResult, clip, split_args, todo_patch, tool_schemas, tools_prompt
-from ..tools.browser_tools import BROWSER_TOOLS, label as _browser_label
+from ..tools.browser_tools import BROWSER_TOOLS, is_browser_tool, label as _browser_label
 from . import catalog
 from .stream_parser import LEAK, THINK_OPENERS, StreamSplitter, ToolCall, attrs, extract_inline_calls, parse_tool
 
@@ -54,9 +56,17 @@ class Run:
     repeats: int = 0  # repeated read-only calls answered from memory; at 3 the web tools close for the task
     queries: list = field(default_factory=list)  # word sets of this task's web searches (near-duplicate brake)
     fs_epoch: int = 0  # tools that can change the disk so far (a repeated list_dir / read_file before the next one is a loop)
+    # Times earlier results were shortened (trim, summary, context relief): a repeated read after that is not a loop,
+    # the model lost the text and must get it again.
+    ctx_epoch: int = 0
+    # Evidence of this task's checks (tests, type checks, linters) per command and scope, see evidence.py: a failed
+    # check is cleared only by a later passing run that covers it, never by an unrelated command or a file read.
+    evidence: Evidence = field(default_factory=Evidence)
+    # Files whose last edit failed and that nothing changed since: path -> first line of the failure (tooling.py).
+    failed_edits: dict = field(default_factory=dict)
+    file_hist: FileHistory = field(default_factory=FileHistory)  # content hashes per file (A -> B -> A, same rewrite)
     fail_streak: int = 0  # model turns whose tool calls failed in a row: every 4 the model must change the approach
     turn_idx: int = 0  # tool rounds so far (fail_streak counts one per round)
-    plan_refusals: int = 0  # work calls refused because the multi-part job had no plan yet
     counted: dict = field(default_factory=dict)  # call pattern with numbers masked -> calls (counting loops)
     media_calls: dict = field(default_factory=dict)  # media tool -> calls in this task (MEDIA_CAP)
     ctx_peak: int = 0  # the largest context a turn of this task sent (the meter shows it after the task)
@@ -68,8 +78,12 @@ class Run:
     outcomes: dict = field(default_factory=dict)  # call -> (result digest, times in a row): same call, same result
     fail_turn: int = -1
     file_loops: int = 0  # files that turned into a generation loop in this task (see _file_loop_check)
+    # Y3 (2026-12-09): a repeat penalty for the NEXT turn only, set by a loop in the reasoning (or a degenerate reply).
+    # Never for file / code writing: kept on for the whole task it suppressed digits ("Wi-Fi AX MHz Gbps").
+    penalty_next: bool = False
     written_names: set = field(default_factory=set)  # file names written in this task (to-do items naming several)
     overthought: int = 0  # turns cut for reasoning far too long without acting (THINK_CAP)
+    search_hinted: bool = False  # the "web_search this error" hint was given (once per task)
     soft_gate: bool = False  # tools limited to read-only because the request's words looked like a question
     gate_lifted: bool = False  # the model asked for work tools (need_tools): lift that limit next turn
     todos_auto: bool = False  # the list was opened by the app (from the request / the written plan), not the model
@@ -88,7 +102,7 @@ class Run:
     summarized_at: int = 0  # message count right after the last in-task summary (summaries need new steps first)
     done_calls: list = field(default_factory=list)  # tool calls folded into in-task summaries so far
     failures: dict = field(default_factory=dict)  # "tool:error" -> count (loop guard, see _exec)
-    blocked: set = field(default_factory=set)  # tools switched off for this task after 3 identical failures
+    blocked: dict = field(default_factory=dict)  # tool -> repeated argument and workspace signature
     t0: float = field(default_factory=time.monotonic)
     folder_snap: asyncio.Task | None = None  # the working folder as it was when the task started (see changes.py)
     partial: dict | None = None  # the tool call being written when a turn failed (name, chars): stall hints
@@ -98,6 +112,7 @@ class Run:
     carried_results: list = field(default_factory=list)  # and what those steps found (so nothing is fetched twice)
     carried_team: list = field(default_factory=list)  # team parts of that task (finished ones are not run again)
     started: float = field(default_factory=time.time)  # wall clock, for the live "1 min 30 s" in the chat
+    budget_boost: float = 1.0  # adaptive growth of the per-request cap (orchestrator.request_cap)
     steer: list = field(default_factory=list)  # messages the user sent while the task runs (guidance, not a new task)
     kept_answers: list = field(default_factory=list)  # complete answers written before a follow-up message arrived
     partial_args: dict = field(default_factory=dict)  # native tool calls streaming in: index -> {name, args[]}
@@ -106,7 +121,8 @@ class Run:
     probe: dict | None = None  # connection check of the current silent stream: {"state": checking|alive|slow|..., "ms"}
     restricted: bool = False  # a chat-only / read-only task: tools outside its set are never opened on demand
     partial_saved_at: float = 0.0  # last time the streaming call was written to disk (power-cut safety)
-    live_ctx: object = None  # the task's ToolContext: a file streaming in is written live into its real path
+    live_ctx: object = None  # the task's ToolContext: a file streaming in is kept in a side copy (never the real path)
+    sent_workmem: str | None = None
     live_at: float = 0.0  # last live write of the streaming file
     silent_writer: bool = False  # the provider sends tool calls only at the end (no live progress)
     tps: float | None = None  # output speed of the last model turn (tokens per second)
@@ -164,6 +180,9 @@ def _timing(run: "Run") -> dict:
             "tools_ms": r(tools_ms), "tools": {k: {**v, "ms": r(v["ms"]), "max_ms": r(v["max_ms"])} for k, v in tools.items()},
             "team_ms": r(tools.get("team", {}).get("ms", 0.0)), "side_ms": r(p["side_ms"]),
             "retry_ms": r(p.get("retry_ms", 0.0)),  # waiting after provider errors (rate limits, overload)
+            # H1: prompt tokens served from the cache vs read again, over the whole task
+            "cached_tokens": sum(int(t.get("cached_tokens") or 0) for t in p["turns"]) or None,
+            "fresh_tokens": sum(int(t.get("fresh_tokens") or 0) for t in p["turns"]) or None,
             "overhead_ms": r(max(0.0, total - model - tools_ms - p["side_ms"] - p.get("retry_ms", 0.0)))}
 
 

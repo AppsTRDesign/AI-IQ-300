@@ -70,7 +70,7 @@ class Source:
         self.full_page = bool(re.match(r"\s*(<!doctype|<html)", text, re.I))
         self.is_html = self.full_page or bool(re.match(r"\s*<(div|section|article|h[1-6]|p|table|ul|ol|header|main|body|style)\b", text, re.I))
         if self.is_html:
-            self.html = self._protect_html(text)
+            self.html = self._protect_html(text if self.full_page else repair_html(text))
         else:
             self.html = self._markdown(text)
         self.missing: list[str] = []
@@ -442,12 +442,65 @@ def _rm(tmp: Path) -> None:
 
 
 VISUAL_SELECTOR = ".kpis, .bars, .callout, svg"
+# Word writes callouts as real shaded paragraphs (Y1): only charts and drawings become pictures there.
+DOCX_VISUAL_SELECTOR = ".kpis, .bars, svg"
 
 
-async def rasterize_components(src: Source, theme: str, lang: str) -> None:
+def rasterized_text(html: str, kind: str) -> list[str]:
+    """The text of the components a format turns into pictures (KPI cards, bar charts, SVG; callouts in PowerPoint):
+    the verifier does not expect it as text in the file (Y1)."""
+    sel = DOCX_VISUAL_SELECTOR if kind == "docx" else VISUAL_SELECTOR if kind == "pptx" else ""
+    if not sel or not re.search(r"<svg\b|class=", html or ""):
+        return []
+    try:
+        from bs4 import BeautifulSoup
+        soup = BeautifulSoup(html, "lxml")
+        els = soup.select(sel)
+        ids = {id(e) for e in els}
+        tops = [e for e in els if not any(id(a) in ids for a in e.parents)]
+        return [t for t in (e.get_text(" ", strip=True) for e in tops) if t]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def repair_html(html: str) -> str:
+    """Y1: the source fragment parsed by an HTML5 parser and written back - unclosed tags are closed where the
+    browser would close them. An unclosed callout once swallowed sections 17-19 into one picture."""
+    if not html or not re.search(r"<(div|section|aside|ul|ol|table|p)\b", html, re.I):
+        return html
+    # Only a fragment whose block tags do not balance is reparsed (a balanced one keeps its exact text: math, code).
+    if all(len(re.findall(rf"<{t}\b", html, re.I)) == len(re.findall(rf"</{t}\s*>", html, re.I))
+           for t in ("div", "section", "aside", "ul", "ol", "table", "blockquote")):
+        return html
+    try:
+        import html5lib  # noqa: F401
+        parser = "html5lib"
+    except ImportError:
+        parser = "lxml"
+    try:
+        from bs4 import BeautifulSoup
+        soup = BeautifulSoup(html, parser)
+        # A callout left open runs to the end of the document: close it at the first heading after it.
+        for el in soup.select(".callout"):
+            for h in el.find_all(re.compile(r"^h[12]$")):
+                rest = [h, *h.find_next_siblings()]
+                anchor = el
+                for node in rest:
+                    node.extract()
+                    anchor.insert_after(node)
+                    anchor = node
+                break
+        body = soup.body
+        return "".join(str(c) for c in body.contents) if body is not None else str(soup)
+    except Exception:  # noqa: BLE001 - the original stays
+        return html
+
+
+async def rasterize_components(src: Source, theme: str, lang: str, kind: str = "pptx") -> None:
     """Word and PowerPoint cannot lay out the HTML components (KPI cards, bar charts, inline SVG): each becomes a
-    crisp image of exactly what the PDF shows, in place."""
-    if not re.search(r'<svg\b|class="[^"]*\b(kpis|bars|callout)\b', src.html):
+    crisp image of exactly what the PDF shows, in place. Word keeps callouts as text (Y1)."""
+    selector = DOCX_VISUAL_SELECTOR if kind == "docx" else VISUAL_SELECTOR
+    if not re.search(r'<svg\b|class="[^"]*\b(kpis|bars' + ('' if kind == "docx" else '|callout') + r')\b', src.html):
         return
     html = (f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><style>{_css(theme)}'
             f'body{{width:640px;padding:0}}</style></head><body><main class="doc">{src.html}</main></body></html>')
@@ -456,7 +509,7 @@ async def rasterize_components(src: Source, theme: str, lang: str) -> None:
             page, tmp = await b.open(html, [], scale=2, render_math=False)
             try:
                 n = await page.evaluate("(sel) => { const els = [...document.querySelectorAll(sel)].filter(e => !e.parentElement.closest(sel));"
-                                        " els.forEach((e, i) => e.setAttribute('data-ras', i)); return els.length; }", VISUAL_SELECTOR)
+                                        " els.forEach((e, i) => e.setAttribute('data-ras', i)); return els.length; }", selector)
                 shots = {}
                 for i in range(n):
                     shots[i] = base64.b64encode(await page.locator(f'[data-ras="{i}"]').screenshot()).decode()
@@ -906,6 +959,40 @@ def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
                 continue
             name = ch.name.lower()
             cls = " ".join(ch.get("class") or [])
+            if "callout" in cls.split() and name not in ("h1", "h2", "h3", "h4", "h5", "h6", "table"):
+                # Y1 (2026-12-09): a callout is real, shaded Word text with an accent bar - no longer a picture. As a
+                # picture its text was missing from the file, the verifier said "fix the source", and models
+                # rewrote their callouts as plain <p> three times.
+                fill = "FFFBEB" if "warn" in cls.split() else tint
+                bar = "F59E0B" if "warn" in cls.split() else accent
+                parts = [c for c in ch.children if not (isinstance(c, NavigableString) and not str(c).strip())]
+                if not any(isinstance(c, Tag) and c.name in ("p", "ul", "ol", "div", "h3", "h4", "h5", "h6", "blockquote")
+                           for c in parts):
+                    parts = [ch]
+                for c in parts:
+                    if isinstance(c, Tag) and c.name in ("ul", "ol"):
+                        items = c.find_all("li", recursive=False)
+                    else:
+                        items = [c]
+                    for it in items:
+                        p = doc.add_paragraph()
+                        p.paragraph_format.left_indent = Cm(0.35)
+                        p.paragraph_format.right_indent = Cm(0.2)
+                        p.paragraph_format.space_after = Pt(2)
+                        p.paragraph_format.keep_with_next = True
+                        shade(p._p, fill)
+                        border(p, "left", bar, 18)
+                        if isinstance(it, Tag):
+                            if it.name == "li":
+                                p.add_run("• ")
+                            inline(p, it, {"b": True} if it.name in ("h3", "h4", "h5", "h6", "strong") else None)
+                        else:
+                            p.add_run(re.sub(r"\s+", " ", str(it)).strip())
+                        rtl(p)
+                if doc.paragraphs:
+                    doc.paragraphs[-1].paragraph_format.keep_with_next = False
+                    doc.paragraphs[-1].paragraph_format.space_after = Pt(8)
+                continue
             if name in ("h1", "h2", "h3", "h4", "h5", "h6"):
                 lvl = int(name[1])
                 if lvl == 1 and first_h1[0] and not doc.paragraphs and lay != "report":
@@ -1781,7 +1868,7 @@ async def generate(kind: str, content: str, target: Path, *, base_dir: Path | No
                 target.write_text(_page(src, theme, lang, src.title() or target.stem), encoding="utf-8")
                 info = {"engine": "template"}
         else:
-            await rasterize_components(src, theme, lang)
+            await rasterize_components(src, theme, lang, kind)
             imgs = await math_images(src.maths)
             info = await asyncio.to_thread(_docx if kind == "docx" else _pptx, src, target, imgs, theme)
         info["formulas"] = len(src.maths)

@@ -84,6 +84,44 @@ def save(st: dict) -> None:
     STATE_FILE.write_text(json.dumps(st, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
+def _inside(path: str | Path | None, root: str | Path | None) -> bool:
+    """`path` is `root` or a folder under it (Windows paths; case and slashes ignored)."""
+    if not path or not root:
+        return False
+    try:
+        p, r = Path(str(path)).resolve(), Path(str(root)).resolve()
+    except OSError:
+        return False
+    return p == r or r in p.parents
+
+
+def mine(site: dict, owner: str = "", root: str | Path | None = None) -> bool:
+    """A site record belongs to the chat (or project) `owner`. The state file is shared by every chat: the sites of
+    one chat were listed by wsl_env status in another, and that chat then worked on the other chat's folder (user
+    report 2026-12-08). A record from before owners were kept belongs to the chat whose folder holds it. No owner
+    asked (the installer, the Servers panel): every site."""
+    if not owner:
+        return True
+    if site.get("owner"):
+        return site["owner"] == owner
+    return _inside(site.get("windows_path"), root)
+
+
+def sites_for(owner: str = "", root: str | Path | None = None, st: dict | None = None) -> dict:
+    """The sites one chat may see and act on (see mine)."""
+    return {n: s for n, s in ((st if st is not None else load()).get("sites") or {}).items() if mine(s, owner, root)}
+
+
+def own_site(name: str, owner: str = "", root: str | Path | None = None) -> None:
+    """A site named by the model must be one of this chat's: unsite / test / logs never reach another chat's site."""
+    if not name or not owner:
+        return
+    visible = sites_for(owner, root)
+    if name not in visible:
+        raise WslError(f"no site named {name} in this chat" + (f"; this chat's sites: {', '.join(sorted(visible))}"
+                                                                 if visible else "; serve the project with action=site"))
+
+
 def to_linux(path: str | Path) -> str:
     """E:\\Claude\\x -> /mnt/e/Claude/x; a Linux path stays as it is."""
     s = str(path).replace("\\", "/")
@@ -195,7 +233,9 @@ def urls(st: dict | None = None) -> dict:
     return {"url": f"http://localhost:{PORT}/", "phpmyadmin": f"http://localhost:{PORT}/phpmyadmin/"}
 
 
-async def status() -> dict:
+async def status(owner: str = "", root: str | Path | None = None) -> dict:
+    """The server's state. With `owner` (a chat asking) only that chat's sites are listed: the install itself (WSL,
+    packages, the database user) is the machine's, the served project folders are each chat's own."""
     out = {"platform": sys.platform, "windows": windows(), "port": PORT, **urls()}
     if not windows():
         return {**out, "ready": False, "note": "WSL is a Windows feature; on Linux/macOS install PHP and MySQL with "
@@ -217,7 +257,7 @@ async def status() -> dict:
     out.update({"os": info.get("os"), "stack": stack, "services": {"apache": info.get("apache_on") == "yes",
                                                                   "mysql": info.get("mysql_on") == "yes"},
                 "missing": missing, "ready": not missing and bool(st.get("db_password")),
-                "db": db_info(st), "sites": st.get("sites", {}), "rules": RULES})
+                "db": db_info(st), "sites": sites_for(owner, root, st), "rules": RULES})
     if code != 0:
         out["error"] = txt[-400:]
     return out
@@ -589,11 +629,25 @@ async def sync_copy(url: str = "", name: str = "") -> str:
     return name if code == 0 else ""
 
 
-async def site(path: str, copy: bool = False, name: str | None = None) -> dict:
+def _unique_name(st: dict, name: str, src: str, owner: str) -> str:
+    """The site name for this chat: its own site of the same folder keeps its name; a name another chat's site has
+    gets a number (two chats with a 'shop' folder overwrote each other's record and Apache config)."""
+    sites = st.get("sites") or {}
+    for n, s in sites.items():
+        if s.get("src") == src and (not owner or s.get("owner", owner) == owner):
+            return n
+    base, i = name, 2
+    while name in sites and owner and sites[name].get("owner") != owner:  # another chat's (or an older, unowned one)
+        name, i = f"{base}-{i}"[:48], i + 1
+    return name
+
+
+async def site(path: str, copy: bool = False, name: str | None = None, owner: str = "") -> dict:
     distro = await ensure()
     st = load()
     name = re.sub(r"[^a-z0-9-]+", "-", (name or _site_name(path)).lower()).strip("-") or "site"
     src = to_linux(path)
+    name = _unique_name(st, name, src, owner)
     taken = await _apache_ports(distro, name)
     own = (st.get("sites") or {}).get(name, {}).get("port")
     port = _free_port(st, name, taken)
@@ -602,7 +656,8 @@ async def site(path: str, copy: bool = False, name: str | None = None) -> dict:
             break
         taken.add(port)
         port = _free_port(st, name, taken)
-    entry = {"src": src, "port": port, "copy": bool(copy), "windows_path": str(path)}
+    entry = {"src": src, "port": port, "copy": bool(copy), "windows_path": str(path),
+             **({"owner": owner} if owner else {})}
     code, out = await site_up(name, entry, distro)
     if code != 0:
         raise WslError(f"the site could not be served: {out[-600:]}")
@@ -720,10 +775,10 @@ elif [ -x vendor/bin/pest ]; then echo "PEST"; timeout 600 php vendor/bin/pest -
 """
 
 
-async def test(path: str = "", url: str = "", name: str = "") -> dict:
+async def test(path: str = "", url: str = "", name: str = "", owner: str = "", root: str | Path | None = None) -> dict:
     distro = await ensure()
     st = load()
-    sites = st.get("sites") or {}
+    sites = sites_for(owner, root, st)  # a chat tests its own sites only
     if not name and path:
         src = to_linux(path)
         name = next((n for n, s in sites.items() if s.get("src") == src), "")

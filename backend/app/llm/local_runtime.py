@@ -36,7 +36,123 @@ OLLAMA_VARS: dict[str, dict] = {
     "OLLAMA_NUM_PARALLEL": {"range": (1, 16)},
     "OLLAMA_MAX_LOADED_MODELS": {"range": (1, 8)},
     "OLLAMA_CONTEXT_LENGTH": {"range": (2048, 262144)},
+    "OLLAMA_KEEP_ALIVE": {"values": ["", "5m", "10m", "30m", "1h", "-1"]},
 }
+
+# H2 (2026-12-09): the recommended profile for local models, applied with one button after the user confirms.
+# Flash Attention on and a q8_0 KV cache halve the context memory; one parallel slot; the model stays loaded 30 min.
+# The app side of the profile (all physical cores, a fixed num_ctx per model, keep-alive) is in settings
+# "local_profile" (see apply_profile).
+RECOMMENDED = {"OLLAMA_FLASH_ATTENTION": "1", "OLLAMA_KV_CACHE_TYPE": "q8_0", "OLLAMA_NUM_PARALLEL": "1",
+               "OLLAMA_KEEP_ALIVE": "30m"}
+
+
+def apply_profile() -> dict:
+    """Writes the recommended Ollama variables and the app's local profile (threads = physical cores, fixed num_ctx
+    per model, keep-alive 30 min). Ollama needs a restart for its part (the UI offers it)."""
+    from ..config import load_settings, save_settings
+    write_vars(RECOMMENDED)
+    guard = dict(load_settings().get("local_guard") or {})
+    save_settings({"local_profile": {"applied": True, "keep_alive": "30m", "fixed_ctx": True},
+                   "local_guard": {**guard, "spare_core": False}})
+    return {"vars": read_vars(), "pending": sorted(_pending)}
+
+
+# ---------------------------------------------------------------- the model files: where, which disk, prefetch
+def models_dir() -> Path:
+    """Where Ollama keeps its models (OLLAMA_MODELS, else ~/.ollama/models)."""
+    raw = os.environ.get("OLLAMA_MODELS") or (_win_get("OLLAMA_MODELS") if sys.platform == "win32" else "")
+    return Path(raw).expanduser() if raw else Path.home() / ".ollama" / "models"
+
+
+_DISK: dict[str, str] = {}
+
+
+def disk_kind(path: Path) -> str:
+    """H4: "HDD", "SSD" or "" (unknown) for the disk that holds `path`. A model read from a spinning disk loads
+    many times slower; the UI warns."""
+    try:
+        path = path.resolve()
+    except OSError:
+        return ""
+    key = path.anchor or str(path)
+    if key in _DISK:
+        return _DISK[key]
+    kind = ""
+    try:
+        if sys.platform == "win32" and path.drive[:1].isalpha():
+            ps = ("$d = Get-Partition -DriveLetter " + path.drive[0] + " | Get-Disk; "
+                  "(Get-PhysicalDisk | Where-Object { $_.DeviceId -eq [string]$d.Number }).MediaType")
+            out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                                 timeout=15, creationflags=0x08000000).stdout.strip().upper()
+            kind = "HDD" if "HDD" in out else "SSD" if "SSD" in out else ""
+        elif sys.platform.startswith("linux"):
+            dev = subprocess.run(["df", "--output=source", str(path)], capture_output=True, text=True,
+                                 timeout=5).stdout.splitlines()[-1].strip()
+            name = Path(dev).name.rstrip("0123456789")
+            name = name[:-1] if name.startswith("nvme") and name.endswith("p") else name
+            rot = Path(f"/sys/block/{name}/queue/rotational")
+            if rot.exists():
+                kind = "HDD" if rot.read_text().strip() == "1" else "SSD"
+    except (OSError, subprocess.SubprocessError, IndexError):
+        kind = ""
+    _DISK[key] = kind
+    return kind
+
+
+def model_blob(model: str) -> Path | None:
+    """The GGUF weights file of an Ollama model (manifest -> its 'image.model' layer)."""
+    name, _, tag = model.partition(":")
+    tag = tag or "latest"
+    base = models_dir()
+    parts = name.split("/")
+    if len(parts) == 1:
+        parts = ["registry.ollama.ai", "library", parts[0]]
+    elif len(parts) == 2:
+        parts = ["registry.ollama.ai", *parts]
+    manifest = base / "manifests" / Path(*parts) / tag
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    for layer in data.get("layers") or []:
+        if layer.get("mediaType", "").endswith("image.model") and layer.get("digest"):
+            blob = base / "blobs" / layer["digest"].replace(":", "-")
+            return blob if blob.is_file() else None
+    return None
+
+
+_PREFETCHED: dict[str, float] = {}
+
+
+def prefetch(model: str, budget_s: float = 120.0) -> dict:
+    """H3 (an idea from Colibri): read the model file once, in order, into the OS page cache, so the load that
+    follows reads memory instead of seeking on the disk. Only when the file fits in the free RAM (otherwise the
+    cache would push out what the system needs); at most once per model per 30 minutes."""
+    blob = model_blob(model)
+    if blob is None:
+        return {"ok": False, "why": "no_blob"}
+    size = blob.stat().st_size
+    try:
+        import psutil
+        free = psutil.virtual_memory().available
+    except Exception:  # noqa: BLE001
+        free = 0
+    if not free or size > free * 0.9:
+        return {"ok": False, "why": "no_room", "size": size}
+    if time.time() - _PREFETCHED.get(str(blob), 0) < 1800:
+        return {"ok": True, "cached": True, "size": size}
+    t0 = time.monotonic()
+    read = 0
+    with open(blob, "rb", buffering=0) as f:
+        while chunk := f.read(16 << 20):
+            read += len(chunk)
+            if time.monotonic() - t0 > budget_s:
+                break
+    _PREFETCHED[str(blob)] = time.time()
+    secs = time.monotonic() - t0
+    return {"ok": True, "size": size, "read": read, "s": round(secs, 1),
+            "mb_s": round(read / (1 << 20) / max(secs, 0.001))}
 
 _pending: set[str] = set()  # changed since Ollama was last restarted from here
 
@@ -219,8 +335,13 @@ async def restart_ollama(base_url: str) -> dict:
 
 async def ollama_status(base_url: str) -> dict:
     app, cli = _ollama_exe()
+    mdir = models_dir()
+    from ..config import load_settings
     return {"vars": read_vars(), "pending": sorted(_pending), "installed": bool(app or cli),
-            "platform": sys.platform, **await server_info(base_url)}
+            "platform": sys.platform, "models_dir": str(mdir),
+            "disk": await asyncio.to_thread(disk_kind, mdir) if mdir.exists() else "",
+            "profile": bool((load_settings().get("local_profile") or {}).get("applied")),
+            "recommended": RECOMMENDED, **await server_info(base_url)}
 
 
 # ---------------------------------------------------------------- LM Studio load options

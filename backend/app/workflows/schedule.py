@@ -2,15 +2,13 @@
 
 The loop checks every 20 seconds while the app runs. Each enabled workflow keeps next_at (when it is due); a run
 that was missed while the app was closed runs once at start when the workflow asks for it (catch_up), otherwise the
-next time is counted from now. While a timed workflow is enabled the computer is kept from going to sleep (Windows),
-so a 09:00 run is not lost to sleep mode."""
+next time is counted from now. While a timed workflow is enabled the computer is kept from going to sleep (Windows,
+Linux, macOS; setting automation.keep_awake, see keepawake.py), so a 09:00 run is not lost to sleep mode."""
 from __future__ import annotations
 
 import asyncio
 import datetime as dt
 import logging
-import sys
-import threading
 
 from . import store
 from .nodes import trigger_of
@@ -120,32 +118,10 @@ def timed(wf: dict) -> bool:
     return bool(wf.get("enabled") and t and (t.get("params") or {}).get("kind") in ("daily", "interval", "cron"))
 
 
-# ---------- keep the computer awake while timed workflows are on ----------
-_awake: threading.Event | None = None
-
-
+# ---------- keep the computer awake while timed workflows are on (keepawake.py: every OS, setting) ----------
 def _keep_awake(on: bool) -> None:
-    global _awake
-    if sys.platform != "win32":
-        return
-    if not on:
-        if _awake:
-            _awake.set()
-            _awake = None
-        return
-    if _awake:
-        return
-    ev = threading.Event()
-    _awake = ev
-
-    def hold():
-        import ctypes
-        ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
-        ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)
-        ev.wait()
-        ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS)
-
-    threading.Thread(target=hold, name="aiiq-workflow-awake", daemon=True).start()
+    from .. import keepawake
+    keepawake.set_reason("timed", on)
 
 
 def plan(wf: dict, now: float, first: bool = False) -> tuple[bool, float | None]:

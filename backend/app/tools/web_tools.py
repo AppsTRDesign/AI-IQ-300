@@ -31,6 +31,19 @@ def clean_query(args: dict, body: str) -> str:
     for cand in (body or "", str(args.get("query") or ""), str(args.get("q") or "")):
         q = re.split(r'["\']?\s*/?>?\s*</?tools?\b', cand, maxsplit=1)[0]
         q = q.strip()
+        # 'query="konu"' as the value itself (a native call's argument or a body the parser could not lift): the words
+        if (m := re.fullmatch(r'(?:query|q|search|keywords?)\s*[=:]\s*(["\']?)(.+?)\1\s*(?:,?\s*\w+\s*=\s*\S+\s*)*', q, re.I)):
+            q = m.group(2)
+        if q[:1] == "{":
+            # Y8 (2026-12-09): {"query": "...", "language": "tr"} - the arguments as JSON: the words are its query
+            try:
+                obj = json.loads(q)
+            except ValueError:
+                obj = None
+            if isinstance(obj, dict):
+                words = next((obj[k] for k in ("query", "q", "search", "keywords", "keyword", "text")
+                              if isinstance(obj.get(k), (str, list)) and obj.get(k)), "")
+                q = " ".join(map(str, words)) if isinstance(words, list) else str(words)
         if not q or q[:1] in "[{" and re.search(r'"\w+"\s*:', q[:200]):
             continue  # a JSON value (a todo list, the arguments object) is not a query
         q = re.sub(r"^[>\s]+|[>\s/]+$", "", q)
@@ -74,13 +87,19 @@ async def web_search(ctx, args, body):
 @tool("fetch_url", '<tool name="fetch_url" url="https://..." query="optional: what to look for"></tool>',
       "Read a web page as plain text (real-browser fallback for JS pages; an archived copy when the page cannot be read). "
       "Also reads online documents with page numbers: PDF (scanned pages OCR'd), Word, Excel, PowerPoint, OpenDocument, "
-      "CSV. For a long document give query to get the matching passages. If the result says BLOCKED, do not retry it.",
+      "CSV, and raw Markdown. For a long document give query to get the matching passages. Reading a URL returns "
+      "text, while save= writes a local file. If the result says BLOCKED, do not retry it.",
       {"url": S("https:// URL"), "query": S("Optional: what to look for in a long document"),
+       "start_index": {"type": "integer", "minimum": 0, "description": "Read the next portion of plain text using its reported offset"},
        "save": S("Optional: download the file to this path in the working folder instead of reading it (zip, "
                  "installer, image, any binary). Archives and binaries are saved automatically.")}, required=("url",))
 async def fetch_url(ctx, args, body):
     from . import web
     url = args.get("url") or body.strip()
+    try:
+        start_index = max(0, int(args.get("start_index") or 0))
+    except (TypeError, ValueError):
+        return ToolResult(False, "start_index must be a nonnegative integer.")
     if msg := await registry._network_gate(ctx, {"tool": "fetch_url", "url": url}):
         return ToolResult(False, msg)
     save = str(args.get("save") or "").strip()
@@ -92,7 +111,7 @@ async def fetch_url(ctx, args, body):
             "-".join(p for p in re.findall(r"github\.com/[^/]+/([^/]+)", url)[:1] + [name])
     if save:
         return await _download(ctx, url, save)
-    if repo := _github_repo(url):
+    if not start_index and (repo := _github_repo(url)):
         # A model read a repository file by file through the API / blob pages (rate limited, slow, it looped): from
         # the third read of one repository, point it at the one-step download instead.
         reads = getattr(ctx, "gh_reads", None)
@@ -105,11 +124,15 @@ async def fetch_url(ctx, args, body):
                                      f"git clone --depth 1 https://github.com/{repo}.git, or fetch_url "
                                      f"url=\"https://github.com/{repo}/archive/HEAD.zip\" save=\"{n}.zip\" and unpack it "
                                      f"(tar -xf {n}.zip); then read the files on disk with list_dir / read_file.")
-    r = await web.fetch(url, 8000, str(args.get("query") or "") if args.get("url") else "")
+    query = str(args.get("query") or "") if args.get("url") else ""
+    r = await web.fetch(url, 8000, query, start_index=start_index) if start_index else await web.fetch(url, 8000, query)
     if not r.get("ok"):
         return ToolResult(False, r.get("error") or f"failed (HTTP {r.get('status') or '?'}, nothing readable)",
                           {"blocked": r.get("blocked", False)})
-    return ToolResult(True, f"# {r.get('title') or url}\n(source: {url}, via {r['via']})\n\n{r['text']}")
+    next_index = r.get("next_index")
+    continuation = f"\n\n[More text: call fetch_url with the same URL and start_index={next_index}.]" if next_index else ""
+    return ToolResult(True, f"# {r.get('title') or url}\n(source: {url}, via {r['via']}; read as text)\n\n"
+                      f"{r['text']}{continuation}", {"url": url, "saved": False, "next_index": next_index})
 
 
 DOWNLOAD_EXT = re.compile(r"\.(zip|7z|rar|tar|tgz|tar\.gz|tar\.bz2|tar\.xz|gz|bz2|xz|exe|msi|msix|dmg|pkg|deb|rpm|"
@@ -171,7 +194,7 @@ async def _download(ctx, url: str, save: str) -> ToolResult:
     elif re.search(r"\.(tar\.gz|tgz|tar\.\w+|tar)$", rel, re.I):
         hint = f" Unpack: `tar -xf {rel}`."
     return ToolResult(True, f"downloaded {url} -> {rel} ({size:,} bytes; a file on disk, not text).{hint}",
-                      {"path": rel, "created": True})
+                      {"path": rel, "created": True, "saved": True, "url": url})
 
 
 @tool("research", '<tool name="research">question or topic</tool>',
@@ -325,13 +348,56 @@ async def places(ctx, args, body):
       {"url": S("Page URL"), "criteria": S("What to verify")}, main="criteria", required=("url",))
 async def browser_check(ctx, args, body):
     from .visual import capture_and_review
+    if doc := document_instead(ctx, str(args["url"])):
+        return doc
     url, local_note = local_page_instead(ctx, str(args["url"]).strip())
     shot, review, console = await capture_and_review(url, body.strip(), ctx.session_dir or ctx.root)
-    fix = ("\n[Page check: these console / network errors must be fixed in the code now; then check the page again "
-           "before testing further.]" if console else "")
+    from .browser import is_local
+    if console and "://" in url and not is_local(url):
+        # someone else's site: its console is not the task's code (a Mixed Content warning on a public site became a
+        # "fix the page" blocker; big test 2026-12-08, B8)
+        fix = "\n[Page check: this is a third-party site, not the task's project - nothing to fix there; go on.]"
+    else:
+        fix = ("\n[Page check: these console / network errors must be fixed in the code now; then check the page "
+               "again before testing further.]" if console else "")
     return ToolResult(True, f"{local_note}screenshot: {shot}\nconsole + network errors: {console or 'none'}{fix}\n"
                             f"visual review:\n{review}",
                       {"screenshot": shot})
+
+
+DOC_FILE = re.compile(r"\.(docx?|pdf|pptx?|xlsx?|odt|ods|odp|rtf|epub)$", re.I)
+
+
+def document_instead(ctx, url: str) -> ToolResult | None:
+    """A browser given a document file (file:///.../report.docx, docs/report.pdf) only downloads it: evren "opened
+    both documents to verify them", got "Download is starting" twice and told the user to check the files by hand.
+    For a local document the tool answers with what the file really contains (read back), which is the check the model
+    wanted. None for anything else (web pages, .html files, remote URLs)."""
+    raw = (url or "").strip()
+    if raw.lower().startswith("file:"):
+        from urllib.parse import unquote, urlsplit
+        from urllib.request import url2pathname
+        raw = url2pathname(unquote(urlsplit(raw).path))
+    elif re.match(r"[a-z][a-z0-9+.-]*://", raw, re.I):
+        return None
+    if not DOC_FILE.search(raw.split("?")[0]):
+        return None
+    try:
+        path = _path(ctx, raw)
+    except Exception:  # noqa: BLE001 - outside the working folder: let the browser tool answer as before
+        return None
+    if not path.is_file():
+        return ToolResult(False, f"{_rel(ctx, path)} does not exist.")
+    from .doc_check import read_back, summary
+    kind = path.suffix.lower().lstrip(".")
+    back = read_back(path, kind) if kind in ("docx", "pptx", "xlsx", "pdf") else {}
+    if not back or back.get("error"):
+        return ToolResult(False, f"{_rel(ctx, path)} is a document, not a web page: a browser only downloads it. Read "
+                                 "it with read_document" + (f" (read back failed: {back['error']})" if back else "") + ".")
+    text = back.get("text", "")
+    return ToolResult(True, f"[{_rel(ctx, path)} is a document, not a web page: a browser only downloads it, so it was "
+                            f"read back instead.]\n{summary(back, kind)}\n---\n{clip(text, 4000)}",
+                      {"path": _rel(ctx, path), "words": back.get("words", 0), "headings": back.get("headings") or []})
 
 
 def local_page_instead(ctx, url: str) -> tuple[str, str]:
@@ -369,7 +435,9 @@ def local_page_instead(ctx, url: str) -> tuple[str, str]:
 @tool("web_screenshot", '<tool name="web_screenshot" url="https://example.com" device="desktop|laptop|tablet|mobile" full_page="true"></tool>',
       "Take a screenshot of a web page (or an .html file in the working folder) with a real browser; the image shows "
       "in the chat. Options: device, width/height, full_page (default true), selector (one element), dark, "
-      "wait_ms, hide (CSS selectors to hide, e.g. cookie banners), path (.png, .jpg or .pdf).",
+      "wait_ms, hide (CSS selectors to hide, e.g. cookie banners), path (.png, .jpg or .pdf). Web pages only: a "
+      ".docx / .pdf / .xlsx / .pptx file is read with read_document (text) or looked at with inspect_media (a PDF's "
+      "design); make_doc already reports what a document it made contains.",
       {"url": S("https:// URL or a .html path in the working folder"),
        "device": S("Viewport preset", enum=["desktop", "laptop", "tablet", "mobile"]),
        "width": S("Viewport width in px (optional)"), "height": S("Viewport height in px (optional)"),
@@ -382,6 +450,8 @@ def local_page_instead(ctx, url: str) -> tuple[str, str]:
 async def web_screenshot(ctx, args, body):
     from . import shot
     url = (args.get("url") or body).strip()
+    if doc := document_instead(ctx, url):
+        return doc
     url, local_note = local_page_instead(ctx, url)
     if url.lower().startswith("file:"):  # file:///C:/... of a page in the working folder: check it as a path
         from urllib.parse import urlsplit

@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.26.0-2563eb" alt="version">
+  <img src="https://img.shields.io/badge/version-1.0.0-2563eb" alt="version">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -24,20 +24,20 @@ AI IQ 300 is a **software development and automation hub** that runs on your own
 
 ## 🆕 What's new
 
-### v0.26.0 · Workflow Studio: drag-and-drop automations on a schedule
+### v1.0.0 · First stable release: honest to-do lists, documents that keep their text, faster local models
 
-**Chain the app's tools into workflows that run with one click or by themselves.** A new **Automations** page puts every tool (web search, image generation, voice-over, video editing, documents, Google Drive, MCP…) on a canvas as a step, next to AI, condition, wait and notification steps.
+**The stabilization rounds since v0.26.0 and a full review of what the app tells the model.** The to-do list shows only what is really open, Word documents keep their text, the app sends far fewer notes back, and local models reuse their prompt cache.
 
 | | Highlight |
 |---|---|
-| 🧩 | **Drag-and-drop canvas:** move steps, connect them from their dots, zoom and fit; on phones the canvas becomes a step list with settings in a sheet |
-| ⏰ | **Triggers:** by hand, every day at a time (with weekdays), every N minutes, or cron; catch-up for missed runs, and the PC stays awake while a timed workflow is on |
-| 🔀 | **AI, condition, wait, notify:** an AI step can answer in JSON for later steps; a condition splits the flow into yes / no branches |
-| 🔗 | **Values between steps:** `{{step.output}}`, `{{step.files}}`, `{{step.json.field}}`, `{{trigger.date}}`, inserted with chips; JSON texts are escaped for you |
-| 📜 | **Run history:** live step colours, retries and time limits per step, the last 40 runs with outputs and file links, files in the workflow's own folder |
-| 🛡️ | **Same permission modes as the chat:** with Ask for approval, each step that needs it waits for you above the editor and as a notification |
-| ✨ | **Templates and From a sentence:** daily news video, uptime check, weekly report to Drive; or describe a workflow in one sentence and the model lays it out |
-| 🤝 | **Community files:** contributing guide, code of conduct, security policy, accessibility statement, issue and pull request templates, in English and Turkish |
+| ✅ | **Plain to-do list:** no verified / unverified labels; an item closes in the same step as the work that delivers it, and forgotten ticks are closed when the work is on disk |
+| 📄 | **Word keeps callouts as text:** shaded paragraphs instead of pictures, unclosed tags repaired; what is still missing is a converter error, never "fix your source" |
+| 🔢 | **No vanishing digits:** the repeat penalty is one turn only, never while code or data is written |
+| 🧭 | **Fewer misleading notes:** at most two notes per task, real gaps only; no false "server", "run the tests" or "figure without a source" alarms |
+| 🛠️ | **Model mistakes repaired:** JSON search queries, stray batch tags, a missing `=======` line, hand-made PDF scripts pointed to make_doc |
+| ⚡ | **Local speed:** a stable prompt and tool list for the prompt cache, cached / re-read tokens in the timing, a recommended local profile button, model prefetch and an HDD warning |
+| 🪟 | **Dialogs:** long paths wrap, bodies scroll, the undo confirmation lists its files |
+| 🧪 | **Colibri engine (experimental):** start / stop its OpenAI-compatible server from Settings for huge MoE models that do not fit in RAM |
 
 Every version from v0.6 to today: **[CHANGELOG.md](CHANGELOG.md)** · Downloads: [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
@@ -424,7 +424,7 @@ The full project state (vision, architecture and folder layout, every completed 
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 
-**Now:** v0.26.0 is complete: the Workflow Studio (drag-and-drop automations with schedules, AI / condition / wait / notification steps, run history, templates and workflows from a sentence) and the community files (contributing, code of conduct, security, accessibility, issue and pull request templates). Every earlier version is in [CHANGELOG.md](CHANGELOG.md).
+**Now:** v1.0.0 is complete, the first stable release: honest to-do lists, Word documents that keep their text, far fewer misleading app notes, model mistakes repaired and faster local models (stable prompt cache, a recommended local profile, prefetch). Every earlier version is in [CHANGELOG.md](CHANGELOG.md).
 
 | Area | State |
 |---|---|

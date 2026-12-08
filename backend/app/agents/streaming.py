@@ -40,14 +40,14 @@ from .guards import _loop_cut  # noqa: F401
 from .continuity import _drop_partial_file, _file_loop_check, _persist_partial  # noqa: F401
 
 
-TOOL_NAMES = frozenset(TOOLS)  # also recognized when a model writes a tool as its own tag
+TOOL_NAMES = TOOLS.keys()  # also recognized when a model writes a tool as its own tag
 
 
 PREP_NAME = re.compile(r'<function=([\w.-]+)|<tool\s+name="([\w.-]+)"|"name"\s*:\s*"([\w.-]+)"')
 
 
 async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list[str],
-                       opts: dict) -> tuple[str, list[str], list[dict]]:
+                       opts: dict, *, work_tools: bool = False) -> tuple[str, list[str], list[dict]]:
     """Stream one model turn. Returns (raw_text, tag_tool_blocks, native_tool_calls)."""
     splitter, raw, tags, calls = StreamSplitter(TOOL_NAMES), [], [], []
     run.model = model
@@ -62,10 +62,14 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
     t_req = time.monotonic()
     if run.perf["prep_ms"] is None:
         run.perf["prep_ms"] = (t_req - run.t0) * 1000
-    turn = {"model": model, "wait_ms": None, "total_ms": 0.0, "in_tokens": int(run.prompt_est or 0)}
+    turn = {"model": model, "wait_ms": None, "total_ms": 0.0, "in_tokens": int(run.prompt_est or 0),
+            # short signature of the system prompt and the offered tool set: a change between turns explains a
+            # local prompt-cache miss in the trace (night run 2026-12-08)
+            "sig": getattr(run, "prompt_sig", "")}
     # Output speed (tokens per second): characters written since the first token, ~3.5 per token, replaced by the
     # provider's own output count at the end. Cheap: a counter per event, no tokenizer on the stream.
-    gen = {"chars": 0, "t1": None, "out": None}
+    gen = {"prose_chars": 0, "chars": 0, "t1": None, "out": None}
+    local_work = work_tools and router.is_local(model)
     blank = {"n": 0, "since": 0.0}  # whitespace streamed since the last visible character
 
     def tps_now() -> float | None:
@@ -89,7 +93,7 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
         out["at"] = now
         # Counted incrementally (only the pieces that arrived since the last update): re-tokenizing the whole
         # output twice a second made long answers and file writes slower the longer they got.
-        for i, parts in enumerate((raw, thinking)):  # all text, minus the <think> part of it
+        for i, parts in enumerate((raw, out.get("inline_thinking", []))):  # all text, minus the <think> part of it
             if len(parts) > out["done"][i]:
                 out["n"] += (1 if i == 0 else -1) * tokens.count("".join(parts[out["done"][i]:]))
                 out["done"][i] = len(parts)
@@ -144,6 +148,8 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
 
     def handle(kind: str, text: str) -> None:
         nonlocal think_id, thinking_live
+        if kind in ("visible", "thinking"):
+            gen["prose_chars"] += len(text)
         if kind == "visible":
             end_thinking()
             if run.hold:
@@ -155,8 +161,10 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
             thinking.append(text)
             thinking_live = True
             out["think_len"] = out.get("think_len", 0) + len(text)
-            if (opts.get("tools") and out["think_len"] > THINK_CAP and run.overthought < 2 and not tags and not calls
-                    and not "".join(visible).strip()):
+            cap = LOCAL_THINK_CAP if local_work else THINK_CAP
+            if ((local_work or opts.get("tools")) and out["think_len"] > cap and not tags and not calls
+                    and run.overthought < (4 if local_work else 2)  # local: a long task has many turns to keep moving
+                    and len("".join(visible).strip()) < 200):  # a line of text before the reasoning is no action either
                 # Reasoning for many minutes without acting (40-60K characters: the same version question weighed
                 # again and again, "you think too much" from the user). The plan so far is carried over and the
                 # next request goes without reasoning, so the model acts on it now.
@@ -175,6 +183,11 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                 think_at[0] = now
                 think_id = _step(run, "thinking", "thinking", "running", "".join(thinking)[-6000:], step_id=think_id,
                                  data={"tps": tps_now()})
+        elif kind == "tool_incomplete" and run.truncated and run.truncated.get("name"):
+            # The provider cut this call off (output limit): closing it and running it wrote a cut file as if it
+            # were whole. Its streamed part stays in run.partial_tag for _salvage (saved part + "continue with
+            # append"); a call the model simply never closed at a normal end still runs below.
+            pass
         elif kind in ("tool", "tool_incomplete"):
             tags.append(text)
         elif kind == "retract":  # what was shown was reasoning (a lone </think> arrived): take it back
@@ -353,6 +366,19 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
             elif t == "thinking":
                 out["native_think"].append(evt["text"])
                 handle("thinking", evt["text"])
+                if gen["prose_chars"] - loop_check[0] > 800:
+                    loop_check[0] = gen["prose_chars"]
+                    thought = "".join(thinking)
+                    cut = _loop_cut(thought)
+                    tail = thought[-800:]
+                    if cut is None and len(tail) >= 600 and sum(len(m[0]) for m in re.finditer(r"([^\W\d_])\1{2,}", tail)) > len(tail) * 0.6:
+                        cut = thought[:-len(tail)]
+                    if cut is not None:
+                        thinking[:] = [cut]
+                        out["native_think"] = [cut]
+                        run.file_loops += 1
+                        run.penalty_next = True  # one turn with a repeat penalty (Y3): only for a reasoning loop
+                        raise ProviderError("looping", "repetition in reasoning; continuing from the last sound text")
                 grow()
             elif t == "tool_call":
                 calls.append(evt)
@@ -376,6 +402,10 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                     _step(run, "note", run.role, "done", narration)
                 prepare(evt.get("name"), evt.get("chars", 0))
             elif t == "usage" and (evt.get("input") or evt.get("output")):
+                for source, field in (("eval_duration", "provider_gen_ms"), ("prompt_eval_duration", "prefill_ms"),
+                                      ("load_duration", "load_ms")):
+                    if evt.get(source):
+                        turn[field] = evt[source]
                 if evt.get("input"):  # the provider's own prompt count replaces the estimate
                     # Tokenizers differ by about +-40%; a much smaller count is a cached prompt (only new tokens
                     # evaluated, e.g. Ollama), which says nothing about the size: keep the scaled estimate then.
@@ -384,12 +414,23 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                     # and a count below it is a cache hit, sized with that ratio.
                     r = evt["input"] / run.prompt_est if run.prompt_est else 1.0
                     known = CTX_RATIO.get(model)
-                    cached = run.prompt_est > 500 and (r < 0.55 or (evt.get("partial") and known and r < known * 0.95))
+                    # A partial count (Ollama) below 85% of the estimate is a cache hit even when no ratio is known
+                    # yet: taken as the size, it pulled the meter down step by step during a task (42% -> 20% ...)
+                    # and taught the model's ratio a too-small value, so every later number was too low.
+                    cached = evt.get("partial") and run.prompt_est > 500 and r < (known or 1.0) * 0.85
                     if cached:
                         run.session["usage_input"] = base = int(run.prompt_est * (known or 1.0))
                     else:
                         run.session["usage_input"] = base = evt["input"]
                     turn["in_tokens"] = base  # prompt size of this request: wait time is read against it (trace)
+                    # H1: how much of the prompt came from the provider's cache and how much was read again. Ollama
+                    # reports only the part it evaluated (partial): the rest of the prompt was reused.
+                    if evt.get("partial"):
+                        fresh = int(evt["input"])
+                        turn["fresh_tokens"], turn["cached_tokens"] = fresh, max(0, int(base) - fresh)
+                    else:
+                        hit = int(evt.get("cached") or 0)
+                        turn["cached_tokens"], turn["fresh_tokens"] = hit, max(0, int(evt["input"]) - hit)
                     if not cached:
                         LAST_REAL[run.session["id"]] = (model, evt["input"])
                         run.anchor = (model, run.prompt_est, evt["input"])
@@ -401,11 +442,11 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                 output = evt.get("output") or 0
                 # Reasoning is not sent again, so it is not part of the next request: left out (reported by the
                 # provider, else the streamed thinking in this model's units).
-                think_tok = evt.get("reasoning") or int(tokens.count("".join(out["native_think"]) + "".join(thinking))
+                think_tok = evt.get("reasoning") or int(tokens.count("".join(thinking))
                                                         * CTX_RATIO.get(model, 1.0))
                 if output:
                     output -= think_tok
-                used = (run.session.get("usage_input") or 0) + max(0, output)
+                used = (run.session.get("usage_input") or base) + max(0, output)
                 run.session["context_used"] = used; run.ctx_peak = max(run.ctx_peak, used)
                 _emit(run, "context", used=used)
             elif t == "text":
@@ -413,8 +454,11 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                 grow()
                 for kind, text in splitter.feed(evt["text"]):
                     handle(kind, text)
+                    if kind == "thinking":
+                        out.setdefault("inline_thinking", []).append(text)
                     if kind == "tool":
                         gen["call_at"] = gen["chars"]
+                        gen["raw_at_call"] = len(raw)  # chunks up to the end of the latest complete call
                 # Calls are written and the model keeps going without another one (nemotron-3.5-super: 15 calls, then
                 # minutes of output up to the 131,072-token limit): the stream ends here and the calls run now; their
                 # results are what the rest of its writing needed anyway.
@@ -427,7 +471,7 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                     break
                 # A model stuck in a loop writes the same paragraph again and again (dozens of times, minutes of
                 # tokens): checked every ~800 new characters; the stream is ended and the repeats are removed.
-                size = sum(map(len, visible)) + sum(map(len, thinking))
+                size = gen["prose_chars"]
                 if size - loop_check[0] > 800:
                     loop_check[0] = size
                     looped = False
@@ -440,7 +484,7 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                                 _emit(run, "reset_text")
                                 _emit(run, "delta", text=cut)
                     if looped:
-                        run.file_loops += 1  # the next request goes with a repeat penalty (see the request options)
+                        run.file_loops += 1  # counted only: no repeat penalty for files and code (Y3)
                         lang_ = opts.get("lang") or load_settings().get("language") or "en"
                         # Also when the visible answer had barely started: ending there left a one-word answer ("Ak").
                         if ((opts.get("tools") or len("".join(visible).strip()) < 60)
@@ -514,13 +558,14 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
         turn["total_ms"] = (time.monotonic() - t_req) * 1000
         if turn["wait_ms"] is None:
             turn["wait_ms"] = turn["total_ms"]
-        if gen["t1"]:
-            gen_s = max(0.001, time.monotonic() - gen["t1"])
+        if gen["t1"] or turn.get("provider_gen_ms"):
+            gen_s = turn["provider_gen_ms"] / 1000 if turn.get("provider_gen_ms") else max(0.001, time.monotonic() - gen["t1"])
             out_tok = gen["out"] or int(gen["chars"] / 3.5)
             if out_tok >= 8 and gen_s >= 0.3:
                 turn["out_tokens"], turn["gen_ms"] = out_tok, gen_s * 1000
                 turn["tps"] = round(out_tok / gen_s, 2)
                 run.tps = turn["tps"]
+                _emit(run, "speed", tps=run.tps)
         elif got_output:
             _learn_speed(model, turn["wait_ms"], int(run.prompt_est * CTX_RATIO.get(model, 1.0)))
         run.perf["turns"].append(turn)
@@ -531,7 +576,22 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
         # Kept for a retry if this turn broke off (see _carry_thinking): the plan is not thought out a second time.
         run.last_thinking = "".join(thinking)
         run.think_secs = (think_span[1] - think_span[0]) if think_span[0] else 0.0
-    return "".join(raw), tags, calls
+    return after_calls_cut(raw, gen.get("raw_at_call")), tags, calls
+
+
+AFTER_CALL_KEEP = 1500  # a short closing sentence after the calls stays; a long tail does not
+
+
+def after_calls_cut(raw: list[str], at: int | None) -> str:
+    """The turn as it goes into the history. Text a model wrote after its last complete tool call was written before
+    it saw any result: a guess, often made-up results or the next steps "done" (nemotron: 38K tokens of history after
+    five small reads, half of it such tails). A short closing sentence is kept; a long tail is left out - the
+    results come next and the model goes on from them."""
+    text = "".join(raw)
+    if at is None:
+        return text
+    head = "".join(raw[:at])
+    return head if len(text) - len(head) > AFTER_CALL_KEEP else text
 
 
 # A busy or briefly failing provider (HTTP 503/429/5xx, timeouts) is retried with growing waits instead of
@@ -546,6 +606,7 @@ SILENT_TOOL_LIMIT = 75
 
 
 THINK_CAP = 48000  # characters of reasoning in one turn with no action before it is cut and acted on (twice per task)
+LOCAL_THINK_CAP = 6000
 
 
 MIDCALL_STALL = 150  # a file that was streaming and stopped this long mid-way: salvaged and continued (EVREN pauses 60 s+ under load)

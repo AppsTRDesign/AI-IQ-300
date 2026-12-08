@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Archive, ArrowLeft, Brain, ChevronRight, CircleCheck, Code2, Copy, Eye, EyeOff, Folder, FolderOpen, FolderPlus, Gauge,
-  Globe, KeyRound, Laptop, Loader2, MonitorSmartphone, PanelLeft, PanelRight, Pencil, Play, Plus, Server, Settings2, Sparkles,
+  Archive, ArrowLeft, BellRing, Brain, ChevronRight, CircleCheck, Code2, Copy, Eye, EyeOff, Folder, FolderOpen, FolderPlus, Gauge,
+  Globe, KeyRound, Laptop, Loader2, MonitorSmartphone, PanelLeft, PanelRight, Pencil, Play, Plus, RefreshCw, Server, Settings2, Sparkles,
   Square, SquareTerminal, StickyNote, Trash2, X,
 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
@@ -12,6 +12,7 @@ import { FolderBrowser } from "./ProjectDialog";
 import { pickFolder } from "../lib/folders";
 import Markdown from "./Markdown";
 import { Button, Toggle, inputCls } from "./ui";
+import { bells, enablePush, notifyState, pushOn } from "../lib/notify";
 
 // The Environment panel, laid out like Claude's: a short list on top (the workspace, its folder with a menu,
 // Instructions, Memory, Remote Control), then the context use and the files this chat made. Instructions, Memory and
@@ -74,7 +75,7 @@ function Dialog({ title, onClose, back, children, footer, wide }) {
           <h2 className="min-w-0 flex-1 truncate text-[15.5px] font-semibold">{title}</h2>
           <IconBtn icon={X} title="close" onClick={onClose} />
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 sm:px-5">{children}</div>
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pb-4 sm:px-5">{children}</div>
         {footer && <div className="flex flex-wrap items-center gap-2 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-5">{footer}</div>}
       </div>
     </div>
@@ -253,6 +254,7 @@ function MemoryDialog({ env, sid, onClose, onChanged, onAuto }) {
   const [sel, setSel] = useState(notes[0]?.id || null);
   const [mobileDetail, setMobileDetail] = useState(false);
   const [edit, setEdit] = useState(null); // null | "new" | note
+  const [tab, setTab] = useState("notes"); // notes | ledger | workmem
   const note = notes.find((n) => n.id === sel);
   const pick = (id) => { setSel(id); setEdit(null); setMobileDetail(true); };
   const del = async (n) => {
@@ -308,14 +310,151 @@ function MemoryDialog({ env, sid, onClose, onChanged, onAuto }) {
       ) : <p className="py-10 text-center text-[13px] text-subtle">{t("env_pick_note")}</p>}
     </div>
   );
+  const tabs = sid ? ["notes", "ledger", "workmem"] : ["notes"];
   return (
-    <Dialog wide title={t("env_memory")} onClose={onClose} back={mobileDetail ? () => { setMobileDetail(false); setEdit(null); } : undefined}
-      footer={<div className="flex w-full items-center gap-2 text-[12.5px] text-muted">
+    <Dialog wide title={t("env_memory")} onClose={onClose} back={tab === "notes" && mobileDetail ? () => { setMobileDetail(false); setEdit(null); } : undefined}
+      footer={tab === "notes" ? <div className="flex w-full items-center gap-2 text-[12.5px] text-muted">
         <Toggle checked={env.auto_memory} onChange={onAuto} />
         <span className="min-w-0 flex-1">{t(env.auto_memory ? "env_auto_on" : "env_auto_off")}</span>
-      </div>}>
-      <div className="flex min-h-[55vh] flex-col gap-3 sm:h-[60vh] sm:min-h-0 sm:flex-row">{list}{detail}</div>
+      </div> : null}>
+      {tabs.length > 1 && (
+        <div role="tablist" className="mb-3 flex gap-1 border-b border-line">
+          {tabs.map((k) => (
+            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+              className={`-mb-px border-b-2 px-3 py-1.5 text-[13px] transition ${tab === k ? "border-accent font-medium text-fg" : "border-transparent text-muted hover:text-fg"}`}>
+              {t(`env_tab_${k}`)}
+            </button>
+          ))}
+        </div>
+      )}
+      {tab === "notes" && <div className="flex min-h-[55vh] flex-col gap-3 sm:h-[60vh] sm:min-h-0 sm:flex-row">{list}{detail}</div>}
+      {tab === "ledger" && <LedgerTab key={sid} sid={sid} />}
+      {tab === "workmem" && <WorkmemTab key={sid} sid={sid} />}
     </Dialog>
+  );
+}
+
+// The chat's ledger as the agent carries it: the engine's evidence (read-only: files, commands, checks, failures,
+// tasks) and the user's own notes for this chat (editable), which the next task's prompt includes.
+function useSessionMemoryView(sid, view) {
+  const [data, setData] = useState(null);
+  const version = useRef(0);
+  const ledgerTick = useStore((s) => s.ledgerTick);
+  const fileTick = useStore((s) => view === "workmem" ? s.fsTick : 0);
+  const workmemTick = useStore((s) => view === "workmem" ? s.workmemTick : 0);
+  const load = useCallback(async () => {
+    const id = ++version.current;
+    try {
+      const next = await api.get(`/api/sessions/${sid}/${view}`);
+      if (version.current === id) setData(next);
+    } catch {
+      if (version.current === id) setData({ ledger: {}, text: "", error: true });
+    }
+  }, [sid, view]);
+  useEffect(() => {
+    const timer = setTimeout(load, 100);
+    return () => { clearTimeout(timer); version.current++; };
+  }, [load, ledgerTick, fileTick, workmemTick]);
+  return [data, load];
+}
+
+function LedgerTab({ sid }) {
+  const t = useT();
+  const st = useStore.getState();
+  const [d, load] = useSessionMemoryView(sid, "ledger");
+  const [text, setText] = useState("");
+  const [editing, setEditing] = useState(null); // { id, text }
+  const run = async (fn) => { try { await fn(); await load(); } catch (e) { st.notify(t("env_note_failed"), "error", e.message); } };
+  const add = () => text.trim() && run(async () => { await api.post(`/api/sessions/${sid}/ledger/notes`, { text }); setText(""); });
+  const save = () => run(async () => { await api.put(`/api/sessions/${sid}/ledger/notes/${editing.id}`, { text: editing.text }); setEditing(null); });
+  const del = (n) => run(() => api.del(`/api/sessions/${sid}/ledger/notes/${n.id}`));
+  const clear = async () => {
+    if (!(await st.confirm({ title: t("ledger_clear_q"), message: t("ledger_clear_desc"), danger: true, confirmLabel: t("delete") }))) return;
+    run(() => api.del(`/api/sessions/${sid}/ledger`));
+  };
+  if (!d) return <div className="grid h-40 place-items-center"><Loader2 size={18} className="animate-spin text-accent" /></div>;
+  const led = d.ledger || {};
+  const files = Object.entries(led.files || {}).reverse();
+  const part = (title, rows) => rows.length > 0 && (
+    <div>
+      <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-subtle">{title} ({rows.length})</div>
+      <ul className="space-y-0.5 text-[12.5px]">{rows}</ul>
+    </div>
+  );
+  const stateCls = (s) => (s === "PASSED" ? "text-emerald-500" : s === "FAILED" ? "text-red-500" : "text-amber-500");
+  const cur = led.current;
+  return (
+    <div className="space-y-4 sm:h-[60vh] sm:overflow-y-auto">
+      <div>
+        <div className="mb-1 flex items-center justify-between">
+          <span className="text-[11px] font-medium uppercase tracking-wide text-subtle">{t("ledger_notes")}</span>
+          <span className="text-[11px] text-subtle">{t("ledger_notes_hint")}</span>
+        </div>
+        <ul className="space-y-1">
+          {(led.notes || []).map((n) => (
+            <li key={n.id} className="flex items-start gap-2 rounded-xl border border-line px-2.5 py-1.5 text-[13px]">
+              {editing?.id === n.id ? (
+                <>
+                  <input autoFocus value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+                    onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") setEditing(null); }} className={`${inputCls} flex-1`} />
+                  <Button className="!py-1 !text-[12px]" onClick={save}>{t("save")}</Button>
+                </>
+              ) : (
+                <>
+                  <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{n.text}</span>
+                  <IconBtn icon={Pencil} title={t("edit")} onClick={() => setEditing({ id: n.id, text: n.text })} />
+                  <IconBtn icon={Trash2} title={t("delete")} onClick={() => del(n)} />
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+        <div className="mt-1.5 flex gap-2">
+          <input value={text} maxLength={1000} placeholder={t("ledger_note_ph")} onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && add()} className={`${inputCls} flex-1`} />
+          <Button className="!py-1 !text-[12.5px]" disabled={!text.trim()} onClick={add}><Plus size={13} /> {t("add")}</Button>
+        </div>
+      </div>
+      <div className="rounded-xl bg-hover/50 px-3 py-2 text-[12px] text-muted">{t("ledger_evidence_hint")}</div>
+      {cur && (
+        <div className="rounded-xl border border-amber-500/40 px-3 py-2 text-[12.5px]">
+          <div className="font-medium">{t("ledger_interrupted", { at: cur.at })}</div>
+          <div className="mt-0.5 text-muted">{cur.request}</div>
+          {(cur.files || []).length > 0 && <div className="mt-0.5 break-all font-mono text-[11.5px] text-subtle">{cur.files.join(", ")}</div>}
+        </div>
+      )}
+      {part(t("ledger_checks"), (led.checks || []).map((c, i) => (
+        <li key={i} className="flex gap-2"><span className={`w-16 shrink-0 font-mono text-[11px] ${stateCls(c.state)}`}>{c.state}</span><span className="break-all font-mono text-[11.5px]">{c.command}</span></li>)))}
+      {part(t("ledger_files"), files.map(([p, v]) => (
+        <li key={p} className="flex gap-2"><span className="min-w-0 flex-1 break-all font-mono text-[11.5px]">{p}</span><span className="shrink-0 text-[11px] text-subtle">{t("ledger_task_n", { n: v.task })}</span></li>)))}
+      {part(t("ledger_commands"), [...(led.commands || [])].reverse().map((c, i) => (
+        <li key={i} className="break-all font-mono text-[11.5px]">{c.cmd}</li>)))}
+      {part(t("ledger_failures"), [...(led.failures || [])].reverse().map((f, i) => (
+        <li key={i} className="text-[12px]"><span className="font-mono text-red-500">{f.tool}</span> <span className="text-muted">{f.error}</span></li>)))}
+      {part(t("ledger_tasks"), [...(led.task_log || [])].reverse().map((x) => (
+        <li key={x.n} className="text-[12px]"><span className="text-subtle">{x.n}. {x.at} [{x.status}]</span> {x.request}</li>)))}
+      {!led.tasks && !cur && <p className="py-6 text-center text-[12.5px] text-subtle">{t("ledger_empty")}</p>}
+      {(led.tasks || cur || (led.notes || []).length > 0) && (
+        <Button variant="danger" className="!py-1 !text-[12.5px]" onClick={clear}><Trash2 size={13} /> {t("ledger_clear")}</Button>
+      )}
+    </div>
+  );
+}
+
+// The working-memory block exactly as the next turn sends it to the model (read-only, rebuilt from the disk).
+function WorkmemTab({ sid }) {
+  const t = useT();
+  const [d, load] = useSessionMemoryView(sid, "workmem");
+  if (!d) return <div className="grid h-40 place-items-center"><Loader2 size={18} className="animate-spin text-accent" /></div>;
+  return (
+    <div className="space-y-2 sm:h-[60vh] sm:overflow-y-auto">
+      <div className="flex items-center gap-2">
+        <span className="min-w-0 flex-1 text-[12px] text-muted">{t("workmem_hint")}</span>
+        <IconBtn icon={RefreshCw} title={t("refresh")} onClick={load} />
+      </div>
+      {d.text ? <pre className="whitespace-pre-wrap break-words rounded-xl border border-line p-3 font-mono text-[11.5px] leading-relaxed">{d.text}</pre>
+        : <p className="py-6 text-center text-[12.5px] text-subtle">{t("workmem_empty")}</p>}
+    </div>
   );
 }
 
@@ -662,6 +801,31 @@ function RemoteToggle() {
   return <span onClick={(e) => e.stopPropagation()}><Toggle checked={!!on} onChange={flip} disabled={on === null} /></span>;
 }
 
+// This chat's bell: when a turn ends the app's server shows the operating system's own notification (Windows 10/11,
+// macOS, Linux) and pushes it to devices with push on - a phone in remote mode turns its push on with the bell.
+function BellToggle({ sid }) {
+  const [on, setOn] = useState(() => !!sid && bells.has(sid));
+  useEffect(() => {
+    if (!sid) { setOn(false); return; }
+    api.get("/api/notify/chats").then((r) => {
+      bells.clear(); Object.keys(r.chats || {}).forEach((k) => bells.add(k));
+      setOn(bells.has(sid));
+    }).catch(() => {});
+  }, [sid]);
+  const flip = async (v) => {
+    setOn(v);
+    try {
+      const r = await api.put(`/api/notify/chats/${sid}`, { on: v });
+      bells.clear(); Object.keys(r.chats || {}).forEach((k) => bells.add(k));
+      // another device (the phone): its own push, so the notification reaches it with the app closed; on the
+      // computer itself the system notification already shows, a second (browser) one would be a duplicate
+      const here = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+      if (v && !here && !pushOn() && notifyState() !== "insecure") await enablePush(api).catch(() => {});
+    } catch { setOn(!v); }
+  };
+  return <span onClick={(e) => e.stopPropagation()}><Toggle checked={on} onChange={flip} disabled={!sid} /></span>;
+}
+
 export default function EnvironmentPanel({ mode = "dock" }) {
   const t = useT();
   const sid = useStore((s) => s.sessionId);
@@ -718,6 +882,7 @@ export default function EnvironmentPanel({ mode = "dock" }) {
         <Row icon={Brain} label={t("env_memory")} onClick={() => setDialog("memory")}
           right={<span className="text-[12px] text-subtle">{(env.notes || []).length || ""}</span>} />
         <Row icon={MonitorSmartphone} label={t("env_remote")} right={<RemoteToggle />} />
+        <Row icon={BellRing} label={t("env_notify")} sub={t("env_notify_sub")} title={t("env_notify_hint")} right={<BellToggle sid={sid} />} />
       </div>
       <Section id="context" icon={Gauge} title={t("env_context")} open={secs.context} onToggle={toggle}>
         <ContextSection />

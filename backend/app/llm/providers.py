@@ -65,6 +65,15 @@ CONTEXT_FIELDS = ("context_length", "context_window", "max_context_length", "max
 KEEP_ALIVE = "10m"  # resident between turns (no reload), released after 10 idle minutes (RAM back to the system)
 
 
+def keep_alive() -> str:
+    """The keep-alive of local requests: 10 min, or the recommended profile's 30 min (H2)."""
+    try:
+        from ..config import load_settings
+        return str((load_settings().get("local_profile") or {}).get("keep_alive") or KEEP_ALIVE)
+    except Exception:  # noqa: BLE001
+        return KEEP_ALIVE
+
+
 class ProviderError(Exception):
     def __init__(self, code: str, message: str, retry_at: float | None = None):
         super().__init__(message)
@@ -335,6 +344,12 @@ async def _raise_for(resp: httpx.Response, name: str) -> None:
         raise ProviderError(code, f"{name} · HTTP {resp.status_code}: {_error_message(body)}", when)
 
 
+def _cached_of(u: dict) -> int:
+    """H1: prompt tokens the provider served from its prompt cache (OpenAI-style details, DeepSeek's own field)."""
+    return int((u.get("prompt_tokens_details") or {}).get("cached_tokens") or u.get("prompt_cache_hit_tokens")
+               or u.get("cached_tokens") or 0)
+
+
 def _connect_error(name: str, e: Exception) -> ProviderError:
     return ProviderError("unavailable", f"{name} is unreachable: {e}")
 
@@ -387,10 +402,16 @@ class OllamaProvider(Provider):
             await c.post(f"{self.base_url}/api/generate", json={"model": model, "keep_alive": 0})
 
     async def load(self, model: str, num_ctx: int | None) -> None:
-        body: dict = {"model": model, "keep_alive": KEEP_ALIVE}
+        # H3: the model file is read into the page cache first (in order, once), so the load reads memory
+        try:
+            from .local_runtime import prefetch
+            await asyncio.to_thread(prefetch, model)
+        except Exception:  # noqa: BLE001 - a prefetch never stops a load
+            pass
+        body: dict = {"model": model, "keep_alive": keep_alive()}
         if num_ctx:
-            from .memguard import threads
-            body["options"] = {"num_ctx": num_ctx, "num_thread": threads()}
+            from .memguard import num_thread
+            body["options"] = {"num_ctx": num_ctx, **({"num_thread": n} if (n := num_thread()) else {})}
         async with pooled(timeout=httpx.Timeout(600, connect=10)) as c:
             r = await c.post(f"{self.base_url}/api/generate", json=body)
             await _raise_for(r, self.name)
@@ -416,20 +437,23 @@ class OllamaProvider(Provider):
     async def stream(self, model, messages, opts):
         options = {k: v for k, v in opts.items() if k in ("temperature", "num_ctx", "top_p", "repeat_penalty", "repeat_last_n")}
         if self.local or not self.base_url.startswith("https://ollama.com"):
-            from .memguard import threads
-            options.setdefault("num_thread", threads())  # one core left free: no overheating, the PC stays usable
+            from .memguard import num_thread
+            if n := num_thread():  # only when the user chose "leave one core free" (memory guard on)
+                options.setdefault("num_thread", n)
         else:  # Ollama Cloud: its own hardware and window - no local CPU threads, no local num_ctx limit
             options.pop("num_ctx", None)
         if opts.get("max_tokens"):
             options["num_predict"] = opts["max_tokens"]
         body: dict = {"model": model, "messages": self._messages(messages), "stream": opts.get("stream", self.cfg.get("streaming", True)),
-                      "options": options, "keep_alive": KEEP_ALIVE}
+                      "options": options, "keep_alive": keep_alive()}
         if "think" in opts:  # model profile: thinking on / off
             body["think"] = opts["think"]
         if e := opts.get("effort"):  # effort: gpt-oss takes the level, other thinking models on / off
             body["think"] = False if e == "off" else True if e == "on" else e
         if opts.get("tools"):
             body["tools"] = [{"type": "function", "function": t} for t in opts["tools"]]
+        if opts.get("json") and not opts.get("tools"):
+            body["format"] = "json"  # constrained decoding: a workflow draft is one JSON object (big test 2026-12-08)
         try:
             async with pooled(timeout=TIMEOUT) as c, \
                     c.stream("POST", f"{self.base_url}/api/chat", json=body, headers=self.headers()) as r:
@@ -461,13 +485,20 @@ class OllamaProvider(Provider):
                         # prompt_eval_count leaves out the prefix Ollama reused from its cache: "partial" tells the
                         # context meter it is a lower bound, not the prompt's size.
                         yield {"type": "usage", "input": d.get("prompt_eval_count"), "output": d.get("eval_count"),
-                               "partial": True}
+                               "partial": True, **{key: d[key] / 1_000_000 for key in
+                               ("eval_duration", "prompt_eval_duration", "load_duration") if d.get(key)}}
         except httpx.ConnectError as e:
             raise _connect_error(self.name, e)
         yield {"type": "done"}
 
 
 # ---------------------------------------------------------------- OpenAI-compatible
+# OpenAI-style servers that accept response_format {"type": "json_object"} (their API docs); vLLM (EVREN) too.
+JSON_MODE_HOSTS = ("api.openai.com", "integrate.api.nvidia.com", "openrouter.ai", "api.groq.com", "api.deepseek.com",
+                   "api.mistral.ai", "generativelanguage.googleapis.com", "api.cerebras.ai", "api.together.xyz",
+                   "api.fireworks.ai")
+
+
 class OpenAICompatProvider(Provider):
     """OpenAI and OpenAI-compatible servers (LM Studio, Groq, OpenRouter, EVREN, gateways...)."""
     native_tools = True
@@ -658,6 +689,10 @@ class OpenAICompatProvider(Provider):
             if cap := _router.request_cap(f"{self.name}:{model}"):
                 tps = float(opts.get("tps") or 15)
                 body["thinking_token_budget"] = int(max(1024, min(8192, cap * 0.45 * tps)))
+        if opts.get("json") and not opts.get("tools") and (self.is_evren or any(h in self.base_url for h in JSON_MODE_HOSTS)):
+            # One JSON object (a workflow draft): the server's JSON mode instead of free text. EVREN's wf_table draft
+            # broke on "Expecting ',' delimiter" (retest 2026-12-08, I6). Only servers known to take the field.
+            body["response_format"] = {"type": "json_object"}
         if streaming:
             body["stream_options"] = {"include_usage": True}
         url = f"{self.base_url}/chat/completions"
@@ -683,7 +718,8 @@ class OpenAICompatProvider(Provider):
                                    **({"extra": call["extra_content"]} if call.get("extra_content") else {})}
                     if u := d.get("usage"):
                         yield {"type": "usage", "input": u.get("prompt_tokens"), "output": u.get("completion_tokens"),
-                               "reasoning": (u.get("completion_tokens_details") or {}).get("reasoning_tokens")}
+                               "reasoning": (u.get("completion_tokens_details") or {}).get("reasoning_tokens"),
+                               "cached": _cached_of(u)}
                 else:
                     calls: dict[int, dict] = {}
                     last_usage = None
@@ -739,7 +775,8 @@ class OpenAICompatProvider(Provider):
                     if last_usage:
                         u = last_usage
                         yield {"type": "usage", "input": u.get("prompt_tokens"), "output": u.get("completion_tokens"),
-                               "reasoning": (u.get("completion_tokens_details") or {}).get("reasoning_tokens")}
+                               "reasoning": (u.get("completion_tokens_details") or {}).get("reasoning_tokens"),
+                               "cached": _cached_of(u)}
                     for slot in calls.values():
                         args = _args(slot["args"])
                         if "_raw" in args and slot["args"].strip():
@@ -913,6 +950,21 @@ def claude_safe(text: str) -> str:
     return re.sub(r"Think, write notes and write the report in", "Write notes and the report in", text)
 
 
+CLAUDE_MAX_OUT: dict[str, int] = {}  # model id -> output limit read from the provider's model list
+
+
+def claude_max_out(model: str) -> int:
+    """The reply limit of a Claude request: the model's own limit when known, else by family. A fixed 8192 cut
+    long files and answers of models that can write 32K-64K tokens (each cut costs a continuation turn)."""
+    if model in CLAUDE_MAX_OUT:
+        return CLAUDE_MAX_OUT[model]
+    if re.search(r"claude-3-(5|haiku|opus|sonnet)|claude-3-\d{8}|claude-instant|claude-2", model):
+        return 8192
+    if re.search(r"claude-3-7", model):
+        return 64000
+    return 32000  # Claude 4 and later: at least 32K output on every model
+
+
 class AnthropicProvider(Provider):
     native_tools = True
 
@@ -928,9 +980,14 @@ class AnthropicProvider(Provider):
             async with pooled(timeout=10) as c:
                 r = await c.get(f"{self.root}/v1/models?limit=100", headers=self.headers())
                 await _raise_for(r, self.name)
+                data = r.json().get("data", [])
+                for m in data:  # the model's own output limit when the list gives it (used by stream)
+                    if isinstance(m.get("max_tokens"), int) and m["max_tokens"] > 0:
+                        CLAUDE_MAX_OUT[m["id"]] = m["max_tokens"]
                 return [{"id": m["id"], "context": _ctx_from(m), "tools": True, "vision": True,
+                         "max_output": CLAUDE_MAX_OUT.get(m["id"]),
                          "thinking": bool(re.search(r"claude-(3-7|sonnet-4|opus-4|haiku-4|[4-9])", m["id"])) or None}
-                        for m in r.json().get("data", [])]
+                        for m in data]
         except httpx.HTTPError as e:
             raise _connect_error(self.name, e)
 
@@ -942,6 +999,8 @@ class AnthropicProvider(Provider):
                 continue
             if m["role"] == "tool":
                 block = {"type": "tool_result", "tool_use_id": m["tool_call_id"], "content": m["content"]}
+                if m.get("ok") is False:
+                    block["is_error"] = True
                 if out and out[-1]["role"] == "user" and isinstance(out[-1]["content"], list) \
                         and out[-1]["content"] and out[-1]["content"][0].get("type") == "tool_result":
                     out[-1]["content"].append(block)  # consecutive results share one user turn
@@ -964,7 +1023,8 @@ class AnthropicProvider(Provider):
 
     async def stream(self, model, messages, opts):
         system = claude_safe("\n\n".join(m["content"] for m in messages if m["role"] == "system"))
-        body: dict = {"model": model, "max_tokens": opts.get("max_tokens", 8192), "messages": self._messages(messages),
+        body: dict = {"model": model, "max_tokens": opts.get("max_tokens") or claude_max_out(model),
+                      "messages": self._messages(messages),
                       "stream": True}
         gen = claude_gen(model)
         effort = opts.get("effort")
@@ -1025,7 +1085,9 @@ class AnthropicProvider(Provider):
                     elif t == "content_block_start" and d["content_block"].get("type") == "tool_use":
                         cb = d["content_block"]
                         blocks[d["index"]] = {"id": cb["id"], "name": cb["name"], "json": ""}
-                        yield {"type": "tool_call_start", "name": cb["name"], "chars": 0}
+                        # index + delta like the OpenAI path: the argument loop check, the mid-call stall cut and the
+                        # salvage of a cut write read them (they never ran on Claude before)
+                        yield {"type": "tool_call_start", "name": cb["name"], "chars": 0, "index": d["index"], "delta": ""}
                     elif t == "content_block_delta":
                         delta = d["delta"]
                         if delta.get("type") == "text_delta":
@@ -1039,14 +1101,15 @@ class AnthropicProvider(Provider):
                         elif delta.get("type") == "input_json_delta" and d["index"] in blocks:
                             b = blocks[d["index"]]
                             b["json"] += delta.get("partial_json", "")
-                            yield {"type": "tool_call_progress", "name": b["name"], "chars": len(b["json"])}
+                            yield {"type": "tool_call_progress", "name": b["name"], "chars": len(b["json"]),
+                                   "index": d["index"], "delta": delta.get("partial_json", "")}
                     elif t == "content_block_stop" and d.get("index") in blocks:
                         b = blocks.pop(d["index"])
                         yield {"type": "tool_call", "id": b["id"], "name": b["name"], "arguments": _args(b["json"])}
                     elif t == "message_start" and (u := d.get("message", {}).get("usage")):
                         # cached prompt parts are counted separately; the context still holds them
                         yield {"type": "usage", "input": (u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0)
-                               + (u.get("cache_creation_input_tokens") or 0)}
+                               + (u.get("cache_creation_input_tokens") or 0), "cached": u.get("cache_read_input_tokens") or 0}
                     elif t == "message_delta":
                         stop = (d.get("delta") or {}).get("stop_reason")
                         if u := d.get("usage"):
@@ -1072,6 +1135,9 @@ class AnthropicProvider(Provider):
 
 
 # ---------------------------------------------------------------- Gemini (native API, tag-protocol tools)
+GEMINI_REFUSALS = {"SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY"}
+
+
 class GeminiProvider(Provider):
     """Native Gemini API (protocol 'gemini'). Gemini's OpenAI-compatible endpoint uses 'openai' (native tools)."""
 
@@ -1108,20 +1174,30 @@ class GeminiProvider(Provider):
             async with pooled(timeout=TIMEOUT) as c, \
                     c.stream("POST", url, json=body, headers={"x-goog-api-key": self.key()}) as r:
                 await _raise_for(r, self.name)
-                usage = None
+                usage, finish, said = None, "", False
                 async for d in _sse(r):
                     if d.get("_ping"):
                         yield {"type": "ping"}
                         continue
+                    if block := (d.get("promptFeedback") or {}).get("blockReason"):
+                        raise ProviderError("refused", f"The model declined this request ({block})")
                     for cand in d.get("candidates", []):
                         for p in cand.get("content", {}).get("parts", []):
                             if t := p.get("text"):
+                                said = True
                                 yield {"type": "text", "text": t}
+                        finish = cand.get("finishReason") or finish
                     usage = d.get("usageMetadata") or usage  # every chunk carries the running total; the last wins
+                # How the answer ended: a cut at the output limit is continued, never taken as a finished answer (the
+                # same as finish_reason "length" / stop_reason "max_tokens" on the other providers).
+                if finish == "MAX_TOKENS":
+                    yield {"type": "truncated", "name": None, "chars": 0, "reason": "length"}
+                elif finish in GEMINI_REFUSALS and not said:
+                    raise ProviderError("refused", f"The model declined this request ({finish})")
                 if usage:  # the real prompt size: context meter and compression follow it
                     yield {"type": "usage", "input": usage.get("promptTokenCount"),
                            "output": (usage.get("candidatesTokenCount") or 0) + (usage.get("thoughtsTokenCount") or 0),
-                           "reasoning": usage.get("thoughtsTokenCount")}
+                           "reasoning": usage.get("thoughtsTokenCount"), "cached": usage.get("cachedContentTokenCount") or 0}
         except httpx.ConnectError as e:
             raise _connect_error(self.name, e)
         yield {"type": "done"}

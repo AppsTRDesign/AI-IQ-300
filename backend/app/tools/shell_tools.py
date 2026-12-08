@@ -273,6 +273,9 @@ NATIVE_REDIRECT = re.compile(
     r"pg_dump|mysqldump|openssl|magick|convert)(?=\s))([^|;$`(){}\n]*?\s\d?>{1,2}\s*(?:\"[^\"]+\"|[^\s\"|;]+))", re.I)
 
 
+QUOTED_EXE = re.compile(r"^([ \t]*)([\"'][^\"'\n]+\.(?:exe|cmd|bat|com|ps1)[\"'])(?=[ \t]+\S|[ \t]*$)", re.I | re.M)
+
+
 def build_argv(ctx: ToolContext, shell: str, command: str) -> list[str]:
     """Turn a shell + command into an argv vector. Script shells use an explicit script file."""
     shell = (shell or DEFAULT_SHELL).lower()
@@ -303,6 +306,10 @@ def build_argv(ctx: ToolContext, shell: str, command: str) -> list[str]:
         shell, command = "cmd", m.group(1) + m.group(2)
     if shell in POWERSHELLS:
         command = HERE_CLOSE.sub(r"\1", command)
+        # "D:\Program Files\Git\cmd\git.exe" init: in PowerShell a quoted path is a string, and a string followed by
+        # arguments is a parse error ("Unexpected token 'init'"); the call operator runs it. evren tried four
+        # quoted git paths this way, each failing, and concluded git did not work.
+        command = QUOTED_EXE.sub(r"\1& \2", command)
     if shell == "bash":
         from ..hostinfo import git_bash
         bash = git_bash() or "bash"
@@ -409,6 +416,14 @@ async def _spawn(ctx: ToolContext, args: dict, body: str, background: bool):
             shell, command = "exec", " ".join(shlex.quote(x) if " " in x else x for x in direct)
     if not command:
         return None, ToolResult(False, "Give the command (or argv=[program, args...]).")
+    if shell not in SHELLS and isinstance(shell, str) and shell.strip() and shutil.which(shell.strip()):
+        # shell="git" command="init" (also npm, docker, ffmpeg...): the program was named as the shell, so "init" was
+        # started as a program of its own and "is not installed" - evren lost dozens of calls on it. The program and
+        # its arguments are one command line of the system shell.
+        prog = shell.strip()
+        if not re.match(rf"(?i)\s*{re.escape(prog)}(?:\.exe)?\b", command):
+            command = f"{prog} {command}"
+        shell = DEFAULT_SHELL
     if shell in ("python", "node", "php") and CLI_LINE.match(command) and "\n" not in command.strip():
         # A command line ("python --version", "pip install x") sent with shell=python would run as Python source
         # (NameError): it belongs to the system shell.
@@ -476,6 +491,9 @@ async def _spawn(ctx: ToolContext, args: dict, body: str, background: bool):
     # ran php printed "VeritabanÄ± baÅŸarÄ±yla" (Turkish text decoded twice).
     env.setdefault("PYTHONUTF8", "1")
     env.setdefault("PYTHONIOENCODING", "utf-8")
+    # A Python server's banner ("Uvicorn running on ...", "Serving HTTP on ...") reaches the pipe at once: buffered,
+    # it came only when the buffer filled, so a running server looked silent and "not ready".
+    env.setdefault("PYTHONUNBUFFERED", "1")
     # Git Bash turned "wsl cat /mnt/c/..." into "D:/Program Files/Git/mnt/c/..." (live run): /mnt/ paths are WSL's.
     env.setdefault("MSYS2_ARG_CONV_EXCL", "/mnt/")
     # Java programs (Maestro, Gradle's client, sdkmanager) print with the Windows code page: Maestro showed "Tanmsz"
@@ -570,12 +588,25 @@ def error_context(ctx, out: str) -> str:
       "installs, git, CLI scaffolding. Multi-line scripts: send the source with shell=python/node/powershell/bash (it "
       "runs as a script file, no quoting or heredoc needed). argv=[\"git\", \"log\", \"-1\"] starts a program directly "
       "without a shell (fastest, exact arguments). Heredocs (<<EOF) only with shell=bash; file contents go through "
-      "write_file. Use the shell syntax of the versions listed under 'This computer'.",
+      "write_file. Use the shell syntax of the versions listed under 'This computer'. Tests: run them with their "
+      "runner (python -m pytest x.py, npm test, go test ./...) so the output reports how many ran and passed - that "
+      "report is the evidence; a test file run as a plain script that prints nothing proves nothing.",
       {"command": S("Command line or script source"), "shell": S("Interpreter", enum=SHELLS),
        "argv": {"type": "array", "items": {"type": "string"}, "description": "Program and arguments, run without a shell"},
        "cwd": S("Working directory, default '.'"), "timeout": {"type": "integer", "description": "Seconds"}},
       main="command", required=())
 async def run(ctx, args, body):
+    # The app's own folders stay out of git in the work folder (also right after a `git init` of this very call,
+    # before the model's next `git add .`): see sessions.git_exclude.
+    from .. import sessions
+    sessions.git_exclude(ctx.root)
+    try:
+        return await _run_body(ctx, args, body)
+    finally:
+        sessions.git_exclude(ctx.root)
+
+
+async def _run_body(ctx, args, body):
     if redirected := await _tool_as_command(ctx, args, body):
         return redirected
     body, via_wsl = wsl_distro(body)
@@ -591,7 +622,8 @@ async def run(ctx, args, body):
                               "with wsl_env action=run (body = the command). For a site's errors use wsl_env "
                               "action=logs name=<site>, to check every PHP file and the page use wsl_env action=test "
                               "path=<project folder>.")
-    if SERVER_CMD.search(body or "") or SERVER_CMD.search(" ".join(map(str, args.get("argv") or []))):
+    script_shell = str(args.get("shell") or "").lower() in ("python", "python3", "py", "node", "deno", "ruby", "perl")
+    if (not script_shell and SERVER_CMD.search(command_line(body or ""))) or SERVER_CMD.search(command_line(" ".join(map(str, args.get("argv") or [])))):
         # A server never "finishes": with run the task would wait for the command timeout (minutes). It is started
         # in the background instead and returns once it is up (it is stopped later with stop, or automatically).
         res = await start(ctx, args, body)
@@ -668,7 +700,7 @@ async def run(ctx, args, body):
                       "wsl_env action=sql db=<name>, a new database with wsl_env action=db name=<name>.]")
     return ToolResult(info.state == "exited" and not broken,
                       f"exit_code={info.exit_code} state={info.state}\n{clip(out)}{broken}{where}",
-                      {"process_id": info.id, "exit_code": info.exit_code})
+                      {"process_id": info.id, "exit_code": info.exit_code, "cwd": info.cwd})
 
 
 _GIT_LOST = re.compile(r"does not have any commits yet|did not match any file\(s\) known to git|not a valid object name|"
@@ -869,6 +901,19 @@ SERVER_CMD = re.compile(
     r"\bnodemon\b|\bhttp-server\b|\blive-server\b|webpack\s+serve|ng\s+serve|\bdotnet\s+(run|watch)\b.*--urls", re.I)
 
 
+_HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?(?:\n\2\s*(?:\n|$)|\Z)", re.S)
+_LONG_QUOTED = re.compile(r"(['\"])(?:(?!\1).){40,}?\1|(['\"])[^'\"]*\n[^'\"]*\2", re.S)
+
+
+def command_line(text: str) -> str:
+    """Y5 (2026-12-09): the command itself, without the script it carries. A report script whose DATA mentioned
+    uvicorn / http.server was taken for a server, started in the background and then "stopped". Heredoc bodies,
+    `python -c "..."` code and other long or multi-line quoted text are left out; only the command words count."""
+    out = _HEREDOC.sub(" ", text or "")
+    out = _LONG_QUOTED.sub(" ", out)
+    return out
+
+
 # A dev server says it is up ("Local: http://localhost:5173", "listening on 3000", "ready in 412 ms").
 READY = re.compile(r"https?://(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::\]?1?\]?)(:\d+)?|listening|ready in|ready on|"
                    r"started (server|on)|server (is )?running|compiled successfully|webpack compiled|"
@@ -897,10 +942,38 @@ async def wait_ready(info, limit: float = 15.0) -> str:
         await asyncio.sleep(0.1)
 
 
+# A start command that installs or builds before the server comes up (minutes, not seconds).
+INSTALL_FIRST = re.compile(r"\b(npm|pnpm|yarn|bun)\s+(i|install|ci|add)\b|\bpip\s+install\b|\bcomposer\s+install\b|"
+                           r"\bnpx\s+(--yes\s+)?create-|\bdotnet\s+(restore|build)\b|\bmvn\b|\bgradle\b|"
+                           r"\bcargo\s+(build|run)\b", re.I)
+
+
+async def wait_port(info, port: int | None, limit: float, why: str) -> tuple[str, str]:
+    """Wait until the server answers on its port (the one in the command, else any port it listens on), it exits,
+    or the limit passes. Returns (why, note for the model)."""
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < limit:
+        if info.done.is_set():
+            return "exited", ""
+        if port:
+            got = port if await asyncio.to_thread(_port_busy, port) else 0
+        else:
+            got = await asyncio.to_thread(_listens, info.pid)
+        if got:
+            return f"ready: port {got} answers", f"\nThe server answers on port {got}."
+        await asyncio.sleep(0.5)
+    where = f"port {port}" if port else "any port"
+    return (f"NOT ready: nothing answers on {where} after {int(limit)} s",
+            f"\nThe process is running but NOTHING answers on {where} yet after {int(limit)} s. Do not open it in the "
+            "browser yet: read the output above (still installing? an error? another port?) and check again with "
+            "process action=output.")
+
+
 @tool("start", '<tool name="start" shell="powershell" cwd=".">npm run dev</tool>',
       "Start a long-running background process (dev servers, watchers). Returns as soon as it reports it is ready "
       "(or exits), with its process id and first output; it keeps running after this call.",
       {"command": S("Command line"), "shell": S("Interpreter", enum=SHELLS), "cwd": S("Working directory"),
+       "lifetime": S("task (default, includes testing) or session if the user wants the server left running", enum=["task", "session"]),
        "argv": {"type": "array", "items": {"type": "string"}, "description": "Program and arguments, run without a shell"}},
       main="command", required=())
 async def start(ctx, args, body):
@@ -961,16 +1034,30 @@ async def start(ctx, args, body):
     info, denied = await _spawn(ctx, args, body, background=True)
     if denied:
         return denied
+    info.lifetime = "session" if args.get("lifetime") == "session" else "task"
     why = await wait_ready(info)
+    server = bool(SERVER_CMD.search(command_line(command)) or _port_of(command_line(command)))
+    port_note = ""
+    if server and info.state == "running":
+        # A server is ready when its port answers, not when it printed a line or went quiet ("quiet" was taken as
+        # up and the next browser call met a refused connection). Waits longer for a chain that installs first.
+        why, port_note = await wait_port(info, _port_of(command), 120.0 if INSTALL_FIRST.search(command) else 30.0, why)
+    ok = info.state == "running" or (info.state == "exited" and not server)
+    if server and info.state != "running":
+        # A server that ended right after starting did not start (even with exit code 0: "php -S" on a taken port,
+        # a dev script that printed its usage, a shell that put it in the background and returned).
+        port_note = (f"\nThe server process ENDED (exit code {info.exit_code}) - it is not running. Read its output "
+                     "above, fix the cause, then start it again.")
     ttl = float((load_settings().get("agent") or {}).get("server_ttl_minutes", 0) or 0)
     note = ("\nIt keeps running after this task (the user sees it under Servers in the Environment panel and can "
             "open or stop it there); stop it with stop id=" + info.id + " only when it is no longer needed"
             + (f" - otherwise it is stopped {int(ttl)} min after this task." if ttl > 0 else ".")) \
         if info.state == "running" else ""
-    return ToolResult(info.state in ("running", "exited"),
-                      f"{restarted}process_id={info.id} state={info.state} ({why}) cwd={_rel(ctx, Path(info.cwd))}\n"
-                      f"{clip(chr(10).join(info.tail), 3000)}{note}",
-                      {"process_id": info.id, "ready": why})
+    if info.lifetime == "task" and info.state == "running":
+        note = "\nThe app will stop this temporary process when the task ends."
+    return ToolResult(ok, f"{restarted}process_id={info.id} state={info.state} ({why}) cwd={_rel(ctx, Path(info.cwd))}\n"
+                          f"{clip(chr(10).join(info.tail), 3000)}{port_note}{note}",
+                      {"process_id": info.id, "ready": why, "listening": why.startswith("ready: port") if server else None})
 
 
 def _script_text(p) -> str:

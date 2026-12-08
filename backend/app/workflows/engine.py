@@ -61,6 +61,8 @@ def start(wf: dict, trigger: dict | None = None) -> str:
            "nodes": {n["id"]: {"status": "waiting"} for n in wf["nodes"]}, "error": ""}
     entry = {"cancel": cancel, "workflow_id": wf["id"], "run": run}
     _RUNNING[rid] = entry
+    from .. import keepawake
+    keepawake.set_reason(f"run:{rid}", True)  # a long video run is not cut by sleep mode (setting automation.keep_awake)
     entry["task"] = asyncio.create_task(_run(wf, run, cancel))
     bus.publish("workflow", "run", _summary(run))
     return rid
@@ -152,6 +154,10 @@ async def _run(wf: dict, run: dict, cancel: asyncio.Event) -> None:
         run["status"] = "error" if failed else "ok"
         if failed:
             run["error"] = f"{len(failed)} step(s) failed: " + ", ".join(by_id[k].get("label") or k for k in failed)
+        work = [k for k, n in by_id.items() if n["type"] != "trigger" and not n.get("disabled")]
+        if not failed and work and not any(run["nodes"][k].get("status") == "done" for k in work):
+            # every step was skipped: nothing was done, so the run is no success (big test 2026-12-08, B10)
+            run["status"], run["error"] = "error", "No step ran: every step was skipped (check the edges and conditions)."
     except (Stopped, asyncio.CancelledError):
         run["status"] = "stopped"
         for v in run["nodes"].values():
@@ -162,10 +168,25 @@ async def _run(wf: dict, run: dict, cancel: asyncio.Event) -> None:
         run["status"], run["error"] = "error", str(e)[:500]
     finally:
         run["ended"] = time.time()
+        try:  # the Verification Engine's view of the run: a run called "ok" with a failed step is not ok
+            from ..verification.workflow_check import verify_run
+            v = verify_run(wf, run)
+            run["verification"] = v.to_dict()
+            if v.status == "FAILED" and run.get("status") == "ok":
+                run["status"], run["error"] = "error", "; ".join(v.problems()[:3])
+        except Exception:  # noqa: BLE001 - the check must never lose the run record
+            log.exception("workflow run verification")
         store.save_run(run)
         store.patch_state(wf["id"], last_run={"id": run["id"], "status": run["status"], "ended": run["ended"]})
         _RUNNING.pop(run["id"], None)
+        from .. import keepawake
+        keepawake.set_reason(f"run:{run['id']}", False)
         bus.publish("workflow", "run", _summary(run))
+        try:  # outside channels (desktop, push, Discord, Telegram, SMS) for a finished or failed run
+            from .. import notifier
+            notifier.run_finished(wf, run)
+        except Exception:  # noqa: BLE001 - a notification never breaks the run record
+            log.exception("workflow run notification")
 
 
 def _live(edge: dict, run: dict) -> bool:
@@ -196,12 +217,42 @@ async def _exec(wf: dict, node: dict, ctx: dict, root: Path, run: dict, cancel: 
         title = str(p.get("title") or wf["name"])[:200]
         text = str(p.get("text") or "")[:2000]
         bus.publish("workflow", "notify", {"workflow_id": wf["id"], "run_id": run["id"], "title": title, "text": text})
-        return {"output": f"{title}\n{text}".strip()}
+        out = f"{title}\n{text}".strip()
+        from .. import notifier
+        chans = p.get("channels") if isinstance(p.get("channels"), list) and p.get("channels") else None
+        if chans or notifier.wants("workflow_notify"):  # desktop, push, Discord, Telegram, SMS (Settings > Notifications)
+            sent = await notifier.send(title, text, chans, url="/#workflows")
+            if sent:
+                out += "\n\n" + "\n".join(f"{k}: {v}" for k, v in sent.items())
+        return {"output": out}
     if t == "ai":
         return await _ai(p, cancel)
     if t == "tool":
+        _check_filled(node, p, ctx)
         return await _tool(wf, node, p, root, run, cancel)
     raise ValueError(f"Unknown node type {t}")
+
+
+def _check_filled(node: dict, p: dict, ctx: dict) -> None:
+    """A tool argument that was only {{references}} and filled in as nothing: stop with the real cause (which
+    reference, from which step) instead of the tool's own "give the text" message (2026-12-08: a drafted video
+    flow read a JSON field the AI step never wrote and the voice step said only "Give the text to read.")."""
+    raw = (node.get("params") or {}).get("args") or {}
+    bad = []
+    for k, v in raw.items():
+        if N.refs_in(v) and not str((p.get("args") or {}).get(k) or "").strip():
+            bad.append((k, N.empty_refs(v, ctx)))
+    body = (node.get("params") or {}).get("body")
+    if N.refs_in(body) and not str(p.get("body") or "").strip():
+        bad.append(("body", N.empty_refs(body, ctx)))
+    if bad:
+        parts = []
+        for k, refs in bad:
+            names = ", ".join(refs) or "its references"
+            src = sorted({r[2:-2].split(".")[0] for r in refs})
+            parts.append(f"'{k}' came out empty: {names}" + (f" (step {', '.join(src)} gave no such value)" if src else ""))
+        raise ValueError("; ".join(parts) + ". Make the earlier step produce it (for an AI step: ask for that exact "
+                         "JSON field in its prompt) or change the reference.")
 
 
 async def _ai(p: dict, cancel: asyncio.Event) -> dict:

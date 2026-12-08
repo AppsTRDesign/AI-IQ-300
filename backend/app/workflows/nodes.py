@@ -58,8 +58,11 @@ def trigger_of(wf: dict) -> dict | None:
     return next((n for n in wf.get("nodes") or [] if n.get("type") == "trigger"), None)
 
 
-def check(wf: dict) -> list[str]:
-    """Problems that stop a workflow from running (shown in the editor, refused by the engine)."""
+def check(wf: dict, strict: bool = False) -> list[str]:
+    """Problems that stop a workflow from running (shown in the editor, refused by the engine).
+
+    strict (a model's draft): also unknown argument names, values outside a tool's choices, references to a step
+    that does not run before this one, and JSON fields the AI step's prompt never asks for."""
     from ..tools.registry import TOOLS
     from .schedule import parse_cron
     errs = []
@@ -76,6 +79,8 @@ def check(wf: dict) -> list[str]:
             name = p.get("tool") or ""
             if name not in TOOLS or name in AGENT_ONLY:
                 errs.append(f"{n['id']}: choose a tool (unknown: '{name}').")
+            else:
+                errs += _arg_problems(n, TOOLS[name], strict)
         elif t == "ai" and not str(p.get("prompt") or "").strip():
             errs.append(f"{n['id']}: the AI node needs a prompt.")
         elif t == "condition" and p.get("op") not in CONDITION_OPS:
@@ -100,7 +105,135 @@ def check(wf: dict) -> list[str]:
             errs.append("An edge points to a missing node.")
     if order(wf) is None:
         errs.append("The workflow has a loop; edges must go one way.")
+    else:
+        errs += ref_problems(wf, strict)
     return errs
+
+
+def _arg_problems(n: dict, spec, strict: bool) -> list[str]:
+    """A tool step's arguments against the tool's schema: required ones present; in strict mode also known names
+    and values inside the tool's choices (a value with a {{template}} is checked at run time instead)."""
+    p = n.get("params") or {}
+    args = p.get("args") or {}
+    out = []
+    has_body = bool(str(p.get("body") or "").strip())
+    for r in spec.required:
+        if str(args.get(r) if args.get(r) is not None else "").strip() == "" and not (r == spec.main and has_body):
+            out.append(f"{n['id']}: {spec.name} needs '{r}'.")
+    if not strict:
+        return out
+    for k, v in args.items():
+        sch = spec.params.get(k)
+        if sch is None:
+            out.append(f"{n['id']}: {spec.name} has no argument '{k}' (it has: {', '.join(spec.params)}).")
+            continue
+        if isinstance(v, str) and "{{" in v:
+            continue
+        choices = sch.get("enum")
+        if choices and str(v).strip() not in [str(c) for c in choices]:
+            out.append(f"{n['id']}: {spec.name} {k}='{v}' is not one of {', '.join(map(str, choices))}.")
+        elif sch.get("type") in ("integer", "number") and str(v).strip() and _num(v, float("nan")) != _num(v, float("nan")):
+            out.append(f"{n['id']}: {spec.name} {k} must be a number, not '{v}'.")
+        elif sch.get("type") == "boolean" and str(v).strip().lower() not in ("true", "false"):
+            out.append(f"{n['id']}: {spec.name} {k} must be true or false, not '{v}'.")
+    return out
+
+
+def refs_in(value) -> list[tuple[str, str]]:
+    """Every {{name.path}} in a value (strings of dicts / lists too) as (name, path)."""
+    if isinstance(value, dict):
+        return [r for v in value.values() for r in refs_in(v)]
+    if isinstance(value, list):
+        return [r for v in value for r in refs_in(v)]
+    if not isinstance(value, str):
+        return []
+    return [(m.group(1), m.group(2) or "") for m in TPL.finditer(value)]
+
+
+def close_refs(wf: dict) -> dict:
+    """A reference to a known step with one closing brace lost ("{{sayfa.output}" at the end of a prompt) is closed.
+    Left as it was, it rendered as plain text: the page never reached the AI step and the CSV got no version
+    (big test 2026-12-08, B11). Only names of steps of this workflow are touched."""
+    ids = {n["id"] for n in wf.get("nodes") or []} | {"trigger", "now", "workflow"}
+    rx = re.compile(r"\{\{\s*([A-Za-z_][\w-]*)((?:\.[\w-]+)*)\s*\}(?!\})")
+
+    def fix(v):
+        if isinstance(v, dict):
+            return {k: fix(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [fix(x) for x in v]
+        if isinstance(v, str):
+            return rx.sub(lambda m: "{{" + m.group(1) + m.group(2) + "}}" if m.group(1) in ids else m.group(0), v)
+        return v
+    for n in wf.get("nodes") or []:
+        if n.get("params"):
+            n["params"] = fix(n["params"])
+    return wf
+
+
+def _ancestors(wf: dict) -> dict[str, set[str]]:
+    ins: dict[str, list[str]] = {n["id"]: [] for n in wf.get("nodes") or []}
+    for e in wf.get("edges") or []:
+        if e["to"] in ins:
+            ins[e["to"]].append(e["from"])
+    out: dict[str, set[str]] = {}
+    for nid in order(wf) or []:
+        acc: set[str] = set()
+        for src in ins.get(nid, []):
+            acc |= {src} | out.get(src, set())
+        out[nid] = acc
+    return out
+
+
+def ref_problems(wf: dict, strict: bool = False) -> list[str]:
+    """{{...}} references that cannot be filled: an unknown step, a .json field of a step that gives no JSON; in
+    strict mode also a step that does not run before this one and a field the AI step's prompt never names."""
+    by = {n["id"]: n for n in wf.get("nodes") or []}
+    before = _ancestors(wf) if strict else {}
+    out = []
+    for n in wf.get("nodes") or []:
+        seen = set()
+        for name, path in refs_in(n.get("params") or {}):
+            if name in ("now", "trigger", "workflow") or (name, path) in seen:
+                continue
+            seen.add((name, path))
+            src = by.get(name)
+            ref = "{{" + name + (("." + path) if path else "") + "}}"
+            if src is None:
+                # A bare field ({{title}}, {{source}}) as in a per-item template: there is none; the repair must know
+                # the only two shapes (evren repeated {{title}} for three rounds; big test 2026-12-08)
+                out.append(f"{n['id']}: {ref} names no step. A reference is always {{{{STEP.output}}}} or "
+                           f"{{{{STEP.json.FIELD}}}} with STEP one of: {', '.join(by)}; there are no per-item "
+                           "variables - let an ai step write the whole text and use {{that_step.output}}.")
+                continue
+            if name == n["id"]:
+                out.append(f"{n['id']}: {ref} points at the step itself.")
+                continue
+            if path.startswith("json"):
+                if src["type"] != "ai" or not (src.get("params") or {}).get("json"):
+                    out.append(f"{n['id']}: {ref} reads JSON, but '{name}' does not answer JSON (an AI step with "
+                               f"\"json\": true does; use {{{{{name}.output}}}} for its text).")
+                    continue
+                field = next((x for x in path.split(".")[1:] if x and not x.isdigit()), "")
+                prompt = str((src.get("params") or {}).get("prompt") or "")
+                if strict and field and not re.search(rf"[\"']{re.escape(field)}[\"']\s*:|\b{re.escape(field)}\s*:", prompt):
+                    out.append(f"{n['id']}: {ref} reads the field '{field}', but the prompt of '{name}' never asks for "
+                               f"it: give the exact JSON shape in that prompt, e.g. {{\"{field}\": ...}}.")
+            if strict and name not in before.get(n["id"], set()):
+                out.append(f"{n['id']}: {ref} uses '{name}', which does not run before this step (add an edge "
+                           f"from '{name}' on the way here).")
+    return out
+
+
+def empty_refs(value, ctx: dict) -> list[str]:
+    """References in a value that fill in as empty text right now (a step that gave nothing, a missing field)."""
+    out = []
+    for name, path in refs_in(value):
+        ref = "{{" + name + (("." + path) if path else "") + "}}"
+        filled = render(ref, ctx)
+        if filled == "" and ref not in out:
+            out.append(ref)
+    return out
 
 
 def order(wf: dict) -> list[str] | None:

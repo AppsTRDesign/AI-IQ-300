@@ -54,8 +54,8 @@ export default function RangeField({ value, onCommit, min, max, step = 1, log, a
         <input value={text ?? (v == null ? "" : label(v))} placeholder={v == null ? auto : undefined}
           inputMode="decimal" onFocus={(e) => { setText(v == null ? "" : String(v)); requestAnimationFrame(() => e.target.select()); }}
           onChange={(e) => setText(e.target.value)} onBlur={commitText} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-          className={`h-8 w-[84px] rounded-lg border border-line bg-bg px-2 text-right font-mono text-[12.5px] tabular-nums outline-none transition focus:border-accent ${unit ? "pr-6" : ""} ${v == null ? "placeholder:text-muted" : ""}`} />
-        {unit && v != null && text == null && <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-subtle">{unit}</span>}
+          className={`h-8 w-[84px] rounded-lg border border-line bg-bg px-2 text-right font-mono text-[12.5px] tabular-nums outline-none transition focus:border-accent ${unit && !(v === 0 && zeroLabel) ? "pr-6" : ""} ${v == null ? "placeholder:text-muted" : ""}`} />
+        {unit && v != null && !(v === 0 && zeroLabel) && text == null && <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-subtle">{unit}</span>}
       </div>
       {zeroLabel && min <= 0 && (
         // The special value (∞ / off) in one tap: on a slider it sat at the far end and was hard to hit, on a phone too.

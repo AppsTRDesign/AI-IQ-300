@@ -124,7 +124,13 @@ const Step = memo(function Step({ step: given }) {
   }
   const [Icon, key0] = KIND[step.kind] || [AlertTriangle, step.kind];
   // A stream that stopped mid-file is not a busy provider: its own heading (the file is kept and continued).
-  const key = step.kind === "retry" && OWN_RETRY.has(step.title) ? `step_retry_${step.title}` : key0;
+  let key = step.kind === "retry" && OWN_RETRY.has(step.title) ? `step_retry_${step.title}` : key0;
+  if (step.kind === "document") {
+    if (step.data?.tool === "doc_template" || step.title === "doc_template") key = "step_document_template";
+    else if (step.status === "error") key = "step_document_failed";
+    else if (step.status === "running") key = "step_document_running";
+  }
+  if (step.kind === "fetch" && step.data?.saved) key = "step_fetch_saved";
   const d = step.data || {};
   const running = step.status === "running";
   const showTitle = !["thinking", "note", "compress"].includes(step.kind);
@@ -239,6 +245,7 @@ function ProviderIssue({ step, t }) {
 export const shotsOf = (steps) => (steps || []).filter((s) => s.kind === "screenshot" && s.status === "done" && s.data?.screenshot
   && /\.(png|jpe?g)$/i.test(s.data.screenshot));
 const rawUrl = (path) => useStore.getState().fileApi(`/fs/raw?path=${encodeURIComponent(path)}`);
+const screenshotPreviewUrl = (path) => `${rawUrl(path)}&thumbnail=true`;
 
 function ShotStrip({ shots }) {
   const t = useT();
@@ -259,7 +266,7 @@ function ShotStrip({ shots }) {
             {phone ? (
               <div className="relative h-[220px] overflow-hidden rounded-[20px] border-[3px] border-fg/85 bg-panel shadow-[0_6px_18px_rgb(0_0_0/0.18)] transition group-hover:-translate-y-0.5 group-hover:shadow-[0_10px_24px_rgb(0_0_0/0.25)]">
                 <span className="absolute left-1/2 top-1 z-10 h-1.5 w-8 -translate-x-1/2 rounded-full bg-fg/85" />
-                <img src={rawUrl(s.data.screenshot)} alt={s.data.title || host} loading="lazy" className="h-full w-full object-cover object-top" />
+                <img src={screenshotPreviewUrl(s.data.screenshot)} alt={s.data.title || host} loading="lazy" decoding="async" className="h-full w-full object-cover object-top" />
               </div>
             ) : (
               <div className="overflow-hidden rounded-xl border border-line bg-elev shadow-[0_4px_14px_rgb(0_0_0/0.10)] transition group-hover:-translate-y-0.5 group-hover:border-accent/50 group-hover:shadow-[0_8px_22px_rgb(0_0_0/0.16)]">
@@ -267,7 +274,7 @@ function ShotStrip({ shots }) {
                   <span className="h-1.5 w-1.5 rounded-full bg-[#ff5f57]" /><span className="h-1.5 w-1.5 rounded-full bg-[#febc2e]" /><span className="h-1.5 w-1.5 rounded-full bg-[#28c840]" />
                   <span className="ml-1 min-w-0 flex-1 truncate rounded bg-hover px-1.5 font-mono text-[9.5px] text-subtle">{host}</span>
                 </div>
-                <img src={rawUrl(s.data.screenshot)} alt={s.data.title || host} loading="lazy" className="h-[130px] w-full object-cover object-top" />
+                <img src={screenshotPreviewUrl(s.data.screenshot)} alt={s.data.title || host} loading="lazy" decoding="async" className="h-[130px] w-full object-cover object-top" />
               </div>
             )}
             <div className="mt-1 flex items-center gap-1 px-0.5">
@@ -344,6 +351,8 @@ function TimingRow({ timing }) {
     timing.first_ms != null && [t("timing_first"), `${sec(timing.first_ms)} ${u}`],
     [t("timing_model"), `${sec(timing.model_ms)} ${u}` + (timing.turns ? ` · ${t("timing_turns", { n: timing.turns })}` : "")
       + (timing.model_wait_ms ? ` · ${t("timing_wait")} ${sec(timing.model_wait_ms)} ${u}` : "")],
+    (timing.cached_tokens || timing.fresh_tokens) && [t("timing_prompt"),
+      t("timing_prompt_split", { fresh: (timing.fresh_tokens || 0).toLocaleString(), cached: (timing.cached_tokens || 0).toLocaleString() })],
     timing.tools_ms > 0 && [t("timing_tools"), `${sec(timing.tools_ms)} ${u}` + (tools.length ? " (" + tools.map(([k, v]) => `${k} ${sec(v.ms)}${v.n > 1 ? `×${v.n}` : ""}`).join(", ") + ")" : "")],
     timing.team_ms > 0 && [t("timing_team"), `${sec(timing.team_ms)} ${u}`],
     timing.side_ms > 0 && [t("timing_side"), `${sec(timing.side_ms)} ${u}`],

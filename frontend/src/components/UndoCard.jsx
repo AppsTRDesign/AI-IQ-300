@@ -18,7 +18,8 @@ export default function UndoCard({ undo }) {
     const st = useStore.getState();
     const ok = await st.confirm({
       title: t("undo_task_title"),
-      message: t("undo_task_confirm", { n: files.length }) + "\n\n" + files.slice(0, 12).join("\n") + (files.length > 12 ? "\n…" : ""),
+      message: t("undo_task_confirm", { n: files.length }),
+      items: files,
       confirmLabel: t("undo_task_button", { n: files.length }),
     });
     if (!ok) return;

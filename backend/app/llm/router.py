@@ -617,8 +617,16 @@ async def context_info(model_id: str) -> dict:
     local = bool(p_cfg.get("local"))
     override = settings["context"]["num_ctx"].get(model_id)
     current = min(override or info.get("default_ctx") or (LOCAL_DEFAULT_CTX if local else max_ctx), max_ctx)
+    if local and not override and (settings.get("local_profile") or {}).get("fixed_ctx"):
+        # H2: the recommended profile pins the window of each local model at its first use: every other size made
+        # Ollama reload the whole model.
+        from ..config import save_settings
+        save_settings({"context": {"num_ctx": {model_id: current}}})
     ram = None
-    if local:
+    # Colibri streams the model's experts from disk on purpose (the weights never fit in RAM): the RAM guard, which
+    # measures Ollama's model files, must neither shrink its window nor refuse it.
+    guarded = local and not p_cfg.get("colibri")
+    if guarded:
         # RAM guard: the window (and any automatic growth) stays within what the free memory can hold, so a big
         # local model never pushes the computer into swapping or a crash.
         from . import memguard
@@ -635,7 +643,7 @@ async def context_info(model_id: str) -> dict:
             # The weights do not fit and the user chose "load with a warning": at least the KV cache stays small.
             max_ctx = min(max_ctx, 4096)
             current = min(current, max_ctx)
-    if local:
+    if guarded:
         from . import memguard
         if (cap := memguard.cap(model)) and cap < max_ctx:
             # Memory ran low and the guard made this model's window smaller (the model stays loaded): nothing grows

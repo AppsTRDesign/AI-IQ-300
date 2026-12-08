@@ -647,6 +647,15 @@ function NodeForm({ wf, node, cat, live, setNode, update, onRemove }) {
       {node.type === "notify" && <>
         <Field label={t("wf_notify_title")}>{text("title")}</Field>
         <Field label={t("wf_notify_text")} hint={t("wf_notify_hint")}>{text("text", { rows: 3 })}</Field>
+        <Field label={t("wf_notify_channels")}>
+          <div className="flex flex-wrap gap-1.5">
+            {["desktop", "push", "discord", "telegram", "sms"].map((c) => {
+              const on = (p.channels || []).includes(c);
+              return <button key={c} type="button" onClick={() => setP({ channels: on ? (p.channels || []).filter((x) => x !== c) : [...(p.channels || []), c] })}
+                className={`rounded-lg px-2.5 py-1 text-[12px] transition ${on ? "bg-accent text-accent-fg" : "bg-hover text-muted hover:text-fg"}`}>{c === "desktop" ? t("nt_desktop").split(" (")[0] : c === "push" ? "Push" : c === "sms" ? "SMS" : c[0].toUpperCase() + c.slice(1)}</button>;
+            })}
+          </div>
+        </Field>
       </>}
 
       {node.type !== "trigger" && (

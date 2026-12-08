@@ -14,7 +14,8 @@ def test_repeated_success_is_a_loop_not_a_failure(monkeypatch):
     from app.agents.runstate import Run
     assert "repeat_ok" in open(tooling.__file__, encoding="utf-8").read()
     src = open(__import__("app.agents.orchestrator", fromlist=["x"]).__file__, encoding="utf-8").read()
-    assert src.count('get("repeat_ok")') >= 4  # unresolved (2 paths) + debugger role (2 paths)
+    # unresolved + debugger failure, both protocol paths: one helper (note_result) since 2026-12-06
+    assert 'get("repeat_ok")' in src and src.count("note_result(") >= 3
     del Run
 
 

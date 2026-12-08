@@ -261,6 +261,7 @@ def test_a_server_started_with_a_trailing_ampersand_stays_tracked(monkeypatch, t
         seen.append(body)
         return None, ToolResult(False, "stop here")
     monkeypatch.setattr(shell_tools, "_spawn", spawn)
+    monkeypatch.setattr(shell_tools, "_port_busy", lambda port: False)  # a live app on 8000 must not stop this test
     ctx = ToolContext("r", tmp_path, "full", asyncio.Event())
     for cmd in ("php -S localhost:8000 -t . &", "nohup php -S localhost:8000 -t public > s.log 2>&1 &"):
         try:

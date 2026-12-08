@@ -25,7 +25,8 @@ def test_record_load_and_summary():
     st = [x for x in lines if x["type"] == "step"]
     assert [x["t"] for x in st] == sorted(x["t"] for x in st)  # time order
     assert st[0]["args"]["content"].startswith("x" * 300) and "(+700)" in st[0]["args"]["content"]  # long values cut
-    assert st[2]["error"] == "ModuleNotFoundError: No module named 'flask'"
+    # a failed command keeps its whole short output (stabilization 2026-12-06: the error is often at the end)
+    assert st[2]["error"] == "ModuleNotFoundError: No module named 'flask' ⏎ more"
     s = trace.summary(lines)
     assert s == {**s, "status": "ok", "turns": 2, "tool_calls": 3, "tool_errors": 1, "retries": 1, "seconds": 9.0,
                  "errors_by_tool": {"run": 1}}

@@ -22,7 +22,9 @@ def _lang() -> str:
 
 def _out(wf: dict) -> dict:
     """A workflow for the editor: its problems and the next timed run alongside."""
-    return {**wf, "problems": nodes.check(wf), "running": engine.running_for(wf["id"])}
+    from ..verification.workflow_check import verify_definition
+    return {**wf, "problems": nodes.check(wf), "running": engine.running_for(wf["id"]),
+            "verification": verify_definition(wf).to_dict()}
 
 
 def _need(wid: str) -> dict:
@@ -166,13 +168,38 @@ Node shapes (ids: short lowercase words, unique):
 - {"id": "...", "type": "condition", "label": "...", "params": {"left": "{{id.output}}", "op": "contains|not_contains|equals|not_equals|not_empty|empty|regex|gt|lt", "right": "..."}}
   then edges with "cond": "true" or "false" choose the branch.
 - {"id": "...", "type": "delay", "params": {"seconds": 60}}
-- {"id": "...", "type": "notify", "label": "...", "params": {"title": "...", "text": "..."}} a notification on the computer and paired phones.
+- {"id": "...", "type": "notify", "label": "...", "params": {"title": "...", "text": "..."}} a notification on the computer and paired phones
+  (the channels of Settings > Notifications); only when the request names channels add "channels": a list of
+  desktop|push|discord|telegram|sms.
 
 Templates in any text: {{id.output}} (a node's text), {{id.file}} / {{id.files}} (files it wrote),
 {{trigger.date}}, {{trigger.time}}, {{now}}. Files go in relative paths (images/a.png, videos/x.mp4).
 Write labels and texts in %LANG%. Use only the tools listed. Keep it short: only the steps the request needs.
 
-Tools (name: required args | other args):
+Rules (a run fails when one is broken):
+- An "ai" node only WRITES text with a language model: it cannot search the web, open pages, draw pictures, speak or
+  make files. Searching = web_search / research / fetch_url, pictures = generate_image (or stock_photo), voice =
+  text_to_speech, video from pictures + voice + captions + music = edit_video, documents = make_doc.
+- {{id.json.field}} works only when node "id" is an ai node with "json": true AND its prompt spells out that exact
+  JSON shape, e.g. Answer as JSON: {"title": "...", "items": [{"caption": "...", "image": "..."}]}. Read only the
+  fields that prompt names. A reference may only point at a node that runs earlier on the same path (an edge chain).
+- Arguments: use the names listed for the tool; a value marked a|b|c must be one of those; leave optional ones out
+  (no "standard" / "default" placeholders); booleans are true / false, numbers are plain numbers.
+- Notifications use a "notify" node.
+
+Example (a daily news video; copy this pattern for video requests):
+{"nodes": [
+ {"id": "trigger", "type": "trigger", "params": {"kind": "daily", "time": "10:00", "days": [0,1,2,3,4,5,6]}},
+ {"id": "news", "type": "tool", "params": {"tool": "web_search", "args": {"query": "science news {{trigger.date}}"}}},
+ {"id": "script", "type": "ai", "params": {"json": true, "prompt": "Pick 3 stories from these results. Answer as JSON: {\\"title\\": \\"...\\", \\"items\\": [{\\"caption\\": \\"one sentence\\", \\"image\\": \\"English picture description\\"}], \\"narration\\": \\"the whole voice-over\\"}\\n\\n{{news.output}}"}},
+ {"id": "img1", "type": "tool", "params": {"tool": "generate_image", "args": {"prompt": "{{script.json.items.0.image}}", "path": "images/1.png", "width": 1280, "height": 720}}},
+ (img2, img3 the same with items.1 / items.2)
+ {"id": "voice", "type": "tool", "params": {"tool": "text_to_speech", "args": {"text": "{{script.json.narration}}", "path": "audio/voice.mp3", "language": "tr", "studio": "video"}}},
+ {"id": "video", "type": "tool", "params": {"tool": "edit_video", "args": {"timeline": "{\\"photos\\": [\\"images/1.png\\", \\"images/2.png\\", \\"images/3.png\\"], \\"title\\": \\"{{script.json.title}}\\", \\"captions\\": [\\"{{script.json.items.0.caption}}\\", \\"{{script.json.items.1.caption}}\\", \\"{{script.json.items.2.caption}}\\"], \\"narration\\": \\"audio/voice.mp3\\", \\"music\\": \\"corporate\\", \\"subtitles\\": true, \\"output\\": \\"videos/news-{{trigger.date}}.mp4\\"}"}}, "timeout": 1800},
+ {"id": "done", "type": "notify", "params": {"title": "The video is ready", "text": "{{video.file}}"}}],
+ "edges": [trigger->news->script->img1->img2->img3->voice->video->done]}
+
+Tools (name: args, * = required; a|b = allowed values):
 %TOOLS%
 
 The user's request:
@@ -180,13 +207,20 @@ The user's request:
 
 
 def _tool_lines() -> str:
+    """One line per tool: its arguments with type or allowed values (the model wrote voice="standard",
+    studio="true" when it saw only the names), then the first sentence of its description."""
     lines = []
     for t in nodes.catalogue()["tools"]:
         props = t["schema"]["properties"]
-        req = t["schema"]["required"]
+        req = set(t["schema"]["required"])
+        args = []
+        for k, sch in props.items():
+            kind = "|".join(str(c) for c in sch.get("enum") if str(c)) if sch.get("enum") else \
+                {"integer": "int", "number": "num", "boolean": "bool", "array": "list", "object": "obj"}.get(
+                    sch.get("type"), "")
+            args.append(f"{k}{'*' if k in req else ''}" + (f" ({kind})" if kind else ""))
         first = re.split(r"(?<=[.!?])\s", t["description"].strip(), maxsplit=1)[0][:140]
-        lines.append(f"- {t['name']}: {', '.join(req) or '-'} | {', '.join(k for k in props if k not in req)[:120]}"
-                     f" — {first}")
+        lines.append(f"- {t['name']}: {', '.join(args)[:400] or '-'} — {first}")
     return "\n".join(lines)
 
 
@@ -208,6 +242,55 @@ def layout(wf: dict) -> dict:
     return wf
 
 
+def _balance(s: str) -> str:
+    """Brackets set right outside strings: a closer that matches nothing open is dropped, closers still missing at the
+    end are added. 120B's draft had one '}' too many after the edges ("Extra data", retest 2026-12-08)."""
+    out, stack, in_str, esc = [], [], False, False
+    for ch in s:
+        if in_str:
+            out.append(ch)
+            if ch == '"' and not esc:
+                in_str = False
+            esc = (ch == "\\") and not esc
+            continue
+        if ch == '"':
+            in_str, esc = True, False
+        elif ch in "{[":
+            stack.append("}" if ch == "{" else "]")
+        elif ch in "}]":
+            if not stack or stack[-1] != ch:
+                continue  # stray closer
+            stack.pop()
+        out.append(ch)
+    return "".join(out) + "".join(reversed(stack))
+
+
+def draft_json(answer: str) -> dict:
+    """The workflow object from a model's answer: in a fence or with words around it, raw line breaks inside strings,
+    trailing commas, // comments. ValueError says where it broke (the repair round fixes that spot)."""
+    s = re.sub(r"<think>.*?</think>", "", answer or "", flags=re.S).strip()
+    s = re.sub(r"^```(?:json)?\s*|\s*```$", "", s.strip())
+    start, end = s.find("{"), s.rfind("}")
+    if start < 0 or end <= start:
+        raise ValueError("no JSON object in the answer")
+    s = s[start:end + 1]
+    last = None
+    for fix in (lambda x: x, lambda x: re.sub(r",\s*([\]}])", r"\1", x),
+                lambda x: re.sub(r",\s*([\]}])", r"\1", re.sub(r"(?m)^\s*//[^\n]*$", "", x)),
+                lambda x: _balance(re.sub(r",\s*([\]}])", r"\1", re.sub(r"(?m)^\s*//[^\n]*$", "", x)))):
+        try:
+            v = json.JSONDecoder(strict=False).decode(fix(s))
+            if isinstance(v, dict):
+                return v
+            last = ValueError("the JSON is not an object")
+        except ValueError as e:
+            last = e
+    e = last
+    pos = getattr(e, "pos", None)
+    near = f", near {s[max(0, pos - 40):pos + 40]!r}" if isinstance(pos, int) else ""
+    raise ValueError(f"{getattr(e, 'msg', e)} at line {getattr(e, 'lineno', '?')} column {getattr(e, 'colno', '?')}{near}")
+
+
 @router.post("/draft")
 async def draft(body: DraftIn):
     from ..llm import router as llm
@@ -225,17 +308,19 @@ async def draft(body: DraftIn):
     problems: list[str] = []
     messages = [{"role": "system", "content": "You design automation workflows. Answer with JSON only."},
                 {"role": "user", "content": prompt}]
-    for _ in range(2):  # one repair round when the first graph has problems
-        answer = await llm.complete(mid, messages, {})
-        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", answer.strip())
-        m = re.search(r"\{.*\}", raw, re.S)
+    # a local model writes the object under constrained decoding (Cyber Coder's three drafts were all invalid JSON)
+    # cloud servers with a JSON mode get it as well (providers.JSON_MODE_HOSTS; EVREN's wf_table draft was invalid, I6)
+    opts = {"json": True}
+    for _ in range(3):  # up to two repair rounds when the graph has problems
+        answer = await llm.complete(mid, messages, opts)
         try:
-            data = json.loads(m.group(0) if m else raw)
-        except ValueError:
-            problems = ["The answer was not valid JSON."]
+            data = draft_json(answer)
+        except ValueError as e:
+            problems = [f"The answer was not valid JSON ({e}). Answer with the JSON object only: double quotes, "
+                        "no comments, no trailing commas, \\n for line breaks inside strings."]
         else:
-            wf = store.normalize({**data, "id": "draft"})
-            problems = nodes.check(wf)
+            wf = nodes.close_refs(store.normalize({**data, "id": "draft"}))
+            problems = nodes.check(wf, strict=True)
             if not problems:
                 return {"workflow": layout(wf), "model": mid}
         messages += [{"role": "assistant", "content": answer},

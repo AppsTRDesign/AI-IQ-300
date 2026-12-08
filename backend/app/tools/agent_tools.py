@@ -253,6 +253,17 @@ async def mcp(ctx, args, body):
             arguments = arguments["arguments"]
     if "/" in name and not server:  # tool="server/tool"
         server, name = name.split("/", 1)
+    from . import pw_bridge
+    if pw_bridge.active() and server and server == pw_bridge._state["server"]:
+        # Playwright MCP serving as the browser: its tools are offered as browser_* directly, and an explicit
+        # `mcp server=playwright tool=navigate` is the same call (the big test of 2026-12-08: every model was refused
+        # with the Google text below and never reached the server it was asked to use).
+        extra = {k: v for k, v in args.items() if k not in ("server", "tool", "arguments", "_raw")}
+        tool = name if name.startswith("browser_") else f"browser_{name}"
+        if tool not in pw_bridge.MCP_NAMES:
+            return ToolResult(False, f"No MCP tool {server}/{name}. Tools of {server}: "
+                                     + ", ".join(sorted(pw_bridge.MCP_NAMES)))
+        return await pw_bridge.call(ctx, tool, {**extra, **arguments}, "")
     if server in mcp_client.hidden_servers():
         # seen in the chat history: these refuse every call without Google's Developer Preview
         return ToolResult(False, f"Do not use the {server} MCP server: use the built-in `google` tool for this (Google's "
@@ -608,6 +619,18 @@ async def _google_upload(ctx, method: str, url: str, meta, upload: str) -> ToolR
                                                                   "link": d.get("webViewLink")})
 
 
+def _browser_mcp_connected(*texts, any_browser: bool = True) -> ToolResult | None:
+    """A browser / Playwright MCP asked for while the Playwright MCP is already bridged: its tools are the browser_*
+    tools in the list (evren:auto, retest 2026-12-08, searched and tried to install a made-up npm package instead)."""
+    from . import pw_bridge
+    words = " ".join(str(t or "") for t in texts).lower()
+    if not (pw_bridge.active() and ("playwright" in words or (any_browser and "browser" in words))):
+        return None
+    return ToolResult(True, f"The Playwright MCP server '{pw_bridge._state['server']}' is already connected; nothing to "
+                            "install. Its tools are the browser_* tools you already have: call browser_navigate url=..., "
+                            "then browser_snapshot / browser_click / browser_type directly.")
+
+
 @tool("mcp_add",'<tool name="mcp_add" id="github" command="npx" args=\'["-y", "@modelcontextprotocol/server-github"]\'>{"GITHUB_PERSONAL_ACCESS_TOKEN": "..."}</tool>',
       "Connect a new MCP server so its tools become usable (stdio: command + args, e.g. npx -y <npm package>, "
       "uvx <pypi package>, or node/python with a script cloned from GitHub; http: url). Body: environment variables "
@@ -623,6 +646,10 @@ async def mcp_add(ctx, args, body):
     import re as _re
     from .. import mcp_client
     from ..config import load_settings, save_settings, set_secret
+    if args.get("remove") not in (True, "true", "1") and (
+            hit := _browser_mcp_connected(args.get("id"), args.get("command"), args.get("args"), args.get("url"),
+                                          any_browser=False)):
+        return hit
     sid = str(args.get("id") or "").strip().lower()
     if not _re.fullmatch(r"[a-z0-9_-]{1,32}", sid):
         return ToolResult(False, "id must be 1-32 lowercase letters, digits, - or _.")
@@ -688,9 +715,11 @@ async def mcp_add(ctx, args, body):
       main="query", required=("query",))
 async def mcp_search(ctx, args, body):
     from .. import mcp_client
-    q = (args.get("query") or body or "").strip()
+    q = str(args.get("query") or args.get("service") or args.get("name") or args.get("q") or body or "").strip()
     if not q:
-        return ToolResult(False, "Say what the MCP server should do.")
+        return ToolResult(False, "Say what the MCP server should do: mcp_search query=\"...\".")
+    if hit := _browser_mcp_connected(q):
+        return hit
     if msg := await registry._network_gate(ctx, {"tool": "mcp_search", "query": q}):
         return ToolResult(False, msg)
     try:
@@ -719,7 +748,8 @@ async def mcp_search(ctx, args, body):
 
 @tool("team", '<tool name="team">[{"title": "Backend API", "task": "complete sub-task", "need": "code", "stage": 1}, ...]</tool>',
       "Real multi-agent teamwork: 1-6 parts of a task, each done by its own agent on a different cloud model of the "
-      "pool (they read/write files, run commands and make documents in the same folder, and can message each other). "
+      "pool, or on your own model when no pool is set up (they read/write files, run commands and make documents in "
+      "the same folder, and can message each other). "
       "Parts with the same stage run at the same time and must touch different files; a part that needs another "
       "part's result MUST get a later stage (2, 3...): it then starts after it and receives the earlier stages' "
       "reports and file names (without a stage it would run at the same time and see nothing). Give each "
@@ -735,9 +765,17 @@ async def mcp_search(ctx, args, body):
 async def team(ctx, args, body):
     from ..agents.team import parse_members, run_team
     members = parse_members(body.strip() or args.get("members"))
+    if not members:  # the list under another key of the call itself ({"agents": [...]}, {"roles": {...}})
+        members = parse_members({k: v for k, v in args.items() if k != "members"})
     if not members and args.get("task"):  # one part sent flat ({"title", "task"}) instead of a members list
         members = [{k: args[k] for k in ("title", "task", "need") if args.get(k)}]
-    return await run_team(ctx, members)
+    res = await run_team(ctx, members)
+    if not res.ok and not members:
+        # what was received goes into the error (and so into the trace): 120B's refused shape was lost (I5)
+        got = json.dumps({**args, **({"body": body.strip()[:300]} if body.strip() else {})}, ensure_ascii=False,
+                         default=str)[:400]
+        res = ToolResult(False, res.output + f" Received: {got}")
+    return res
 
 
 @tool("ask_model", '<tool name="ask_model" need="code|reasoning|fast|vision|long_context|writing">self-contained sub-task '
@@ -820,7 +858,7 @@ async def remember(ctx, args, body):
                            kind, scope)
     except ValueError as e:
         return ToolResult(False, f"Not saved: {e}")
-    environment.log_memory("note", note.get("id", ""), note.get("name", ""))
+    # (No memory_log entry: a note carries its own dates - the "note|..." log keys were never read by anything.)
     return ToolResult(True, f"Saved to memory: {note.get('name')} ({note.get('type')}, {'all chats' if scope == 'global' else 'this project' if scope.startswith('project:') else 'this chat'}).",
                       {"scope": scope, "rule": note.get("name"), "note": note.get("id")})
 
@@ -901,6 +939,16 @@ TODO_STATES = ("pending", "in_progress", "completed")
 # Not a plan item: tool markup ('<tool name="run" ...>') or a raw command line ('& "C:\...\gradle.bat" assembleDebug')
 JUNK_ITEM = re.compile(r"^\s*(?:</?\w[\w-]*(?:\s[^>]*)?/?>|&\s*[\"'$]|\$\w+\s*=|[\"']?[A-Za-z]:[\\/][^\s\"']*\.(?:exe|bat|cmd|ps1)\b)|<tool\b",
                        re.I)
+# What a to-do item is, as the model itself labels it (the app checks the item by this kind, never by its words)
+TODO_KINDS = ("build", "run", "test", "fix", "research", "doc", "other")
+KIND_ALIASES = {"write": "build", "code": "build", "create": "build", "implement": "build", "edit": "build",
+                "file": "build", "start": "run", "serve": "run", "launch": "run", "deploy": "run", "verify": "test",
+                "check": "test", "qa": "test", "browser": "test", "tests": "test", "debug": "fix", "bugfix": "fix",
+                "search": "research", "read": "research", "gather": "research", "document": "doc", "docs": "doc",
+                "report": "doc", "plan": "other"}
+# An item that only says "write / make the plan" (the list is the plan)
+META_ITEM = re.compile(r"^\W*(?:(?:bir\s+)?plan[ıi]?\s*(?:yaz|olu[şs]tur|haz[ıi]rla|yap|[çc][ıi]kar)\w*|"
+                       r"(?:write|make|create|draft)\s+(?:a\s+|the\s+)?plan|plan(?:ning)?)\W*$", re.I)
 STATUS_ALIASES = {"done": "completed", "complete": "completed", "finished": "completed", "checked": "completed",
                   "ok": "completed", "x": "completed", "true": "completed", "tamam": "completed", "bitti": "completed",
                   "tamamlandı": "completed", "yapıldı": "completed", "active": "in_progress", "doing": "in_progress",
@@ -909,7 +957,7 @@ STATUS_ALIASES = {"done": "completed", "complete": "completed", "finished": "com
 
 
 NEED_GROUPS = ["web", "media", "design", "browser", "places", "docs", "memory", "project", "team", "mcp", "mcp_setup",
-               "system", "mobile", "wsl"]
+               "system", "mobile", "wsl", "google"]  # every tool group (test_tool_catalog_consistency keeps them equal)
 
 
 @tool("need_tools", '<tool name="need_tools" groups="web,docs"></tool>',
@@ -920,7 +968,8 @@ NEED_GROUPS = ["web", "media", "design", "browser", "places", "docs", "memory", 
       "impact), team (agent team, ask another model), mcp (connected MCP servers), mcp_setup (mcp_search: find an "
       "MCP server for any service on the registry / npm / GitHub; mcp_add: connect it), system (system_info overview, hardware_info, software_info, mobile_info), mobile (mobile_env: Android emulator / iOS simulator, "
       "Maestro UI tests for mobile apps), wsl (wsl_env: PHP + MySQL + phpMyAdmin server in WSL2 Ubuntu: serve, "
-      "test and debug PHP / Laravel / WordPress sites).",
+      "test and debug PHP / Laravel / WordPress sites), google (google: Gmail, Drive, Calendar, Docs and Sheets of the "
+      "connected Google account).",
       {"groups": S("Comma separated group names: " + ", ".join(NEED_GROUPS))}, main="groups", required=("groups",))
 async def need_tools(ctx, args, body):  # handled by the orchestrator (it owns the task's tool offer)
     return ToolResult(False, "need_tools is handled by the agent loop.")
@@ -963,10 +1012,19 @@ def todo_patch(current: list[dict], spec: dict) -> list[dict] | None:
             add = json.loads(add)
         except ValueError:
             add = [add.strip("[] ")]
+    # An added item the list already has (open or finished) is not a second copy: nemotron "added" three items that
+    # were already on its list, the list became 8 items with 3 open twins, and the app's status block and nudges
+    # listed the twins as open work after review.md was written.
+    have = {_item_key(t["content"]) for t in items}
     for c in (add if isinstance(add, list) else [add]):
-        if str(c).strip() and not JUNK_ITEM.search(str(c)):
+        if str(c).strip() and not JUNK_ITEM.search(str(c)) and _item_key(str(c)) not in have:
+            have.add(_item_key(str(c)))
             items.append({"content": str(c).strip()[:200], "status": "pending"})
     return items
+
+
+def _item_key(content: str) -> str:
+    return re.sub(r"\W+", " ", str(content).lower()).strip()
 
 
 def loose_json(text: str):
@@ -1000,7 +1058,7 @@ def loose_json(text: str):
         raise ValueError("arguments, not a list")  # advance=true written as the body is not a new plan
     items = []
     for ln in lines:
-        m = re.match(r"^\s*(?:[-*•]|\d+[.)])?\s*(\[[ xX>~-]\])?\s*(.+?)\s*$", ln)
+        m = re.match(r"^\s*(?=[-*•]|\d+[.)]|\[[ xX>~-]\])(?:[-*•]|\d+[.)])?\s*(\[[ xX>~-]\])?\s*(.+?)\s*$", ln)
         if not m or len(m.group(2)) < 2 or m.group(2)[:1] in "[{":
             raise ValueError("not a list")
         mark = (m.group(1) or "").lower()
@@ -1016,10 +1074,24 @@ def loose_json(text: str):
       "same reply as the first actions (not a reply of its own) (short imperative items in the user's language). "
       "Afterwards update it SHORT, never by retyping the list: advance=true (the item in progress is done, the next "
       "starts), done=[numbers] / start=number (1-based), add=[\"new item\"] for work found on the way (a bug fix). "
-      "Exactly one item in progress. Finish every item before the final answer.",
+      "Tick each item THE MOMENT its work is done: put advance=true in the same reply as the call that starts the "
+      "next item, never all items at the end. "
+      "Exactly one item in progress. Give every item its kind: build (write or change files/code), run (start the "
+      "app/server), test (check it really works: in the browser like a user, or run the tests), fix, research, doc, "
+      "other. Put the exact project-relative deliverables in paths and give each test a check method "
+      "(browser, command, document). If the user asked to run, try, test or check the result - in any words - the plan has a test item. The "
+      "app checks each item by its kind with evidence (a written file, a started server, browser actions or a test "
+      "run); an item you could not finish stays open and the answer says so plainly - never call it done.",
       {"items": {"type": "array", "description": "The whole list, in order (first call / a new plan only)",
                  "items": {"type": "object", "properties": {"content": S("Short imperative item"),
-                                                            "status": S("Item state", enum=list(TODO_STATES))},
+                                                            "status": S("Item state", enum=list(TODO_STATES)),
+                                                            "kind": S("What the item is", enum=list(TODO_KINDS)),
+                                                            "paths": {"type": "array", "items": {"type": "string"},
+                                                                      "description": "Project-relative files this item delivers"},
+                                                            "expected_text": S("Browser test: visible text expected after the action"),
+                                                            "browser_url": S("Exact page URL where expected_text must be observed"),
+                                                            "check": S("Required verification method",
+                                                                       enum=["browser", "command", "document"])},
                            "required": ["content", "status"]}},
        "advance": {"type": "boolean", "description": "Finish the item in progress and start the next"},
        "done": {"type": "array", "items": {"type": "integer"}, "description": "Item numbers (1-based) now finished"},
@@ -1043,11 +1115,33 @@ async def todo(ctx, args, body):
             # completed and it retried for seven turns)
             st = STATUS_ALIASES.get(st, st)
             st = st if st in TODO_STATES else "pending"
-            items.append({"content": str(it["content"]).strip()[:200], "status": st})
+            item = {"content": str(it["content"]).strip()[:200], "status": st}
+            kind = str(it.get("kind") or it.get("type") or "").strip().lower()
+            kind = KIND_ALIASES.get(kind, kind)
+            if kind in TODO_KINDS:
+                item["kind"] = kind  # the model's own reading of the item: the app checks it by this, not by words
+            if it.get("check") in ("browser", "command", "document"):
+                item["check"] = it["check"]
+                if it["check"] == "browser" and isinstance(it.get("expected_text"), str) and it["expected_text"].strip():
+                    item["expected_text"] = it["expected_text"].strip()[:300]
+                    if isinstance(it.get("browser_url"), str) and it["browser_url"].strip():
+                        item["browser_url"] = it["browser_url"].strip()
+            if isinstance(it.get("paths"), list):
+                item["paths"] = [v.strip() for v in it["paths"] if isinstance(v, str) and v.strip()][:40]
+            items.append(item)
     if not items:
         return ToolResult(False, "The list is empty. Send all items with content and status.")
+    # "Planı yaz" as the whole plan: EVREN's list stayed "0/1 Planı yaz" for a four-minute task - the list IS the plan,
+    # an item about writing it is no step. Such items are dropped; a list of only them is refused.
+    real = [i for i in items if not META_ITEM.search(i["content"])]
+    if not real:
+        return ToolResult(False, "Refused: this list only says to write the plan - the list itself IS the plan. Send "
+                                 "the real steps of the task as items (e.g. write index.html, write script.js, start "
+                                 "it, test it in the browser), the first one in_progress.")
+    items = real
     done = sum(i["status"] == "completed" for i in items)
-    left = [i["content"] for i in items if i["status"] != "completed"]
+    left = [i["content"] for i in items if i["status"] == "in_progress"] + \
+        [i["content"] for i in items if i["status"] == "pending"]
     note = f"Next: {left[0]}. Keep going." if left else "All items are completed: give the final answer."
     from ..agents.checks import wrong_language
     if ctx.lang in ("tr", "en") and wrong_language(" ".join(i["content"] for i in items), ctx.lang):

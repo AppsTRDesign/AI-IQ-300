@@ -647,11 +647,63 @@ async def read_doc_bytes(data: bytes, name: str, query: str = "", max_chars: int
     return docread.render(doc, query, budget=max_chars)[:max_chars], doc.title
 
 
-async def fetch(url: str, max_chars: int = 8000, query: str = "") -> dict:
+# A page or document read a moment ago: the next query= / start_index= call on the same URL reads this copy instead
+# of downloading a 20 MB PDF again (or rendering a JS page in the browser again) for every passage it asks for.
+PAGE_CACHE_SECONDS = 600
+PAGE_CACHE_BYTES = 80 * 1024 * 1024
+_PAGES: dict[str, tuple[float, tuple]] = {}
+
+
+def _page_get(url: str):
+    hit = _PAGES.get(url)
+    if hit and time.monotonic() - hit[0] < PAGE_CACHE_SECONDS:
+        return hit[1]
+    _PAGES.pop(url, None)
+    return None
+
+
+def _page_put(url: str, entry: tuple) -> None:
+    host = (urlparse(url).hostname or "").lower()
+    if host in ("localhost", "0.0.0.0", "::1") or host.endswith((".localhost", ".local", ".test")) or \
+            re.match(r"(127|10|192\.168|172\.(1[6-9]|2\d|3[01]))\.", host):
+        return  # the model's own server changes between two reads: always read it live
+    _PAGES.pop(url, None)
+    _PAGES[url] = (time.monotonic(), entry)
+    size = lambda e: sum(len(x) for x in e[1] if isinstance(x, (bytes, str)))  # noqa: E731
+    while len(_PAGES) > 12 or sum(size(e) for e in _PAGES.values()) > PAGE_CACHE_BYTES:
+        if len(_PAGES) == 1:
+            break
+        _PAGES.pop(next(iter(_PAGES)))
+
+
+async def _cached_page(url: str, max_chars: int, query: str, start_index: int) -> dict | None:
+    entry = _page_get(url)
+    if not entry:
+        return None
+    if entry[0] == "doc":
+        _, content, name, final, status = entry
+        if start_index:
+            return {"ok": False, "url": final, "status": status,
+                    "error": "Use query= to select passages in this document. Offset paging is for web text."}
+        text, title = await read_doc_bytes(content, name, query, max(max_chars, 6000))
+        return {"ok": bool(text.strip()), "url": final, "title": title or name, "text": text, "via": "document",
+                "status": status, "blocked": False, "cached": True}
+    _, status, content, title, via = entry
+    end = start_index + max_chars
+    return {"ok": True, "url": url, "status": status, "title": title, "text": content[start_index:end], "via": via,
+            "next_index": end if end < len(content) else None, "blocked": False, "cached": True}
+
+
+async def fetch(url: str, max_chars: int = 8000, query: str = "", start_index: int = 0) -> dict:
     """Returns {ok, url, title, text, blocked, via, status}. Documents (PDF, Word, Excel, PowerPoint, OpenDocument,
     CSV, images) are read with page numbers; query picks the matching passages of a long document."""
     if not re.match(r"https?://", url):
         return {"ok": False, "url": url, "error": "Only http(s) URLs are supported"}
+    try:
+        if (hit := await _cached_page(url, max_chars, query, start_index)) is not None:
+            return hit
+    except Exception:
+        _PAGES.pop(url, None)
     status, html, via = 0, "", "http"
     from .docread import DOC_EXTS
     ext = Path(urlparse(url).path).suffix.lower()
@@ -661,6 +713,9 @@ async def fetch(url: str, max_chars: int = 8000, query: str = "") -> dict:
             status, html = r.status_code, r.text
             ctype = r.headers.get("content-type", "")
             if status < 400 and (DOC_TYPES.search(ctype) or (ext in DOC_EXTS and "html" not in ctype)):
+                if start_index:
+                    return {"ok": False, "url": str(r.url), "status": status,
+                            "error": "Use query= to select passages in this document. Offset paging is for web text."}
                 if len(r.content) > MAX_DOC_BYTES:
                     return {"ok": False, "url": url, "status": status, "error": "Document too large (over 40 MB)"}
                 name = Path(urlparse(str(r.url)).path).name or "document"
@@ -673,6 +728,8 @@ async def fetch(url: str, max_chars: int = 8000, query: str = "") -> dict:
                     text, title = await read_doc_bytes(r.content, name, query, max(max_chars, 6000))
                 except Exception as e:
                     return {"ok": False, "url": url, "status": status, "error": f"Document not readable: {str(e)[:200]}"}
+                if text.strip():
+                    _page_put(url, ("doc", r.content, name, str(r.url), status))
                 return {"ok": bool(text.strip()), "url": str(r.url), "title": title or name, "text": text, "via": "document",
                         "status": status, "blocked": False}
             if "html" not in ctype and "xml" not in ctype and ctype:
@@ -683,7 +740,9 @@ async def fetch(url: str, max_chars: int = 8000, query: str = "") -> dict:
                     err_text += (" (GitHub API limit without a token: 60 requests per hour. Get the whole repository "
                                  "in one step instead: git clone, or fetch_url the ZIP https://github.com/<owner>/<repo>"
                                  "/archive/HEAD.zip)")
-                return {"ok": status < 400 and bool(text), "url": str(r.url), "title": "", "text": text[:max_chars],
+                end = start_index + max_chars
+                return {"ok": status < 400 and bool(text), "url": str(r.url), "title": "", "text": text[start_index:end],
+                        "next_index": end if end < len(text) else None,
                         "via": "http", "status": status, "blocked": False, **({"error": err_text} if err_text else {})}
     except httpx.HTTPError as e:
         html, status = "", 0
@@ -736,8 +795,12 @@ async def fetch(url: str, max_chars: int = 8000, query: str = "") -> dict:
     facts = structured_data(html)
     meta = re.search(r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']{40,400})', html, re.I)
     head = (f"[Structured data]\n{facts}\n\n" if facts else "") + (f"{unescape(meta.group(1))}\n\n" if meta else "")
-    return {"ok": status < 400, "url": url, "status": status, "title": title, "text": (head + text)[:max_chars], "via": via,
-            "blocked": False}
+    content = head + text
+    if status < 400:
+        _page_put(url, ("page", status, content, title, via))
+    end = start_index + max_chars
+    return {"ok": status < 400, "url": url, "status": status, "title": title, "text": content[start_index:end], "via": via,
+            "next_index": end if end < len(content) else None, "blocked": False}
 
 
 MIN_SOURCE_CHARS = 300  # a page with less readable text is a stub, a parked domain or a cookie wall, not a source

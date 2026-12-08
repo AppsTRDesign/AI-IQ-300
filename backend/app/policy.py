@@ -148,6 +148,10 @@ def resolve_in(base: Path, rel: str, allow_outside: bool = False) -> Path:
         if not site.get("windows_path"):
             raise PermissionError(f"{rel} is a Linux path inside WSL: write the file in the project folder, the site "
                                   "copy is refreshed from it")
+        if not _wsl._inside(site["windows_path"], base):
+            # another chat's site of the same name: its folder is not this chat's to write (2026-12-08)
+            raise PermissionError(f"{rel} is the served copy of a site of another chat, not of this one: write the file "
+                                  "in this chat's project folder")
         rel = str(Path(site["windows_path"]) / (m.group(2) or ""))
     elif os.name == "nt" and re.match(r"^/(var|etc|usr|home|opt|srv|root|bin|sbin|lib|proc|run|mnt)(/|$)", str(rel or "")):
         raise PermissionError(f"{rel} is a Linux path inside WSL, not a Windows file: read or change it with wsl_env "

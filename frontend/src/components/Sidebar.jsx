@@ -82,7 +82,8 @@ const ChatRow = memo(function ChatRow({ s, active, running, nested }) {
             {projects.length > 0 && <MenuSep />}
             <MenuItem icon={FolderMinus} label={t("move_out_of_project")} right={!s.project_id && <Check size={14} className="mt-0.5 text-accent" />}
               onClick={() => s.project_id && st.moveSession(s.id, null)} />
-            <MenuItem icon={FolderPlus} label={t("new_project")} onClick={() => useStore.setState({ dialog: { type: "project" } })} />
+            {/* "Move to project > New project": the chat goes into the project that is created (it stayed outside) */}
+            <MenuItem icon={FolderPlus} label={t("new_project")} onClick={() => useStore.setState({ dialog: { type: "project", moveSession: s.id } })} />
           </SubMenu>
           <MenuSep />
           <MenuItem icon={GitFork} label={t("fork_chat")} onClick={() => st.forkSession(s.id)} />

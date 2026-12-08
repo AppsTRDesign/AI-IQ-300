@@ -269,28 +269,10 @@ def running() -> bool:
 
 
 def keep_awake(on: bool) -> None:
-    """Windows: the system does not go to sleep while remote control is on (SetThreadExecutionState is per thread,
-    so a small thread holds it until it is released)."""
-    if sys.platform != "win32":
-        return
-    if not on:
-        if S.awake:
-            S.awake.set()
-            S.awake = None
-        return
-    if S.awake:
-        return
-    ev = threading.Event()
-    S.awake = ev
-
-    def hold():
-        import ctypes
-        ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
-        ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)
-        ev.wait()
-        ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS)
-
-    threading.Thread(target=hold, name="aiiq-keep-awake", daemon=True).start()
+    """The system does not go to sleep while remote control is on (Windows, Linux and macOS: keepawake.py holds it
+    together with the automations, so the two never release each other's hold)."""
+    from . import keepawake
+    keepawake.set_reason("remote", on)
 
 
 # --- Cloudflare quick tunnel --------------------------------------------------------------------------------------

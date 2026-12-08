@@ -164,6 +164,9 @@ ddgs>=9.0
 #
 # httpx: Make fast asynchronous HTTP/REST API requests (`async with httpx.AsyncClient()`).
 httpx>=0.27,<1.0
+# pywebpush: Web Push (VAPID) of automation notifications to phones and computers, also with no app tab open
+# (backend/app/notifier.py; Settings > Notifications).
+pywebpush>=2.0,<3.0
 #
 # trafilatura: Extract clean main article text from messy web pages (automatically strips ads, menus, and boilerplate).
 trafilatura>=1.12

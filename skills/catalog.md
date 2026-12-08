@@ -16,5 +16,5 @@ Build a clean, accurate catalog.
 4. Output:
    - Spreadsheet catalog: `make_doc` xlsx with one row per product and a header row.
    - Printable catalog: `make_doc` docx/pdf with a cover, contents by category and one block per product.
-   - Web catalog: one self-contained `catalog/index.html` (grid of cards, search box, filters by category and price) written with `write_file`; check it with `web_screenshot`.
+   - Web catalog: one self-contained `catalog/index.html` (grid of cards, search box, filters by category and price) written with `write_file`; open it with `browser_navigate` (fix any console error), then `web_screenshot` it.
 5. End with the sources (URLs) and the date the data was collected.

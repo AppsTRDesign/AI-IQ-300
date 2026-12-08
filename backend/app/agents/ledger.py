@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import threading
 import time
 from pathlib import Path
 
@@ -33,12 +35,59 @@ def _file(session_id: str, create: bool = False) -> Path:
     return sessions.path(session_id, create=create) / LEDGER
 
 
-def load(session_id: str) -> dict:
+SCHEMA = 2  # 1: no schema key (before 2026-12-06); 2: + schema, notes (the user's), current (the running task)
+_LOCKS: dict[str, threading.Lock] = {}
+_LOCKS_GUARD = threading.Lock()
+
+
+def _lock(session_id: str) -> threading.Lock:
+    """One writer at a time per chat: a task's per-turn checkpoint, its end record and the user's note edits in the
+    panel all read-modify-write the same file."""
+    with _LOCKS_GUARD:
+        return _LOCKS.setdefault(session_id, threading.Lock())
+
+
+def _read(p: Path) -> dict | None:
     try:
-        d = json.loads(_file(session_id).read_text(encoding="utf-8"))
-        return d if isinstance(d, dict) else {}
+        d = json.loads(p.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else None
     except (OSError, ValueError):
+        return None
+
+
+def _migrate(d: dict) -> dict:
+    d = dict(d)
+    if not isinstance(d.get("notes"), list):
+        d["notes"] = []
+    d["schema"] = SCHEMA
+    return d
+
+
+def load(session_id: str) -> dict:
+    """The ledger ({} when none). A damaged file (a crash between bytes, a hand edit) falls back to the copy kept
+    before the last write, so one bad write never loses the chat's record."""
+    try:
+        f = _file(session_id)
+    except ValueError:
         return {}
+    d = _read(f)
+    if d is None and f.exists():
+        d = _read(f.with_name(f.name + ".bak"))
+    return _migrate(d) if d else {}
+
+
+def _save(session_id: str, led: dict) -> None:
+    """Atomic (temp file + fsync + swap), with the previous good version kept as .bak. Call under _lock."""
+    from ..config import atomic_write
+    f = _file(session_id, create=True)
+    if _read(f) is not None:
+        try:
+            shutil.copyfile(f, f.with_name(f.name + ".bak"))
+        except OSError:
+            pass
+    atomic_write(f, json.dumps(_migrate(led), ensure_ascii=False, indent=1))
+    from ..events import bus
+    bus.publish("ledger", "changed", {"session_id": session_id})
 
 
 _ERR_LINE = re.compile(r"(?i)\b(error|exception|failed|fatal|cannot|can't|could not|not found|denied|refused|"
@@ -122,50 +171,171 @@ def record(session_id: str, root: Path, *, request: str, answer: str, status: st
            commands: list, todos: list, model: str = "") -> dict:
     """Merge one finished task into the chat's ledger and save it. Never raises (a ledger never breaks a task)."""
     try:
-        led = load(session_id)
-        n = int(led.get("tasks") or 0) + 1
-        now = time.strftime("%Y-%m-%d %H:%M")
-        env = dict(led.get("env") or {})
-        tools = dict(led.get("tools") or {})
-        fails = list(led.get("failures") or [])
-        for s in steps or []:
-            d = s.get("data") or {}
-            name = d.get("tool")
-            if not name or s.get("status") not in ("done", "error"):
-                continue
-            tools[name] = int(tools.get(name) or 0) + 1
-            if s["status"] == "error":
-                raw = d.get("output") or s.get("detail") or ""
-                fails.append({"task": n, "tool": name, "error": _one_line(raw, 200), "sig": error_sig(raw)})
-            elif name in SYSTEM_TOOLS and d.get("output"):
-                env[name] = {"at": now, "facts": env_line(d["output"])}
-        made = dict(led.get("files") or {})
-        for rel in dict.fromkeys(files or []):
-            if not rel or ".session" in str(rel):
-                continue
-            size = _size(root, rel)
-            if size is None:
-                made.pop(rel, None)  # deleted (or never really written): not a file of this chat any more
-            else:
-                made.pop(rel, None)  # re-insert so the newest stays last
-                made[rel] = {"size": size, "task": n, "at": now}
-        for rel in list(made):  # files deleted by hand or by a command since
-            if _size(root, rel) is None:
-                made.pop(rel)
-        made = dict(list(made.items())[-MAX_FILES:])
-        cmds = (list(led.get("commands") or []) + [{"task": n, "cmd": _one_line(c, 200)} for c in commands or [] if c])
-        tasks = list(led.get("task_log") or []) + [{
-            "n": n, "at": now, "status": status, "model": model,
-            "request": _one_line(request, 160), "answer": _one_line(answer, 200)}]
-        open_items = [str(t.get("content") or "")[:120] for t in todos or [] if t.get("status") != "completed"]
-        led = {"tasks": n, "updated": now, "env": env, "files": made, "tools": tools,
-               "commands": cmds[-MAX_COMMANDS:], "failures": fails[-MAX_FAILS:], "task_log": tasks[-MAX_TASKS:],
-               "open": open_items[:10]}
-        from ..config import atomic_write
-        atomic_write(_file(session_id, create=True), json.dumps(led, ensure_ascii=False, indent=1))
-        return led
+        with _lock(session_id):
+            return _record(session_id, root, request=request, answer=answer, status=status, steps=steps,
+                           files=files, commands=commands, todos=todos, model=model)
     except Exception:  # noqa: BLE001
         return {}
+
+
+def _record(session_id: str, root: Path, *, request: str, answer: str, status: str, steps: list, files: list,
+            commands: list, todos: list, model: str = "") -> dict:
+    led = load(session_id)
+    n = int(led.get("tasks") or 0) + 1
+    now = time.strftime("%Y-%m-%d %H:%M")
+    env = dict(led.get("env") or {})
+    tools = dict(led.get("tools") or {})
+    fails = list(led.get("failures") or [])
+    # A failure that a later run of the same call fixed in this task is not a failure of the chat: listed as "Recent
+    # failures" in every later prompt, the AttributeError of a `python -m shop.cli` that passed ten times afterwards
+    # read as an open problem.
+    def _ident(d: dict) -> str:
+        a = d.get("args") if isinstance(d.get("args"), dict) else {}
+        return f"{d.get('tool')}|{d.get('command') or a.get('command') or a.get('path') or a.get('url') or ''}"
+    fixed_at = {}
+    for i, s in enumerate(steps or []):
+        d = s.get("data") or {}
+        if d.get("tool") and s.get("status") == "done":
+            fixed_at[_ident(d)] = i
+    for i, s in enumerate(steps or []):
+        d = s.get("data") or {}
+        name = d.get("tool")
+        if not name or s.get("status") not in ("done", "error"):
+            continue
+        tools[name] = int(tools.get(name) or 0) + 1
+        if s["status"] == "error" and not _ident(d).endswith("|") and fixed_at.get(_ident(d), -1) > i:
+            continue
+        if s["status"] == "error":
+            raw = d.get("output") or s.get("detail") or ""
+            fails.append({"task": n, "tool": name, "error": _one_line(raw, 200), "sig": error_sig(raw)})
+        elif name in SYSTEM_TOOLS and d.get("output"):
+            env[name] = {"at": now, "facts": env_line(d["output"])}
+    # Each document's last verdict (doc_check through make_doc): a later task knows which documents were not as
+    # asked or could not be verified, instead of taking every generated file as done.
+    docs = dict(led.get("documents") or {})
+    for s in steps or []:
+        d = s.get("data") or {}
+        v = d.get("verification")
+        if d.get("tool") == "make_doc" and d.get("path") and isinstance(v, dict) and v.get("status"):
+            if v.get("committed") is False and d["path"] in docs:
+                continue  # the build was not written: the file and its earlier verdict stand
+            docs.pop(d["path"], None)
+            docs[d["path"]] = {"status": v["status"], "codes": list(v.get("codes") or [])[:8], "task": n,
+                               "at": now, "committed": v.get("committed", True)}
+    docs = dict(list(docs.items())[-MAX_FILES:])
+    # The other tools' verification (verification/engine.py): what is still FAILED / UNVERIFIED; a later PASS of
+    # the same file / target clears it.
+    vers = dict(led.get("verifications") or {})
+    for s in steps or []:
+        d = s.get("data") or {}
+        v = d.get("verification")
+        if d.get("tool") == "make_doc" or not isinstance(v, dict) or not v.get("status"):
+            continue
+        key = str(d.get("path") or v.get("target") or "")
+        if not key:
+            continue
+        vers.pop(key, None)
+        if v["status"] in ("FAILED", "UNVERIFIED"):
+            vers[key] = {"status": v["status"], "tool": d.get("tool"), "codes": list(v.get("codes") or [])[:6],
+                         "task": n, "at": now}
+    vers = dict(list(vers.items())[-MAX_FILES:])
+    made = dict(led.get("files") or {})
+    for rel in dict.fromkeys(files or []):
+        if not rel or ".session" in str(rel):
+            continue
+        size = _size(root, rel)
+        if size is None:
+            made.pop(rel, None)  # deleted (or never really written): not a file of this chat any more
+        else:
+            made.pop(rel, None)  # re-insert so the newest stays last
+            made[rel] = {"size": size, "task": n, "at": now}
+    for rel in list(made):  # files deleted by hand or by a command since
+        if _size(root, rel) is None:
+            made.pop(rel)
+    made = dict(list(made.items())[-MAX_FILES:])
+    cmds = (list(led.get("commands") or []) + [{"task": n, "cmd": _one_line(c, 200)} for c in commands or [] if c])
+    tasks = list(led.get("task_log") or []) + [{
+        "n": n, "at": now, "status": status, "model": model,
+        "request": _one_line(request, 160), "answer": _one_line(answer, 200)}]
+    open_items = [str(t.get("content") or "")[:120] for t in todos or [] if t.get("status") != "completed"]
+    cur = led.get("current") or {}
+    led = {"schema": SCHEMA, "tasks": n, "updated": now, "env": env, "files": made, "tools": tools,
+           "commands": cmds[-MAX_COMMANDS:], "failures": fails[-MAX_FAILS:], "task_log": tasks[-MAX_TASKS:],
+           "open": open_items[:10], "documents": docs, "verifications": vers, "notes": list(led.get("notes") or []),
+           # the engine's last verified check states of this task (never edited by anyone)
+           "checks": list(cur.get("checks") or led.get("checks") or [])[-12:]}
+    _save(session_id, led)  # the finished task replaces its running checkpoint ("current" is dropped)
+    return led
+
+
+def checkpoint(session_id: str, *, request: str, files: list, commands: list, checks: list, todos: list,
+               model: str = "") -> None:
+    """The running task, written after every turn that did something: if the app stops mid-task (crash, power cut,
+    closed window) the next task's ledger still shows what that task had done. Replaced by record() at the end.
+    Never raises."""
+    try:
+        with _lock(session_id):
+            led = load(session_id) or {"schema": SCHEMA, "notes": []}
+            led["current"] = {
+                "at": time.strftime("%Y-%m-%d %H:%M"), "request": _one_line(request, 160), "model": model,
+                "files": [str(f) for f in dict.fromkeys(files or []) if f and ".session" not in str(f)][-MAX_FILES:],
+                "commands": [_one_line(c, 200) for c in (commands or []) if c][-MAX_COMMANDS:],
+                "checks": [{"command": _one_line(c.get("command"), 200), "state": c.get("state")} for c in checks or []][-12:],
+                "open": [str(x.get("content") or "")[:120] for x in todos or [] if x.get("status") != "completed"][:10]}
+            _save(session_id, led)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+# ---- the user's notes: kept apart from the engine's evidence (files, commands, failures, checks, tasks), which
+# nobody edits by hand - a panel edit could otherwise make a failing check look passed.
+MAX_NOTES, NOTE_CHARS = 50, 1000
+
+
+def add_note(session_id: str, text: str) -> dict:
+    text = str(text or "").strip()[:NOTE_CHARS]
+    if not text:
+        raise ValueError("empty note")
+    with _lock(session_id):
+        led = load(session_id) or {"schema": SCHEMA, "notes": []}
+        notes = list(led.get("notes") or [])
+        note = {"id": f"n{int(time.time() * 1000):x}{len(notes)}", "text": text, "at": time.strftime("%Y-%m-%d %H:%M")}
+        led["notes"] = (notes + [note])[-MAX_NOTES:]
+        _save(session_id, led)
+        return note
+
+
+def edit_note(session_id: str, note_id: str, text: str | None) -> bool:
+    """Changes (text) or deletes (text None) one of the user's notes; False when there is no such note."""
+    with _lock(session_id):
+        led = load(session_id)
+        notes = list(led.get("notes") or [])
+        hit = [i for i, n in enumerate(notes) if n.get("id") == note_id]
+        if not hit:
+            return False
+        if text is None:
+            notes.pop(hit[0])
+        else:
+            text = str(text).strip()[:NOTE_CHARS]
+            if not text:
+                raise ValueError("empty note")
+            notes[hit[0]] = {**notes[hit[0]], "text": text, "at": time.strftime("%Y-%m-%d %H:%M")}
+        led["notes"] = notes
+        _save(session_id, led)
+        return True
+
+
+def clear(session_id: str) -> None:
+    """Forget the chat's whole ledger (the user's choice in the panel): the files on disk are not touched."""
+    with _lock(session_id):
+        f = _file(session_id)
+        for p in (f, f.with_name(f.name + ".bak")):
+            try:
+                p.unlink()
+            except OSError:
+                pass
+        from ..events import bus
+        bus.publish("ledger", "changed", {"session_id": session_id})
 
 
 def _kb(size: int) -> str:
@@ -219,8 +389,25 @@ def view(session_id: str, lean: bool = False) -> str:
         lines.append("- Recent failures: " + " | ".join(f"{f['tool']} (task {f['task']}): {data(f['error'], 120)}" for f in fails))
     if led.get("open"):
         lines.append("- Left open: " + "; ".join(data(o, 120) for o in led["open"][:5]))
+    docs = list((led.get("documents") or {}).items())[-(4 if lean else 8):]
+    if docs:  # the verdict of each generated document (not every generated file is a document as asked)
+        lines.append("- Documents (last verification): " + "; ".join(
+            f"{path_data(p)} {v.get('status')}" + (f" ({', '.join(v.get('codes') or [])[:80]})" if v.get("codes") else "")
+            for p, v in docs))
+    vers = list((led.get("verifications") or {}).items())[-(4 if lean else 8):]
+    if vers:  # tool effects the app's verification did not confirm (an edit not in the file, a commit not made...)
+        lines.append("- Not confirmed by verification: " + "; ".join(
+            f"{path_data(p)} {v.get('status')} ({', '.join(v.get('codes') or [])[:80]})" for p, v in vers))
     for t in (led.get("task_log") or [])[-(2 if lean else 4):]:
         lines.append(f"- Task {t['n']} ({t['at']}, {t['status']}): {data(t['request'], 100)} -> {data(t['answer'], 120)}")
+    if cur := led.get("current"):  # a task that never reached its end (the app stopped): what it had done
+        lines.append(f"- Interrupted task ({cur.get('at')}, the app stopped before it finished): "
+                     f"{data(cur.get('request'), 100)}; files written: "
+                     + (", ".join(path_data(f) for f in (cur.get("files") or [])[-8:]) or "none")
+                     + ("; checks: " + ", ".join(f"{c['state']} {data(c['command'], 60)}" for c in cur["checks"][-3:])
+                        if cur.get("checks") else ""))
+    if led.get("notes"):  # the user's own notes for this chat (Environment > Memory > Ledger)
+        lines.append("- User notes: " + "; ".join(data(n.get("text"), 200) for n in led["notes"][-(3 if lean else 6):]))
     lines.append("Full record (all files, commands, failures, tasks): the recall tool (need_tools memory if it is "
                  "not offered).")
     text = "\n".join(lines)

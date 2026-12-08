@@ -396,9 +396,12 @@ def hidden_servers() -> set[str]:
     that saw them kept calling them and told the user to fix scopes; the built-in google tool does that work. Once a
     check finds them working (the project was accepted), they are shown again - both ways stay integrated."""
     from . import connections
+    from .tools import pw_bridge
+    # Playwright MCP serving as THE browser: its tools are offered directly (browser_click ...), not again via mcp
+    bridged = {pw_bridge._state["server"]} if pw_bridge.active() else set()
     if not connections.google_mcp_blocked():
-        return set()
-    return {k for k, s in _servers.items() if s.cfg.get("managed") == "google"}
+        return bridged
+    return bridged | {k for k, s in _servers.items() if s.cfg.get("managed") == "google"}
 
 
 def named_servers(request: str) -> list[str]:

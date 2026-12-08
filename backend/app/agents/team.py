@@ -18,8 +18,38 @@ from ..tools.registry import TOOLS, ToolContext, ToolResult, clip, split_args, t
 
 MEMBER_TOOLS = {"read_file", "list_dir", "search_code", "symbols", "impact", "write_file", "edit_file", "run",
                 "web_search", "fetch_url", "research", "web_screenshot", "make_doc", "places", "read_document"} | BROWSER_TOOLS
+
+
+def member_tools() -> set[str]:
+    """MEMBER_TOOLS with the browser tools of the engine in use (Playwright MCP's own names when it is the browser)."""
+    from .checks import GROUP_TOOLS
+    return (MEMBER_TOOLS - BROWSER_TOOLS) | {t for t in GROUP_TOOLS.get("browser", BROWSER_TOOLS) if t in TOOLS}
 MAX_MEMBERS = 6
 MAX_TURNS = 16
+# Longest silence inside one member's model stream before it counts as a stalled call (tried once more).
+# A 120B member's stream went silent and the whole task sat 20 min until it was cancelled (retest 2026-12-08).
+# A local model may spend minutes loading and reading the prompt before its first token, so it gets longer.
+MEMBER_IDLE_S, MEMBER_IDLE_LOCAL_S = 240, 900
+
+
+async def _collect(agen, idle: float) -> list:
+    """Every event of a model stream; ProviderError('timeout') when no event arrives for `idle` seconds."""
+    out, it = [], agen.__aiter__()
+    try:
+        while True:
+            try:
+                out.append(await asyncio.wait_for(it.__anext__(), idle))
+            except StopAsyncIteration:
+                return out
+            except asyncio.TimeoutError:
+                raise ProviderError("stall", f"no answer from the model for {int(idle)} s") from None
+    finally:
+        if hasattr(it, "aclose"):
+            try:
+                await it.aclose()
+            except Exception:  # noqa: BLE001  closing a stalled stream must not hide the timeout
+                pass
+MEMBER_READ = 3600  # characters of one member read_file page (the member's tool results are clipped at 4000)
 MEMBER_SYSTEM = (
     "You are '{title}', one member of an AI agent team working in parallel in the same folder: {root}\n"
     "Other members handle the other parts at the same time; do ONLY your part and do not touch files outside it.\n"
@@ -101,9 +131,18 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
     tried: set[str] = set()
     log: list[str] = []  # what this member has done so far, whichever model did it (see the switch below)
     sub = dataclasses.replace(ctx, step=lambda kind, data: None, files_changed=ctx.files_changed, commands=ctx.commands,
-                              agent=str(m.get("title") or f"member {i + 1}"), seen_sha={})  # its own file versions
+                              agent=str(m.get("title") or f"member {i + 1}"), seen_sha={},  # its own file versions
+                              # reads come in whole-line pages under the 4000-character result clip below, with the
+                              # exact next range named, instead of a file cut in the middle ("...omitted...")
+                              read_seen={}, read_limit=MEMBER_READ)
     while True:
-        if card.get("reserved") and not tried:
+        if card.get("solo"):  # no pool: the task's own model, one try (there is no other model to switch to)
+            if tried:
+                card.update(state="error", report=card.get("report") or "The model failed on this part.")
+                push()
+                return
+            model, why = card["solo"], ""
+        elif card.get("reserved") and not tried:
             model, why = card.pop("reserved"), ""
         else:
             busy = {c["model"] for c in board if c["state"] == "running" and c.get("model")}
@@ -143,7 +182,7 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
             # This model has no function calling: it writes tool calls as tags (parsed below like the main task).
             from ..tools.registry import tools_prompt
             system += ("\n\n# Tool protocol\nCall tools by writing tags; their results arrive in the next message.\n"
-                       + tools_prompt(MEMBER_TOOLS, True)
+                       + tools_prompt(member_tools(), True)
                        + '\n- <tool name="team_message" to="all">text</tool>\n  Message a teammate (by title) or all.')
         progress = ""
         if log or card.get("files"):
@@ -176,12 +215,14 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                         messages.append({"role": "user", "content": note})
                 text, calls, blocks, think = "", [], None, ""
                 try:
-                    stream = [e async for e in router.stream_chat(
-                        model, messages, {"tools": tool_schemas(MEMBER_TOOLS, True) + TEAM_TOOLS} if native else {}, ctx.cancel)]
+                    stream = await _collect(router.stream_chat(
+                        model, messages, {"tools": tool_schemas(member_tools(), True) + TEAM_TOOLS} if native else {}, ctx.cancel),
+                        MEMBER_IDLE_LOCAL_S if router.is_local(model) else MEMBER_IDLE_S)
                 except ProviderError as e:
                     # A busy or briefly failing provider: wait and retry the same model (its conversation is kept)
                     # before switching; quota/auth errors switch at once.
-                    if e.code in ("timeout", "unavailable", "server", "bad_gateway", "overloaded", "rate_limit", "network") and retries < 3:
+                    if e.code in ("timeout", "unavailable", "server", "bad_gateway", "overloaded", "rate_limit", "network") and retries < 3 \
+                            or e.code == "stall" and retries < 1:  # a silent stream: one more try, then give up
                         retries += 1
                         wait = min(60, (e.retry_at - time.time()) if e.retry_at else 5 * 2 ** retries)
                         card.update(note=f"{model}: {e.code}, retry {retries} in {int(max(1, wait))} s")
@@ -270,7 +311,7 @@ def _visible_and_calls(text: str, think: str) -> tuple[str, list[dict]]:
     from .stream_parser import StreamSplitter, parse_tool
     out, blocks = [], []
     for source in (text, think):
-        sp = StreamSplitter(frozenset(MEMBER_TOOLS))
+        sp = StreamSplitter(frozenset(member_tools()))
         for kind, part in sp.feed(source) + sp.flush():
             if kind == "retract":
                 out.clear()
@@ -282,14 +323,14 @@ def _visible_and_calls(text: str, think: str) -> tuple[str, list[dict]]:
             break
     calls = []
     for b in blocks:
-        if (c := parse_tool(b, frozenset(MEMBER_TOOLS))) and c.name:
+        if (c := parse_tool(b, frozenset(member_tools()))) and c.name:
             args = c.arguments if c.arguments is not None else {**c.args, **({"content": c.body} if c.body else {})}
             calls.append({"id": f"t{len(calls)}", "name": c.name, "arguments": args})
     return "".join(out), calls
 
 
 async def _run_tool(ctx: ToolContext, name: str, arguments: dict) -> ToolResult:
-    if name not in MEMBER_TOOLS or name not in TOOLS:
+    if name not in member_tools() or name not in TOOLS:
         return ToolResult(False, f"Tool {name} is not available to team members.")
     try:
         from .tooling import path_alias
@@ -349,8 +390,15 @@ async def run_team(ctx: ToolContext, members: list[dict]) -> ToolResult:
     members = [m for m in members if isinstance(m, dict) and str(m.get("task", "")).strip()][:MAX_MEMBERS]
     if not members:  # one part is fine too: it runs on a pool model
         return ToolResult(False, 'Give 1-6 parts as {"members": [{"title": ..., "task": ..., "stage": 1}, ...]}.')
-    if not router.pool():
-        return ToolResult(False, "No multi-model pool is set up; do the work yourself.")
+    # No multi-model pool: the team still runs, every member on the model of this task (the user asked for a team;
+    # "do the work yourself" left every model of the big test of 2026-12-08 without one). On a local model the members
+    # take turns (one model on one machine gains nothing from parallel calls and would only slow each other down).
+    solo = not router.pool()
+    if solo and not ctx.model:
+        return ToolResult(False, "No model to run the team on; do the work yourself.")
+    if solo and router.is_local(ctx.model) and not any("stage" in m for m in members):
+        for k, m in enumerate(members):
+            m["stage"] = k + 1
     inferred = infer_stages(members)
     # Stages are renumbered 1..n in order, so a lone "stage": 2 is simply the first stage.
     order = {s: i + 1 for i, s in enumerate(sorted({_stage(m) for m in members}))}
@@ -386,6 +434,9 @@ async def run_team(ctx: ToolContext, members: list[dict]) -> ToolResult:
     for m, card in zip(members, board, strict=True):
         if card["state"] == "done":
             continue  # finished in the interrupted task: no model needed
+        if solo:
+            card["solo"] = ctx.model
+            continue
         mine = taken.setdefault(card["stage"], set())
         mid, _ = await router.pick(m.get("need") or "code", len(m["task"]) // 3 + 4000, exclude=set(mine),
                                    avoid={x.partition(":")[0] for x in mine})
@@ -424,11 +475,58 @@ async def run_team(ctx: ToolContext, members: list[dict]) -> ToolResult:
     return ToolResult(ok, clip("\n".join(lines), 8000), {"members": board, "messages": shared.messages[-40:], "tasks": shared.tasks})
 
 
+LIST_KEYS = ("members", "agents", "team", "roles", "parts", "tasks")
+TITLE_KEYS = ("title", "name", "role", "agent")
+TASK_KEYS = ("task", "goal", "description", "instructions", "job", "prompt", "work")
+
+
 def parse_members(raw) -> list[dict]:
-    if isinstance(raw, list):
-        return raw
-    try:
-        v = json.loads(raw or "[]")
-        return v if isinstance(v, list) else []
-    except (TypeError, json.JSONDecodeError):
+    """The parts of a team call, in the shapes models write: a list, {"members": [...]} (or agents / team / roles /
+    parts), and each part with title or name / role, task or goal / description / instructions (big test
+    2026-12-08: a local model's team call was refused for its shape and the task never got a team)."""
+    v = raw
+    if isinstance(raw, str):
+        try:
+            v = json.loads(raw or "[]")
+        except (TypeError, json.JSONDecodeError):
+            try:  # a Python-style list ('single quotes', True/None) some models write
+                import ast
+                v = ast.literal_eval(raw.strip())
+            except (ValueError, SyntaxError, MemoryError, RecursionError):
+                return []
+    if isinstance(v, str) and v.strip()[:1] in "[{":  # the list sent once more as a JSON string
+        return parse_members(v)
+    if isinstance(v, dict):
+        lst = next((v[k] for k in LIST_KEYS if isinstance(v.get(k), (list, dict, str)) and v.get(k)), None)
+        if isinstance(lst, str):
+            return parse_members(lst)
+        if isinstance(lst, (list, dict)):
+            v = lst
+        if isinstance(v, dict):
+            if any(v.get(k) for k in TASK_KEYS):
+                v = [v]
+            elif len(v) >= 2 and all(isinstance(x, (str, dict)) for x in v.values()) \
+                    and not set(v) & {"stage", "need", "role", "members", "agents", "team"}:
+                # {"Araştırmacı": "find ...", "Yazar": {"task": ...}}: each key names a part
+                v = [{"title": k, "task": x} if isinstance(x, str) else {"title": k, **x} for k, x in v.items()]
+            else:
+                v = []
+    if not isinstance(v, list):
         return []
+    out = []
+    for m in v:
+        if isinstance(m, str) and m.strip():  # "Araştırmacı: find three advantages ..."
+            title, sep, task = m.partition(":")
+            m = {"title": title.strip()[:60], "task": task.strip()} if sep and task.strip() and len(title) <= 60 \
+                else {"title": f"#{len(out) + 1}", "task": m.strip()}
+        if not isinstance(m, dict):
+            continue
+        m = dict(m)
+        if not str(m.get("task") or "").strip():
+            m["task"] = next((str(m[k]) for k in TASK_KEYS if str(m.get(k) or "").strip()), "")
+        if not str(m.get("title") or "").strip():
+            m["title"] = next((str(m[k]) for k in TITLE_KEYS if str(m.get(k) or "").strip()), "")
+        if isinstance(m.get("role"), str) and m.get("role") == m.get("title"):
+            m.pop("role")  # a role that only names the part, not an @agent
+        out.append(m)
+    return out

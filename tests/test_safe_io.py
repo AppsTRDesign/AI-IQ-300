@@ -80,6 +80,13 @@ def test_saved_part_after_a_break_is_clean_and_whole(tmp_path):
     (tmp_path / "page.html").write_text("<html>\n<body>\n" + "<p>x</p>\n" * 40, encoding="utf-8")
     cut = "<p>yeni bölüm</p>\n" * 20 + "<p>yarım karakter �"
     rel, n, mode = save_partial(tmp_path, "write_file", {"path": "page.html", "content": cut}, True)
+    # 2026-12-06: staged aside, then joined by the continuation
+    from app.tools import staging
+    assert mode == "staged" and "yeni" not in (tmp_path / "page.html").read_text(encoding="utf-8")
+    staged = staging.load(tmp_path, "page.html")["text"]
+    assert "�" not in staged and staged.endswith("<p>yeni bölüm</p>\n")
+    ctx = ToolContext("t", tmp_path, "full", asyncio.Event())
+    assert asyncio.run(TOOLS["write_file"].fn(ctx, {"path": "page.html", "append": "true"}, "</body>\n")).ok
     text = (tmp_path / "page.html").read_text(encoding="utf-8")
-    assert mode == "appended" and "�" not in text and text.endswith("<p>yeni bölüm</p>\n")
+    assert "�" not in text and text.endswith("<p>yeni bölüm</p>\n</body>\n")
     assert text.startswith("<html>\n<body>\n") and text.count("yeni bölüm") == 20

@@ -44,6 +44,8 @@ const tr = {
       ["WSL sunucusu", "WSL2 içinde Ubuntu, PHP ve MariaDB ile yerel siteler; açık kalır, Sunucular listesinden durdurulur ve devam ettirilir."],
       ["Uzaktan kontrol", "Telefonu QR ile eşleştirip sohbet, onay ve terminali telefondan kullanma; kurulum profilleri ve Uygulama fabrikası."],
       ["Otomasyonlar", "Sürükle-bırak iş akışı stüdyosu: her araç bir adım; yapay zekâ, koşul, bekleme ve bildirim adımları. Elle, her gün, aralıkla ya da cron ile çalışır; çalıştırma geçmişi, şablonlar ve cümleden akış."],
+      ["Doğrulanmış sonuçlar", "Her belge, dosya, komut, resim ve tarayıcı adımı yapay zekâ çağrısı olmadan denetlenir; yapılacaklar listesi yalnız gerçekten açık olanı gösterir, cevap yalnız gerçek eksikleri sayar."],
+      ["Hızlı yerel modeller", "Görev boyunca sabit istem (önbellek yeniden kullanılır), tek tıkla önerilen yerel profil (Flash Attention, q8_0, sabit pencere), model ön-getirme, HDD uyarısı; RAM'e sığmayan dev MoE modelleri için Colibri motoru."],
     ],
     adv_title: "Avantajlar",
     advantages: [
@@ -101,6 +103,8 @@ const en = {
       ["WSL server", "Local sites with Ubuntu, PHP and MariaDB inside WSL2; they stay up and are paused or resumed from the Servers list."],
       ["Remote control", "Pair your phone with a QR code and use the chat, approvals and the terminal from it; setup profiles and the App Factory."],
       ["Automations", "A drag-and-drop Workflow Studio: every tool is a step, plus AI, condition, wait and notification steps. Runs by hand, daily, on an interval or with cron; run history, templates and workflows from a sentence."],
+      ["Verified results", "Every document, file, command, picture and browser step is checked without an AI call; the to-do list shows only what is really open and the answer names only real gaps."],
+      ["Fast local models", "A stable prompt for the whole task (the cache is reused), a one-click recommended local profile (Flash Attention, q8_0, fixed window), model prefetch, an HDD warning; the Colibri engine for huge MoE models that do not fit in RAM."],
     ],
     adv_title: "Advantages",
     advantages: [
