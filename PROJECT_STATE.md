@@ -7,9 +7,9 @@ A full-scale software development and command center: autonomous, multi-agent, w
 
 ## Current State
 - **Date:** 2026-12-09
-- **Current version:** v1.0.0 (2026-12-09; `VERSION`, tag `v1.0.0`, asset `AI_IQ_300_v1.0.0.zip`).
-- **Active task:** none open. v1.0.0 carries the stabilization rounds after v0.26.0 and every item of docs/PLAN_2026-12-08b.md (repairs only, no test run).
-- **Last release:** v1.0.0, first stable release (plain to-do list, Word callouts as text, fewer and truer app notes, one-turn repeat penalty, local prompt cache, recommended local profile, prefetch, HDD warning, Colibri engine).
+- **Current version:** v1.0.1 (2026-12-09; `VERSION`, tag `v1.0.1`, asset `AI_IQ_300_v1.0.1.zip`).
+- **Active task:** none open. v1.0.0 carries the stabilization rounds after v0.26.0 and every item of docs/PLAN_2026-12-08b.md; v1.0.1 is that release tested (1018 tests, mock evaluation 9/9, CI green) and fixed.
+- **Last release:** v1.0.1, v1.0.0 tested and fixed (pymupdf in requirements, a verified PDF closes its check item, Colibri panel polish). v1.0.0, first stable release (plain to-do list, Word callouts as text, fewer and truer app notes, one-turn repeat penalty, local prompt cache, recommended local profile, prefetch, HDD warning, Colibri engine).
 - **Recent releases:**
   - v0.26.0: Workflow Studio, community files
   - v0.25.2: MCP Try tool picker works again, About roadmap up to date
@@ -42,6 +42,13 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - toggle popovers, a drawing pad, folder upload and goal mode
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
+
+## v1.0.1 (2026-12-09): v1.0.0 tested and fixed
+- `requirements.txt` gains `pymupdf>=1.24` (doc_check reads PDFs with it; a fresh install refused every PDF as FILE_UNREADABLE).
+- `tooling._auto_todo`: a make_doc PASS also closes an `other` item that asks to read / verify / check that document (Y6 had made such items "other", so they stayed open).
+- Colibri: preset name "Colibri"; `colibri.status()` connect timeout 0.8 s; the panel shows empty numeric fields as Auto.
+- Tests updated to the v1.0.0 rules; `test_stabilization_bench_score.py` skips without `eval/agent-benchmark`; `test_media_check` expects UNVERIFIED without ffprobe.
+- Checked: 1018 tests passed, `eval/run_eval.py --models mock` 9/9, Colibri save / start / ready / models / stop in the app against a stand-in `coli`, CI green.
 
 ## v1.0.0 (2026-12-09): first stable release, plan 2026-12-08b
 - **Dialogs (M1/M2):** `ui.jsx` `Modal` body breaks long words, `max-h-[90vh]`, footer wraps; `Feedback.jsx` confirm dialog `max-h-[80vh]`, scrolling body, `items` list (UndoCard passes its files); `index.css` wraps text inside every `[role=dialog]` / `[role=alertdialog]`.

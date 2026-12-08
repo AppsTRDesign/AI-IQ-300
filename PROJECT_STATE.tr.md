@@ -7,9 +7,9 @@ Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsaml
 
 ## Mevcut Durum
 - **Tarih:** 2026-12-09
-- **Güncel sürüm:** v1.0.0 (2026-12-09; `VERSION`, `v1.0.0` etiketi, `AI_IQ_300_v1.0.0.zip` dosyası).
-- **Aktif görev:** açık görev yok. v1.0.0, v0.26.0 sonrası stabilizasyon turlarını ve docs/PLAN_2026-12-08b.tr.md'nin bütün maddelerini taşır (yalnız onarım, test çalıştırılmadı).
-- **Son sürüm:** v1.0.0, ilk kararlı sürüm (sade yapılacaklar listesi, metin olarak Word callout'ları, daha az ve daha doğru uygulama notu, tek turluk tekrar cezası, yerel istem önbelleği, önerilen yerel profil, ön-getirme, HDD uyarısı, Colibri motoru).
+- **Güncel sürüm:** v1.0.1 (2026-12-09; `VERSION`, `v1.0.1` etiketi, `AI_IQ_300_v1.0.1.zip` dosyası).
+- **Aktif görev:** açık görev yok. v1.0.0, v0.26.0 sonrası stabilizasyon turlarını ve docs/PLAN_2026-12-08b.tr.md'nin bütün maddelerini taşır; v1.0.1 o sürümün test edilip (1018 test, sahte modelle değerlendirme 9/9, CI yeşil) düzeltilmiş halidir.
+- **Son sürüm:** v1.0.1, v1.0.0'ın test edilip düzeltilmiş hali (requirements içinde pymupdf, doğrulanan PDF denetim maddesini kapatır, Colibri paneli rötuşları). v1.0.0, ilk kararlı sürüm (sade yapılacaklar listesi, metin olarak Word callout'ları, daha az ve daha doğru uygulama notu, tek turluk tekrar cezası, yerel istem önbelleği, önerilen yerel profil, ön-getirme, HDD uyarısı, Colibri motoru).
 - **Son sürümler:**
   - v0.26.0: İş akışı stüdyosu, topluluk dosyaları
   - v0.25.2: MCP Dene araç seçici yeniden çalışıyor, Hakkında yol haritası güncel
@@ -24,6 +24,13 @@ Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsaml
 - **v0.16.0 ve öncesi:** v0.16.0 tamamlandı (susan akışlarda bağlantı denetimi, ücretli + ücretsiz AI video, medya model seçiciler, gömme / kapatılmış modelsiz canlı listeler, MCP sekmeleri, kurulum ilerlemesi). v0.15.1 tamamlandı (internet kesintisi: algılanır, gösterilir, görev bekleyip aynı modelle kaldığı yerden sürer; kurulumda çevrimdışı / proxy desteği). v0.15.0 tamamlandı (adım kaydı düzeltmeleri, modüler orkestratör / registry, profesyonel kurulum). v0.12.0 tamamlandı (zayıf modeller: düz metin araç çağrıları çalıştırılır, istenen dosya diskte denetlenir, system_info, sohbet araması, model kaydı, LM Studio bellek koruması, test paketi, orkestratör bölündü); v0.11.0 tamamlandı (kapsamlı tarama: yalın istem, kopma ve model değişiminde süreklilik, modeli kapatmayan RAM / VRAM koruması, eksiksiz WebSocket yeniden bağlanma, yarış düzeltmeleri); v0.10.7 tamamlandı (toplu seçme/silme, ilk mesajda yetenekler, 14 dilde araç algılama, bölmeden yazım); v0.10.6 tamamlandı (web tasarımı + stock_photo, sayfa JS/kırık görsel testi, gerçek sayıya çapalı bağlam, yerel pencere büyütme, Markdown canlı yanıt); v0.10.5 tamamlandı (gerçek token verisi, görsel model, ayar denetimi); v0.10.4 tamamlandı (ayarlar, yerel GPU, MCP, araç zinciri, beceriler); v0.10.3 tamamlandı (canlı test: Evren auto, NVIDIA Nemotron 3 Ultra 550B, Groq)
 - **v0.10.0** ile gelenler: profesyonel belge motoru (Chromium PDF/HTML + KaTeX, tasarımlı DOCX/PPTX/XLSX), ayarlanabilir akış zaman aşımları ve parçalı yazma, run_state.json ile kesinti sonrası devam, paralel araç yürütme, canlı todos, çok dilli niyet tablosu, zengin mesaj kutusu, mesaj sayfalama/kopyala/sil/alıntı, sağ tık menüleri, gruplu değişiklik kartı, medya oynatıcılar, servis kartları, kota/bakiye ekranı.
 - **v0.6** ile gelenler: kesintisiz orkestrasyon (devam ettirme, sessiz araç yazımında heartbeat, görev içi bağlam kırpma/özetleme, canlı bağlam sayımı, takılı adım temizliği, tekrar eden çağrı koruması, asılsız dosya iddiası koruması), todo aracı + canlı yapılacaklar listesi, otomatik yetenek algılama (use_skill), bilgi sorularında salt-okuma araçlar, arama alaka filtresi + Bing URL çözümü, canlı gruplu adımlar, model seçiciden bağlam düzenleme (ayarlarla senkron), aç/kapat popover'lar, çizim ekranı, klasör yükleme, hedef modu, belge kartları ve önizleme (xlsx/docx/pdf/pptx), kökteki gereksiz docs/ kaldırıldı.
+
+## v1.0.1 (2026-12-09): v1.0.0 test edildi ve düzeltildi
+- `requirements.txt` dosyasına `pymupdf>=1.24` eklendi (doc_check PDF'leri onunla okur; yeni kurulum her PDF'i FILE_UNREADABLE diye reddediyordu).
+- `tooling._auto_todo`: make_doc PASS, o belgeyi okumayı / doğrulamayı / denetlemeyi isteyen `other` maddesini de kapatır (Y6 bu maddeleri "other" yapmıştı, açık kalıyorlardı).
+- Colibri: hazır girdi adı "Colibri"; `colibri.status()` bağlantı zaman aşımı 0,8 sn; panel boş sayı alanlarını Otomatik gösterir.
+- Testler v1.0.0 kurallarına göre güncellendi; `test_stabilization_bench_score.py` `eval/agent-benchmark` yoksa atlanır; `test_media_check` ffprobe yoksa UNVERIFIED bekler.
+- Denetlenen: 1018 test geçti, `eval/run_eval.py --models mock` 9/9, uygulamada sahte `coli` ile Colibri kaydet / başlat / hazır / modeller / durdur, CI yeşil.
 
 ## v1.0.0 (2026-12-09): ilk kararlı sürüm, plan 2026-12-08b
 - **Pencereler (M1/M2):** `ui.jsx` `Modal` gövdesi uzun sözcükleri kırar, `max-h-[90vh]`, alt bilgi satır kırar; `Feedback.jsx` onay penceresi `max-h-[80vh]`, kayan gövde, `items` listesi (UndoCard dosyalarını verir); `index.css` her `[role=dialog]` / `[role=alertdialog]` içinde metni kırar.

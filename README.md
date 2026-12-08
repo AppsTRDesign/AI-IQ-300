@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.0-2563eb" alt="version">
+  <img src="https://img.shields.io/badge/version-1.0.1-2563eb" alt="version">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -24,9 +24,9 @@ AI IQ 300 is a **software development and automation hub** that runs on your own
 
 ## 🆕 What's new
 
-### v1.0.0 · First stable release: honest to-do lists, documents that keep their text, faster local models
+### v1.0.1 · First stable release, tested: honest to-do lists, documents that keep their text, faster local models
 
-**The stabilization rounds since v0.26.0 and a full review of what the app tells the model.** The to-do list shows only what is really open, Word documents keep their text, the app sends far fewer notes back, and local models reuse their prompt cache.
+**v1.0.1 is v1.0.0 tested and fixed:** PDF checks work on a fresh install (`pymupdf`), a verified PDF closes its check item, and the Colibri panel is polished. **v1.0.0 brought the stabilization rounds since v0.26.0 and a full review of what the app tells the model.** The to-do list shows only what is really open, Word documents keep their text, the app sends far fewer notes back, and local models reuse their prompt cache.
 
 | | Highlight |
 |---|---|
@@ -424,7 +424,7 @@ The full project state (vision, architecture and folder layout, every completed 
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 
-**Now:** v1.0.0 is complete, the first stable release: honest to-do lists, Word documents that keep their text, far fewer misleading app notes, model mistakes repaired and faster local models (stable prompt cache, a recommended local profile, prefetch). Every earlier version is in [CHANGELOG.md](CHANGELOG.md).
+**Now:** v1.0.1 is complete, the first stable release tested and fixed: honest to-do lists, Word documents that keep their text, far fewer misleading app notes, model mistakes repaired and faster local models (stable prompt cache, a recommended local profile, prefetch). Every earlier version is in [CHANGELOG.md](CHANGELOG.md).
 
 | Area | State |
 |---|---|

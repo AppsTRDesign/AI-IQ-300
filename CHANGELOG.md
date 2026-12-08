@@ -4,6 +4,15 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](PROJECT_STATE.md).
 
+## New in v1.0.1 (v1.0.0 tested: PDF checks on fresh installs, a verified PDF closes its check item, Colibri panel polish)
+
+v1.0.0 was released without a test run; this version is that release tested and fixed (1018 tests, the mock evaluation 9/9, the Colibri panel against a stand-in `coli` server).
+
+- **PDF checks on a fresh install:** `pymupdf` was missing from `requirements.txt`. The document check reads every PDF back with it, so on a new install every make_doc PDF was refused as unreadable. It is installed with the app now.
+- **A verified PDF closes "check the PDF":** an item such as "read the PDF and verify it" stayed open after make_doc's read-back passed and the app reported the task unfinished. It closes in the same step again.
+- **Colibri panel:** empty number fields show "Auto" instead of 0; the provider is called "Colibri" (the warning under it says experimental, in your language); the status check gives up a closed port after 0.8 s instead of about 2 s on Windows.
+- **Tests and CI:** the tests follow the v1.0.0 rules (three plain to-do states, a repeat limit instead of the same-content refusal, a single missing `=======` line repaired, a task prompt frozen for every model); without ffprobe a video counts as unverified; CI is green again.
+
 ## New in v1.0.0 (first stable release: honest to-do lists, documents that keep their text, fewer misleading app notes, faster local models)
 
 v1.0.0 brings together the stabilization rounds since v0.26.0 (below) and the fixes of the 8-9 December review ([docs/PLAN_2026-12-08b.md](docs/PLAN_2026-12-08b.md)).
