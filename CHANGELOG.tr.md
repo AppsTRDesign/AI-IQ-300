@@ -4,6 +4,15 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md) dosyasında.
 
+## v1.0.1 ile gelenler (v1.0.0 test edildi: yeni kurulumda PDF denetimi, doğrulanan PDF denetim maddesini kapatır, Colibri paneli rötuşları)
+
+v1.0.0 test edilmeden yayımlanmıştı; bu sürüm o sürümün test edilip düzeltilmiş halidir (1018 test, sahte modelle değerlendirme 9/9, sahte bir `coli` sunucusuna karşı Colibri paneli).
+
+- **Yeni kurulumda PDF denetimi:** `pymupdf` `requirements.txt` içinde yoktu. Belge denetimi her PDF'i onunla geri okuduğu için yeni bir kurulumda make_doc'un ürettiği her PDF okunamaz diye reddediliyordu. Artık uygulamayla birlikte kuruluyor.
+- **Doğrulanan PDF "PDF'i denetle" maddesini kapatır:** "PDF'i okuyup doğrula" gibi bir madde, make_doc'un geri okuması geçtiği halde açık kalıyor ve uygulama görevi bitmemiş sayıyordu. Yine aynı adımda kapanıyor.
+- **Colibri paneli:** boş sayı alanları 0 yerine "Otomatik" gösterir; sağlayıcının adı "Colibri" (altındaki uyarı deneysel olduğunu sizin dilinizde söyler); durum denetimi kapalı bir portta Windows'ta yaklaşık 2 sn yerine 0,8 sn sonra vazgeçer.
+- **Testler ve CI:** testler v1.0.0 kurallarına uyar (üç sade yapılacak durumu, aynı içerik reddi yerine tekrar sınırı, tek eksik `=======` satırının onarımı, her model için sabit görev istemi); ffprobe yoksa video doğrulanmamış sayılır; CI yeniden yeşil.
+
 ## v1.0.0 ile gelenler (ilk kararlı sürüm: dürüst yapılacaklar listesi, metnini koruyan belgeler, daha az yanıltıcı uygulama notu, daha hızlı yerel modeller)
 
 v1.0.0, v0.26.0'dan bu yana yapılan stabilizasyon turlarını (aşağıda) ve 8-9 Aralık incelemesinin düzeltmelerini ([docs/PLAN_2026-12-08b.tr.md](docs/PLAN_2026-12-08b.tr.md)) bir araya getirir.

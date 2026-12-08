@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/sürüm-1.0.0-2563eb" alt="sürüm">
+  <img src="https://img.shields.io/badge/sürüm-1.0.1-2563eb" alt="sürüm">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -24,9 +24,9 @@ AI IQ 300, bilgisayarınızda çalışan ve ChatGPT/Claude tarzı sade bir sohbe
 
 ## 🆕 Yenilikler
 
-### v1.0.0 · İlk kararlı sürüm: dürüst yapılacaklar listesi, metnini koruyan belgeler, daha hızlı yerel modeller
+### v1.0.1 · İlk kararlı sürüm, test edildi: dürüst yapılacaklar listesi, metnini koruyan belgeler, daha hızlı yerel modeller
 
-**v0.26.0'dan bu yana yapılan stabilizasyon turları ve uygulamanın modele söylediği her şeyin baştan denetimi.** Yapılacaklar listesi yalnız gerçekten açık olanı gösterir, Word belgeleri metnini korur, uygulama çok daha az not geri gönderir ve yerel modeller istem önbelleğini yeniden kullanır.
+**v1.0.1, v1.0.0'ın test edilip düzeltilmiş halidir:** PDF denetimi yeni kurulumda da çalışır (`pymupdf`), doğrulanan PDF denetim maddesini kapatır ve Colibri paneli rötuşlandı. **v1.0.0, v0.26.0'dan bu yana yapılan stabilizasyon turları ve uygulamanın modele söylediği her şeyin baştan denetimi.** Yapılacaklar listesi yalnız gerçekten açık olanı gösterir, Word belgeleri metnini korur, uygulama çok daha az not geri gönderir ve yerel modeller istem önbelleğini yeniden kullanır.
 
 | | Öne çıkanlar |
 |---|---|
@@ -424,7 +424,7 @@ Projenin tam durumu iki dilde tutuluyor: vizyon, mimari ve klasör yapısı, sü
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 
-**Şu an:** v1.0.0 tamamlandı, ilk kararlı sürüm: dürüst yapılacaklar listesi, metnini koruyan Word belgeleri, çok daha az yanıltıcı uygulama notu, onarılan model hataları ve daha hızlı yerel modeller (sabit istem önbelleği, önerilen yerel profil, ön-getirme). Önceki tüm sürümler [CHANGELOG.tr.md](CHANGELOG.tr.md) dosyasında.
+**Şu an:** v1.0.1 tamamlandı, test edilip düzeltilmiş ilk kararlı sürüm: dürüst yapılacaklar listesi, metnini koruyan Word belgeleri, çok daha az yanıltıcı uygulama notu, onarılan model hataları ve daha hızlı yerel modeller (sabit istem önbelleği, önerilen yerel profil, ön-getirme). Önceki tüm sürümler [CHANGELOG.tr.md](CHANGELOG.tr.md) dosyasında.
 
 | Alan | Durum |
 |---|---|
