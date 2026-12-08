@@ -192,7 +192,9 @@ async def status() -> dict:
                  "uptime_s": int(time.time() - _started) if running() else None,
                  "health": "down", "models": [], "log": log_tail()}
     try:
-        async with httpx.AsyncClient(timeout=4, headers=headers) as c:
+        # A closed local port is refused at once on Linux but only after ~2 s of retries on Windows: a short connect
+        # timeout keeps the panel's 5-second refresh from piling up.
+        async with httpx.AsyncClient(timeout=httpx.Timeout(4, connect=0.8), headers=headers) as c:
             r = await c.get(f"{base}/health")
             if r.status_code == 503:
                 out["health"] = "restarting"

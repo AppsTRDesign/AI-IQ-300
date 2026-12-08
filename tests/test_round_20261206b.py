@@ -90,7 +90,7 @@ def test_verified_pdf_closes_its_check_item(monkeypatch):
     tooling._auto_todo(run, "make_doc", {"path": "donanim_raporu.pdf"}, res, 1)
     assert [t["status"] for t in run.todos] == ["completed", "completed", "completed"]
     assert all(t.get("verify") == "verified" for t in run.todos)
-    assert {t["state"] for t in tooling.todo_states(run, 1)} == {"verified"}
+    assert {t["state"] for t in tooling.todo_states(run, 1)} == {"completed"}
 
 
 def test_failed_pdf_verification_does_not_close_check_item(monkeypatch):

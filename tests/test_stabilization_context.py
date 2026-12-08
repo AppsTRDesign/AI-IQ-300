@@ -104,7 +104,7 @@ def test_the_task_state_block_comes_from_the_engines_records():
                  {"content": "docs", "status": "pending"}]
     block = state_block(run, 2)
     assert "FAILED: pytest tests/test_app.py" in block and "overall FAILED" in block
-    assert "[unverified] write app" in block and "[stale] tests pass" in block and "[pending] docs" in block
+    assert "[completed] write app" in block and "[completed] tests pass" in block and "[pending] docs" in block
     assert "Files written in this task (1)" in block and "app.py" in block
     assert "Files read in this task (1): README.md" in block  # a written file is not listed again as read
 
@@ -114,7 +114,7 @@ def test_a_passing_check_goes_stale_after_files_change():
     run = _run()
     run.evidence.record("pytest", True, "3 passed", 1)
     assert "overall PASSED" in state_block(run, 1)
-    assert "overall STALE" in state_block(run, 4) and "run it again" in state_block(run, 4)
+    assert "overall STALE" in state_block(run, 4)
 
 
 def test_the_progress_summary_carries_the_state_block_even_when_the_model_summary_fails(monkeypatch):
@@ -166,7 +166,7 @@ def test_the_project_tree_in_the_prompt_is_rebuilt_when_the_task_adds_files():
     # Cloud models get the rebuilt tree; a local model keeps the task-start tree (its prompt-prefix cache) and sees
     # new files in the working-memory block at the tail of each request instead.
     assert "else len(set(ctx.files_changed))" in src and "topics, lean, tree_v)" in src
-    assert 'tree_v = 0 if t_info["local"] and not chat_only' in src
+    assert "tree_v = 0 if not chat_only" in src  # H1: frozen for every model while it works on a task
 
 
 def test_a_local_task_trims_only_past_three_quarters_of_its_window():

@@ -111,7 +111,10 @@ def test_edit_without_divider_says_what_is_missing(tmp_path):
     from app.tools.registry import ToolContext
     (tmp_path / "a.php").write_text("<p>old</p>\n", encoding="utf-8")
     ctx = ToolContext("r", tmp_path, "auto", asyncio.Event())
+    # v1.0.0 (Y10): a single missing divider is repaired where the file's text ends
     r = asyncio.run(edit_file(ctx, {"path": "a.php"}, "<<<<<<< SEARCH\n<p>old</p>\n<p>new</p>\n>>>>>>> REPLACE"))
+    assert r.ok and "<p>new</p>" in (tmp_path / "a.php").read_text(encoding="utf-8")
+    r = asyncio.run(edit_file(ctx, {"path": "a.php"}, "<<<<<<< SEARCH\n<p>gone</p>\n<p>x</p>\n>>>>>>> REPLACE"))
     assert not r.ok and "no '=======' line" in r.output
 
 

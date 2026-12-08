@@ -493,7 +493,7 @@ function ColibriRuntime({ id }) {
   const health = { ready: "bg-ok/10 text-ok", loading: "bg-warn/10 text-warn", restarting: "bg-warn/10 text-warn", auth: "bg-danger/10 text-danger", down: "bg-hover text-subtle" }[s.health];
   const field = (k, label, ph, num) => (
     <label className="flex min-w-0 flex-col gap-1 text-[11.5px] text-muted">{label}
-      <input className={inputCls + " font-mono text-xs"} value={form[k] ?? ""} placeholder={ph} inputMode={num ? "numeric" : undefined}
+      <input className={inputCls + " font-mono text-xs"} value={num && !Number(form[k]) ? "" : (form[k] ?? "")} placeholder={ph} inputMode={num ? "numeric" : undefined}
         onChange={(e) => setForm({ ...form, [k]: num ? e.target.value.replace(/\D/g, "") : e.target.value })} />
     </label>
   );

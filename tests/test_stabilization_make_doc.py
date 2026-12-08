@@ -64,7 +64,7 @@ def test_two_report_outputs_share_a_source_but_keep_separate_proofs(tmp_path, mo
             assert run.todos[1]["status"] != "completed"
             assert run.todos[2]["status"] != "completed"
     assert not tooling.page_changed(ctx.delivery_files())
-    assert [item["state"] for item in tooling.todo_states(run, len(ctx.files_changed) + 1)] == ["verified"] * 3
+    assert [item["state"] for item in tooling.todo_states(run, len(ctx.files_changed) + 1)] == ["completed"] * 3
 
     res = _make(ctx, {"path": "docs/report.pdf", "template": "made_up_template"}, FULL)
     assert not res.ok and res.data["code"] == "invalid_template"

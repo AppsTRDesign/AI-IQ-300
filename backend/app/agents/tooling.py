@@ -659,8 +659,12 @@ def _auto_todo(run: "Run", name: str, args: dict, res: ToolResult, changes: int 
                 c = t["content"].lower()
                 formats = _named_document_formats(c)
                 about_doc = base in c or (formats == {ext} if formats else any(w in c for w in words))
+                # Y6 made "PDF dosyasını okuyup doğrula" a look at the work ("other"), not a test to run: for a
+                # document, that look is exactly what make_doc's read-back did, so it closes too.
                 document_check = t.get("check") == "document" or (
-                    not t.get("check") and item_kind(t) == "test" and not browser_only(t))
+                    not t.get("check") and not browser_only(t) and (item_kind(t) == "test" or (
+                        item_kind(t) == "other" and re.search(r"do[ğg]rula|verify|check|kontrol|oku|incele|review",
+                                                              c, re.I))))
                 if t is hit or (about_doc and document_check and not t.get("paths")
                                 and t.get("document_paths", [relative]) == [relative]):
                     t.update(verify="verified", verified_at=changes, proof=proof,

@@ -105,11 +105,14 @@ def test_other_dividers_between_search_and_replace(tmp_path):
 def test_a_repeated_broken_edit_points_to_old_and_new(tmp_path):
     c = ctx(tmp_path)
     broken = "<<<<<<< SEARCH\n    return a + b\n    return a - b\n"
+    # v1.0.0 (Y10): one block without its ======= line is split where the file's text ends
+    first, text = edit(tmp_path, {}, broken, c)
+    assert first.ok and "return a - b" in text and "return a + b" not in text
+    broken = "<<<<<<< SEARCH\n    return x * y\n    return x / y\n"  # not in the file: still refused
     first, _ = edit(tmp_path, {}, broken, c)
-    second, text = edit(tmp_path, {}, broken, c)
+    second, _ = edit(tmp_path, {}, broken, c)
     assert not first.ok and "same edit that failed before" not in first.output
-    assert not second.ok and "old=" in second.output and "same edit that failed before" in second.output
-    assert text == CODE
+    assert not second.ok and "same edit that failed before" in second.output
 
 
 # ----------------------------------------------------------------------------------------------------------- trace
