@@ -58,6 +58,24 @@ class ToolContext:
     started: float = field(default_factory=time.time)  # when this task began (files newer than this are its own)
     read_limit: int = 20000  # characters one read_file returns (set per turn from the model's window)
     sourced: bool = False
+    # Documents of this task: path -> {"status": PASS/PARTIAL/FAILED/UNVERIFIED/STALE, "why", "codes", "source"}
+    # (doc_check verdicts; the status block, working memory and ledger read them) and make_doc's attempts per path
+    doc_results: dict = field(default_factory=dict)
+    doc_attempts: dict = field(default_factory=dict)
+    # Files given to make_doc as source= (Y6): the text of a document, never an app to run or open, also when the
+    # build failed and no verdict was recorded for it.
+    doc_sources: set = field(default_factory=set)
+    verifications: dict = field(default_factory=dict)  # target -> last Verification Engine result (verification/)
+    tool_groups: dict[str, set[str]] | None = None
+
+    def delivery_files(self):
+        """Changed paths eligible for implicit app checks, excluding intermediate document sources."""
+        sources = {self.root / result["source"] for result in self.doc_results.values() if result.get("source")}
+        sources |= {self.root / s for s in self.doc_sources}
+        # Y6: a document made by make_doc (also an .html one) is checked by the document verifier, not run as an app
+        outputs = {self.root / path for path in self.doc_results}
+        return [path for path in self.files_changed
+                if self.root / path not in sources and self.root / path not in outputs]
 
 
 @dataclass
@@ -128,11 +146,13 @@ def tools_prompt(names: set[str] | None = None, compact: bool = False, lean: boo
 
 
 def _lean_param(p: dict) -> dict:
-    out = {k: v for k, v in p.items() if k in ("type", "enum")}
+    out = {k: v for k, v in p.items() if k not in ("description", "items", "properties")}
     if p.get("description"):
         out["description"] = _short(p["description"], 40)
     if isinstance(p.get("items"), dict):
-        out["items"] = {"type": p["items"].get("type", "string")}
+        out["items"] = _lean_param(p["items"])
+    if isinstance(p.get("properties"), dict):
+        out["properties"] = {k: _lean_param(v) for k, v in p["properties"].items()}
     return out
 
 
@@ -199,6 +219,46 @@ EOF_LINE = re.compile(r"^\s*(//|#|--|;|/\*|<!--|\{\{!--)?\s*(EOF|END OF FILE|END
 FENCED = re.compile(r"^\s*```[\w.+-]*[ \t]*\n(.*?)\n```\s*$", re.S)
 
 
+# The file text wrapped in an argument tag of its own (any model, text or native protocol): <content>…</content>,
+# <parameter name="content">…</parameter>, <parameter=content>…</parameter>, <argument key="content" …>…</argument>,
+# <file_content>…</file_content>. Benchmark: a file was saved beginning with a literal "<content>" line.
+_WRAP_OPEN = re.compile(
+    r'\A\s*<(?:(content|contents|file_content)|(parameter)(?:\s+name\s*=\s*["\']?content["\']?|=content)'
+    r'|(argument)\s+key\s*=\s*["\']?content["\']?[^>]*)\s*>[ \t]*\n?', re.I)
+
+
+def unwrap_content_tag(text: str) -> str:
+    m = _WRAP_OPEN.match(text or "")
+    if not m:
+        return text
+    tag = (m.group(1) or m.group(2) or m.group(3)).lower()
+    rest = text[m.end():]
+    close = re.search(rf"\n?[ \t]*</{tag}>\s*\Z", rest, re.I)
+    if close and len(re.findall(rf"</{tag}>", rest, re.I)) == 1 and not re.search(rf"<{tag}\b", rest, re.I):
+        return rest[:close.start()] + ("\n" if rest[:close.start()] and not rest[:close.start()].endswith("\n") else "")
+    if re.search(rf"</{tag}>", rest, re.I):
+        return text  # closed in the middle: not one wrapper around the whole file, leave it
+    return rest  # opened but never closed (the call was cut): the text after the tag is the content
+
+
+# Names models give the file text when it does not come as `content` (native JSON or attributes, any provider).
+CONTENT_KEYS = ("content", "contents", "file_content", "filecontent", "file_text", "text", "code", "body", "source",
+                "data", "file", "value")
+
+
+def content_from_args(args: dict) -> tuple[dict, str]:
+    """(args without it, the file text) when the text came under another argument name; (args, '') if none."""
+    from .editing import norm_key
+    want = {norm_key(k) for k in CONTENT_KEYS}
+    for k, v in args.items():
+        if norm_key(k) in want and isinstance(v, str) and v.strip() and k != "path":
+            # "file" is a path for some models: only taken when it looks like text, not like a file name
+            if norm_key(k) == "file" and "\n" not in v and len(v) < 260:
+                continue
+            return {kk: vv for kk, vv in args.items() if kk != k}, v
+    return args, ""
+
+
 def clean_file_content(text: str) -> str:
     """Remove artifacts models add around file contents: a markdown fence wrapping the whole file and trailing
     'EOF' / 'end of file' marker lines (after `?>` those are even printed as page output)."""
@@ -209,6 +269,7 @@ def clean_file_content(text: str) -> str:
     if (s := text.strip()).startswith("<![CDATA[") and (s.endswith("]]>") or "]]>" not in s):
         # The whole body wrapped XML style (seen live in .md sources): the wrapper is not part of the file.
         text = s[len("<![CDATA["):].removesuffix("]]>")
+    text = unwrap_content_tag(text)
     lines = text.rstrip().split("\n")
     while lines and (EOF_LINE.match(lines[-1]) or not lines[-1].strip()):
         lines.pop()
@@ -372,8 +433,55 @@ def unverified_figures(ctx: "ToolContext", content: str) -> list[str]:
                 known.add(f"{round(float(e), n):.{n}f}")
             except ValueError:
                 pass
-    unknown = sorted(f for f in mine if f not in known)
+    unknown = [f for f in mine if f not in known and not _not_a_figure(content, f)]
+    unknown = sorted(f for f in unknown if not _derived(f, ctx.evidence))
     return unknown if len(unknown) >= 3 and len(unknown) > len(mine) * 0.4 else []
+
+
+# Y4 (2026-12-09): numbers that are not measured values - section numbers ("2.1 Kurulum", "## 3.2"), version numbers
+# ("sürüm 0.26", "v2.1") and list numbering - are not checked against the sources.
+_SECTION_NO = r"(?:^|\n)\s*(?:#{1,6}\s*|<h[1-6][^>]*>\s*|[-*]\s+)?(?:bölüm\s+|section\s+|madde\s+)?"
+_VERSION_WORD = re.compile(r"(?:\bv|\bver\.?|\bversion|\bsürüm|\bsurum|\brelease|\bpython|\bnode|\bphp)\s*$", re.I)
+
+
+def _not_a_figure(content: str, fig: str) -> bool:
+    for spelled in {fig, fig.replace(".", ",")}:
+        for m in re.finditer(r"(?<![\w.,])" + re.escape(spelled) + r"(?![\w]|[.,]\d)", content or ""):
+            before = content[max(0, m.start() - 24):m.start()]
+            after = content[m.end():m.end() + 2]
+            if re.search(_SECTION_NO + r"$", before, re.I) and re.match(r"[.)]?\s", after or " "):
+                continue  # a section / list number at the start of a heading or line
+            if _VERSION_WORD.search(before):
+                continue
+            return False
+    return True
+
+
+def _derived(fig: str, evidence) -> bool:
+    """A sum, difference, product or ratio of two source figures (222.8 - 191.0 = 31.8): a calculation from the
+    sources, not an invented value."""
+    try:
+        target = float(fig)
+    except ValueError:
+        return False
+    decimals = len(fig.partition(".")[2])
+    vals = []
+    for e in list(evidence)[:400]:
+        try:
+            vals.append(float(e))
+        except ValueError:
+            continue
+    tol = 0.5 * 10 ** -decimals + 1e-9
+    seen = set(vals)
+    for i, x in enumerate(vals):
+        for y in vals[i:]:
+            for r in (x + y, abs(x - y), x * y, (x / y if y else None), (y / x if x else None),
+                      (x / y * 100 if y else None), (y / x * 100 if x else None)):
+                if r is not None and abs(r - target) <= tol:
+                    return True
+        if len(seen) > 400:
+            break
+    return False
 
 
 def with_charset(target: Path, content: str) -> str:
@@ -425,9 +533,48 @@ async def _syntax_note(target: Path) -> str:
     except Exception:  # noqa: BLE001 - a check must never fail the write
         return ""
     if not errs:
-        return ""
+        return await ruff_note(target) if target.suffix.lower() == ".py" else ""
     return ("\nSYNTAX ERROR - this file does not parse; fix it now with edit_file before anything else:\n"
             + "\n".join(f"- line {ln}: {txt}" for ln, txt in errs))
+
+
+# Pyflakes-level problems that are real bugs at run time (undefined name, name used before it is set, a function
+# defined twice...). Unused imports / variables and plain f-strings are left out: harmless, and a weak model would
+# spend turns on them.
+RUFF_ARGS = ["check", "--select", "F,E9", "--ignore", "F401,F841,F541", "--output-format", "concise", "--no-cache",
+             "--quiet", "--isolated"]
+_RUFF_LINE = re.compile(r":(\d+):\d+:\s+([A-Z]+\d+)\s+(?:\[\*\]\s+)?(.+)$")
+
+
+def _ruff(target: Path) -> list[tuple[int, str, str]]:
+    import subprocess
+    try:
+        r = subprocess.run([sys.executable, "-m", "ruff", *RUFF_ARGS, str(target)], capture_output=True, text=True,
+                           timeout=20, encoding="utf-8", errors="replace",
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if r.returncode not in (0, 1):  # 2 = ruff itself failed (not installed: "No module named ruff")
+        return []
+    out = []
+    for line in r.stdout.splitlines():
+        if m := _RUFF_LINE.search(line):
+            out.append((int(m.group(1)), m.group(2), m.group(3).strip()))
+    return out
+
+
+async def ruff_note(target: Path) -> str:
+    """After a Python file is written: the run-time bugs a linter sees (a note, never a refusal). '' when clean or
+    when ruff is not available."""
+    try:
+        found = await asyncio.to_thread(_ruff, target)
+    except Exception:  # noqa: BLE001 - a check must never fail the write
+        return ""
+    if not found:
+        return ""
+    more = f"\n- ... {len(found) - 8} more" if len(found) > 8 else ""
+    return ("\nCode check (ruff) - these break when the code runs; fix them (a note: the file is saved):\n"
+            + "\n".join(f"- line {ln}: {code} {msg}" for ln, code, msg in found[:8]) + more)
 
 
 async def js_check(target: Path) -> str:

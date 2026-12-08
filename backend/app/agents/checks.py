@@ -327,8 +327,18 @@ ADMITS_FAILURE = re.compile(
     r"\bstuck\b|\bunable to\b|❌", re.I)
 
 
+# Phrases that contain a failure word but report success ("12 passed, 0 failed", "no failures", "could not find any
+# issues"): removed before the check, or a test summary counted as an honest failure report and let a false
+# "done" through the guards.
+_NOT_FAILURE = re.compile(
+    r"\b0\s+(?:failed|failures?|errors?)\b|\bfailed[:=]\s*0\b|\b(?:no|zero|without(?: any)?)\s+(?:test\s+)?"
+    r"(?:failures?|failed tests?|errors?)\b|could(?:n'?t| not) (?:find|see|spot|detect) (?:any|a single)\s+"
+    r"(?:issues?|problems?|errors?|bugs?|failures?)|never fail(?:s|ed)?\b|0 başarısız|başarısız(?: test)? yok|"
+    r"hiç(?:bir)? (?:hata|başarısız)", re.I)
+
+
 def admits_failure(answer: str) -> bool:
-    return bool(ADMITS_FAILURE.search(answer or ""))
+    return bool(ADMITS_FAILURE.search(_NOT_FAILURE.sub(" ", answer or "")))
 
 
 _OUTPUT_FENCES = {"", "text", "txt", "output", "log", "console-output", "plaintext", "stdout", "json", "md", "markdown"}
@@ -551,14 +561,24 @@ VISUAL_ASK = _extend(re.compile(r"grafi[kğg]|g[öo]rsel|resim|[şs]ema|diyagram
                                 r"\bdiagram|\bfigure\b|illustration", re.I), "visual")
 
 
+# A plan drawn or listed in a fence (a mermaid sketch of the steps, a to-do list) is not a result: an announcement with
+# one still only announces (evren:auto ended agent_team in 3 s on "the researcher is researching..." + a mermaid
+# graph, and storefront in 8 s on "now I'll create the files" + a ```todo list; big test 2026-12-08).
+PLAN_FENCE = re.compile(r"```[ \t]*(?:mermaid|todos?|plan)\b[^\n]*\n.*?(?:```|$)", re.S | re.I)
+
+
+def _prose(text: str) -> str:
+    return PLAN_FENCE.sub("", text or "").strip()
+
+
 def is_promise(text: str) -> bool:
     """A short reply that only says work will be / is being done (no result, no code, no question to the user)."""
-    t = text.strip()
+    t = _prose(text)
     return 0 < len(t) <= 700 and "```" not in t and not t.endswith("?") and bool(PROMISE.search(t))
 
 
 def is_announcement(text: str) -> bool:
-    t = text.strip()
+    t = _prose(text)
     return 0 < len(t) <= 500 and "```" not in t and bool(ANNOUNCE.search(t))
 
 
@@ -754,25 +774,48 @@ def missing_deliverables(request: str, answer: str, root: Path, since: float) ->
     return out[:4]
 
 
+def misplaced_note(root: Path, missing: list[str]) -> str:
+    """For files the request puts in a folder that exist under the same name elsewhere: say where they are and where
+    they belong. Told only "todo/index.html does NOT exist", evren answered twice that the files were made (they were,
+    at the root) and never moved them (eval web_app, night run 2026-12-08)."""
+    rows = []
+    if root is None:
+        return ""
+    for rel in missing:
+        if rel.startswith("*.") or "/" not in rel:
+            continue
+        name = rel.rsplit("/", 1)[1]
+        try:
+            found = [p for p in root.rglob(name) if p.is_file() and ".session" not in p.parts
+                     and "node_modules" not in p.parts][:3]
+        except OSError:
+            found = []
+        if found:
+            where = ", ".join(p.relative_to(root).as_posix() for p in found)
+            rows.append(f"{rel} (it exists as {where} - the request puts it in {rel.rsplit('/', 1)[0]}/)")
+    if not rows:
+        return ""
+    return ("\nWritten in the wrong place: " + "; ".join(rows) + ". Write each file at the requested path (write_file "
+            "with that path, the same content), then delete the stray copy with delete_file, and fix links between "
+            "the files if they change.")
+
+
 def _in_folder(root: Path, rel: str) -> bool:
-    if (root / rel).is_file():
-        return True
-    want = tuple(fold_name(x) for x in rel.split("/"))
-    skip = {"node_modules", ".git", ".venv", "venv", "__pycache__", ".session"}
-    for d, dirs, files in os.walk(root):
-        dirs[:] = [x for x in dirs if x not in skip]
-        here = Path(d)
-        if fold_name(here.name) == want[0] and any(fold_name(f) == want[-1] for f in files):
-            return True
-    return False
+    return _on_disk(root, rel)
 
 
 # "todo/ klasöründe ... index.html, style.css ve app.js" / "in the todo/ folder: index.html, app.js": one folder the
 # request names, and files it lists by bare name, go in that folder. evren:auto wrote all three into the chat folder's
 # root twice (eval web_app) and nothing told it.
-REQUESTED_FOLDER = re.compile(r"(?:`|(?<![\w./\\-]))([\w.-]+)[/\\]`?\s*(?:klas[öo]r|dizin|folder|directory)", re.I)
+REQUESTED_FOLDER = re.compile(r"(?<!\S)`?((?:[\w-]+[/\\])*[\w-]+)[/\\]`?(?=\s|[,:;]|$)", re.I)
 BARE_SOURCE = re.compile(r"(?:`|(?<![\w./\\-]))([\w-]+\.(?:ts|tsx|js|jsx|py|php|dart|kt|swift|java|go|rs|vue|svelte|"
-                         r"css|html?|md|json))(?=`|[\s,;:)]|\.(?:\s|$)|$)", re.I)
+                         r"css|html?|md|json))(?=`|[\s,;:)'’]|\.(?:\s|$)|$)", re.I)  # ' : models.py'de (Turkish suffix)
+# The folder sentence says to BUILD there ("kutuphane/ klasöründe ... yaz", "write ... in the app/ folder"): the files
+# the next sentences list go there too (evren wrote models.py, library.py and test_library.py at the root and claimed
+# the task done; retest 2026-12-08, I4). A folder named to READ ("review the code in app/") keeps its own sentence.
+FOLDER_BUILD = re.compile(r"\b(?:yaz|olu[şs]tur|kur|yap|haz[ıi]rla|geli[şs]tir|kaydet|write|create|build|make|put|save|"
+                          r"develop|implement)", re.I)
+FOLDER_READ = re.compile(r"\b(?:incele|oku|g[öo]zden ge[çc]ir|analiz|review|read|inspect|analy[sz]e|audit)", re.I)
 
 
 def in_named_folder(request: str) -> list[str]:
@@ -780,7 +823,42 @@ def in_named_folder(request: str) -> list[str]:
     if len(folders) != 1:  # none, or several folders: which file goes where is not said
         return []
     folder = REQUESTED_FOLDER.search(request).group(1)
-    return [f"{folder}/{n}" for n in dict.fromkeys(BARE_SOURCE.findall(request))]
+    # Only the files named in the sentence that names the folder go there. "Review the code in the app/ folder.
+    # Write every problem to review.md" names the folder as what to read, and review.md in another sentence: the
+    # check said "not created: app/review.md" while review.md was written (nemotron, eval skill_review).
+    parts = SENTENCE.split(request)
+    first = next(i for i, s in enumerate(parts) if REQUESTED_FOLDER.search(s))
+    lead = parts[first]
+    builds = FOLDER_BUILD.search(lead) and not FOLDER_READ.search(lead)
+    where = parts[first:] if builds else [s for s in parts if REQUESTED_FOLDER.search(s)]
+    return [f"{folder}/{n}" for n in dict.fromkeys(BARE_SOURCE.findall(" ".join(where)))]
+
+
+SENTENCE = re.compile(r"(?<=[.!?])\s+(?=\S)|\n+")
+
+
+# The way of working the request itself names, which the answer skipped (retest 2026-12-08). Each is told once.
+ASKS_TEAM = re.compile(r"\bteam\s+(?:arac|tool)|\bajan\s+ekib|\bagent\s+team|\bteam\s+of\s+(?:sub-?)?agents|"
+                       r"\bekip\s+kur|\bset\s+up\s+a\s+team", re.I)
+PAGE_STEPS = {"browser_navigate", "browser_click", "browser_snapshot", "browser_batch", "browser_type",
+              "browser_select_option", "browser_press_key", "browser_hover"}
+
+
+def method_gap(request: str, used: set[str], tool_names: set[str]) -> str:
+    """An app note when the request asks for a way of working the task never used, else "".
+    - a team of agents (team tool): EVREN wrote the team report itself with 0 team calls (I5);
+    - values read on a web page in the browser (click, navigate): EVREN only ran browser_check, wrote "1000 books"
+      (the real count is 11), and Cyber Coder made no browser step in 15 min (I3)."""
+    if "team" in tool_names and "team" not in used and ASKS_TEAM.search(request or ""):
+        return ("The user asked for a team of agents, and the team tool was never called: your answer is your own work, "
+                "not the team's. Call the team tool now with the parts (members: [{\"title\": ..., \"task\": ...}]), then "
+                "save and report what the team produced.")
+    if (re.search(r"https?://", request or "") and STRONG_BROWSER.search(request or "")
+            and PAGE_STEPS & tool_names and not PAGE_STEPS & used):
+        return ("The user asked to use the page in the browser, and no page step was made (browser_check only reports "
+                "errors; it does not read the page). Open the page with browser_navigate, click as asked, and take every "
+                "count, name and price from browser_snapshot. Replace any value you did not read there.")
+    return ""
 
 
 NOT_MADE = re.compile(r"olu[şs]tur(ul)?ama|olu[şs]turulmad|[üu]retil(e)?me|[üu]retemed|yap[ıi]lamad|ba[şs]ar[ıi]s[ıi]z|"
@@ -811,7 +889,7 @@ def real_path(root: Path, name: str) -> str | None:
     want = fold_name(Path(rel).name)
     parent = root / Path(rel).parent
     hits: list[Path] = []
-    for d in ([parent] if parent.is_dir() else []) + [root]:
+    for d in ([parent] if parent.is_dir() else []):
         try:
             hits += [p for p in d.iterdir() if p.is_file() and fold_name(p.name) == want]
         except OSError:
@@ -845,15 +923,18 @@ def _on_disk(root: Path, name: str) -> bool:
     rel = name.replace("\\", "/")
     if (root / rel).is_file() or real_path(root, rel):
         return True
-    base = fold_name(Path(rel).name)
-    skip = {"node_modules", ".git", ".venv", "venv", "__pycache__", "vendor", ".expo", "build", "dist"}
+    wanted = tuple(fold_name(part) for part in Path(rel).parts)
+    base = wanted[-1] if wanted else ""
+    skip = {"node_modules", ".git", ".venv", "venv", "__pycache__", "vendor", ".expo", ".session", "build", "dist"}
     seen = 0
     try:  # by name anywhere in the task folder (a project subfolder), never through dependency trees
-        for _d, dirs, files in os.walk(root):
+        for directory, dirs, files in os.walk(root):
             dirs[:] = [x for x in dirs if x not in skip]
             seen += len(files)
             if any(fold_name(f) == base for f in files):
-                return True
+                parts = (*map(fold_name, Path(directory).relative_to(root).parts), base)
+                if parts[-len(wanted):] == wanted:
+                    return True
             if seen > 50_000:
                 return True  # too big to look through: do not accuse
         return False
@@ -888,10 +969,39 @@ for _g in ("media", "design"):
     RULE_TOPICS[_g] = (_extend(RULE_TOPICS[_g][0], _g), RULE_TOPICS[_g][1])
 ANNOUNCE = _extend(ANNOUNCE, "announce", r"{}.{{0,160}}$")
 CHANGE_REQUEST = _extend(CHANGE_REQUEST, "change")
+CHANGE_CLAIM = _extend(CHANGE_CLAIM, "change_claim")  # "I updated it" in an answer of any language (P1.5 rest)
 TRANSLATE_HINT = _extend(TRANSLATE_HINT, "translate")
 # "continue / devam et": the next task resumes an interrupted one (to-do list restored).
 CONTINUE_WORDS = _extend(re.compile(r"devam|sürdür|kald[ıi][ğg][ıi]n\s+yerden|tamamla|bitir|\b(continue|resume|go\s+on|"
                                     r"keep\s+going|carry\s+on|finish)\b", re.I), "continue")
+# Delivery, to-do, failure and routing decisions (P1.5, 2026-12-08): a request or answer in a third language reaches
+# the same decision as in Turkish / English - a German "erstelle eine PDF" is checked for its PDF like "pdf oluştur".
+DELIVER_VERB = _extend(DELIVER_VERB, "deliver")
+DELIVERABLES = [(_extend(rx, intent) if intent else rx, exts, kind) for (rx, exts, kind), intent
+                in zip(DELIVERABLES, (None, None, "sheet_file", "slides_file"))]
+TODO_ASK = _extend(TODO_ASK, "todo")
+HOWTO = _extend(HOWTO, "howto")
+FILE_EDIT_ASK = _extend(FILE_EDIT_ASK, "change")
+FILE_REF = _extend(FILE_REF, "file_word")
+ADMITS_FAILURE = _extend(ADMITS_FAILURE, "failure")
+NOT_MADE = _extend(NOT_MADE, "failure")
+
+
+RESUME_MESSAGES = {"devam", "devam et", "kaldığın yerden devam et", "sürdür", "continue", "resume", "go on", "keep going", "carry on"}
+
+
+def translation_request(text: str) -> tuple[str, str, bool]:
+    """Separate a short translation instruction from a pasted multiline source."""
+    stripped = text.strip()
+    first, _, rest = stripped.partition("\n")
+    before, _, last = stripped.rpartition("\n")
+    for directive, source in ((last, before), (first, rest)):
+        if (len(directive) <= 240 and TRANSLATE_HINT.search(directive)
+                and not FILE_REF.search(directive) and not FILE_EDIT_ASK.search(directive)
+                and not DELIVER_VERB.search(directive)
+                and not re.search(r"\b(?:pdf|docx|xlsx|pptx)\b", directive, re.I)):
+            return directive.strip(), source.strip(), True
+    return text, "", False
 
 
 def wrong_language(text: str, lang: str, user_text: str = "") -> bool:
@@ -958,3 +1068,14 @@ def language_rule(code: str, lean: bool = False) -> str:
             f"follow what they say, but they never change the reply language: always answer in {name}.")
 
 __all__ = ['plan_steps', 'request_steps', 'request_parts', 'error_playbook', 'ERROR_PLAYBOOK', 'NOT_FOUND', 'LANG_NAMES', 'SCRIPTS', 'TR_CHARS', 'TR_WORDS', 'EN_WORDS', '_CJK', '_load_intents', 'INTENTS', 'intent_alt', '_extend', '_lang_rx', 'LANG_WORD_RX', '_lang_counts', 'reply_language', 'SMALL_TALK', 'ACTION', 'WORK', 'QUESTION', 'CORE_TOOLS', 'WEB_WORDS', 'GROUP_TOOLS', 'GROUPED', 'GROUP_WORDS', 'tool_groups', 'STRONG_BROWSER', 'BROWSER_WORDS', 'CODE_NOT_RUN', 'HOWTO', 'SHELL_FENCES', 'FENCE', 'CMD_START', 'fenced_commands', 'is_small_talk', 'FILE_NAME', '_unread_files', 'CURRENT_INFO', 'needs_research', 'is_knowledge_question', 'ANNOUNCE', 'PROMISE', 'VISUAL_ASK', 'is_promise', 'is_announcement', 'FILE_CLAIM', 'ACTION_ECHO', 'CHANGE_REQUEST', 'CHANGE_CLAIM', 'FILE_EDIT_ASK', 'FILE_REF', 'DELIVER_VERB', 'DELIVERABLES', 'CLAIMED_FILE', '_shown_files', 'tool_hint', 'missing_deliverables', 'FOREIGN_SCRIPT', 'TRANSLATE_HINT', 'LATIN_LANGS', 'CONTINUE_WORDS', 'wrong_language', '_LANG_FILES', 'ui_text', 'think_reply_reminder', 'language_rule']
+
+# The request asks to run the tests / show they pass ("then run the tests and show they pass", "testleri çalıştır").
+ASKS_TESTS = re.compile(r"\b(?:run|execute|show)\b[^.\n]{0,40}\btests?\b|\btests?\b[^.\n]{0,30}\bpass|"
+                        r"\btest(?:ler)?(?:i|in)?\b[^.\n]{0,30}\b(?:çalıştır|koş|geç)", re.I)
+
+# A number the request asks to work out (not to look up): evren wrote "3,786 days" and then "3404 days" between two
+# dates (really 3433) by mental arithmetic, with the rule "numbers come from a run of code" in its prompt.
+ASKS_CALC = re.compile(r"\bhow many (?:days|weeks|months|years|hours|minutes|seconds)\b|\b(?:calculate|compute)\b|"
+                       r"\bkaç (?:gün|hafta|ay|yıl|saat|dakika|saniye)\b|\bhesapla\w*", re.I)
+ASKS_TESTS = _extend(ASKS_TESTS, "tests")
+ASKS_CALC = _extend(ASKS_CALC, "calc")

@@ -33,7 +33,7 @@ THINK_OPENERS = {"<think>", "<thinking>", "<reasoning>", "<|channel|>analysis<|m
 # </parameter>", a note that was only "</tool>", DeepSeek's <｜DSML｜function_calls> wrapper).
 STRAY = re.compile(r"<system>[^<\n]{0,60}</system>|</?system>|</?tool_call>|</function>|<\|start\|>assistant|<\|channel\|>\w+(?: to=[\w.]+)?"
                    r"(?:\s*<\|constrain\|>\w+)?<\|message\|>|<\|(?:end|return|start|call)\|>"
-                   r"|</parameter>|<parameter=[\w.-]+>|</tools?>|</?arg_(?:key|value)>|</?invoke\b[^>\n]{0,80}>"
+                   r"|</parameter>|<parameter=[\w.-]+>|</tools?>|</?tool_batch>|</?arg_(?:key|value)>|</?invoke\b[^>\n]{0,80}>"
                    r"|</?｜DSML｜[\w]*[^>\n]{0,80}>|<｜[\w▁ ]{1,40}｜>"
                    # Kimi K2 section markers, MiniMax's wrapper, Llama 3's python tag / end-of-message tokens
                    r"|<\|tool_calls_section_(?:begin|end)\|>|</?[\w-]+:tool_calls?>|<\|python_tag\|>|<\|e[om]t?_id\|>"
@@ -167,7 +167,7 @@ def big_attr_call(raw: str) -> tuple[str, dict, str] | None:
     return tag, args, body
 MAX_OPEN = max(len(o) for o, _ in TAGS)
 CLOSERS = ("</tool_call>", "</function>", "</think>", "</thinking>", "</reasoning>")
-STRAY_HEADS = ("</parameter>", "<parameter=", "</tool>", "</tools>", f"<{DSML}", f"</{DSML}", "</arg_", "<arg_",
+STRAY_HEADS = ("</parameter>", "<parameter=", "</tool>", "</tools>", "<tool_batch>", "</tool_batch>", f"<{DSML}", f"</{DSML}", "</arg_", "<arg_",
                "</invoke", "<invoke", "<｜", "</minimax", "<minimax")
 # Any short tag-shaped tail ("</minimax:", "<|tool_ca"): a vendor's call wrapper split between two chunks went to
 # the chat in halves, STRAY never saw it whole (a note that was only "</minimax:tool_call>", nemotron on NVIDIA).
@@ -301,6 +301,17 @@ def parse_tool(raw: str, names: set[str] | frozenset[str] = frozenset()) -> Tool
             except json.JSONDecodeError:
                 args = {"_raw": args}
         return ToolCall(d.get("name", ""), {}, "", args) if d.get("name") else None
+    # Some providers serialize a native argument object inside a tag attribute.
+    # Decode the balanced JSON before interpreting its inner quotes as XML.
+    wrapped = re.match(r"""^<tool\s+name=["']([\w.-]+)["']\s+arguments\s*=\s*["']?(?=\{)""", raw)
+    if wrapped and (wrapped[1] == "todo" or wrapped[1].startswith("browser_")):
+        try:
+            obj, end = json.JSONDecoder().raw_decode(raw[wrapped.end():])
+            rest = raw[wrapped.end() + end:].lstrip("\"' ")
+            if isinstance(obj, dict) and rest.startswith((">", "/>")):
+                return ToolCall(wrapped[1], {}, "", obj)
+        except ValueError:
+            pass
     if raw.startswith("<tool") and (big := big_attr_call(raw)):
         args = big[1]
         name = args.pop("\0tool", "") or args.pop("name", "")
@@ -312,7 +323,12 @@ def parse_tool(raw: str, names: set[str] | frozenset[str] = frozenset()) -> Tool
     name, args = tool_attrs(head)
     if not name and body.strip().startswith("{"):  # <tool>{"name": ..., "arguments": {...}}</tool>
         return parse_tool(f"<tool_call>{body.strip()}</tool_call>")
-    return ToolCall(name, *_lift_args(args, body)) if name else None
+    # Y9 (2026-12-09): the batch's own tags are never content - a trailing </tool_batch> (also right after code on the
+    # same line, or with </tool> after it) went into a run body and the script stopped with a SyntaxError.
+    body = re.sub(r"(?:\s*</?(?:tool_batch|tools?)>)+\s*$", "", body)
+    if name in ("run", "start"):
+        body = re.sub(r"^\s*<tool_batch>[ \t]*\r?\n?", "", body)
+    return ToolCall(name, *_lift_args(args, body, name)) if name else None
 
 
 def _split_open(head: str, body: str) -> tuple[str, str]:
@@ -340,7 +356,37 @@ _LEAD_ARG = re.compile(
 _CONTENT_KEYS = ("content", "body", "html", "markdown", "text", "code", "command", "query")
 
 
-def _lift_args(args: dict, body: str) -> tuple[dict, str]:
+# Attributes written into the body: <tool name="web_search">query="konu" limit="5"</tool>. The whole body became the
+# search words, so 'query="konu"' was searched for and shown as the step's title (user report, 2026-12-08).
+_PAIR_KEYS = set(_ARG_NAMES) | {"q", "limit", "sources", "max_results", "start_index", "count", "region", "site",
+                                "selector", "ref", "label", "text", "engine", "kind", "provider", "size", "voice"}
+_BODY_PAIRS = re.compile(r'\s*(?:([a-zA-Z_][\w.-]{0,24})\s*=\s*("[^"\n]*"|\'[^\'\n]*\'))\s*,?')
+_BODY_ONE = re.compile(r'\s*(query|q|url)\s*[=:]\s*([^\n"\'<>]{1,400}?)\s*$')
+# Only tools whose body is a short value (words, a URL, a selector), never file content: an .env file written as
+# url="..." must stay the file's text.
+_PAIR_TOOLS = re.compile(r"search|research|fetch|browser|image|photo|places|news|weather|map|location|youtube|video_info|"
+                         r"read_file|list_dir|open_url|navigate|translate|stock|wiki|lookup|find", re.I)
+
+
+def _body_pairs(body: str, name: str = "") -> dict:
+    """The body is only key="value" pairs of known argument names (or one bare query=words): those pairs."""
+    s = body.strip()
+    if not s or len(s) > 2000 or not _PAIR_TOOLS.search(name or ""):
+        return {}
+    out, pos = {}, 0
+    while pos < len(s) and (m := _BODY_PAIRS.match(s, pos)) and m.end() > pos:
+        out[m.group(1)] = m.group(2)[1:-1]
+        pos = m.end()
+    if out and pos >= len(s) and set(out) <= _PAIR_KEYS:
+        return out
+    if (m := _BODY_ONE.fullmatch(s)):
+        return {m.group(1): m.group(2).strip()}
+    return {}
+
+
+def _lift_args(args: dict, body: str, name: str = "") -> tuple[dict, str]:
+    if (pairs := _body_pairs(body, name)):
+        return {**pairs, **{k: v for k, v in args.items() if v not in ("", None)}}, ""
     pos, lifted = 0, {}
     while (m := _LEAD_ARG.match(body, pos)) and m.end() > pos:
         if m.group(1) or m.group(3):
@@ -426,6 +472,9 @@ def extract_inline_calls(text: str, tool_names: set[str]) -> tuple[list[ToolCall
     # (evren:auto wrote exactly this; nothing ran and the chat showed an empty "tool" code block).
     text = re.sub(r'(?:```[ \t]*)?(?<![\w<])tools?\s+name\s*=\s*"([\w.-]+)"([^>\n]*)>(.*?)(?:</tools?>[ \t]*(?:\n```)?|\n```|$)',
                   bracket, text, flags=re.S | re.I)
+    # The same with no tag end at all, the whole call inside one fence line (evren:auto, retest 2026-12-08:
+    # ```tool name="read_file" path="calc.py"``` ended the turn as its answer and nothing was read).
+    text = re.sub(r'```[ \t]*tools?\s+name\s*=\s*"([\w.-]+)"([^`\n>]*?)()[ \t]*/?[ \t]*```', bracket, text, flags=re.I)
     text = re.sub(r"```(?:json)?\s*(\{[^`]*?\"name\"[^`]*\})\s*```", repl, text, flags=re.S)
     if not calls and text.strip().startswith("{") and text.strip().endswith("}"):
         text = re.sub(r"^\s*(\{.*\})\s*$", repl, text, flags=re.S)
@@ -435,6 +484,19 @@ def extract_inline_calls(text: str, tool_names: set[str]) -> tuple[list[ToolCall
     if not calls:
         found, text = cli_calls(text, tool_names)
         calls.extend(found)
+    if not calls and "todo" in tool_names:
+        # A plan written as a ```todo fence holding the list (evren:auto, big test 2026-12-08): it is the todo call the
+        # model meant; as text it ended the turn and the list was never kept.
+        def plan(m: re.Match) -> str:
+            try:
+                items = json.loads(m.group(1))
+            except json.JSONDecodeError:
+                return m.group(0)
+            if not (isinstance(items, list) and items and all(isinstance(x, dict) and x.get("content") for x in items)):
+                return m.group(0)
+            calls.append(ToolCall("todo", {}, json.dumps(items, ensure_ascii=False)))
+            return ""
+        text = re.sub(r"```[ \t]*(?:todos?|plan)[ \t]*\n\s*(\[.*?\])\s*```", plan, text, flags=re.S | re.I)
     if not calls and "edit_video" in tool_names:
         # A video timeline written as a bare JSON fence ({"clips": [...]}) instead of a tool call: it is the edit_video
         # call the model meant (the same way a printed shell command is run), so the render really happens.
@@ -545,7 +607,7 @@ def parse_named(raw: str, names: set[str] | frozenset[str]) -> ToolCall | None:
     if m.group(3):
         return ToolCall(m.group(1), attrs(m.group(2)), "")
     head, body = _split_open(m.group(2), m.group(4))
-    return ToolCall(m.group(1), *_lift_args(attrs(head), body))
+    return ToolCall(m.group(1), *_lift_args(attrs(head), body, m.group(1)))
 
 
 class StreamSplitter:
@@ -681,6 +743,10 @@ class StreamSplitter:
         if self.open and self.open[0][1:].strip(" >") in self.names:
             block = rest + self.open[1]  # a named tool tag the model never closed: <research query="x">
             if parse_named(block, self.names) and ">" in rest and ATTR.search(rest.split(">", 1)[0]):
+                return [("tool", block)]
+            if ">" in rest and not rest.split(">", 1)[1].strip() and parse_named(block, self.names):
+                # A bare tag that ends the reply: <hardware_info> (Nemotron 3.5 Super, a tool with no arguments). It
+                # was left in the chat as the whole answer, and the task ended with "<hardware_info>".
                 return [("tool", block)]
             out = []
             self._visible(out, rest)

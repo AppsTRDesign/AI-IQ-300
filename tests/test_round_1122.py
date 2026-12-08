@@ -54,16 +54,20 @@ def test_second_break_never_wipes_the_saved_file(tmp_path):
     (tmp_path / "game.js").write_text(BIG, encoding="utf-8")
     cut = BIG[:3000]  # a rewrite from the top, cut off by the second break
     path, n, mode = save_partial(tmp_path, "write_file", {"path": "game.js", "content": cut}, False)
-    assert mode == "kept" and (tmp_path / "game.js").read_text(encoding="utf-8") == BIG
-    assert (tmp_path / "game.js.cut-rewrite.txt").is_file()
+    # 2026-12-06: a cut part never goes into the file; it is staged aside
+    from app.tools import staging
+    assert mode == "staged" and (tmp_path / "game.js").read_text(encoding="utf-8") == BIG
+    assert staging.load(tmp_path, "game.js")["mode"] == "rewrite"
 
 
-def test_break_in_a_plain_continuation_appends(tmp_path):
+def test_break_in_a_plain_continuation_is_staged_then_joined(tmp_path):
     (tmp_path / "game.js").write_text(BIG, encoding="utf-8")
     nxt = "".join(f"function more{i}() {{ return {i}; }}\n" for i in range(20))
     _, _, mode = save_partial(tmp_path, "write_file", {"path": "game.js", "content": nxt}, False)
+    assert mode == "staged" and (tmp_path / "game.js").read_text(encoding="utf-8") == BIG  # untouched
+    res = _write(_ctx(tmp_path), path="game.js", append="true", body="const end = 1;\n")
     text = (tmp_path / "game.js").read_text(encoding="utf-8")
-    assert mode == "appended" and text.startswith(BIG) and text.endswith(nxt)
+    assert res.ok and text.startswith(BIG) and nxt in text and text.endswith("const end = 1;\n")
 
 
 def test_live_rewrite_of_an_existing_file_never_empties_it(tmp_path):
@@ -77,12 +81,13 @@ def test_live_rewrite_of_an_existing_file_never_empties_it(tmp_path):
     assert (tmp_path / "game.js").read_text(encoding="utf-8") == BIG
 
 
-def test_live_append_restores_to_the_old_text(tmp_path):
+def test_live_append_never_touches_the_real_file(tmp_path):
+    # stabilization 2026-12-06: a streaming call is kept in a side copy; the real file changes only when it finishes
     ctx = _ctx(tmp_path)
     (tmp_path / "game.js").write_text(BIG, encoding="utf-8")
     run = types.SimpleNamespace(live_ctx=ctx)
     _live_write(run, ("write_file", {"path": "game.js", "content": "// next\nconst b = 2;\n"}, True))
-    assert (tmp_path / "game.js").read_text(encoding="utf-8").endswith("const b = 2;\n")
+    assert (tmp_path / "game.js").read_text(encoding="utf-8") == BIG
     live_restore(ctx, tmp_path / "game.js")
     assert (tmp_path / "game.js").read_text(encoding="utf-8") == BIG
 
@@ -119,21 +124,23 @@ def test_cdata_wrapper_is_removed():
     assert clean_file_content("const x = '<![CDATA[';\n") == "const x = '<![CDATA[';\n"
 
 
-def test_make_doc_uses_the_source_just_written(tmp_path, monkeypatch):
+def test_make_doc_refuses_a_scrap_and_names_the_source_just_written(tmp_path, monkeypatch):
+    """Stabilization 2026-12-06: make_doc no longer swaps a scrap body for another file on its own (a guess); it
+    refuses and names the text files this task wrote, and the written source is left as it is."""
     ctx = _ctx(tmp_path)
     src = "# Kozan Hava Durumu\n\n" + "".join(f"| Gün {i} | {10 + i}° | yağmurlu |\n" for i in range(20))
     assert _write(ctx, path=".doc-sources/rapor.pdf.md", body="| a | b |\n|---|---|\n" + src).ok
-    seen = {}
+    called = []
 
     async def fake_generate(kind, content, target, **kw):
-        seen["content"] = content
+        called.append(content)
         target.write_bytes(b"%PDF-1.4 fake")
         return {"bytes": 13, "engine": "test"}
     import app.tools.docs_gen as docs_gen
     monkeypatch.setattr(docs_gen, "generate", fake_generate)
     res = asyncio.run(TOOLS["make_doc"].fn(ctx, {"path": "rapor.pdf", "type": "pdf"}, "# Kozan"))
-    assert res.ok, res.output
-    assert "Gün 19" in seen["content"]  # the written source, not the 7-character body
+    assert not res.ok and not called
+    assert ".doc-sources/rapor.pdf.md" in res.output and "source=" in res.output
     assert "Gün 19" in (tmp_path / ".doc-sources" / "rapor.pdf.md").read_text(encoding="utf-8")  # not overwritten
 
 

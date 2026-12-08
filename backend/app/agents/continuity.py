@@ -180,6 +180,10 @@ def _file_loop_check(run: "Run", loop_check: list) -> None:
     # 131,072 tokens in one turn of a five-file rename).
     longest = max((v for v in got[1].values() if isinstance(v, str)), key=len, default="")
     _, removed = collapse_repeats(longest[-30000:])
+    from ..tools.runaway import degenerate
+    if why := degenerate(longest[-30000:]):  # one endless name / one character repeated: structural, any provider
+        run.file_loops += 1
+        raise ProviderError("looping", f"while writing {got[1].get('path')}: {why}; the part before it is kept")
     if removed >= 9:
         run.file_loops += 1
         raise ProviderError("looping", f"the model repeated the same block {removed} times while writing "
@@ -218,11 +222,18 @@ def _partial_call(run: "Run") -> tuple[str, dict, bool] | None:
     return None
 
 
+def live_path(ctx, rel: str) -> Path:
+    """Where a file that is still streaming in is kept: the app's data folder, outside the project (a test runner,
+    a build or git in the project never sees it)."""
+    from ..config import DATA_DIR
+    return Path(DATA_DIR) / "live" / re.sub(r"[^\w-]", "_", str(ctx.run_id or "run")) / rel
+
+
 def _live_write(run: "Run", got: tuple[str, dict, bool]) -> None:
-    """The file a model is writing goes into its real path while it streams (every 2 s, whole lines): the user sees
-    it grow in the files pane, and if the stream breaks the written part is already on disk. Only where the app may
-    write without asking (Settings > Agent > access), and only new files or continuations of a file this task wrote;
-    an existing file is never replaced before its call has finished."""
+    """The file a model is writing is kept in a side copy while it streams (every 2 s, whole lines), so a power cut
+    or a break does not lose it. The real path is NOT touched until the call has finished: it used to be written
+    there live, and the commands of the same reply that ran first saw the half-written file - `git add .` committed
+    a login.py cut off mid-function (nemotron 550B, eval skill_git), and a test run or build would see the same."""
     ctx = run.live_ctx
     tool, args, append = got
     if ctx is None or tool != "write_file" or not args.get("path"):
@@ -238,22 +249,13 @@ def _live_write(run: "Run", got: tuple[str, dict, bool]) -> None:
         live = getattr(ctx, "live_files", None)
         if live is None:
             live = ctx.live_files = {}
-        key = str(target)
-        if key not in live:
-            from .. import policy
-            if policy.decide_file_write(target, root, ctx.mode).action != "allow":
-                return
-            if target.exists() and not append:
-                # An existing file is replaced only when the whole new version has arrived: a rewrite streamed into
-                # it live emptied it first, and a break then left only the cut-off rewrite (80K -> 0 seen live).
-                return
-            live[key] = target.read_text(encoding="utf-8", errors="replace") if target.exists() else None
+        side = live_path(ctx, target.relative_to(root).as_posix())
         content = args.get("content") or ""
         if "\n" in content:
             content = content[:content.rfind("\n") + 1]
-        base = live[key] or ""  # what the file held before this call: restored by live_restore
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(base + content, encoding="utf-8", newline="")
+        side.parent.mkdir(parents=True, exist_ok=True)
+        side.write_text(content, encoding="utf-8", newline="")
+        live[str(target)] = side
     except (OSError, ValueError):
         pass
 
@@ -289,6 +291,8 @@ def save_partial(root, tool: str, args: dict, append: bool) -> tuple[str, int] |
         content = content[:content.rfind("\n") + 1]  # never keep half a line
     from ..tools.editing import collapse_repeats
     content = collapse_repeats(content)[0]  # a call cut off inside a generation loop keeps the loop once
+    from ..tools.runaway import cut_before
+    content = cut_before(content)  # nor an endless name / a repeated character (the runaway itself)
     if len(content) < 200 or not args.get("path"):
         return None
     try:
@@ -300,6 +304,8 @@ def save_partial(root, tool: str, args: dict, append: bool) -> tuple[str, int] |
         target.parent.mkdir(parents=True, exist_ok=True)
         old = target.read_text(encoding="utf-8", errors="replace") if target.is_file() else ""
         rel = target.relative_to(Path(root).resolve()).as_posix()
+        if tool != "make_doc":
+            return _stage_partial(root, rel, target, old, content, append)
         if old.strip() and not append:
             from ..tools.file_tools import starts_over
             if not starts_over(old, content):
@@ -334,6 +340,32 @@ def save_partial(root, tool: str, args: dict, append: bool) -> tuple[str, int] |
         return None
 
 
+def _stage_partial(root, rel: str, target: Path, old: str, content: str, append: bool):
+    """A cut write_file goes to the stage (tools/staging.py), never into the target: (rel, chars saved, "staged")."""
+    from ..tools import staging
+    from ..tools.file_tools import starts_over, trim_overlap
+    prev = staging.load(root, rel)
+    if prev and not staging.valid(prev, target):
+        prev = None  # the file changed since that part was cut: the older part no longer fits it
+    if prev:
+        # A second cut while continuing a staged part: the parts join (a restart of the file that is shorter than
+        # what is staged never replaces the longer saved part).
+        if starts_over(prev["text"], content):
+            if len(content) <= len(prev["text"]):
+                return rel, len(prev["text"]), "staged"
+            text, mode = content, prev["mode"]
+        else:
+            text, mode = prev["text"] + trim_overlap(prev["text"], content)[0], prev["mode"]
+    elif not old.strip():
+        text, mode = content, "new"
+    elif not append and starts_over(old, content):
+        text, mode = content, "rewrite"
+    else:  # appending (or a plain write that continues the file): the part goes after the file's end
+        text, mode = trim_overlap(old, content)[0], "append"
+    staging.save(root, rel, text, mode, staging.target_sha(target))
+    return rel, len(text), "staged"
+
+
 def _backup(target: Path, text: str) -> None:
     """The previous version of a file about to be replaced: kept in .aiiq/backups next to the project."""
     try:
@@ -359,8 +391,29 @@ def _salvage(run: "Run", ctx, messages: list[dict]) -> tuple[str, int] | None:
     if not saved:
         return None
     path, n, mode = saved
-    ctx.files_changed.append(path)
     _unclaim(run)
+    if mode == "staged":
+        # The part is kept aside; the file itself is unchanged until the continuation commits both together.
+        from ..tools import staging
+        meta = staging.load(ctx.root, path) or {}
+        pend = getattr(ctx, "salvaged", None)
+        if pend is None:
+            pend = ctx.salvaged = {}
+        pend[path] = {"staged": True}
+        tail = (meta.get("text") or "")[-1200:]
+        state = ("does not exist yet" if meta.get("mode") == "new" else
+                 "still has its earlier complete version (the cut rewrite replaces it only when you finish)"
+                 if meta.get("mode") == "rewrite" else "still ends where it ended before this part")
+        messages.append({"role": "user", "content": (
+            f"[App note] Your write of {got[1]['path']} was cut off. The {n} characters you had written are SAVED "
+            f"aside by the app - do not write them again. {path} on disk {state}. The saved part ends with:\n"
+            f"...{tail}\n\nNow continue with write_file path=\"{path}\" append=true, starting right after that end: "
+            "the app joins the saved part and your continuation into the file in one step (never start the file "
+            f"over: that is the part already saved). {_split_rule(True, run.model or '', run.tps)} "
+            "Do not read the file first.")})
+        _drop_partial_file(run.session["id"])
+        return path, n
+    ctx.files_changed.append(path)
     full = (Path(ctx.root) / path).read_text(encoding="utf-8", errors="replace") if (Path(ctx.root) / path).is_file() else ""
     if mode == "kept":
         messages.append({"role": "user", "content": (
@@ -429,6 +482,10 @@ RECORD_TAG = "[App record of this task so far - kept by the app, exact]"
 
 
 CONTINUE_TAG = "[App note: connection dropped]"
+# A reply the app itself cut because it began repeating: never called a dropped connection (the model then thought
+# the network was at fault and retried the same thing), and never a reason to switch provider.
+LOOP_TAG = "[App note: repetition cut]"
+CUT_TAGS = (CONTINUE_TAG, LOOP_TAG)
 
 
 THINK_CARRY = "[App note: your reasoning before the break]"
@@ -465,7 +522,7 @@ def _carry_thinking(run: "Run", messages: list[dict]) -> bool:
             f"\n<previous_reasoning>\n{text}\n</previous_reasoning>")
     messages[:] = [m for m in messages if not str(m.get("content") or "").startswith(THINK_CARRY)]
     at = len(messages)
-    if at >= 2 and str(messages[-1].get("content") or "").startswith(CONTINUE_TAG):
+    if at >= 2 and str(messages[-1].get("content") or "").startswith(CUT_TAGS):
         at -= 2  # a half-written answer being continued keeps its note last
     messages.insert(at, {"role": "user", "content": note})
     run.no_think = len(text) >= 1500  # a real plan: the retry acts on it instead of reasoning for minutes again
@@ -533,6 +590,15 @@ def _load_checkpoint(session_id: str) -> dict | None:
         return None
 
 
+def resumable_checkpoint(session_id: str, user_msg_id: int | None) -> dict | None:
+    """A checkpoint can resume only the user request it was saved for."""
+    state = _load_checkpoint(session_id)
+    if (user_msg_id is not None and isinstance(state, dict) and state.get("user_msg_id") == user_msg_id
+            and state.get("status") != "ok" and state.get("request")):
+        return state
+    return None
+
+
 def _drop_checkpoint(session_id: str) -> None:
     try:
         (sessions.path(session_id, create=False) / RUN_STATE).unlink(missing_ok=True)
@@ -557,14 +623,14 @@ def resume_note(state: dict) -> str:
     results = "\n\n".join(f"### {r['call']}\n{r['output']}" for r in state.get("results") or [])
     return (f"{RESUME_TAG}\nRequest of that task: {state.get('request', '')[:1500]}\n"
             f"It stopped early ({state.get('status')}; it may have run on another model - the record is the same). "
-            f"Steps that already ran (do NOT repeat them; their files exist):\n"
-            f"{calls or '- none'}\n" + (f"Files written (they exist on disk): {files}\n" if files else "")
+            f"Steps recorded before interruption:\n"
+            f"{calls or '- none'}\n" + (f"Recorded file paths: {files}\n" if files else "")
             + (f"To-do list: {todos}\n" if todos else "") + team
             + (f"\nResults those steps already returned - use them, do NOT search or fetch the same things again:\n"
                f"{results}\n\n" if results else "")
             + "If the latest message asks to continue (or is about that task): go on from the first unfinished step with "
-              "what is above. Written files are read with read_file and reused (a written .md/.html source only needs "
-              "make_doc source=<that file>); never rewrite or re-research what is already there. Otherwise ignore this "
+              "what is above. Check the current file before using or editing it if its contents are missing from the "
+              "context. Reuse valid results and retry a failed step when its cause has changed. Otherwise ignore this "
               "record and answer the latest message.")
 
 
@@ -607,7 +673,7 @@ def recover_interrupted() -> int:
                            "it completed are kept; type \"continue\" to resume where it stopped.")
             steps = [{**s, "status": "error" if s.get("status") == "running" else s.get("status")} for s in state.get("steps") or []]
             db.add_message(sid, "assistant", note, {"steps": steps, "status": "interrupted", "model": state.get("model"),
-                                                    "todos": state.get("todos") or []})
+                                                    "todos": state.get("todos") or [], "resumable": bool(state.get("request"))})
         state["status"] = "interrupted"
         try:
             from ..config import atomic_write
@@ -687,7 +753,9 @@ def split_hint(model: str = "", tps: float | None = None) -> str:
 
 
 EVIDENCE_TOOLS = {"research", "web_search", "fetch_url", "read_file", "read_document", "run", "places", "mcp",
-                  "ask_model", "search_code"}
+                  "ask_model", "search_code",
+                  # Y4: the machine's own inventory is a source too (222.8 GB and 31.8 GB were flagged as invented)
+                  "system_info", "hardware_info", "software_info", "mobile_info"}
 
 
 def todo_board(run: "Run") -> str:

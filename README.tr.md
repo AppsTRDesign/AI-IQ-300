@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/sürüm-0.26.0-2563eb" alt="sürüm">
+  <img src="https://img.shields.io/badge/sürüm-1.0.0-2563eb" alt="sürüm">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -24,20 +24,20 @@ AI IQ 300, bilgisayarınızda çalışan ve ChatGPT/Claude tarzı sade bir sohbe
 
 ## 🆕 Yenilikler
 
-### v0.26.0 · İş akışı stüdyosu: zamanlanabilen sürükle-bırak otomasyonlar
+### v1.0.0 · İlk kararlı sürüm: dürüst yapılacaklar listesi, metnini koruyan belgeler, daha hızlı yerel modeller
 
-**Uygulamanın araçlarını tek tıkla ya da kendiliğinden çalışan iş akışlarına bağlayın.** Yeni **Otomasyonlar** sayfası her aracı (web araması, resim üretimi, seslendirme, video kurgu, belge, Google Drive, MCP…) yapay zekâ, koşul, bekleme ve bildirim adımlarının yanında tuvale bir adım olarak koyar.
+**v0.26.0'dan bu yana yapılan stabilizasyon turları ve uygulamanın modele söylediği her şeyin baştan denetimi.** Yapılacaklar listesi yalnız gerçekten açık olanı gösterir, Word belgeleri metnini korur, uygulama çok daha az not geri gönderir ve yerel modeller istem önbelleğini yeniden kullanır.
 
 | | Öne çıkanlar |
 |---|---|
-| 🧩 | **Sürükle-bırak tuval:** adımları taşıyın, noktalarından bağlayın, yakınlaştırıp sığdırın; telefonda tuval adım listesine döner, ayarlar alttan açılır |
-| ⏰ | **Tetikleyiciler:** elle, her gün belirli saatte (gün seçimiyle), N dakikada bir ya da cron; kaçan çalıştırmayı yapma, zamanlı akış açıkken bilgisayar uyumaz |
-| 🔀 | **Yapay zekâ, koşul, bekleme, bildirim:** yapay zekâ adımı sonraki adımlar için JSON cevap verebilir; koşul akışı evet / hayır dallarına ayırır |
-| 🔗 | **Adımlar arası değerler:** `{{adım.output}}`, `{{adım.files}}`, `{{adım.json.alan}}`, `{{trigger.date}}`, çiplerle eklenir; JSON metinlerde otomatik kaçışlanır |
-| 📜 | **Çalıştırma geçmişi:** canlı adım renkleri, adım başına yeniden deneme ve süre sınırı, son 40 çalıştırma çıktı ve dosya bağlantılarıyla, dosyalar akışın kendi klasöründe |
-| 🛡️ | **Sohbetteki izin modlarının aynısı:** Onay iste modunda onay gereken her adım editörün üstünde ve bildirimle sizi bekler |
-| ✨ | **Şablonlar ve Cümleden:** günlük haber videosu, site kontrolü, Drive'a haftalık rapor; ya da akışı tek cümleyle anlatın, model tuvale yerleştirsin |
-| 🤝 | **Topluluk dosyaları:** katkı rehberi, davranış kuralları, güvenlik politikası, erişilebilirlik beyanı, sorun ve çekme isteği şablonları; İngilizce ve Türkçe |
+| ✅ | **Sade yapılacaklar listesi:** doğrulandı / doğrulanmadı etiketi yok; madde, onu teslim eden işle aynı adımda kapanır, iş diskteyse unutulan işaretler kapanır |
+| 📄 | **Word callout'ları metin olarak korur:** resim yerine gölgeli paragraf, kapanmamış etiketler onarılır; eksik kalan "kaynağı düzelt" değil dönüştürücü hatasıdır |
+| 🔢 | **Kaybolan rakam yok:** tekrar cezası yalnız tek tur, kod ya da veri yazılırken hiç |
+| 🧭 | **Daha az yanıltıcı not:** görev başına en çok iki not, yalnız gerçek eksikler; yanlış "sunucu", "testleri çalıştır" ya da "kaynaksız sayı" alarmı yok |
+| 🛠️ | **Model hataları onarılır:** JSON arama sorguları, sızan batch etiketleri, eksik `=======` satırı, elle yazılan PDF betiklerine make_doc yönlendirmesi |
+| ⚡ | **Yerel hız:** istem önbelleği için sabit istem ve araç listesi, zamanlamada önbellekten / yeniden okunan token, önerilen yerel profil düğmesi, model ön-getirme ve HDD uyarısı |
+| 🪟 | **Pencereler:** uzun yollar satır kırar, gövde kayar, geri al onayı dosyaları listeler |
+| 🧪 | **Colibri motoru (deneysel):** RAM'e sığmayan dev MoE modelleri için OpenAI uyumlu sunucusunu Ayarlar'dan başlatıp durdurma |
 
 v0.6'dan bugüne her sürüm: **[CHANGELOG.tr.md](CHANGELOG.tr.md)** · İndirmeler: [GitHub sürümleri](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
@@ -424,7 +424,7 @@ Projenin tam durumu iki dilde tutuluyor: vizyon, mimari ve klasör yapısı, sü
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 
-**Şu an:** v0.26.0 tamamlandı: İş akışı stüdyosu (zamanlanabilen sürükle-bırak otomasyonlar, yapay zekâ / koşul / bekleme / bildirim adımları, çalıştırma geçmişi, şablonlar ve cümleden akış) ve topluluk dosyaları (katkı, davranış kuralları, güvenlik, erişilebilirlik, sorun ve çekme isteği şablonları). Önceki tüm sürümler [CHANGELOG.tr.md](CHANGELOG.tr.md) dosyasında.
+**Şu an:** v1.0.0 tamamlandı, ilk kararlı sürüm: dürüst yapılacaklar listesi, metnini koruyan Word belgeleri, çok daha az yanıltıcı uygulama notu, onarılan model hataları ve daha hızlı yerel modeller (sabit istem önbelleği, önerilen yerel profil, ön-getirme). Önceki tüm sürümler [CHANGELOG.tr.md](CHANGELOG.tr.md) dosyasında.
 
 | Alan | Durum |
 |---|---|

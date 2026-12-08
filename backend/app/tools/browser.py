@@ -229,6 +229,19 @@ ELEMENT_JS = r"""(el) => {
 # A ref as the snapshot prints it ("- button "Kaydet" [e22]"): its role and name find the element again when the page
 # re-rendered and the old ref is gone.
 REF_LINE = re.compile(r'^\s*-\s+([a-z]+)(?:\s+"((?:[^"\\]|\\.)*)")?[^\n]*\[(e\d+)\]', re.M)
+QUOTES = "\"'‘’“”`"
+
+
+def loose(t: str):
+    """A name / text as the snapshot shows it, matched whatever its quote marks are: the snapshot writes " inside a
+    name as ' (button "'Alisveris yap' gorevunu sil"), the model copies that, and the page's real name has double
+    quotes - Nemotron's Delete click stopped with "not on the page" while the button was there (2026-12-06)."""
+    if not t or not any(q in t for q in QUOTES):
+        return t
+    cls = "[" + re.escape(QUOTES) + "]"
+    return re.compile(r"^\s*" + "".join(cls if ch in QUOTES else re.escape(ch) for ch in t) + r"\s*$")
+
+
 ARIA_ROLES = {"button", "link", "textbox", "combobox", "checkbox", "radio", "heading", "tab", "menuitem", "option",
               "listbox", "searchbox", "switch", "slider", "spinbutton", "img", "row", "cell", "listitem", "dialog"}
 
@@ -318,6 +331,35 @@ def is_local(url: str) -> bool:
     if url.startswith("file:") or url in ("", "about:blank"):
         return True
     return bool(LOCAL_HOST.match(host_of(url)))
+
+
+STARTING_WINDOW = 180.0  # a background process started this recently may still be coming up
+STARTING_WAIT = 25.0
+
+
+async def _server_came_up(url: str) -> bool:
+    """A local address refused the connection while a background process started in the last minutes is still
+    running (an install chain, a slow first build): wait for the port instead of telling the model nothing runs
+    there (it then started the same server again). True when the port answers within the wait."""
+    if not is_local(url) or url.startswith("file:"):
+        return False
+    try:
+        from ..process_manager import manager
+        now = time.monotonic()
+        if not any(p.background and p.state == "running" and now - p.started_mono < STARTING_WINDOW
+                   for p in list(manager.procs.values())):
+            return False
+        u = urlparse(url)
+        port = u.port or (443 if u.scheme == "https" else 80)
+        from .shell_tools import _port_busy
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < STARTING_WAIT:
+            if await asyncio.to_thread(_port_busy, port):
+                return True
+            await asyncio.sleep(0.5)
+    except Exception:  # noqa: BLE001 - the plain "nothing is running" answer stays
+        return False
+    return False
 
 
 def is_named_test_host(url: str, request_text: str) -> bool:
@@ -725,7 +767,9 @@ class BrowserAgent:
                 # A site of the WSL PHP server whose distro WSL stopped: woken and opened again, instead of telling the
                 # model to "start the project" (it re-ran wsl_env site again and again).
                 from . import wsl
-                if "ERR_CONNECTION_REFUSED" not in str(e0) or not await wsl.wake_for(url):
+                if "ERR_CONNECTION_REFUSED" not in str(e0):
+                    raise
+                if not await wsl.wake_for(url) and not await _server_came_up(url):
                     raise
                 resp = await page.goto(url, wait_until="domcontentloaded", timeout=30000)
         except Exception as e:
@@ -775,9 +819,10 @@ class BrowserAgent:
         if selector:
             return page.locator(selector), selector
         if text:
-            exact = page.get_by_role("button", name=text, exact=True).or_(page.get_by_role("link", name=text, exact=True))
-            return (exact.or_(page.get_by_label(text)).or_(page.get_by_placeholder(text))
-                    .or_(page.get_by_text(text, exact=False))), f'"{text}"'
+            n = loose(text)
+            exact = page.get_by_role("button", name=n, exact=True).or_(page.get_by_role("link", name=n, exact=True))
+            return (exact.or_(page.get_by_label(n)).or_(page.get_by_placeholder(n))
+                    .or_(page.get_by_text(n, exact=False))), f'"{text}"'
         raise BrowserError("Say which element: ref (from browser_snapshot), or selector, or text.")
 
     def locator(self, ref: str = "", selector: str = "", text: str = ""):
@@ -807,7 +852,7 @@ class BrowserAgent:
         if what.startswith('"') and n:
             # by text: the most specific kind first - a button / link with that name, a field with that label or
             # placeholder, an element with exactly that text - then any element containing it
-            t = what[1:-1]
+            t = loose(what[1:-1])
             for c in (page.get_by_role("button", name=t, exact=True), page.get_by_role("link", name=t, exact=True),
                       page.get_by_label(t, exact=True), page.get_by_placeholder(t, exact=True),
                       page.get_by_text(t, exact=True), page.get_by_label(t), page.get_by_placeholder(t)):
@@ -817,14 +862,34 @@ class BrowserAgent:
                         break
                 except Exception:
                     continue
+        if n == 0 and what.startswith('"') and what[1:-1].lower() in ARIA_ROLES:
+            # text="checkbox" / "button": a role, not a text on the page (550B's to-do test stopped on it)
+            c = page.get_by_role(what[1:-1].lower())
+            try:
+                if k := await c.count():
+                    base, n, note = c, k, f" ({what} taken as the role {what[1:-1].lower()})"
+            except Exception:
+                pass
         if n == 0 and (known := getattr(self, "ref_names", {}).get(what)):
-            role, name = known
+            role, raw_name, idx, total = (*known, 0, 0)[:4]
+            name = loose(raw_name)  # the snapshot showed " as ': the page's own name may have either
             cands = []
+            shrank = False
+            if role in ARIA_ROLES:
+                # the same role and name at the same place: the element re-rendered by a list update
+                same = page.get_by_role(role, name=name, exact=True) if name else page.get_by_role(role)
+                try:
+                    k = await same.count()
+                    shrank = bool(total) and k < total
+                    if not shrank and k > idx and (k > 1 or not name):
+                        cands.append(same.nth(idx))
+                except Exception:
+                    pass
             if role in ARIA_ROLES and name:
                 cands.append(page.get_by_role(role, name=name, exact=True))
             if name:
                 cands += [page.get_by_placeholder(name, exact=True), page.get_by_label(name, exact=True),
-                          page.locator(f'[name="{name}"]'), page.get_by_text(name, exact=True)]
+                          page.locator(f'[name="{raw_name}"]'), page.get_by_text(name, exact=True)]
             if role in ARIA_ROLES and role in ("textbox", "searchbox", "combobox", "button"):
                 # a field / button without a name (or whose name changed with its text): the only one of its kind
                 # on the page is the same element (a to-do app's single input, re-rendered after Add)
@@ -834,13 +899,21 @@ class BrowserAgent:
                         cands.append(only)
                 except Exception:
                     pass
-            for c in cands:
+            for c in ([] if shrank else cands):  # fewer rows than in the snapshot: never another row's button
                 try:
                     if n := await c.count():
-                        base, note = c, f' (ref {what} had gone stale; found {role} "{name}" again)'
+                        base, note = c, f' (ref {what} had gone stale; found {role} "{raw_name}" again)'
                         break
                 except Exception:
                     continue
+        if not n and (gone := getattr(self, "ref_names", {}).get(what)):
+            # The element of an old ref is not on the page at all any more, not even by its role and name: most often
+            # the model's own last action removed it. EVREN clicked "X" (delete) on a to-do, the row went away as it
+            # should, a second click on that ref got "not on the page (it changed)", and it "fixed" the working app.
+            label = f'{gone[0]} "{gone[1]}"' if gone[1] else gone[0]
+            raise BrowserError(f"{what} ({label}) is no longer on the page. If your last action deleted, removed or "
+                               "closed it, that action WORKED - this is the expected result, not a bug. Take "
+                               "browser_snapshot to see the page now and use its refs.")
         loc = base.first
         if n > 1:  # several matches: the first visible one (a hidden template copy often comes first)
             try:
@@ -918,7 +991,11 @@ class BrowserAgent:
         head = [f"Tab {self.tab_id()} · {data.get('title') or '(no title)'} · {data.get('url')}"]
         if len(self.pages) > 1:
             head.append("Other tabs: " + ", ".join(f"{self.ids[p]} {p.url[:80]}" for p in self.pages if p is not page))
-        if data.get("captcha") or CAPTCHA_TEXT.search(data.get("bodyText") or ""):
+        body = data.get("bodyText") or ""
+        # the widget / challenge frame decides; the words only on a challenge-sized page (an article that mentions
+        # "unusual traffic" is not a bot check)
+        if data.get("captcha") or CAPTCHA_TEXT.search(data.get("title") or "") or \
+                (len(body) < 700 and len(data.get("lines") or []) < 15 and CAPTCHA_TEXT.search(body)):
             head.append("[BOT CHECK / CAPTCHA on this page: never try to solve or click it. Call browser_handoff now "
                         "(reason: the CAPTCHA): the window is shown to the user, and as soon as they solve it the task "
                         "continues by itself - then go on with the next step. For plain reading, another source also works.]")
@@ -940,8 +1017,19 @@ class BrowserAgent:
     def remember_refs(self, text: str) -> None:
         """role + name of every ref a snapshot showed (a stale ref is found again by them)."""
         names = getattr(self, "ref_names", {})
-        for role, name, ref in REF_LINE.findall(text or ""):
-            names[ref] = (role, name.replace('\\"', '"'))
+        seen: dict[tuple, int] = {}
+        found = REF_LINE.findall(text or "")
+        totals: dict[tuple, int] = {}
+        for role, name, _ in found:
+            k = (role, name.replace('\\"', '"'))
+            totals[k] = totals.get(k, 0) + 1
+        for role, name, ref in found:
+            key = (role, name.replace('\\"', '"'))
+            # its place among the elements with the same role and name: a list's rows repeat the same unnamed
+            # checkbox / "Sil" button, and the stale ref of row 2 must find row 2 again, not row 1. How many there
+            # were too: when there are fewer now, a row was deleted and "row 2" is another task - never guessed.
+            names[ref] = (*key, seen.get(key, 0), totals[key])
+            seen[key] = seen.get(key, 0) + 1
         if len(names) > 4000:
             names = dict(list(names.items())[-2000:])
         self.ref_names = names

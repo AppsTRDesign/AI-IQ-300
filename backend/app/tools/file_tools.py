@@ -19,7 +19,8 @@ from .. import approvals, policy
 from ..config import LANG_DIR, load_settings
 from ..process_manager import manager
 
-from .registry import EMPTY_OK, PREVIEW_LIMIT, S, TEMP_NAME, ToolResult, _current_file_note, _path, _rel, _syntax_note, _text_of, app_placeholder, broken_chars_note, change_preview, clean_file_content, clip, garbled_path, gate, js_check, tool, with_charset  # noqa: F401
+from ..verification.file_check import text_sha
+from .registry import EMPTY_OK, PREVIEW_LIMIT, S, TEMP_NAME, ToolResult, _current_file_note, _path, _rel, _syntax_note, _text_of, app_placeholder, broken_chars_note, change_preview, clean_file_content, clip, content_from_args, garbled_path, gate, js_check, tool, unwrap_content_tag, with_charset  # noqa: F401
 from .shell_tools import _did_you_mean, start
 from . import safe_io, undo
 
@@ -44,21 +45,18 @@ def starts_over(old: str, new: str) -> bool:
 
 
 def live_restore(ctx, target: Path) -> bool:
-    """The file was being written live while its call streamed (continuity._live_write): it goes back to how it was
-    before that call, so the finished call (or the saved part after a break) is written once, by the usual rules."""
+    """The side copy of a file that streamed in (continuity._live_write) is dropped: the finished call (or the saved
+    part after a break) is written to the real path once, by the usual rules. The real file was never touched."""
     live = getattr(ctx, "live_files", None)
     if not live:
         return False
     key = str(Path(target).resolve())
     if key not in live:
         return False
-    base = live.pop(key)
+    side = live.pop(key)
     try:
-        if base is None:
-            Path(target).unlink(missing_ok=True)
-        else:
-            Path(target).write_text(base, encoding="utf-8", newline="")
-    except OSError:
+        Path(side).unlink(missing_ok=True)
+    except (OSError, TypeError):
         pass
     return True
 
@@ -119,7 +117,11 @@ def repair_seam(old: str, new: str) -> str:
         return new
     last = old.rstrip("\n").rsplit("\n", 1)[-1].lower()
     m = _ORPHAN_CLOSE.match(new)
-    if m and f"<{m.group(1).lower()}" not in last:
+    window = old[-8000:].lower()
+    tag = m.group(1).lower() if m else ""
+    # Only a fragment of a tag never opened: "</body>" closing the <body> opened 300 lines earlier is the real end
+    # of the page and was dropped (the page then had no </body></html>).
+    if m and f"<{tag}" not in last and len(re.findall(rf"<{tag}\b", window)) <= window.count(f"</{tag}>"):
         new = new[m.end():]
     if _BLOCK_START.match(new):
         t = old[-8000:].lower()
@@ -143,12 +145,23 @@ def repair_seam(old: str, new: str) -> str:
       main="content", required=("path", "content"))
 async def write_file(ctx, args, body):
     guessed = ""
+    if not (body or "").strip():
+        # The text came under another name (file_content, code, text, an attribute...): any model, any provider.
+        args, body = content_from_args(args)
+    body = unwrap_content_tag(body or "")
+    from .runaway import degenerate
+    if why := degenerate(body):  # a runaway that arrived whole (providers that do not stream arguments)
+        return ToolResult(False, f"Not written: {why}. The file on disk is unchanged. Write it again without that "
+                                 "part (or with append=true from the last good line).", {"path": args.get("path")})
     if not str(args.get("path") or "").strip() and str(args.get("append", "")).lower() in ("true", "1", "yes") \
             and ctx.files_changed and body.strip():
         # A weak model continued a file in parts and left out the path of the next part (seen live: minutes of
         # admin.js content refused for "missing path"). An append can only mean the file being written: the latest one.
         from .verify import is_binary_name
-        guessed = next((str(f) for f in reversed(ctx.files_changed) if not is_binary_name(Path(str(f)))), "")
+        candidates = {str(f) for f in ctx.files_changed if not is_binary_name(Path(str(f)))}
+        if len(candidates) != 1:
+            return ToolResult(False, "Several files changed. Supply the exact path to append to.")
+        guessed = candidates.pop()
         if guessed:
             args = {**args, "path": guessed}
     try:
@@ -166,7 +179,75 @@ async def write_file(ctx, args, body):
     if guessed and res.ok:
         res.output = (f"(path was missing; appended to {guessed}, the file you were writing - always give path) "
                       + res.output)
+    if res.ok and (res.data or {}).get("changed") is not False:
+        res.output += source_changed(ctx, (res.data or {}).get("path") or args.get("path") or "")
     return res
+
+
+def source_changed(ctx, rel: str) -> str:
+    """A document's source text was written or edited: the document no longer matches it until make_doc runs
+    again. Its verdict becomes STALE (the status block and working memory show it) and the result says so - the
+    model edited docs/.doc-sources/report.docx.md and reported the .docx changed, which it was not."""
+    if not rel:
+        return ""
+    try:
+        key = str(_path(ctx, rel).resolve()).lower()
+    except Exception:  # noqa: BLE001
+        return ""
+    docs = []
+    for doc, r in (getattr(ctx, "doc_results", None) or {}).items():
+        src = r.get("source") or ""
+        try:
+            same = bool(src) and str(_path(ctx, src).resolve()).lower() == key
+        except Exception:  # noqa: BLE001
+            same = False
+        if same:
+            r["status"], r["why"] = "STALE", f"its source {src} changed after it was built"
+            docs.append((doc, src))
+    m = re.search(r"(?:^|[\\/])\.doc-sources[\\/](.+?\.(?:pdf|docx|pptx|xlsx|html))(?:\.draft)?\.md$", rel, re.I)
+    if m and not docs:  # the source of a document from an earlier task
+        doc = str(Path(rel).parent.parent / m.group(1)).replace("\\", "/")
+        docs.append((doc.lstrip("./") if doc.startswith("./") else doc, rel))
+    if not docs:
+        return ""
+    return "\n[App note: " + "; ".join(f"{d} was built from this text and is now out of date - run make_doc "
+                                       f"source={s} path={d} to rebuild it" for d, s in docs[:4]) + ".]"
+
+
+async def _commit_stage(ctx, target: Path, rel: str, stage: dict, content: str, op: dict, existed: bool):
+    """The continuation of a cut write (see tools/staging.py): the file becomes base + saved part + this part in one
+    atomic, verified write. None = not a continuation (the model started the file over): the stage is dropped and the
+    write goes on as usual."""
+    from . import staging
+    saved = stage.get("text") or ""
+    if starts_over(saved, content) or (stage.get("mode") != "new" and existed
+                                       and starts_over(_text_of(target) or "", content)):
+        staging.drop(ctx.root, rel)  # a complete new version: the cut part is no longer needed
+        return None
+    if not staging.valid(stage, target):
+        staging.drop(ctx.root, rel)
+        return ToolResult(False, f"Not written: {rel} was changed after your cut-off part was saved, so joining them "
+                                 f"would mix two versions. {rel} is as it is now on disk ({target.stat().st_size if existed else 0} "
+                                 "bytes): read its end and add what is missing with write_file append=true, or change it "
+                                 "with edit_file.", {"path": rel})
+    if msg := await gate(ctx, op, policy.decide_file_write(target, ctx.root, ctx.mode)):
+        return ToolResult(False, msg)
+    head = saved
+    if stage.get("mode") == "append" and existed:
+        old = target.read_bytes().decode("utf-8", errors="replace")
+        head = old + ("" if not old or old.endswith("\n") or not saved else "\n") + saved
+    rest = trim_overlap(head, content)[0]  # the whole text before it is the context (tags opened in the base)
+    joined = head + ("" if not head or head.endswith("\n") or rest.startswith("\n") else "\n") + rest
+    undo.before(ctx, target)
+    safe_io.wrote(ctx, target, safe_io.atomic_write_text(target, joined))
+    undo.after(ctx, target)
+    staging.drop(ctx.root, rel)
+    ctx.files_changed.append(rel)
+    note = await _syntax_note(target) + broken_chars_note(rest)
+    return ToolResult(True, f"{'updated' if existed else 'created'} {rel}: your saved part ({len(saved)} chars) and "
+                            f"this continuation ({len(rest)} chars) were joined into the file, now {len(joined)} chars."
+                            + note, {"path": rel, "language": target.suffix.lstrip("."), "created": not existed,
+                                     "added": joined.count("\n") + 1, "removed": 0})
 
 
 async def _write_file(ctx, args, body):
@@ -192,7 +273,7 @@ async def _write_file(ctx, args, body):
         # shortened earlier call). Nothing is written and nothing failed, so it does not loop on the refusal.
         size = target.stat().st_size
         return ToolResult(True, f"{args['path']} left unchanged ({size} bytes on disk): that line was the app's note "
-                                "for your earlier write, not content. Change the file with edit_file if it needs it.")
+                                "for your earlier write, not content. Change the file with edit_file if it needs it.", {"changed": False})
     if msg:
         # What is really there goes with the refusal (told only to "read_file it", weak models copied the note
         # again and again): the file as it is now, or - a new file - that there is nothing to copy from.
@@ -206,12 +287,16 @@ async def _write_file(ctx, args, body):
     if msg := garbled_path(args["path"]):
         return ToolResult(False, msg)
     appending = str(args.get("append", "")).lower() in ("true", "1", "yes")
-    if not body.strip() and not appending and target.name not in EMPTY_OK and not target.exists():
+    if not body.strip() and not appending and target.name not in EMPTY_OK:
         # 0-byte placeholders (app-core-utils.txt, cart-icon-content.txt) were left in the project: a call whose
         # content went into an attribute or got lost. Nothing is created; the model sends the real content.
-        return ToolResult(False, f"Not written: the content for {args['path']} is empty. Put the complete file text "
-                                 "between the tags (<tool name=\"write_file\" path=\"...\">TEXT</tool>), not into an "
-                                 "attribute; if the file is not needed, do not create it.")
+        # An existing file is never emptied this way either (benchmark: storage.py became 0 bytes, reported as done).
+        kept = (f" {args['path']} was NOT changed (it still has {target.stat().st_size} bytes)."
+                if target.is_file() else "")
+        return ToolResult(False, f"Not written: the content for {args['path']} is empty.{kept} Put the complete file "
+                                 "text in the content argument (native call: \"content\"; text call: between the tags "
+                                 "<tool name=\"write_file\" path=\"...\">TEXT</tool>), not into an attribute; if the "
+                                 "file is not needed, do not create it.")
     if len(MARKER_LINE.findall(body)) >= 2:
         return ToolResult(False, "Not written: the content holds SEARCH/REPLACE (=======) markers. To change part of "
                                  "an existing file use edit_file; write_file takes the final file text only.")
@@ -222,6 +307,12 @@ async def _write_file(ctx, args, body):
     existed = target.exists()
     salvaged = getattr(ctx, "salvaged", None) or {}
     rel0 = _rel(ctx, target)
+    from . import staging
+    if (stage := staging.load(ctx.root, rel0)) is not None:
+        done = await _commit_stage(ctx, target, rel0, stage, content, op, existed)
+        salvaged.pop(rel0, None)
+        if done is not None:
+            return done
     restart_note = ""
     if rel0 in salvaged and existed and str(args.get("append", "")).lower() not in ("true", "1", "yes"):
         salvaged.pop(rel0)
@@ -274,8 +365,16 @@ async def _write_file(ctx, args, body):
         added = content.count("\n") + (0 if content.endswith("\n") else 1)
         diff = "@@ appended @@\n" + "\n".join("+" + line for line in content.splitlines()[:4000])
         loop_note += broken_chars_note(content)
+        # The joined file is checked too: appends skipped the check, so a file finished in parts with a broken
+        # seam was reported done (and an earlier recorded error was cleared by the append).
+        if syn := await _syntax_note(target):
+            loop_note += syn.replace(
+                "this file does not parse; fix it now with edit_file before anything else:",
+                "after this append the whole file does not parse yet. If more parts follow, continue with append=true; "
+                "otherwise fix it with edit_file:", 1)
         return ToolResult(True, f"appended {len(content)} chars to {rel} (now {len(joined)} chars).{loop_note}",
                           {"path": rel, "language": target.suffix.lstrip("."), "created": False,
+                           "sha": text_sha(joined),
                            "added": added, "removed": 0, "diff": diff[:PREVIEW_LIMIT]})
     preview = lambda: change_preview("overwrite" if existed else "new", _text_of(target) if existed else None,  # noqa: E731
                                      content, _rel(ctx, target))
@@ -283,7 +382,7 @@ async def _write_file(ctx, args, body):
     if existed and _text_of(target) == content:
         # The same file again with the same content (a model re-creating what it already wrote): nothing to do.
         return ToolResult(True, f"{rel} already has exactly this content; nothing was written. Do not write it again: "
-                                "continue with the next step.", {"path": rel})
+                                "continue with the next step.", {"path": rel, "changed": False})
     again = existed and rel in ctx.files_changed
     if msg := await gate(ctx, op, policy.decide_file_write(target, ctx.root, ctx.mode), preview):
         return ToolResult(False, msg)
@@ -340,15 +439,43 @@ async def _write_file(ctx, args, body):
                  "and delete this one with delete_file when you no longer need it - never leave it in the project.")
     return ToolResult(True, f"{'updated' if existed else 'created'} {rel} ({len(content)} chars).{note}{loop_note}",
                       {"path": rel, "language": target.suffix.lstrip("."), "created": not existed,
+                       "sha": text_sha(content),
                        **({"diff": change["diff"], "added": change["added"], "removed": change["removed"]}
                           if change.get("diff") is not None and "added" in change else {})})
 
 
-@tool("edit_file", '<tool name="edit_file" path="REL/PATH">\n<<<<<<< SEARCH\nexact lines from the file\n=======\nnew lines\n'
+def missing_divider_pair(body: str, text: str) -> list[tuple[str, str]]:
+    """Y10 (2026-12-09): ONE SEARCH/REPLACE block whose '=======' line was left out. The old text is the longest
+    run of its first lines that is really in the file; the lines after it are the new text. Models sent the same
+    broken block again and again after "no ======= line"."""
+    from .editing import _CLOSE, _DIV, _OPEN
+    rows = body.replace("\r\n", "\n").split("\n")
+    opens = [i for i, r in enumerate(rows) if _OPEN.match(r)]
+    if len(opens) != 1 or any(_DIV.match(r) for r in rows):
+        return []
+    start = opens[0] + 1
+    end = next((i for i in range(start, len(rows)) if _CLOSE.match(rows[i])), len(rows))
+    lines = rows[start:end]
+    while lines and not lines[-1].strip():
+        lines = lines[:-1]
+    if len(lines) < 2:
+        return []
+    for k in range(len(lines) - 1, 0, -1):
+        old = "\n".join(lines[:k])
+        if old.strip() and text.count(old) == 1:
+            new = "\n".join(lines[k:])
+            if "\n".join(lines[:k + 1]) in text and k + 1 < len(lines):
+                continue  # the next line is in the file too: the split is further down
+            return [(old, new)]
+    return []
+
+
+@tool("edit_file",'<tool name="edit_file" path="REL/PATH">\n<<<<<<< SEARCH\nexact lines from the file\n=======\nnew lines\n'
       '>>>>>>> REPLACE\n</tool>',
       "Change part of an existing file: replace an exact snippet (copied from the file, a few lines that occur once) "
-      "with new text. Much faster than rewriting the whole file; several SEARCH/REPLACE blocks may follow each other. "
-      "Use write_file only for new files or complete rewrites.",
+      "with new text. Much faster than rewriting the whole file. Plan the change first: every change to one file goes "
+      "into ONE call as several SEARCH/REPLACE blocks one after another (not one call per change). Use write_file "
+      "only for new files or complete rewrites.",
       {"path": S("File path relative to the working directory"),
        "old": S("Exact text to replace, copied from the file (a few lines that occur once)"),
        "new": S("Replacement text (empty to delete the snippet)"),
@@ -362,24 +489,63 @@ async def edit_file(ctx, args, body):
         return await _edit_file(ctx, args, body)
     async with lock:  # the SEARCH/REPLACE applies to the file as it is now, with no other writer in between
         try:
-            return await _edit_file(ctx, args, body)
+            res = await _edit_file(ctx, args, body)
         except safe_io.WriteError as e:
             return ToolResult(False, f"Not saved: {e}. Try again.")
+    if res.ok and (res.data or {}).get("changed") is not False:
+        res.output += source_changed(ctx, (res.data or {}).get("path") or args.get("path") or "")
+    return res
+
+
+def _left_over(pairs: list, text: str, limit: int = 6) -> str:
+    """For an edit that changed nothing: the lines that still hold a name the edit meant to replace. A model renaming
+    `p.price` sent the already-applied line five times while another line of the file still had the old name
+    (night run 2026-12-08); pointing at the remaining lines breaks that loop. Names, not words: identifiers only."""
+    ident = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+    gone: list[str] = []
+    for old, new in pairs:
+        kept = set(ident.findall(new or ""))
+        gone += [w for w in dict.fromkeys(ident.findall(old or "")) if w not in kept and len(w) > 2 and w not in gone]
+    if not gone:
+        return ""
+    rx = re.compile(r"(?<![A-Za-z0-9_])(?:" + "|".join(map(re.escape, gone)) + r")(?![A-Za-z0-9_])")
+    hits = [f"{i}: {line.strip()[:160]}" for i, line in enumerate(text.split("\n"), 1) if rx.search(line)]
+    if not hits:
+        return ""
+    return (f"\nThe old name ({', '.join(gone[:4])}) is still used on these lines of this file - edit THESE, not the "
+            "line already changed:\n" + "\n".join(hits[:limit]) + (f"\n... {len(hits) - limit} more" if len(hits) > limit else ""))
 
 
 async def _edit_file(ctx, args, body):
     from .editing import EditError, apply_edit, diff, parse_blocks
     target = _path(ctx, args["path"])
     if not target.is_file():
-        return ToolResult(False, f"not found: {args['path']}. Use write_file to create a new file.")
+        return ToolResult(False, f"Cannot edit {args['path']}: no file at that path."
+                          + _did_you_mean(ctx, target.name),
+                          {"code": "not_a_file", "path": args["path"], "changed": False})
+    from .verify import is_binary_name, kind as file_kind
+    if is_binary_name(target):
+        # A .docx / .pdf / .xlsx / .pptx (or a picture, a video) is not text: a SEARCH/REPLACE on its bytes never
+        # matches, and "the whole new text" written over it turned a Word file into plain text with a .docx name.
+        src = target.parent / ".doc-sources" / f"{target.name}.md"
+        how = (f"edit its source text {_rel(ctx, src)} with edit_file, then make_doc source={_rel(ctx, src)} "
+               f"path={args['path']}" if src.is_file() else
+               f"read it with read_document, write the whole new text, then make_doc path={args['path']}")
+        return ToolResult(False, f"Not edited: {args['path']} is a binary file, not text - edit_file would only break "
+                                 "it. " + (f"To change the document: {how}." if file_kind(target) == "office" else
+                                           "Produce a new version with the tool for its format."),
+                          {"path": args["path"]})
     if msg := app_placeholder(body + "\n" + json.dumps(args, ensure_ascii=False), args["path"], whole=False):
         # The real text goes with the refusal: told to "read_file it", a weak model read it and still copied the
         # shortened form from its memory, three times in a row.
         return ToolResult(False, msg + _current_file_note(target.read_bytes().decode("utf-8", errors="replace"), args["path"]))
-    from .editing import LIST_KEYS, NEW_KEYS, OLD_KEYS, norm_key, pick
+    from .editing import LIST_KEYS, NEW_KEYS, OLD_KEYS, blocks_body, norm_key, pick
     # old/new under any of the names and spellings models use (old_string, oldText, search/replace, find/replace...)
     old_arg = pick(args, [k for k in OLD_KEYS if k != "content"])
     listed = next((v for k, v in args.items() if norm_key(k) in LIST_KEYS and v), None)
+    # The blocks under another argument name (content, code, diff, patch...), double-escaped "\n" on one line, or
+    # wrapped in an argument tag: read the same way for every model and provider.
+    body = blocks_body(args, body, skip_args=bool(old_arg or listed))
     pairs = [(old_arg, pick(args, [k for k in NEW_KEYS if k != "content"]) or "")] if old_arg \
         else parse_blocks(body or listed or "")
     before = target.read_bytes().decode("utf-8", errors="replace")  # bytes: keep the file's own line endings
@@ -389,6 +555,8 @@ async def _edit_file(ctx, args, body):
         # No markers at all, just the file as it should be (a weak model's "edit" was the complete new text; it
         # looped on "No edit given"): take it as the full new content, like write_file.
         pairs = [(before.replace("\r\n", "\n"), whole + ("\n" if before.endswith(("\n", "\r\n")) else ""))]
+    if not pairs and body:
+        pairs = missing_divider_pair(body, before.replace("\r\n", "\n"))
     if not pairs:
         got = (body or "").strip()[:160]
         from .editing import _CLOSE, _DIV, _OPEN
@@ -399,15 +567,27 @@ async def _edit_file(ctx, args, body):
                if has[0] and not has[1] else
                " Your block has '=======' but no '<<<<<<< SEARCH' line before the old text." if has[1] and not has[0]
                else " The SEARCH part of your block is empty." if all(has[:2]) else "")
+        # The same broken call again: the blocks are not working for this model; the plain arguments always do.
+        sig = hashlib.sha256(f"{args.get('path')}|{body}|{sorted(args)}".encode()).hexdigest()[:12]
+        fails = getattr(ctx, "edit_format_fails", None)
+        if fails is None:
+            fails = ctx.edit_format_fails = {}
+        fails[sig] = fails.get(sig, 0) + 1
+        again = ("\nThis is the same edit that failed before. Do NOT send blocks again: call edit_file with the "
+                 "separate arguments path=, old= (a few exact lines copied from the file) and new= (their replacement)."
+                 if fails[sig] > 1 else "")
+        names = ", ".join(sorted(args))
         return ToolResult(False, "No edit found." + why + " Send old= (exact text from the file) and new=, or "
                                  "SEARCH/REPLACE blocks, each marker on its own line:\n<<<<<<< SEARCH\nexact old lines\n"
                                  "=======\nnew lines\n>>>>>>> REPLACE\nFor a complete rewrite use write_file."
-                                 + (f" (received: {got!r})" if got else ""))
+                                 + (f" (received: {got!r}; argument names: {names})" if got
+                                    else f" (received no edit text; argument names: {names})") + again)
     crlf = "\r\n" in before
     text = before.replace("\r\n", "\n")
     replace_all = str(args.get("replace_all", "")).lower() in ("true", "1", "yes")
     done = 0
     failed: list[str] = []
+    applied: list[tuple[str, str]] = []
     from .editing import _defs
     expect = dict(_defs(text))
     for i, (old, new) in enumerate(pairs, 1):
@@ -418,6 +598,7 @@ async def _edit_file(ctx, args, body):
             # the ones that do not are reported for a retry against the file as it is now.
             failed.append(f"Edit {i} of {len(pairs)} NOT applied: {e}" if len(pairs) > 1 else str(e))
             continue
+        applied.append((old, new))
         for k, v in _defs(old).items():
             expect[k] = expect.get(k, 0) - v * n
         for k, v in _defs(new).items():
@@ -441,17 +622,25 @@ async def _edit_file(ctx, args, body):
                                  ">>>>>>>) into the file - a block was malformed. Each marker must be on its own line: "
                                  "<<<<<<< SEARCH, the exact old lines, =======, the new lines, >>>>>>> REPLACE."
                                  + _current_file_note(before, args["path"]))
+    from .runaway import degenerate
+    if (why := degenerate(text)) and not degenerate(before):
+        # The edit brought in a runaway (one endless name, one character repeated); an edit that removes an old one
+        # is never refused.
+        return ToolResult(False, f"Not saved: the new text is a generation loop ({why}). The file is unchanged.",
+                          {"path": args["path"]})
     if after == before:
         # A weak model "fixed" an image path three times this way while the page kept showing the old one: say what
         # it means, and a repeat is a failure (the stuck guard then makes it change route).
         seen = getattr(ctx, "noop_edits", {})
         seen[args["path"]] = seen.get(args["path"], 0) + 1
         ctx.noop_edits = seen
+        rest = _left_over(pairs, text)
         return ToolResult(seen[args["path"]] < 2,
                           f"{args['path']}: no change - the file already contains exactly this new text (or old and "
                           "new are the same). The fix you meant is either already there or belongs somewhere else: "
                           "read_file the file (or search_code for the wrong value) and check what really causes the "
-                          "problem before editing again.", {"path": args["path"]})
+                          "problem before editing again." + rest,
+                          {"path": args["path"], "noop": True, "left_over": bool(rest)})
     op = {"tool": "edit_file", "path": str(target), "sha": hashlib.sha256(after.encode()).hexdigest()[:16]}
     preview = lambda: change_preview("edit", before.replace("\r\n", "\n"), text, _rel(ctx, target))  # noqa: E731
     if msg := await gate(ctx, op, policy.decide_file_write(target, ctx.root, ctx.mode), preview):
@@ -471,7 +660,9 @@ async def _edit_file(ctx, args, body):
                "the file as it is now (read_file it)." + _current_file_note(text, rel))
     return ToolResult(not failed, f"edited {rel}: {done} replacement(s), +{added} -{removed} lines" + (f"\n{js}" if js else ""),
                       {"path": rel, "language": target.suffix.lstrip("."), "diff": patch,
-                       "added": added, "removed": removed})
+                       "added": added, "removed": removed, "sha": text_sha(after),
+                       # for the Verification Engine only (taken out before the result goes anywhere else)
+                       "_verify": {"pairs": applied, "before": before}})
 
 
 @tool("search_code", '<tool name="search_code" path="." glob="*.js,*.css" regex="false">text to find</tool>',
@@ -506,6 +697,9 @@ async def search_code(ctx, args, body):
     return ToolResult(True, f"{total} matches in {scanned} files:\n" + "\n".join(lines) + more, {"matches": total})
 
 
+MULTI_RANGE = re.compile(r"\s*\d+\s*-\s*\d+(?:\s*[,;]\s*\d+(?:\s*-\s*\d+)?)+\s*")
+
+
 def line_range(args: dict) -> dict:
     """The line range under the names models use: lines=1 count=60, offset/limit, start/end, start_line/end_line,
     a number instead of "40-120" ("lines": 1030 crashed the range check)."""
@@ -513,9 +707,18 @@ def line_range(args: dict) -> dict:
         v = args.get(k)
         return int(v) if isinstance(v, (int, float)) or (isinstance(v, str) and v.strip().isdigit()) else None
     lines = args.get("lines")
+    if isinstance(lines, str):
+        # 40-120, 40:120, 40..120, L40-L120, "40 to 120", 40–120 (dash variants): one form, never a silent line 1
+        rng = re.fullmatch(r"\s*[Ll]?(\d+)\s*(?:-|:|\.\.|–|—|to|,)\s*[Ll]?(\d+)\s*", lines)
+        if rng:
+            return {**args, "lines": f"{rng.group(1)}-{rng.group(2)}"}
+        if re.fullmatch(r"\s*[Ll]?(\d+)\s*-?\s*", lines):
+            return {**args, "lines": re.sub(r"\D", "", lines)}
+        if lines.strip() and lines.strip().lower() not in ("all", "*", "full", "whole"):
+            return {**args, "lines": "?" + lines}  # read_file answers with the accepted forms
+        if lines.strip():
+            return {k: v for k, v in args.items() if k != "lines"}
     start = num("start_line") or num("start") or num("offset") or num("from") or (num("lines") if lines is not None else None)
-    if isinstance(lines, str) and re.fullmatch(r"\s*\d+\s*-\s*\d+\s*", lines):
-        return args
     if isinstance(lines, (list, tuple)) and len(lines) == 2 and all(str(x).isdigit() for x in lines):
         return {**args, "lines": f"{lines[0]}-{lines[1]}"}
     count = num("count") or num("limit") or num("n")
@@ -530,10 +733,29 @@ def line_range(args: dict) -> dict:
 
 
 @tool("read_file", '<tool name="read_file" path="REL/PATH" lines="40-120"></tool>',
-      "Read a text file. For big files read only the lines you need (lines=\"start-end\", e.g. from search_code).",
+      "Read a text file. Plan what you need and read it in one call: a small file comes whole; in a big file give "
+      "the range you need, or several ranges at once (lines=\"1-80,200-260\", e.g. from search_code / symbols) - "
+      "never the same file in small consecutive parts.",
       {"path": S("File path"), "lines": S("Optional line range, e.g. 40-120")}, required=("path",))
 async def read_file(ctx, args, body):
+    if str(args.get("path", "")).lower().startswith(("https://", "http://")):
+        return ToolResult(False, "This is a URL. Read it with fetch_url url=. Set save= only for a local copy.",
+                          {"code": "url_requires_fetch"})
+    if isinstance(args.get("lines"), str) and MULTI_RANGE.fullmatch(args["lines"]):
+        # Several ranges of one file in ONE call ("1-80,200-260"): every range a model needs, read at once, instead
+        # of one call (and one model round trip) per range.
+        parts = []
+        for r in re.split(r"\s*[,;]\s*", args["lines"].strip()):
+            res = await read_file(ctx, {**args, "lines": r}, body)
+            if not res.ok or "small enough to read at once]" in res.output.split("\n", 1)[0]:
+                return res  # a failure, or the whole (small) file already came with the first range
+            parts.append(res.output)
+        return ToolResult(True, "\n\n".join(parts), {"path": args.get("path")})
     args = line_range(args)
+    if str(args.get("lines") or "").startswith("?"):
+        return ToolResult(False, f"lines={args['lines'][1:]!r} is not a line range. Use lines=\"40-120\" (also 40:120, "
+                                 "40..120, L40-L120), lines=\"40\" for line 40 to the end, or no lines for the whole file.",
+                          {"path": args.get("path")})
     target = _path(ctx, args["path"])
     if not target.is_file():
         if target.is_dir():
@@ -593,6 +815,12 @@ async def read_file(ctx, args, body):
         again = f"[{args['path']} is unchanged since your last read in this task.]\n"
     all_lines = text.split("\n")
     m = re.fullmatch(r"\s*(\d+)\s*(?:-\s*(\d+))?\s*", args.get("lines") or "")
+    limit0 = getattr(ctx, "read_limit", 20000) or 20000
+    if m and len(text) <= limit0 // 2 and not again and ctx.read_seen.get(key) != (st.st_mtime_ns, st.st_size):
+        # A small file comes whole even when a range was asked: reading lines 50-100 and then "the rest: 101-300"
+        # cost one model round trip per part, for a file that fits in one read many times over.
+        again = f"[{args['path']}: the whole file ({len(all_lines)} lines) - small enough to read at once]\n"
+        m = None
     start = max(1, int(m.group(1))) if m else 1
     end = min(len(all_lines), int(m.group(2) or len(all_lines)) if m else len(all_lines))
     if start > len(all_lines):  # "lines 100-99 of 74" came back empty and the model thought the file was empty
@@ -632,6 +860,9 @@ async def read_file(ctx, args, body):
       main="query", required=("path",))
 async def read_document(ctx, args, body):
     from . import docread
+    if str(args["path"]).lower().startswith(("https://", "http://")):
+        return ToolResult(False, "This is a URL. Use fetch_url with url= and the same query to read it. "
+                          "Set save= only if you need a local copy.", {"code": "url_requires_fetch"})
     target = _path(ctx, args["path"])
     if not target.is_file():
         return ToolResult(False, f"not found: {args['path']}")
@@ -683,9 +914,12 @@ async def delete_file(ctx, args, body):
     if msg := await gate(ctx, op, decision, preview):
         return ToolResult(False, msg)
     if target.is_file():
+        rel = _rel(ctx, target)
         undo.before(ctx, target)
         target.unlink()
         undo.after(ctx, target)
-        ctx.files_changed.append(args["path"])
-        return ToolResult(True, f"deleted {args['path']}")
+        ctx.files_changed.append(rel)
+        ctx.doc_results.pop(rel, None)
+        source_changed(ctx, rel)
+        return ToolResult(True, f"deleted {rel}", {"path": rel, "changed": True})
     return ToolResult(False, "not a file")

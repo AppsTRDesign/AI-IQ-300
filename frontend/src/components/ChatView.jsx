@@ -174,9 +174,9 @@ const Message = memo(function Message({ m, last }) {
       {m.meta?.error && <ErrorNote code={m.meta.errorCode} message={m.meta.error} />}
       {m.meta?.status === "cancelled" && <div className="text-[13px] text-subtle">{t("cancelled")}</div>}
       {m.meta?.undo && <UndoCard undo={m.meta.undo} />}
-      {last && (["interrupted", "budget", "cancelled"].includes(m.meta?.status)
-        || (m.meta?.status === "error" && RESUMABLE.has(m.meta?.errorCode))) && (
-        <button onClick={() => useStore.getState().send(t("continue_prompt"))}
+      {last && (m.meta?.resumable ?? (["interrupted", "budget", "cancelled"].includes(m.meta?.status)
+        || (m.meta?.status === "error" && RESUMABLE.has(m.meta?.errorCode)))) && (
+        <button onClick={() => useStore.getState().send(t("continue_prompt"), { resume: true })}
           className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-line bg-elev px-3 py-1.5 text-[13px] font-medium hover:border-accent hover:text-accent">
           <RotateCw size={13} /> {t("resume_task")}
         </button>

@@ -45,8 +45,8 @@ hiçbir şey sayılmaz.
 
 Her çalıştırma, çalışan uygulamanın yanında, 8390 numaralı portta (`--port`) geçici veri klasörlü kendi uygulama
 örneğini başlatır. `data/` klasörün yalnızca okunur: sağlayıcıların çalışsın diye `settings.json` ve `secrets.json`
-geçici klasöre kopyalanır ve kopya sonda silinir (`--keep` ile anahtarlar sen silene kadar yalnızca o geçici klasörde
-kalır). Değerlendirme örneğinde izin modu "tam"dır; kendi ayarların değişmez.
+geçici klasöre kopyalanır ve kopya sonda silinir. `--keep` ile çalışmanın klasörleri `--rescore` için kalır, ama kopyalanan
+`secrets.json` yine silinir. Değerlendirme örneğinde izin modu "tam"dır; kendi ayarların değişmez.
 
 ## Rapor
 

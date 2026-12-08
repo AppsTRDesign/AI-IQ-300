@@ -42,6 +42,24 @@ def guard_settings() -> dict:
         return {}
 
 
+def active() -> bool:
+    """The master switch (Settings > local model memory > Memory guard, saved in settings.json). Off: the guard does
+    nothing at all, for Ollama and LM Studio alike - no window limit or steadying, no load refusal, no CPU thread
+    setting, no watchdog, no interrupted requests, no smaller windows. The server's own defaults apply."""
+    return guard_settings().get("enabled", True) is not False
+
+
+def danger(total: int, free: int, commit: int | None) -> bool:
+    """Memory is really running out (a crash or a frozen system is near), not just 'low'. A loaded local model fills
+    the RAM on purpose: 1.4 GB 'available' of 32 GB with a 22 GB model loaded is its steady state, and Windows still
+    had 50 GB of commit headroom. Treating that as critical interrupted every request of the model in use, reloaded it
+    at a smaller window and summarized the chat - the main reason a local model was several times slower here than
+    in `ollama run`. Only the commit limit (Windows) or almost no RAM at all (other systems) count."""
+    if commit is not None:
+        return commit <= max(768 * 1024 ** 2, total * 0.02)
+    return free <= max(384 * 1024 ** 2, total * 0.015)
+
+
 def reserve(total: int) -> int:
     """The reserve in use: Settings > local model memory (reserve_gb, at least 0.5 GB), else the automatic one."""
     try:
@@ -74,7 +92,8 @@ def machine() -> dict:
             "vram_free_gb": gb(v.get("free")) if v and v.get("free") is not None else None,
             "vram_source": v.get("source") if v else None,
             "reserve_gb": gb(reserve(vm.total)), "reserve_auto_gb": gb(auto_reserve(vm.total)),
-            "threads": threads(), "cores": psutil.cpu_count(logical=False), "logical": psutil.cpu_count()}
+            "threads": num_thread() or psutil.cpu_count(logical=False), "cores": psutil.cpu_count(logical=False),
+            "logical": psutil.cpu_count(), "guard_on": active()}
 
 
 def limits(total: int, low_pct: float = 12, critical_pct: float = 6) -> tuple[int, int]:
@@ -191,10 +210,17 @@ def free_memory() -> int:
 
 
 def threads() -> int:
-    """CPU threads for a local model: physical cores minus one (at least 2). All cores at 100% for minutes made the
-    machine hot and unresponsive (and can shut it down); one core stays for the system and the app."""
+    """CPU threads the guard would give a local model: physical cores minus one (at least 2)."""
     import psutil
     return max(2, (psutil.cpu_count(logical=False) or 4) - 1)
+
+
+def num_thread() -> int | None:
+    """The num_thread a request carries: None (the server's own default, all physical cores - the same runner as
+    `ollama run`, so no reload when both are used) unless the guard is on AND 'leave one core free' is chosen.
+    Measured on a 6-core i5-12400F: 5 threads 20.2 tok/s, 6 threads 22.9 tok/s, and every switch between the app
+    and the CLI reloaded the 22 GB model (18 s)."""
+    return threads() if active() and guard_settings().get("spare_core") else None
 
 
 def _forget_sizes() -> None:
@@ -325,7 +351,7 @@ def vram() -> dict | None:
 # ---------------------------------------------------------------- windows the guard manages
 def cap(model: str) -> int | None:
     """The window the guard allows for this model right now (None: no limit from the guard)."""
-    return _CAPS.get(model)
+    return _CAPS.get(model) if active() else None
 
 
 def shrink(model: str, current: int) -> int | None:
@@ -365,7 +391,7 @@ def steady(model: str, current: int, fits: int | None, binding: bool = True) -> 
 def pressure(model: str) -> bool:
     """True while the guard wants the task running on this model to give memory back (stop the request, summarize,
     continue in a smaller window). Read by the task loop; answered with ack()."""
-    return model in _PRESSURE
+    return model in _PRESSURE and active()
 
 
 def ack(model: str) -> None:
@@ -377,7 +403,7 @@ def status() -> dict:
     return {"caps": dict(_CAPS), "pressure": sorted(_PRESSURE)}
 
 
-def release_app_memory() -> int:
+def release_app_memory(trim: bool = False) -> int:
     """The app's own reclaimable memory: caches that are rebuilt on demand. Returns the bytes the process gave back
     (0 when unknown). Nothing a chat needs is touched."""
     import gc
@@ -403,7 +429,9 @@ def release_app_memory() -> int:
     except Exception:  # noqa: BLE001
         pass
     gc.collect()
-    if sys.platform == "win32":
+    if trim and sys.platform == "win32":
+        # Only when memory is really running out: emptying the working set every 30 s made the app page its own
+        # code back in all the time while a model filled the RAM.
         try:  # pages the app does not use right now go back to the system (they return on first use)
             import ctypes
             ctypes.windll.kernel32.GetCurrentProcess.restype = ctypes.c_void_p
@@ -433,12 +461,16 @@ async def watchdog(state, busy, notify, relief=None, other_local=None) -> None:
         await asyncio.sleep(2)
         try:
             st = state()
-            if not st.get("enabled", True):
+            if not st.get("enabled", True) or guard_settings().get("enabled", True) is False:
+                # Off: nothing of the guard stays in force (caps and pending requests to give memory back included)
+                _CAPS.clear()
+                _PRESSURE.clear()
                 continue
             vm = psutil.virtual_memory()
             free_now = free_memory()
+            commit_now = commit_free()
             share = free_now / vm.total
-            low_b, crit_b = limits(vm.total, st.get("low", 12), st.get("critical", 6))
+            low_b, _crit = limits(vm.total, st.get("low", 12), st.get("critical", 6))
             base = st.get("base_url") or ""
             loaded: list[dict] = []
             v = None
@@ -457,7 +489,10 @@ async def watchdog(state, busy, notify, relief=None, other_local=None) -> None:
             vshare = (vfree / v["total"]) if vfree is not None else None
             vlow, vcrit = vram_limits(v["total"]) if vfree is not None else (0, 0)
             tight = free_now <= low_b or (vfree is not None and vfree <= vlow)
-            crit = free_now <= crit_b or (vfree is not None and vfree <= vcrit)
+            # "crit" acts on the model in use (interrupts its request, makes its window smaller, reloads it): only
+            # when memory really runs out. Low free RAM with a big model loaded is normal and only frees the app's
+            # caches and models nobody uses.
+            crit = danger(vm.total, free_now, commit_now) or (vfree is not None and vfree <= vcrit)
             now = time.monotonic()
             if not tight:
                 # Memory is comfortable again for two minutes: the guard's caps are lifted (the next task gets the
@@ -475,7 +510,7 @@ async def watchdog(state, busy, notify, relief=None, other_local=None) -> None:
             # 1. the app's own memory first (at most twice a minute)
             if now - last_app_relief > 30:
                 last_app_relief = now
-                freed = await asyncio.to_thread(release_app_memory)
+                freed = await asyncio.to_thread(release_app_memory, crit)
                 if relief:
                     try:
                         await relief()
@@ -516,7 +551,8 @@ async def watchdog(state, busy, notify, relief=None, other_local=None) -> None:
                         continue
                     new = shrink(name, ctx) if ctx else None
                     if new:
-                        body = {"model": name, "keep_alive": "10m", "options": {"num_ctx": new, "num_thread": threads()}}
+                        opts = {"num_ctx": new, **({"num_thread": n} if (n := num_thread()) else {})}
+                        body = {"model": name, "keep_alive": "10m", "options": opts}
                         await c.post(f"{base}/api/generate", json=body, timeout=600)
                         notify("shrunk", model=name, old=ctx, new=new, free=free_gb, total=total_gb, what=what)
                     elif st.get("emergency_unload"):
@@ -540,7 +576,10 @@ async def watchdog(state, busy, notify, relief=None, other_local=None) -> None:
 
 
 def safe_window(base_url: str, model: str, kv_tok: int | None) -> dict | None:
-    """{"max": tokens that fit, "short": weights alone do not fit, ...} or None when it cannot be told."""
+    """{"max": tokens that fit, "short": weights alone do not fit, ...} or None when it cannot be told (or the guard
+    is off: then no limit and no load refusal)."""
+    if not active():
+        return None
     try:
         import psutil
     except ImportError:

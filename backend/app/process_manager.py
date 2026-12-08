@@ -22,7 +22,56 @@ def _decode(line: bytes) -> str:
     try:
         return line.decode("utf-8")
     except UnicodeDecodeError:
-        return line.decode(LEGACY, errors="replace")
+        pass
+    # A UTF-8 line with one broken sequence (a character cut at a chunk edge, a progress-bar frame cut at 4000 bytes)
+    # is still UTF-8: decoding the whole line in the OEM page turned every Turkish letter in it into mojibake
+    # ("Ã§"). Only lines with no valid multi-byte UTF-8 at all are a console code page.
+    loose = line.decode("utf-8", errors="replace")
+    bad = loose.count("�")
+    if bad <= 2 and any(ord(ch) > 127 and ch != "�" for ch in loose):
+        return loose
+    return line.decode(LEGACY, errors="replace")
+
+def disk_limits(path: str) -> tuple[int, int]:
+    """(free-space floor, growth limit) in bytes for commands writing on the drive of `path`. The floor scales with
+    the drive (5 %, between 2 and 10 GB); the growth limit is a setting (limits.command_disk_gb, default 20 GB). The
+    big test of 2026-12-08: a model's release script zipped dist/ into itself, 71 GB, until the drive was full."""
+    import shutil
+    try:
+        total = shutil.disk_usage(path).total
+    except OSError:
+        return 0, 0
+    floor = int(min(10 * 2**30, max(2 * 2**30, total * 0.05)))
+    try:
+        from .config import load_settings
+        gb = float(((load_settings().get("limits") or {}).get("command_disk_gb")) or 20)
+    except Exception:  # noqa: BLE001
+        gb = 20.0
+    return floor, int(gb * 2**30)
+
+
+def _free(path: str) -> int | None:
+    import shutil
+    try:
+        return shutil.disk_usage(path).free
+    except OSError:
+        return None
+
+
+def disk_breach(cwd: str, start_free: int | None) -> str:
+    """Why a running command must stop for disk space ("" while it may go on)."""
+    free = _free(cwd)
+    if free is None or start_free is None:
+        return ""
+    floor, growth = disk_limits(cwd)
+    if floor and free < floor:
+        return (f"the drive has only {free / 2**30:.1f} GB free (floor {floor / 2**30:.1f} GB); the command was "
+                "stopped before the disk filled up")
+    if growth and start_free - free > growth:
+        return (f"the command wrote {(start_free - free) / 2**30:.1f} GB (limit {growth / 2**30:.0f} GB): a file is "
+                "probably growing without end (an archive that packs itself, a log loop); it was stopped")
+    return ""
+
 
 MAX_CONCURRENT = 8
 TAIL_LINES = 400
@@ -44,6 +93,7 @@ class ProcInfo:
     proc: asyncio.subprocess.Process | None = None
     done: asyncio.Event = field(default_factory=asyncio.Event)
     cancel_requested: bool = False
+    lifetime: str = "task"
     background: bool = False
     started_mono: float = field(default_factory=time.monotonic)
     last_output: float = 0.0  # monotonic time of the latest output line
@@ -146,6 +196,7 @@ class ProcessManager:
             # script) is no longer bound by the command timeout - it was killed at 300 s right after being handed
             # to the model as a running server. Background processes end with stop or the server TTL.
             deadline = time.monotonic() + timeout if timeout else None
+            start_free = _free(info.cwd)
             while True:
                 left = None if deadline is None or info.background else deadline - time.monotonic()
                 if left is not None and left <= 0:
@@ -154,6 +205,15 @@ class ProcessManager:
                     await asyncio.wait_for(asyncio.shield(p.wait()), min(left, 5) if left is not None else 5)
                     break
                 except asyncio.TimeoutError:
+                    if why := disk_breach(info.cwd, start_free):
+                        info.state = "failed"
+                        info.tail.append(f"[stopped: {why}]")
+                        await self._kill_tree(info)
+                        try:
+                            await asyncio.wait_for(p.wait(), 20)
+                        except asyncio.TimeoutError:
+                            info.tail.append("[could not be stopped: the process did not exit]")
+                        break
                     continue
         except asyncio.TimeoutError:
             info.state = "timed_out"
@@ -266,15 +326,66 @@ class ProcessManager:
                 return
             await asyncio.sleep(max(1.0, min(15.0, (info.expires_at or time.time() + 15) - time.time())))
 
-    async def stop_owner(self, owner: str) -> None:
+    async def stop_owner(self, owner: str, *, keep_session: bool = False) -> None:
         await asyncio.gather(*(self.stop(i.id) for i in list(self.procs.values())
-                               if i.owner == owner and i.state == "running"))
+                               if i.owner == owner and i.state == "running"
+                               and not (keep_session and i.background and i.lifetime == "session")))
 
     async def shutdown(self) -> None:
         await asyncio.gather(*(self.stop(i) for i, p in list(self.procs.items()) if p.state == "running"))
 
     def list(self) -> list[dict]:
         return [p.public() for p in self.procs.values()]
+
+    def tracked_pids(self) -> set[int]:
+        """PIDs of the processes the manager still runs (and their children): never strays."""
+        out = {p.pid for p in self.procs.values() if p.pid and p.state == "running"}
+        try:
+            import psutil
+            for pid in list(out):
+                try:
+                    out |= {c.pid for c in psutil.Process(pid).children(recursive=True)}
+                except psutil.Error:
+                    pass
+        except ImportError:
+            pass
+        return out
+
+
+def reap_strays(root, since: float, keep: set[int]) -> list[str]:
+    """Stop processes a task left behind outside the manager: started after `since`, from a program inside the task
+    folder or running in it (a database server the model downloaded and started with Start-Process / `start`, which
+    leaves the command's process tree and kept running after the task and the app closed - big test 2026-12-08, B24).
+    Processes the manager still tracks (`keep`) are left alone. Returns 'name (pid)' of what was stopped."""
+    try:
+        import psutil
+        from pathlib import Path
+        base = Path(root).resolve()
+    except (ImportError, OSError):
+        return []
+    me = os.getpid()
+    stopped = []
+    for proc in psutil.process_iter(["pid", "name", "exe", "cwd", "create_time"]):
+        try:
+            i = proc.info
+            if i["pid"] in keep or i["pid"] == me or (i.get("create_time") or 0) < since - 1:
+                continue
+            def _in(p) -> bool:
+                try:
+                    rp = Path(p).resolve()
+                    return rp == base or base in rp.parents
+                except (OSError, TypeError, ValueError):
+                    return False
+            # a program inside the folder (downloaded and started by the task), or one working in the folder whose
+            # starter is gone (detached by Start-Process / `start`); a terminal the user opened there has a living
+            # parent and is left alone
+            if not (_in(i.get("exe")) or (_in(i.get("cwd")) and not psutil.pid_exists(proc.ppid()))):
+                continue
+            proc.kill()
+            stopped.append(f"{i.get('name')} ({i['pid']})")
+        except Exception:  # noqa: BLE001 - gone, or not ours to stop (access denied)
+            continue
+    return stopped
 
 
 manager = ProcessManager()

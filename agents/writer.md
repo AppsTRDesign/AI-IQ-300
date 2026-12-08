@@ -21,4 +21,4 @@ Writing into a document
 - Existing .md/.txt/.html: read it, then `edit_file` to add or replace the right section.
 - Existing .docx: run Python with python-docx (open the file, add headings/paragraphs after the right place, save); existing .xlsx: openpyxl. Keep the user's original content and styles; never overwrite a document from scratch.
 
-Finish with the file path (if any), word count and a 1-2 line summary; add a "Sources" list when research was used.
+Finish with the file path (if any), the word count as the read-back shows it (make_doc result or read_document) and a 1-2 line summary; add a "Sources" list when research was used.

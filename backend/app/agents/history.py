@@ -128,15 +128,21 @@ def _kept_reads(messages: list[dict], first: int, budget: int) -> set:
     return keep
 
 
-def shrink_old_steps(messages: list[dict], first: int, keep_reads: int = 0) -> None:
+LOOKUP_TOOLS = {"read_file", "read_document", "list_dir", "search_code", "fetch_url", "use_skill", "web_search",
+                "research"}  # results the model may need to get again once they were shortened
+
+
+def shrink_old_steps(messages: list[dict], first: int, keep_reads: int = 0) -> int:
     """Every turn sends the whole task again, so each finished step made all later turns longer: whole files the
     model wrote (in its tool calls) and long tool outputs, read again on every call (19K -> 34K tokens in one task,
     minutes before the first token, dropped connections). Older steps keep their beginning and end; the last
     KEEP_RECENT messages stay complete. Done once per message (marked), so the shortened history stays the same
     from turn to turn (prompt caches keep working). Files the model read and has not changed since stay whole up to
-    keep_reads characters (see _kept_reads), so it does not have to read them again."""
+    keep_reads characters (see _kept_reads), so it does not have to read them again. Returns how many lookup results
+    (reads, listings, searches, pages, skills) were shortened now: the caller lets those calls run again."""
     end = len(messages) - KEEP_RECENT
     kept = _kept_reads(messages, first, keep_reads)
+    lost = 0
     # How much of an old tool output stays: 1.1K characters on a small window, up to 16K on a large one (a 1M window
     # cut system_info to 1.1K; the model then thought it had "invented" the values and ran everything again).
     room = max(1100, min(16000, (keep_reads or 0) // 5))
@@ -146,17 +152,21 @@ def shrink_old_steps(messages: list[dict], first: int, keep_reads: int = 0) -> N
         if isinstance(content, str) and content.startswith("Tool results:") and len(content) > 1800:
             # per result: a read that stays is left whole, the other outputs of the same turn are shortened
             def one(b: re.Match, _i=i) -> str:
+                nonlocal lost
                 j = one.n
                 one.n += 1
                 body = b.group(3)
                 if (_i, j) in kept or len(body) <= room + 400 or OLD_STEP_MARK in body:
                     return b.group(0)
+                lost += b.group(2) in LOOKUP_TOOLS
                 return b.group(1) + _short(body, head, tail, "this tool output") + b.group(4)
             one.n = 0
             if _RESULT_BLOCK.search(content):
                 m["content"] = _RESULT_BLOCK.sub(one, content)
             elif OLD_STEP_MARK not in content:
-                m["content"] = _short(content, head, tail, "this tool output") if len(content) > room + 400 else content
+                if len(content) > room + 400:
+                    m["content"] = _short(content, head, tail, "this tool output")
+                    lost += 1
             continue
         if isinstance(content, str) and len(content) > 1800 and OLD_STEP_MARK not in content:
             if m.get("role") == "tool":
@@ -164,6 +174,7 @@ def shrink_old_steps(messages: list[dict], first: int, keep_reads: int = 0) -> N
                 if (i, None) not in kept and (stale_read or len(content) > room + 400):
                     m["content"] = (_short(content, 700, 400, "this tool output") if stale_read
                                     else _short(content, head, tail, "this tool output"))
+                    lost += m.get("name") in LOOKUP_TOOLS
             elif m.get("role") == "assistant":
                 # tag protocol: file contents inside <tool name="write_file" ...>...</tool>
                 m["content"] = re.sub(
@@ -178,6 +189,7 @@ def shrink_old_steps(messages: list[dict], first: int, keep_reads: int = 0) -> N
                     if isinstance(v, str) and len(v) > 1500 and OLD_STEP_MARK not in v:
                         c["arguments"] = {**args, k: _gone_body(v)}
                         args = c["arguments"]
+    return lost
 
 
 def _history(session_id: str, before_id: int | None = None, limit: int = HISTORY_MESSAGES) -> list[dict]:
@@ -299,7 +311,8 @@ def _for_model(messages: list[dict], model: str, native: bool) -> list[dict]:
             results.clear()
     for m in messages:
         if m["role"] == "tool":
-            results.append(f'<result tool="{m.get("name") or "tool"}" ok="true">\n{m.get("content") or ""}\n</result>')
+            ok = "false" if m.get("ok") is False else "true"
+            results.append(f'<result tool="{m.get("name") or "tool"}" ok="{ok}">\n{m.get("content") or ""}\n</result>')
             continue
         flush()
         if m.get("tool_calls"):
@@ -322,10 +335,21 @@ def estimate_tokens(messages: list[dict]) -> int:
 SHRUNK = "[{n} characters omitted to save context; read_file shows the current file]"
 
 
-def shrink_messages(messages: list[dict], keep_last: int) -> bool:
+def shrink_messages(messages: list[dict], keep_last: int, keep_reads: int = 0) -> bool:
     """Context relief inside a long task: file bodies sent with earlier tool calls and long earlier tool results
-    are replaced by short notes (the files are on disk). The last `keep_last` messages stay intact."""
+    are replaced by short notes (the files are on disk). The last `keep_last` messages stay intact, and so do the
+    newest unchanged reads of each file up to `keep_reads` characters (see _kept_reads): clipping them to 1200
+    characters made the model forget the files it had just read and read them again and again."""
     changed = False
+    kept = _kept_reads(messages, 0, keep_reads)
+
+    def clip_block(b: re.Match, _i: int) -> str:
+        j = clip_block.n
+        clip_block.n += 1
+        body = b.group(3)
+        if (_i, j) in kept or len(body) <= 1500:
+            return b.group(0)
+        return b.group(1) + clip(body, 1200) + b.group(4)
     for i, m in enumerate(messages[:max(0, len(messages) - keep_last)]):
         if m.get("tool_calls"):
             calls = []
@@ -339,7 +363,15 @@ def shrink_messages(messages: list[dict], keep_last: int) -> bool:
             messages[i] = {**m, "tool_calls": calls}
         content = m.get("content") or ""
         if m["role"] == "tool" or content.startswith("Tool results:"):
-            if len(content) > 1500:
+            if m["role"] == "tool" and (i, None) in kept:
+                continue
+            if content.startswith("Tool results:") and kept and _RESULT_BLOCK.search(content):
+                clip_block.n = 0
+                new = _RESULT_BLOCK.sub(lambda b, _i=i: clip_block(b, _i), content)
+                if new != content:
+                    messages[i] = {**messages[i], "content": new}
+                    changed = True
+            elif len(content) > 1500:
                 messages[i] = {**messages[i], "content": clip(content, 1200)}
                 changed = True
         elif m["role"] == "assistant" and "<tool" in content and len(content) > 1500:
@@ -384,10 +416,10 @@ async def compress(session_id: str, model: str, cancel: asyncio.Event | None = N
     before = estimate_tokens(_history(session_id))
     info = await router.context_info(model)
     # Long messages keep their start and end; the whole transcript fits well inside the summarizing model's window.
-    per = max(2000, int(info["current"] * 1.6 / max(1, len(old))))
+    per = max(500 if info["local"] else 2000, int(info["current"] * 1.6 / max(1, len(old))))
     transcript = (f"Previous summary:\n{sess['summary']}\n\n" if sess["summary"] else "") + "\n\n".join(
         f"{r['role'].upper()}: {clip(r['content'] or '', per)}" for r in old)
-    opts = {"num_ctx": info["current"]} if info["local"] else {}
+    opts = {"num_ctx": info["current"], "think": False, "effort": "off", "max_tokens": 768} if info["local"] else {}
     last_user = next((r["content"] for r in reversed(rows) if r["role"] == "user"), "")
     lang = reply_language(last_user, load_settings().get("language"))
     summary = (await router.complete(model, [

@@ -145,7 +145,8 @@ export default function ProjectDialog() {
     setBusy("create");
     setErr("");
     try {
-      await useStore.getState().createProject(name.trim(), folders[0] || null, { goal: goal.trim(), folders: folders.slice(1), files });
+      const moveSession = useStore.getState().dialog?.moveSession || null;
+      await useStore.getState().createProject(name.trim(), folders[0] || null, { goal: goal.trim(), folders: folders.slice(1), files, moveSession });
       close();
     } catch (e) { setErr(e.message); } finally { setBusy(""); }
   };

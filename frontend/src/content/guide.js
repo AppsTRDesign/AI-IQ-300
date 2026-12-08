@@ -421,6 +421,7 @@ Bilgisayar açık kaldıkça uygulamayı telefondan kullanabilirsiniz: görev ve
 - **Talimatlar:** klasörün \`AIIQ.md\` dosyası (projesiz sohbette de); model her görevin başında okur. **Yapay zekâ ile taslak** klasörü okuyup bir taslak yazar. **Kişisel talimatlar** her sohbette geçerli genel kurallardır.
 - **Bellek:** modelin ve sizin kaydettiğiniz notlar (\`data/memory/\`): başlık, açıklama, tür (Kullanıcı / Geri bildirim / Proje / Kaynak), kapsam ve tarih. **Her sohbetin ve projenin kendi belleği vardır:** notlar **Bu sohbetin belleği / Projenin belleği / Tüm sohbetler için** diye gruplanır; yeni not varsayılan olarak bu sohbete (ya da projesine) kaydedilir, yalnızca tercihler ve geri bildirimler tüm sohbetlerde geçerlidir. Not açılır, düzenlenir, silinir; **Yeni not** ile siz eklersiniz. Model öğrendiği kalıcı bilgileri ve önemli olayları kendisi kaydeder; uygulama da site, veritabanı, sunucu, plan ve biten adımları **görev sürerken** Sohbet / Proje geçmişi notuna yazar. Ayrıca her turda modele diskten okunan bir çalışma belleği gider (dosyalar, ilişkileri, eksik dosya / tablo / çeviri anahtarları). **Otomatik bellek** kapalıyken yalnızca sizin notlarınız kullanılır.
 - **Uzaktan kontrol:** telefondan kullanımı tek dokunuşla açar / kapatır.
+- **Tur bitince bildir:** yalnızca bu sohbet için; açıkken her yanıt bittiğinde işletim sisteminin kendi bildirimi gelir (Windows 10/11, macOS, Linux). Uzaktan moddaki telefonda zili bir kez açın: telefon push bildirimine abone olur ve uygulama kapalıyken de bildirim alır (https tüneli gerekir).
 - **Ortam değişkenleri** (Ortamı düzenle içinde): \`DATABASE_URL\`, API anahtarları gibi değerler \`run\`, \`start\` ve \`wsl_env run\` komutlarına verilir; \`data/\` içinde saklanır, adında KEY, TOKEN, SECRET, PASS geçenler geri gösterilmez.
 - **Sunucular:** görevlerin başlattığı sunucular ve WSL PHP siteleri \`localhost:port\` adresleriyle; adrese tıklayınca sayfa uygulama içi tarayıcıda açılır (çerçeveye izin vermeyen PHP sayfaları da), kare düğme durdurur; durdurulan site kaydını, portunu, dosyalarını ve veritabanını korur, ▶ ile yeniden başlar. Yeni sunucular ve yazılan dosyalar panele anında gelir. Sunucular görev bitince de açık kalır; WSL siteleri uygulama yeniden başlasa bile saniyeler içinde geri gelir. **Arka plan görevleri:** bu sohbetin çalışan komutları (süre, Durdur), biten ve başarısız sayısı; satır süreç panelini açar.
 - **Bağlam:** her kategorinin payı, boş alan, **sıkıştırma eşiği** ve **Şimdi sıkıştır**. **Çıktılar:** bu sohbette yazılan dosyalar.
@@ -676,7 +677,7 @@ Bir iş akışı, uygulamanın araçlarını (web araması, resim üretimi, sesl
 - **Araç:** kayıtlı her araç; argümanlar aracın şemasından form olarak gelir.
 - **Koşul:** bir değeri karşılaştırır (içerir, eşittir, kalıba uyar, büyüktür…); yeşil nokta **evet**, kırmızı nokta **hayır** dalıdır.
 - **Bekle:** sonraki adımdan önce saniye cinsinden bekler.
-- **Bildirim:** açık her uygulama penceresine, bilgisayara ve eşleşmiş telefonlara mesaj.
+- **Bildirim:** açık her uygulama penceresine ve Ayarlar > Bildirimler'de açık kanallara (bilgisayar bildirimi, push, Discord, Telegram, SMS) mesaj.
 
 **Tuval**
 - Adımı sürükleyerek taşıyın; alttaki noktadan başka bir adıma sürükleyerek bağlayın. Bir bağlantıya tıklayıp **Delete** ile silin.
@@ -697,7 +698,8 @@ Bir iş akışı, uygulamanın araçlarını (web araması, resim üretimi, sesl
       { id: "workflow-schedule", title: "Zamanlanmış çalıştırma ve izinler", summary: "Açık/Kapalı, kaçan çalıştırmalar, uyku modu, onay gereken adımlar.", md: `
 - Zamanlı bir akış yalnızca **Açık** iken ve uygulama çalışırken kendiliğinden çalışır. Listede bir sonraki çalıştırma saati görünür.
 - **Kaçan çalıştırmayı yap:** planlanan saatte uygulama kapalıysa açıldığında bir kez çalışır; kapalıysa o çalıştırma atlanır.
-- Zamanlı bir akış açıkken Windows'ta bilgisayar uyku moduna geçmez; böylece çalıştırmalar kaçmaz.
+- **Bilgisayarı açık tut** (Ayarlar > Bildirimler): zamanlı bir akış açıkken ya da bir çalıştırma sürerken bilgisayar uyku moduna geçmez (Windows, Linux, macOS); ekran yine kapanabilir. Seçenekler: *Kapalı*, *İş çalışırken*, *Zamanlanmış otomasyon açıkken*.
+- **Bildirim kanalları** (Ayarlar > Bildirimler): bilgisayarın kendi bildirimleri (Windows 10/11, Linux, macOS), uygulama sekmesi kapalıyken de gelen **push** bildirimleri (bu bilgisayar ve uzaktan modda eşlenen telefonlar), **Discord**, **Telegram** ve **SMS** (Netgsm, İleti Merkezi, Verimor, Mutlucell, Twilio, Vonage, Plivo, MessageBird, Infobip, Sinch, Telnyx, ClickSend). Her kanalın **Dene** düğmesi vardır; bir Bildirim adımı kendi kanallarını da seçebilir.
 - **İzinler** sohbetteki modların aynısıdır: **Onay iste**, **Benim için onayla**, **Tam erişim**. *Onay iste* modunda onay gereken her adım editörün üstünde ve bildirimle sizi bekler.
 - Şablonlar ve cümleden oluşturulan akışlar **kapalı** başlar: adımlarına bakın, sonra açın.
 ` },
@@ -707,7 +709,7 @@ Bir iş akışı, uygulamanın araçlarını (web araması, resim üretimi, sesl
 - **Site kontrolü:** 30 dakikada bir bir adresi açar; hata görürse bildirir.
 - **Haftalık rapor:** pazartesi 09:00'da bir konuyu araştırır, Word raporu yazar, Google Drive'a yükler.
 
-**Cümleden** düğmesi: *"Hafta içi her gün 08:30'da dolar kurunu ara, 40'ın üstündeyse bana bildir"* gibi bir cümle yazın; model bunu adımlara çevirir, eksik bir şey varsa bir kez düzeltir ve akışı tuvale yerleştirir. Açmadan önce adımları kontrol edin.
+**Cümleden** düğmesi: *"Hafta içi her gün 08:30'da dolar kurunu ara, 40'ın üstündeyse bana bildir"* gibi bir cümle yazın; model bunu adımlara çevirir; araç argümanlarını, \`{{adım.json.alan}}\` değerlerini ve adım sırasını denetleten kontrolden geçemezse iki kez düzeltir ve akışı tuvale yerleştirir. Çalışırken bir değer boş gelirse adım, hangi değerin hangi adımdan gelmediğini söyleyerek durur. Açmadan önce adımları kontrol edin.
 ` },
     ] },
     { id: "voice", title: "Ses", icon: "mic", articles: [
@@ -1204,6 +1206,7 @@ The **panel button** in the top bar opens the **Environment** panel next to the 
 - **Instructions:** the folder's \`AIIQ.md\` (also for a chat without a project); the model reads it at the start of every task. **Draft with AI** reads the folder and writes a draft. **Personal instructions** are the global rules for every chat.
 - **Memory:** notes the model and you saved (\`data/memory/\`): title, description, type (User / Feedback / Project / Reference), scope and date. **Every chat and project has its own memory:** notes are grouped as **This chat's memory / Project memory / For every chat**; a new note goes to this chat (or its project) by default, and only preferences and feedback apply to every chat. Open, edit or delete a note; add one with **New note**. The model saves lasting facts and important events by itself, and the app writes the site, database, server, plan and finished steps to the Chat / Project history note **while the task runs**. Every turn also gets a working memory read from disk (the files, how they connect, missing files / tables / translation keys). With **Auto memory** off only your notes are used.
 - **Remote Control:** turns use from your phone on or off.
+- **Notify when a turn ends:** this chat only; while it is on, the operating system's own notification appears when each answer is finished (Windows 10/11, macOS, Linux). On a phone in remote mode turn the bell on once there: the phone subscribes to push notifications and gets them with the app closed too (needs the https tunnel).
 - **Environment variables** (in Edit environment): values like \`DATABASE_URL\` or API keys go to \`run\`, \`start\` and \`wsl_env run\`; stored in \`data/\`, names with KEY, TOKEN, SECRET or PASS are never shown back.
 - **Servers:** servers tasks started and WSL PHP sites with their \`localhost:port\`; the address opens the page in the in-app browser (PHP pages that refuse frames too), the square stops it; a stopped site keeps its record, port, files and database and ▶ starts it again. New servers and written files reach the panel at once. Servers keep running after the task; WSL sites come back within seconds even after the app restarts. **Background tasks:** this chat's running commands (time, Stop) and how many finished and failed; a row opens the process panel.
 - **Context:** each category's share, free space, the **compression threshold** and **Compress now**. **Outputs:** the files this chat wrote.
@@ -1459,7 +1462,7 @@ A workflow is a set of steps that run the app's tools in order (web search, imag
 - **Tool:** any registered tool; its arguments come as a form built from the tool's schema.
 - **Condition:** compares a value (contains, equals, matches a pattern, greater than…); the green dot is the **yes** branch, the red dot the **no** branch.
 - **Wait:** waits a number of seconds before the next step.
-- **Notification:** a message on every open app window, the computer and paired phones.
+- **Notification:** a message on every open app window and on the channels switched on in Settings > Notifications (computer notification, push, Discord, Telegram, SMS).
 
 **Canvas**
 - Drag a step to move it; drag from its bottom dot onto another step to connect them. Click a connection and press **Delete** to remove it.
@@ -1480,7 +1483,8 @@ A workflow is a set of steps that run the app's tools in order (web search, imag
       { id: "workflow-schedule", title: "Scheduled runs and permissions", summary: "On/off, missed runs, sleep, steps that need approval.", md: `
 - A timed workflow runs by itself only while it is switched **On** and the app is running. The list shows the next run time.
 - **Catch up missed runs:** if the app was closed at the scheduled time, the workflow runs once when it opens; otherwise that run is skipped.
-- While a timed workflow is on, Windows does not put the computer to sleep, so its runs are not missed.
+- **Keep the computer awake** (Settings > Notifications): while a timed workflow is on or a run is going on, the computer does not go to sleep (Windows, Linux, macOS); the screen may still turn off. Choices: *Off*, *While a run is going on*, *While scheduled automations are on*.
+- **Notification channels** (Settings > Notifications): the computer's own notifications (Windows 10/11, Linux, macOS), **push** notifications that arrive also with no app tab open (this computer and phones paired in remote mode), **Discord**, **Telegram** and **SMS** (Netgsm, İleti Merkezi, Verimor, Mutlucell, Twilio, Vonage, Plivo, MessageBird, Infobip, Sinch, Telnyx, ClickSend). Each channel has a **Test** button; a Notify step can also pick its own channels.
 - **Permissions** are the same modes as the chat: **Ask for approval**, **Approve for me**, **Full access**. With *Ask for approval*, each step that needs it waits for you above the editor and as a notification.
 - Templates and workflows made from a sentence start **switched off**: check their steps, then switch them on.
 ` },
@@ -1490,7 +1494,7 @@ A workflow is a set of steps that run the app's tools in order (web search, imag
 - **Uptime check:** opens an address every 30 minutes and notifies you when it sees an error.
 - **Weekly report:** on Mondays at 09:00 it researches a topic, writes a Word report and uploads it to Google Drive.
 
-The **From a sentence** button: write a sentence such as *"Every weekday at 08:30 search the dollar rate, and notify me if it is above 40"*; the model turns it into steps, fixes anything missing once, and lays the workflow out on the canvas. Check the steps before switching it on.
+The **From a sentence** button: write a sentence such as *"Every weekday at 08:30 search the dollar rate, and notify me if it is above 40"*; the model turns it into steps; if the check of tool arguments, \`{{step.json.field}}\` values and step order finds a problem it fixes it up to twice, then lays the workflow out on the canvas. When a value comes out empty during a run, the step stops and says which value did not come from which step. Check the steps before switching it on.
 ` },
     ] },
     { id: "voice", title: "Voice", icon: "mic", articles: [

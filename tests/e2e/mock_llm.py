@@ -35,7 +35,9 @@ async def chat(req: Request):
     with open(LOG, "a", encoding="utf-8") as f:
         f.write(json.dumps({"t": time.time(), "model": body["model"], "n": len(msgs), "sys_chars": len(system),
                             "tools": len(body.get("tools") or []), "last": last[:600],
-                            "roles": [m["role"] for m in msgs]}, ensure_ascii=False) + "\n")
+                            "roles": [m["role"] for m in msgs],
+                            # a short system prompt is kept whole, so a failing "lean prompt" check can show it
+                            **({"sys": system} if len(system) < 6000 else {})}, ensure_ascii=False) + "\n")
     drop = False
     delay = 0.0
     sim = os.environ.get("AIIQ_NET_SIM")
@@ -43,6 +45,38 @@ async def chat(req: Request):
         text = "p"
     elif "Write a short title" in system:
         text = "Deneme Sohbeti"
+    elif "P1_TRANSLATE_SOURCE" in last:
+        text = "Sunucu çalışıyor. Rapor hazır."
+    elif "P1RETURN" in whole:
+        if "Tool results:" in last or msgs[-1]["role"] == "tool":
+            text = "Read the original project file."
+        else:
+            text = '<tool name="read_file" path="project.md"></tool>'
+    elif "P1PROJECT" in whole:
+        if "Tool results:" in last or msgs[-1]["role"] == "tool":
+            text = "Created the project file."
+        else:
+            text = '<tool name="write_file" path="project.md"># P1 project\nProject facts intact.</tool>'
+    elif "P0RESUME" in whole:
+        if "[Unfinished earlier task" in last:
+            text = "The original request has resumed."
+        else:
+            text, delay = "The original request is still running.", 25.0
+    elif "P0DOC" in whole:
+        if "Verification: PASS" in whole:
+            text = "The PDF and DOCX were created and checked."
+        elif "report-source.html" in whole:
+            text = ('<tool name="make_doc" path="report.pdf" source="report-source.html" template="report"></tool>'
+                    '<tool name="make_doc" path="report.docx" source="report-source.html" template="report"></tool>')
+        else:
+            items = [{"content": "Create PDF report", "kind": "doc", "paths": ["report.pdf"], "status": "in_progress"},
+                     {"content": "Create DOCX report", "kind": "doc", "paths": ["report.docx"], "status": "pending"},
+                     {"content": "Verify both reports", "kind": "test", "check": "document",
+                      "paths": ["report.pdf", "report.docx"], "status": "pending"}]
+            text = (f'<tool name="todo">{json.dumps(items)}</tool>'
+                    '<tool name="write_file" path="report-source.html"><h1>Project Report</h1>'
+                    '<p>The inventory contains equipment, software, and supporting documentation. '
+                    'The report records changes and describes the next maintenance window.</p></tool>')
     elif "SESSIZ" in whole and state.get("silent", 0) < 1:
         # The stream starts, then goes silent with the connection left open (a lost generation): the app's
         # connection check must see the provider answering and continue where it stopped, long before 300 s.
@@ -93,7 +127,7 @@ async def chat(req: Request):
         return StreamingResponse(bad(), media_type="text/event-stream")
     elif "GARBAGE" in last:
         text = "Duzgun cevap."
-    elif "NOFILE" in whole and "does NOT exist" not in whole:
+    elif "NOFILE" in whole and "does NOT exist" not in whole and "never written" not in whole:
         text = 'Calistiriyorum.\n<tool name="run" shell="python">hesap.py</tool>'
     elif "NOFILE" in whole and "Tool results:" in last and "hesap.py" in last and "55" not in whole:
         text = ('Dosyayi yaziyorum.\n<tool name="write_file" path="hesap.py">print(sum(range(1, 11)))</tool>\n'
@@ -104,7 +138,8 @@ async def chat(req: Request):
         # the model judges the app's check not to apply and writes a short note instead of the answer
         text = "Bu gorevde test edilecek bir sunucu yok."
     elif "HELDANS" in whole and not any(m["role"] == "tool" for m in msgs) and "Tool results:" not in whole:
-        text = '<tool name="write_file" path="liste.md"># Liste</tool>'
+        # a .py file: a Markdown file alone has nothing to test since 2026-12-08 (documents are not checked code)
+        text = '<tool name="write_file" path="liste.py">print("liste")</tool>'
     elif "HELDANS" in whole:
         text = "TAM CEVAP: " + "Proje listesi ve aciklamalari burada. " * 12
     elif "FAKEPDF" in whole:

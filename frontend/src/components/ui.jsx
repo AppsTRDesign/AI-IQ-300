@@ -125,13 +125,13 @@ export function Modal({ title, onClose, children, footer, width = "max-w-lg" }) 
     <div role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`fade-in flex max-h-[92vh] w-full ${width} flex-col overflow-hidden rounded-t-3xl border border-line bg-elev shadow-2xl sm:rounded-3xl`}>
-        <div className="flex items-center justify-between px-5 pb-2 pt-4">
-          <h2 className="text-[15px] font-semibold">{title}</h2>
-          <button onClick={onClose} className="rounded-lg p-1 text-muted hover:bg-hover"><X size={18} /></button>
+      <div className={`fade-in flex max-h-[90vh] w-full max-w-[100vw] ${width} flex-col overflow-hidden rounded-t-3xl border border-line bg-elev shadow-2xl sm:rounded-3xl`}>
+        <div className="flex items-center justify-between gap-3 px-5 pb-2 pt-4">
+          <h2 className="min-w-0 break-words text-[15px] font-semibold [overflow-wrap:anywhere]">{title}</h2>
+          <button onClick={onClose} className="shrink-0 rounded-lg p-1 text-muted hover:bg-hover"><X size={18} /></button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">{children}</div>
-        {footer && <div className="flex justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-5 pb-4 [overflow-wrap:anywhere]">{children}</div>
+        {footer && <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
       </div>
     </div>
   );

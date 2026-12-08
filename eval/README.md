@@ -45,8 +45,8 @@ In the three skill tasks the prompt does not name the skill. Whether the model l
 
 Each run starts its own app instance with a temporary data folder, on port 8390 (`--port`), next to your running app.
 Your `data/` folder is only read: `settings.json` and `secrets.json` are copied into the temporary folder so your
-providers work, and the copy is deleted at the end (also with `--keep`, keys stay only in that temporary folder until
-you delete it). Permission mode is "full" in the evaluation instance; your own settings are not changed.
+providers work, and the copy is deleted at the end. With `--keep` the run's folders stay for `--rescore`, but the
+copied `secrets.json` is still deleted. Permission mode is "full" in the evaluation instance; your own settings are not changed.
 
 ## Report
 

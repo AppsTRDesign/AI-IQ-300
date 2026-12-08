@@ -62,7 +62,11 @@ def test_live_write_and_restore(tmp_path):
     ctx = _ctx(tmp_path)
     run = types.SimpleNamespace(live_ctx=ctx)
     _live_write(run, ("write_file", {"path": "game.js", "content": "const a = 1;\nconst b = 2;\nconst c"}, False))
-    assert (tmp_path / "game.js").read_text(encoding="utf-8") == "const a = 1;\nconst b = 2;\n"  # whole lines only
+    # stabilization 2026-12-06: the streaming part is kept in a side copy (whole lines), never in the real path -
+    # a `git add .` of the same reply committed a half-written file
+    assert not (tmp_path / "game.js").exists()
+    side = ctx.live_files[str((tmp_path / "game.js").resolve())]
+    assert side.read_text(encoding="utf-8") == "const a = 1;\nconst b = 2;\n" and tmp_path not in side.parents
     res = _write(ctx, path="game.js", body="const a = 1;\nconst b = 2;\nconst c = 3;\n")
     assert res.ok and "created" in res.output  # a new file, written once
     assert (tmp_path / "game.js").read_text(encoding="utf-8").endswith("const c = 3;\n")

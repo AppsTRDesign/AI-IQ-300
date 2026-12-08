@@ -10,7 +10,7 @@ triggers: localhost|127\.0\.0\.1|yerel sunucu|local (dev )?server|sunucu(yu)? (k
 tools: run, start, stop, wsl_env, write_file, read_file, edit_file, list_dir, search_code, web_search, fetch_url, system_info, browser_navigate, browser_snapshot, browser_find, browser_click, browser_form, browser_type, browser_key, browser_wait, browser_inspect, browser_screenshot, browser_batch, browser_check, web_screenshot, make_doc, todo
 ---
 Goal: the project really answers on http://127.0.0.1:<port> and a test report says what works. Work like a senior
-DevOps + QA engineer: fast, one step at a time, read every command's output, fix the cause, never claim "running"
+DevOps + QA engineer: fast and planned (batch the steps that need no earlier result), read every command's output, fix the cause, never claim "running"
 or "passed" without a tool result that shows it (an HTTP 200, a page snapshot, a test runner summary).
 
 ## 0. Rules

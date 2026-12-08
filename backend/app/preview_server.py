@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import mimetypes
 import secrets
+import sys
 import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -53,10 +54,24 @@ class _Handler(SimpleHTTPRequestHandler):
         pass
 
 
+class QuietHTTPServer(ThreadingHTTPServer):
+    """A local server whose client closing the connection mid-response (a reload, a closed tab, a cancelled range
+    request: WinError 10053 / 10054) is not an error. The default printed a traceback to stderr for each; the frame
+    proxy uses it too (the last unexplained 10053 record came from a server without this)."""
+    def handle_error(self, request, client_address):
+        error = sys.exception()
+        if isinstance(error, (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)):
+            return  # The browser cancelled its request before the response finished.
+        super().handle_error(request, client_address)
+
+
+_PreviewServer = QuietHTTPServer
+
+
 def _start() -> ThreadingHTTPServer:
     global _SERVER
     if _SERVER is None:
-        _SERVER = ThreadingHTTPServer(("127.0.0.1", 0), partial(_Handler, directory="."))
+        _SERVER = _PreviewServer(("127.0.0.1", 0), partial(_Handler, directory="."))
         _SERVER.daemon_threads = True
         threading.Thread(target=_SERVER.serve_forever, name="preview-server", daemon=True).start()
     return _SERVER

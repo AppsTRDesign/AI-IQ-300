@@ -2,14 +2,18 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import re
 import shutil
 import sys
 import time
+import threading
 import uuid
 from contextlib import asynccontextmanager
+from functools import lru_cache
+from io import BytesIO
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
@@ -92,6 +96,10 @@ async def lifespan(app: FastAPI):
     net.cancel()
     sites.cancel()
     flows.cancel()
+    from . import keepawake
+    keepawake.release_all()  # Linux / macOS: the inhibitor child process ends with the app
+    from .llm import colibri
+    colibri.stop()  # a Colibri server this app started ends with it (by PID; one the user started is left alone)
     warm.cancel()
     guard.cancel()
     health.cancel()
@@ -168,6 +176,7 @@ async def _ram_guard() -> None:
         active = (s.get("active_model") or "").partition(":")[0]
         for pid, cfg in s["providers"].items():
             if cfg.get("local") and cfg.get("enabled") and cfg.get("kind", pid) != "ollama" and pid != active \
+                    and not cfg.get("colibri") \
                     and not any((r.model or "").startswith(pid + ":") for r in orchestrator.RUNS.values()):
                 if lms := router._lms():
                     await router._run(lms, "unload", "--all")
@@ -183,7 +192,8 @@ async def _ram_guard() -> None:
         active = s.get("active_model") or ""
         pid, _, name = active.partition(":")
         cfg = s["providers"].get(pid) or {}
-        if not (name and cfg.get("local") and cfg.get("enabled") and cfg.get("kind", pid) != "ollama"):
+        if not (name and cfg.get("local") and cfg.get("enabled") and cfg.get("kind", pid) != "ollama") \
+                or cfg.get("colibri"):  # Colibri streams experts from disk: its window is not what holds the RAM
             return
         lms_last["t"] = now
         if any((r.model or "") == active for r in orchestrator.RUNS.values()):
@@ -227,6 +237,8 @@ def _stop_orphans() -> None:
 app = FastAPI(title="AI IQ 300", lifespan=lifespan)
 from .workflows.api import router as _workflows_router  # noqa: E402  Workflow Studio (/api/workflows)
 app.include_router(_workflows_router)
+from .notify_api import router as _notify_router  # noqa: E402  notification channels + keep-awake (/api/notify)
+app.include_router(_notify_router)
 _BG: set[asyncio.Task] = set()
 
 
@@ -822,6 +834,90 @@ def active(sid: str):
     return orchestrator.active_run(sid) or {}
 
 
+# ---------- the chat's ledger and working memory (Environment > Memory) ----------
+# What the agent really carries into its prompts, shown as it is. The engine's evidence (files, commands, failures,
+# checks, tasks) is read-only; the user's own notes are separate and editable. Every call checks that the chat exists.
+class LedgerNoteIn(BaseModel):
+    text: str
+
+
+def _ledger_sid(sid: str) -> dict:
+    sess = _session(sid)  # 404 for a chat that does not exist
+    try:
+        sessions.path(sid, create=False)  # and only a valid chat id ever reaches the file system
+    except ValueError:
+        raise fail(400, "session_invalid", "Invalid chat id")
+    return sess
+
+
+@app.get("/api/sessions/{sid}/ledger")
+def get_ledger(sid: str):
+    from .agents import ledger
+    _ledger_sid(sid)
+    led = ledger.load(sid)
+    return {"schema": ledger.SCHEMA, "ledger": led, "view": ledger.view(sid), "servers": ledger.live_servers(sid)}
+
+
+@app.post("/api/sessions/{sid}/ledger/notes")
+def add_ledger_note(sid: str, body: LedgerNoteIn):
+    from .agents import ledger
+    _ledger_sid(sid)
+    try:
+        return ledger.add_note(sid, body.text)
+    except ValueError:
+        raise fail(400, "note_empty", "The note is empty")
+
+
+@app.put("/api/sessions/{sid}/ledger/notes/{nid}")
+def edit_ledger_note(sid: str, nid: str, body: LedgerNoteIn):
+    from .agents import ledger
+    _ledger_sid(sid)
+    try:
+        ok = ledger.edit_note(sid, nid, body.text)
+    except ValueError:
+        raise fail(400, "note_empty", "The note is empty")
+    if not ok:
+        raise fail(404, "note_not_found", "Note not found")
+    return {"ok": True}
+
+
+@app.delete("/api/sessions/{sid}/ledger/notes/{nid}")
+def delete_ledger_note(sid: str, nid: str):
+    from .agents import ledger
+    _ledger_sid(sid)
+    if not ledger.edit_note(sid, nid, None):
+        raise fail(404, "note_not_found", "Note not found")
+    return {"ok": True}
+
+
+@app.delete("/api/sessions/{sid}/ledger")
+def clear_ledger(sid: str):
+    """Forget the chat's ledger (refused while a task runs: it writes the ledger as it goes)."""
+    from .agents import ledger
+    _ledger_sid(sid)
+    if orchestrator.active_run(sid):
+        raise fail(409, "chat_busy", "The chat is working; stop the task first")
+    ledger.clear(sid)
+    return {"ok": True}
+
+
+@app.get("/api/sessions/{sid}/workmem")
+def get_workmem(sid: str):
+    """The last working-memory block sent during a run, or the current disk view while idle."""
+    from .agents import workmem
+    from .agents.runstate import RUNS
+    sess = _ledger_sid(sid)
+    run = next((r for r in RUNS.values() if r.session["id"] == sid), None)
+    if run and run.sent_workmem is not None:
+        return {"text": run.sent_workmem, "running": True, "sent": True}
+
+    class _Idle:  # no task running: only the chat's recorded files (the ledger), nothing made "in this task"
+        steps: list = []
+        started = 0
+    text = workmem.view(run or _Idle(), workspace.session_root(sess), sid)
+    return {"text": text, "running": bool(run)}
+
+
 @app.get("/api/sessions/{sid}/context")
 async def session_context(sid: str, model: str):
     sess = _session(sid) if sid != "new" else {}
@@ -978,6 +1074,7 @@ class ChatIn(BaseModel):
     account_id: str | None = None  # Cloudflare Workers AI
     permission_mode: str | None = None
     plan_mode: bool = False
+    resume: bool = False
     goal_mode: bool = False
     factory_mode: bool = False  # App Factory: eight stages from design to the release package
     attachments: list[dict] = []
@@ -1000,6 +1097,11 @@ async def chat(sid: str, body: ChatIn, request: Request):
         if run:
             return {"run_id": run.id, "steered": True, "cwd": str(workspace.session_root(session))}
         raise fail(409, "run_busy", "This chat is still working; wait for it or stop it first")
+    if body.resume:
+        from .agents.continuity import resumable_checkpoint
+        last = db.query("SELECT MAX(id) AS m FROM messages WHERE session_id=? AND role='user'", (sid,))
+        if not resumable_checkpoint(sid, last[0]["m"] if last else None):
+            raise fail(409, "no_checkpoint", "This chat has no unfinished task to resume.")
     if not (body.model or load_settings().get("active_model")):
         raise fail(400, "no_model", "No model selected; pick a model under the message box")
     if body.permission_mode and body.permission_mode not in policy.MODES:
@@ -1014,25 +1116,59 @@ async def chat(sid: str, body: ChatIn, request: Request):
     root = workspace.session_root(session)
     # Reading and copying attachments (pictures, videos) runs off the event loop: a large file copied here held
     # every other chat's stream and the websocket until it was done.
-    text = await asyncio.to_thread(_with_attachments, body.text, body.attachments, root)
-    run = orchestrator.start_run(session, text, body.model_dump() | {"text": text, "display_text": body.text})
+    saved: list[str] = []
+    text = await asyncio.to_thread(_with_attachments, body.text, body.attachments, root, saved)
+    run = orchestrator.start_run(session, text, body.model_dump() | {"text": text, "display_text": body.text, "saved_attachments": saved})
     return {"run_id": run.id, "cwd": str(root)}
 
 
-def _with_attachments(text: str, attachments: list, root: Path) -> str:
-    saved: list[str] = []
+_attachment_copy_lock = threading.Lock()
+
+
+def _save_attachment(source: Path, folder: Path) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    with _attachment_copy_lock:
+        dest = folder / source.name
+        if dest.exists():
+            with source.open("rb") as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            while dest.exists():
+                with dest.open("rb") as stream:
+                    if hashlib.file_digest(stream, "sha256").hexdigest() == digest:
+                        return dest
+                dest = (folder / digest / source.name if dest.parent == folder
+                        else folder / uuid.uuid4().hex / source.name)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        temp = dest.with_name(f".{uuid.uuid4().hex}.tmp")
+        try:
+            shutil.copyfile(source, temp)
+            os.replace(temp, dest)
+        finally:
+            temp.unlink(missing_ok=True)
+        return dest
+
+
+def _with_attachments(text: str, attachments: list, root: Path, saved: list[str] | None = None) -> str:
+    saved = [] if saved is None else saved
+    seen: dict[str, str] = {}
+    inline_left = 32000
     for a in attachments:  # inline small text attachments as context
         p = Path(a.get("path", ""))
-        if p.is_file() and p.stat().st_size < 200_000 and a.get("kind") == "text":
-            text += f"\n\n[Attached file: {p.name}]\n```\n{p.read_text(encoding='utf-8', errors='replace')}\n```"
-        elif p.is_file() and a.get("kind") in ("image", "binary"):
+        if p.is_file() and a.get("kind") == "text" and p.stat().st_size < 200_000:
+            content = p.read_text(encoding="utf-8", errors="replace")
+            if content in seen:
+                text += f"\n[Attachment {p.name} has the same content as {seen[content]}]"
+                continue
+            seen[content] = p.name
+            if len(content) <= inline_left:
+                inline_left -= len(content)
+                text += f"\n\n[Attached file: {p.name}]\n```\n{content}\n```"
+                continue
+        if p.is_file() and a.get("kind") in ("image", "binary", "text"):
             # Pictures and other files are also copied into the working folder: tools (inspect_media, image editing,
             # a "make one like this") find them there in this and later messages ("the file is not in the folder").
             try:
-                dest = root / "attachments" / p.name
-                if not dest.exists() or dest.stat().st_size != p.stat().st_size:
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(p, dest)
+                dest = _save_attachment(p, root / "attachments")
                 saved.append(dest.relative_to(root).as_posix())
             except (OSError, ValueError):
                 pass
@@ -1252,12 +1388,47 @@ async def fs_upload(sid: str, file: UploadFile, path: str = "", project_id: str 
 
 
 @app.api_route("/api/sessions/{sid}/fs/raw", methods=["GET", "HEAD"])
-def fs_raw(sid: str, path: str, project_id: str | None = None, download: bool = False):
+def fs_raw(request: Request, sid: str, path: str, project_id: str | None = None, download: bool = False,
+           thumbnail: bool = False, fit: bool = False):
+    """thumbnail=true: a small WebP (a screenshot's top strip); with fit=true the whole picture, for gallery and file
+    tiles, which otherwise pulled every multi-megabyte PNG at full size into a chat (open item 14)."""
     p = _find_file(sid, path, project_id)
     if not p.is_file():
         raise HTTPException(404)
+    if thumbnail and not download:
+        try:
+            stat = p.stat()
+            tag = f'"{stat.st_mtime_ns:x}-{stat.st_size:x}-{int(fit)}"'
+            head = {"Cache-Control": "private, no-cache", "ETag": tag}  # same path, new shot: always revalidated
+            if request.headers.get("if-none-match") == tag:
+                return Response(status_code=304, headers=head)
+            return Response(_image_thumbnail(p, stat.st_mtime_ns, stat.st_size, fit), media_type="image/webp",
+                            headers=head)
+        except (OSError, ValueError):
+            raise HTTPException(415, "Thumbnail unavailable") from None
     return FileResponse(p, filename=p.name if download else None,
                         content_disposition_type="attachment" if download else "inline")
+
+
+@lru_cache(maxsize=96)
+def _image_thumbnail(path: Path, mtime_ns: int, size: int, fit: bool = False) -> bytes:
+    from PIL import Image
+    with Image.open(path) as image:
+        if image.format not in {"PNG", "JPEG", "WEBP"}:
+            raise ValueError("unsupported thumbnail format")
+        width, height = image.size
+        if fit:
+            strip = image.convert("RGBA" if image.mode in ("RGBA", "LA", "P") else "RGB")
+            strip.thumbnail((400, 400), Image.Resampling.LANCZOS)
+            with BytesIO() as buffer:
+                strip.save(buffer, format="WEBP", quality=78)
+                return buffer.getvalue()
+        viewport = min(height, width * 2) if height > width * 1.2 else height
+        strip = image.crop((0, 0, width, viewport)).convert("RGB")
+        strip.thumbnail((464, 440), Image.Resampling.LANCZOS)
+        with BytesIO() as buffer:
+            strip.save(buffer, format="WEBP", quality=76)
+            return buffer.getvalue()
 
 
 @app.get("/api/sessions/{sid}/fs/exists")
@@ -2813,6 +2984,69 @@ async def local_runtime_put(pid: str, body: RuntimeIn):
     save_settings({"providers": {pid: {"runtime": None}}})
     save_settings({"providers": {pid: {"runtime": rt}}})
     return {"kind": "lmstudio", "runtime": rt, "lms": bool(router._lms())}
+
+
+@app.post("/api/local/{pid}/profile")
+async def local_runtime_profile(pid: str):
+    """H2: the recommended local profile, applied after the user confirmed it in the UI."""
+    from .llm import local_runtime
+    cfg = load_settings()["providers"].get(pid) or {}
+    if cfg.get("kind") != "ollama" or not cfg.get("local"):
+        raise fail(400, "not_ollama", "The recommended profile is for a local Ollama server")
+    local_runtime.apply_profile()
+    return {"kind": "ollama", **await local_runtime.ollama_status(cfg.get("base_url", "").rstrip("/"))}
+
+
+@app.post("/api/local/{pid}/prefetch")
+async def local_runtime_prefetch(pid: str, body: dict):
+    """H3: read a model's file into the page cache and load it now."""
+    from .llm import local_runtime
+    cfg = load_settings()["providers"].get(pid) or {}
+    if cfg.get("kind") != "ollama" or not cfg.get("local"):
+        raise fail(400, "not_ollama", "Prefetch is for a local Ollama server")
+    model = str(body.get("model") or "")
+    if not model:
+        raise fail(400, "no_model", "No model given")
+    out = await asyncio.to_thread(local_runtime.prefetch, model)
+    try:
+        await router.get_provider(pid).load(model, None)
+        out["loaded"] = True
+    except Exception as e:  # noqa: BLE001
+        out["loaded"], out["error"] = False, str(e)[:200]
+    return out
+
+
+@app.get("/api/colibri")
+async def colibri_status():
+    """Colibri engine: settings, command line, process, /health and /v1/models of its OpenAI-compatible server."""
+    from .llm import colibri
+    return await colibri.status()
+
+
+@app.put("/api/colibri")
+async def colibri_save(body: dict):
+    from .llm import colibri
+    try:
+        colibri.save(body)
+    except ValueError as e:
+        raise fail(400, "bad_colibri", str(e))
+    return await colibri.status()
+
+
+@app.post("/api/colibri/start")
+async def colibri_start():
+    from .llm import colibri
+    out = colibri.start()
+    if not out.get("ok"):
+        raise fail(400, out.get("error", "colibri_start_failed"), out.get("detail") or out.get("error", ""))
+    return {**out, **await colibri.status()}
+
+
+@app.post("/api/colibri/stop")
+async def colibri_stop():
+    from .llm import colibri
+    out = await asyncio.to_thread(colibri.stop)
+    return {**out, **await colibri.status()}
 
 
 @app.post("/api/local/{pid}/restart")

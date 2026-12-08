@@ -2047,5 +2047,797 @@
       "वेब पेज",
       "लैंडिंग पेज"
     ]
+  },
+  "deliver": {
+    "de": [
+      "erstell",
+      "erzeug",
+      "generier",
+      "schreib",
+      "speicher",
+      "exportier",
+      "konvertier",
+      "wandle"
+    ],
+    "fr": [
+      "crée",
+      "créer",
+      "génère",
+      "générer",
+      "écris",
+      "écrire",
+      "enregistr",
+      "export",
+      "convert",
+      "prépar"
+    ],
+    "es": [
+      "crea",
+      "genera",
+      "escrib",
+      "guarda",
+      "export",
+      "convierte",
+      "convertir",
+      "prepar"
+    ],
+    "it": [
+      "crea",
+      "genera",
+      "scriv",
+      "salva",
+      "esport",
+      "convert",
+      "prepar"
+    ],
+    "pt": [
+      "cria",
+      "crie",
+      "gera",
+      "escrev",
+      "salv",
+      "export",
+      "convert",
+      "prepar"
+    ],
+    "nl": [
+      "maak",
+      "genereer",
+      "schrijf",
+      "sla op",
+      "exporteer",
+      "converteer"
+    ],
+    "ru": [
+      "созда",
+      "сгенерир",
+      "напиш",
+      "сохрани",
+      "экспорт",
+      "конверт",
+      "подготов"
+    ],
+    "uk": [
+      "створ",
+      "згенеру",
+      "напиш",
+      "збережи",
+      "експорт",
+      "конверт",
+      "підготу"
+    ],
+    "ar": [
+      "أنشئ",
+      "اكتب",
+      "احفظ",
+      "صدر",
+      "حول",
+      "جهز"
+    ],
+    "fa": [
+      "بساز",
+      "ایجاد",
+      "بنویس",
+      "ذخیره",
+      "تبدیل"
+    ],
+    "zh": [
+      "创建",
+      "生成",
+      "写一",
+      "保存",
+      "导出",
+      "转换",
+      "制作"
+    ],
+    "ja": [
+      "作成",
+      "生成",
+      "書いて",
+      "保存",
+      "書き出",
+      "変換"
+    ],
+    "ko": [
+      "만들",
+      "생성",
+      "작성",
+      "저장",
+      "내보내",
+      "변환"
+    ],
+    "hi": [
+      "बनाओ",
+      "बनाएं",
+      "लिखो",
+      "सहेज",
+      "निर्यात"
+    ]
+  },
+  "todo": {
+    "de": [
+      "aufgabenliste",
+      "to-do",
+      "checkliste",
+      "schritt für schritt"
+    ],
+    "fr": [
+      "liste de tâches",
+      "étape par étape",
+      "liste de contrôle"
+    ],
+    "es": [
+      "lista de tareas",
+      "paso a paso"
+    ],
+    "it": [
+      "lista di attività",
+      "elenco di attività",
+      "passo dopo passo",
+      "passo passo"
+    ],
+    "pt": [
+      "lista de tarefas",
+      "passo a passo"
+    ],
+    "nl": [
+      "takenlijst",
+      "stap voor stap"
+    ],
+    "ru": [
+      "список задач",
+      "пошагово",
+      "чек-лист"
+    ],
+    "uk": [
+      "список завдань",
+      "покроково"
+    ],
+    "ar": [
+      "قائمة المهام",
+      "خطوة بخطوة"
+    ],
+    "fa": [
+      "فهرست کارها",
+      "قدم به قدم"
+    ],
+    "zh": [
+      "任务清单",
+      "待办",
+      "逐步"
+    ],
+    "ja": [
+      "タスクリスト",
+      "やることリスト",
+      "ステップバイステップ"
+    ],
+    "ko": [
+      "할 일 목록",
+      "작업 목록",
+      "단계별"
+    ],
+    "hi": [
+      "कार्य सूची",
+      "चरण दर चरण"
+    ]
+  },
+  "tests": {
+    "de": [
+      "tests ausführ",
+      "führe die tests",
+      "tests laufen",
+      "teste ausführ"
+    ],
+    "fr": [
+      "lance les tests",
+      "exécute les tests",
+      "exécuter les tests",
+      "les tests passent"
+    ],
+    "es": [
+      "ejecuta las pruebas",
+      "ejecutar las pruebas",
+      "corre las pruebas",
+      "ejecuta los tests"
+    ],
+    "it": [
+      "esegui i test",
+      "eseguire i test",
+      "lancia i test"
+    ],
+    "pt": [
+      "execute os testes",
+      "executar os testes",
+      "rode os testes"
+    ],
+    "nl": [
+      "voer de tests uit",
+      "draai de tests"
+    ],
+    "ru": [
+      "запусти тесты",
+      "запустить тесты",
+      "прогони тесты"
+    ],
+    "uk": [
+      "запусти тести",
+      "запустити тести"
+    ],
+    "ar": [
+      "شغل الاختبارات",
+      "نفذ الاختبارات"
+    ],
+    "fa": [
+      "تست‌ها را اجرا",
+      "تست ها را اجرا"
+    ],
+    "zh": [
+      "运行测试",
+      "跑测试"
+    ],
+    "ja": [
+      "テストを実行",
+      "テストを走ら"
+    ],
+    "ko": [
+      "테스트를 실행",
+      "테스트 실행"
+    ],
+    "hi": [
+      "टेस्ट चलाओ",
+      "परीक्षण चलाओ"
+    ]
+  },
+  "failure": {
+    "de": [
+      "fehlgeschlagen",
+      "nicht erstellt",
+      "konnte nicht",
+      "nicht möglich",
+      "nicht abgeschlossen",
+      "funktioniert nicht"
+    ],
+    "fr": [
+      "échoué",
+      "échec",
+      "n'a pas pu",
+      "impossible de",
+      "pas été créé",
+      "ne fonctionne pas"
+    ],
+    "es": [
+      "falló",
+      "fallido",
+      "no se pudo",
+      "no pude",
+      "no funciona",
+      "no se ha creado"
+    ],
+    "it": [
+      "fallit",
+      "non è stato possibile",
+      "non sono riuscit",
+      "non funziona",
+      "non è stato creato"
+    ],
+    "pt": [
+      "falhou",
+      "não foi possível",
+      "não consegui",
+      "não funciona",
+      "não foi criado"
+    ],
+    "nl": [
+      "mislukt",
+      "kon niet",
+      "werkt niet",
+      "niet gemaakt"
+    ],
+    "ru": [
+      "не удалось",
+      "не работает",
+      "не создан"
+    ],
+    "uk": [
+      "не вдалося",
+      "не працює",
+      "не створено"
+    ],
+    "ar": [
+      "فشل",
+      "لم أتمكن",
+      "تعذر"
+    ],
+    "fa": [
+      "ناموفق",
+      "نتوانستم",
+      "شکست"
+    ],
+    "zh": [
+      "失败",
+      "无法",
+      "未能"
+    ],
+    "ja": [
+      "失敗",
+      "できませんでした"
+    ],
+    "ko": [
+      "실패",
+      "할 수 없었",
+      "못했"
+    ],
+    "hi": [
+      "विफल",
+      "नहीं कर सका",
+      "असफल"
+    ]
+  },
+  "howto": {
+    "de": [
+      "wie kann",
+      "wie mache",
+      "wie geht",
+      "erklär"
+    ],
+    "fr": [
+      "comment ",
+      "expliqu"
+    ],
+    "es": [
+      "cómo",
+      "como puedo",
+      "explica"
+    ],
+    "it": [
+      "come posso",
+      "come si",
+      "spiega"
+    ],
+    "pt": [
+      "como posso",
+      "como faço",
+      "explica"
+    ],
+    "nl": [
+      "hoe kan",
+      "hoe doe",
+      "leg uit"
+    ],
+    "ru": [
+      "как ",
+      "объясни"
+    ],
+    "uk": [
+      "як ",
+      "поясни"
+    ],
+    "ar": [
+      "كيف",
+      "اشرح"
+    ],
+    "fa": [
+      "چگونه",
+      "چطور",
+      "توضیح"
+    ],
+    "zh": [
+      "如何",
+      "怎么",
+      "解释"
+    ],
+    "ja": [
+      "どうやって",
+      "説明して"
+    ],
+    "ko": [
+      "어떻게",
+      "설명해"
+    ],
+    "hi": [
+      "कैसे",
+      "समझाओ"
+    ]
+  },
+  "calc": {
+    "de": [
+      "berechn",
+      "wie viele tage"
+    ],
+    "fr": [
+      "calcul",
+      "combien de jours"
+    ],
+    "es": [
+      "calcul",
+      "cuántos días"
+    ],
+    "it": [
+      "calcol",
+      "quanti giorni"
+    ],
+    "pt": [
+      "calcul",
+      "quantos dias"
+    ],
+    "nl": [
+      "bereken",
+      "hoeveel dagen"
+    ],
+    "ru": [
+      "вычисл",
+      "посчита",
+      "сколько дней"
+    ],
+    "uk": [
+      "обчисл",
+      "порахуй",
+      "скільки днів"
+    ],
+    "ar": [
+      "احسب",
+      "كم يوم"
+    ],
+    "fa": [
+      "محاسبه",
+      "چند روز"
+    ],
+    "zh": [
+      "计算",
+      "多少天"
+    ],
+    "ja": [
+      "計算",
+      "何日"
+    ],
+    "ko": [
+      "계산",
+      "며칠"
+    ],
+    "hi": [
+      "गणना",
+      "कितने दिन"
+    ]
+  },
+  "sheet_file": {
+    "de": [
+      "tabellenkalkulation"
+    ],
+    "fr": [
+      "tableur",
+      "feuille de calcul"
+    ],
+    "es": [
+      "hoja de cálculo"
+    ],
+    "it": [
+      "foglio di calcolo",
+      "foglio elettronico"
+    ],
+    "pt": [
+      "planilha",
+      "folha de cálculo"
+    ],
+    "nl": [
+      "rekenblad"
+    ],
+    "ru": [
+      "электронную таблиц",
+      "электронная таблиц"
+    ],
+    "uk": [
+      "електронну таблиц",
+      "електронна таблиц"
+    ],
+    "ar": [
+      "جدول بيانات"
+    ],
+    "fa": [
+      "صفحه گسترده"
+    ],
+    "zh": [
+      "电子表格"
+    ],
+    "ja": [
+      "スプレッドシート"
+    ],
+    "ko": [
+      "스프레드시트"
+    ],
+    "hi": [
+      "स्प्रेडशीट"
+    ]
+  },
+  "slides_file": {
+    "de": [
+      "präsentation",
+      "folien"
+    ],
+    "fr": [
+      "présentation",
+      "diapositive"
+    ],
+    "es": [
+      "presentación",
+      "diapositiva"
+    ],
+    "it": [
+      "presentazione",
+      "diapositiv"
+    ],
+    "pt": [
+      "apresentação",
+      "diapositivo"
+    ],
+    "nl": [
+      "presentatie"
+    ],
+    "ru": [
+      "презентаци",
+      "слайд"
+    ],
+    "uk": [
+      "презентаці",
+      "слайд"
+    ],
+    "ar": [
+      "عرض تقديمي",
+      "شرائح"
+    ],
+    "fa": [
+      "اسلاید"
+    ],
+    "zh": [
+      "演示文稿",
+      "幻灯片"
+    ],
+    "ja": [
+      "プレゼン",
+      "スライド"
+    ],
+    "ko": [
+      "프레젠테이션",
+      "슬라이드"
+    ],
+    "hi": [
+      "प्रस्तुति",
+      "स्लाइड"
+    ]
+  },
+  "file_word": {
+    "de": [
+      "datei"
+    ],
+    "fr": [
+      "fichier"
+    ],
+    "es": [
+      "archivo",
+      "fichero"
+    ],
+    "it": [
+      "file "
+    ],
+    "pt": [
+      "arquivo",
+      "ficheiro"
+    ],
+    "nl": [
+      "bestand"
+    ],
+    "ru": [
+      "файл"
+    ],
+    "uk": [
+      "файл"
+    ],
+    "ar": [
+      "ملف"
+    ],
+    "fa": [
+      "فایل"
+    ],
+    "zh": [
+      "文件"
+    ],
+    "ja": [
+      "ファイル"
+    ],
+    "ko": [
+      "파일"
+    ],
+    "hi": [
+      "फ़ाइल",
+      "फाइल"
+    ]
+  },
+  "change_claim": {
+    "de": [
+      "habe aktualisiert",
+      "aktualisiert",
+      "geändert",
+      "bearbeitet",
+      "korrigiert",
+      "behoben",
+      "hinzugefügt",
+      "gespeichert",
+      "erstellt",
+      "ausgeführt",
+      "wurde aktualisiert",
+      "wurde erstellt"
+    ],
+    "fr": [
+      "j'ai mis à jour",
+      "mis à jour",
+      "j'ai modifié",
+      "modifié",
+      "corrigé",
+      "ajouté",
+      "enregistré",
+      "créé",
+      "exécuté",
+      "a été créé",
+      "a été modifié"
+    ],
+    "es": [
+      "he actualizado",
+      "actualicé",
+      "actualizado",
+      "he modificado",
+      "modifiqué",
+      "corregí",
+      "he corregido",
+      "añadí",
+      "he añadido",
+      "guardé",
+      "he guardado",
+      "creé",
+      "he creado",
+      "ejecuté",
+      "se ha creado"
+    ],
+    "it": [
+      "ho aggiornato",
+      "aggiornato",
+      "ho modificato",
+      "modificato",
+      "ho corretto",
+      "ho aggiunto",
+      "ho salvato",
+      "ho creato",
+      "ho eseguito",
+      "è stato creato"
+    ],
+    "pt": [
+      "atualizei",
+      "atualizado",
+      "modifiquei",
+      "alterei",
+      "corrigi",
+      "adicionei",
+      "salvei",
+      "guardei",
+      "criei",
+      "executei",
+      "foi criado"
+    ],
+    "nl": [
+      "heb bijgewerkt",
+      "bijgewerkt",
+      "gewijzigd",
+      "aangepast",
+      "gecorrigeerd",
+      "toegevoegd",
+      "opgeslagen",
+      "aangemaakt",
+      "uitgevoerd"
+    ],
+    "ru": [
+      "обновил",
+      "изменил",
+      "исправил",
+      "добавил",
+      "сохранил",
+      "создал",
+      "выполнил",
+      "запустил",
+      "был создан",
+      "было обновлено"
+    ],
+    "uk": [
+      "оновив",
+      "змінив",
+      "виправив",
+      "додав",
+      "зберіг",
+      "створив",
+      "виконав",
+      "запустив"
+    ],
+    "ar": [
+      "قمت بتحديث",
+      "قمت بتعديل",
+      "قمت بإنشاء",
+      "قمت بحفظ",
+      "قمت بإضافة",
+      "قمت بتشغيل",
+      "تم تحديث",
+      "تم إنشاء",
+      "تم حفظ",
+      "تم تعديل"
+    ],
+    "fa": [
+      "به‌روزرسانی کردم",
+      "به روز کردم",
+      "ویرایش کردم",
+      "تغییر دادم",
+      "اصلاح کردم",
+      "اضافه کردم",
+      "ذخیره کردم",
+      "ایجاد کردم",
+      "اجرا کردم"
+    ],
+    "zh": [
+      "已更新",
+      "已修改",
+      "已修复",
+      "已添加",
+      "已保存",
+      "已创建",
+      "已运行",
+      "已执行",
+      "我更新了",
+      "我修改了",
+      "我创建了"
+    ],
+    "ja": [
+      "更新しました",
+      "変更しました",
+      "修正しました",
+      "追加しました",
+      "保存しました",
+      "作成しました",
+      "実行しました"
+    ],
+    "ko": [
+      "업데이트했",
+      "수정했",
+      "변경했",
+      "추가했",
+      "저장했",
+      "생성했",
+      "만들었",
+      "실행했"
+    ],
+    "hi": [
+      "अपडेट कर दिया",
+      "अपडेट किया",
+      "बदल दिया",
+      "ठीक कर दिया",
+      "जोड़ दिया",
+      "सहेज लिया",
+      "बना दिया",
+      "चला दिया"
+    ]
   }
 }

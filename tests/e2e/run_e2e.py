@@ -78,8 +78,83 @@ async def ws_read(url, seconds):
     return out
 
 
+async def p0_documents(c):
+    sid, run = await new_chat(c, "P0DOC. Create a PDF and DOCX report.", ui_lang="en")
+    check("P0 report task finishes", await wait_done(c, sid, 25))
+    messages = await msgs(c, sid)
+    meta = messages[-1].get("meta", {}) if messages else {}
+    root = Path(run.get("cwd", "."))
+    check("P0 both output files exist", all((root / f"report.{ext}").is_file() for ext in ("pdf", "docx")))
+    check("P0 each deliverable and the joint check verified",
+          [t.get("state") for t in meta.get("todos") or []] == ["verified"] * 3, meta.get("todos"))
+    check("P0 HTML source did not trigger browser or shell",
+          not any((s.get("data") or {}).get("tool", "").startswith("browser_")
+                  or (s.get("data") or {}).get("tool") in ("run", "start")
+                  for s in meta.get("steps") or []))
+    check("P0 completed result has no resume action", meta.get("status") == "ok" and meta.get("resumable") is False)
+    response = await c.post(f"{APP}/api/sessions/{sid}/chat",
+                            json={"text": "Continue", "model": "mock:mock-1", "resume": True})
+    check("P0 completed result cannot start a phantom continuation", response.status_code == 409)
+
+
+async def p0_resume(c):
+    sid, run = await new_chat(c, "P0RESUME. Explain how to organize a report.", ui_lang="en")
+    for _ in range(50):
+        if any("P0RESUME" in call["last"] for call in mock_log()):
+            break
+        await asyncio.sleep(0.2)
+    await c.post(f"{APP}/api/runs/{run['run_id']}/cancel")
+    check("P0 interrupted task stops", await wait_done(c, sid, 15))
+    meta = (await msgs(c, sid))[-1].get("meta", {})
+    check("P0 interruption retains a checkpoint", meta.get("status") == "cancelled" and meta.get("resumable") is True)
+    response = await c.post(f"{APP}/api/sessions/{sid}/chat",
+                            json={"text": "Continue", "model": "mock:mock-1", "resume": True, "ui_lang": "en"})
+    check("P0 valid continuation accepted", response.status_code == 200)
+    check("P0 continuation finishes", await wait_done(c, sid, 15))
+    message = (await msgs(c, sid))[-1]
+    check("P0 continuation receives the original request and clears resume",
+          "original request has resumed" in message["content"] and message["meta"].get("resumable") is False)
+
+
+async def p1_task_switch(c):
+    sid, run = await new_chat(c, "P1PROJECT. Create project.md in this working directory.", ui_lang="en")
+    check("P1 project task finishes", await wait_done(c, sid, 20))
+    project = Path(run["cwd"]) / "project.md"
+    check("P1 initial project file exists", project.is_file())
+    initial = project.read_bytes() if project.is_file() else b""
+    chat = f"{APP}/api/sessions/{sid}/chat"
+    response = await c.post(chat, json={"model": "mock:mock-1", "ui_lang": "tr",
+                                        "text": "P1_TRANSLATE_SOURCE\nThe server is running. The report is ready.\n\n"
+                                                "Bunu Türkçeye çevir."})
+    check("P1 translation completes in the same chat", response.status_code == 200 and await wait_done(c, sid, 20))
+    message = (await msgs(c, sid))[-1]
+    check("P1 translation stays read-only",
+          "Sunucu çalışıyor" in message["content"] and not any((s.get("data") or {}).get("tool")
+                                                              for s in message["meta"].get("steps") or []))
+    response = await c.post(chat, json={"model": "mock:mock-1", "ui_lang": "en",
+                                        "text": "P1RETURN. Read the existing project.md and summarize what you found."})
+    check("P1 project follow-up finishes", response.status_code == 200 and await wait_done(c, sid, 20))
+    message = (await msgs(c, sid))[-1]
+    check("P1 follow-up reads the real project path",
+          initial and project.read_bytes() == initial and
+          any(s["status"] == "done" and (s.get("data") or {}).get("tool") == "read_file" and
+              (s.get("data") or {}).get("path") == "project.md" for s in message["meta"].get("steps") or []))
+    response = await c.get(f"{APP}/api/sessions/{sid}/context", params={"model": "mock:mock-1"})
+    ctx = response.json()
+    check("P1 final context has one model, window and breakdown",
+          response.status_code == 200 and ctx.get("model") == "mock:mock-1" and
+          0 < ctx.get("used", 0) <= ctx.get("current", 0) and bool(ctx.get("stats")))
+
+
 async def main():
     async with httpx.AsyncClient(timeout=60) as c:
+        if "--p0-only" in sys.argv:
+            await p0_documents(c)
+            await p0_resume(c)
+            return int(not all(ok for _, ok in results))
+        if "--p1-only" in sys.argv:
+            await p1_task_switch(c)
+            return int(not all(ok for _, ok in results))
         h = (await c.get(f"{APP}/api/health")).json()
         print("version", h["version"])
 
@@ -92,7 +167,12 @@ async def main():
         title = next(s for s in (await c.get(f"{APP}/api/sessions")).json() if s["id"] == sid)
         check("chat title written by the model", title["title"] == "Deneme Sohbeti", title["title"])
         first = [x for x in mock_log() if x["last"].startswith("merhaba")]
-        check("small talk prompt is lean (<3500 chars)", first and first[0]["sys_chars"] < 3500, first[0]["sys_chars"] if first else "")
+        # the working folder's path is counted out: its length depends on the machine's temp folder, not on the prompt
+        lean = bool(first) and first[0]["sys_chars"] - len(first[0].get("sys", "").split("Working directory: ", 1)[-1]
+                                                          .split("\n", 1)[0]) < 3500
+        check("small talk prompt is lean (<3500 chars)", lean, first[0]["sys_chars"] if first else "")
+        if first and not lean:
+            Path(SP.parent / "aiiq-e2e-smalltalk-prompt.txt").write_text(first[0].get("sys", ""), encoding="utf-8")
 
         # 2. a file task through the tag protocol
         sid, r = await new_chat(c, "DOSYA t.txt olustur")
@@ -226,6 +306,9 @@ async def main():
         m = await msgs(c, sid)
         ans = m[-1]["content"]
         check("fake pdf answer carries the warning", ans.startswith("> ⚠️") and "donanim_raporu.pdf" in ans.split("\n")[0], ans[:120])
+        meta = m[-1].get("meta") or {}
+        check("a not-delivered answer is not recorded as ok", meta.get("status") == "budget" and meta.get("resumable"),
+              f"{meta.get('status')} resumable={meta.get('resumable')}")
         calls = mock_log()[n0:]
         check("model was told the file is missing (twice)", sum("Checked on disk" in x["last"] for x in calls) == 2,
               sum("Checked on disk" in x["last"] for x in calls))
@@ -239,7 +322,8 @@ async def main():
         check("held-answer task finishes", await wait_done(c, sid))
         ans = (await msgs(c, sid))[-1]["content"]
         calls = mock_log()[n0:]
-        check("the app check was sent", any("[App note]" in x["last"] for x in calls))
+        check("the app check was sent", any("[App note]" in x["last"] for x in calls),
+              " | ".join(x["last"][-160:] for x in calls[1:]))
         check("full answer kept over the short note", "TAM CEVAP" in ans and "sunucu yok" not in ans, ans[:80])
 
         # 8c2. a script run before it was written: the model is told the file does not exist (no web search)
@@ -247,9 +331,13 @@ async def main():
         sid, r = await new_chat(c, "NOFILE hesap.py yaz ve calistir")
         check("missing-file task finishes", await wait_done(c, sid))
         calls = mock_log()[n0:]
-        check("model told the file does not exist", any("does NOT exist" in x["last"] for x in calls))
-        check("missing-file task wrote and ran it", (Path(r["cwd"]) / "hesap.py").exists()
-              and "55" in (await msgs(c, sid))[-1]["content"])
+        check("model told the file does not exist", any("does NOT exist" in x["last"] or "never written" in x["last"]
+                                                        for x in calls),
+              " | ".join(x["last"][-240:] for x in calls[1:3]))
+        last = (await msgs(c, sid))[-1]
+        check("missing-file task wrote and ran it", (Path(r["cwd"]) / "hesap.py").exists() and "55" in last["content"],
+              f"file={(Path(r['cwd']) / 'hesap.py').exists()} answer={last['content'][:160]!r} "
+              f"status={(last.get('meta') or {}).get('status')}")
 
         # 8c3. a reply that turns into one repeated token is never shown or stored; one cooler retry fixes it
         sid, r = await new_chat(c, "GARBAGE bir cevap ver")
@@ -291,7 +379,7 @@ if __name__ == "__main__":
     DATA.mkdir(parents=True)
     LOG.unlink(missing_ok=True)
     (DATA / "settings.json").write_text(json.dumps({
-        "language": "tr", "permission_mode": "full", "active_model": "mock:mock-1",
+        "language": "tr", "permission_mode": "full", "active_model": "mock:mock-1", "notify": {"channels": []},
         "providers": {"mock": {"name": "Mock", "kind": "openai", "base_url": f"{MOCK}/v1", "enabled": True}}}), encoding="utf-8")
     (DATA / "secrets.json").write_text(json.dumps({"mock_api_key": "test-key-for-the-mock"}), encoding="utf-8")
     env = {**os.environ, "AIIQ_DATA": str(DATA), "PYTHONIOENCODING": "utf-8", "AIIQ_NET_SIM": str(SP / "net_down"),

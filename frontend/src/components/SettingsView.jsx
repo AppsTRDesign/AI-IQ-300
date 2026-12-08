@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle, AlertTriangle, Bot, Check, CheckCircle2, ChevronDown, Cloud, Cpu, Eye, EyeOff, FileText, Gauge, Globe,
   Info, KeyRound, Languages, Loader2, Monitor, Moon, Palette, Plus, RefreshCw, Save, Search, Server, ShieldCheck, Sun,
-  Trash2, X, Zap, Network, Plug, Volume2, Pencil, HardDrive, Power, LogIn, LogOut, Film, AudioLines, MessageSquarePlus, Play, Link2, Sparkles, Smartphone,
+  Trash2, X, Zap, Network, Plug, Volume2, Pencil, HardDrive, Power, LogIn, LogOut, Film, AudioLines, MessageSquarePlus, Play, Link2, Sparkles, Smartphone, Bell,
 } from "lucide-react";
 import VoicesPane from "./VoicesPane";
 import ConnectionsPane from "./ConnectionsPane";
 import RemotePane from "./RemotePane";
+import NotifyPane from "./NotifyPane";
 import { GenderIcon } from "./VoiceLibrary";
 import { edgeVoices, speak, speechOpts, speechSupported, voicesFor } from "../lib/speech";
 import { useStore, useT } from "../lib/store";
@@ -33,6 +34,7 @@ const TABS = [
   { id: "mcp", icon: Plug, key: "set_mcp" },
   { id: "security", icon: ShieldCheck, key: "set_security" },
   { id: "remote", icon: Smartphone, key: "set_remote" },
+  { id: "notify", icon: Bell, key: "set_notify" },
   { id: "languages", icon: Languages, key: "set_languages" },
 ];
 
@@ -464,6 +466,89 @@ function RtRow({ label, desc, children }) {
   );
 }
 
+// Colibri: its `coli serve` OpenAI-compatible server started / stopped from here, with health, models and log.
+function ColibriRuntime({ id }) {
+  const t = useT();
+  const st = useStore.getState();
+  const [s, setS] = useState(null);
+  const [form, setForm] = useState(null);
+  const [busy, setBusy] = useState("");
+  const load = () => api.get("/api/colibri").then((r) => { setS(r); setForm((f) => f || r.config); }).catch(() => setS({ error: true }));
+  useEffect(() => { load(); const i = setInterval(load, 5000); return () => clearInterval(i); }, []);
+  if (!s) return <div className="flex items-center gap-2 text-xs text-muted"><Loader2 size={13} className="animate-spin" />{t("loading")}</div>;
+  if (s.error || !form) return null;
+  const errText = (e) => (t(e) !== e ? t(e) : e);
+  const save = async () => {
+    setBusy("save");
+    try { const r = await api.put("/api/colibri", form); setS(r); setForm(r.config); st.notify(t("saved"), "ok"); st.loadProviderModels(id, true); }
+    catch (e) { st.notify(t("save_failed"), "error", e.message); }
+    setBusy("");
+  };
+  const act = async (what) => {
+    setBusy(what);
+    try { const r = await api.post(`/api/colibri/${what}`); setS(r); if (what === "start") st.notify(t("colibri_starting"), "ok"); }
+    catch (e) { st.notify(t("colibri_start_failed"), "error", errText(e.code || e.message)); }
+    setBusy("");
+  };
+  const health = { ready: "bg-ok/10 text-ok", loading: "bg-warn/10 text-warn", restarting: "bg-warn/10 text-warn", auth: "bg-danger/10 text-danger", down: "bg-hover text-subtle" }[s.health];
+  const field = (k, label, ph, num) => (
+    <label className="flex min-w-0 flex-col gap-1 text-[11.5px] text-muted">{label}
+      <input className={inputCls + " font-mono text-xs"} value={form[k] ?? ""} placeholder={ph} inputMode={num ? "numeric" : undefined}
+        onChange={(e) => setForm({ ...form, [k]: num ? e.target.value.replace(/\D/g, "") : e.target.value })} />
+    </label>
+  );
+  return (
+    <div className="rounded-xl border border-line p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="flex items-center gap-2 text-[13px] font-semibold"><HardDrive size={14} className="text-accent" />{t("colibri_title")}</span>
+        <span className={`rounded-md px-1.5 py-px text-[10px] ${health}`}>{t(`colibri_health_${s.health}`)}</span>
+        <div className="ml-auto flex gap-1.5">
+          {s.process ? (
+            <Button className="!px-2.5 !py-1 text-xs" disabled={!!busy} onClick={() => act("stop")}>
+              {busy === "stop" ? <Loader2 size={13} className="animate-spin" /> : <Power size={13} />}{t("colibri_stop")}</Button>
+          ) : (
+            <Button className="!px-2.5 !py-1 text-xs" variant="primary" disabled={!!busy || s.health === "ready"} onClick={() => act("start")}>
+              {busy === "start" ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />}{t("colibri_start")}</Button>
+          )}
+        </div>
+      </div>
+      <p className="mt-0.5 text-[11px] leading-snug text-subtle">{t("colibri_desc")}</p>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        {field("dir", t("colibri_dir"), "C:\\colibri")}
+        {field("model_dir", t("colibri_model_dir"), "~/colibri-models/glm-5.2-int4")}
+        {field("model_id", t("colibri_model_id"), "colibri")}
+        {field("port", t("colibri_port"), "8000", true)}
+        {field("ctx", t("colibri_ctx"), t("prof_auto"), true)}
+        {field("kv_slots", t("colibri_kv_slots"), "1", true)}
+        {field("ram_gb", t("colibri_ram_gb"), t("prof_auto"), true)}
+        {field("max_tokens", t("colibri_max_tokens"), t("prof_auto"), true)}
+        {field("python", t("colibri_python"), "python")}
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <Button className="!px-2.5 !py-1 text-xs" disabled={!!busy} onClick={save}>
+          {busy === "save" ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}{t("save")}</Button>
+        {!s.launcher && form.dir && <span className="flex items-center gap-1 text-[11px] text-warn"><AlertTriangle size={12} />{t("colibri_no_launcher")}</span>}
+      </div>
+      {s.models?.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {s.models.map((m) => (
+            <span key={m.id} className="rounded-lg bg-hover px-2 py-0.5 font-mono text-[11px]">{m.id}{m.context ? ` · ${formatTokens(m.context)}` : ""}</span>
+          ))}
+        </div>
+      )}
+      <div className="mt-2 text-[11px] text-subtle">{t("colibri_command")}</div>
+      <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-hover px-2 py-1.5 font-mono text-[10.5px]">{s.command}</pre>
+      <p className="mt-1 text-[11px] leading-snug text-subtle">{t("colibri_setup_hint")}</p>
+      {s.log && (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-[11px] text-muted">{t("colibri_log")}</summary>
+          <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-hover px-2 py-1.5 font-mono text-[10.5px]">{s.log}</pre>
+        </details>
+      )}
+    </div>
+  );
+}
+
 function LocalRuntime({ id, cfg }) {
   const t = useT();
   const st = useStore.getState();
@@ -521,6 +606,17 @@ function LocalRuntime({ id, cfg }) {
   const win = rt.platform === "win32";
   const cmds = Object.entries(v).filter(([k]) => k !== "OLLAMA_CONTEXT_LENGTH")
     .map(([k, val]) => (val ? (win ? `setx ${k} ${val}` : `export ${k}=${val}`) : null)).filter(Boolean);
+  // H2: the recommended local profile, one button, confirmed with exactly what it changes.
+  const applyProfile = async () => {
+    const ok = await st.confirm({ title: t("rt_profile_title"), message: t("rt_profile_confirm"),
+      items: [t("rt_profile_fa"), t("rt_profile_kv"), t("rt_profile_parallel"), t("rt_profile_keep"), t("rt_profile_threads"), t("rt_profile_ctx")],
+      confirmLabel: t("rt_profile_apply") });
+    if (!ok) return;
+    setBusy("profile");
+    try { setRt(await api.post(`/api/local/${id}/profile`)); st.notify(t("rt_profile_done"), "ok"); }
+    catch (e) { st.notify(t("rt_profile_failed"), "error", e.message); }
+    finally { setBusy(""); }
+  };
   const restart = async () => {
     setBusy("restart");
     const r = await api.post(`/api/local/${id}/restart`).catch((e) => ({ ok: false, error: e.message }));
@@ -542,6 +638,18 @@ function LocalRuntime({ id, cfg }) {
         )}
       </div>
       <p className="mt-0.5 text-[11px] leading-snug text-subtle">{t("rt_ollama_desc")}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-accent-soft/50 px-2.5 py-1.5 text-[11.5px]">
+        <span className="min-w-0 flex-1 text-muted">{rt.profile ? t("rt_profile_on") : t("rt_profile_hint")}</span>
+        <Button className="!px-2.5 !py-1 text-xs" variant={rt.profile ? undefined : "primary"} disabled={!!busy} onClick={applyProfile}>
+          {busy === "profile" ? <Loader2 size={13} className="animate-spin" /> : <Gauge size={13} />}{t("rt_profile_button")}
+        </Button>
+      </div>
+      {rt.disk === "HDD" && (
+        <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-warn/10 px-2.5 py-1.5 text-[11px] text-warn">
+          <AlertTriangle size={12} className="mt-px shrink-0" />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{t("rt_disk_hdd", { path: rt.models_dir || "" })}</span>
+        </div>
+      )}
       {rt.pending?.length > 0 && (
         <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-warn/10 px-2.5 py-1.5 text-[11px] text-warn"><AlertTriangle size={12} className="mt-px shrink-0" />{t("rt_pending", { n: rt.pending.length })}</div>
       )}
@@ -584,6 +692,10 @@ function LocalRuntime({ id, cfg }) {
           {+v.OLLAMA_NUM_PARALLEL > 1 && (
             <div className="mt-1.5 flex items-start gap-1.5 text-[11px] text-warn"><AlertTriangle size={12} className="mt-px shrink-0" />{t("rt_parallel_warn", { n: v.OLLAMA_NUM_PARALLEL })}</div>
           )}
+        </RtRow>
+        <RtRow label={t("rt_keep_alive")} desc={t("rt_keep_alive_desc")}>
+          <Segmented value={v.OLLAMA_KEEP_ALIVE || ""} onChange={set("OLLAMA_KEEP_ALIVE")}
+            options={[auto, { id: "10m", label: t("rt_min", { n: 10 }) }, { id: "30m", label: t("rt_min", { n: 30 }) }, { id: "1h", label: t("rt_hour", { n: 1 }) }, { id: "-1", label: t("rt_keep_forever") }]} />
         </RtRow>
         <RtRow label={t("rt_max_loaded")} desc={t("rt_max_loaded_desc")}>
           <RangeField value={v.OLLAMA_MAX_LOADED_MODELS ? +v.OLLAMA_MAX_LOADED_MODELS : null} min={1} max={8} auto={t("prof_auto")} autoAt={3} onCommit={set("OLLAMA_MAX_LOADED_MODELS")} />
@@ -641,6 +753,16 @@ function MemoryGuard() {
         </>
       )}
       <div className="mt-1 divide-y divide-line">
+        {/* The master switch first: off = nothing of the guard runs for Ollama or LM Studio (saved in settings.json) */}
+        <RtRow label={t("guard_enabled")} desc={t("guard_enabled_desc")}>
+          <Toggle checked={g.enabled !== false} onChange={(v) => save({ enabled: v })} />
+        </RtRow>
+        {g.enabled === false ? (
+          <div className="py-2 text-[11.5px] text-subtle">{t("guard_off_note")}</div>
+        ) : (<>
+        <RtRow label={t("guard_spare_core")} desc={t("guard_spare_core_desc")}>
+          <Toggle checked={!!g.spare_core} onChange={(v) => save({ spare_core: v })} />
+        </RtRow>
         <RtRow label={t("guard_load_check")} desc={t("guard_load_check_desc")}>
           <Segmented value={g.load_check === "warn" ? "warn" : "block"} onChange={(v) => {
             if (v === "warn" && !window.confirm(t("guard_warn_confirm"))) return;
@@ -652,12 +774,10 @@ function MemoryGuard() {
             auto={t("guard_reserve_auto", { v: m.reserve_auto_gb ?? "?" })} autoAt={m.reserve_auto_gb || 3}
             onCommit={(v) => save({ reserve_gb: v ?? 0 })} />
         </RtRow>
-        <RtRow label={t("guard_enabled")} desc={t("guard_enabled_desc")}>
-          <Toggle checked={g.enabled !== false} onChange={(v) => save({ enabled: v })} />
-        </RtRow>
         <RtRow label={t("guard_emergency")} desc={t("guard_emergency_desc")}>
           <Toggle checked={!!g.emergency_unload} onChange={(v) => save({ emergency_unload: v })} />
         </RtRow>
+        </>)}
       </div>
     </div>
   );
@@ -777,8 +897,14 @@ function ProviderCard({ id, cfg, hasKey }) {
                 <RangeField value={cfg.concurrency || null} min={1} max={32} auto="3" autoAt={3} onCommit={(v) => save({ concurrency: v || 0 })} /></div>
             </div>
           )}
-          {cfg.local && <LocalRuntime id={id} cfg={cfg} />}
-          {cfg.local && <MemoryGuard />}
+          {cfg.experimental && (
+            <div className="flex items-start gap-1.5 rounded-lg bg-warn/10 px-2.5 py-1.5 text-[11.5px] text-warn">
+              <AlertTriangle size={12} className="mt-px shrink-0" /><span>{t("provider_experimental_colibri")}</span>
+            </div>
+          )}
+          {cfg.colibri && <ColibriRuntime id={id} />}
+          {cfg.local && !cfg.experimental && <LocalRuntime id={id} cfg={cfg} />}
+          {cfg.local && !cfg.colibri && <MemoryGuard />}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
             {["anthropic", "gemini"].includes(cfg.kind)  /* these APIs are always used streaming */
               ? <span className="flex items-center gap-1.5 text-subtle" title={t("streaming_always_desc")}><Check size={13} className="text-ok" /> {t("streaming_always")}</span>
@@ -881,6 +1007,10 @@ function Context() {
           min={40} max={95} unit="%" onCommit={(v) => save({ compress_threshold: v })} />
         <SliderRow label={t("keep_recent")} desc={t("keep_recent_desc")} value={s.context.keep_recent ?? 6}
           min={0} max={20} onCommit={(v) => save({ keep_recent: v })} />
+        <SliderRow label={t("soft_request_tokens")} desc={t("soft_request_tokens_desc")} value={s.context.soft_request_tokens ?? 96000}
+          min={8000} max={1000000} log format={formatTokens} onCommit={(v) => save({ soft_request_tokens: v })} />
+        <SliderRow label={t("max_request_tokens")} desc={t("max_request_tokens_desc")} value={s.context.max_request_tokens ?? 200000}
+          min={0} max={2000000} log format={formatTokens} zeroLabel={t("budget_unlimited")} onCommit={(v) => save({ max_request_tokens: v })} />
       </Card>
       {ctx && (
         <Card title={t("context_window")} desc={ctx.model}>
@@ -951,6 +1081,11 @@ function BrowserAgentCard() {
   const mb = status?.profile_bytes || 0;
   return (
     <Card title={t("browser_agent")} desc={t("browser_agent_desc")}>
+      <Row label={t("browser_engine")} desc={t("browser_engine_desc")}>
+        <Select value={cfg.engine || "auto"} onChange={(v) => st.updateSettings({ browser: { engine: v } })}
+          options={[{ value: "auto", label: t("browser_engine_auto") }, { value: "playwright_mcp", label: "Playwright MCP" },
+            { value: "builtin", label: t("browser_engine_builtin") }]} />
+      </Row>
       <Row tight label={t("browser_visible")} desc={t("browser_visible_desc")}>
         <Toggle checked={cfg.visible !== false} onChange={(v) => st.updateSettings({ browser: { visible: v } })} />
       </Row>
@@ -1313,6 +1448,12 @@ function Security() {
         <SliderRow label={t("command_timeout")} desc={t("command_timeout_desc")} value={s.agent.command_timeout} min={10} max={3600} step={10} unit="s" onCommit={agent("command_timeout")} />
         <SliderRow label={t("server_ttl")} desc={t("server_ttl_desc")} value={s.agent.server_ttl_minutes ?? 0} min={0} max={120} unit={t("unit_m")} zeroLabel={t("vs_off")}
           onCommit={agent("server_ttl_minutes")} />
+        <SliderRow label={t("task_budget_tokens")} desc={t("task_budget_tokens_desc")} value={s.agent.max_task_tokens ?? 5000000} min={0} max={100000000} log
+          format={formatTokens} zeroLabel={t("budget_unlimited")} onCommit={agent("max_task_tokens")} />
+        <SliderRow label={t("task_budget_calls")} desc={t("task_budget_calls_desc")} value={s.agent.max_tool_calls ?? 400} min={0} max={5000} log
+          zeroLabel={t("budget_unlimited")} onCommit={agent("max_tool_calls")} />
+        <SliderRow label={t("task_budget_minutes")} desc={t("task_budget_minutes_desc")} value={s.agent.max_task_minutes ?? 0} min={0} max={1440} log
+          unit={t("unit_m")} zeroLabel={t("budget_unlimited")} onCommit={agent("max_task_minutes")} />
         <Row label={t("split_write")} desc={t("split_write_desc")}>
           <RangeField value={s.agent.split_write_chars ? +s.agent.split_write_chars : null} min={10000} max={500000} step={5000}
             auto={t("split_write_off")} autoAt={0} onCommit={(v) => agent("split_write_chars")(v || 0)} />
@@ -2085,7 +2226,7 @@ function McpServers() {
 
 
 
-const PANES = { general: General, models: Models, multi: MultiModel, providers: Providers, context: Context, web: Web, voices: Voices, connections: ConnectionsPane, mcp: McpServers, security: Security, remote: RemotePane, languages: LanguagesTab };
+const PANES = { general: General, models: Models, multi: MultiModel, providers: Providers, context: Context, web: Web, voices: Voices, connections: ConnectionsPane, mcp: McpServers, security: Security, remote: RemotePane, notify: NotifyPane, languages: LanguagesTab };
 
 export default function SettingsView() {
   const t = useT();

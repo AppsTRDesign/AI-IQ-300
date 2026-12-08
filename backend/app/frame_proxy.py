@@ -14,6 +14,8 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
+from .preview_server import QuietHTTPServer
+
 _SERVERS: dict[int, ThreadingHTTPServer] = {}
 _LOCK = threading.Lock()
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers", "transfer-encoding",
@@ -84,7 +86,7 @@ def frame_url(url: str, own_ports: set[int]) -> str:
     with _LOCK:
         srv = _SERVERS.get(port)
         if srv is None:
-            srv = ThreadingHTTPServer(("127.0.0.1", 0), _handler(port))
+            srv = QuietHTTPServer(("127.0.0.1", 0), _handler(port))  # a closed frame is not an error
             srv.daemon_threads = True
             threading.Thread(target=srv.serve_forever, name=f"frame-proxy-{port}", daemon=True).start()
             _SERVERS[port] = srv

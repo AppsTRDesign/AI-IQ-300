@@ -1,3 +1,4 @@
+import { thumbProps } from "../lib/thumb";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight, Download, FilePlus2, Folder, FolderOpen, FolderPlus, HardDrive, History, LayoutGrid, List, Loader2,
@@ -309,7 +310,7 @@ export default function FilesView() {
                 <button key={it.path} onClick={(e) => { e.stopPropagation(); openItem(it); }} onDoubleClick={(e) => { e.stopPropagation(); launch(it); }} onContextMenu={(e) => ctx(e, it)}
                   className={`flex flex-col items-center gap-2 rounded-2xl border p-3 text-center ${sel?.path === it.path ? "border-accent bg-accent-soft" : "border-transparent hover:bg-hover"}`}>
                   {!it.dir && fileCategory(it.name) === "image"
-                    ? <img src={st.fileApi(`/fs/raw?path=${encodeURIComponent(it.path)}`)} alt="" className="h-14 w-14 rounded-lg object-cover" loading="lazy" />
+                    ? <img {...thumbProps(st.fileApi(`/fs/raw?path=${encodeURIComponent(it.path)}`))} alt="" className="h-14 w-14 rounded-lg object-cover" loading="lazy" />
                     : <Icon item={it} size={38} />}
                   <span className="w-full truncate text-xs">{it.name}</span>
                 </button>

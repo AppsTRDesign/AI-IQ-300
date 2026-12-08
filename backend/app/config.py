@@ -56,7 +56,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
               # windows and models measured as slow, the full one otherwise; "lean" / "full" force one.
               "prompt_mode": "auto",
               # auto_memory: the model saves lasting rules the user states (remember tool); off = only the user adds them
-              "auto_memory": True},
+              "auto_memory": True,
+              # Total budget of one task (0 = no limit): tokens sent + received over all its turns, tool calls,
+              # minutes. When one is used up the tools close and the model answers with what is done and what is left.
+              "max_task_tokens": 5000000, "max_tool_calls": 400, "max_task_minutes": 0},
     # RAM / VRAM guard for local models (llm/memguard.py). Under pressure the app frees its own caches, unloads
     # unused models and makes the window of the model in use smaller - the model itself stays loaded. Only with
     # emergency_unload does it unload the model in use as the very last step (the task keeps its checkpoint).
@@ -64,13 +67,20 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # reserve_gb: memory left to the system before a model is loaded (0 = automatic, a tenth of the RAM, 1.5-4 GB).
     # load_check: "block" (a model whose weights do not fit is not loaded) or "warn" (it is loaded with a warning and
     # a small window - the user's choice, for tests on a machine just short of memory).
-    "local_guard": {"enabled": True, "emergency_unload": False, "low": 12, "critical": 6, "reserve_gb": 0,
+    "local_guard": {"enabled": True, "spare_core": False, "emergency_unload": False, "low": 12, "critical": 6, "reserve_gb": 0,
                     "load_check": "block"},
+    # H2: the recommended local profile (Settings > Providers > Ollama, one button): keep-alive of local requests and
+    # a window pinned per model at its first use (a changed num_ctx reloads the model).
+    "local_profile": {"applied": False, "keep_alive": "10m", "fixed_ctx": False},
     # Browser agent (browser_* tools): a real, visible Chromium window with its own lasting profile, so sign-ins
     # the user makes in it stay for later tasks. channel: "" (bundled Chromium), "chrome" or "msedge".
-    "browser": {"visible": True, "channel": "", "dismiss_popups": True},
+    "browser": {"visible": True, "channel": "", "dismiss_popups": True, "engine": "auto"},
     "allowed_origins": ["http://127.0.0.1:8300", "http://localhost:8300", "http://localhost:5173", "http://127.0.0.1:5173"],
-    "context": {"compress_threshold": 80, "num_ctx": {}, "keep_recent": 6},
+    # soft_request_tokens: the normal size target of one cloud request (it grows a quarter at a time when trimming
+    # and summaries cannot get under it); max_request_tokens: the hard limit one request never passes (0 = only the
+    # model's window). Local models keep their window rule.
+    "context": {"compress_threshold": 80, "num_ctx": {}, "keep_recent": 6, "soft_request_tokens": 96000,
+                "max_request_tokens": 200000},
     # Web research: IDs the search APIs need besides their keys (keys live in secrets.json), and engines switched off.
     "search": {"google_cx": "", "yandex_folder": "", "searxng_url": "", "disabled": []},
     "maps": {"disabled": []},  # place search providers switched off (google, yandex, osm)

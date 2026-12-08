@@ -37,22 +37,44 @@ otherwise what fits), the folder layout and the data model; write docs/ARCHITECT
 the request names (a lang/ folder or an i18n layer, a switch, no hard-coded UI strings).
 3 Frontend: every page working and responsive (mobile first, no horizontal scroll), real content, no placeholders.
 4 Database: database/schema.sql and database/seed.sql (realistic demo rows); create the database and import both \
-(PHP / MySQL: wsl_env action=db, then action=sql).
+(PHP / MySQL: wsl_env action=db, then action=sql - the WSL MariaDB is set up for this; never download or start \
+a database server in the project folder).
 5 Server: run it for real (PHP: wsl_env action=site path=<project>; Node / Python: start) and keep the URL.
 6 QA: test every page, form and API for real (wsl_env action=test, browser_check / the browser tools, the project's \
 tests); fix what fails and test again.
 7 Security: check SQL injection, XSS, CSRF, password hashing, sessions, file uploads, error output and secrets in \
 code; fix every finding; write docs/SECURITY.md (checked / fixed).
 8 Release: README.md (what it is, requirements, install, run, demo login; in each language the request names), \
-.env.example / config sample, the SQL files, and a package dist/<name>-<version>.zip without vendor/, node_modules/, \
-.git/ and secrets (make it with run, e.g. python -c using shutil.make_archive or zipfile).
+.env.example / config sample, the SQL files, and a package dist/<name>-<version>.zip without dist/, release/, \
+vendor/, node_modules/, .git/, other .zip files and secrets. Make it with run shell=python and exactly this code (fill \
+NAME): import os, zipfile; out = "dist/NAME.zip"; os.makedirs("dist", exist_ok=True); skip = {"dist", "release", \
+"vendor", "node_modules", ".git", "__pycache__"}; z = zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED); \
+[z.write(os.path.join(r, f)) for r, d, fs in os.walk(".") if not d.__setitem__(slice(None), [x for x in d if x not in \
+skip]) for f in fs if not f.endswith(".zip") and f != ".env"]; z.close(). Never walk "." without skipping dist/: \
+the archive would pack itself until the disk is full.
 End with a short report: the URL, demo logins, the package path, what was tested.]"""
+
+
+# What each stage is to the evidence checks (tooling.item_kind): set here, never guessed from the stage's words, so
+# the checks read the board the same way in every language (2026-12-08 audit: QA was not seen as a browser test and
+# Release as a plain build when the labels were in a third language).
+STAGE_META = {
+    "architect": {"kind": "doc", "paths": ["docs/ARCHITECTURE.md"]},
+    "backend": {"kind": "build"},
+    "frontend": {"kind": "build"},
+    "database": {"kind": "build", "paths": ["database/schema.sql", "database/seed.sql"]},
+    "server": {"kind": "run"},
+    "qa": {"kind": "test", "check": "browser"},
+    "security": {"kind": "doc", "paths": ["docs/SECURITY.md"]},  # "fix" would be ticked by any passing test run
+    "release": {"kind": "build", "paths": ["README.md"]},
+}
 
 
 def todos(lang_label) -> list[dict]:
     """The eight stages as the task's to-do list; lang_label(key, fallback) gives the active language's text."""
     return [{"content": lang_label(f"ai_factory_{k}", FALLBACK[k]), "status": "in_progress" if i == 0 else "pending",
-             "stage": k} for i, k in enumerate(STAGES)]
+             "stage": k, **{m: (list(v) if isinstance(v, list) else v) for m, v in STAGE_META[k].items()}}
+            for i, k in enumerate(STAGES)]
 
 
 def _site_for(root: Path) -> str:

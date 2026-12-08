@@ -15,9 +15,11 @@ def test_a_chart_from_the_task_folder_is_in_every_format(tmp_path):
     _png(tmp_path / "images" / "grafik.png")
     src = tmp_path / "docs" / ".doc-sources" / "r.pdf.md"
     src.parent.mkdir(parents=True)
-    src.write_text("# Rapor\n\nMetin.\n\n![Grafik](images/grafik.png)\n", encoding="utf-8")
+    src.write_text("# Rapor\n\nBu rapor aylık satışların gelişimini ve bölgelere göre dağılımını kısaca anlatır.\n\n"
+                   "![Grafik](images/grafik.png)\n", encoding="utf-8")
     ctx = ToolContext("t", tmp_path, "full", asyncio.Event())
     for args, body in (({"path": "docs/r.pdf", "source": "docs/.doc-sources/r.pdf.md"}, ""),
-                       ({"path": "docs/r.docx"}, '<h1>Rapor</h1><p>x</p><img src="grafik.png">')):
+                       ({"path": "docs/r.docx"}, '<h1>Rapor</h1><p>Bu rapor aylık satışların gelişimini ve bölgelere göre dağılımını kısaca anlatır.</p>'
+                       '<img src="grafik.png">')):
         res = asyncio.run(TOOLS["make_doc"].fn(ctx, args, body))
-        assert res.ok and "contains 1 image" in res.output and "NOT included" not in res.output, res.output
+        assert res.ok and "1 image(s)/chart(s) in it" in res.output and "NOT included" not in res.output, res.output

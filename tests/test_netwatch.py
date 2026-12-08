@@ -84,7 +84,7 @@ def test_a_web_tool_waits_offline_and_runs_once_back(monkeypatch):
 
     class R:
         cancel = asyncio.Event()
-        seen = {'web_search:{"query": "x"}:'}
+        seen = {'web_search:{"query": "x"}:@0'}  # key @ ctx_epoch
 
     run = R()
     res = asyncio.run(tooling._run_tool(run, None, "web_search", {"query": "x"}, ""))

@@ -17,6 +17,8 @@ function Mark({ status }) {
   return <span className="block h-[17px] w-[17px] shrink-0 rounded-full border-[1.5px] border-dashed border-subtle" />;
 }
 
+// Items show only their plain state (pending / in progress / done): the verified / unverified / failed / stale
+// badges were removed on 2026-12-09 (T1).
 function TodoList({ todos, live }) {
   const t = useT();
   const [open, setOpen] = useState(true);

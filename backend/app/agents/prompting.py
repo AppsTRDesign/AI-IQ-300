@@ -25,7 +25,7 @@ from ..llm.providers import ProviderError
 from ..tools.symbols import project_map
 from ..tools.registry import figures as registry_figures
 from ..tools.registry import READ_ONLY, TOOLS, ToolContext, ToolResult, clip, split_args, todo_patch, tool_schemas, tools_prompt
-from ..tools.browser_tools import BROWSER_TOOLS, label as _browser_label
+from ..tools.browser_tools import BROWSER_TOOLS, is_browser_tool, label as _browser_label
 from . import catalog, ledger
 from .stream_parser import LEAK, THINK_OPENERS, StreamSplitter, ToolCall, attrs, extract_inline_calls, parse_tool
 
@@ -88,11 +88,17 @@ def _parse_mentions(text: str) -> tuple[str | None, list[str], str]:
     ("@coder write it, @debugger check it"): the first is the role, the others' instructions join in (see
     _extra_agents)."""
     agents, skills = catalog.agents(), catalog.skills()
-    found = list(dict.fromkeys(m for m in re.findall(r"(?<!\S)@([\w-]+)", text) if m in agents))
+    found, used = [], []
+    def select(match):
+        prefix, name = match.groups()
+        entries, selected = (agents, found) if prefix == "@" else (skills, used)
+        if name not in entries:
+            return match.group()
+        if name not in selected:
+            selected.append(name)
+        return ""
+    clean = re.sub(r"(?<!\S)([@/])([\w-]+)(?=\s|$)", select, text)
     role = found[0] if found else None
-    used = list(dict.fromkeys(m for m in re.findall(r"(?<!\S)/([\w-]+)", text) if m in skills))
-    names = [*found, *used]
-    clean = re.sub(r"(?<!\S)[@/](%s)(?![\w-])" % "|".join(map(re.escape, names)), "", text) if names else text
     return role, used, clean.strip() or text
 
 
@@ -113,6 +119,33 @@ BROWSER_GUIDE = (
     "or browser_key Escape (cookie banners: always the reject / necessary-only choice) and go on. For plain information (facts, prices, a page's text) prefer "
     "research/fetch_url/web_search; use browser_* only when the task needs real interaction with a page.")
 
+# The same guide when Playwright MCP is the browser: its own tool names and arguments (the built-in names above do not
+# exist then - a guide naming them sent models to tools they could not call).
+BROWSER_GUIDE_MCP = (
+    "# Browser agent (Playwright)\n"
+    "browser_navigate opens a page (a file of the working folder works too: url=index.html) and returns its "
+    "accessibility snapshot with refs ([ref=e12]). Act with browser_click target=e12, browser_type target=e12 "
+    "text=..., browser_press_key key=Enter, browser_select_option, browser_fill_form; each answer shows the page after "
+    "the action and any new console error. browser_batch runs several steps in one call: steps=[{\"tool\": "
+    "\"browser_type\", \"target\": \"e2\", \"text\": \"Milk\"}, {\"tool\": \"browser_click\", \"target\": \"e3\"}]. "
+    "browser_snapshot reads the page again; browser_console_messages lists console errors; browser_wait_for "
+    "text=/textGone=/time= waits. A ref that is gone after your own delete/close click means that click WORKED. "
+    "Test a local app as a real user would: add, edit, delete, check the result in the snapshot. Never solve a CAPTCHA "
+    "or type a card number or a password on a real site: stop and ask the user. For plain information prefer "
+    "research/fetch_url/web_search.")
+BROWSER_GUIDE_MCP_LEAN = (
+    "# Browser agent (Playwright)\n"
+    "browser_navigate returns the page with refs; act with browser_click/browser_type target=<ref>, "
+    "browser_press_key key=...; browser_batch steps=[...] for several steps; a ref gone after your delete click = it "
+    "worked. Never solve a CAPTCHA or type cards/passwords: ask the user.")
+
+
+def browser_guide(lean: bool) -> str:
+    from ..tools import pw_bridge
+    if pw_bridge.active():
+        return BROWSER_GUIDE_MCP_LEAN if lean else BROWSER_GUIDE_MCP
+    return BROWSER_GUIDE_LEAN if lean else BROWSER_GUIDE
+
 
 TEAM_GUIDE = (
     "# Multi-model teamwork\n"
@@ -127,6 +160,20 @@ TEAM_GUIDE = (
     "run the tests), merge or compare them and write the final answer.\n"
     "- Never do the members' parts yourself and call it teamwork. When you report, say which model did which "
     "part exactly as the tool results (and the [Tool actions ...] notes of earlier turns) list them.")
+
+
+_CLOCK: dict[str, tuple[float, str]] = {}
+
+
+def _task_clock(session_id: str) -> str:
+    """H1: the time in the system prompt is fixed for 30 minutes per chat, so a prompt rebuilt in the same task (a tool
+    group added) keeps the same bytes and the provider's prompt cache still matches."""
+    now = time.time()
+    at, text = _CLOCK.get(session_id, (0.0, ""))
+    if not text or now - at > 1800:
+        text = time.strftime("%Y-%m-%d %H:%M (%A)")
+        _CLOCK[session_id] = (now, text)
+    return text
 
 
 def _system_prompt(role: str, root, session_id: str, project: dict | None, skill_names: list[str],
@@ -166,14 +213,20 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
                                           "for any of this, it is done with tools in the next request)"))
     # The specialist agents (roles): the user calls them with @name; team members can take these roles.
     roles = {k: v for k, v in agents.items() if k != DEFAULT_ROLE}
-    if roles and (tools is None or not tools or "need_tools" in tools):
+    if roles and not lean and (tools is None or not tools or "need_tools" in tools):
+        # lean (local / slow models): left out - every token is re-read on a CPU (~30 tokens/s), and @name still works
         # Listed always (not only when the request says "agent"): the model itself may pick the specialist a part
         # of the job needs (team tool, role=name); the user can force one with @name.
         parts.append("# Agents (the user calls one with @name; you may give a part of the job to the specialist it "
                      "needs with the team tool, role=NAME - only when it clearly fits): "
                      + "; ".join(f"@{k} ({v.get('title_en') or v['title']})" for k, v in roles.items()))
     role_prompt = agents.get(role, agents.get(DEFAULT_ROLE, {})).get("prompt")
-    if role_prompt:
+    base_prompt = agents.get(DEFAULT_ROLE, {}).get("prompt")
+    if role == "debugger" and base_prompt and role_prompt and role_prompt != base_prompt:
+        # Debugging is part of the task, not another agent: its guidance is added to the agent's own instructions.
+        # Replacing them dropped the task's rules (deliverables, checks, finishing) in the middle of a fix.
+        parts.append("# Instructions\n" + base_prompt + "\n\n# Debugging guidance (a command just failed)\n" + role_prompt)
+    elif role_prompt:
         parts.append("# Instructions\n" + role_prompt)
     sizes["system"] = sum(map(tokens.count, parts))
     if tools is not None and not tools:
@@ -213,8 +266,8 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
     if not native and tools and extra_tools:
         tail.append("# More tools (opened for this request)\n" + tools_prompt(extra_tools, compact or lean, lean))
         sizes["tools"] = sizes.get("tools", 0) + tokens.count(tail[-1])
-    if tools is None or tools & BROWSER_TOOLS:  # only when at least one browser_* tool is actually offered
-        tail.append(BROWSER_GUIDE_LEAN if lean else BROWSER_GUIDE)
+    if tools is None or any(is_browser_tool(t) for t in tools):  # only when a browser_* tool is actually offered
+        tail.append(browser_guide(lean))
         sizes["tools"] = sizes.get("tools", 0) + tokens.count(tail[-1])
     # Skill discovery: the model sees every skill's purpose and loads a matching one with use_skill.
     available = {k: v for k, v in catalog.skills().items() if k not in skill_names}
@@ -227,7 +280,9 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
               "the expected output. If no skill's purpose is the goal, use none (a word in the request is not a reason). "
               "The user can also force one with /name.\n")
     if available and lean and (tools is None or "use_skill" in tools):
-        parts.append(choose + "; ".join(f"{k}: {_short_desc(v, 70)}" for k, v in available.items()))
+        # lean: the names only (they say the purpose: web-report, flowchart, code-review ...). The 30 descriptions
+        # were ~640 tokens of every request, minutes of prompt reading per task for a CPU model.
+        parts.append(choose + "Skills: " + ", ".join(available))
         sizes["skills"] = tokens.count(parts[-1])
     elif available and not lean and (tools is None or "use_skill" in tools or not tools):
         parts.append(choose + "\n".join(f"- {k}: {_short_desc(v, 160)}" for k, v in available.items()))
@@ -242,7 +297,7 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
                         if mem.get("skills") else ""))
         sizes["system"] += tokens.count(parts[-1])
     # Per chat / per day from here on.
-    parts.append(ENV_SECTION.format(os_line=hostinfo.os_line(), root=root, date=hostinfo.clean_text(time.strftime("%Y-%m-%d %H:%M (%A)")) + f", time zone {hostinfo.tz_name()} - this is the real current date and time of this computer; never guess another year",
+    parts.append(ENV_SECTION.format(os_line=hostinfo.os_line(), root=root, date=hostinfo.clean_text(_task_clock(session_id)) + f", time zone {hostinfo.tz_name()} - this is the real current date and time of this computer; never guess another year",
                                     project=f"\nProject: {project['name']}" if project else ""))
     if tools is None or tools & {"run", "start"}:  # the real OS build, shells and tool versions
         parts.append(hostinfo.prompt_section(short=lean))

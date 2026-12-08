@@ -61,7 +61,7 @@ def touched(run, root: Path, session_id: str) -> list[str]:
         pass
     for st in getattr(run, "steps", []) or []:
         d = st.get("data") or {}
-        if d.get("tool") in ("write_file", "edit_file", "make_doc", "append_file") and st.get("status") == "done":
+        if d.get("tool") in ("write_file", "edit_file", "make_doc", "append_file") and st.get("status") == "done" and d.get("changed") is not False:
             p = str(d.get("path") or (d.get("args") or {}).get("path") or "")
             if p:
                 rel = _rel(root, _abs(root, p))
@@ -99,10 +99,11 @@ def _facts(root: Path, rel: str) -> dict | None:
     key = str(p)
     hit = _CACHE.get(key)
     if hit and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
-        return hit[2]
+        return _resolve_refs(root, p, hit[2], hit[3])
     text = _read(p) if p.suffix.lower() in CODE_EXT or p.name.endswith(".blade.php") else None
     facts = {"lines": 0, "size": st.st_size, "names": [], "uses": [], "missing": [], "tables": [], "used_tables": [],
              "keys_def": [], "keys_use": []}
+    refs: list[tuple[str, bool]] = []
     if text is not None:
         facts["lines"] = text.count("\n") + 1
         try:
@@ -113,7 +114,6 @@ def _facts(root: Path, rel: str) -> dict | None:
         except Exception:  # noqa: BLE001
             pass
         ext = p.suffix.lower()
-        refs: list[tuple[str, bool]] = []
         if ext in (".php", ".phtml", ".html", ".htm", ".twig"):
             refs += [(r, False) for r in _PHP_INC.findall(text)]
             refs += [(r, False) for r in _LOCATION.findall(text)]
@@ -123,12 +123,6 @@ def _facts(root: Path, rel: str) -> dict | None:
                 refs.append((r, False))
         if ext in (".js", ".mjs", ".jsx", ".ts", ".tsx", ".vue"):
             refs += [(r, True) for r in _JS_IMPORT.findall(text)]
-        for r, js in dict.fromkeys(refs):
-            if found := _find(root, p.parent, r, js):
-                facts["uses"].append(_rel(root, found))
-            else:
-                facts["missing"].append(r)
-        facts["uses"] = list(dict.fromkeys(facts["uses"]))
         facts["tables"] = list(dict.fromkeys(_CREATE.findall(text)))
         if ext != ".sql":
             facts["used_tables"] = [t for t in dict.fromkeys(_USE_TABLE.findall(text)) if t not in _NOT_TABLES]
@@ -136,10 +130,21 @@ def _facts(root: Path, rel: str) -> dict | None:
             facts["keys_def"] = list(dict.fromkeys(_KEY_DEF.findall(text)))
         else:
             facts["keys_use"] = list(dict.fromkeys(k for rx in _KEY_USE for k in rx.findall(text)))
-    _CACHE[key] = (st.st_mtime_ns, st.st_size, facts)
+    _CACHE[key] = (st.st_mtime_ns, st.st_size, facts, tuple(dict.fromkeys(refs)))
     if len(_CACHE) > 4000:
         _CACHE.pop(next(iter(_CACHE)))
-    return facts
+    return _resolve_refs(root, p, facts, _CACHE[key][3])
+
+
+def _resolve_refs(root, path, facts, refs):
+    uses, missing = [], []
+    for ref, js in refs:
+        found = _find(root, path.parent, ref, js)
+        if found is None:
+            missing.append(ref)
+        else:
+            uses.append(_rel(root, found))
+    return {**facts, "uses": list(dict.fromkeys(uses)), "missing": missing}
 
 
 def _plan(root: Path, files: list[str], n: int) -> str:
@@ -151,13 +156,78 @@ def _plan(root: Path, files: list[str], n: int) -> str:
     return ""
 
 
+SKIP_DIRS = {".git", "node_modules", "vendor", ".venv", "venv", "__pycache__", ".aiiq", ".session", "dist", "build",
+             ".next", ".cache", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".idea", ".vscode", "target", "coverage"}
+WALK_MAX = 4000
+
+
+def project_index(root: Path, written: list[str], since: float) -> dict:
+    """Every file of the working folder (bounded walk, tool/vendor folders skipped) split into: written by the agent
+    in this chat, created or changed by a command in this task (newer than the task start, not written by a tool:
+    npm init, a generator, a build), and files that were there before. A file a command made was invisible to the
+    model - it was not in the tree of the first turn and no write of the agent named it."""
+    import os
+    wrote = set(written)
+    made, before, total, seen = [], 0, 0, 0
+    stack = [root]
+    while stack and seen < WALK_MAX:
+        d = stack.pop()
+        try:
+            entries = list(os.scandir(d))
+        except OSError:
+            continue
+        for e in entries:
+            if seen >= WALK_MAX:
+                break
+            seen += 1
+            try:
+                if e.is_dir(follow_symlinks=False):
+                    if e.name not in SKIP_DIRS and not e.name.startswith("."):
+                        stack.append(Path(e.path))
+                    continue
+                if not e.is_file(follow_symlinks=False):
+                    continue
+                total += 1
+                rel = Path(e.path).relative_to(root).as_posix()
+                if rel in wrote:
+                    continue
+                if since and e.stat().st_mtime >= since:
+                    made.append(rel)
+                else:
+                    before += 1
+            except OSError:
+                continue
+    return {"total": total, "made": sorted(made), "before": before, "partial": seen >= WALK_MAX}
+
+
+def _index_line(idx: dict, room: int) -> str:
+    if not idx["made"] and not idx["total"]:
+        return ""
+    line = (f"Project folder: {idx['total']}{'+' if idx['partial'] else ''} files - {idx['before']} were there before "
+            f"this task")
+    if idx["made"]:
+        names, used = [], 0
+        for rel in idx["made"]:
+            if used + len(rel) + 2 > room:
+                names.append(f"… +{len(idx['made']) - len(names)} more")
+                break
+            names.append(rel)
+            used += len(rel) + 2
+        line += (f"; {len(idx['made'])} new or modified since this task began (observed on disk outside the file tool "
+                 "record): " + ", ".join(names))
+    return line
+
+
 def view(run, root: Path | None, session_id: str, lean: bool = False) -> str:
     """The block for the latest message ('' when the chat has no files yet). Never raises."""
     try:
         if root is None:
             return ""
         files = touched(run, root, session_id)
-        if not files:
+        docs = dict(getattr(getattr(run, "live_ctx", None), "doc_results", None) or {})
+        files += [d for d in docs if d not in files]
+        idx = project_index(root, files, float(getattr(run, "started", 0) or 0))
+        if not files and not idx["made"]:
             return ""
         cap = CHARS[bool(lean)]
         rows, gone, missing, made, used, kdef, kuse = [], [], {}, {}, {}, set(), {}
@@ -200,13 +270,26 @@ def view(run, root: Path | None, session_id: str, lean: bool = False) -> str:
                                 "shows the raw key): " + ", ".join(list(no_key)[:20]))
         if gone:
             problems.append("Deleted / not on disk any more: " + ", ".join(gone[-8:]))
+        # No STALE lines (T1, 2026-12-09): a document whose source changed later is rebuilt by its next make_doc; the
+        # tool result already says so once. Repeating it every turn sent models back to rebuild finished documents.
+        open_docs = {d: r for d, r in docs.items() if r.get("status") not in ("PASS", "PARTIAL", "STALE")}
+        if open_docs:  # doc_check verdicts of this task: such a document is not done
+            problems.append("Documents with open verification findings: " + "; ".join(
+                f"{d} {r.get('status')} - {str(r.get('why') or '')[:160]}" for d, r in list(open_docs.items())[:6]))
+        from ..verification.engine import open_checks
+        if checks := open_checks(getattr(run, "live_ctx", None)):  # the other tools' verification of this task
+            problems.append("Not confirmed by the app's verification: " + "; ".join(
+                f"{k} {r.get('status')} - {'; '.join(r.get('problems') or [])[:160]}"
+                for k, r in list(checks.items())[:6]))
         out += problems
+        if line := _index_line(idx, 300 if lean else 700):
+            out.append(line)
         if plan := _plan(root, files, 500 if lean else 1100):
             out.append(plan)
         out.append(f"Files ({len(rows)}; names defined in each, local files it uses, tables it queries):")
         head = "\n".join(out)
         tail = ("Use exactly these paths and names (functions, tables, keys) when one file uses another; a file not "
-                "listed here was not written in this chat - check with list_dir before relying on it. File bodies are "
+                "listed here may be outside this partial view. Check its parent with list_dir before relying on it. File bodies are "
                 "not in the conversation: read_file before editing or describing one, never from memory.")
         room = cap - len(head) - len(tail) - 2
         shown = []
@@ -279,6 +362,7 @@ def note_events(run, session_id: str, project: dict | None, lang: str, root: Pat
         if len(todos) >= 3:
             for t in todos:
                 c = str(t.get("content") or "")[:120]
+                # One plain "step done" line (T1, 2026-12-09): no verified / claimed labels in the working memory.
                 if t.get("status") == "completed" and c and c not in done_todos:
                     done_todos.add(c)
                     lines.append(ui_text(lang, "ai_mem_stage", "Step done: {step}", step=c))

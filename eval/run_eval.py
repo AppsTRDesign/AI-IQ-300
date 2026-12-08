@@ -134,7 +134,14 @@ class Instance:
             if (src / "secrets.json").is_file():
                 shutil.copy2(src / "secrets.json", self.data / "secrets.json")
         settings.update({"language": self.args.lang, "permission_mode": "full"})
-        settings.pop("mcp_servers", None)  # no user MCP servers in an evaluation
+        settings["remote"] = {"enabled": False}
+        settings["notify"] = {"channels": []}  # an evaluation never pops a toast or sends a message
+        # no user MCP servers in an evaluation, except the ones a selected task is about (switched on, no keys needed)
+        want = set(getattr(self.args, "mcp_keep", set()) or ())
+        servers = settings.pop("mcp_servers", None) or {}
+        kept = {k: {**v, "enabled": True} for k, v in servers.items() if k in want and isinstance(v, dict)}
+        if kept:
+            settings["mcp_servers"] = kept
         (self.data / "settings.json").write_text(json.dumps(settings, ensure_ascii=False), encoding="utf-8")
 
     def start(self) -> None:
@@ -164,7 +171,8 @@ class Instance:
             except subprocess.TimeoutExpired:
                 p.kill()
         time.sleep(0.5)
-        if self.args.keep:
+        if self.args.keep:  # the run's folders stay for --rescore; the copied keys never do (rescore needs none)
+            (self.data / "secrets.json").unlink(missing_ok=True)
             log("kept:", self.sp)
         else:
             shutil.rmtree(self.sp, ignore_errors=True)
@@ -174,7 +182,68 @@ async def _settings(c: httpx.AsyncClient, inst: Instance) -> dict:
     return (await c.get(f"{inst.app}/api/settings")).json()
 
 
+async def run_workflow(c: httpx.AsyncClient, inst: Instance, model: str, task: Task) -> dict:
+    """An automation task: the model drafts the workflow from the prompt (the app's own /draft, strict checks), every
+    AI step is pinned to the model under test, the workflow is run once by hand and checked from its run record and
+    the files it wrote."""
+    lang = inst.args.lang
+    t0 = time.time()
+    info: dict = {"status": "error", "lang": lang, "answer": "", "trace": [], "workflow": None, "run": None,
+                  "folder": None, "draft_error": ""}
+    r = await c.post(f"{inst.app}/api/workflows/draft", json={"text": task.prompt[lang], "model": model}, timeout=900)
+    if r.status_code != 200:
+        info["draft_error"] = f"HTTP {r.status_code}: {r.text[:300]}"
+    else:
+        draft = r.json()["workflow"]
+        info["workflow"] = draft
+        for n in draft.get("nodes") or []:
+            if n.get("type") == "ai":
+                n.setdefault("params", {})["model"] = model
+            if n.get("type") == "notify":
+                n.setdefault("params", {})["channels"] = []
+        wf = (await c.post(f"{inst.app}/api/workflows", json={"workflow": draft})).json()
+        wid = wf["id"]
+        info["problems"] = wf.get("problems") or []
+        info["folder"] = (await c.get(f"{inst.app}/api/workflows/{wid}/folder")).json()["path"]
+        rr = await c.post(f"{inst.app}/api/workflows/{wid}/run")
+        if rr.status_code != 200:
+            info["draft_error"] = f"run refused: HTTP {rr.status_code}: {rr.text[:300]}"
+        else:
+            rid = rr.json()["run_id"]
+            timeout = inst.args.timeout or task.timeout_s
+            while time.time() - t0 < timeout:
+                await asyncio.sleep(2)
+                d = await c.get(f"{inst.app}/api/workflows/{wid}/runs/{rid}")
+                if d.status_code == 200 and d.json().get("status") not in ("running", "queued", None):
+                    break
+            else:
+                await c.post(f"{inst.app}/api/workflows/runs/{rid}/stop")
+                await asyncio.sleep(3)
+            run = (await c.get(f"{inst.app}/api/workflows/{wid}/runs/{rid}")).json()
+            info["run"] = run
+            info["status"] = "timeout" if time.time() - t0 >= timeout else ("ok" if run.get("status") == "ok" else
+                                                                             run.get("status") or "error")
+            info["answer"] = "\n".join(f"{k}: {str((v or {}).get('status'))} {str((v or {}).get('error') or '')[:200]}"
+                                       for k, v in (run.get("nodes") or {}).items())
+    ws = Path(info["folder"]) if info["folder"] else inst.sp / "no-folder"
+    allc = await asyncio.to_thread(task.check, ws, info)
+    notes = [(n[len(INFO):], ok, i) for n, ok, i in allc if n.startswith(INFO)]
+    checks = [x for x in allc if not x[0].startswith(INFO)]
+    passed = sum(ok for _, ok, _ in checks)
+    return {"model": model, "task": task.id, "title": task.title[lang], "status": info["status"],
+            "seconds": round(time.time() - t0, 1), "score": round(passed / max(1, len(checks)), 3),
+            "passed": passed, "total": len(checks), "full_pass": info["status"] == "ok" and passed == len(checks),
+            "checks": [{"name": n, "ok": ok, "info": i} for n, ok, i in checks],
+            "notes": [{"name": n, "ok": ok, "info": i} for n, ok, i in notes],
+            "turns": None, "out_tokens": None, "tool_calls": None, "tool_errors": None, "errors_by_tool": {},
+            "retries": None, "fallbacks": None, "debug_rounds": None, "time_split": {},
+            "answer": (info["answer"] or info["draft_error"])[:600], "error": info["draft_error"], "run_id": "",
+            "net_cut": None, "_trace": [{"type": "workflow", "workflow": info["workflow"], "run": info["run"]}]}
+
+
 async def run_task(c: httpx.AsyncClient, inst: Instance, model: str, task: Task) -> dict:
+    if task.kind == "workflow":
+        return await run_workflow(c, inst, model, task)
     lang = inst.args.lang
     sid = (await c.post(f"{inst.app}/api/sessions", json={"title": f"eval {task.id}"})).json()["id"]
     ws = inst.data / "chat" / sid
@@ -194,7 +263,7 @@ async def run_task(c: httpx.AsyncClient, inst: Instance, model: str, task: Task)
             await c.patch(f"{inst.app}/api/settings", json={"providers": {pid: {"base_url": f"{inst.proxy}/p/{pid}"}}})
     t0 = time.time()
     r = (await c.post(f"{inst.app}/api/sessions/{sid}/chat", json={"text": task.prompt[lang], "model": model,
-                                                                  "permission_mode": "full"})).json()
+                                                                  "permission_mode": "full", **task.chat_opts})).json()
     run_id = r.get("run_id") or ""
     timeout = inst.args.timeout or task.timeout_s
     net = {"cut_at": None, "note": ""}
@@ -213,6 +282,20 @@ async def run_task(c: httpx.AsyncClient, inst: Instance, model: str, task: Task)
                 net = {"cut_at": round(time.time() - t0, 1), "note": f"cut at {time.time() - t0:.0f}s, "
                        f"{'b.md' if second else 'a.md' if first else 'no file'} on disk, {st['bytes']} bytes in the stream"}
                 log("   connection cut:", net["note"])
+        if shutil.disk_usage(inst.sp).free < 15 * 1024 ** 3:  # a model's script packing its own output (a 70 GB
+            net["note"] = (net.get("note") or "") + " disk guard: stopped, free space under 15 GB"  # zip) filled C:
+            log("   disk guard: free space under 15 GB, task stopped")
+            timed_out = True
+            await c.post(f"{inst.app}/api/runs/{run_id}/cancel")
+            for _ in range(60):
+                await asyncio.sleep(0.5)
+                if not (await c.get(f"{inst.app}/api/sessions/{sid}/active")).json():
+                    break
+            for big in sorted(ws.rglob("*"), key=lambda p: p.stat().st_size if p.is_file() else 0, reverse=True)[:3]:
+                if big.is_file() and big.stat().st_size > 2 * 1024 ** 3:
+                    log(f"   disk guard: removed {big.name} ({big.stat().st_size // 1024 ** 2} MB)")
+                    big.unlink(missing_ok=True)
+            break
         if time.time() - t0 > timeout:
             timed_out = True
             await c.post(f"{inst.app}/api/runs/{run_id}/cancel")
@@ -228,7 +311,7 @@ async def run_task(c: httpx.AsyncClient, inst: Instance, model: str, task: Task)
     meta = last.get("meta") or {}
     tr = await c.get(f"{inst.app}/api/sessions/{sid}/traces/{run_id}")
     trace = tr.json() if tr.status_code == 200 else {"summary": {}, "events": []}
-    info = {"status": "timeout" if timed_out else meta.get("status"), "lang": lang, "trace": trace["events"], "net_cut": net}
+    info = {"status": "timeout" if timed_out else meta.get("status"), "lang": lang, "answer": last.get("content"), "trace": trace["events"], "net_cut": net}
     allc = await asyncio.to_thread(task.check, ws, info)
     notes = [(n[len(INFO):], ok, i) for n, ok, i in allc if n.startswith(INFO)]
     checks = [c for c in allc if not c[0].startswith(INFO)]
@@ -236,7 +319,7 @@ async def run_task(c: httpx.AsyncClient, inst: Instance, model: str, task: Task)
     s = trace.get("summary") or {}
     return {"model": model, "task": task.id, "title": task.title[lang], "status": info["status"],
             "seconds": round(time.time() - t0, 1), "score": round(passed / max(1, len(checks)), 3),
-            "passed": passed, "total": len(checks), "full_pass": passed == len(checks),
+            "passed": passed, "total": len(checks), "full_pass": info["status"] == "ok" and passed == len(checks),
             "checks": [{"name": n, "ok": ok, "info": i} for n, ok, i in checks],
             "notes": [{"name": n, "ok": ok, "info": i} for n, ok, i in notes],
             "turns": s.get("turns"), "out_tokens": s.get("out_tokens"), "tool_calls": s.get("tool_calls"),
@@ -427,27 +510,45 @@ def rescore(report_dir: str, data_dir: str, out_root: str) -> Path:
 async def main(args) -> int:
     models = ["mock:solver"] if args.models.strip() == "mock" else [m.strip() for m in args.models.split(",") if m.strip()]
     tasks = TASKS if not args.tasks else [BY_ID[t.strip()] for t in args.tasks.split(",") if t.strip()]
+    args.mcp_keep = {s for t in tasks for s in t.mcp}
     inst = Instance(args)
+    # The report folder is made at the start and each task's trace is written there as soon as that task ends: a run
+    # stopped half way (Cyber Coder retest 2026-12-08, I8) used to leave no trace to inspect.
+    out = Path(args.out) / time.strftime("%Y%m%d-%H%M%S")
+    (out / "traces").mkdir(parents=True, exist_ok=True)
+    partial = out / "partial.json"
     inst.prepare()
     log("starting an isolated app in", inst.sp)
-    inst.start()
     results = []
     try:
+        inst.start()
         async with httpx.AsyncClient(timeout=120) as c:
             version = (await c.get(f"{inst.app}/api/health")).json().get("version", "?")
             for m in models:
                 for t in tasks:
                     log(f"{m} · {t.id} ...")
-                    r = await run_task(c, inst, m, t)
+                    try:
+                        r = await run_task(c, inst, m, t)
+                    except Exception as e:  # noqa: BLE001 - one broken task never loses the others' results
+                        r = {"model": m, "task": t.id, "title": t.title[args.lang], "status": "runner_error",
+                             "seconds": 0, "score": 0, "passed": 0, "total": 1, "full_pass": False,
+                             "checks": [{"name": "runner", "ok": False, "info": f"{type(e).__name__}: {e}"[:300]}],
+                             "notes": [], "errors_by_tool": {}, "time_split": {}, "answer": "", "error": str(e)[:300],
+                             "run_id": "", "net_cut": None, "_trace": []}
                     log(f"   {r['passed']}/{r['total']} checks, {r['status']}, {r['seconds']:.0f} s")
                     for ch in r["checks"]:
                         if not ch["ok"]:
                             log(f"   ✗ {ch['name']} {ch['info']}")
                     results.append(r)
+                    name = f"{r['model'].replace(':', '_').replace('/', '_')}__{r['task']}.jsonl"
+                    (out / "traces" / name).write_text(
+                        "\n".join(json.dumps(x, ensure_ascii=False) for x in r.get("_trace") or []) + "\n", encoding="utf-8")
+                    partial.write_text(json.dumps([{k: v for k, v in x.items() if k != "_trace"} for x in results],
+                                                  ensure_ascii=False, indent=1), encoding="utf-8")
     finally:
         inst.stop()
-    out = Path(args.out) / time.strftime("%Y%m%d-%H%M%S")
     path = report(results, out, args.lang, version)
+    partial.unlink(missing_ok=True)  # the full report replaces it
     log("report:", path)
     return 0 if all(r["full_pass"] for r in results) else 1
 

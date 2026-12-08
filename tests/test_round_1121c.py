@@ -45,8 +45,12 @@ def test_started_server_does_not_finish_test_and_fix_item():
         run.todos = [{"content": "Sunucuyu başlat", "status": "in_progress"}, {"content": "Testleri çalıştır", "status": "pending"}]
         _auto_todo(run, "start", {}, ToolResult(True, "process_id=x state=running"))
         assert run.todos[0]["status"] == "completed" and run.todos[1]["status"] == "in_progress"
+        # 2026-12-06: a command alone ticks nothing; a passing check ticks it with the engine's proof
         _auto_todo(run, "run", {}, ToolResult(True, "5 passed"))
-        assert run.todos[1]["status"] == "completed"
+        assert run.todos[1]["status"] == "in_progress"
+        from app.agents.evidence import Evidence
+        tooling.evidence_todo(run, Evidence().record("pytest", True, "5 passed in 1s", 0), 0)
+        assert run.todos[1]["status"] == "completed" and run.todos[1]["verify"] == "verified"
     finally:
         tooling._emit = old
 

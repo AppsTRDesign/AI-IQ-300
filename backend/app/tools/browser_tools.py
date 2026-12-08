@@ -10,8 +10,14 @@ import time
 from pathlib import Path
 
 from .. import policy
-from .browser import AGENT, BrowserError, _keys, host_of, is_local, is_named_test_host
+from .browser import AGENT, BrowserError, _keys, host_of, is_local, is_named_test_host, loose
 from .registry import S, ToolResult, _network_gate, _path, _rel, clip, gate, tool
+
+def is_browser_tool(name) -> bool:
+    """A tool that drives the agent's browser, whichever engine runs it: the built-in tools and Playwright MCP's own
+    (browser_press_key, browser_wait_for ...) share the browser_ prefix. browser_check is a one-shot page check."""
+    return isinstance(name, str) and name.startswith("browser_") and name != "browser_check"
+
 
 BROWSER_TOOLS = {"browser_navigate", "browser_snapshot", "browser_find", "browser_click", "browser_type", "browser_key",
                  "browser_form", "browser_scroll", "browser_wait", "browser_tabs", "browser_screenshot", "browser_inspect",
@@ -263,7 +269,9 @@ async def _snapshot(ctx, args):
 
 
 async def _find(ctx, args):
-    q = (args.get("query") or "").strip()
+    # browser_batch steps come here directly: the same aliases as browser_find (text=, name=, label=...).
+    q = next((str(args.get(k)).strip() for k in ("query", "text", "name", "label", "search", "q")
+              if str(args.get(k) or "").strip()), "")
     if not q:
         raise BrowserError("Give query: the text, label or role to look for.")
     hits = await AGENT.find(q)
@@ -647,7 +655,7 @@ async def _wait(ctx, args):
         try:
             if args.get("text"):
                 # any VISIBLE match: the first match is often a hidden copy (a template, a closed modal) that never shows
-                await page.get_by_text(str(args["text"])).filter(visible=True).first.wait_for(state="visible", timeout=1000)
+                await page.get_by_text(loose(str(args["text"]))).filter(visible=True).first.wait_for(state="visible", timeout=1000)
                 return f"'{args['text']}' is on the page"
             if args.get("gone"):
                 await page.get_by_text(str(args["gone"])).first.wait_for(state="hidden", timeout=1000)
@@ -678,7 +686,8 @@ async def _wait(ctx, args):
     if any(args.get(k) for k in ("text", "gone", "url", "selector", "load")):
         while True:
             if done := await met():
-                return done, {}
+                condition = {k: str(args[k]) for k in ("text", "gone", "url", "selector", "state") if args.get(k)}
+                return done, {"assertions": [{**condition, "page_url": page.url}]} if condition else {}
             now = time.monotonic()
             new_err = [m for m in list(AGENT.console.get(tid, []))[errs0:] if m["type"] == "error"]
             new_bad = list(AGENT.bad.get(tid, []))[bad0:]
@@ -696,8 +705,12 @@ async def _wait(ctx, args):
                     + ("\nFailed requests: " + "; ".join(new_bad[-6:]) if new_bad else ""))
             if now - t0 >= timeout:
                 state = "blank" if blank else "showing other content"
+                # EVREN deleted a to-do item, then waited for its text: the timeout read as "Delete does not work" and
+                # it "fixed" working code. Say what a missing text after a removal means.
+                hint = (f" If your last action removed it (delete / Sil / clear / close), this is the expected result "
+                        f"- check a removal with gone=\"{args['text']}\" instead." if args.get("text") else "")
                 raise BrowserError(f"waited {timeout:.0f}s: not found (the page is {state}; browser_snapshot shows "
-                                   "what is there, browser_inspect console / network shows errors)")
+                                   "what is there, browser_inspect console / network shows errors)." + hint)
     if args.get("ms") in (None, "") and args.get("seconds") not in (None, ""):
         args["ms"] = _num(args["seconds"], 1) * 1000
     ms = int(max(0, min(_ms(args.get("ms"), 1000), 15000)))
@@ -938,9 +951,31 @@ NO_PAGE_AFTER = {"snapshot", "find", "tabs", "screenshot", "inspect", "scroll", 
 
 
 async def act(ctx, action: str, args: dict) -> ToolResult:
+    res = await _act(ctx, action, args)
+    why = (res.data or {}).get("infra") if not res.ok else None
+    if why:
+        # The built-in browser itself cannot run (no browser binary, launch failure, renderer crashes): Playwright
+        # MCP takes over when it is connected (user, 2026-12-06: each engine is the other's fallback).
+        from . import pw_bridge
+        if (taken := await pw_bridge.takeover(ctx, action, args, why)) is not None:
+            return taken
+    return res
+
+
+INFRA = re.compile(r"Executable doesn't exist|Failed to launch|browserType\.launch|playwright install|"
+                   r"Host system is missing dependencies|spawn .* ENOENT|crash", re.I)
+
+
+async def _act(ctx, action: str, args: dict) -> ToolResult:
     async with AGENT.lock:
+        if not AGENT.pages and action in {"snapshot", "inspect", "screenshot", "find"}:
+            return ToolResult(False, "No page is open. Call browser_navigate with the target URL or file.")
         try:
             await AGENT.ensure()
+        except Exception as e:  # noqa: BLE001 - the browser did not start at all
+            msg = f"The built-in browser did not start: {type(e).__name__}: {str(e).splitlines()[0][:300] if str(e) else ''}"
+            return ToolResult(False, msg, {"infra": str(e).splitlines()[0][:120] if str(e) else type(e).__name__})
+        try:
             AGENT.download_dir = ctx.root / "downloads"
             text, data = await OPS[action](ctx, _target_keys(args, action))
             if action not in NO_PAGE_AFTER and _flag(args.get("snapshot"), True) and AGENT.pages:
@@ -954,17 +989,28 @@ async def act(ctx, action: str, args: dict) -> ToolResult:
         except Exception as e:  # a closed window, a crashed page: report, the next call starts again
             if "crash" in str(e).lower():  # renderer crash: a fresh tab, and no endless retries of the same page
                 url = str(args.get("url") or "") or (AGENT.active.url if AGENT.active else "")
+                AGENT.__dict__["crashes"] = AGENT.__dict__.get("crashes", 0) + 1
+                if AGENT.__dict__["crashes"] >= 2:  # it keeps crashing here: the other engine takes over
+                    AGENT.__dict__["crashes"] = 0
+                    return ToolResult(False, "The built-in browser crashed again.", {"infra": "renderer crashed twice"})
                 return ToolResult(False, await AGENT.recover_crash(url))
             if "has been closed" in str(e).lower() or "target closed" in str(e).lower():
                 await AGENT.close()
                 return ToolResult(False, "The browser window was closed; call the tool again to reopen it.")
-            return ToolResult(False, f"{type(e).__name__}: {str(e).splitlines()[0][:300] if str(e) else ''}")
+            first = str(e).splitlines()[0][:300] if str(e) else ""
+            # the browser program itself is broken (not the page): the other engine takes over
+            return ToolResult(False, f"{type(e).__name__}: {first}", {"infra": first[:120]} if INFRA.search(first) else None)
 
 
 def label(name: str, args: dict, body: str) -> str:
     """The trace line of a browser step: what was done to which element."""
     a = name.removeprefix("browser_")
-    target = args.get("ref") or args.get("selector") or args.get("text") or ""
+    # Playwright MCP's tools name the element in "element" (human words) and "target" (the ref)
+    target = args.get("ref") or args.get("element") or args.get("target") or args.get("selector") or args.get("text") or ""
+    if a == "press_key":
+        return str(args.get("key") or body)
+    if a == "wait_for":
+        return str(args.get("text") or args.get("textGone") or args.get("time") or "")[:120]
     if a == "navigate":
         return str(args.get("url") or body)[:140]
     if a == "type":
@@ -997,13 +1043,17 @@ def label(name: str, args: dict, body: str) -> str:
 async def browser_navigate(ctx, args, body):
     if body and not args.get("url"):
         args["url"] = body.strip()
+    from .web_tools import document_instead
+    if doc := document_instead(ctx, str(args.get("url") or "")):
+        return doc
     return await act(ctx, "navigate", args)
 
 
 @tool("browser_snapshot", '<tool name="browser_snapshot" interactive="false"></tool>',
       "Read the current page as an accessibility tree: roles, names, values and states with refs ([e12]). "
-      "interactive=true lists only clickable/typable elements; ref=e5 reads one part of the page. Read the page "
-      "again after every action that changes it.",
+      "interactive=true lists only clickable/typable elements; ref=e5 reads one part of the page. Read the page once, "
+      "plan the whole flow, then run it with browser_batch: every action already returns the page after it, so a "
+      "snapshot is needed again only when the page changed without an action of yours.",
       {"interactive": S("true: only interactive elements", enum=["true", "false"]),
        "ref": S("Optional: only this element and its children"),
        "max_chars": {"type": "integer", "description": "Max characters (default 12000)"}})
@@ -1016,7 +1066,11 @@ async def browser_snapshot(ctx, args, body):
       "their lines with refs. Faster than a whole snapshot on big pages.",
       {"query": S("Text, label or role to look for")}, main="query", required=("query",))
 async def browser_find(ctx, args, body):
-    args.setdefault("query", body.strip())
+    # The query under another name (text, name, label, search) or an empty query next to it: evren sent
+    # query="" text="25" six times and every call searched for nothing (night run 2026-12-08).
+    q = next((str(args.get(k)).strip() for k in ("query", "text", "name", "label", "search", "q")
+              if str(args.get(k) or "").strip()), "") or (body or "").strip()
+    args["query"] = q
     return await act(ctx, "find", args)
 
 
@@ -1242,8 +1296,10 @@ async def browser_batch(ctx, args, body):
         steps = steps.get("actions") or steps.get("steps") or [steps]
     if not isinstance(steps, list) or not steps:
         return ToolResult(False, "actions is empty.")
-    lines, data = [], {}
+    lines, data = [], {"completed_actions": []}
     async with AGENT.lock:
+        if not AGENT.pages and _batch_step(steps[0]).get("action") in {"snapshot", "inspect", "screenshot", "find"}:
+            return ToolResult(False, "No page is open. Start the batch with navigate and its target URL or file.")
         try:
             await AGENT.ensure()
             AGENT.download_dir = ctx.root / "downloads"
@@ -1254,6 +1310,9 @@ async def browser_batch(ctx, args, body):
                     raise BrowserError(f"step {i}: unknown action '{action}'. Actions: navigate, click, type, key, "
                                        "form, select, scroll, wait, find, snapshot, screenshot, js")
                 text, d = await OPS[action](ctx, step)
+                data["completed_actions"].append(action)
+                if d.get("assertions"):
+                    data.setdefault("assertions", []).extend(d["assertions"])
                 data.update({k: v for k, v in d.items() if k in ("screenshot", "path", "size", "title", "url")})
                 lines.append(f"{i}. {action}: {text if action in ('find', 'snapshot', 'inspect') else text.splitlines()[0]}")
             out = "\n".join(lines) + "\n\n" + await AGENT.snapshot(max_chars=AFTER_MAX)

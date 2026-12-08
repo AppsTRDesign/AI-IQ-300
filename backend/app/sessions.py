@@ -74,3 +74,39 @@ def remove(session_id: str) -> None:
     if p.exists() and p.resolve().parent == CHAT_DIR.resolve():
         from .config import rmtree_long
         rmtree_long(p)
+
+
+APP_DIRS = (SESSION + "/", ".aiiq/")  # the app's own folders inside a work folder
+
+
+def git_exclude(root: Path) -> bool:
+    """When the work folder is inside a git repository, the app's own folders (.session/ with the chat record and
+    ledger, .aiiq/ with scripts and backups) are listed in that repository's .git/info/exclude: a local list that is
+    never committed and leaves the user's .gitignore alone. Without it `git status` was never clean - the ledger is
+    written every turn - and a model committed "Clean up session files" 30 times (evren, eval skill_git).
+    Returns True when the list was changed."""
+    try:
+        root = Path(root).resolve()
+        top = next((p for p in (root, *root.parents) if (p / ".git").exists()), None)
+        if top is None:
+            return False
+        git = top / ".git"
+        if git.is_file():  # a worktree / submodule: ".git" names the real folder
+            m = re.match(r"gitdir:\s*(.+)", git.read_text(encoding="utf-8", errors="replace").strip())
+            if not m:
+                return False
+            git = (top / m.group(1).strip()).resolve()
+        rel = root.relative_to(top).as_posix()
+        want = ["/" + (f"{rel}/" if rel != "." else "") + d for d in APP_DIRS]
+        f = git / "info" / "exclude"
+        have = f.read_text(encoding="utf-8", errors="replace") if f.is_file() else ""
+        lines = {ln.strip() for ln in have.splitlines()}
+        new = [w for w in want if w not in lines]
+        if not new:
+            return False
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(have + ("" if not have or have.endswith("\n") else "\n")
+                     + "# AI IQ 300: the app's own folders\n" + "\n".join(new) + "\n", encoding="utf-8")
+        return True
+    except (OSError, ValueError):
+        return False

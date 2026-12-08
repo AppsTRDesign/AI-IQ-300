@@ -47,12 +47,24 @@ PAGE_ERR = re.compile(r"Fatal error|Parse error|Uncaught (?:Exception|Error|Type
                       r"|JS error: |\bHTTP 404: \S+\.(?:m?js|css|bundle)\b|Refused to execute script|\[Page check: |UNSTYLED PAGE: ", re.I)
 
 
-def page_state(name: str, res, unresolved: str) -> str:
+def third_party_page(url: str) -> bool:
+    """An http(s) page of someone else's site (not localhost, a private address or a file of the working folder)."""
+    from ..tools.browser import is_local
+    url = str(url or "").strip()
+    return url.lower().startswith(("http://", "https://")) and not is_local(url)
+
+
+def page_state(name: str, res, unresolved: str, args: dict | None = None) -> str:
     """A page the model opened shows an error (a PHP Fatal error, a 500, an uncaught exception): the task is not
     done - it is held like a failed command until a later look at the page is clean. Before, a site that showed
-    "Fatal error: Unable to open database" on its menu page was reported as finished."""
+    "Fatal error: Unable to open database" on its menu page was reported as finished.
+    A third-party site's own errors are not the task's to fix: EVREN read books.toscrape.com, its console error was
+    held as a failure and the task ended "budget" in 13 s (retest 2026-12-08, I2)."""
     if name not in PAGE_TOOLS:
         return unresolved
+    url = (res.data or {}).get("url") or (args or {}).get("url") or ""
+    if third_party_page(url):
+        return "" if unresolved.startswith("[page error]") else unresolved
     if m := PAGE_ERR.search(res.output or ""):
         start = max(0, m.start() - 80)
         return "[page error] " + (res.output or "")[start:start + 600]

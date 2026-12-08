@@ -116,7 +116,8 @@ def validate(kind: str, content: str) -> dict:
     if len(tmp["prompt"]) < 120:
         raise AppError("invalid_item", "The instructions under the frontmatter are too short (min 120 characters)")
     from ..tools.registry import TOOLS
-    if unknown := [t for t in tmp.get("tools") or [] if t not in TOOLS]:
+    from ..tools.pw_bridge import PLAYWRIGHT_NAMES  # the browser engine's other tool names (valid when it is on)
+    if unknown := [t for t in tmp.get("tools") or [] if t not in TOOLS and t not in PLAYWRIGHT_NAMES]:
         raise AppError("invalid_item", f"Unknown tools: {', '.join(unknown)}. Valid: {', '.join(sorted(TOOLS))}")
     return {k: v for k, v in tmp.items() if k != "triggers"}  # the compiled regex is not JSON
 

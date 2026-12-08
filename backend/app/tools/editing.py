@@ -114,7 +114,56 @@ def parse_blocks(body) -> list[tuple[str, str]]:
             return pairs
     if re.search(r"^@@ ", body, re.M):
         return unified_pairs(body)
-    return []
+    return alt_divider_blocks(body)
+
+
+# A divider other models write between the old and the new text (only used when there is no ======= line at all and
+# the block has both its SEARCH and its REPLACE marker, so ordinary code lines are never taken for one).
+_ALT_DIV = re.compile(r"^[ \t]*(?:-{3,}|\+{3,}|={3,}.*|#{2,}\s*(?:REPLACE|NEW|UPDATED)\b.*|(?:REPLACE|NEW|WITH)\s*:?)"
+                      r"[ \t]*$", re.I)
+
+
+def alt_divider_blocks(body: str) -> list[tuple[str, str]]:
+    rows = body.replace("\r\n", "\n").split("\n")
+    if not any(_OPEN.match(r) for r in rows) or not any(_CLOSE.match(r) for r in rows) \
+            or any(_DIV.match(r) for r in rows):
+        return []
+    out, state, old, new = [], None, [], []
+    for line in rows:
+        if _OPEN.match(line):
+            state, old, new = "old", [], []
+        elif state == "old" and _ALT_DIV.match(line):
+            state = "new"
+        elif state in ("old", "new") and _CLOSE.match(line):
+            if state == "new":
+                out.append(("\n".join(old), "\n".join(new)))
+            state = None
+        elif state == "old":
+            old.append(line)
+        elif state == "new":
+            new.append(line)
+    return [(o, n) for o, n in out if o.strip()]
+
+
+MARKERS = re.compile(r"^[ \t]*(?:<{3,9} ?(?:SEARCH|ORIGINAL|OLD|FIND|BEFORE)|@@ )", re.I | re.M)
+BLOCK_KEYS = ("content", "code", "diff", "patch", "text", "body", "change", "edit", "search_replace", "blocks_text")
+
+
+def blocks_body(args: dict, body: str, skip_args: bool = False) -> str:
+    """The edit text wherever a model put it (every provider, native or text calls): the body; else an argument that
+    holds SEARCH markers or a diff (content, code, diff, patch...); unwrapped from an argument tag; and a block sent
+    as one line with literal \\n (JSON escaped twice) decoded once."""
+    from .registry import unwrap_content_tag
+    text = body or ""
+    if not text.strip() and not skip_args:
+        want = {norm_key(k) for k in BLOCK_KEYS}
+        text = next((v for k, v in args.items() if norm_key(k) in want and isinstance(v, str) and MARKERS.search(
+            unwrap_content_tag(v).replace("\\n", "\n"))), "")
+    text = unwrap_content_tag(text)
+    if "\n" not in text.strip() and "\\n" in text and re.search(r"<{3,9} ?(?:SEARCH|ORIGINAL|OLD|FIND|BEFORE)|@@ ",
+                                                                text, re.I):
+        text = text.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\t", "\t").replace('\\"', '"')
+    return text
 
 
 _OPEN = re.compile(r"^[ \t]*<{3,9} ?(?:SEARCH|ORIGINAL|OLD|FIND|BEFORE)\b", re.I)

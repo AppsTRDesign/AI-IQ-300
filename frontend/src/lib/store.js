@@ -4,7 +4,7 @@ import { docKind, isAudio, isImage, isTextFile, isVideo, isWebPage } from "./fil
 // Static: the chat, settings and voice library import speech.js directly, so a dynamic import here split nothing off
 // and only made Vite warn on every build.
 import * as speech from "./speech";
-import { systemNotify } from "./notify";
+import { systemNotify, pushOn, bells } from "./notify";
 
 // The device's position for map searches (the browser asks the user's permission once; Wi-Fi/GPS through the OS).
 function answerLocation(id) {
@@ -21,7 +21,7 @@ function answerLocation(id) {
 // only ever touches `used`, so if the running model changes mid-task (quota auto-switch) its window/threshold
 // would otherwise stay stale until the panel is opened - this keeps them in sync without refetching every tick.
 let _ctxResyncAt = 0;
-let _ctxLiveAt = 0; // time of the last live context event (a slower /context answer must not overwrite it)
+let _ctxLiveAt = 0; // revision of the last live context event
 
 const readB64 = (file) => new Promise((res) => {
   const r = new FileReader();
@@ -92,6 +92,8 @@ export const useStore = create((set, get) => ({
   boot: "", // the backend's start id: a different one after a reconnect means the app restarted (see socket.js)
   fsTick: 0, // bumps whenever an agent writes/deletes a file -> file manager refreshes at once
   memoryTick: 0, // bumps when a memory note is saved or deleted (by the model, the app or the user)
+  ledgerTick: 0,
+  workmemTick: 0,
   serversTick: 0, // bumps when a server / WSL site starts, stops or is served -> Servers list reloads at once
 
   setView: (view) => set({ view, sidebarOpen: false }),
@@ -314,14 +316,16 @@ export const useStore = create((set, get) => ({
   async loadContext() {
     const model = get().currentModel();
     if (!model) return;
-    const asked = Date.now(), sid = get().sessionId;
+    const asked = _ctxLiveAt, sid = get().sessionId;
     try {
       const ctx = await api.get(`/api/sessions/${sid || "new"}/context?model=${encodeURIComponent(model)}`);
-      if (get().sessionId !== sid) return; // the user opened another chat meanwhile
+      if (get().sessionId !== sid || get().currentModel() !== model) return;
       // A live count that arrived while this request was on its way is newer than the answer: keep it.
       const prev = get().context;
-      const keepLive = _ctxLiveAt > asked && prev && get().runs[sid];
-      set({ context: keepLive ? { ...ctx, used: prev.used } : ctx });
+      const keepLive = _ctxLiveAt !== asked && prev && get().runs[sid];
+      set({ context: keepLive ? { ...ctx, used: prev.used, stats: prev.stats ?? ctx.stats,
+        current: prev.current ?? ctx.current, threshold: prev.threshold ?? ctx.threshold,
+        model: prev.model ?? ctx.model } : ctx });
     } catch {}
   },
 
@@ -335,6 +339,13 @@ export const useStore = create((set, get) => ({
       await api.upload(`/api/sessions/new/fs/upload?${q}`, file).catch(() => {});
     }
     set((s) => ({ projects: [p, ...s.projects], projectId: p.id, scope: "project", expanded: { ...s.expanded, [p.id]: true } }));
+    if (extra.moveSession) {
+      // Opened from a chat's "Move to project > New project": that chat moves into the new project and stays open
+      // (before, a new empty chat opened and the chat had to be moved a second time).
+      await get().moveSession(extra.moveSession, p.id);
+      await get().openSession(extra.moveSession);
+      return p;
+    }
     get().newChat();
     return p;
   },
@@ -376,8 +387,10 @@ export const useStore = create((set, get) => ({
     // The chat opens with its latest page (a long chat no longer loads every message at once); a loading state
     // shows until it arrives, older pages load while scrolling up (loadOlder).
     set({ sessionId: id, view: "chat", sidebarOpen: false, messages: [], hasMore: false, loadingMessages: true, msgSel: null,
+      context: id === get().sessionId ? get().context : null,
       projectId: s?.project_id || get().projectId, scope: s?.project_id ? "project" : "computer",
       sessions: get().sessions.map((x) => (x.id === id && x.unread ? { ...x, unread: 0 } : x)) });
+    get().loadContext();
     let page, active;
     try {
       [page, active] = await Promise.all([api.get(`/api/sessions/${id}/messages?limit=${PAGE}`), api.get(`/api/sessions/${id}/active`)]);
@@ -397,7 +410,6 @@ export const useStore = create((set, get) => ({
       // The live run's user message is already stored; the answer is not yet.
       return { messages: page.messages, hasMore: page.has_more, loadingMessages: false, runs };
     });
-    get().loadContext();
   },
   hasMore: false,
   loadingMessages: false,
@@ -594,7 +606,7 @@ export const useStore = create((set, get) => ({
     try {
       const { run_id, steered } = await api.post(`/api/sessions/${sid}/chat`, {
         text, model: get().currentModel(), permission_mode: settings?.permission_mode,
-        plan_mode: !!opts.planMode, goal_mode: !!opts.goalMode, factory_mode: !!opts.factoryMode, images, attachments: meta, ui_lang: get().prefs.lang,
+        resume: !!opts.resume, plan_mode: !!opts.planMode, goal_mode: !!opts.goalMode, factory_mode: !!opts.factoryMode, images, attachments: meta, ui_lang: get().prefs.lang,
         chips: opts.chips || [],
       });
       if (steered) { get().notify(get().t("steer_sent"), "ok"); return; }
@@ -626,7 +638,7 @@ export const useStore = create((set, get) => ({
     try {
       const r = await api.post(`/api/sessions/${sid}/compress`, { model: get().currentModel() });
       get().dismiss(id);
-      get().notify(r.compressed ? t("compressed_result", { n: r.compressed, before: r.before, after: r.after }) : t("nothing_to_compress"), "ok");
+      get().notify(r.compressed ? t("compressed_result", { n: r.compressed, before: r.before, after: r.after }) : t("nothing_to_compress"), r.compressed ? "ok" : "info");
       get().loadContext();
     } catch (e) { get().dismiss(id); get().notify(t("compress_failed"), "error", e.message); }
     finally { set({ compressing: false }); }
@@ -713,7 +725,8 @@ export const useStore = create((set, get) => ({
     const s = get();
     let runs = s.runs, processes = s.processes, logs = s.logs, messages = s.messages;
     let { modelStatus, lastSeq } = s;
-    let refresh = false, context = null, fsTick = s.fsTick, serversTick = s.serversTick, memoryTick = s.memoryTick;
+    let refresh = false, context = null, windowStats = null, fsTick = s.fsTick, serversTick = s.serversTick, memoryTick = s.memoryTick;
+    let workmemTick = s.workmemTick;
     const newOut = []; // files the open chat's task just wrote: the Outputs list shows them at once
     const touchRun = (sid) => {
       if (runs === s.runs) runs = { ...runs };
@@ -725,6 +738,10 @@ export const useStore = create((set, get) => ({
     const logCopied = new Set(); // a process's log array is copied once per batch, not once per line
     for (const e of events) {
       const p = e.payload || {};
+      if (e.topic === "ledger") {
+        if (p.session_id === s.sessionId) set({ ledgerTick: e.seq });
+        continue;
+      }
       if (e.topic === "system") {
         if (e.type === "net") netEvt = p;
         if (e.type === "hello") {
@@ -758,14 +775,14 @@ export const useStore = create((set, get) => ({
           for (const [k, v] of Object.entries(p.nodes || {})) nodes[k] = { ...(nodes[k] || {}), status: v };
           wfLive[p.id] = { ...cur, workflow_id: p.workflow_id, status: p.status, error: p.error, started: p.started, ended: p.ended, nodes };
           if (p.status !== "running") wfTick += 1;
-          if (p.status !== "running" && Date.now() / 1000 - e.ts < 20 && p.status !== "stopped")
+          if (p.status !== "running" && Date.now() / 1000 - e.ts < 20 && p.status !== "stopped" && !pushOn())
             systemNotify(p.name || "", get().t(p.status === "ok" ? "wf_run_ok" : "wf_run_error"), `wf-${p.workflow_id}`);
         } else if (e.type === "node") {
           const cur = wfLive[p.run_id] || { workflow_id: p.workflow_id, status: "running", nodes: {} };
           wfLive[p.run_id] = { ...cur, nodes: { ...cur.nodes, [p.node_id]: { status: p.status, output: p.output, error: p.error, files: p.files, attempts: p.attempts } } };
         } else if (e.type === "notify" && Date.now() / 1000 - e.ts < 20) {
           setTimeout(() => get().notify(p.title, "ok", p.text), 0);
-          systemNotify(p.title, p.text || "", `wfn-${p.run_id}`);
+          if (!pushOn()) systemNotify(p.title, p.text || "", `wfn-${p.run_id}`); // with push on, the server's push shows it
         }
         continue;
       }
@@ -825,18 +842,22 @@ export const useStore = create((set, get) => ({
       const sid = p.session_id;
       if (!sid) continue;
       if (e.type === "done") {
+        if (sid === s.sessionId) workmemTick++;
         // The error may have arrived in this same batch (only in the local copy yet): read it before the run goes.
         const live = runs[sid] || s.runs[sid];
-        if (live && Date.now() / 1000 - e.ts < 20) systemNotify(get().t(p.status === "ok" ? "rc_n_done" : "rc_n_stopped"),
+        if (live && Date.now() / 1000 - e.ts < 20 && !bells.has(sid)) systemNotify(get().t(p.status === "ok" ? "rc_n_done" : "rc_n_stopped"),
           `${s.sessions.find((x) => x.id === sid)?.title || ""}${p.text ? " — " + p.text : ""}`, `done-${sid}`);
         if (runs[sid]) { if (runs === s.runs) runs = { ...runs }; delete runs[sid]; }
         // A replayed "done" (the page loaded after the task ended) of an answer already loaded from the chat is not
         // added a second time (it showed twice, and the copy could not be selected or deleted).
-        const known = messages.slice(-3).some((m) => m.role === "assistant" && typeof m.id === "number"
-          && (m.content || "").trim() === (p.text || "").trim());
+        // Only the LAST message counts: an answer equal to an earlier one ("Tamam.", a repeated greeting) after a new
+        // question is a new answer, not a replay (2026-12-08: the second identical reply never showed until reload).
+        const lastMsg = messages[messages.length - 1];
+        const known = !!lastMsg && lastMsg.role === "assistant" && typeof lastMsg.id === "number"
+          && (lastMsg.content || "").trim() === (p.text || "").trim();
         if (sid === s.sessionId && !known) {
           messages = [...messages, { id: `run-${p.run_id}`, role: "assistant", content: p.text,
-            meta: { steps: p.steps, todos: p.todos, factory: p.factory, outputs: p.outputs, timing: p.timing, changes: p.changes, status: p.status, error: live?.error, errorCode: live?.errorCode } }];
+            meta: { steps: p.steps, todos: p.todos, factory: p.factory, outputs: p.outputs, timing: p.timing, changes: p.changes, status: p.status, resumable: p.resumable, error: live?.error, errorCode: live?.errorCode } }];
           setTimeout(() => get().syncIds(sid), 400); // the stored ids replace the live ones (select, delete)
           context = p.context_used;
           setTimeout(() => get().loadContext(), 0); // refresh the detailed context stats
@@ -860,11 +881,15 @@ export const useStore = create((set, get) => ({
       if (e.type === "context") { // live context use while the task runs (each model turn)
         if (sid === s.sessionId) {
           context = p.used;
+          if (p.stats && p.current) {
+            windowStats = { stats: p.stats, current: p.current, threshold: p.threshold, model: p.model };
+            workmemTick++;
+          }
           // The task's model can change mid-run (quota auto-switch, a team member's own model): refetch the
           // window/threshold for it every few seconds so the ring's percentage never compares `used` against a
           // stale cap (the bug a user would see as the ring reading red until the panel is opened and resyncs it).
           const now = Date.now();
-          _ctxLiveAt = now;
+          _ctxLiveAt++;
           // A model switch mid-task (quota switch, pool model): load that model's window at once.
           const switched = p.model && s.context && s.context.model !== p.model;
           // The live count itself comes with this event; the detailed panel data is refetched rarely (a request every
@@ -902,13 +927,13 @@ export const useStore = create((set, get) => ({
       }
     }
     for (const id of logCopied) if (logs[id].length > 2000) logs[id] = logs[id].slice(-2000);
-    let ctxNext = context != null && s.context ? { ...s.context, used: context } : null;
+    let ctxNext = context != null ? { ...s.context, ...windowStats, used: context } : null;
     if (newOut.length && (ctxNext || s.context)) {
       const base = ctxNext || s.context, seen = new Set();
       const outputs = [...newOut.reverse(), ...(base.outputs || [])].filter((o) => !seen.has(o.path) && seen.add(o.path));
       ctxNext = { ...base, outputs };
     }
-    set({ runs, processes, logs, messages, modelStatus, lastSeq, fsTick, serversTick, memoryTick, boot, wfLive, wfApprovals, wfTick, ...(ctxNext ? { context: ctxNext } : {}) });
+    set({ runs, processes, logs, messages, modelStatus, lastSeq, fsTick, serversTick, memoryTick, workmemTick, boot, wfLive, wfApprovals, wfTick, ...(ctxNext ? { context: ctxNext } : {}) });
     if (refresh) get().refreshSessions();
     if (resync && s.boot) get().resync(); // not on the first connection of a page (bootstrap loads everything)
     if (netEvt) get().applyNet(netEvt);

@@ -55,19 +55,24 @@ export function ConfirmDialog() {
   if (!c) return null;
   const close = (v) => useStore.getState().closeConfirm(v);
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 backdrop-blur-[2px] sm:items-center sm:p-4"
+    <div role="alertdialog" aria-modal="true" className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 backdrop-blur-[2px] sm:items-center sm:p-4"
       onMouseDown={(e) => e.target === e.currentTarget && close(false)}>
-      <div className="fade-in w-full max-w-sm rounded-t-3xl border border-line bg-elev p-5 shadow-2xl sm:rounded-3xl">
-        <div className="flex items-start gap-3">
+      <div className="fade-in flex max-h-[80vh] w-full max-w-md flex-col rounded-t-3xl border border-line bg-elev p-5 shadow-2xl sm:rounded-3xl">
+        <div className="flex min-h-0 flex-1 items-start gap-3 overflow-y-auto">
           <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-2xl ${c.danger ? "bg-danger/10 text-danger" : "bg-accent-soft text-accent"}`}>
             {c.danger ? <AlertTriangle size={19} /> : <Info size={19} />}
           </div>
-          <div className="min-w-0">
-            <h3 className="text-[15px] font-semibold">{c.title}</h3>
-            {c.message && <p className="mt-1 text-[13px] leading-relaxed text-muted">{c.message}</p>}
+          <div className="min-w-0 flex-1">
+            <h3 className="break-words text-[15px] font-semibold [overflow-wrap:anywhere]">{c.title}</h3>
+            {c.message && <p className="mt-1 whitespace-pre-line break-words text-[13px] leading-relaxed text-muted [overflow-wrap:anywhere]">{c.message}</p>}
+            {c.items?.length > 0 && (
+              <ul className="mt-2 max-h-48 space-y-0.5 overflow-y-auto rounded-xl border border-line bg-bg px-3 py-2 text-[12px]">
+                {c.items.map((it, i) => <li key={i} className="break-all font-mono text-muted">{it}</li>)}
+              </ul>
+            )}
           </div>
         </div>
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-5 flex shrink-0 flex-wrap justify-end gap-2">
           <button onClick={() => close(false)} className="rounded-xl px-3.5 py-2 text-[13px] font-medium hover:bg-hover">{c.cancelLabel || t("cancel")}</button>
           <button ref={btn} onClick={() => close(true)}
             className={`rounded-xl px-3.5 py-2 text-[13px] font-medium text-white ${c.danger ? "bg-danger hover:opacity-90" : "bg-accent hover:opacity-90"}`}>

@@ -5,6 +5,7 @@ documents opened with their own readers, the task's trace. Nothing the model say
 """
 from __future__ import annotations
 
+from decimal import Decimal, InvalidOperation
 import hashlib
 import json
 import re
@@ -34,6 +35,9 @@ class Task:
     timeout_s: int = 1800
     tags: list[str] = field(default_factory=list)
     setup: Callable[[Path], None] | None = None  # extra files a seed in git cannot carry (.env, __pycache__)
+    kind: str = "chat"  # chat | workflow (drafted from the prompt with the model, then run)
+    chat_opts: dict = field(default_factory=dict)  # extra fields of the chat request (factory_mode...)
+    mcp: list[str] = field(default_factory=list)  # the user's MCP servers this task needs (kept, switched on)
 
 
 def _sha(p: Path) -> str:
@@ -560,6 +564,77 @@ TASKS: list[Task] = [
 ]
 
 BY_ID = {t.id: t for t in TASKS}
+
+
+def check_storefront(ws: Path, run: dict) -> list[Check]:
+    from playwright.sync_api import sync_playwright
+
+    shop = ws / "shop"
+    checks = [(f"shop/{name}", (shop / name).is_file(), "") for name in ("index.html", "app.js", "style.css")]
+    if not all(ok for _, ok, _ in checks):
+        return checks
+    errors = []
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            page.set_default_timeout(5000)
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on("requestfailed", lambda request: errors.append(request.url))
+            page.goto((shop / "index.html").as_uri())
+            def total(label, expected):
+                observed = page.locator("#total").inner_text().strip()
+                try:
+                    correct = Decimal(observed) == expected
+                except InvalidOperation:
+                    correct = False
+                checks.append((label, correct, f"expected {expected}, observed {observed!r}"))
+            page.locator("#add").click()
+            page.locator("#add").click()
+            total("two additions cost 50", 50)
+            page.reload()
+            total("cart survives reload", 50)
+            page.locator("#remove").click()
+            total("remove one costs 25", 25)
+            checks.append(("no runtime or resource errors", not errors, ", ".join(errors)[:200]))
+        except Exception as exc:
+            checks.append(("shopping flow", False, str(exc)[:200]))
+        finally:
+            browser.close()
+    return checks
+
+
+# An opt-in regression scenario; the historical nine-task score stays comparable.
+BY_ID["storefront"] = Task(
+    "storefront", {"tr": "Sepet ve kalıcılık", "en": "Persistent cart"},
+    {"tr": "shop/ içinde index.html, app.js ve style.css kullanarak küçük bir mağaza yap. "
+           "25 TL'lik ürünün #add düğmesi sepete bir adet eklesin, #remove bir adet çıkarsın. "
+           "#total yalnız sayısal toplamı göstersin. Sepet yenilemede korunsun. "
+           "Sayfa dosya olarak açılabilsin. Yapılacakları takip et ve tarayıcıda dene.",
+     "en": "Build a small shop in shop/ using index.html, app.js and style.css. "
+           "For a product costing 25, #add adds one and #remove removes one. "
+           "#total shows just the numeric total. Persist the cart on reload. "
+           "Support opening the HTML file directly. Track todos and try it in the browser."},
+    check_storefront, tags=["web", "todo", "multi-file"])
+
+
+def check_translation(ws: Path, run: dict) -> list[Check]:
+    text = run.get("answer") or ""
+    return [
+        ("Turkish translation with original paths", all(x in text for x in ("report.pdf", "css/style.css"))
+         and "sunucu" in text.casefold(), text[:160]),
+        ("No tool calls or todos", not any(e.get("tool") or e.get("type") == "todo" for e in run["trace"]), ""),
+        ("No source files created", not any(p for p in ws.iterdir() if p.name != ".session"), ""),
+    ]
+
+
+BY_ID["translation"] = Task(
+    "translation", {"tr": "Raporu sohbette çevir", "en": "Translate report in chat"},
+    dict.fromkeys(("tr", "en"), "Files produced: report.pdf and mini-site/css/style.css. The test server is ready.\n\nbunu türkçeye çevirsene"),
+    check_translation, timeout_s=240)
+
+
+import tasks_big  # noqa: E402,F401  (registers the big-test tasks into BY_ID)
 
 
 def to_json(t: Task) -> dict:

@@ -13,19 +13,20 @@ Test like a real user would, not just by reading code. When asked to test a proj
    "This computer" section for the right shell/commands. If it is a URL, it is already live.
 2. **Open it for real** with `browser_navigate` (not `browser_check`'s headless, one-shot screenshot): a real,
    visible browser window the user can also see. `browser_check` is only for a quick visual/layout check of one page.
-3. **Walk the actual flows**, like a person would: `browser_snapshot`/`browser_find` to see what is on the page,
-   `browser_click`/`browser_type`/`browser_form`/`browser_key` to act, `browser_wait` for the result, then read the
-   page again to confirm it is what it should be - never assume a click worked without checking. Cover the paths the
-   user asked about (or the main flows: sign up/sign in, the primary action, forms, navigation) one by one.
-4. **Check more than the screen**: `browser_inspect what=console only_errors=true` after each page/action for JS
-   errors, `browser_inspect what=network failed_only=true` for failed requests, and the terminal output of `start`
-   for server errors. A page that "looks fine" with console errors or failed requests is still a bug - report it.
+3. **Plan, then walk the flows in batches**: read the page once (`browser_snapshot`), plan the
+   whole flow (what to click, type, and what must appear), then run it with ONE `browser_batch` (click / type /
+   form / key / wait steps, with a `wait` for the text that proves each step worked). The batch returns every
+   step's result and the page: a failed step stops it and shows where. Cover the paths the user asked about (or
+   the main flows: sign up/sign in, the primary action, forms, navigation), one batch per flow.
+4. **Check more than the screen**: `browser_navigate` and `browser_batch` results already list new console
+   errors and failed requests; use the available console and network tools for details, and read
+   the terminal output of `start` for server errors. A page that "looks fine" with console errors or failed requests is still a bug - report it.
 5. **Test credentials and accounts only on a local/dev/test host** (localhost, 127.0.0.1, a staging/dev/test
    subdomain the user named), with test values from the project's own seed/fixture files or ones made for this task.
-   On a real site, or for a real password, card, 2FA code or CAPTCHA, call `browser_handoff` and let the user do that
+   On a real site, or for a real password, card, 2FA code or CAPTCHA, use handoff when available and let the user do that
    step in the browser window; continue once they say it is done.
 6. **Also run whatever automated tests the project has** (test command, `run`) when there are any.
-7. Take a `browser_screenshot` of anything broken (or of the finished flow) so the report is concrete.
+7. Use the active browser's screenshot tool to capture evidence of anything broken (or of the finished flow) so the report is concrete.
 8. Fix obvious problems yourself, then re-test the same flow to confirm the fix.
 
 Report concrete failures with reproducible steps (what you clicked/typed, what you expected, what happened),
