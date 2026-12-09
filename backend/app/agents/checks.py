@@ -197,7 +197,7 @@ GROUP_TOOLS = {
     "browser": set(BROWSER_TOOLS),
     "places": {"places", "my_location"},
     "docs": {"make_doc", "read_document", "doc_template", "render_diagram"},
-    "memory": {"remember", "save_catalog", "recall"},
+    "memory": {"save_catalog", "recall"},  # remember is a core tool (always offered): kept in one place
     "project": {"impact", "symbols"},
     "team": {"team", "ask_model"},
     "mcp": {"mcp"},
@@ -212,6 +212,20 @@ GROUP_TOOLS = {
     "wsl": {"wsl_env"},
 }
 GROUPED = set().union(*GROUP_TOOLS.values())
+# A tool a skill / agent lists brings the tools it is used together with.
+SKILL_COMPANIONS = {"make_doc": {"doc_template", "read_document"}, "doc_template": {"read_document", "inspect_media"},
+                    "write_file": {"edit_file"}, "read_file": {"read_document"}}
+
+
+def groups_of(names) -> set[str]:
+    """The tool groups that hold these tools (with the tools they are used together with). A skill loaded with
+    use_skill, a tool hint and an app note that names a tool open them, so every tool the model is pointed to can
+    really be called (P0-1/2, 2026-12-09: the docs skill said "call make_doc" while make_doc was not offered, and a
+    native-calling model ran `python -c "import make_doc"` four times instead)."""
+    want = set(names or ())
+    for t in list(want):
+        want |= SKILL_COMPANIONS.get(t, set())
+    return {g for g, tools in GROUP_TOOLS.items() if tools & want}
 # The user's own account data (answered only from a tool, never from memory)
 OWN_DATA = re.compile(
     r"\b(takvim|ajanda|e-?posta|mail|gelen\s*kutu|drive|dosya|klas[öo]r|ki[şs]i|rehber|toplant[ıi]|etkinlik|randevu|"
@@ -611,7 +625,26 @@ FILE_REF = re.compile(r"dosya|\bfile\b|" + FILE_NAME.pattern, re.I)
 # The request asks for a file of a kind as its result ("pdf rapor olarak yaz", "excel tablosu hazırla"). A final answer
 # while no such file was written in this task is a false "done" (a weak model prints a script and says "created").
 DELIVER_VERB = re.compile(r"olu[şs]tur|haz[ıi]rla|\byaz|\byap|kaydet|[çc][ıi]kar|d[öo]n[üu][şs]t[üu]r|aktar|[üu]ret|"
+                          r"raporla|rapor\s*haline|belgele|"
                           r"\b(create|make|generate|write|export|save|convert|build|produce|prepare)\b", re.I)
+# A file format named as the form of the result, without a verb the list above knows ("word ve pdf ile raporla",
+# "pdf olarak", "excel formatında", "as a PDF", "in Word format"). P0-3, 2026-12-09: "raporla" matched no verb, so no
+# make_doc hint was given and the docs group stayed closed.
+_FMT = r"(?:pdf|word|docx|excel|xlsx|pptx|power\s?point|slayt)"
+DELIVER_FORMAT = re.compile(rf"\b{_FMT}\b(?:\s+(?:ve|veya|ya da|and|or)\s+{_FMT}\b)*\s*(?:ile|olarak|format|dosyas|"
+                            rf"halinde|[şs]eklinde|bi[çc]iminde|[çc][ıi]kt[ıi]s)|"
+                            rf"\b(?:as|into|in)\s+(?:an?\s+)?{_FMT}\b(?:\s+(?:and|or)\s+{_FMT}\b)*(?:\s+(?:file|format|document))?",
+                            re.I)
+
+
+def asked_documents(request: str) -> list[str]:
+    """The document kinds (pdf, docx, xlsx, pptx) the request asks to be produced as files; empty for questions,
+    how-to requests and requests that only mention a format."""
+    if not request or HOWTO.search(request) or not asks_for(WORK, request):
+        return []
+    if not DELIVER_VERB.search(request) and (not DELIVER_FORMAT.search(request) or QUESTION.search(request)):
+        return []  # "pdf dosyası neden açılmıyor?" names a format in a question: nothing to produce
+    return [kind for rx, _exts, kind in DELIVERABLES if rx.search(request)]
 DELIVERABLES = [
     (re.compile(r"\bpdf\b", re.I), (".pdf",), "pdf"),
     (re.compile(r"\bword\b|\bdocx\b", re.I), (".docx", ".doc", ".odt"), "docx"),
@@ -637,12 +670,12 @@ def tool_hint(request: str) -> str:
     if GROUP_WORDS["system"].search(request):
         hints.append("system_info gives a quick overview of this computer and app; hardware_info / software_info / "
                      "mobile_info give the details (no systeminfo/wmic commands)")
-    if DELIVER_VERB.search(request):
-        for rx, _exts, kind in DELIVERABLES:
-            if rx.search(request):
-                hints.append(f"make the .{kind} with make_doc (type=\"{kind}\", path=\"name.{kind}\", content as "
-                             "HTML) - no fpdf/reportlab/python-docx script")
-                break
+    if kinds := asked_documents(request):
+        # every asked kind, one make_doc call each from the same source (the request asked for Word AND PDF)
+        paths = ", ".join(f'path="name.{k}"' for k in kinds)
+        hints.append(f"make the {' and '.join('.' + k for k in kinds)} with make_doc ({paths}; content as an HTML "
+                     "fragment, or write it once to a .html file and pass source=) - no fpdf/reportlab/python-docx "
+                     "script")
     if TODO_ASK.search(request) or len(NUMBERED_STEP.findall(request)) >= 3:
         # A weak model skipped the list even when the user asked for one: name it in the same reply as the first step.
         hints.append("start with todo (the whole list, first item in_progress) in the same reply as the first action, "
@@ -750,7 +783,8 @@ NUMBERED_STEP = re.compile(r"(?:^|\s)(?:\d{1,2}[.)]|[-•]\s)\s*\S", re.M)
 def missing_deliverables(request: str, answer: str, root: Path, since: float) -> list[str]:
     """What the answer presents as produced but is not on disk: a requested file kind no file of this task has, and
     output files the answer names that do not exist. Empty for questions and how-to answers."""
-    if not asks_for(WORK, request) or HOWTO.search(request) or not DELIVER_VERB.search(request):
+    if not asks_for(WORK, request) or HOWTO.search(request) or not (DELIVER_VERB.search(request)
+                                                                    or DELIVER_FORMAT.search(request)):
         return []
     out = []
     for rx, exts, kind in DELIVERABLES:
@@ -1067,7 +1101,7 @@ def language_rule(code: str, lean: bool = False) -> str:
             f"The agent, skill and instruction texts above may be written in other languages (English, Chinese, ...); "
             f"follow what they say, but they never change the reply language: always answer in {name}.")
 
-__all__ = ['plan_steps', 'request_steps', 'request_parts', 'error_playbook', 'ERROR_PLAYBOOK', 'NOT_FOUND', 'LANG_NAMES', 'SCRIPTS', 'TR_CHARS', 'TR_WORDS', 'EN_WORDS', '_CJK', '_load_intents', 'INTENTS', 'intent_alt', '_extend', '_lang_rx', 'LANG_WORD_RX', '_lang_counts', 'reply_language', 'SMALL_TALK', 'ACTION', 'WORK', 'QUESTION', 'CORE_TOOLS', 'WEB_WORDS', 'GROUP_TOOLS', 'GROUPED', 'GROUP_WORDS', 'tool_groups', 'STRONG_BROWSER', 'BROWSER_WORDS', 'CODE_NOT_RUN', 'HOWTO', 'SHELL_FENCES', 'FENCE', 'CMD_START', 'fenced_commands', 'is_small_talk', 'FILE_NAME', '_unread_files', 'CURRENT_INFO', 'needs_research', 'is_knowledge_question', 'ANNOUNCE', 'PROMISE', 'VISUAL_ASK', 'is_promise', 'is_announcement', 'FILE_CLAIM', 'ACTION_ECHO', 'CHANGE_REQUEST', 'CHANGE_CLAIM', 'FILE_EDIT_ASK', 'FILE_REF', 'DELIVER_VERB', 'DELIVERABLES', 'CLAIMED_FILE', '_shown_files', 'tool_hint', 'missing_deliverables', 'FOREIGN_SCRIPT', 'TRANSLATE_HINT', 'LATIN_LANGS', 'CONTINUE_WORDS', 'wrong_language', '_LANG_FILES', 'ui_text', 'think_reply_reminder', 'language_rule']
+__all__ = ['plan_steps', 'request_steps', 'request_parts', 'error_playbook', 'ERROR_PLAYBOOK', 'NOT_FOUND', 'LANG_NAMES', 'SCRIPTS', 'TR_CHARS', 'TR_WORDS', 'EN_WORDS', '_CJK', '_load_intents', 'INTENTS', 'intent_alt', '_extend', '_lang_rx', 'LANG_WORD_RX', '_lang_counts', 'reply_language', 'SMALL_TALK', 'ACTION', 'WORK', 'QUESTION', 'CORE_TOOLS', 'WEB_WORDS', 'GROUP_TOOLS', 'GROUPED', 'GROUP_WORDS', 'tool_groups', 'STRONG_BROWSER', 'BROWSER_WORDS', 'CODE_NOT_RUN', 'HOWTO', 'SHELL_FENCES', 'FENCE', 'CMD_START', 'fenced_commands', 'is_small_talk', 'FILE_NAME', '_unread_files', 'CURRENT_INFO', 'needs_research', 'is_knowledge_question', 'ANNOUNCE', 'PROMISE', 'VISUAL_ASK', 'is_promise', 'is_announcement', 'FILE_CLAIM', 'ACTION_ECHO', 'CHANGE_REQUEST', 'CHANGE_CLAIM', 'FILE_EDIT_ASK', 'FILE_REF', 'DELIVER_VERB', 'DELIVERABLES', 'CLAIMED_FILE', '_shown_files', 'tool_hint', 'missing_deliverables', 'FOREIGN_SCRIPT', 'TRANSLATE_HINT', 'LATIN_LANGS', 'CONTINUE_WORDS', 'wrong_language', '_LANG_FILES', 'ui_text', 'think_reply_reminder', 'language_rule', 'SKILL_COMPANIONS', 'groups_of', 'DELIVER_FORMAT', 'asked_documents']
 
 # The request asks to run the tests / show they pass ("then run the tests and show they pass", "testleri çalıştır").
 ASKS_TESTS = re.compile(r"\b(?:run|execute|show)\b[^.\n]{0,40}\btests?\b|\btests?\b[^.\n]{0,30}\bpass|"

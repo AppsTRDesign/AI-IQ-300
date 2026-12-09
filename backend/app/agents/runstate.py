@@ -4,32 +4,16 @@ Split out of orchestrator.py (round 2026-11-20); every name here is re-exported 
 from __future__ import annotations
 
 import asyncio
-import base64
-import itertools
-import hashlib
-import json
-import re
 import time
 import uuid
 from collections import deque
-from pathlib import Path
 from dataclasses import dataclass, field
 
-from .. import approvals, db, sessions, tokens, workspace
-from ..config import load_settings, redact
-from ..process_manager import manager as proc_manager
+from .. import approvals
 from .evidence import Evidence
 from .progress import FileHistory
 from ..events import bus
-from ..llm import memguard, modelstats, router
-from ..llm.usage import cooldown as usage_cooldown
-from ..llm.providers import ProviderError
-from ..tools.symbols import project_map
-from ..tools.registry import figures as registry_figures
-from ..tools.registry import READ_ONLY, TOOLS, ToolContext, ToolResult, clip, split_args, todo_patch, tool_schemas, tools_prompt
-from ..tools.browser_tools import BROWSER_TOOLS, is_browser_tool, label as _browser_label
-from . import catalog
-from .stream_parser import LEAK, THINK_OPENERS, StreamSplitter, ToolCall, attrs, extract_inline_calls, parse_tool
+from ..tools.browser_tools import BROWSER_TOOLS
 
 # Prompt texts and the intent/check rules live in their own modules; their names are re-exported here.
 from .prompts import *  # noqa: F401,F403
@@ -230,7 +214,7 @@ def _step(run: Run, kind: str, title: str, status: str = "done", detail: str = "
     return sid
 
 
-TOOL_TITLES = {"write_file": "file", "read_file": "read", "read_document": "read", "my_location": "places", "system_info": "system", "hardware_info": "system", "software_info": "system", "mobile_info": "system","list_dir": "list", "run": "command", "start": "process",
+TOOL_TITLES = {"render_diagram": "diagram", "write_file": "file", "read_file": "read", "read_document": "read", "my_location": "places", "system_info": "system", "hardware_info": "system", "software_info": "system", "mobile_info": "system","list_dir": "list", "run": "command", "start": "process",
                "stop": "stop", "web_search": "search", "research": "search", "fetch_url": "fetch", "browser_check": "visual",
                "make_doc": "document", "doc_template": "document", "delete_file": "delete", "use_skill": "skill", "edit_file": "edit",
                "search_code": "grep", "symbols": "grep", "ask_model": "delegate", "remember": "memory", "recall": "memory",

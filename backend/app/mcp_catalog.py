@@ -34,8 +34,9 @@ CATALOG: list[dict] = [
      "args": "-y @modelcontextprotocol/server-memory"},
     {"id": "sequential-thinking", "label": "Sequential Thinking", "category": "tools", "transport": "stdio", "command": "npx",
      "args": "-y @modelcontextprotocol/server-sequential-thinking"},
+    # "test": a protocol demo server (echo, add, sample data): never shown to the model unless the request names it
     {"id": "everything", "label": "Everything (test)", "category": "tools", "transport": "stdio", "command": "npx",
-     "args": "-y @modelcontextprotocol/server-everything"},
+     "args": "-y @modelcontextprotocol/server-everything", "test": True},
 ]
 
 CATEGORIES = ["docs", "dev", "work", "ai", "tools"]

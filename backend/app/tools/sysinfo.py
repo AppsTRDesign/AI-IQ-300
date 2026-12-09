@@ -266,7 +266,7 @@ def _mobile_summary() -> dict | str:
                 "mobile_env action=status gives every path, the verified version sets and the running devices."}
 
 
-def environment(work_root=None, mobile: bool = True) -> dict:
+def environment(work_root=None, mobile: bool = True, query: str = "") -> dict:
     """The software side of this computer and of the app, so a model never has to guess: where it works, which
     runtimes / CLIs / packages exist, which MCP servers, web search engines, media services, skills, agents and
     commands the app has, and how to get a project from GitHub."""
@@ -286,16 +286,27 @@ def environment(work_root=None, mobile: bool = True) -> dict:
             env["working_folder"]["manifests"] = manifests
     env["shells"] = host.get("shells") or {}
     env["cli_tools_on_path"] = host.get("tools") or {}
+    # The whole package list (~6K characters) and every MCP tool went to the model on every call (P2-14,
+    # 2026-12-09): a count and a few names by default, the matching ones with query=.
+    q = (query or "").strip().lower()
     try:
-        env["python_packages"] = ", ".join(_cached("pip", SW_TTL, _python_packages))
+        pkgs = _cached("pip", SW_TTL, _python_packages)
+        env["python_packages"] = ({"query": q, "matching": [p for p in pkgs if q in p.lower()] or "none"} if q else
+                                  {"count": len(pkgs), "note": "software_info query=<name> lists the matching packages"})
     except Exception:  # noqa: BLE001 - optional
         pass
     if g := _cached("npm", SW_TTL, _npm_globals):
         env["npm_global_packages"] = g
     try:  # MCP servers connected in Settings > MCP and the tools each one offers
         from .. import mcp_client
+        def _tools(k, names):
+            if q and (q == k.lower() or q in ("mcp", "all")):
+                return names
+            if q:
+                return [n for n in names if q in n.lower()]
+            return {"count": len(names), "first": names[:8]}
         env["mcp_servers"] = {k: {"enabled": v["enabled"], "running": v["running"], "error": v["error"],
-                                  "tools": [t["name"] for t in v["tools"]][:40]}
+                                  "tools": _tools(k, [t["name"] for t in v["tools"]])}
                               for k, v in mcp_client.status().items()} or "none connected (mcp_search finds one, mcp_add connects it)"
     except Exception:  # noqa: BLE001
         pass
@@ -345,7 +356,53 @@ def environment(work_root=None, mobile: bool = True) -> dict:
                          "providers_on": [p for p, c in s.get("providers", {}).items() if c.get("enabled")]}
     except Exception:  # noqa: BLE001
         pass
+    env["counts"] = app_counts()
     return env
+
+
+def app_counts() -> dict:
+    """The real numbers of skills, agents, MCP servers and MCP tools (the tool lists above are cut at 40 per server:
+    counting them gave wrong totals). P1-12, 2026-12-09: a report said "29 skill, 11 ajan" from a cut list."""
+    out = {}
+    try:
+        from ..agents import catalog
+        out["skills"], out["agents"] = len(catalog.skills()), len(catalog.agents())
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from .. import mcp_client
+        st = mcp_client.status()
+        out["mcp_servers"] = len(st)
+        out["mcp_servers_running"] = sum(1 for v in st.values() if v.get("running"))
+        out["mcp_tools"] = sum(len(v.get("tools") or []) for v in st.values())
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+_COUNT_WORDS = {
+    "skills": r"skill|beceri|yetenek paketi",
+    "agents": r"ajan|agent",
+    "mcp_servers": r"mcp(?:\s*-?\s*)(?:sunucu|server)\w*|mcp\b(?!\s*(?:ara[çc]|tool))",
+    "mcp_tools": r"mcp\s*(?:ara[çc]\w*|tool\w*)",
+}
+
+
+def count_claims(text: str, counts: dict) -> list[str]:
+    """'N skill / N ajan / N MCP' in a text that differ from the real counts: '29 skills (real: 30)'."""
+    out = []
+    for key, words in _COUNT_WORDS.items():
+        real = counts.get(key)
+        if real is None:
+            continue
+        allowed = {real} | ({counts["mcp_servers_running"]} if key == "mcp_servers" and "mcp_servers_running" in counts
+                            else set())
+        for m in re.finditer(rf"(?<![\d.,])(\d{{1,4}})\s*(?:adet\s+|tane\s+)?(?:{words})", text or "", re.I):
+            n = int(m.group(1))
+            # a total, not a part ("2 skill ile yapılır"): only numbers near the real total are claims about it
+            if n not in allowed and n >= max(2, real // 2):
+                out.append(f"'{m.group(0).strip()}' (real: {real})")
+    return list(dict.fromkeys(out))
 
 
 def now_info() -> dict:
@@ -445,7 +502,7 @@ def summary(work_root=None) -> dict:
     }
 
 
-def report(part: str = "summary", work_root=None) -> str:
+def report(part: str = "summary", work_root=None, query: str = "") -> str:
     """One JSON answer that always starts with `now` (date, time, weekday, time zone)."""
     part = (part or "summary").lower().strip()
     data: dict = {"now": now_info()}
@@ -454,7 +511,7 @@ def report(part: str = "summary", work_root=None) -> str:
     if part in ("hardware", "hw", "donanım"):
         data["hardware"] = _clean(hardware())
     elif part in ("software", "sw", "environment", "env", "yazılım"):
-        data["software"] = environment(work_root, mobile=False)
+        data["software"] = environment(work_root, mobile=False, query=query)
     elif part in ("mobile", "android", "ios", "mobil"):
         data["mobile"] = _mobile_summary()
     elif part in ("all", "full", "tümü", "hepsi"):

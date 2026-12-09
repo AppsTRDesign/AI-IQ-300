@@ -18,9 +18,24 @@
 
 ## ✨ What is AI IQ 300?
 
-AI IQ 300 is a **software development and automation hub** that runs on your own computer behind a clean ChatGPT/Claude-style chat. Give it a goal: it creates folders and files, runs PowerShell/CMD/Python/Node/PHP commands, debugs errors, tests the app in a browser and reports back. Your data never leaves your computer unless you choose a cloud provider.
+AI IQ 300 is a **software development and automation hub** that runs on your own computer behind a clean ChatGPT/Claude-style chat. Give it a goal: it creates folders and files, runs PowerShell/CMD/Python/Node/PHP commands, debugs errors, tests the app in a browser and reports back. Chats, settings and keys stay on your computer, and there is no telemetry. With a local model (Ollama, LM Studio) your messages do not leave it. Data does go out in these cases:
+- **A cloud model provider:** messages and tool results go to the provider you chose.
+- **Web tools:** web search, page reading and research send queries to the search engine and the sites they open.
+- **MCP servers:** servers you connect may reach their own services, for example GitHub, Hugging Face and remote HTTP servers.
+- **Remote control:** when you switch it on, the phone link may pass through a Cloudflare tunnel.
+- **Media and other services:** services you give a key to process requests on their own servers, for example image and video generation, cloud voices, stock photos and notifications.
 
 > Say "build a full e-commerce site in PHP". The project structure, database, UI and tests are built step by step. The model splits the work into a to-do list and you follow every step live in the chat.
+
+## ⚡ Quick start
+
+1. **Get it:** download the latest zip from [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases) and unzip it. You need Python 3.12 and Node 20+ ([Requirements](#-requirements)).
+2. **Install:** run `install.bat` on Windows or `./install.sh` on Linux / macOS. Pick the **AI Chat** profile for the smallest setup.
+3. **Start:** run `run.bat` or `./run.sh`. The browser opens `http://127.0.0.1:8300`.
+4. **Pick a model:** run `ollama pull qwen3-coder:30b` for a local model, or add a cloud provider's key in Settings > Providers and press **Test**.
+5. **Ask:** create a project with **+** in the sidebar, then type what you want built. Keep the permission mode on **Ask for approval** until you trust it.
+
+Details: [Installation](#️-installation) · [Usage](#-usage) · the in-app **Guide**.
 
 ## 🆕 What's new
 
@@ -40,22 +55,6 @@ AI IQ 300 is a **software development and automation hub** that runs on your own
 | 🧪 | **Colibri engine (experimental):** start / stop its OpenAI-compatible server from Settings for huge MoE models that do not fit in RAM |
 
 Every version from v0.6 to today: **[CHANGELOG.md](CHANGELOG.md)** · Downloads: [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases)
-
-## 📊 Benchmark: nine real tasks, scored from real output
-
-Two NVIDIA models ran the same nine tasks in AI IQ 300 (v0.20.1, 2026-11-23, one model at a time). The model's words were not scored. Each check looks at what really exists afterwards: files on disk, hidden tests that run, a real browser clicking the page, documents opened with their own readers, git itself, Mermaid drawing the diagram, every cited web page opened.
-
-| Model | Fully passed | Checks | Time | App errors |
-|---|---|---|---|---|
-| `nemotron-3.5-super-vl-120b-a12b` | **9/9 (100%)** | 65/65 | 7.6 min | none |
-| `nemotron-3-ultra-550b-a55b` | **9/9 (100%)** | 65/65 | 32.8 min | none |
-
-<p align="center"><img src="eval/benchmark/heatmap.en.svg" alt="Task × model: checks passed" width="100%"></p>
-<p align="center"><img src="eval/benchmark/time.en.svg" alt="Where the time went, per task" width="100%"></p>
-
-- **Tasks:** a to-do web app tested in a browser, broken Python fixed against hidden tests, a rename across five modules, a Word + PDF report, the connection really cut mid-task, web research with every source checked, a security code review, a Mermaid flowchart, and git branches.
-- **What counts is the success rate and no app errors.** The time mostly depends on the provider: 80% of the 550B run was NVIDIA's free queue (about 26 s before each first token). The app itself took 0-1% of the time.
-- Full report with hover details: [eval/benchmark/report.en.html](eval/benchmark/report.en.html) (download and open) · data: [results.json](eval/benchmark/results.json) · method and history: [eval/BENCHMARK.md](eval/BENCHMARK.md) · run it yourself: [eval/README.md](eval/README.md).
 
 ## 🎬 Promo video
 
@@ -153,8 +152,9 @@ From one sentence to a working app: the command is typed, the agent plans, write
 
 **Context and models**
 - **Live context:** Context is counted at every step while a task runs. In long tasks old file bodies are trimmed and, if needed, steps are summarized, so a task never breaks because the window filled up. Per-category analytics, compression at an 80% threshold and persistent session summaries.
-- **Context size from the model picker:** Change a local model's context with the size chip in the model picker (slider or 8K–262K presets); it stays in sync with Settings and the context panel instantly.
-- **31 providers:** Ollama, LM Studio, OpenAI, Anthropic, Gemini, OpenRouter, Groq, NVIDIA NIM, Cloudflare Workers AI, DeepSeek, Mistral, xAI, Together, EVREN and more. Models load per provider in parallel, with tools/vision/thinking badges.
+- **Context size from the model picker:** Change a local model's context with the size chip in the model picker (slider or 8K–262K presets); it stays in sync with Settings and the context panel instantly. This is the model's window: a local model's requests may fill it. Cloud models have a separate per-request budget instead (normally 96K, never more than 200K, Settings > Context), because a 1M window does not mean every request should carry that much.
+- **31 providers:** Ollama, LM Studio, OpenAI, Anthropic, Gemini, OpenRouter, Groq, NVIDIA NIM, Cloudflare Workers AI, DeepSeek, Mistral, xAI, Together, EVREN and more. Models load per provider in parallel, with tools/vision/thinking badges. **Add provider** offers the ready local ones (Ollama, LM Studio, Colibri) with their address and settings filled in, and never overwrites an existing id.
+- **Model performance** (Settings > Models): per model tasks, failures, half-done tasks, first-token wait, turn time, prompt reading speed and output speed (tk/s); one card per model on a phone.
 - **Multi-model and quotas:** A pool of cloud models with capability tags. When a quota, credit or rate limit runs out the task continues on the most available model; agents can get their own models; a model can hand a sub-task to another (`ask_model`). 5-hour and weekly usage with reset times and your own limits. Local models never enter the pool.
 - **Effort setting:** The gauge menu next to the model shows the reasoning levels the model really supports, taken from its API data: OpenRouter `reasoning.effort`, OpenAI `reasoning_effort`, Anthropic thinking budget, Gemini `thinkingBudget`, Ollama `think`. Models whose API has no such control (most local ones) get the level as an instruction. On Anthropic, extended thinking also works in tool-using tasks (signed thinking blocks are kept across tool turns).
 - **Model profiles:** Per model: thinking, image input, streaming and tool-call format (native / tags) on or off, plus temperature and maximum output.
@@ -181,7 +181,7 @@ From one sentence to a working app: the command is typed, the agent plans, write
 - **Project memory:** Per-project rules in `AIIQ.md` (Project rules in the project menu) and global rules in Settings are added to every chat; say "remember this" and the model saves the rule itself. The **Environment panel** beside the chat lists every remembered rule (edit, delete, auto memory switch), edits the instructions, drafts an AIIQ.md with AI and holds per-project environment variables for commands.
 - **Images and pages:** Generated images open in a zoomable viewer; HTML pages open in an in-app browser.
 - **Voice control:** Answers are read aloud automatically or with the speaker under each answer. Natural Microsoft neural voices (edge-tts, free, no key) are listed with a female/male label and chosen per language; offline the browser's voices are used. Emoji, symbols and text emoticons are not read. In voice command mode speech is typed into the box and spoken commands run the app: "send", "stop", "approve", "deny", "new chat", "read", "quiet".
-- **Local Turkish voice packs:** 18 open-source Turkish TTS engines (Seda, Supertonic 3, Pocket-TTS, XTTS v2, Kızagan, Fish S2 Pro ...) install from Settings > Voices or the installer, each in its own environment, with the app checking whether the computer can run them. Voices are measured at install (female/male from real pitch), some have moods or clone a reference voice, and licences are shown. Measured results: [eval/TTS_BENCHMARK.md](eval/TTS_BENCHMARK.md). At most three voice models stay loaded; the least recently used idle one is closed first.
+- **Local Turkish voice packs:** 18 open-source Turkish TTS engines (Seda, Supertonic 3, Pocket-TTS, XTTS v2, Kızagan, Fish S2 Pro ...) install from Settings > Voices or the installer, each in its own environment, with the app checking whether the computer can run them. Voices are measured at install (female/male from real pitch), some have moods or clone a reference voice, and licences are shown. At most three voice models stay loaded; the least recently used idle one is closed first.
 - **Cloud voices:** ElevenLabs, OpenAI TTS, Google Cloud TTS, Gemini TTS and Azure AI Speech with your own key (key, test and model like the chat providers). Their voices join every voice picker and are used only when chosen. Every picker filters by engine: each local engine, each installed voice pack and each cloud service, with voice counts.
 - **Remote control:** pair a phone with a QR code (Settings > Remote control) and use the app from it while the PC stays on: tasks from the phone ask for approval, a Cloudflare tunnel works outside the home, notifications when a task finishes. Off by default.
 - **App Factory:** **+ > App Factory** turns one request into an application in eight stages (architect, backend, frontend, database, server, QA, security, release) on a live board.

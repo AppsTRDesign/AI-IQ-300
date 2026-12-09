@@ -33,8 +33,11 @@ def _ema(old: float | None, new: float | None, w: float = 0.3) -> float | None:
 
 
 def record(model: str, status: str, first_ms: float | None = None, turn_ms: float | None = None,
-           error: str = "") -> None:
-    """One finished task (or one failure that moved the task to another model: status 'switched')."""
+           error: str = "", tps: float | None = None) -> None:
+    """One finished task (or one failure that moved the task to another model: status 'switched').
+    status 'partial': the task stopped at the step limit or went out under a "not finished" warning - neither a
+    success nor a provider failure, counted on its own (U5, user decision 2026-12-09). tps: output tokens per second
+    over the task's generation time."""
     global _DIRTY
     if not model or model == "?":
         return
@@ -44,11 +47,14 @@ def record(model: str, status: str, first_ms: float | None = None, turn_ms: floa
         s["tasks"] += 1
         if status == "ok":
             s["ok"] += 1
+        elif status == "partial":
+            s["partial"] = (s.get("partial") or 0) + 1
         elif status in ("error", "switched", "stalled"):
             s["failed"] += 1
             s["last_error"] = error[:160]
         s["first_ms"] = _ema(s.get("first_ms"), first_ms)
         s["turn_ms"] = _ema(s.get("turn_ms"), turn_ms)
+        s["tps"] = _ema(s.get("tps"), tps)
         s["last"] = time.time()
         _DIRTY += 1
         if _DIRTY >= 3 or s["tasks"] <= 3:
@@ -95,7 +101,8 @@ def all_stats() -> dict:
         out = {}
         for m, s in _STATS.items():
             n = s.get("tasks") or 0
-            out[m] = {**s, "fail_pct": round(100 * (s.get("failed") or 0) / n) if n else 0}
+            out[m] = {**s, "fail_pct": round(100 * (s.get("failed") or 0) / n) if n else 0,
+                      "partial_pct": round(100 * (s.get("partial") or 0) / n) if n else 0}
         return out
 
 

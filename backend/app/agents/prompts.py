@@ -51,7 +51,8 @@ search; it has nothing to do with the user's own tasks, so never open or query i
 CAP_HEAD = "# Capability map (tools you do not see yet: open their group with need_tools, then call them)"
 CAPABILITIES = CAP_HEAD + """
 - core (always): read_file, list_dir, search_code, write_file, edit_file, delete_file, run (commands/scripts),
-  start/stop (servers), todo (live plan), use_skill, browser_check (look at a local page)
+  start/stop (servers), todo (live plan), use_skill, browser_check (look at a local page), remember (the user's
+  lasting rules)
 - web: research (sourced answer), web_search, fetch_url (read a page), web_screenshot (picture of a page), read_document
 - media: inspect_media (see and hear any image/video/audio file even if you cannot: OCR, key frames, colours,
   faces, vision-model description, speech), speech_to_text (transcript + .srt), text_to_speech (.mp3 voice),
@@ -61,11 +62,14 @@ CAPABILITIES = CAP_HEAD + """
   several clips joined in edit_video make a longer film)
 - design: stock_photo (real free photos downloaded into the folder), web_screenshot (tests the page: JS errors,
   broken images)
-- browser: a real browser window to act on sites: navigate, click, type, forms, sign-in, screenshots, devtools
-- docs: make_doc (PDF, Word, PowerPoint, Excel, HTML with a designed template), read_document, render_diagram
-  (Mermaid diagram -> PNG/SVG file)
+- browser: a real browser window to act on sites: browser_navigate, browser_snapshot, browser_click / type / key /
+  form, browser_scroll, browser_wait (for a text or element), browser_tabs, browser_screenshot, browser_inspect
+  (console errors, network requests), browser_batch (several actions in one call), browser_handoff (the user does a
+  CAPTCHA / payment step)
+- docs: make_doc (PDF, Word, PowerPoint, Excel, HTML with a designed template), doc_template (fill a user's own
+  Word / PowerPoint template), read_document, render_diagram (Mermaid diagram -> PNG/SVG file)
 - places: maps and nearby venues (places), the user's location (my_location)
-- memory: remember (the user's lasting rules), recall (this chat's ledger: earlier tasks' files, commands,
+- memory: recall (this chat's ledger: earlier tasks' files, commands,
   failures, environment), save_catalog (create skills and agents)
 - project: symbols and impact (code map of the project)
 - team: an agent team on several cloud models, ask_model (another model answers)
@@ -131,11 +135,12 @@ WORK_RULES_LEAN = SYSTEM_CONTRACT + """# Working rules
 CAP_HEAD_LEAN = "# Everything else you can do (know it once; open a group with need_tools only when needed, then call it)"
 CAPABILITIES_LEAN = CAP_HEAD_LEAN + """
 web: research, web_search, fetch_url, web_screenshot | docs: make_doc (PDF, Word, Excel, PowerPoint, HTML),
-read_document | media: inspect_media (see/hear any image, video, audio), speech_to_text, text_to_speech,
+doc_template (templates for make_doc), read_document | media: inspect_media (see/hear any image, video, audio), speech_to_text, text_to_speech,
 generate_image, edit_video (pro videos: {"photos": [...], "title", "duration", "music"}) | design: stock_photo (real
-photos for pages) | browser: act on websites (click, type, sign in) | GitHub libraries: gh search repos "<what>" --sort
+photos for pages) | browser: act on websites (navigate, snapshot, click, type, scroll, wait, tabs, screenshot,
+inspect console/network, batch, handoff) | GitHub libraries: gh search repos "<what>" --sort
 stars, read the README, install as it says with non-interactive flags (-y), try its example first |
-places: maps, nearby venues, my_location | memory: remember (the user's lasting rules), recall (earlier tasks of this chat), save_catalog |
+places: maps, nearby venues, my_location | memory: recall (earlier tasks of this chat), save_catalog (remember is always there) |
 project: symbols, impact | team: an agent team on other models, ask_model | mcp, mcp_setup: MCP servers (mcp_search
 finds one for any service, mcp_add connects it yourself) |
 system: system_info (quick overview + date), hardware_info, software_info (CLIs, packages, MCP, skills), mobile_info | mobile: mobile_env (Android emulator, iOS simulator on macOS, Maestro

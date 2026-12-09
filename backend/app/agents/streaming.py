@@ -4,30 +4,16 @@ Split out of orchestrator.py (round 2026-11-20); every name here is re-exported 
 from __future__ import annotations
 
 import asyncio
-import base64
-import itertools
-import hashlib
 import json
 import re
 import time
-import uuid
-from collections import deque
-from pathlib import Path
-from dataclasses import dataclass, field
 
-from .. import approvals, db, netwatch, sessions, tokens, workspace
-from ..config import load_settings, redact
-from ..process_manager import manager as proc_manager
-from ..events import bus
-from ..llm import memguard, modelstats, router
-from ..llm.usage import cooldown as usage_cooldown
+from .. import netwatch, tokens
+from ..config import load_settings
+from ..llm import memguard, router
 from ..llm.providers import ProviderError
-from ..tools.symbols import project_map
-from ..tools.registry import figures as registry_figures
-from ..tools.registry import READ_ONLY, TOOLS, ToolContext, ToolResult, clip, split_args, todo_patch, tool_schemas, tools_prompt
-from ..tools.browser_tools import BROWSER_TOOLS, label as _browser_label
-from . import catalog
-from .stream_parser import LEAK, THINK_OPENERS, StreamSplitter, ToolCall, attrs, extract_inline_calls, parse_tool
+from ..tools.registry import TOOLS
+from .stream_parser import THINK_OPENERS, StreamSplitter, parse_tool
 
 # Prompt texts and the intent/check rules live in their own modules; their names are re-exported here.
 from .prompts import *  # noqa: F401,F403
@@ -566,8 +552,15 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                 turn["tps"] = round(out_tok / gen_s, 2)
                 run.tps = turn["tps"]
                 _emit(run, "speed", tps=run.tps)
-        elif got_output:
-            _learn_speed(model, turn["wait_ms"], int(run.prompt_est * CTX_RATIO.get(model, 1.0)))
+        if got_output:
+            # Reading speed (ms per 1K prompt tokens): measured on every streamed turn. It sat behind an `elif` of the
+            # output-speed branch, so a normal stream never measured it and Settings > Models showed "Read / 1K" empty
+            # (U3, 2026-12-09). Only the part the provider really read counts: tokens served from its cache cost no
+            # reading time, and counting them made a cached cloud turn look very fast.
+            read_tokens = turn.get("fresh_tokens")
+            if read_tokens is None:
+                read_tokens = int(run.prompt_est * CTX_RATIO.get(model, 1.0))
+            _learn_speed(model, turn["wait_ms"], int(read_tokens))
         run.perf["turns"].append(turn)
         if prep_id:  # the real tool steps replace the placeholder
             run.steps = [s for s in run.steps if s["id"] != prep_id]

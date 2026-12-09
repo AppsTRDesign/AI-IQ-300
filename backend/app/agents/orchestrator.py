@@ -13,12 +13,10 @@ import logging
 import re
 import time
 import uuid
-from collections import deque
 from pathlib import Path
-from dataclasses import dataclass, field
 
 from .. import approvals, db, netwatch, sessions, tokens, workspace
-from ..config import load_settings, redact
+from ..config import load_settings
 from ..process_manager import manager as proc_manager
 from . import ledger, trace
 from ..tools import undo
@@ -26,12 +24,10 @@ from ..events import bus
 from ..llm import families, memguard, modelstats, router
 from ..llm.usage import cooldown as usage_cooldown
 from ..llm.providers import ProviderError
-from ..tools.symbols import project_map
 from ..tools.registry import figures as registry_figures
-from ..tools.registry import READ_ONLY, TOOLS, ToolContext, ToolResult, clip, split_args, todo_patch, tool_schemas, tools_prompt
-from ..tools.browser_tools import BROWSER_TOOLS, is_browser_tool, label as _browser_label
+from ..tools.registry import READ_ONLY, TOOLS, ToolContext, ToolResult, split_args, tool_schemas
 from . import catalog
-from .stream_parser import LEAK, THINK_OPENERS, StreamSplitter, ToolCall, attrs, extract_inline_calls, parse_tool
+from .stream_parser import LEAK, extract_inline_calls, parse_tool
 
 # Prompt texts and the intent/check rules live in their own modules; their names are re-exported here.
 from .prompts import *  # noqa: F401,F403
@@ -53,7 +49,8 @@ from .prompting import BROWSER_GUIDE, TEAM_GUIDE, ABILITIES, ABILITY_TASKS, _abi
 from .streaming import TOOL_NAMES, PREP_NAME, _stream_turn, TRANSIENT, SILENT_TOOL_LIMIT, THINK_CAP, MIDCALL_STALL, PATH_IN_ARGS, _partial_target, _call_open  # noqa: F401
 from .progress import state_fingerprint, failure_key, state_block  # noqa: E402
 from .evidence import is_check, failure_count  # noqa: E402
-from .tooling import TEST_ASK, interactive_changed, interacted, asks_test, item_kind, page_changed  # noqa: E402
+from .tooling import is_bookkeeping, NARRATIVE_MCP  # noqa: E402,F401
+from .tooling import TEST_ASK, interactive_changed, interacted, asks_test, page_changed  # noqa: E402
 from .tooling import runnable_changed, evidence_todo, todo_states, deliverables_ready, settle_open_todos, superseded_failure, rebuilt_sources, side_document, explained_in_answer, VERIFY_ASK,VERIFY_TOOLS, TEST_CMD, REPEAT_GUARD, _verified, _served, PLAN_GATED, MEDIA_CAP, BOOKKEEPING, STUCK_WARN, PARALLEL_SAFE, TODO_DOC, TODO_RUN, TODO_START, TODO_FILE, _auto_todo, PARALLEL_WRITE, _job_path, _run_jobs, _exec, _merge_team_calls, _run_tool, _wait_online, RUN_ASK, MD_WORDS, OPENS_URL, _close_visible_browser, _readable  # noqa: F401
 
 
@@ -115,9 +112,7 @@ def _same_as_before(text: str, history: list[dict]) -> bool:
     return sm.quick_ratio() > 0.9 and sm.ratio() > 0.8
 
 
-# A tool a skill / agent lists brings the tools it is used together with.
-SKILL_COMPANIONS = {"make_doc": {"doc_template", "read_document"}, "doc_template": {"read_document", "inspect_media"}, "write_file": {"edit_file"},
-                    "read_file": {"read_document"}}
+from .checks import SKILL_COMPANIONS, asked_documents, groups_of  # noqa: E402,F401 - shared with use_skill (tooling.py)
 
 
 async def _summarize_progress(run: Run, model: str, messages: list[dict], first: int, opts: dict,
@@ -296,6 +291,22 @@ OVERFLOW_SIZES = re.compile(r"\((\d+) tokens\) exceeds the available context siz
                             r"requested (\d+) tokens.*?context (?:length|window) (?:is|of) (\d+)", re.I | re.S)
 # A 400 that really is about function calling (not a context overflow or another bad request).
 NATIVE_REJECT = re.compile(r"\btools?\b|function[_ ]call|tool_choice|does not support", re.I)
+# The server refused a call to a tool that was not in this request's tool list ("attempted to call tool 'make_doc'
+# which was not in request.tools", "Tool make_doc not found", "unknown function: make_doc"). The model is right to want
+# the tool: its group opens and the turn is asked again. Read as NATIVE_REJECT it switched function calling off for
+# the model (P1-10, 2026-12-09).
+UNOFFERED_TOOL = re.compile(r"(?:tool|function)\s*(?:name)?\s*[:=]?\s*['\"`]?([A-Za-z_][\w.-]{1,63})['\"`]?(?:(?!\b(?:tool|function)\b)[^\n]){0,60}?"
+                            r"(?:not in (?:request\.)?tools|not found|was not (?:provided|offered|in)|is not (?:in|available|"
+                            r"defined|allowed))|unknown (?:tool|function)\s*[:=]?\s*['\"`]?([A-Za-z_][\w.-]{1,63})", re.I)
+
+
+def unoffered_tool(error: str) -> str:
+    """The app tool a server refused because it was not offered in this request ('' when the error is not that)."""
+    for m in UNOFFERED_TOOL.finditer(error or ""):
+        name = m.group(1) or m.group(2) or ""
+        if name in TOOLS:
+            return name
+    return ""
 
 
 async def _grow_local_window(run: "Run", model_id: str, info: dict, fixed: int, lang: str,
@@ -628,6 +639,12 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                            "item, verify the result yourself and finish only when the goal is fully achieved.]")
         if not chat_only and not chosen and not run.factory:
             skill_note += tool_hint(clean_text)
+            # A hint names a tool: its group is open from the first turn, so the model can call what it is told to
+            # (P0-2/4, 2026-12-09: "word ve pdf ile raporla" got no docs tools and the model scripted python-docx).
+            if asked_documents(clean_text):
+                run.unlocked |= groups_of({"make_doc"})
+            if GROUP_WORDS["system"].search(clean_text) and WORK.search(clean_text):
+                run.unlocked |= groups_of({"system_info"})
         if translate and opts.get("saved_attachments"):
             chat_only = False
             allowed = {"read_file", "read_document"}
@@ -1168,7 +1185,12 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     selected.add("browser")
                 if any(t.get("kind") == "doc" for t in run.todos):
                     selected.add("docs")
-                selected.update(g for g in ("google", "mcp") if g in ctx.tool_groups)
+                if "google" in ctx.tool_groups:
+                    selected.add("google")
+                # Every enabled, running MCP server reaches the model (the user switches servers on and off in
+                # Settings > MCP); the prompt section says what each one is for, so the model calls what fits.
+                if "mcp" in ctx.tool_groups and mcp_client.available_tools():
+                    selected.add("mcp")
                 if project:
                     selected.add("project")
                 for group, names in ctx.tool_groups.items():
@@ -1293,7 +1315,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             ratio = CTX_RATIO.get(turn_model, 1.0)
             anchor = run.anchor if run.anchor and run.anchor[0] == turn_model else None
 
-            def real_of(e: int) -> int:
+            def real_of(e: int, ratio=ratio, anchor=anchor) -> int:  # bound now: this turn's ratio and anchor
                 return (max(int(e * ratio * 0.5), anchor[2] + int((e - anchor[1]) * ratio)) if anchor
                         else int(e * ratio))
 
@@ -1454,6 +1476,16 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                             ctx=f"{old_ctx // 1024}K"))
                     if run.memory_relief <= 5:
                         continue
+                if (t_native and not "".join(visible) and (wanted_tool := unoffered_tool(str(e)))
+                        and wanted_tool not in run.__dict__.setdefault("unoffered_opened", set())):
+                    run.unoffered_opened.add(wanted_tool)
+                    run.unlocked |= groups_of({wanted_tool})
+                    if run.soft_gate and wanted_tool not in READ_ONLY:
+                        run.soft_gate, run.gate_lifted = False, True
+                    _step(run, "note", "tools", "done", ui_text(_ui(lang), "ai_note_tool_opened",
+                          "The model called {tool}, which was not offered yet: it is opened and the turn is asked "
+                          "again.", tool=wanted_tool))
+                    continue
                 if t_native and not "".join(visible) and (e.code == "no_tools" or (
                         e.code == "bad_request" and NATIVE_REJECT.search(str(e)))):
                     # The model/server rejected function calling: remember it and use the tag protocol.
@@ -2411,6 +2443,12 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 _checkpoint(run, messages, first_run_msg, clean_text)
                 _ledger_turn(run, ctx, clean_text)
             tool_turns += 1
+            if lang != "en" and tool_turns % 3 == 1 and messages and messages[-1].get("role") in ("tool", "user"):
+                from ..llm import families as _fam
+                if _fam.thinks_in_english(turn_model):
+                    # English tool results pull these families' reasoning back into English (P1-13): the short
+                    # "think in <language>" note goes with every third round of results, not only the request.
+                    messages[-1] = {**messages[-1], "content": (messages[-1].get("content") or "") + "\n\n" + reminder}
             if getattr(run, "factory", False) and run.todos:
                 # App Factory: one stage must not eat the whole task (550B and Cyber Coder spent 45 min before the
                 # security review, README and browser test; big test 2026-12-08, B19). A stage that runs long gets one
@@ -2448,8 +2486,10 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                      f"progress is '{nxt['content']}'. Do it now. '{cur['content']}' stays open at the "
                                      "end of the list: finish it only after the other stages, if time is left. "
                                      "(This note is from the app.)"})
-            turn_names = [c["name"] for c in calls] if calls else [c.name for c in parsed or [] if c]
-            if any(n not in BOOKKEEPING for n in turn_names):
+            turn_calls = ([(c["name"], c.get("arguments")) for c in calls] if calls
+                          else [(c.name, c.args) for c in parsed or [] if c])
+            turn_names = [n for n, _ in turn_calls]
+            if any(not is_bookkeeping(n, a) for n, a in turn_calls):
                 # Real work since the last "continue" reminder: the reminders count again from zero. Counted over
                 # the whole task, a long job (85 steps) used them up early and later just stopped after a passing
                 # build with "the model stopped without a final answer".
@@ -2477,9 +2517,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             # round of only that counted as a loop - the tools were closed half way through an app (round 5).
             sig_items = sorted(
                 [[c["name"], json.dumps(c.get("arguments"), sort_keys=True, ensure_ascii=False, default=str)] for c in calls
-                 if c["name"] not in BOOKKEEPING]
+                 if not is_bookkeeping(c["name"], c.get("arguments"))]
                 if calls else [[c.name, json.dumps(c.args, sort_keys=True, ensure_ascii=False, default=str), (c.body or "").strip()]
-                               for c in (parsed or []) if c and c.name not in BOOKKEEPING])
+                               for c in (parsed or []) if c and not is_bookkeeping(c.name, c.args)])
             if any(str(it[0]).startswith(("browser_", "visual", "web_screenshot")) for it in sig_items):
                 # The same look at a different page is not a loop: browser_snapshot interactive=true after each of six
                 # navigations counted as "the same calls 6 times", the tools were closed and the factory stopped at
@@ -2596,7 +2636,10 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                             "sources say. Skip the search only if the cause is obvious (a typo, a wrong path).]")
                     messages[-1] = {**messages[-1], "content": (messages[-1].get("content") or "") + hint}
                 last_failure, role = signature, "debugger"
-                _step(run, "debug", f"#{debug_attempts}", "done", failure[-2000:])
+                # The shown number counts every debug round of the task (#1, #2, #3...); debug_attempts above restarts per
+                # problem and is only the internal limit - shown, it went #1 #2 #1 #1 and read as a bug (P1-8).
+                run.debug_total = getattr(run, "debug_total", 0) + 1
+                _step(run, "debug", f"#{run.debug_total}", "done", failure[-2000:])
             elif role == "debugger":
                 role = forced_role or DEFAULT_ROLE
         else:
@@ -2720,9 +2763,12 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                         if s.get("kind") == "fallback" and (d := s.get("data") or {}).get("from"):
                             modelstats.record(d["from"], "switched", error=str(s.get("detail") or d.get("reason") or ""))
                     turns = max(1, int(timing.get("turns") or 1))
-                    modelstats.record(model, "ok" if status == "budget" else status,
+                    # "budget" (step limit, or an answer under the app's "not finished" warning) is its own count:
+                    # recorded as ok it showed 0% failures for tasks that ended half done (U5).
+                    modelstats.record(model, "partial" if status == "budget" else status,
                                       (timing.get("model_wait_ms") or 0) / turns if timing.get("turns") else None,
-                                      (timing.get("model_ms") or 0) / turns, str(failed.get("error") or "") if status == "error" else "")
+                                      (timing.get("model_ms") or 0) / turns, str(failed.get("error") or "") if status == "error" else "",
+                                      tps=timing.get("tps"))
                 except Exception:  # noqa: BLE001 - statistics never break a task
                     pass
             if status == "ok":

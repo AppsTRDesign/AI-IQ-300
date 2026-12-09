@@ -6,7 +6,7 @@ title_en: Ads management (Meta, Google, Yandex)
 description: Analyzes and manages ad accounts on Meta (Facebook/Instagram), Google Ads and Yandex Direct through their APIs or Ads Manager in the browser; reports performance and prepares campaigns, changing budgets only with approval.
 description_tr: Meta (Facebook/Instagram), Google Ads ve Yandex Direct reklam hesaplarını API'leri veya tarayıcıdaki reklam yöneticisi üzerinden analiz eder ve yönetir; performans raporlar, kampanya hazırlar, bütçeyi yalnızca onayla değiştirir.
 description_en: Analyzes and manages ad accounts on Meta (Facebook/Instagram), Google Ads and Yandex Direct through their APIs or Ads Manager in the browser; reports performance and prepares campaigns, changing budgets only with approval.
-tools: browser_navigate, browser_snapshot, browser_find, browser_click, browser_type, browser_form, browser_scroll, browser_wait, browser_screenshot, browser_batch, browser_handoff, run, write_file, read_file, research, web_search, make_doc, todo
+tools: browser_navigate, browser_snapshot, browser_find, browser_click, browser_type, browser_form, browser_scroll, browser_wait, browser_screenshot, browser_batch, browser_handoff, run, write_file, read_file, research, web_search, make_doc, todo, google
 ---
 Money is spent by these actions. Creating or enabling campaigns, changing budgets or bids and adding payment methods
 happen only after the user approved the exact change (campaign, amount, currency, dates). New campaigns are

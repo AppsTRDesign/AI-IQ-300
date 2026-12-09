@@ -3,20 +3,11 @@
 Split out of registry.py (round 2026-11-20). registry imports this module at its end and re-exports every name, so registry.X keeps working; import tools from registry, not from here."""
 from __future__ import annotations
 import asyncio
-import base64
 import hashlib
 import json
-import os
 import re
-import shlex
-import shutil
-import sys
-import time
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Awaitable, Callable
-from .. import approvals, policy
-from ..config import LANG_DIR, load_settings
+from .. import policy
 from ..process_manager import manager
 
 from . import registry
@@ -245,10 +236,10 @@ async def my_location(ctx, args, body):
     return ToolResult("error" not in loc, location.describe(loc), {k: loc.get(k) for k in ("lat", "lon", "accuracy_m", "source")})
 
 
-async def _sysinfo(ctx, part: str, name: str) -> ToolResult:
+async def _sysinfo(ctx, part: str, name: str, query: str = "") -> ToolResult:
     from . import sysinfo
     try:
-        text = await asyncio.to_thread(sysinfo.report, part, ctx.root)
+        text = await asyncio.to_thread(sysinfo.report, part, ctx.root, query)
     except Exception as e:  # noqa: BLE001 - a missing source must not break the task
         return ToolResult(False, f"{name} failed: {e}")
     return ToolResult(True, text)
@@ -279,10 +270,17 @@ async def hardware_info(ctx, args, body):
       "The software side: the working folder of this chat and its dependency files, shells, CLI tools on PATH (node, "
       "npm, git, gh, php, java, docker, ffmpeg...), the app Python and every package in it, global npm packages, "
       "connected MCP servers and their tools, active web search engines, usable stock-photo / image services, how to "
-      "find and download a GitHub project, skills, agents, commands and model providers. Use it before installing "
-      "something. " + NOW_NOTE)
+      "find and download a GitHub project, skills, agents, commands and model providers, with their real counts. "
+      "Python packages and MCP tools come as counts: query=<name> lists the matching packages / tools (query=<mcp "
+      "server> all its tools). Use it before installing something. " + NOW_NOTE,
+      {"query": {"type": "string", "description": "Optional: a package, MCP server or tool name to list in full"}})
 async def software_info(ctx, args, body):
-    return await _sysinfo(ctx, "software", "software_info")
+    res = await _sysinfo(ctx, "software", "software_info", str(args.get("query") or body or "").strip())
+    if res.ok:
+        from . import sysinfo
+        # kept for the figure check of documents made from this result (make_doc: "29 skill" when there are 30)
+        ctx.__dict__["app_counts"] = sysinfo.app_counts()
+    return res
 
 
 @tool("mobile_info", '<tool name="mobile_info"></tool>',

@@ -55,7 +55,7 @@ def _date_of(v):
 
 def apply(wb, spec: dict, title: str, colors: tuple[str, str, str], lang: str = "tr") -> None:
     from openpyxl.chart import BarChart, LineChart, Reference
-    from openpyxl.formatting.rule import CellIsRule, DataBarRule, FormulaRule
+    from openpyxl.formatting.rule import DataBarRule, FormulaRule
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter as L
 

@@ -7,7 +7,6 @@ the list as the factory board (FactoryBoard.jsx) with quick links to the running
 the package (info())."""
 from __future__ import annotations
 
-import json
 import re
 import time
 from pathlib import Path

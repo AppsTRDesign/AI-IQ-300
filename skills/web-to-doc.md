@@ -6,7 +6,7 @@ title_en: Web to document
 description: Researches the web and writes a summary, comparison or section into a document you name (new or existing Word, Excel, Markdown).
 description_tr: Web'de araştırır; özeti, karşılaştırmayı veya bölümü belirttiğiniz belgeye (yeni ya da mevcut Word, Excel, Markdown) yazar.
 description_en: Researches the web and writes a summary, comparison or section into a document you name (new or existing Word, Excel, Markdown).
-tools: research, web_search, fetch_url, read_file, list_dir, make_doc, write_file, edit_file, run
+tools: research, web_search, fetch_url, read_file, list_dir, make_doc, write_file, edit_file, run, read_document
 ---
 Research, then write the result into the target document without damaging what is already there.
 

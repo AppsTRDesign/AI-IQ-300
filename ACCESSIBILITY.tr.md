@@ -10,13 +10,19 @@ hedeflediğimizi, neyin çalıştığını, neyin eksik olduğunu bildiğimizi v
 Uygulamanın arayüzünde [Web İçeriği Erişilebilirlik Yönergeleri (WCAG) 2.2](https://www.w3.org/TR/WCAG22/) AA
 seviyesini hedefliyoruz; bir erişilebilirlik engelini özellik isteği değil hata olarak ele alıyoruz.
 
+**Bu bir hedef, uyumluluk iddiası değil.** Uygulama WCAG 2.2 AA'ya göre denetlenmedi. [Bilinen eksikler](#bilinen-eksikler)
+bölümündeki açıklar yüzünden bugün bu seviyeyi tam karşılamıyor:
+- canlı alanların ekran okuyuculara duyurulması;
+- bazı etiketlerin renk kontrastı;
+- editör ve zaman çizelgesinin yalnız klavyeyle kullanımı.
+
 ## Desteklenen ortamlar
 
 - **Tarayıcılar:** güncel Chrome, Edge, Firefox ve Safari; uygulama `localhost` üzerinde sunulan bir web sayfasıdır.
 - **Cihazlar:** masaüstü ve telefon düzenleri (360 px genişlikten itibaren); telefonda alttan açılan paneller ve daha
   büyük dokunma alanları.
-- **Yardımcı teknolojiler:** tarayıcının erişilebilirlik ağacıyla test edilir; NVDA, Ekran Okuyucu (Narrator) ve
-  VoiceOver gibi ekran okuyucuların etiketli denetimlerle çalışması beklenir.
+- **Yardımcı teknolojiler:** yalnız tarayıcının erişilebilirlik ağacıyla denetlendi. NVDA, Ekran Okuyucu (Narrator) ve
+  VoiceOver gibi ekran okuyucular henüz test edilmedi; etiketli denetimlerle çalışmaları beklenir ama doğrulanmadı.
 - **İşletim sistemleri:** Windows 10/11, Linux ve macOS.
 
 ## Şu an çalışanlar

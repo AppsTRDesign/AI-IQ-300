@@ -13,12 +13,12 @@ flowchart TD
 
   subgraph P1["1 · Read the request"]
     direction TB
-    R["Language and intent<br/>small talk · work · web · browser"] --> G["Tool groups the task needs<br/>(need_tools: core + only what fits)"]
-    G --> SP["System prompt<br/>identity · rules · skills · agents"]
+    R["Language and intent<br/>small talk · work · web · browser · document format"] --> G["Tool groups<br/>core + what fits the request · a requested document kind opens docs ·<br/>a loaded skill opens its tools · every enabled MCP server"]
+    G --> SP["System prompt<br/>identity · rules · capability map · agents<br/>byte for byte the same for the task (cache)"]
   end
 
   SP --> M{"Which model?"}
-  M -->|"Local"| L["Ollama / LM Studio<br/>RAM-VRAM guard"]
+  M -->|"Local"| L["Ollama / LM Studio / Colibri<br/>RAM-VRAM guard"]
   M -->|"Cloud"| C["Cloud provider<br/>quota check · auto switch"]
   M -->|"Team"| T[["Agent team<br/>stages on pool models"]]
   L --> LOOP
@@ -33,7 +33,8 @@ flowchart TD
     AP -->|"Yes"| ASK[/"Ask the user"/]
     ASK --> RUN
     AP -->|"No"| RUN["Run the tools<br/>parallel jobs · to-do list kept in step"]
-    RUN --> GD["Guards<br/>repeat · loop · babble · file shrink · near-duplicate search"]
+    RUN --> VF["Verifier<br/>what really happened: PASS · PARTIAL · FAILED · UNVERIFIED"]
+    VF --> GD["Guards<br/>repeat · A-B-A loop · babble · file shrink · drive scan"]
     GD --> LOOP
   end
 
@@ -41,8 +42,8 @@ flowchart TD
 
   subgraph P3["3 · Check and finish"]
     direction TB
-    V{"Is the work really done?<br/>files · pages · tests · promises"} -->|"No"| FIX["Back to work<br/>debugger hint, real error text"]
-    V -->|"Yes"| SAVE["Checkpoint and chat ledger<br/>resume after a stop · nothing forgotten"]
+    V{"Is the work really done?<br/>files · documents read back · tests by scope · promises"} -->|"No"| FIX["Back to work<br/>at most two notes, real error text"]
+    V -->|"Yes"| SAVE["Checkpoint, chat ledger, working memory<br/>resume after a stop · nothing forgotten"]
   end
 
   FIX --> LOOP
@@ -58,14 +59,24 @@ flowchart TD
 
 - **Read the request.** The reply language and the intent come first. The prompt carries only the tool groups this
   conversation needs, so small and local models get a short prompt.
+  - When the request names a document kind ("report it as Word and PDF"), the document tools are open from the first turn.
+  - When the model loads a skill with `use_skill`, that skill's tool groups open too.
+  - Other groups open when the model calls `need_tools`.
+  - Every MCP server switched on in Settings reaches the model on every turn. The model sees each server only through what
+    the MCP itself gives: the server's own introduction and its tools' descriptions. It decides itself which one helps.
 - **Pick the model.** A local model is loaded only when the machine has the memory for it. A cloud model is checked
   against its quota, and the task moves to another model when the quota runs out. A team splits the work into stages.
 - **Tool loop.** The model streams its reasoning, text and tool calls. The parser hides every call format from the chat.
-  Tools run (in parallel when they can), the to-do list follows the work, and guards stop repeats, loops, babble and
-  file rewrites that would lose content.
-- **Check and finish.** A reply that only promises work, or claims files and tests that do not exist, goes back to the
-  loop with the real error. A finished task is saved as a checkpoint and shown with its steps. The app also writes the chat ledger (files,
-  commands, environment, failures), so the next task starts knowing what was done.
+  Tools run (in parallel when they can), and the to-do list follows the work.
+  - After every tool, the verifier of its kind checks what really happened (section 5).
+  - Guards stop repeats, A-B-A loops, babble, rewrites that would lose content and commands that scan a whole drive.
+- **Check and finish.** These replies go back to the loop with the real error:
+  - a reply that only promises work;
+  - a reply that claims files or passing tests that do not exist;
+  - a reply that leaves a document whose verification failed.
+
+  A task sends at most two notes back. A finished task is saved as a checkpoint and shown with its steps. The app also
+  writes the chat ledger (files, commands, environment, failures), so the next task starts knowing what was done.
 
 ## 2. One model turn
 
@@ -219,12 +230,103 @@ flowchart TD
 - **The same call with the same result 3 times:** turned into a failure with an explanation.
 - **Tools that are not needed for the work itself** (for example a search API that keeps refusing) are switched off for the task after 3 identical errors. File, command and read tools never are.
 - **The step limit** (Settings > Agent, 60 by default, unlimited possible) ends the task; "Continue" resumes it with the record of what already ran.
+- **The error signature** comes from the line that names the error (`ModuleNotFoundError: …`, `SyntaxError: …`). The
+  `exit_code` header or the first traceback line is never the signature; a failure with no output gets its own. The debug
+  step number grows over the whole task.
+- **A command that scans a whole drive** (`Get-ChildItem C:\ -Recurse`, `dir /s C:\`, `find /`) does not run the first
+  time; better routes are named instead (`software_info`, `where`). The same command a second time runs.
 
-## 5. Where it lives in the code
+### 4.5 A file write is cut off
+
+```mermaid
+flowchart TD
+  W["The model is writing a big file"] --> CUT{"Was the stream cut off?<br/>connection · output limit · stop"}
+  CUT -->|"No"| OK(["The file is written in one go and verified"])
+  CUT -->|"Yes"| ST["The written part goes to a staging file<br/>.aiiq/partial · with its hash"]
+  ST --> KEEP["The working file is left alone"]
+  KEEP --> CONT["The model writes the rest"]
+  CONT --> JOIN["Both parts are joined and syntax-checked<br/>then written to the file in one atomic write"]
+  JOIN --> OK
+  classDef ok fill:#dcfce7,stroke:#16a34a,color:#14532d
+  class OK ok
+```
+
+A partial write never replaces the working file. A `git add .` in the same reply cannot commit a half-written file.
+
+### 4.6 The model calls a tool it was not offered
+
+```mermaid
+flowchart TD
+  C["The model calls a tool whose group is closed<br/>(e.g. make_doc while docs is closed)"] --> K{"Does the app have such a tool?"}
+  K -->|"Yes"| O["Its group opens and the turn is asked again once<br/>(once per tool)"]
+  K -->|"No"| N["The model is told the list of tool names"]
+  O --> GO(["The model can call the same tool this time"])
+  classDef ok fill:#dcfce7,stroke:#16a34a,color:#14532d
+  class GO ok
+```
+
+A provider's "tool not in request.tools" refusal is handled the same way; native tool calling is not switched off.
+
+## 5. Verification and delivery
+
+```mermaid
+flowchart TD
+  T["A tool ran"] --> V{"The verifier of its kind"}
+  V --> F["File: is the content on disk what was written, does it parse"]
+  V --> D["Document: read back, headings, tables, counts, template"]
+  V --> R["Command: exit code, an error in the output, a test report"]
+  V --> G["Git, pictures, audio / video, browser, workflows"]
+  F --> S{"Result"}
+  D --> S
+  R --> S
+  G --> S
+  S -->|"PASS"| OK(["The to-do item closes in the same step"])
+  S -->|"PARTIAL / FAILED"| FIX["Findings go to the model<br/>repairable or not, what is missing"]
+  S -->|"UNVERIFIED"| UN["Could not be checked: never counts as PASS<br/>shown in the status block"]
+  classDef ok fill:#dcfce7,stroke:#16a34a,color:#14532d
+  classDef warn fill:#fef3c7,stroke:#d97706,color:#78350f
+  class OK ok
+  class FIX,UN warn
+```
+
+- **Documents (make_doc).** The request first becomes a document spec: title, sections and their order, page, word and
+  table counts. The document is built into a temp file, read back and checked, then put in place with one rename. A
+  broken build never replaces a good file.
+  - A full HTML page with no style of its own goes through the template. A page with its own design is left as it is.
+  - Tables of the source that are lost in Word / PowerPoint give `TABLES_LOST`. A PDF in the browser's default font gives
+    `TEMPLATE_NOT_APPLIED`.
+  - "N skills / agents / MCP" figures written in a document are compared with the real counts from `software_info`.
+- **Tests.** A test run counts as passed only when its output reports tests that really ran. Results are kept per command
+  and scope. A failure is cleared only by a passing run that covers it. Files changed after a pass make the result STALE.
+- **To-do list.** Three states: pending, in progress, done. An item closes in the same step as the work that delivers
+  it. When the work is on disk and no check failed, forgotten ticks are closed silently.
+- **Status block.** A reply that ends with a failed check, a syntax error, or a missing or half-written file gets the
+  app's own "not finished" block.
+
+## 6. Context and speed
+
+- **Cloud models:** one request has a soft target of 96K. When trimming cannot get under it, it grows by a quarter, and it
+  never passes the hard limit of 200K (Settings > Context). One tool result and one reply's results are capped relative
+  to the context.
+- **Local models:** this budget does not apply; the window set in the model picker is the limit (8K–262K).
+- **Cache:** the system prompt and the tool list stay byte for byte the same for the whole task. The part that changes,
+  the working memory that lists the files the task wrote, goes at the end of the request. Local servers and cloud caches
+  then do not read the prompt again.
+- **Task budget:** an optional limit on total tokens, tool calls and minutes (Settings > Security). When it runs out, the
+  model writes what is done and what is left, without tools.
+
+## 7. Where it lives in the code
 
 | Step | Module |
 |---|---|
 | Language, intent, tool groups, answer checks | `backend/app/agents/checks.py` |
+| Groups a skill opens, an unoffered tool, drive scans | `agents/tooling.py`, `agents/orchestrator.py` |
+| MCP servers and the MCP section sent to the model | `backend/app/mcp_client.py` |
+| Tool verifiers (PASS / PARTIAL / FAILED / UNVERIFIED) | `backend/app/verification/` |
+| Building documents and checking them by read-back | `tools/docs_gen.py`, `tools/doc_check.py`, `tools/doc_tools.py` |
+| Test evidence, status block | `agents/evidence.py` |
+| Working memory | `agents/workmem.py` |
+| Writes that were cut off | `tools/staging.py` |
 | System prompt (identity, rules, capability map) | `agents/prompts.py`, `agents/prompting.py` |
 | Run loop, final checks | `agents/orchestrator.py` |
 | One streamed turn, stalls, loops | `agents/streaming.py`, `agents/stream_parser.py` |
@@ -239,5 +341,6 @@ flowchart TD
 | Agent teams | `agents/team.py` |
 | Providers, routing, quotas, model families | `llm/providers.py`, `llm/router.py`, `llm/usage.py`, `llm/families.py` |
 | RAM / VRAM guard for local models | `llm/memguard.py` |
+| Colibri engine (experimental) | `llm/colibri.py` |
 | Tools (files, shell, web, browser, docs, media, diagrams, system) | `backend/app/tools/` |
 | Chat, diagrams, previews | `frontend/src/components/` |

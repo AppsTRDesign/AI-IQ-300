@@ -136,7 +136,18 @@ def alias(name: str, args: dict, body: str):
                 a["time"] = 1
         a = {k: v for k, v in a.items() if k in ("text", "textGone", "time")}
     elif name == "browser_scroll":
-        a = {"key": "PageUp" if str(a.get("direction", "")).lower() == "up" else "PageDown"}
+        # Playwright MCP has no scroll tool: an element (ref) is brought into view by hovering it; a long scroll
+        # (amount >= 8 steps of 300px) goes to the end / start; left / right use the arrow keys (P2 audit: the
+        # amount and the ref were lost, every scroll was one PageDown).
+        if a.get("ref") and "browser_hover" in MCP_NAMES:
+            return "browser_hover", {"ref": a["ref"], "element": str(a.get("element") or a["ref"])}, body
+        d = str(a.get("direction", "")).lower()
+        try:
+            far = int(a.get("amount") or 3) >= 8
+        except (TypeError, ValueError):
+            far = False
+        a = {"key": {"up": "Home" if far else "PageUp", "left": "ArrowLeft", "right": "ArrowRight"}.get(
+            d, "End" if far else "PageDown")}
     elif name == "browser_inspect":
         what = args.get("what", "console")
         if what == "network" and "browser_network_requests" in MCP_NAMES:

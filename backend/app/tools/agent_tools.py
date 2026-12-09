@@ -4,20 +4,12 @@ Split out of registry.py (round 2026-11-20). registry imports this module at its
 from __future__ import annotations
 import asyncio
 import base64
-import hashlib
 import json
-import os
 import re
-import shlex
 import shutil
-import sys
-import time
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Awaitable, Callable
-from .. import approvals, policy
+from .. import policy
 from ..config import LANG_DIR, load_settings
-from ..process_manager import manager
 
 from . import registry
 from .registry import S, ToolResult, _lang_name, _network_gate, _path, _rel, _text_of, change_preview, clip, gate, tool  # noqa: F401
@@ -645,7 +637,7 @@ def _browser_mcp_connected(*texts, any_browser: bool = True) -> ToolResult | Non
 async def mcp_add(ctx, args, body):
     import re as _re
     from .. import mcp_client
-    from ..config import load_settings, save_settings, set_secret
+    from ..config import save_settings, set_secret
     if args.get("remove") not in (True, "true", "1") and (
             hit := _browser_mcp_connected(args.get("id"), args.get("command"), args.get("args"), args.get("url"),
                                           any_browser=False)):
@@ -969,8 +961,12 @@ NEED_GROUPS = ["web", "media", "design", "browser", "places", "docs", "memory", 
       "MCP server for any service on the registry / npm / GitHub; mcp_add: connect it), system (system_info overview, hardware_info, software_info, mobile_info), mobile (mobile_env: Android emulator / iOS simulator, "
       "Maestro UI tests for mobile apps), wsl (wsl_env: PHP + MySQL + phpMyAdmin server in WSL2 Ubuntu: serve, "
       "test and debug PHP / Laravel / WordPress sites), google (google: Gmail, Drive, Calendar, Docs and Sheets of the "
-      "connected Google account).",
-      {"groups": S("Comma separated group names: " + ", ".join(NEED_GROUPS))}, main="groups", required=("groups",))
+      "connected Google account). files: when the request was taken for a question and only reading tools are "
+      "offered, groups=\"files\" brings back write_file, edit_file, run and the other work tools.",
+      # "files" is not a group of tools: it lifts the read-only limit (P2-15: the soft-gate note named it, the list
+      # did not, and models were told the group does not exist)
+      {"groups": S("Comma separated group names: " + ", ".join(NEED_GROUPS) + "; files = the work tools")},
+      main="groups", required=("groups",))
 async def need_tools(ctx, args, body):  # handled by the orchestrator (it owns the task's tool offer)
     return ToolResult(False, "need_tools is handled by the agent loop.")
 

@@ -8,6 +8,7 @@ A full-scale software development and command center: autonomous, multi-agent, w
 ## Current State
 - **Date:** 2026-12-09
 - **Current version:** v1.0.1 (2026-12-09; `VERSION`, tag `v1.0.1`, asset `AI_IQ_300_v1.0.1.zip`).
+- **Removed on 2026-12-09:** the `eval/` folder (agent evaluation, benchmark, voice benchmark), its tests and the CI step "Eval self-test". The version sections below describe it as it was then.
 - **Active task:** none open. v1.0.0 carries the stabilization rounds after v0.26.0 and every item of docs/PLAN_2026-12-08b.md; v1.0.1 is that release tested (1018 tests, mock evaluation 9/9, CI green) and fixed.
 - **Last release:** v1.0.1, v1.0.0 tested and fixed (pymupdf in requirements, a verified PDF closes its check item, Colibri panel polish). v1.0.0, first stable release (plain to-do list, Word callouts as text, fewer and truer app notes, one-turn repeat penalty, local prompt cache, recommended local profile, prefetch, HDD warning, Colibri engine).
 - **Recent releases:**
@@ -170,10 +171,10 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - It never raises, and the last 30 traces are kept. `summary()` counts turns, tool calls and errors, retries, fallbacks and debug rounds.
   - `GET /api/sessions/{sid}/traces/{run}` returns a trace.
 - **`eval/`:**
-  - `tasks.py`: 5 tasks with TR/EN prompts, seeds and checkers. The checkers use Playwright, pytest on a copy with hidden tests, python-docx and pypdfium2, plus the trace.
+  - `tasks.py`: 9 tasks with TR/EN prompts (plus opt-in ones: storefront, translation, hw_report and the big-test tasks), seeds and checkers. The checkers use Playwright, pytest on a copy with hidden tests, python-docx and pypdfium2, plus the trace.
   - `run_eval.py`: an isolated app on a temporary AIIQ_DATA (settings and secrets copied from `data/`, the copy deleted), one chat per task, cancel on `--timeout`, then `report.md`, `report.json` and the traces in `eval/reports/<time>/`.
   - `net_proxy.py`: pass-through with `/_ctl/cut`. It breaks the open streams and writes the AIIQ_NET_SIM file for 8 s. It is applied to the provider's `base_url` only during `net_drop`.
-  - `mock_solver.py`: solves all 5 tasks (the CI step "Eval self-test").
+  - `mock_solver.py`: solves all 9 tasks (the CI step "Eval self-test").
 - **`docs_gen`:**
   - `_space_headings`: `###Heading` with no space becomes a heading. It runs on the masked Markdown, so code is untouched; a lone `#hashtag` and `#1` are left alone.
   - `_html_md_headings`: `<p>### X</p>` becomes `<h3>` outside pre/code.

@@ -10,12 +10,18 @@ aim for, what already works, what we know is missing and how to tell us about a 
 We aim for the [Web Content Accessibility Guidelines (WCAG) 2.2](https://www.w3.org/TR/WCAG22/) level AA in the app's
 interface, and we treat an accessibility barrier as a bug, not as a feature request.
 
+**This is a target, not a claim of conformance.** The app has not been audited against WCAG 2.2 AA, and the gaps under
+[Known limitations](#known-limitations) mean it does not fully meet it today:
+- screen reader announcements of live areas;
+- the colour contrast of some labels;
+- keyboard-only use of the editor and the timeline.
+
 ## Supported environments
 
 - **Browsers:** current Chrome, Edge, Firefox and Safari; the app is a web page served on `localhost`.
 - **Devices:** desktop and phone layouts (from 360 px wide); the phone gets bottom sheets and larger touch targets.
-- **Assistive technology:** tested with the browser's accessibility tree; screen readers such as NVDA, Narrator and
-  VoiceOver are expected to work with labelled controls.
+- **Assistive technology:** checked with the browser's accessibility tree only. Screen readers such as NVDA, Narrator
+  and VoiceOver have not been tested yet; labelled controls should work with them, but this is not confirmed.
 - **Operating systems:** Windows 10/11, Linux and macOS.
 
 ## What already works

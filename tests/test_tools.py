@@ -154,12 +154,9 @@ def test_html_tags_are_not_placeholders():
     assert placeholder_marks("<html><head><title>Rapor</title></head><body><h1>X</h1></body></html>") == []
 
 
-def test_localhost_requests_match_the_localhost_skill():
-    for text in ("GitHub'dan bir PHP projesi bul, localhost'ta kur ve test et", "Laravel projemi kurup çalıştır",
-                 "clone and run this repo", "start the dev server and test the app"):
-        assert catalog.matching_skills(text)[:1] == ["localhost-project"], text
-    assert catalog.matching_skills("merhaba, nasılsın?") == []
-    assert catalog.matching_skills("bir kahve videosu yap") == ["video-studio"]
+def test_skills_have_no_keyword_triggers():
+    # skills are chosen by the model from their descriptions; a triggers: line is ignored (audit 2026-12-09)
+    assert not any("triggers" in s for s in catalog.skills().values())
 
 
 def test_browser_batch_takes_the_names_models_use():

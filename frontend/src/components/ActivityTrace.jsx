@@ -3,7 +3,7 @@ import {
   AlertTriangle, Archive, Brain, Bug, Check, ChevronDown, ChevronRight, FileCode2, FileText, FolderTree, GitCommit, Globe,
   Image, ListChecks, Loader2, MessageSquareText, Play, Search, ShieldAlert, Terminal, X, Trash2, Square, Cloud, Sparkles, RotateCw,
   FilePen, FileSearch, Users, BookMarked, Plug, Camera, MapPin, CornerDownRight, Cpu, Copy, Download,
-  Wand2, Clapperboard, Film, ScanEye, AudioLines, FileAudio, Gauge,
+  Wand2, Clapperboard, Film, ScanEye, AudioLines, FileAudio, Gauge, Network,
 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { FaviconStack, PhotoResults, SearchResults } from "./SearchCards";
@@ -36,7 +36,31 @@ const KIND = {
   // made, not searched: a picture or a clip the AI generates, a video cut together, a voice-over, a check of a file
   image_gen: [Wand2, "step_image_gen"], video_gen: [Clapperboard, "step_video_gen"], video_edit: [Film, "step_video_edit"],
   inspect: [ScanEye, "step_inspect"], speech: [AudioLines, "step_speech"], transcribe: [FileAudio, "step_transcribe"],
+  // F1/F2 (audit 2026-12-09): browser actions and diagrams had no entry and showed the warning icon
+  browser: [Globe, "step_browser"], diagram: [Network, "step_diagram"],
 };
+
+// F7: the four system tools read different things; the step says which
+const SYSTEM_KEY = { hardware_info: "step_system_hardware", software_info: "step_system_software", mobile_info: "step_system_mobile" };
+
+// The label key of a step, the same on screen and in the exported Markdown (F3: the export said "Thinking" for a
+// finished thought; F4/F5: a finished debug round and a failed command read as still running / as success).
+function stepKey(step) {
+  const [, key0] = KIND[step.kind] || [null, step.kind];
+  const d = step.data || {};
+  let key = step.kind === "retry" && OWN_RETRY.has(step.title) ? `step_retry_${step.title}` : key0;
+  if (step.kind === "document") {
+    if (d.tool === "doc_template" || step.title === "doc_template") key = "step_document_template";
+    else if (step.status === "error") key = "step_document_failed";
+    else if (step.status === "running") key = "step_document_running";
+  }
+  if (step.kind === "fetch" && d.saved) key = "step_fetch_saved";
+  if (step.kind === "system" && SYSTEM_KEY[d.tool || step.title]) key = SYSTEM_KEY[d.tool || step.title];
+  if (step.status === "running") return RUNNING_KEY[step.kind] || key;
+  if (step.status === "error" && (step.kind === "command" || step.kind === "process")) return "step_command_failed";
+  if (step.status === "done") return DONE_KEY[step.kind] || key;
+  return key;
+}
 
 // Internal titles that only repeat the step kind are not shown; error codes (retry) are shown by their name.
 const HIDDEN_TITLES = new Set(["thinking", "tools", "context", "planner", "debugger", "approval", "policy", "process", "language",
@@ -57,7 +81,7 @@ const RUNNING_KEY = { photo: "step_photo_running", file: "step_file_running", ed
   image_gen: "step_image_gen_running", video_gen: "step_video_gen_running", video_edit: "step_video_edit_running", inspect: "step_inspect_running",
   speech: "step_speech_running", transcribe: "step_transcribe_running", thinking: "thinking" };
 // A finished reasoning step says it is over ("Thought"), the running one "Thinking"
-const DONE_KEY = { thinking: "thought" };
+const DONE_KEY = { thinking: "thought", debug: "step_debug_done" };
 
 // Unified diff (edit_file step, approval card): added lines green, removed red, hunk headers muted.
 export function DiffView({ diff, height = "max-h-80" }) {
@@ -122,15 +146,9 @@ const Step = memo(function Step({ step: given }) {
       </div>
     );
   }
-  const [Icon, key0] = KIND[step.kind] || [AlertTriangle, step.kind];
+  const [Icon] = KIND[step.kind] || [AlertTriangle];
   // A stream that stopped mid-file is not a busy provider: its own heading (the file is kept and continued).
-  let key = step.kind === "retry" && OWN_RETRY.has(step.title) ? `step_retry_${step.title}` : key0;
-  if (step.kind === "document") {
-    if (step.data?.tool === "doc_template" || step.title === "doc_template") key = "step_document_template";
-    else if (step.status === "error") key = "step_document_failed";
-    else if (step.status === "running") key = "step_document_running";
-  }
-  if (step.kind === "fetch" && step.data?.saved) key = "step_fetch_saved";
+  const label = stepKey(step);
   const d = step.data || {};
   const running = step.status === "running";
   const showTitle = !["thinking", "note", "compress"].includes(step.kind);
@@ -151,7 +169,7 @@ const Step = memo(function Step({ step: given }) {
         <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-md ${step.status === "error" ? "bg-danger/10 text-danger" : running ? "bg-accent-soft text-accent" : "bg-hover"}`}>
           {running ? <Loader2 size={12} className="animate-spin" /> : <Icon size={12} />}
         </span>
-        <span className={`shrink-0 font-medium ${running ? "shimmer" : "text-fg/80"}`}>{t(running ? RUNNING_KEY[step.kind] || key : step.status === "done" && DONE_KEY[step.kind] || key)}</span>
+        <span className={`shrink-0 font-medium ${running ? "shimmer" : "text-fg/80"}`}>{t(label)}</span>
         {noteLine && <span className="truncate text-xs text-subtle">{noteLine}</span>}
         {showTitle && <span className="truncate font-mono text-xs text-subtle">{step.kind === "prepare" ? prepareLabel(t, d, step.title) : shownTitle(t, step)}{chars}{lines}</span>}
         {!running && cards.length > 0 && <FaviconStack results={cards} />}
@@ -375,8 +393,7 @@ export function stepsMarkdown(t, steps, timing) {
     + (timing?.tps ? ` · ${fmtTps(timing.tps)} ${t("unit_tps")} ${t("speed_avg_short")}` : ""), ""];
   for (const s of steps) {
     if (s.kind === "prepare") continue;
-    const [, key0] = KIND[s.kind] || [null, s.kind];
-    const key = s.kind === "retry" && OWN_RETRY.has(s.title) ? `step_retry_${s.title}` : key0;
+    const key = stepKey(s);
     const d = s.data || {};
     const mark = s.status === "error" ? "❌" : s.status === "running" ? "⏳" : "✅";
     const title = ["thinking", "note", "compress"].includes(s.kind) ? "" : ` \`${shownTitle(t, s)}\``;

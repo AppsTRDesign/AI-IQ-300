@@ -8,6 +8,7 @@ Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsaml
 ## Mevcut Durum
 - **Tarih:** 2026-12-09
 - **Güncel sürüm:** v1.0.1 (2026-12-09; `VERSION`, `v1.0.1` etiketi, `AI_IQ_300_v1.0.1.zip` dosyası).
+- **9 Aralık 2026'da kaldırıldı:** `eval/` klasörü (ajan değerlendirmesi, benchmark, ses benchmark'ı), testleri ve CI'daki "Eval self-test" adımı. Aşağıdaki sürüm bölümleri onu o günkü haliyle anlatır.
 - **Aktif görev:** açık görev yok. v1.0.0, v0.26.0 sonrası stabilizasyon turlarını ve docs/PLAN_2026-12-08b.tr.md'nin bütün maddelerini taşır; v1.0.1 o sürümün test edilip (1018 test, sahte modelle değerlendirme 9/9, CI yeşil) düzeltilmiş halidir.
 - **Son sürüm:** v1.0.1, v1.0.0'ın test edilip düzeltilmiş hali (requirements içinde pymupdf, doğrulanan PDF denetim maddesini kapatır, Colibri paneli rötuşları). v1.0.0, ilk kararlı sürüm (sade yapılacaklar listesi, metin olarak Word callout'ları, daha az ve daha doğru uygulama notu, tek turluk tekrar cezası, yerel istem önbelleği, önerilen yerel profil, ön-getirme, HDD uyarısı, Colibri motoru).
 - **Son sürümler:**
@@ -152,10 +153,10 @@ Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsaml
   - Asla hata fırlatmaz; son 30 iz kaydı tutulur. `summary()` turları, araç çağrılarını ve hataları, yeniden denemeleri, model değişimlerini ve hata ayıklama turlarını sayar.
   - `GET /api/sessions/{sid}/traces/{run}` bir iz kaydını döndürür.
 - **`eval/`:**
-  - `tasks.py`: TR/EN metinli, başlangıç dosyalı ve denetleyicili 5 görev. Denetleyiciler Playwright'ı, gizli testlerle bir kopya üzerinde pytest'i, python-docx ile pypdfium2'yi ve iz kaydını kullanır.
+  - `tasks.py`: TR/EN metinli, başlangıç dosyalı ve denetleyicili 9 görev (ayrıca isteğe bağlı olanlar: storefront, translation, hw_report ve büyük test görevleri). Denetleyiciler Playwright'ı, gizli testlerle bir kopya üzerinde pytest'i, python-docx ile pypdfium2'yi ve iz kaydını kullanır.
   - `run_eval.py`: geçici AIIQ_DATA üzerinde ayrı bir uygulama (ayarlar ve anahtarlar `data/`'dan kopyalanır, kopya silinir), görev başına bir sohbet, `--timeout` aşılınca iptal; sonra `eval/reports/<zaman>/` içinde `report.md`, `report.json` ve iz kayıtları.
   - `net_proxy.py`: `/_ctl/cut` uçlu geçiş vekili. Açık akışları koparır ve 8 sn boyunca AIIQ_NET_SIM dosyasını yazar. Sağlayıcının `base_url`'üne yalnızca `net_drop` sırasında uygulanır.
-  - `mock_solver.py`: 5 görevin hepsini çözer (CI adımı "Eval self-test").
+  - `mock_solver.py`: 9 görevin hepsini çözer (CI adımı "Eval self-test").
 - **`docs_gen`:**
   - `_space_headings`: boşluksuz `###Başlık` başlık olur. Maskelenmiş Markdown üzerinde çalışır, bu yüzden koda dokunulmaz; tek başına `#etiket` ve `#1` olduğu gibi kalır.
   - `_html_md_headings`: pre/code dışında `<p>### X</p>` `<h3>` olur.
