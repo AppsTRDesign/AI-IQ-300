@@ -9,12 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import hashlib
 import json
-import os
 import re
-import shlex
-import shutil
 import sys
 import time
 from dataclasses import dataclass, field
@@ -23,8 +19,6 @@ from typing import Awaitable, Callable
 
 
 from .. import approvals, policy
-from ..config import LANG_DIR, load_settings
-from ..process_manager import manager
 
 MAX_RESULT = 6000
 

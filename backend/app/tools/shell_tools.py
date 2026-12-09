@@ -3,7 +3,6 @@
 Split out of registry.py (round 2026-11-20). registry imports this module at its end and re-exports every name, so registry.X keeps working; import tools from registry, not from here."""
 from __future__ import annotations
 import asyncio
-import base64
 import hashlib
 import json
 import os
@@ -12,11 +11,9 @@ import shlex
 import shutil
 import sys
 import time
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Awaitable, Callable
-from .. import approvals, policy
-from ..config import LANG_DIR, load_settings
+from .. import policy
+from ..config import load_settings
 from ..process_manager import manager
 
 from .registry import S, SHELLS, ToolContext, ToolResult, _path, _rel, clip, gate, tool  # noqa: F401
@@ -1094,7 +1091,10 @@ def _port_busy(port: int) -> bool:
     return False
 
 
-@tool("stop", '<tool name="stop" id="PROCESS_ID"></tool>', "Stop a background process and its children.",
+@tool("stop", '<tool name="stop" id="PROCESS_ID"></tool>',
+      "Stop a background process started with start, with all its child processes. id = the id start returned; a "
+      "port or a word of its command also finds this chat's process, and with one process running, any id stops it. "
+      "A process that already ended is reported, not an error. Stop servers you started only for a check.",
       {"id": S("Process id returned by start")}, required=("id",))
 async def stop(ctx, args, body):
     pid = str(args.get("id") or body or "").strip()

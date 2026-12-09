@@ -59,6 +59,21 @@ def _html_md_headings(text: str) -> str:
     return _HTML_MD_HEADING.sub(lambda m: f"<h{len(m.group(1))}>{m.group(2).strip()}</h{len(m.group(1))}>", text)
 
 
+def _has_own_design(page: str) -> bool:
+    """A full HTML page that brings its own look: a <style> block, a stylesheet link or styled elements."""
+    return bool(re.search(r"<style\b|<link\b[^>]*\bstylesheet\b|\bstyle\s*=\s*[\"'][^\"']*(?:font|color|background|"
+                          r"border|display\s*:\s*(?:grid|flex))", page, re.I))
+
+
+def _page_body(page: str) -> str:
+    """The content of a full HTML page: what is inside <body> (or the page without doctype / html / head)."""
+    m = re.search(r"<body\b[^>]*>(.*?)(?:</body>|\Z)", page, re.I | re.S)
+    if m:
+        return m.group(1).strip()
+    page = re.sub(r"<!doctype[^>]*>|</?html\b[^>]*>", "", page, flags=re.I)
+    return re.sub(r"<head\b.*?</head>", "", page, flags=re.I | re.S).strip()
+
+
 # ---------------------------------------------------------------- source: Markdown / HTML -> one HTML structure
 class Source:
     """The document as an HTML fragment (or a full HTML page the user designed) plus its formulas."""
@@ -68,7 +83,15 @@ class Source:
         self.maths: list[tuple[str, bool]] = []
         text = (content or "").replace("\r\n", "\n").strip("\ufeff")
         self.full_page = bool(re.match(r"\s*(<!doctype|<html)", text, re.I))
-        self.is_html = self.full_page or bool(re.match(r"\s*<(div|section|article|h[1-6]|p|table|ul|ol|header|main|body|style)\b", text, re.I))
+        self.unstyled_page = False
+        if self.full_page and not _has_own_design(text):
+            # A whole page with no design of its own (<!DOCTYPE html><html><head><title>..</title></head><body>..):
+            # the body is the document, and it gets the template like a fragment. Kept as a "user's page" it came
+            # out in the browser's defaults - Times New Roman, KPI cards as run-on text, tables without borders
+            # (P0-5, 2026-12-09).
+            text = _page_body(text)
+            self.full_page, self.unstyled_page = False, True
+        self.is_html = self.full_page or self.unstyled_page or bool(re.match(r"\s*<(div|section|article|h[1-6]|p|table|ul|ol|header|main|body|style)\b", text, re.I))
         if self.is_html:
             self.html = self._protect_html(text if self.full_page else repair_html(text))
         else:
@@ -1486,7 +1509,7 @@ def _pptx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
                 items.append(("p", b, 0))
                 continue
             if b.name in ("ul", "ol"):
-                def walk(lst, lvl):
+                def walk(lst, lvl, items=items):  # bound: the list of this document
                     for li in lst.find_all("li", recursive=False):
                         items.append(("li" if lst.name == "ul" else "oli", li, lvl))
                         for sub in li.find_all(["ul", "ol"], recursive=False):

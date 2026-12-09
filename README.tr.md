@@ -18,9 +18,24 @@
 
 ## ✨ AI IQ 300 nedir?
 
-AI IQ 300, bilgisayarınızda çalışan ve ChatGPT/Claude tarzı sade bir sohbet arayüzüne sahip bir **yazılım geliştirme ve otomasyon merkezidir**. Ona bir hedef verirsiniz: klasörleri ve dosyaları oluşturur, PowerShell/CMD/Python/Node/PHP komutlarını çalıştırır, hataları ayıklar, uygulamayı tarayıcıda test eder ve sonucu size raporlar. Siz bir bulut sağlayıcı seçmedikçe verileriniz bilgisayarınızdan çıkmaz.
+AI IQ 300, bilgisayarınızda çalışan ve ChatGPT/Claude tarzı sade bir sohbet arayüzüne sahip bir **yazılım geliştirme ve otomasyon merkezidir**. Ona bir hedef verirsiniz: klasörleri ve dosyaları oluşturur, PowerShell/CMD/Python/Node/PHP komutlarını çalıştırır, hataları ayıklar, uygulamayı tarayıcıda test eder ve sonucu size raporlar. Sohbetler, ayarlar ve anahtarlar bilgisayarınızda kalır; telemetri yok. Yerel bir modelle (Ollama, LM Studio) mesajlarınız dışarı gitmez. Şu durumlarda ise veri internete çıkar:
+- **Bulut model sağlayıcısı:** mesajlar ve araç sonuçları seçtiğiniz sağlayıcıya gider.
+- **Web araçları:** web araması, sayfa okuma ve araştırma, arama motoruna ve açılan sitelere sorgu gönderir.
+- **MCP sunucuları:** bağladığınız sunucular kendi servislerine bağlanabilir. Örneğin GitHub, Hugging Face ve uzak HTTP sunucuları.
+- **Uzaktan kontrol:** açarsanız telefon bağlantısı Cloudflare tünelinden geçebilir.
+- **Medya ve diğer servisler:** anahtar verdiğiniz servisler istekleri kendi sunucularında işler. Örneğin görsel ve video üretimi, bulut sesleri, stok fotoğraf ve bildirimler.
 
 > "PHP ile tam bir e-ticaret sitesi kur" deyin; proje yapısı, veritabanı, arayüz ve test adım adım oluşur. Model işi bir yapılacaklar listesine böler, her adımı sohbette canlı izlersiniz.
+
+## ⚡ Hızlı başlangıç
+
+1. **İndirin:** son zip'i [GitHub sürümlerinden](https://github.com/AppsTRDesign/AI-IQ-300/releases) indirip açın. Python 3.12 ve Node 20+ gerekir ([Gereksinimler](#-gereksinimler)).
+2. **Kurun:** Windows'ta `install.bat`, Linux / macOS'ta `./install.sh` çalıştırın. En küçük kurulum için **AI Chat** profilini seçin.
+3. **Başlatın:** `run.bat` ya da `./run.sh` çalıştırın. Tarayıcı `http://127.0.0.1:8300` adresini açar.
+4. **Model seçin:** yerel model için `ollama pull qwen3-coder:30b` çalıştırın, ya da Ayarlar > Sağlayıcılar'dan bir bulut sağlayıcının anahtarını girip **Test**'e basın.
+5. **İsteyin:** kenar çubuğundaki **+** ile bir proje açın, sonra ne yapılmasını istediğinizi yazın. Güvenene kadar izin modunu **Onay iste**'de bırakın.
+
+Ayrıntılar: [Kurulum](#️-kurulum) · [Kullanım](#-kullanım) · uygulamadaki **Rehber**.
 
 ## 🆕 Yenilikler
 
@@ -40,22 +55,6 @@ AI IQ 300, bilgisayarınızda çalışan ve ChatGPT/Claude tarzı sade bir sohbe
 | 🧪 | **Colibri motoru (deneysel):** RAM'e sığmayan dev MoE modelleri için OpenAI uyumlu sunucusunu Ayarlar'dan başlatıp durdurma |
 
 v0.6'dan bugüne her sürüm: **[CHANGELOG.tr.md](CHANGELOG.tr.md)** · İndirmeler: [GitHub sürümleri](https://github.com/AppsTRDesign/AI-IQ-300/releases)
-
-## 📊 Benchmark: dokuz gerçek görev, gerçek çıktıdan puan
-
-İki NVIDIA modeli AI IQ 300'de aynı dokuz görevi yaptı (v0.20.1, 2026-11-23, modeller sırayla). Modelin söyledikleri puanlanmadı. Her kontrol, görevden sonra gerçekten var olana bakar: diskteki dosyalar, gizli testler, sayfaya tıklayan gerçek bir tarayıcı, kendi okuyucularıyla açılan belgeler, git'in kendisi, şemayı çizen Mermaid ve tek tek açılan her kaynak sayfa.
-
-| Model | Tam geçen | Kontrol | Süre | Uygulama hatası |
-|---|---|---|---|---|
-| `nemotron-3.5-super-vl-120b-a12b` | **9/9 (%100)** | 65/65 | 7,6 dk | yok |
-| `nemotron-3-ultra-550b-a55b` | **9/9 (%100)** | 65/65 | 32,8 dk | yok |
-
-<p align="center"><img src="eval/benchmark/heatmap.tr.svg" alt="Görev × model: geçen kontroller" width="100%"></p>
-<p align="center"><img src="eval/benchmark/time.tr.svg" alt="Her görevin süresi nereye gitti" width="100%"></p>
-
-- **Görevler:** tarayıcıda test edilen yapılacaklar uygulaması, gizli testlere karşı düzeltilen bozuk Python, beş modülde yeniden adlandırma, Word + PDF rapor, görevin ortasında gerçekten kesilen bağlantı, her kaynağı denetlenen web araştırması, güvenlik odaklı kod incelemesi, Mermaid akış şeması ve git dalları.
-- **Ölçüt başarı oranı ve uygulama hatası olmamasıdır.** Süre çoğunlukla sağlayıcıya bağlı: 550B koşusunun %80'i NVIDIA'nın ücretsiz kuyruğunda geçti (her isteğin ilk token'ından önce ortalama 26 sn). Uygulamanın kendi payı sürenin %0-1'i.
-- Üzerine gelince ayrıntı gösteren tam rapor: [eval/benchmark/report.tr.html](eval/benchmark/report.tr.html) (indirip açın) · veri: [results.json](eval/benchmark/results.json) · yöntem ve geçmiş: [eval/BENCHMARK.tr.md](eval/BENCHMARK.tr.md) · kendiniz çalıştırın: [eval/README.tr.md](eval/README.tr.md).
 
 ## 🎬 Tanıtım videosu
 
@@ -153,8 +152,9 @@ Tek cümleden çalışan uygulamaya: komut yazılır, ajan planlar, bütün dosy
 
 **Bağlam ve modeller**
 - **Canlı bağlam:** Bağlam görev sürerken her adımda sayılır. Uzun görevlerde eski dosya içerikleri kırpılır, gerekirse adımlar özetlenir; görev pencere dolduğu için kopmaz. Kategori bazlı istatistikler, %80 eşikte sıkıştırma ve kalıcı oturum özetleri.
-- **Model seçiciden bağlam ayarı:** Yerel modellerin bağlam boyutu model seçicideki etiketten kaydırıcıyla ya da hazır düğmelerle (8K–262K) değiştirilir; Ayarlar ve bağlam paneliyle anında senkron kalır.
-- **31 sağlayıcı:** Ollama, LM Studio, OpenAI, Anthropic, Gemini, OpenRouter, Groq, NVIDIA NIM, Cloudflare Workers AI, DeepSeek, Mistral, xAI, Together, EVREN ve diğerleri. Modeller sağlayıcı bazında paralel ve anlık yüklenir; araç/görsel/düşünme rozetleri görünür.
+- **Model seçiciden bağlam ayarı:** Yerel modellerin bağlam boyutu model seçicideki etiketten kaydırıcıyla ya da hazır düğmelerle (8K–262K) değiştirilir; Ayarlar ve bağlam paneliyle anında senkron kalır. Bu, modelin penceresidir: yerel modelin istekleri onu doldurabilir. Bulut modellerinde bunun yerine istek başına ayrı bir bütçe var (normalde 96K, en çok 200K, Ayarlar > Bağlam); 1M'lik pencere her isteğin o kadar taşıması gerektiği anlamına gelmez.
+- **31 sağlayıcı:** Ollama, LM Studio, OpenAI, Anthropic, Gemini, OpenRouter, Groq, NVIDIA NIM, Cloudflare Workers AI, DeepSeek, Mistral, xAI, Together, EVREN ve diğerleri. Modeller sağlayıcı bazında paralel ve anlık yüklenir; araç/görsel/düşünme rozetleri görünür. **Sağlayıcı ekle** hazır yerel sağlayıcıları (Ollama, LM Studio, Colibri) adres ve ayarları dolu olarak sunar ve var olan bir kimliğin üzerine asla yazmaz.
+- **Model performansı** (Ayarlar > Modeller): model başına görev, hata, yarım kalan görev, ilk token bekleme, tur süresi, istem okuma hızı ve yazma hızı (tk/sn); telefonda her model bir kart olarak görünür.
 - **Çoklu model ve kotalar:** Yetenek etiketli bulut modeli havuzu. Kota, kredi ya da hız sınırı dolunca görev en müsait modelle sürer; ajanlara ayrı model atanabilir; model bir alt işi başka modele verebilir (`ask_model`). Yenilenme zamanlarıyla 5 saatlik ve haftalık kullanım, kendi sınırlarınız. Yerel modeller havuza girmez.
 - **Çaba ayarı:** Model seçicinin yanındaki gösterge menüsü, modelin gerçekten desteklediği düşünme seviyelerini API verisinden alır: OpenRouter `reasoning.effort`, OpenAI `reasoning_effort`, Anthropic düşünme bütçesi, Gemini `thinkingBudget`, Ollama `think`. API'si bunu sunmayan modellere (çoğu yerel model) seviye talimat olarak iletilir. Anthropic'te genişletilmiş düşünme araç kullanan görevlerde de çalışır (imzalı düşünme blokları araç turları boyunca korunur).
 - **Model profilleri:** Model başına düşünme, görsel girdi, akış ve araç çağrı biçimi (yerel / etiket) açma-kapama; sıcaklık ve en fazla çıktı ayarı.
@@ -181,7 +181,7 @@ Tek cümleden çalışan uygulamaya: komut yazılır, ajan planlar, bütün dosy
 - **Proje hafızası:** Proje başına `AIIQ.md` kuralları (proje menüsü > Proje kuralları) ve Ayarlar'daki genel kurallar her sohbete eklenir; "bunu hatırla" dediğinizde model kuralı kendisi kaydeder. Sohbetin yanındaki **Ortam paneli** hatırlanan her kuralı listeler (düzenle, sil, otomatik bellek anahtarı), talimatları düzenler, yapay zekâyla AIIQ.md taslağı yazar ve komutlar için proje başına ortam değişkenlerini tutar.
 - **Resim ve sayfalar:** Üretilen resimler yakınlaştırılabilir görüntüleyicide, HTML sayfaları uygulama içi tarayıcıda açılır.
 - **Ses ile yönetim:** Cevaplar otomatik ya da her cevabın altındaki hoparlörle okunur. Doğal Microsoft sinir ağı sesleri (edge-tts, ücretsiz, anahtarsız) kadın/erkek etiketiyle listelenir ve her dil için ayrı seçilir; çevrimdışıyken tarayıcı sesleri kullanılır. Emojiler, semboller ve metin ifadeleri okunmaz. Sesli komut modunda konuşma kutuya yazılır, sesli komutlar uygulamayı yönetir: "gönder", "durdur", "onayla", "reddet", "yeni sohbet", "oku", "sus".
-- **Yerel Türkçe ses paketleri:** 18 açık kaynak Türkçe TTS motoru (Seda, Supertonic 3, Pocket-TTS, XTTS v2, Kızagan, Fish S2 Pro ...) Ayarlar > Sesler'den ya da kurulumdan, her biri kendi ortamına kuruluyor; uygulama bilgisayarın onları çalıştırıp çalıştıramayacağına bakıyor. Sesler kurulumda ölçülüyor (kadın/erkek gerçek perdeden), bazılarında duygu ya da referans sesten klonlama var, lisanslar görünüyor. Ölçülmüş sonuçlar: [eval/TTS_BENCHMARK.tr.md](eval/TTS_BENCHMARK.tr.md). Aynı anda en fazla üç ses modeli yüklü kalıyor; en uzun süredir boşta olan önce kapatılıyor.
+- **Yerel Türkçe ses paketleri:** 18 açık kaynak Türkçe TTS motoru (Seda, Supertonic 3, Pocket-TTS, XTTS v2, Kızagan, Fish S2 Pro ...) Ayarlar > Sesler'den ya da kurulumdan, her biri kendi ortamına kuruluyor; uygulama bilgisayarın onları çalıştırıp çalıştıramayacağına bakıyor. Sesler kurulumda ölçülüyor (kadın/erkek gerçek perdeden), bazılarında duygu ya da referans sesten klonlama var, lisanslar görünüyor. Aynı anda en fazla üç ses modeli yüklü kalıyor; en uzun süredir boşta olan önce kapatılıyor.
 - **Bulut sesleri:** kendi anahtarınızla ElevenLabs, OpenAI TTS, Google Cloud TTS, Gemini TTS ve Azure AI Speech (sohbet sağlayıcıları gibi anahtar, test ve model). Sesleri tüm ses seçicilere katılıyor ve yalnızca seçildiğinde kullanılıyor. Her seçici motora göre süzüyor: her yerel motor, her kurulu ses paketi ve her bulut servisi, ses sayılarıyla.
 - **Uzaktan kontrol:** telefonu QR kodla eşleştirin (Ayarlar > Uzaktan kontrol) ve bilgisayar açıkken uygulamayı oradan kullanın: telefondan gelen görevler onay ister, Cloudflare tüneli ev dışında çalışır, görev bitince bildirim gelir. Varsayılan olarak kapalı.
 - **Uygulama fabrikası:** **+ > Uygulama fabrikası** tek isteği sekiz aşamada (mimari, backend, frontend, veritabanı, sunucu, QA, güvenlik, yayın) canlı bir panoda uygulamaya dönüştürür.

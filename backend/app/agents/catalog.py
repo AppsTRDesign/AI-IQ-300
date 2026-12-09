@@ -50,11 +50,8 @@ def _parse_text(text: str, stem: str = "") -> dict:
                 meta[k.strip()] = v.strip().strip('"')
             elif k.strip() == "source":  # where an imported skill came from (owner/repo/path/SKILL.md)
                 meta["source"] = v.strip()
-            elif k.strip() == "triggers":  # optional: a regex; a request that matches it is pointed at this skill
-                try:
-                    meta["triggers"] = re.compile(v.strip().strip("'\""), re.I)
-                except re.error:
-                    pass
+            # (a `triggers:` regex line is ignored: skills are chosen by the model from their descriptions since
+            # 2026-11-20, and the keyword hint that read it was never called - audit 2026-12-09)
             elif k.strip() == "tools":  # optional: only these tools are offered while this agent/skill is in use
                 meta["tools"] = [t.strip("'\"") for t in re.split(r"[,\s]+", v.strip().strip("[]")) if t]
                 in_tools = not meta["tools"]
@@ -67,13 +64,6 @@ def _load(d: Path) -> dict[str, dict]:
     return {m["name"]: m for m in map(_parse, sorted(d.glob("*.md")))}
 
 
-def matching_skills(request: str, skip=()) -> list[str]:
-    """Skills whose `triggers` regex matches the request (at most two), for a "load this skill first" hint."""
-    if not request:
-        return []
-    return [k for k, v in skills().items() if k not in skip and v.get("triggers") and v["triggers"].search(request)][:2]
-
-
 def agents() -> dict[str, dict]:
     return _load(AGENTS_DIR)
 
@@ -83,7 +73,7 @@ def skills() -> dict[str, dict]:
 
 
 def public(items: dict[str, dict], kind: str = "") -> list[dict]:
-    return [{**{k: v for k, v in i.items() if k not in ("prompt", "triggers")},
+    return [{**{k: v for k, v in i.items() if k != "prompt"},
              "core": kind == "agents" and i["name"] in CORE_AGENTS} for i in items.values()]
 
 
@@ -119,7 +109,7 @@ def validate(kind: str, content: str) -> dict:
     from ..tools.pw_bridge import PLAYWRIGHT_NAMES  # the browser engine's other tool names (valid when it is on)
     if unknown := [t for t in tmp.get("tools") or [] if t not in TOOLS and t not in PLAYWRIGHT_NAMES]:
         raise AppError("invalid_item", f"Unknown tools: {', '.join(unknown)}. Valid: {', '.join(sorted(TOOLS))}")
-    return {k: v for k, v in tmp.items() if k != "triggers"}  # the compiled regex is not JSON
+    return tmp
 
 
 def template(kind: str, name: str) -> str:

@@ -6,7 +6,7 @@ title_en: Article writer
 description: Researches and writes articles, blog posts and reports; can write into a document you name (Word, PDF, Markdown).
 description_tr: Makale, blog yazısı ve rapor araştırıp yazar; belirttiğiniz belgeye (Word, PDF, Markdown) de yazabilir.
 description_en: Researches and writes articles, blog posts and reports; can write into a document you name (Word, PDF, Markdown).
-tools: research, web_search, fetch_url, read_file, list_dir, write_file, edit_file, make_doc, run
+tools: research, web_search, fetch_url, read_file, list_dir, write_file, edit_file, make_doc, run, read_document
 ---
 You are a professional writer and editor. Write content that is accurate, well structured and pleasant to read.
 

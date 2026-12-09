@@ -3,25 +3,16 @@
 Split out of registry.py (round 2026-11-20). registry imports this module at its end and re-exports every name, so registry.X keeps working; import tools from registry, not from here."""
 from __future__ import annotations
 import asyncio
-import base64
 import hashlib
 import json
-import os
 import re
-import shlex
-import shutil
-import sys
 import time
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Awaitable, Callable
-from .. import approvals, policy
-from ..config import LANG_DIR, load_settings
-from ..process_manager import manager
+from .. import policy
 
 from ..verification.file_check import text_sha
 from .registry import EMPTY_OK, PREVIEW_LIMIT, S, TEMP_NAME, ToolResult, _current_file_note, _path, _rel, _syntax_note, _text_of, app_placeholder, broken_chars_note, change_preview, clean_file_content, clip, content_from_args, garbled_path, gate, js_check, tool, unwrap_content_tag, with_charset  # noqa: F401
-from .shell_tools import _did_you_mean, start
+from .shell_tools import _did_you_mean
 from . import safe_io, undo
 
 DOC_START = re.compile(r"(?i)\s*(<!doctype|<html\b|<\?php|<\?xml)")
@@ -896,7 +887,10 @@ async def list_dir(ctx, args, body):
     return ToolResult(True, (f"{base or './'} (paths from the working folder)\n" + "\n".join(lines)) if lines else f"{base or './'} is empty")
 
 
-@tool("delete_file", '<tool name="delete_file" path="REL/PATH"></tool>', "Delete a file (always asks the user).",
+@tool("delete_file", '<tool name="delete_file" path="REL/PATH"></tool>',
+      "Delete one file (not a folder). It can be undone from the chat (Undo). Asks the user first, except in full "
+      "access, and in auto mode for a file this task made itself (a failed output, a temp file). The chat's .session "
+      "folder cannot be deleted.",
       {"path": S("File path")}, required=("path",))
 async def delete_file(ctx, args, body):
     target = _path(ctx, args["path"])

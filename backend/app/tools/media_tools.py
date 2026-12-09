@@ -3,21 +3,13 @@
 Split out of registry.py (round 2026-11-20). registry imports this module at its end and re-exports every name, so registry.X keeps working; import tools from registry, not from here."""
 from __future__ import annotations
 import asyncio
-import base64
-import hashlib
 import json
-import os
 import re
 import shlex
 import shutil
-import sys
 import time
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Awaitable, Callable
-from .. import approvals, policy
-from ..config import LANG_DIR, load_settings
-from ..process_manager import manager
+from .. import policy
 
 from . import registry
 from .registry import S, ToolResult, _network_gate, _path, _rel, clip, gate, tool  # noqa: F401

@@ -65,7 +65,7 @@ def secret_parts(sid: str) -> dict:
 def servers_cfg() -> dict[str, dict]:
     out = {}
     for k, v in (load_settings().get("mcp_servers") or {}).items():
-        if v:
+        if v and (v.get("command") or v.get("url")):  # an empty entry never starts (shown as broken in Settings)
             sec = secret_parts(k)
             out[k] = {**v, "env": sec.get("env") or {}, "headers": sec.get("headers") or {}}
     return out
@@ -103,6 +103,8 @@ class Server:
             init = await self.request("initialize", {"protocolVersion": PROTOCOL, "capabilities": {},
                                                      "clientInfo": CLIENT}, START_TIMEOUT)
             self.cfg["_server_info"] = init.get("serverInfo") or {}
+            # the server's own "how to use me" text (MCP initialize.instructions): shown to the model, short
+            self.cfg["_instructions"] = str(init.get("instructions") or "")[:600]
             await self.notify("notifications/initialized")
             tools, cursor = [], None
             for _ in range(20):  # paginated tools/list
@@ -404,6 +406,12 @@ def hidden_servers() -> set[str]:
     return bridged | {k for k, s in _servers.items() if s.cfg.get("managed") == "google"}
 
 
+def wanted(request: str) -> bool:
+    """The request is about an MCP server: it names one, picks one of its tools or says MCP. Its tools are then
+    listed first and in full (every enabled server is offered on every turn anyway)."""
+    return bool(picked_tools(request) or named_servers(request) or re.search(r"\bmcp\b", request or "", re.I))
+
+
 def named_servers(request: str) -> list[str]:
     """Running servers the request names ("GitHub depolarımı listele" -> github; "notion'a yaz" -> notion)."""
     low = (request or "").lower()
@@ -424,7 +432,8 @@ SERVER_WORDS = {"github": re.compile(r"\bissue|pull\s*request|\bpr\b|\bpr'|depo(
 
 def prompt_section(request: str = "") -> str:
     picked = picked_tools(request)
-    hide = hidden_servers() - {s for s, _ in picked}  # a server the user picked by name stays visible
+    # a server the user picked by name stays visible
+    hide = hidden_servers() - {s for s, _ in picked}
     tools = [(k, t) for k, t in available_tools() if k not in hide]
     # A server the request names comes first, its tools in full: "GitHub depolarımı listele" was answered with a web
     # search ("no GitHub server connected") while github sat among 280 tools listed by name only.
@@ -471,8 +480,9 @@ def prompt_section(request: str = "") -> str:
     lines = [f"- {k}/{t['name']}: {(t.get('description') or '').strip().splitlines()[0][:160] if t.get('description') else ''} "
              f"args {_schema_hint(t.get('inputSchema') or {})}" for k, t in detailed]
     shown = {(k, t["name"]) for k, t in detailed}
-    rest = [f"- {k}: " + ", ".join(t["name"] for t in v if (k, t["name"]) not in shown)
-            for k, v in by_srv.items() if any((k, t["name"]) not in shown for t in v)]
+    # the other tools: name + their own description's first sentence, so the model knows what every tool does
+    rest = [f"- {k}/{t['name']}: {_first_sentence(t.get('description') or '', 90)}"
+            for k, v in by_srv.items() for t in v if (k, t["name"]) not in shown]
     s0, t0 = tools[0]
     ex = {k: "..." for k in ((t0.get("inputSchema") or {}).get("required") or [])[:3]}
     return ("# MCP tools (external servers the user connected)\nCall any of them whenever it helps the task, with the "
@@ -486,11 +496,31 @@ def prompt_section(request: str = "") -> str:
             + (" playwright is a second browser (its own window, Playwright's accessibility snapshot and refs): use it "
                "when a browser_* tool keeps failing on a page, or when the user asks for Playwright MCP."
                if any(s == "playwright" for s in by_srv) or any(k == "playwright" for k, _ in first) else "")
-            + note + "\n" + "\n".join(lines)
-            + ("\nMore tools (names; tool=\"list\" shows their arguments):\n" + "\n".join(rest) if rest else ""))
+            + " Each tool's description says what it does: decide from it which server and tool fit the task; where a "
+            "built-in tool does the same job, either is fine."
+            + note + ("\n" + guide if (guide := server_guide(k for k, _ in tools)) else "")
+            + "\nTools (with arguments):\n" + "\n".join(lines)
+            + ("\nMore tools (tool=\"list\" shows their arguments):\n" + "\n".join(rest) if rest else ""))
 
 
 DETAILED_MAX = 40  # MCP tools listed with their arguments in the prompt; the rest by name
+
+def _first_sentence(text: str, cap: int) -> str:
+    text = " ".join((text or "").split())
+    return re.split(r"(?<=[.!?])\s", text, maxsplit=1)[0][:cap]
+
+
+def server_guide(servers) -> str:
+    """Each server's own usage text (MCP initialize `instructions`), for the servers that send one. Nothing here is
+    written per package: any server the user adds describes itself, and its tools' descriptions follow; the model
+    decides which one fits the task (user decision 2026-12-09)."""
+    lines = []
+    for k in dict.fromkeys(servers):
+        s = _servers.get(k)
+        own = ((getattr(s, "cfg", None) or {}).get("_instructions") or "") if s else ""
+        if own.strip():
+            lines.append(f"- {k}: {_first_sentence(own, 240)}")
+    return ("What the servers say about themselves:\n" + "\n".join(lines)) if lines else ""
 
 
 def find_tool(server: str, tool: str) -> dict | None:

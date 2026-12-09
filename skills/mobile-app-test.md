@@ -6,8 +6,7 @@ title_en: Build and test a mobile app
 description: Builds and tests Android / iOS apps (Flutter, React Native, Expo, Capacitor, Kotlin / Swift native) on an emulator or simulator, with UI flows, screenshots and a report; web-based apps also at phone size in a real browser.
 description_tr: Android / iOS uygulamalarını (Flutter, React Native, Expo, Capacitor, Kotlin / Swift) emülatör veya simülatörde derler ve test eder; UI akışları, ekran görüntüleri ve rapor verir. Web tabanlı uygulamalar gerçek tarayıcıda telefon boyutunda da test edilir.
 description_en: Builds and tests Android / iOS apps (Flutter, React Native, Expo, Capacitor, Kotlin / Swift native) on an emulator or simulator, with UI flows, screenshots and a report; web-based apps also at phone size in a real browser.
-triggers: \b(android|ios|iphone|apk|ipa|flutter|react native|expo|capacitor|kotlin|swift|emülatör|emulator|simülatör|simulator)\b|mobil uygulama|mobile app
-tools: mobile_env, run, start, stop, write_file, read_file, edit_file, list_dir, search_code, web_search, fetch_url, system_info, inspect_media, browser_navigate, browser_snapshot, browser_click, browser_type, browser_form, browser_check, browser_inspect, browser_screenshot, browser_batch, web_screenshot, todo
+tools: mobile_env, run, start, stop, write_file, read_file, edit_file, list_dir, search_code, web_search, fetch_url, system_info, inspect_media, browser_navigate, browser_snapshot, browser_click, browser_type, browser_form, browser_check, browser_inspect, browser_screenshot, browser_batch, web_screenshot, todo, stock_photo
 ---
 Goal: the app really runs and its main flows are proven with screenshots and test output. Never say "tested" without
 a tool result that shows it.

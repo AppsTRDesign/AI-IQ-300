@@ -200,7 +200,7 @@ def repair_glyphs(text: str, ocr_text: str, bad: set[str], lang: str = "") -> tu
     for b, letter in mapping.items():
         # keep the case of the word around it: an upper-case word gets the upper-case letter
         up = ("İ" if letter == "i" else "I" if letter == "ı" else letter.upper()) if tr else letter.upper()
-        text = _re.sub(_re.escape(b), lambda m, up=up, letter=letter: up if (m.start() > 0 and text[m.start() - 1].isupper()
+        text = _re.sub(_re.escape(b), lambda m, up=up, letter=letter, text=text: up if (m.start() > 0 and text[m.start() - 1].isupper()
                                                                and (m.end() >= len(text) or not text[m.end()].islower()))
                        else letter, text)
     return text, mapping

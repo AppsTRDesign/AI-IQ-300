@@ -3,35 +3,25 @@
 Split out of orchestrator.py (round 2026-11-20); every name here is re-exported there."""
 from __future__ import annotations
 
-import asyncio
-import base64
-import itertools
-import hashlib
 import json
 import re
 import time
-import uuid
-from collections import deque
 from pathlib import Path
-from dataclasses import dataclass, field
 
-from .. import approvals, db, sessions, tokens, workspace
-from ..config import load_settings, redact
-from ..process_manager import manager as proc_manager
-from ..events import bus
-from ..llm import memguard, modelstats, router
-from ..llm.usage import cooldown as usage_cooldown
-from ..llm.providers import ProviderError
+from .. import sessions, tokens, workspace
+from ..config import load_settings
+from ..llm import router
 from ..tools.symbols import project_map
-from ..tools.registry import figures as registry_figures
-from ..tools.registry import READ_ONLY, TOOLS, ToolContext, ToolResult, clip, split_args, todo_patch, tool_schemas, tools_prompt
-from ..tools.browser_tools import BROWSER_TOOLS, is_browser_tool, label as _browser_label
+from ..tools.registry import tools_prompt
+from ..tools.browser_tools import is_browser_tool
 from . import catalog, ledger
-from .stream_parser import LEAK, THINK_OPENERS, StreamSplitter, ToolCall, attrs, extract_inline_calls, parse_tool
 
 # Prompt texts and the intent/check rules live in their own modules; their names are re-exported here.
 from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:  # annotations only (runstate imports this module's neighbours)
+    from .runstate import Run  # noqa: F401
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
 from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, VISUAL_ASK, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 from .continuity import _short_desc  # noqa: F401

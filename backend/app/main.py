@@ -2801,6 +2801,28 @@ class ProviderIn(BaseModel):
     auth_header: str | None = None
     model: str | None = None
     account_id: str | None = None  # Cloudflare Workers AI
+    # flags a ready local provider carries (providers_default.json): kept when it is added from its preset
+    experimental: bool | None = None
+    colibri: bool | None = None
+    concurrency: int | None = None
+
+
+def _local_presets() -> dict:
+    """The ready local providers (Ollama, LM Studio, Colibri ...) exactly as the app ships them: one source for the
+    defaults and for Settings > Providers > Add (U1, 2026-12-09)."""
+    import json as _json
+    from pathlib import Path as _Path
+    data = _json.loads((_Path(__file__).parent / "providers_default.json").read_text(encoding="utf-8"))
+    return {k: v for k, v in data.items() if isinstance(v, dict) and v.get("local")}
+
+
+@app.get("/api/providers/presets")
+def provider_presets():
+    """Ready local providers for the Add dialog, each with whether this install already has that id."""
+    have = load_settings().get("providers") or {}
+    return {"presets": [{"id": k, **{f: v[f] for f in ("name", "kind", "base_url", "local", "experimental", "colibri",
+                                                       "concurrency") if f in v}, "exists": k in have}
+                        for k, v in _local_presets().items()]}
 
 
 @app.put("/api/providers/{pid}")
@@ -2808,6 +2830,9 @@ def put_provider(pid: str, body: ProviderIn):
     import re
     if not re.fullmatch(r"[a-z0-9_-]{1,40}", pid) or body.kind not in ("openai", "ollama", "anthropic", "gemini", "cloudflare"):
         raise fail(400, "invalid_provider", "Invalid provider id or protocol")
+    if body.colibri and pid != "colibri":
+        # The Colibri panel (start/stop, model folder, port) drives the provider with the id "colibri" only (U2).
+        raise fail(400, "colibri_single", "Colibri can be added once, with the id 'colibri'")
     router.invalidate_models(pid)
     patch = {"providers": {pid: body.model_dump(exclude_none=True)}}
     if pid == "cloudflare":
@@ -3131,6 +3156,13 @@ def _mcp_view() -> dict:
     st = mcp_client.status()
     out = {}
     for sid, cfg in (load_settings().get("mcp_servers") or {}).items():
+        if not cfg or not (cfg.get("command") or cfg.get("url")):
+            # An entry with no command and no URL (a "{}" left in settings.json) never starts; it showed as a blank
+            # row. Shown with what is wrong; the user edits or removes it (audit 2026-12-09, microsoft-learn).
+            out[sid] = {"name": (cfg or {}).get("name") or sid, "enabled": False, "running": False, "tools": [],
+                        "broken": True, "env_keys": [], "header_keys": [],
+                        "error": "empty entry: no command and no URL - edit it or remove it"}
+            continue
         sec = mcp_client.secret_parts(sid)
         out[sid] = {**{k: v for k, v in cfg.items() if k not in ("env", "headers")},
                     "env_keys": sorted(sec.get("env") or {}), "header_keys": sorted(sec.get("headers") or {}),

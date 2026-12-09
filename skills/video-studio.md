@@ -6,7 +6,6 @@ title_en: Video production & studio editing
 description: Makes professional videos from photos, clips, text, logos, music and voice-over with the edit_video tool (Ken Burns motion, transitions, animated styled text, colour looks, ducked music, neural voices), and changes existing Video Studio projects with small patches.
 description_tr: edit_video aracıyla fotoğraf, klip, yazı, logo, müzik ve seslendirmeden profesyonel videolar üretir (Ken Burns hareketi, geçişler, animasyonlu ve stilli yazılar, renk görünümleri, otomatik kısılan müzik, nöral sesler); var olan Video Stüdyosu projelerini küçük yamalarla düzenler.
 description_en: Makes professional videos from photos, clips, text, logos, music and voice-over with the edit_video tool (Ken Burns motion, transitions, animated styled text, colour looks, ducked music, neural voices), and changes existing Video Studio projects with small patches.
-triggers: videosu|video(yu|ya)? (yap|üret|oluştur|hazırla|düzenle|kurgula|kes|birleştir)|tanıtım videosu|montaj|(make|create|edit|cut|produce) (a|an|the|this|my) [\w ]{0,20}video|video (edit|studio)|slideshow
 tools: edit_video, generate_video, animate_image, stock_photo, generate_image, text_to_speech, inspect_media, read_file, list_dir, todo
 ---
 Every video is made by CALLING edit_video (never print its JSON as an answer). Report only what the edit_video

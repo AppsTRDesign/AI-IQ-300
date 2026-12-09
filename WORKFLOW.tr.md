@@ -13,12 +13,12 @@ flowchart TD
 
   subgraph P1["1 · İsteği oku"]
     direction TB
-    R["Dil ve niyet<br/>sohbet · iş · web · tarayıcı"] --> G["Görevin gerektirdiği araç grupları<br/>(need_tools: çekirdek + yalnızca uyanlar)"]
-    G --> SP["Sistem istemi<br/>kimlik · kurallar · yetenekler · ajanlar"]
+    R["Dil ve niyet<br/>sohbet · iş · web · tarayıcı · belge biçimi"] --> G["Araç grupları<br/>çekirdek + isteğe uyanlar · istenen belge türü docs'u açar ·<br/>yüklenen skill kendi araçlarını açar · açık her MCP sunucusu"]
+    G --> SP["Sistem istemi<br/>kimlik · kurallar · yetenek haritası · ajanlar<br/>görev boyunca bayt bayt aynı (önbellek)"]
   end
 
   SP --> M{"Hangi model?"}
-  M -->|"Yerel"| L["Ollama / LM Studio<br/>RAM-VRAM koruması"]
+  M -->|"Yerel"| L["Ollama / LM Studio / Colibri<br/>RAM-VRAM koruması"]
   M -->|"Bulut"| C["Bulut sağlayıcı<br/>kota kontrolü · otomatik geçiş"]
   M -->|"Ekip"| T[["Ajan ekibi<br/>havuz modellerinde aşamalar"]]
   L --> LOOP
@@ -33,7 +33,8 @@ flowchart TD
     AP -->|"Evet"| ASK[/"Kullanıcıya sor"/]
     ASK --> RUN
     AP -->|"Hayır"| RUN["Araçları çalıştır<br/>paralel işler · yapılacaklar listesi güncel"]
-    RUN --> GD["Korumalar<br/>tekrar · döngü · saçmalama · dosya küçülmesi · benzer arama"]
+    RUN --> VF["Doğrulayıcı<br/>diskte ne oldu: PASS · PARTIAL · FAILED · UNVERIFIED"]
+    VF --> GD["Korumalar<br/>tekrar · A-B-A döngüsü · saçmalama · dosya küçülmesi · disk taraması"]
     GD --> LOOP
   end
 
@@ -41,8 +42,8 @@ flowchart TD
 
   subgraph P3["3 · Denetle ve bitir"]
     direction TB
-    V{"İş gerçekten bitti mi?<br/>dosyalar · sayfalar · testler · sözler"} -->|"Hayır"| FIX["İşe geri dön<br/>hata ayıklayıcı ipucu, gerçek hata metni"]
-    V -->|"Evet"| SAVE["Kontrol noktası ve sohbet defteri<br/>durdurmadan sonra devam · unutma yok"]
+    V{"İş gerçekten bitti mi?<br/>dosyalar · belgeler geri okundu · testler kapsamıyla · sözler"} -->|"Hayır"| FIX["İşe geri dön<br/>en çok iki not, gerçek hata metni"]
+    V -->|"Evet"| SAVE["Kontrol noktası, sohbet defteri, çalışma belleği<br/>durdurmadan sonra devam · unutma yok"]
   end
 
   FIX --> LOOP
@@ -58,14 +59,25 @@ flowchart TD
 
 - **İsteği oku.** Önce cevap dili ve niyet belirlenir. İstem yalnızca bu sohbetin ihtiyaç duyduğu araç gruplarını
   taşır; küçük ve yerel modeller kısa bir istem alır.
+  - İstekte bir belge türü geçiyorsa ("word ve pdf ile raporla") belge araçları ilk turdan açıktır.
+  - Model `use_skill` ile bir skill yüklerse o skill'in araç grupları da açılır.
+  - Diğer gruplar modelin `need_tools` çağrısıyla açılır.
+  - Ayarlar'da açık olan her MCP sunucusu her turda modele gider. Model her sunucuyu yalnız MCP'nin kendi verdiği
+    bilgiyle görür: sunucunun tanıtım metni ve araçların açıklamaları. Hangisinin işe yarayacağına kendisi karar verir.
 - **Modeli seç.** Yerel model ancak bilgisayarda yeterli bellek varsa yüklenir. Bulut modelin kotası kontrol edilir,
   kota bitince görev başka bir modele geçer. Ekip, işi aşamalara böler.
 - **Araç döngüsü.** Model düşüncesini, metnini ve araç çağrılarını akıtır. Ayrıştırıcı her çağrı biçimini sohbetten
-  gizler. Araçlar (mümkünse paralel) çalışır, yapılacaklar listesi işi izler; korumalar tekrarları, döngüleri,
-  saçmalamayı ve içerik kaybettirecek dosya yeniden yazımlarını durdurur.
-- **Denetle ve bitir.** Yalnızca söz veren ya da olmayan dosya ve testleri iddia eden cevap, gerçek hata metniyle
-  döngüye geri döner. Biten görev kontrol noktası olarak kaydedilir ve adımlarıyla gösterilir. Uygulama sohbet defterini de yazar
-  (dosyalar, komutlar, ortam, hatalar); sonraki görev neyin yapıldığını bilerek başlar.
+  gizler. Araçlar (mümkünse paralel) çalışır, yapılacaklar listesi işi izler.
+  - Her araçtan sonra o türün doğrulayıcısı gerçekte ne olduğunu denetler (bölüm 5).
+  - Korumalar tekrarları, A-B-A döngülerini, saçmalamayı, içerik kaybettirecek yeniden yazımları ve bütün sürücüyü
+    tarayan komutları durdurur.
+- **Denetle ve bitir.** Şu cevaplar gerçek hata metniyle döngüye geri döner:
+  - yalnızca söz veren cevap;
+  - olmayan dosya ya da geçmeyen test iddia eden cevap;
+  - doğrulaması başarısız bir belge bırakan cevap.
+
+  Bir görev en çok iki not geri gönderir. Biten görev kontrol noktası olarak kaydedilir ve adımlarıyla gösterilir.
+  Uygulama sohbet defterini de yazar (dosyalar, komutlar, ortam, hatalar); sonraki görev neyin yapıldığını bilerek başlar.
 
 ## 2. Bir model turu
 
@@ -219,12 +231,103 @@ flowchart TD
 - **Aynı çağrı aynı sonucu 3 kez verirse:** açıklamalı bir hataya çevrilir.
 - **İşin kendisi için gerekmeyen araçlar** (örneğin sürekli reddeden bir arama API'si) aynı hatayı 3 kez verince o görev için kapanır. Dosya, komut ve okuma araçları asla kapanmaz.
 - **Adım sınırı** (Ayarlar > Ajan, varsayılan 60, sınırsız da olabilir) görevi bitirir; "Devam" yapılanların kaydıyla sürdürür.
+- **Hata imzası** hatayı adlandıran satırdan alınır (`ModuleNotFoundError: …`, `SyntaxError: …`). `exit_code` başlığı ya
+  da traceback'in ilk satırı imza olmaz; çıktısız hata kendi imzasını alır. Hata ayıklama adımının numarası görev boyunca
+  artar.
+- **Bütün sürücüyü tarayan komut** (`Get-ChildItem C:\ -Recurse`, `dir /s C:\`, `find /`) ilk seferde çalıştırılmaz,
+  yerine daha iyi yollar söylenir (`software_info`, `where`). Aynı komut ikinci kez gelirse çalışır.
 
-## 5. Kodda nerede
+### 4.5 Dosya yazımı yarıda kesilir
+
+```mermaid
+flowchart TD
+  W["Model büyük bir dosyayı yazıyor"] --> CUT{"Akış yarıda mı kesildi?<br/>bağlantı · çıktı sınırı · durdurma"}
+  CUT -->|"Hayır"| OK(["Dosya tek seferde yazılır ve doğrulanır"])
+  CUT -->|"Evet"| ST["Yazılan kısım hazırlık dosyasına gider<br/>.aiiq/partial · özetiyle (hash)"]
+  ST --> KEEP["Çalışan dosyaya dokunulmaz"]
+  KEEP --> CONT["Model devamını yazar"]
+  CONT --> JOIN["İki parça birleştirilir, sözdizimi denetlenir<br/>tek atomik yazımla dosyaya geçer"]
+  JOIN --> OK
+  classDef ok fill:#dcfce7,stroke:#16a34a,color:#14532d
+  class OK ok
+```
+
+Yarım bir yazım çalışan dosyanın üzerine asla yazılmaz. Aynı cevapta gelen bir `git add .` yarım dosyayı işleyemez.
+
+### 4.6 Model sunulmamış bir aracı çağırır
+
+```mermaid
+flowchart TD
+  C["Model, grubu kapalı bir aracı çağırır<br/>(ör. docs kapalıyken make_doc)"] --> K{"Uygulamada böyle bir araç var mı?"}
+  K -->|"Evet"| O["Grubu açılır, tur bir kez yeniden istenir<br/>(her araç için bir kez)"]
+  K -->|"Hayır"| N["Modele araç adlarının listesi söylenir"]
+  O --> GO(["Model aynı aracı bu kez çağırabilir"])
+  classDef ok fill:#dcfce7,stroke:#16a34a,color:#14532d
+  class GO ok
+```
+
+Sağlayıcının "tool not in request.tools" reddi de böyle ele alınır; yerel araç çağrısı kapatılmaz.
+
+## 5. Doğrulama ve teslim
+
+```mermaid
+flowchart TD
+  T["Araç çalıştı"] --> V{"Türünün doğrulayıcısı"}
+  V --> F["Dosya: diskteki içerik yazılanla aynı mı, ayrıştırılıyor mu"]
+  V --> D["Belge: geri okunur, başlıklar, tablolar, sayılar, şablon"]
+  V --> R["Komut: çıkış kodu, çıktıda hata, test raporu"]
+  V --> G["Git, görsel, ses / video, tarayıcı, iş akışı"]
+  F --> S{"Sonuç"}
+  D --> S
+  R --> S
+  G --> S
+  S -->|"PASS"| OK(["Yapılacak madde aynı adımda kapanır"])
+  S -->|"PARTIAL / FAILED"| FIX["Bulgular modele gider<br/>onarılabilir mi, ne eksik"]
+  S -->|"UNVERIFIED"| UN["Denetlenemedi: asla PASS sayılmaz<br/>durum bloğunda görünür"]
+  classDef ok fill:#dcfce7,stroke:#16a34a,color:#14532d
+  classDef warn fill:#fef3c7,stroke:#d97706,color:#78350f
+  class OK ok
+  class FIX,UN warn
+```
+
+- **Belgeler (make_doc).** İstek önce bir belge tanımına çevrilir: başlık, bölümler ve sıraları, sayfa, kelime ve tablo
+  sayıları. Belge geçici dosyaya üretilir, geri okunup denetlenir, sonra tek bir yeniden adlandırmayla yerine konur.
+  Bozuk bir üretim iyi bir dosyanın yerini almaz.
+  - Kendi stili olmayan tam bir HTML sayfası şablondan geçer. Kendi tasarımı olan sayfaya dokunulmaz.
+  - Kaynaktaki tablolar Word / PowerPoint'te kaybolursa `TABLES_LOST` verilir. PDF tarayıcının varsayılan yazı tipiyle
+    çıkarsa `TEMPLATE_NOT_APPLIED` verilir.
+  - Belgede yazan "N skill / ajan / MCP" sayıları `software_info`'nun gerçek sayılarıyla karşılaştırılır.
+- **Testler.** Bir test koşusu ancak çıktısı gerçekten çalışan testler bildirirse geçmiş sayılır. Sonuçlar komut ve
+  kapsam başına tutulur. Başarısız bir test ancak onu kapsayan geçen bir koşuyla temizlenir. Geçişten sonra değişen
+  dosyalar sonucu ESKİ (STALE) yapar.
+- **Yapılacaklar listesi.** Üç durum var: bekliyor, sürüyor, bitti. Madde, onu teslim eden işle aynı adımda kapanır. İş
+  diskteyse ve hiçbir denetim başarısız değilse unutulan işaretler sessizce kapanır.
+- **Durum bloğu.** Başarısız denetim, sözdizimi hatası, eksik ya da yarım dosyayla biten bir cevaba uygulamanın kendi
+  "bitmedi" bloğu eklenir.
+
+## 6. Bağlam ve hız
+
+- **Bulut modelleri:** bir isteğin yumuşak hedefi 96K. Kısaltma altına indiremezse dörtte bir büyür, sert sınırı 200K'yı
+  hiç geçmez (Ayarlar > Bağlam). Tek bir araç sonucu ve bir cevabın sonuçları bağlama göre sınırlanır.
+- **Yerel modeller:** bu bütçe uygulanmaz; sınırı model seçicide ayarlanan pencere belirler (8K–262K).
+- **Önbellek:** sistem istemi ve araç listesi görev boyunca bayt bayt aynı kalır. Değişen kısım, yani görevin yazdığı
+  dosyaları listeleyen çalışma belleği, isteğin sonuna gider. Böylece yerel sunucular ve bulut önbellekleri istemi
+  yeniden okumaz.
+- **Görev bütçesi:** istenirse toplam token, araç çağrısı ve dakika sınırı (Ayarlar > Güvenlik). Bütçe bitince model
+  araçsız olarak yapılanı ve kalanı yazar.
+
+## 7. Kodda nerede
 
 | Adım | Modül |
 |---|---|
 | Dil, niyet, araç grupları, cevap denetimleri | `backend/app/agents/checks.py` |
+| Skill'in açtığı gruplar, sunulmamış araç, disk taraması | `agents/tooling.py`, `agents/orchestrator.py` |
+| MCP sunucuları ve modele giden MCP bölümü | `backend/app/mcp_client.py` |
+| Araç doğrulayıcıları (PASS / PARTIAL / FAILED / UNVERIFIED) | `backend/app/verification/` |
+| Belge üretimi ve geri okuma denetimi | `tools/docs_gen.py`, `tools/doc_check.py`, `tools/doc_tools.py` |
+| Test kanıtı, durum bloğu | `agents/evidence.py` |
+| Çalışma belleği | `agents/workmem.py` |
+| Yarıda kesilen yazımlar | `tools/staging.py` |
 | Sistem istemi (kimlik, kurallar, yetenek haritası) | `agents/prompts.py`, `agents/prompting.py` |
 | Çalışma döngüsü, son denetimler | `agents/orchestrator.py` |
 | Akan bir tur, takılmalar, döngüler | `agents/streaming.py`, `agents/stream_parser.py` |
@@ -239,5 +342,6 @@ flowchart TD
 | Ajan ekipleri | `agents/team.py` |
 | Sağlayıcılar, yönlendirme, kotalar, model aileleri | `llm/providers.py`, `llm/router.py`, `llm/usage.py`, `llm/families.py` |
 | Yerel modeller için RAM / VRAM koruması | `llm/memguard.py` |
+| Colibri motoru (deneysel) | `llm/colibri.py` |
 | Araçlar (dosya, kabuk, web, tarayıcı, belge, medya, şema, sistem) | `backend/app/tools/` |
 | Sohbet, şemalar, önizlemeler | `frontend/src/components/` |

@@ -240,6 +240,8 @@ class Facts:
     text_layer: bool = True
     headings_known: bool = True  # False: the format gives no reliable heading structure (checked as unverified)
     truncated: str = ""  # a limit stopped the reading part way
+    fonts: list = field(default_factory=list)  # PDF: font names used on the first pages (subset prefix removed)
+    alt_text: str = ""  # PDF: the text in drawing order (columns kept whole), for the content check only
 
     def units(self) -> str:
         if self.kind == "pptx":
@@ -624,18 +626,26 @@ def _pdf(path: Path) -> Facts:
             raise Unreadable("FILE_ENCRYPTED", "the PDF is password protected; its text cannot be read")
         f.pages = doc.page_count
         f.title = (doc.metadata or {}).get("title", "") or ""
-        texts, lines = [], []
+        texts, lines, alt = [], [], []
         for i, page in enumerate(doc):
             if i >= LIMITS["pdf_pages_text"]:
                 f.truncated = f"text of the first {LIMITS['pdf_pages_text']} of {doc.page_count} pages read"
                 break
             f.images += len(page.get_images(full=True))
+            if i < 3:
+                try:
+                    f.fonts.extend(n for x in page.get_fonts() if (n := str(x[3]).split("+")[-1]) and n not in f.fonts)
+                except Exception:  # noqa: BLE001 - fonts are a hint only
+                    pass
             try:  # ruled tables found by the reader on the page (PyMuPDF find_tables)
                 f.tables += len(page.find_tables().tables)
             except Exception:  # noqa: BLE001 - a page the table finder cannot read: tables not counted
                 f.truncated = f.truncated or "tables of some pages could not be read"
             # Reading order on the page (top to bottom), not drawing order: a cover title drawn by the page callback
             # comes last in the content stream and failed the "sections in order" check (night run 2026-12-08).
+            # Top-to-bottom order interleaves the lines of a two-column list ("localhost-project - Herhangi bir
+            # projeyi / Yandex) / localhost'ta ..."): the drawing order keeps each column whole for the content check.
+            alt.append(page.get_text("text"))
             d = page.get_text("dict", sort=True)
             for b in d.get("blocks", []):
                 for ln in b.get("lines", []):
@@ -648,6 +658,7 @@ def _pdf(path: Path) -> Facts:
                     lines.append((t, size, bold))
                     texts.append(t)
         f.text = "\n".join(texts)
+        f.alt_text = "\n".join(alt)
         f.words = words(f.text)
         f.paragraphs = len(texts)
         f.text_layer = f.words > 0
@@ -873,6 +884,46 @@ def _cmp(unit: str, want: tuple, have: int | None, kind: str, findings: list, ch
                                 f"the request asks for {_say(lo, hi)} {unit}; the file has {have}"))
 
 
+_MD_TABLE_RULE = re.compile(r"^\s*(?:\|\s*:?-{3,}:?\s*)+\|\s*$|^\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$", re.M)
+# The browser's default serif: what a page shows when no stylesheet reached the renderer
+_DEFAULT_SERIF = re.compile(r"^(times|timesnewroman|liberationserif|dejavuserif|nimbusroman|tinos)", re.I)
+
+
+def source_tables(content: str) -> int:
+    """Tables in the source: HTML <table> elements and Markdown pipe tables (their |---| rule lines)."""
+    return len(re.findall(r"<table\b", content, re.I)) + len(_MD_TABLE_RULE.findall(content))
+
+
+def _structure(content: str, kind: str, fa: Facts, findings: list, checked: list, not_checked: list) -> None:
+    """The source's tables are all in the file, and a PDF made from the template shows the template's design."""
+    want = source_tables(content)
+    if want and kind in ("docx", "pptx"):
+        # Word and PowerPoint keep tables as tables: the count is exact (KPI rows and charts may add more)
+        if fa.tables < want:
+            findings.append(Finding("TABLES_LOST", "error", f"{want} table(s) of the source", str(fa.tables),
+                                    f"converter error: the source has {want} table(s), the file {fa.tables}. The source "
+                                    "is not the cause - do not rewrite it; run make_doc again or choose another format",
+                                    repairable=False))
+        else:
+            checked.append(f"tables: {want} in the source, {fa.tables} in the file")
+    elif want and kind == "pdf":
+        # A PDF has no tables, only drawn lines: readers find ruled ones only, so a count would be a guess. The
+        # tables' text is checked with the content above.
+        not_checked.append(f"table count ({want} in the source; a PDF reader finds only ruled tables, "
+                           f"{fa.tables} found) - their text was checked with the content")
+    if kind == "pdf" and fa.fonts:
+        from .docs_gen import _has_own_design
+        own = bool(re.match(r"\s*(<!doctype|<html)", content, re.I)) and _has_own_design(content)
+        if not own and all(_DEFAULT_SERIF.match(f) for f in fa.fonts):
+            findings.append(Finding("TEMPLATE_NOT_APPLIED", "warning", "the template's design (fonts, cover, tables)",
+                                    ", ".join(fa.fonts[:4]),
+                                    "the PDF shows the browser's default serif font only: the template's design was not "
+                                    "applied (KPI cards and tables are unstyled). Converter error - run make_doc again "
+                                    "with the same source", repairable=False))
+        else:
+            checked.append("design: template fonts in the PDF" if not own else "design: the page's own")
+
+
 def _verify(path: Path, kind: str, content: str, request: str) -> Result:
     findings, checked, not_checked = [], [], []
     try:
@@ -909,6 +960,8 @@ def _verify(path: Path, kind: str, content: str, request: str) -> Result:
         except Exception:  # noqa: BLE001
             pictured = []
         lost, n = lost_blocks(content, fa.text + "\n" + fa.title + "\n" + "\n".join(pictured))
+        if lost and fa.alt_text:  # found in the other reading order: a layout of columns, not a loss
+            lost = [b for b in lost if lost_blocks(b, fa.alt_text)[0]]
         if n:
             checked.append(f"content: {n - len(lost)}/{n} source blocks found in the file")
         if lost:
@@ -1009,6 +1062,10 @@ def _verify(path: Path, kind: str, content: str, request: str) -> Result:
                 unit == "pages" and kind not in ("pdf", "docx"):
             continue  # a count for another document of the same request
         _cmp(unit, want, have.get(unit), kind, findings, checked, not_checked)
+
+    # 4b: structure kept (P0-6, 2026-12-09: a PDF without the template, its 19 tables read back as 5, passed)
+    if content:
+        _structure(content, kind, fa, findings, checked, not_checked)
 
     # 5-7: format checks
     if kind == "pptx":

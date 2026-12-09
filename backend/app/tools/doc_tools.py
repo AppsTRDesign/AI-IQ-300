@@ -3,21 +3,14 @@
 Split out of registry.py (round 2026-11-20). registry imports this module at its end and re-exports every name, so registry.X keeps working; import tools from registry, not from here."""
 from __future__ import annotations
 import asyncio
-import base64
 import hashlib
 import json
 import os
 import re
-import shlex
 import shutil
-import sys
 import time
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Awaitable, Callable
-from .. import approvals, policy
-from ..config import LANG_DIR, load_settings
-from ..process_manager import manager
+from .. import policy
 
 from .registry import S, ToolResult, _path, _rel, gate, kind_of, tool, unverified_figures  # noqa: F401
 
@@ -346,6 +339,12 @@ async def make_doc(ctx, args, body):
     if soft_holes:
         notes.append(f"Note: {soft_holes[0]} looks like a placeholder; if it is not meant literally, replace it with "
                      "the real text")
+    if counts := ctx.__dict__.get("app_counts"):
+        from .sysinfo import count_claims
+        if wrong := count_claims(content, counts):
+            notes.append(f"WARNING: counts that differ from software_info's real numbers: {', '.join(wrong[:6])}. "
+                         "Correct them in the source and run make_doc again (lists in software_info are cut; use "
+                         "its counts)")
     if bad := unverified_figures(ctx, content):
         notes.append(f"WARNING: {len(bad)} figures appear in NO source read in this task: {', '.join(bad[:12])}. "
                      "Read the sources again and correct them, or say which values are your own calculation")

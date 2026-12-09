@@ -95,7 +95,7 @@ def _voxcpm_compat() -> None:
         if any(p.kind == p.VAR_KEYWORD for p in params.values()):
             continue
 
-        def wrap(self, *a, _fn=fn, _ok=set(params), **kw):
+        def wrap(self, *a, _fn=fn, _ok=frozenset(params), **kw):  # bound per method, never changed
             if "seed" in kw and "seed" not in _ok:
                 s = kw.pop("seed")
                 if s is not None:

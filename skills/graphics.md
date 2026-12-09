@@ -6,7 +6,7 @@ title_en: Logo, image and media design
 description: Designs professional logos, icons, banners, social media visuals and illustrations as SVG and PNG; edits, resizes, traces and compresses images and video quickly with Skia, drawsvg, Pillow, sharp, vtracer and ffmpeg.
 description_tr: SVG ve PNG olarak profesyonel logo, ikon, banner, sosyal medya görseli ve illüstrasyon tasarlar; Skia, drawsvg, Pillow, sharp, vtracer ve ffmpeg ile görsel ve videoları hızlıca düzenler, boyutlandırır, vektöre çevirir ve sıkıştırır.
 description_en: Designs professional logos, icons, banners, social media visuals and illustrations as SVG and PNG; edits, resizes, traces and compresses images and video quickly with Skia, drawsvg, Pillow, sharp, vtracer and ffmpeg.
-tools: run, write_file, read_file, list_dir, browser_check, todo
+tools: run, write_file, read_file, list_dir, browser_check, todo, generate_image, stock_photo, inspect_media
 ---
 Design like a professional: a clear concept, a limited palette (2-3 colors + neutral), one or two good fonts,
 generous spacing, perfect alignment. Deliver vector (SVG) plus raster (PNG) exports and show them.

@@ -15,6 +15,8 @@ Fields of a profile (all optional):
                   stream_parser.py reads every one of them).
   sampling   - recommended sampling from the model card, used only when the user set none.
   no_system  - the chat template has no system role (the system prompt goes into the first user message).
+  think_en   - reasons in English whatever the reply language (trained so; every always_thinks family too): the
+               "think in <language>" note is repeated after tool results, not only on the user's message.
   notes      - why (sources: model cards / vendor docs, 2026-11).
 Order matters: the first pattern that matches wins (specific before general)."""
 from __future__ import annotations
@@ -28,7 +30,7 @@ FAMILIES: list[tuple[str, str, dict]] = [
         "sampling": {"temperature": 0.6, "top_p": 0.95},
         "notes": "R1 has no function calling (DeepSeek docs); reasoning always on, temperature 0.5-0.7."}),
     ("deepseek-v3", r"deepseek[-_.]?(v3|v4|chat|reasoner|coder-v2)", {
-        "native": True, "think_key": "thinking", "text_format": "DSML / <｜tool▁calls▁begin｜>",
+        "native": True, "think_key": "thinking", "text_format": "DSML / <｜tool▁calls▁begin｜>", "think_en": True,
         "notes": "V3.1+ hybrid: chat_template_kwargs.thinking on vLLM/NIM; reasoning_content must go back with tools "
                  "on DeepSeek's API (done by the provider)."}),
     # --- Qwen ---------------------------------------------------------------------------------------------------
@@ -42,12 +44,13 @@ FAMILIES: list[tuple[str, str, dict]] = [
         "sampling": {"temperature": 0.7, "top_p": 0.8}, "notes": "Qwen3-Coder: non-thinking, XML tool format."}),
     ("qwen3", r"qwen3|qwen-(plus|max|turbo|flash)", {
         "native": True, "think_key": "enable_thinking", "text_format": "<tool_call>{json} (Hermes)",
-        "sampling": {"temperature": 0.6, "top_p": 0.95},
+        "sampling": {"temperature": 0.6, "top_p": 0.95}, "think_en": True,
         "notes": "Hybrid: enable_thinking (template servers, DashScope); thinking 0.6/0.95, non-thinking 0.7/0.8."}),
     ("qwen2", r"qwen2", {"native": True, "text_format": "<tool_call>{json} (Hermes)"}),
     # --- GLM (Z.ai) ---------------------------------------------------------------------------------------------
     ("glm", r"glm-?[45]", {
         "native": True, "think_key": "enable_thinking", "text_format": "<tool_call>NAME<arg_key>..</arg_key>",
+        "think_en": True,
         "notes": "GLM-4.5+ hybrid: enable_thinking on vLLM/SGLang, thinking={type} on Z.ai (provider rule)."}),
     # --- Kimi (Moonshot) ----------------------------------------------------------------------------------------
     ("kimi-thinking", r"kimi-k2-thinking", {"native": True, "always_thinks": True,
@@ -87,7 +90,7 @@ FAMILIES: list[tuple[str, str, dict]] = [
         "native": True, "text_format": "[TOOL_CALLS][{json}]",
         "notes": "Tool ids must be 9 alphanumerics on Mistral's API (provider rule). Mistral 7B v0.1/0.2: no tools."}),
     # --- NVIDIA ---------------------------------------------------------------------------------------------------
-    ("nemotron", r"nemotron", {"native": True, "think_key": "enable_thinking",
+    ("nemotron", r"nemotron", {"native": True, "think_key": "enable_thinking", "think_en": True,
                                "notes": "Nemotron reasoning switch: enable_thinking / 'detailed thinking off'."}),
     # --- others -------------------------------------------------------------------------------------------------
     ("phi", r"\bphi-?[234]", {"native": False, "notes": "Phi models call tools unreliably; text protocol."}),
@@ -139,3 +142,10 @@ def always_thinks(model: str) -> bool:
 def sampling(model: str) -> dict:
     """Recommended sampling of the model card (only used when the user set none)."""
     return dict(family(model)[1].get("sampling") or {})
+
+
+def thinks_in_english(model: str) -> bool:
+    """The family reasons in English even when told otherwise (P1-13, 2026-12-09: nemotron's thinking went English
+    after the first tool result while the chat was Turkish)."""
+    prof = family(model)[1]
+    return bool(prof.get("think_en") or prof.get("always_thinks"))

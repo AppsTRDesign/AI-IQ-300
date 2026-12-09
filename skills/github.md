@@ -6,7 +6,7 @@ title_en: GitHub work (issues, branches, pull requests)
 description: Works on GitHub through the connected GitHub MCP server, like Codex: reads issues, fixes them on a new branch, runs the tests, opens a pull request and answers review comments; asks before pushing, merging or deleting.
 description_tr: Bağlı GitHub MCP sunucusu ile Codex gibi çalışır: issue'ları okur, yeni bir dalda düzeltir, testleri çalıştırır, pull request açar ve inceleme yorumlarını yanıtlar; push, merge ve silme öncesi onay ister.
 description_en: Works on GitHub through the connected GitHub MCP server, like Codex: reads issues, fixes them on a new branch, runs the tests, opens a pull request and answers review comments; asks before pushing, merging or deleting.
-tools: mcp, run, read_file, write_file, edit_file, list_dir, search_code, todo
+tools: mcp, run, read_file, write_file, edit_file, list_dir, search_code, todo, delete_file
 ---
 GitHub is reached through the `mcp` tool, server `github` (set up in Settings > Connections; if it is missing, tell
 the user to connect GitHub there - never ask for a token in the chat). Local work happens in the project folder with

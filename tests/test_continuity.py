@@ -99,7 +99,12 @@ def test_system_info_software_part(tmp_path):
     d = json.loads(sysinfo.report("software", tmp_path))["software"]
     assert d["working_folder"]["path"] == str(tmp_path)
     assert d["working_folder"]["manifests"][0]["dependencies"] == ["express"]
-    assert "httpx" in d["python_packages"] and "download" in d["github"] and "skills" in d
+    # P2-14: a count by default, the matching names with query=
+    assert d["python_packages"]["count"] > 0 and "download" in d["github"] and "skills" in d
+    q = json.loads(sysinfo.report("software", tmp_path, "httpx"))["software"]["python_packages"]
+    assert any(p.startswith("httpx") for p in q["matching"])
+
+
 def test_resume_requires_checkpoint_for_the_latest_request(monkeypatch):
     from app.agents import continuity
 

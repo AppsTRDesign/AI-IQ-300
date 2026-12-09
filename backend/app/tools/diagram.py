@@ -5,7 +5,6 @@ headless Chromium. No Node, no mermaid-cli download: the app already has Playwri
 registry imports this module at its end, like the other tool modules."""
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 

@@ -4,34 +4,22 @@ Split out of orchestrator.py (round 2026-11-20); every name here is re-exported 
 from __future__ import annotations
 
 import asyncio
-import base64
-import itertools
 import hashlib
 import json
 import re
 import time
-import uuid
-from collections import deque
 from pathlib import Path
-from dataclasses import dataclass, field
 
-from .. import approvals, db, sessions, tokens, workspace
-from ..config import load_settings, redact
-from ..process_manager import manager as proc_manager
-from ..events import bus
-from ..llm import memguard, modelstats, router
-from ..llm.usage import cooldown as usage_cooldown
-from ..llm.providers import ProviderError
-from ..tools.symbols import project_map
+from ..config import redact
 from ..tools.registry import figures as registry_figures
-from ..tools.registry import READ_ONLY, TOOLS, ToolContext, ToolResult, clip, split_args, todo_patch, tool_schemas, tools_prompt
-from ..tools.browser_tools import BROWSER_TOOLS, is_browser_tool, label as _browser_label
+from ..tools.registry import READ_ONLY, TOOLS, ToolContext, ToolResult, todo_patch
+from ..tools.browser_tools import is_browser_tool, label as _browser_label
 from . import catalog
-from .stream_parser import LEAK, THINK_OPENERS, StreamSplitter, ToolCall, attrs, extract_inline_calls, parse_tool
 
 # Prompt texts and the intent/check rules live in their own modules; their names are re-exported here.
 from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
+from .checks import groups_of  # noqa: F401
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
 from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, VISUAL_ASK, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 from .runstate import RUNS, Run, TOOL_TITLES, _emit, _step  # noqa: F401
@@ -163,6 +151,24 @@ MEDIA_CAP = {"generate_image": 6, "stock_photo": 10, "generate_video": 4, "anima
 
 
 BOOKKEEPING = {"todo", "need_tools", "use_skill", "remember"}  # never part of a loop signature
+# MCP tools that only say back what they were given (a thought, an echo): they do no work, so a turn of only them is
+# not progress, and they are no part of a loop signature (P1-9b, 2026-12-09: sequentialthinking + echo turns kept a
+# task "busy" while nothing happened).
+NARRATIVE_MCP = {"echo", "sequentialthinking", "sequential_thinking", "think"}
+
+
+def is_bookkeeping(name: str, args=None) -> bool:
+    if name in BOOKKEEPING:
+        return True
+    if name != "mcp":
+        return False
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except ValueError:
+            return False
+    tool = str((args or {}).get("tool") or "") if isinstance(args, dict) else ""
+    return tool.replace("-", "_").lower() in NARRATIVE_MCP
 
 TODO_KEYS = {"advance", "done", "start", "add"}
 _DONE_WORDS = {"completed", "complete", "done", "finished", "finish", "closed", "ok", "true", "x", "[x]", "✓", "✅"}
@@ -285,8 +291,8 @@ SCRIPT_EXTS = {".py", ".js", ".mjs", ".ts", ".sh", ".ps1", ".bat", ".php", ".rb"
 
 
 def _named_document_formats(text: str) -> set[str]:
-    tokens = set(re.findall(r"\w+", text.casefold()))
-    return {kind for kind, aliases in TODO_DOC.items() if kind != "any" and tokens.intersection(aliases)}
+    words = set(re.findall(r"\w+", text.casefold()))  # not `tokens`: that is the token-count module
+    return {kind for kind, aliases in TODO_DOC.items() if kind != "any" and words.intersection(aliases)}
 
 
 # Y6: words that make a to-do item a real test (a verify / check word alone does not)
@@ -1121,6 +1127,8 @@ async def _exec(run: Run, ctx: ToolContext, name: str, args: dict, body: str,
     except Exception:  # noqa: BLE001 - no "before" picture: the verifier says what it could not check
         prep = None
     res = await _run_tool(run, ctx, name, args, body, allowed)
+    if name == "use_skill" and res.ok:
+        res = skill_tools_opened(run, res)
     # The Verification Engine: what the tool claims is checked against what really happened (file on disk, edit in
     # place, exit code, git state, picture / media opens, page report). A FAILED check makes the call a failure.
     res = await verifier.apply(ctx, name, args, body, res, prep)
@@ -1411,6 +1419,8 @@ async def _run_tool_once(run: Run, ctx: ToolContext, name: str, args: dict, body
     if "_raw" in args:
         return ToolResult(False, "Invalid JSON arguments for this tool call. Send a valid JSON object.")
     args, body = _unwrap_args(name, args, body)
+    if name in ("run", "start") and (note := root_scan_note(run, str(args.get("command") or body or ""))):
+        return ToolResult(False, note)
     # The same read-only call twice in one task (a model looping over the same page) is answered from memory.
     key = f"{name}:{json.dumps(args, sort_keys=True, ensure_ascii=False)}:{body.strip()}"
     # Only while the earlier result is still whole in the conversation: once results were shortened (ctx_epoch), the
@@ -1461,8 +1471,12 @@ async def _run_tool_once(run: Run, ctx: ToolContext, name: str, args: dict, body
             run.unlocked |= ok
             return ToolResult(True, "All work tools (write_file, edit_file, run, start, ...) are available from your next "
                                     "step" + (f", plus {', '.join(sorted(ok))}" if ok else "") + ". Go on with the work.")
+        if not ok and groups & {"files", "work", "all", "code", "run"}:
+            # the work tools are already offered (no read-only limit): nothing to open, not an error
+            return ToolResult(True, "The work tools (write_file, edit_file, run, start, ...) are already available: "
+                                    "go on with the work.")
         if not ok:
-            return ToolResult(False, f"Unknown or unavailable group. Choose from: {', '.join(available)}.")
+            return ToolResult(False, f"Unknown or unavailable group. Choose from: {', '.join(available)}, files.")
         run.unlocked |= ok
         names = sorted(set().union(*(available[g] for g in ok)))
         return ToolResult(True, f"Opened {', '.join(sorted(ok))}: {', '.join(names)} can be called from now on.")
@@ -1766,6 +1780,54 @@ FONT_ERROR = re.compile(r"FPDFUnicodeEncodingException|outside the range of char
                         r"Not a recognized TrueType font", re.I)
 
 
+# A recursive walk of a whole drive (Get-ChildItem C:\ -Recurse, dir /s D:\, find / -name, where /r C:\): minutes of
+# disk reading to find something the app already knows (P1-11, 2026-12-09: a model searched C:\ for a "make_doc"
+# program while make_doc was a tool).
+ROOT_SCAN = re.compile(
+    r"(?:get-childitem|\bgci\b|\bls\b|\bdir\b)\b[^|;&\n]*?(?:(?:-path\s+)?['\"]?[a-z]:\\?['\"]?(?=\s|$)[^|;&\n]*-r(?:ecurse)?\b"
+    r"|-r(?:ecurse)?\b[^|;&\n]*?\s['\"]?[a-z]:\\?['\"]?(?=\s|$))"
+    r"|\bdir\b[^|;&\n]*?(?:/s\b[^|;&\n]*?\s[a-z]:\\?(?:[^\\\s]*[.*][^\\\s]*)?(?=\s|$)|\s[a-z]:\\?\s[^|;&\n]*?/s\b)"
+    r"|\bwhere(?:\.exe)?\s+/r\s+[a-z]:\\?(?=\s|$)"
+    r"|\bfind\s+/(?:\s|$)|\bfind\s+/mnt/[a-z]/?(?:\s|$)", re.I)
+
+
+def root_scan_note(run: Run, command: str) -> str:
+    """A whole-drive recursive search is refused once with better routes; the same command again runs (the user may
+    really want it)."""
+    if not command or not ROOT_SCAN.search(command):
+        return ""
+    seen = run.__dict__.setdefault("root_scans", set())
+    key = re.sub(r"\s+", " ", command.strip().lower())
+    if key in seen:
+        return ""
+    seen.add(key)
+    return ("[App note] Not run: this searches a whole drive recursively, which takes minutes and reads every file. "
+            "To find an app tool, read the capability map or call need_tools; to find a program, use `where name` / "
+            "`Get-Command name` or software_info; to find files, search the project folder or a known folder (e.g. "
+            "the user's Documents). If a whole-drive search is really what the user asked for, run the same command "
+            "again and it will run.")
+
+
+def skill_tools_opened(run: Run, res: ToolResult) -> ToolResult:
+    """use_skill loaded a skill: the groups of the tools it lists open from the next turn on (P0-1). Without this the
+    docs skill told the model to call make_doc while make_doc was not among the tools offered. A request that looked
+    like a question is real work once the model loads a skill with work tools: the read-only limit is lifted, as
+    need_tools does."""
+    skill = catalog.skills().get(str((res.data or {}).get("skill") or ""))
+    listed = set((skill or {}).get("tools") or []) & set(TOOLS)
+    if not listed:
+        return res
+    opened = groups_of(listed) - run.unlocked
+    run.unlocked |= groups_of(listed)
+    if run.soft_gate and listed - set(READ_ONLY):
+        run.soft_gate, run.gate_lifted = False, True
+    if not opened:
+        return res
+    names = sorted(set().union(*(GROUP_TOOLS[g] for g in opened)) & set(TOOLS))
+    return ToolResult(True, res.output + f"\n\n[App note] Opened for this skill: {', '.join(names)} - call them "
+                      "directly from your next step.", res.data)
+
+
 def hand_doc_script(run: Run, name: str, args: dict, body: str, res: ToolResult) -> ToolResult:
     """The first failure of a hand-written PDF / DOCX script: one plain pointer to make_doc (it writes PDF / DOCX /
     PPTX / XLSX with full Turkish text and verifies the file), with the font cause named when it is a font error.
@@ -1776,6 +1838,7 @@ def hand_doc_script(run: Run, name: str, args: dict, body: str, res: ToolResult)
     if not DOC_SCRIPT.search(code) and not DOC_SCRIPT.search(res.output or ""):
         return res
     run.__dict__["doc_script_noted"] = True
+    run.unlocked |= groups_of({"make_doc"})  # the note names make_doc: it must be callable from the next turn (P0-2)
     font = bool(FONT_ERROR.search(res.output or ""))
     why = ("The error is a FONT error: the built-in PDF fonts (Helvetica / Arial core) have no Turkish letters "
            "(ç ğ ı İ ö ş ü). " if font else "")

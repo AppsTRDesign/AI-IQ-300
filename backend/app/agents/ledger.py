@@ -97,8 +97,18 @@ _ERR_LINE = re.compile(r"(?i)\b(error|exception|failed|fatal|cannot|can't|could 
 def error_sig(text: str) -> str:
     """The kind of an error, the same however it was reached: its first error-like line with paths, numbers, hex ids
     and quoted names taken out ("Cannot find module './a.js'" and "... './b.js'" are one error)."""
-    lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip() and not ln.strip().startswith("[App note]")]
-    line = next((ln for ln in lines if _ERR_LINE.search(ln)), lines[0] if lines else "")
+    # The command header ("exit_code=1 state=failed") and the "[stderr]" prefix are the same for every failed
+    # command: taken as the error, a SyntaxError and a ModuleNotFoundError were one signature and the loop guard
+    # stopped a real fix (P1-7, 2026-12-09). A failure with no output at all is a kind of its own.
+    lines = [re.sub(r"^\[std(?:err|out)\]\s*", "", ln.strip()) for ln in (text or "").splitlines()]
+    head = next((ln for ln in lines if re.match(r"exit_code=", ln)), "")
+    lines = [ln for ln in lines if ln and not ln.startswith(("[App note]", "exit_code="))]
+    if not lines:
+        return f"no output ({head.split()[0]})" if head else ""
+    # A traceback's last "SyntaxError: ..." / "ModuleNotFoundError: ..." line names the error ("\berror\b" does not
+    # match inside "SyntaxError", and the traceback's first "File ..., line 3" line stood for every Python error).
+    named = [ln for ln in lines if re.match(r"[\w.]*(?:Error|Exception|Warning)\b:?", ln)]
+    line = named[-1] if named else next((ln for ln in lines if _ERR_LINE.search(ln)), lines[0] if lines else "")
     line = re.sub(r"(['\"`]).{0,120}?\1", "'…'", line)
     line = re.sub(r"[A-Za-z]:\\[^\s:]+|(?:\.{0,2}/)?[\w.-]+(?:/[\w.-]+)+|[\w-]+\.\w{1,5}\b|0x[0-9a-f]+|\b[0-9a-f]{8,}\b|\d+",
                   "#", line)

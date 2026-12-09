@@ -309,7 +309,6 @@ async def animate(image: Path, root: Path, prompt: str = "", seconds: float = 3.
     """(cached MP4 of the moving picture, the service that made it). The services of Settings > Web > AI video in
     order - paid ones with a key first, then the free Hugging Face Spaces - skipping switched-off ones; the first that
     succeeds is used (one at a time, never in parallel). Raises AnimateError with each service's reason."""
-    from . import services
     if not image.is_file():
         raise AnimateError(f"picture not found: {image}")
     prompt = (prompt or "cinematic, smooth natural motion, subtle camera movement, realistic").strip()[:400]
@@ -335,7 +334,7 @@ async def _animate(image: Path, target: Path, prompt: str, seconds: float, aspec
     for sid in order:
         free = services.CATALOG[sid].get("free")
         try:
-            src = await services.call(sid, lambda sid=sid: make_with(
+            src = await services.call(sid, lambda sid=sid, free=free: make_with(
                 sid, image, prompt, min(seconds, 5.0) if free else seconds, aspect))
             await asyncio.to_thread(_reencode, src, target)
             if not free:

@@ -6,7 +6,7 @@ title_en: Product catalog
 description: Builds a product or service catalog from the web or the user's data: names, specs, prices, images and links, as a styled document, spreadsheet or web page.
 description_tr: Web'den veya kullanıcının verisinden ürün/hizmet kataloğu oluşturur: ad, özellik, fiyat, görsel ve bağlantılar; biçimli belge, tablo veya web sayfası olarak.
 description_en: Builds a product or service catalog from the web or the user's data: names, specs, prices, images and links, as a styled document, spreadsheet or web page.
-tools: research, web_search, fetch_url, read_file, list_dir, write_file, make_doc, web_screenshot, todo
+tools: research, web_search, fetch_url, read_file, list_dir, write_file, make_doc, web_screenshot, todo, browser_navigate, browser_snapshot
 ---
 Build a clean, accurate catalog.
 

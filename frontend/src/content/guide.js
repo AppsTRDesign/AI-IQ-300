@@ -34,6 +34,8 @@ const tr = {
       { id: "providers", title: "Sağlayıcı ekleme", summary: "Yerel ve bulut model kaynakları, anahtarlar, Test.", md: `
 ## Yerel modeller
 - **Ollama** ve **LM Studio** anahtar istemez; uygulama açıkken modeller otomatik listelenir.
+- **Sağlayıcı ekle > Hazır yerel sağlayıcı**: Ollama, LM Studio ya da Colibri seçilince kimlik, adres ve yerel ayarlar kendiliğinden dolar. Zaten ekli olanı yeniden seçerseniz ikinci bir örnek olarak eklenir (ör. \`ollama-2\`); başka bir portta çalışıyorsa adresi değiştirin. Colibri yalnızca bir kez eklenebilir.
+- Var olan bir kimlikle kayıt yapılamaz: uygulama uyarır, eski sağlayıcının üzerine yazılmaz.
 - Yerel bir modele geçildiğinde diğer yerel modeller bellekten boşaltılır.
 
 ## Bellek koruması (RAM / VRAM)
@@ -107,6 +109,19 @@ Gösterge simgeli **Çaba** menüsü modelin desteklediği düşünme seviyeleri
 
 ## Model profilleri
 **Ayarlar > Modeller > Model profilleri**: model başına düşünme, görsel girdi, akış, araç çağrı biçimi, sıcaklık ve en fazla çıktı uzunluğu. **Otomatik** sağlayıcının bildirdiğini kullanır.
+
+## Model performansı
+**Ayarlar > Modeller > Model performansı** her modelin bu bilgisayardaki kaydını gösterir:
+
+| Sütun | Anlamı |
+|---|---|
+| Görev / Hata | Görev sayısı; hata oranına başka modele geçmek zorunda kalınan görevler de girer |
+| Yarım | Adım sınırında duran ya da "bitmedi" uyarısıyla biten görevler (hata sayılmaz) |
+| İlk token / Tur | Cevap başlayana kadar bekleme ve bir model turunun ortalama süresi |
+| Okuma / 1K | 1.000 istem tokenini okuma süresi; önbellekten gelen tokenlar sayılmaz |
+| Hız | Model cevap yazarken saniyede ürettiği token (tk/sn) |
+
+Telefonda tablo, her model için bir kart olarak görünür.
 ` },
       { id: "tour", title: "Arayüz turu", summary: "Kenar çubuğu, sohbet, adım listesi, paneller.", md: `
 - **Sol menü:** projeler, sohbetler, Dosyalar, Yetenekler, Ajanlar, Ayarlar, Rehber, Hakkımızda.
@@ -819,6 +834,8 @@ const en = {
       { id: "providers", title: "Adding providers", summary: "Local and cloud model sources, keys, Test.", md: `
 ## Local models
 - **Ollama** and **LM Studio** need no key; their models are listed automatically while they run.
+- **Add provider > Ready local provider**: picking Ollama, LM Studio or Colibri fills in the id, address and local settings. Picking one that is already added adds a second instance (e.g. \`ollama-2\`); change the address if it runs on another port. Colibri can be added only once.
+- An id that already exists cannot be saved: the app warns you, and the existing provider is never overwritten.
 - Switching to a local model unloads the other local models from memory.
 
 ## Memory guard (RAM / VRAM)
@@ -892,6 +909,19 @@ The **Effort** menu (gauge icon) shows the thinking levels the model supports. O
 
 ## Model profiles
 **Settings > Models > Model profiles**: per-model thinking, image input, streaming, tool-call format, temperature and maximum output length. **Auto** uses what the provider reports.
+
+## Model performance
+**Settings > Models > Model performance** shows each model's record on this computer:
+
+| Column | Meaning |
+|---|---|
+| Tasks / Failures | Number of tasks; the failure rate includes tasks that had to move to another model |
+| Partial | Tasks that stopped at the step limit or ended under a "not finished" warning (not counted as failures) |
+| First token / Turn | Wait until the answer starts, and the average length of one model turn |
+| Read / 1K | Time to read 1,000 prompt tokens; tokens served from the cache are not counted |
+| Speed | Tokens the model writes per second while it answers (tk/s) |
+
+On a phone the table shows as one card per model.
 ` },
       { id: "tour", title: "A tour of the UI", summary: "Sidebar, chat, step list, panels.", md: `
 - **Sidebar:** projects, chats, Files, Skills, Agents, Settings, Guide, About.

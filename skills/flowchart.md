@@ -6,7 +6,7 @@ title_en: Flowcharts and diagrams
 description: Professional flowcharts, workflow, architecture, sequence, state and ER diagrams, mind maps, timelines and Gantt charts as Mermaid code the chat draws.
 description_tr: Profesyonel akış şemaları; iş akışı, mimari, sıralama, durum ve ER diyagramları, zihin haritası, zaman çizelgesi ve Gantt şemaları. Sohbet bunları Mermaid kodundan çizer.
 description_en: Professional flowcharts, workflow, architecture, sequence, state and ER diagrams, mind maps, timelines and Gantt charts as Mermaid code the chat draws.
-tools: read_file, list_dir, search_code, write_file, render_diagram, make_doc
+tools: read_file, list_dir, search_code, write_file, render_diagram, make_doc, generate_image, run
 ---
 Draw the diagram as Mermaid code in a ```mermaid block in your answer. The chat renders it in the app's own style
 (rounded soft nodes, pill edge labels, light/dark) with zoom, live code editing and PNG/SVG download. Never use

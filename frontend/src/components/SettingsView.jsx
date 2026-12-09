@@ -919,17 +919,43 @@ function ProviderCard({ id, cfg, hasKey }) {
 }
 
 const PROTOCOLS = (t) => [
-  { value: "openai", label: t("proto_openai"), hint: "OpenAI, OpenRouter, Groq, LM Studio, EVREN, vLLM…" },
+  { value: "openai", label: t("proto_openai"), hint: "OpenAI, OpenRouter, Groq, LM Studio, Colibri, EVREN, vLLM…" },
   { value: "ollama", label: "Ollama", hint: t("proto_ollama_hint") },
   { value: "anthropic", label: "Anthropic", hint: "Claude Messages API" },
   { value: "gemini", label: "Gemini (native)", hint: "generativelanguage.googleapis.com" },
 ];
 
+// The first free id of the form base, base-2, base-3 ... (a second Ollama on another port is a new provider).
+const freeId = (base, taken) => {
+  if (!taken[base]) return base;
+  for (let i = 2; i < 100; i += 1) if (!taken[`${base}-${i}`]) return `${base}-${i}`;
+  return "";
+};
+const EMPTY_PROVIDER = { id: "", name: "", kind: "openai", base_url: "", local: false, streaming: true };
+
 function AddProvider({ onClose }) {
   const t = useT();
-  const [f, setF] = useState({ id: "", name: "", kind: "openai", base_url: "", local: false, streaming: true });
+  const providers = useStore((x) => x.settings.providers) || {};
+  const [f, setF] = useState(EMPTY_PROVIDER);
   const [err, setErr] = useState("");
+  // Ready local providers (Ollama, LM Studio, Colibri), served by the backend from the app's own defaults
+  const [presets, setPresets] = useState([]);
+  const [picked, setPicked] = useState("");
+  useEffect(() => { api.get("/api/providers/presets").then((r) => setPresets(r.presets || [])).catch(() => setPresets([])); }, []);
   const set = (k) => (e) => setF({ ...f, [k]: e?.target ? e.target.value : e });
+  const pick = (p) => {
+    setErr("");
+    setPicked(p?.id || "");
+    if (!p) { setF(EMPTY_PROVIDER); return; }
+    // Colibri is one provider (its panel starts the engine); the others may be added again under a new id
+    const id = p.colibri ? p.id : freeId(p.id, providers);
+    const extra = Object.fromEntries(["experimental", "colibri", "concurrency"].filter((k) => p[k] != null).map((k) => [k, p[k]]));
+    setF({ ...EMPTY_PROVIDER, id, name: id === p.id ? p.name : `${p.name} (${id.split("-").pop()})`, kind: p.kind,
+      base_url: p.base_url, local: true, ...extra });
+  };
+  const preset = presets.find((p) => p.id === picked);
+  const exists = !!f.id && !!providers[f.id];
+  const colibriTaken = !!preset?.colibri && !!providers[preset.id];
   const save = async () => {
     try {
       const { id, ...body } = f;
@@ -942,8 +968,31 @@ function AddProvider({ onClose }) {
     } catch (e) { setErr(e.message); }
   };
   return (
-    <Modal title={t("add_provider")} onClose={onClose} footer={<><Button variant="ghost" onClick={onClose}>{t("cancel")}</Button><Button variant="primary" disabled={!f.id || !f.base_url} onClick={save}>{t("save")}</Button></>}>
+    <Modal title={t("add_provider")} onClose={onClose} footer={<><Button variant="ghost" onClick={onClose}>{t("cancel")}</Button><Button variant="primary" disabled={!f.id || !f.base_url || exists || colibriTaken} onClick={save}>{t("save")}</Button></>}>
       <div className="grid gap-3">
+        {presets.length > 0 && (
+          <div className="text-xs text-muted">
+            {t("prov_preset_title")}
+            <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label={t("prov_preset_title")}>
+              {[null, ...presets].map((p) => {
+                const on = (p?.id || "") === picked;
+                return (
+                  <button key={p?.id || "custom"} type="button" role="radio" aria-checked={on} onClick={() => pick(p)}
+                    className={`flex min-h-11 flex-col items-start justify-center rounded-xl border px-3 py-1.5 text-left text-[13px] transition ${on ? "border-accent bg-accent-soft text-fg" : "border-line bg-elev text-fg hover:bg-hover"}`}>
+                    <span className="flex items-center gap-1.5 font-medium">{p ? <Cpu size={13} /> : <Plus size={13} />}{p ? p.name : t("prov_preset_custom")}</span>
+                    {p && <span className="font-mono text-[10.5px] text-subtle">{p.exists ? t("prov_preset_added") : p.base_url.replace(/^https?:\/\//, "")}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        {colibriTaken ? (
+          <div className="rounded-xl bg-warn/10 px-3 py-2 text-xs text-warn">{t("prov_preset_colibri_once")}</div>
+        ) : preset && f.id !== preset.id ? (
+          <div className="rounded-xl bg-accent-soft/60 px-3 py-2 text-xs text-muted">{t("prov_preset_second", { name: preset.name, id: f.id })}</div>
+        ) : null}
+        {exists && !colibriTaken && <div className="rounded-xl bg-warn/10 px-3 py-2 text-xs text-warn">{t("prov_id_exists", { id: f.id })}</div>}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-xs text-muted">ID<input className={`${inputCls} mt-1 font-mono`} value={f.id} placeholder="my-provider" onChange={(e) => setF({ ...f, id: e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, "") })} /></label>
           <label className="text-xs text-muted">{t("name")}<input className={`${inputCls} mt-1`} value={f.name} onChange={set("name")} /></label>
@@ -1062,6 +1111,13 @@ function TextSetting({ section, field, label, desc, placeholder }) {
 }
 
 const ENGINE_STATE = { ok: "text-ok", resting: "text-subtle", empty: "text-subtle", blocked: "text-warn", "off-topic": "text-warn", error: "text-danger" };
+// A search engine's state in the user's language; a state the language file does not know shows as the backend sent
+// it (t() gives the key back for a missing key, so `t(k) || v` printed "engine_timeout" - audit F8).
+const engineState = (t, v) => {
+  const s = v.split(/[ :]/)[0];
+  const k = `engine_${s}`;
+  return ENGINE_STATE[s] && t(k) !== k ? t(k) : v;
+};
 
 function BrowserAgentCard() {
   const t = useT();
@@ -1402,7 +1458,7 @@ function Web() {
                   <div className="mb-2 flex flex-wrap gap-1.5">
                     {Object.entries(res.report).filter(([k]) => k !== "cache").map(([k, v]) => (
                       <span key={k} title={v} className={`rounded-md bg-hover px-1.5 py-0.5 ${ENGINE_STATE[v.split(/[ :]/)[0]] || "text-muted"}`}>
-                        {k}: {t("engine_" + v.split(/[ :]/)[0]) || v}{v.startsWith("ok") ? " " + v.slice(2) : ""}
+                        {k}: {engineState(t, v)}{v.startsWith("ok") ? " " + v.slice(2) : ""}
                       </span>
                     ))}
                   </div>
@@ -1828,6 +1884,7 @@ function MultiModel() {
 
 // Measured per-model record (tasks, failures, first-token wait, turn time, prompt reading speed).
 const fmtMs = (v) => (v == null ? "–" : v >= 10000 ? `${Math.round(v / 1000)} s` : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`);
+const fmtTps = (v) => (v >= 100 ? Math.round(v) : v.toFixed(1));
 function ModelStats() {
   const t = useT();
   const [data, setData] = useState(null);
@@ -1835,33 +1892,57 @@ function ModelStats() {
   useEffect(() => { load(); }, []);
   const rows = Object.entries(data || {}).sort((a, b) => (b[1].tasks || 0) - (a[1].tasks || 0));
   const reset = async () => { await api.del("/api/models/stats"); load(); };
+  const pctCls = (p, warn, bad) => (p >= bad ? "text-danger" : p >= warn ? "text-warn" : "text-ok");
+  // The columns once, for the table and the phone cards alike.
+  const cols = [
+    { key: "tasks", label: t("ms_tasks"), value: (v) => v.tasks || 0 },
+    { key: "fail", label: t("ms_fail"), value: (v) => (v.tasks ? t("ms_pct", { n: v.fail_pct }) : "–"), cls: (v) => pctCls(v.fail_pct, 15, 40) },
+    { key: "partial", label: t("ms_partial"), hint: t("ms_partial_hint"), value: (v) => (v.tasks ? t("ms_pct", { n: v.partial_pct || 0 }) : "–"),
+      cls: (v) => (v.partial_pct ? pctCls(v.partial_pct, 15, 40) : "text-subtle") },
+    { key: "first", label: t("ms_first"), value: (v) => fmtMs(v.first_ms) },
+    { key: "turn", label: t("ms_turn"), value: (v) => fmtMs(v.turn_ms) },
+    { key: "read", label: t("ms_read"), hint: t("ms_read_hint"), value: (v) => fmtMs(v.read_ms_per_1k) },
+    { key: "tps", label: t("ms_speed"), hint: t("ms_speed_hint"), value: (v) => (v.tps ? `${fmtTps(v.tps)} ${t("ms_tps_unit")}` : "–") },
+  ];
   return (
     <Card title={t("ms_title")} desc={t("ms_desc")}
       action={<div className="flex gap-1">
         <button onClick={load} title={t("refresh")} className="rounded-lg p-1.5 text-muted hover:bg-hover"><RefreshCw size={15} /></button>
         {rows.length > 0 && <button onClick={reset} title={t("ms_reset")} className="rounded-lg p-1.5 text-muted hover:bg-hover hover:text-danger"><Trash2 size={15} /></button>}
       </div>}>
-      {rows.length === 0 ? <div className="px-5 py-6 text-center text-[13px] text-muted">{t("ms_empty")}</div> : (
-        <div className="overflow-x-auto px-5 py-3">
+      {rows.length === 0 ? <div className="px-5 py-6 text-center text-[13px] text-muted">{t("ms_empty")}</div> : (<>
+        {/* Wide screens: one table. Phones (< 640 px): one card per model, the full name on top (U6). */}
+        <div className="hidden overflow-x-auto px-5 py-3 sm:block">
           <table className="w-full text-[12.5px]">
             <thead><tr className="text-left text-subtle">
-              <th className="py-1.5 pr-3 font-medium">{t("ms_model")}</th><th className="px-2 font-medium">{t("ms_tasks")}</th>
-              <th className="px-2 font-medium">{t("ms_fail")}</th><th className="px-2 font-medium">{t("ms_first")}</th>
-              <th className="px-2 font-medium">{t("ms_turn")}</th><th className="px-2 font-medium">{t("ms_read")}</th>
+              <th className="py-1.5 pr-3 font-medium">{t("ms_model")}</th>
+              {cols.map((c) => <th key={c.key} className="whitespace-nowrap px-2 font-medium" title={c.hint}>{c.label}</th>)}
             </tr></thead>
             <tbody>{rows.map(([m, v]) => (
               <tr key={m} className="border-t border-line" title={v.last_error ? `${t("ms_last_error")}: ${v.last_error}` : ""}>
-                <td className="max-w-[260px] truncate py-1.5 pr-3 font-mono text-[12px]">{m}</td>
-                <td className="px-2 tabular-nums">{v.tasks || 0}</td>
-                <td className={`px-2 tabular-nums ${v.fail_pct >= 40 ? "text-danger" : v.fail_pct >= 15 ? "text-warn" : "text-ok"}`}>{v.tasks ? t("ms_pct", { n: v.fail_pct }) : "–"}</td>
-                <td className="px-2 tabular-nums">{fmtMs(v.first_ms)}</td>
-                <td className="px-2 tabular-nums">{fmtMs(v.turn_ms)}</td>
-                <td className="px-2 tabular-nums">{fmtMs(v.read_ms_per_1k)}</td>
+                <td className="max-w-[260px] truncate py-1.5 pr-3 font-mono text-[12px]" title={m}>{m}</td>
+                {cols.map((c) => <td key={c.key} className={`whitespace-nowrap px-2 tabular-nums ${c.cls?.(v) || ""}`}>{c.value(v)}</td>)}
               </tr>
             ))}</tbody>
           </table>
         </div>
-      )}
+        <ul className="grid gap-2 px-4 py-3 sm:hidden">
+          {rows.map(([m, v]) => (
+            <li key={m} className="rounded-xl border border-line bg-panel/60 px-3 py-2">
+              <div className="break-all font-mono text-[12px] text-fg">{m}</div>
+              <dl className="mt-1.5 grid grid-cols-3 gap-x-2 gap-y-1 text-[11.5px]">
+                {cols.map((c) => (
+                  <div key={c.key} className="min-w-0">
+                    <dt className="truncate text-subtle">{c.label}</dt>
+                    <dd className={`tabular-nums ${c.cls?.(v) || ""}`}>{c.value(v)}</dd>
+                  </div>
+                ))}
+              </dl>
+              {v.last_error && <div className="mt-1.5 break-words text-[11px] text-danger/80">{t("ms_last_error")}: {v.last_error}</div>}
+            </li>
+          ))}
+        </ul>
+      </>)}
     </Card>
   );
 }
@@ -2198,7 +2279,7 @@ function McpServers() {
                 {s.needs_auth && <span className="text-[11px] text-muted">{t("mcp_signin_hint")}</span>}
               </div>
             )}
-            {s.error && !s.needs_auth && <div className="rounded-lg bg-danger/10 px-2.5 py-1.5 text-xs text-danger">{s.error}</div>}
+            {s.error && !s.needs_auth && <div className="rounded-lg bg-danger/10 px-2.5 py-1.5 text-xs text-danger">{s.broken ? t("mcp_broken_entry") : s.error}</div>}
             {s.transport !== "http" && SKILLS_CMD.test([s.command, ...(s.args || [])].join(" ")) && (
               <div className="flex flex-wrap items-center gap-2 rounded-lg bg-accent-soft px-2.5 py-1.5 text-xs">
                 <span className="flex-1">{t("mcp_is_skills")}</span>
