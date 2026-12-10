@@ -1,6 +1,8 @@
 # Findings — benchmark run 2 (2026-12-10) + model-family research
 
-English only. Each item: `[ ] N. Problem: solution method`. Fixed items are ticked (`[x]`), struck and carry a
+**English** · [Türkçe](FINDINGS.tr.md)
+
+Each item: `[ ] N. Problem: solution method`. Fixed items are ticked (`[x]`), struck and carry a
 **Done** line (2026-12-10, tests in `tests/test_findings_20261210.py`); every item is now fixed (open items of
 the first pass finished in the second). No live rerun yet.
 
