@@ -1,0 +1,6 @@
+[
+  {"id": 1, "title": "Tutunamayanlar", "author": "Oğuz Atay", "year": 1972, "borrowed": false},
+  {"id": 2, "title": "İnce Memed", "author": "Yaşar Kemal", "year": 1955, "borrowed": true},
+  {"id": 4, "title": "Kürk Mantolu Madonna", "author": "Sabahattin Ali", "year": 1943, "borrowed": false},
+  {"id": 7, "title": "Tehlikeli Oyunlar", "author": "Oğuz Atay", "year": 1973, "borrowed": false}
+]

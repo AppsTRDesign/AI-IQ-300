@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.1-2563eb" alt="version">
+  <img src="https://img.shields.io/badge/version-1.1.0-2563eb" alt="version">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -39,22 +39,42 @@ Details: [Installation](#️-installation) · [Usage](#-usage) · the in-app **G
 
 ## 🆕 What's new
 
-### v1.0.1 · First stable release, tested: honest to-do lists, documents that keep their text, faster local models
+### v1.1.0 · Benchmarked against Cline: every finding fixed, successful tasks no longer reported unfinished
 
-**v1.0.1 is v1.0.0 tested and fixed:** PDF checks work on a fresh install (`pymupdf`), a verified PDF closes its check item, and the Colibri panel is polished. **v1.0.0 brought the stabilization rounds since v0.26.0 and a full review of what the app tells the model.** The to-do list shows only what is really open, Word documents keep their text, the app sends far fewer notes back, and local models reuse their prompt cache.
+**v1.1.0 adds an agent benchmark against Cline and fixes everything it and the 9 December review found.** The same 12 tasks, the same model and the same moment for both agents; the first attempt counts. With both NVIDIA Nemotron models AI IQ 300 won 11 of 12 tasks and used 44-67% fewer tokens ([results below](#-benchmark-ai-iq-300-vs-cline)).
 
 | | Highlight |
 |---|---|
-| ✅ | **Plain to-do list:** no verified / unverified labels; an item closes in the same step as the work that delivers it, and forgotten ticks are closed when the work is on disk |
-| 📄 | **Word keeps callouts as text:** shaded paragraphs instead of pictures, unclosed tags repaired; what is still missing is a converter error, never "fix your source" |
-| 🔢 | **No vanishing digits:** the repeat penalty is one turn only, never while code or data is written |
-| 🧭 | **Fewer misleading notes:** at most two notes per task, real gaps only; no false "server", "run the tests" or "figure without a source" alarms |
-| 🛠️ | **Model mistakes repaired:** JSON search queries, stray batch tags, a missing `=======` line, hand-made PDF scripts pointed to make_doc |
-| ⚡ | **Local speed:** a stable prompt and tool list for the prompt cache, cached / re-read tokens in the timing, a recommended local profile button, model prefetch and an HDD warning |
-| 🪟 | **Dialogs:** long paths wrap, bodies scroll, the undo confirmation lists its files |
-| 🧪 | **Colibri engine (experimental):** start / stop its OpenAI-compatible server from Settings for huge MoE models that do not fit in RAM |
+| 📊 | **Agent benchmark:** [eval/agents-benchmark](eval/agents-benchmark/README.md), 12 tasks from L1 to L6, every run in its own folder with its report |
+| ✅ | **A finished task stays finished:** a single wrong open record no longer brings a resume button and an undo card |
+| ✏️ | **Safer edits:** no call-format leak into files, half SEARCH/REPLACE blocks are not deletions, an edit that breaks Python / JSON is not saved |
+| 🧬 | **One family profile everywhere:** Qwen 3.5-4, Gemma 4, GLM, MiMo, GPT-6, Claude, Gemini 3, Kimi, MiniMax, DeepSeek, Devstral; native tools on NVIDIA |
+| 🔌 | **Providers and MCP:** automatic Responses API switch for OpenAI, capabilities read from `/models/{id}`, MCP tools as native functions |
+| 🪟 | **Fewer failed calls:** root files first in the file tree, same-name file resolution, `2>/dev/null` and `python -c` in PowerShell 5.1 |
+| 📚 | **Skills by section:** long skills load their rules and an index; the model asks for the rest with `part=` |
 
 Every version from v0.6 to today: **[CHANGELOG.md](CHANGELOG.md)** · Downloads: [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases)
+
+## 📊 Benchmark: AI IQ 300 vs Cline
+
+Both agents got the same task at the same moment, with the same model, through the same measuring proxy. Nothing was retried or corrected; the first attempt is the result. 12 tasks (L1 simple fix → L6 large repository and long project), 48 runs on 2026-12-10, AI IQ 300 at this release's code against Cline 3.0.76 with its default settings.
+
+<p align="center"><img src="eval/agents-benchmark/runs/2026-12-10_0420_after-findings-31-35/report/charts/en/score_level.jpg" alt="Mean score per level, AI IQ 300 vs Cline, two Nemotron models" width="100%"></p>
+
+| Model | | AI IQ 300 | Cline |
+|---|---|---|---|
+| Nemotron 3 Ultra 550B | Mean score (0-100) | **97.1** | 87.9 |
+| | Task wins | **11** | 1 |
+| | Total tokens | **2.80M** | 5.01M |
+| | Total time | **19.6 min** | 36.6 min |
+| | Failed tool calls | **12** | 60 |
+| Nemotron 3.5 Super 120B | Mean score (0-100) | **99.8** | 91.4 |
+| | Task wins | **11** | 1 |
+| | Total tokens | **1.60M** | 4.79M |
+| | Total time | **17.2 min** | 25.2 min |
+| | Failed tool calls | **6** | 60 |
+
+Full report: [REPORT.md](eval/agents-benchmark/runs/2026-12-10_0420_after-findings-31-35/report/REPORT.md) · every run: [runs/INDEX.md](eval/agents-benchmark/runs/INDEX.md) · method: [METHODOLOGY.md](eval/agents-benchmark/METHODOLOGY.md) · what each run found and how it was fixed: [FINDINGS.md](eval/agents-benchmark/FINDINGS.md)
 
 ## 🎬 Promo video
 
@@ -424,7 +444,7 @@ The full project state (vision, architecture and folder layout, every completed 
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 
-**Now:** v1.0.1 is complete, the first stable release tested and fixed: honest to-do lists, Word documents that keep their text, far fewer misleading app notes, model mistakes repaired and faster local models (stable prompt cache, a recommended local profile, prefetch). Every earlier version is in [CHANGELOG.md](CHANGELOG.md).
+**Now:** v1.1.0 is complete: an agent benchmark against Cline (AI IQ 300 won 11 of 12 tasks with both Nemotron models, with 44-67% fewer tokens) and every finding of it fixed, from safer file edits to one model-family profile everywhere. Every earlier version is in [CHANGELOG.md](CHANGELOG.md).
 
 | Area | State |
 |---|---|

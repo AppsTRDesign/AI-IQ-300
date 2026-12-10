@@ -617,6 +617,20 @@ function LocalRuntime({ id, cfg }) {
     catch (e) { st.notify(t("rt_profile_failed"), "error", e.message); }
     finally { setBusy(""); }
   };
+  // Prompt reading speed: a few num_batch / num_thread pairs measured by Ollama itself; the fastest is kept.
+  const tune = async () => {
+    const model = loaded[0]?.name || "";
+    if (!model) { st.notify(t("rt_tune_no_model"), "error"); return; }
+    const ok = await st.confirm({ title: t("rt_tune_title"), message: t("rt_tune_confirm", { model }), confirmLabel: t("rt_tune_button") });
+    if (!ok) return;
+    setBusy("tune");
+    try {
+      const r = await api.post(`/api/local/${id}/tune`, { model });
+      if (r.ok) st.notify(t("rt_tune_done", { tps: r.best.tokens_per_s, b: r.best.num_batch, th: r.best.num_thread }), "ok");
+      else st.notify(t("rt_tune_failed"), "error");
+    } catch (e) { st.notify(t("rt_tune_failed"), "error", e.message); }
+    finally { setBusy(""); }
+  };
   const restart = async () => {
     setBusy("restart");
     const r = await api.post(`/api/local/${id}/restart`).catch((e) => ({ ok: false, error: e.message }));
@@ -643,6 +657,11 @@ function LocalRuntime({ id, cfg }) {
         <Button className="!px-2.5 !py-1 text-xs" variant={rt.profile ? undefined : "primary"} disabled={!!busy} onClick={applyProfile}>
           {busy === "profile" ? <Loader2 size={13} className="animate-spin" /> : <Gauge size={13} />}{t("rt_profile_button")}
         </Button>
+        {rt.running && (
+          <Button className="!px-2.5 !py-1 text-xs" disabled={!!busy} onClick={tune}>
+            {busy === "tune" ? <Loader2 size={13} className="animate-spin" /> : <Gauge size={13} />}{t("rt_tune_button")}
+          </Button>
+        )}
       </div>
       {rt.disk === "HDD" && (
         <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-warn/10 px-2.5 py-1.5 text-[11px] text-warn">

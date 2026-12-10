@@ -21,7 +21,7 @@ from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
 from .checks import groups_of  # noqa: F401
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, VISUAL_ASK, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 from .runstate import RUNS, Run, TOOL_TITLES, _emit, _step  # noqa: F401
 from .guards import PAGE_TOOLS  # noqa: F401
 from .continuity import EVIDENCE_TOOLS, todo_line  # noqa: F401
@@ -51,6 +51,22 @@ def page_changed(files) -> bool:
     done - models answered "open it and tell me if something is wrong" (user, 2026-12-06). A file kind, no words."""
     return any(PAGE_FILE.search(str(f)) and "node_modules" not in str(f) and ".doc-sources" not in str(f)
                for f in files or ())
+
+
+_DOC_ASK = re.compile(r"\b(?:pdf|docx?|word|pptx?|powerpoint|xlsx|excel|rapor\w*|belge\w*|döküman\w*|doküman\w*|"
+                      r"report|document|sunum\w*|slides?|presentation)\b", re.I)
+_SITE_ASK = re.compile(r"\b(?:site\w*|web\s*sayfa\w*|web\s*uygulama\w*|uygulama\w*|app|website|web\s*app|landing|"
+                       r"oyun\w*|game|dashboard|panel|localhost|sunucu|server)\b", re.I)
+
+
+def doc_task(run, request: str) -> bool:
+    """The task delivers a document (a report, a PDF / Word / slides), not a site: an HTML file written on the way (a
+    make_doc source, a fallback copy of the report) is not a page to open and click through. A guidexy report's
+    HTML copy got "web pages were written but none was opened" and a browser test (2026-12-09)."""
+    if _SITE_ASK.search(request or "") and not _DOC_ASK.search(request or ""):
+        return False
+    made_doc = any((s.get("data") or {}).get("tool") == "make_doc" for s in getattr(run, "steps", None) or [])
+    return made_doc or (bool(_DOC_ASK.search(request or "")) and not _SITE_ASK.search(request or ""))
 
 
 def runnable_changed(files) -> bool:
@@ -328,18 +344,25 @@ INVENTORY_TOOLS = {"system_info", "hardware_info", "software_info", "mobile_info
 
 
 def _inventory_tools(item: dict) -> set[str]:
-    return INVENTORY_TOOLS.intersection(re.findall(r"\w+", item["content"].casefold()))
+    """The lookup tools an item names ("Sistem genel bakışını al (system_info)", "web_search ile araştır")."""
+    return LOOKUP_TOOLS.intersection(re.findall(r"\w+", item["content"].casefold()))
 
 
 def _reconcile_inventory(run: "Run", changes: int) -> bool:
-    observed = run.__dict__.get("inventory_reads", set())
+    """An item that names its lookup tools is done when those tools have run: it is ticked at once, in place. Only
+    already-ticked items were verified before, so "… al (system_info)" stayed open 0/5 through a whole hardware report
+    and every item closed together at the end (2026-12-09)."""
+    observed = run.__dict__.get("lookup_reads", set())
     changed = False
     for item in run.todos:
-        if item["status"] != "completed" or item.get("verify") == "verified":
+        if item.get("verify") == "verified" and item["status"] == "completed":
             continue
         required = _inventory_tools(item)
-        if (required and required <= observed and item_kind(item) == "research"
+        if (required and required <= observed and item_kind(item) not in ("build", "test", "fix", "run")
                 and not item.get("paths") and not item.get("check")):
+            if item["status"] != "completed":
+                item["status"] = "completed"
+                run.auto_ticked += 1
             item.update(verify="verified", verified_at=changes, lasting=True,
                         proof=", ".join(sorted(required)) + ": ok")
             changed = True
@@ -404,9 +427,15 @@ def work_done(run: "Run") -> int:
 def reconcile_written(run, changes: int) -> None:
     """Verify named outputs against successful writes under a single project directory."""
     written = getattr(run, "written_names", set())
-    for item in run.todos:
+    for idx, item in enumerate(run.todos):
         if (item.get("check") in ("browser", "command", "document") or item.get("document_paths")
                 or item_kind(item) not in ("build", "doc", "fix")):
+            continue
+        if item.get("stage") and item["status"] != "completed" and any(
+                t["status"] != "completed" for t in run.todos[:idx]):
+            # Plan 3 (2026-12-09): an App Factory stage is ticked by its files only in its turn - a README written
+            # early completed "Release" before stages 2-7. Its files wait; the stage ticks when the ones before it
+            # are done (this runs again on every write and every todo call).
             continue
         explicit = item.get("paths") or item.get("document_paths")
         targets = {Path(x.replace("\\", "/")).as_posix() for x in explicit or TODO_FILE.findall(item["content"])}
@@ -447,12 +476,13 @@ def reconcile_documents(run: "Run", ctx: ToolContext, changes: int) -> bool:
             updated = True
         if not targets:
             continue
-        has_passed = all(results.get(Path(path), {}).get("status") in {"PASS", "PASSED"} for path in targets)
+        from ..verification.core import made
+        has_passed = all(made(results.get(Path(path), {}).get("status")) for path in targets)
         if has_passed and (item.get("verify") != "verified" or item["status"] != "completed"):
             if item["status"] != "completed":
                 run.auto_ticked += 1
             item.update(status="completed", verify="verified", verified_at=changes, lasting=True,
-                        proof="Document verification PASS: " + ", ".join(targets))
+                        proof="Document made: " + ", ".join(targets))
             updated = True
         elif not has_passed and item.get("verify") == "verified":
             item.update(verify="stale", lasting=False)
@@ -570,7 +600,7 @@ def _auto_todo(run: "Run", name: str, args: dict, res: ToolResult, changes: int 
         return
     invalid = name == "delete_file" and res.ok or (
         name in ("write_file", "edit_file", "make_doc") and
-        (data.get("verification") or {}).get("status") in {"FAIL", "FAILED", "PARTIAL"})
+        (data.get("verification") or {}).get("status") in {"FAIL", "FAILED"})  # PARTIAL = notes only: the file is there
     if invalid:
         path = Path(str(data.get("path") or args.get("path") or "").replace("\\", "/")).as_posix()
         invalidated = {written for written in run.written_names if Path(written) == Path(path)}
@@ -584,10 +614,11 @@ def _auto_todo(run: "Run", name: str, args: dict, res: ToolResult, changes: int 
     if name in LOOKUP_TOOLS:
         if name in INVENTORY_TOOLS:
             run.__dict__.setdefault("inventory_reads", set()).add(name)
-            if _reconcile_inventory(run, changes):
-                _advance_todo(run)
-            if any(name in _inventory_tools(item) for item in run.todos):
-                return
+        run.__dict__.setdefault("lookup_reads", set()).add(name)
+        if _reconcile_inventory(run, changes):
+            _advance_todo(run)
+        if any(name in _inventory_tools(item) for item in run.todos):
+            return
         # "Bilgisayarın donanım bilgilerini topla" with a successful hardware_info: the tool result is the proof.
         # The item being worked on (or the last one the model ticked without proof) is verified; the model's own
         # tick was shown as "unverified" next to a result everyone could see.
@@ -611,7 +642,8 @@ def _auto_todo(run: "Run", name: str, args: dict, res: ToolResult, changes: int 
         base = Path(path).name.lower()
         relative = Path(path.replace("\\", "/")).as_posix()
         verification = (res.data or {}).get("verification") or {}
-        if (verification and verification.get("status") not in ("PASS", "PASSED")) or (not verification and re.search(
+        from ..verification.core import made
+        if (verification and not made(verification.get("status"))) or (not verification and re.search(
                 r"SYNTAX ERROR|does not parse|JavaScript error", res.output or "", re.I)):
             run.written_names.discard(relative)
             reconcile_written(run, changes)
@@ -645,12 +677,11 @@ def _auto_todo(run: "Run", name: str, args: dict, res: ToolResult, changes: int 
                             and any(w in t["content"].lower() for w in TODO_DOC["any"])
                             and not any(w in t["content"].lower() for fmt, aliases in TODO_DOC.items()
                                         if fmt != "any" for w in aliases)), None)
-        if name == "make_doc" and (verification.get("status") in {"PASS", "PASSED"} or
-                                   (not verification and re.search(r"Verification:\s*PASS", res.output or ""))):
+        if name == "make_doc" and made(verification.get("status")):
             # make_doc read the file back and the verification engine passed it: that IS the proof. The item that
             # made it is verified, and so is an item about checking that document ("PDF dosyasını okuyup doğrula"),
             # which stayed open and made the app report "not finished: open to-dos 1/3" after a verified PDF.
-            proof = f"make_doc {Path(path).name}: Verification PASS"
+            proof = f"make_doc {Path(path).name}: {verification.get('status')}"
             if hit is None:
                 # T2: the verified document closes the item that asked for it in the same step - one that names its
                 # format among others ("DOCX ve PDF raporu"), or the build/doc item being worked on. On 7 December a
@@ -800,6 +831,14 @@ def evidence_todo(run: "Run", check, changes: int, root: Path | None = None) -> 
         return
     target.pop("command_check", None)
     if check.state == "PASSED":
+        # Plan 34 (2026-12-09): a passing run clears every item an earlier failure of the same tests marked (the
+        # pass went to the item in progress; the test item the model had ticked stayed "failed" and the list showed
+        # "1/5" at the end of a task whose tests passed). todo_states asks the evidence itself in any case.
+        for t in about:
+            if t is not target and t.get("verify") == "failed":
+                t.pop("verify", None)
+                t.pop("failed_check", None)
+        target.pop("failed_check", None)
         target.update(verify="verified", verified_at=changes, proof=check.command[:160])
         if check.checked_file is not None:
             target["command_check"] = check.t
@@ -807,7 +846,7 @@ def evidence_todo(run: "Run", check, changes: int, root: Path | None = None) -> 
             target["status"] = "completed"
             run.auto_ticked += 1
     else:
-        target.update(verify="failed", proof=check.command[:160])
+        target.update(verify="failed", proof=check.command[:160], failed_check=check.t)
         target.pop("verified_at", None)
     _advance_todo(run)
 
@@ -832,10 +871,17 @@ def todo_states(run: "Run", changes: int) -> list[dict]:
     """Each item with its plain state: pending, in_progress or completed. Only an item whose own check FAILED is
     open again (a real gap); there is no "unverified" or "stale" state any more (T1)."""
     out = []
+    # Plan 34 (2026-12-09): an item is open again only while the failure that marked it is still an open failure
+    # of the evidence (the same rule as the status block): a later passing run of the same tests, or a one-off
+    # command a later run replaced, closes it - the item and the status line never disagree.
+    ev = getattr(run, "evidence", None)
+    still = [c for c in ev.open_failures() if not superseded_failure(run, c)] if ev is not None else []
+    open_ts = {c.t for c in still}
     for t in run.todos:
         t = dict(t)
         state = t.get("status") or "pending"
-        if t.get("verify") == "failed" and state == "completed":
+        if t.get("verify") == "failed" and state == "completed" and (
+                t.get("failed_check") is None and still or t.get("failed_check") in open_ts):
             state = "pending"
         t["state"] = state if state in TODO_STATES else "pending"
         out.append(t)
@@ -853,7 +899,8 @@ def deliverables_ready(run: "Run", ctx: ToolContext, request: str, answer: str, 
         return False
     if getattr(run, "failed_edits", None):
         return False
-    if any((r or {}).get("status") in ("FAILED", "PARTIAL") for r in (getattr(ctx, "doc_results", None) or {}).values()):
+    # PARTIAL is warnings only (a read-back difference): the document is made (2026-12-09)
+    if any((r or {}).get("status") == "FAILED" for r in (getattr(ctx, "doc_results", None) or {}).values()):
         return False
     if root is not None and answer:
         try:
@@ -879,8 +926,9 @@ def rebuilt_sources(ctx: ToolContext) -> set[str]:
     """Sources of documents that were rebuilt and passed: a failed edit of such a source is no longer a gap (the
     document was made again from a good source and passed its check)."""
     out = set()
+    from ..verification.core import made
     for r in (getattr(ctx, "doc_results", None) or {}).values():
-        if (r or {}).get("status") in ("PASS", "PASSED") and r.get("source"):
+        if made((r or {}).get("status")) and r.get("source"):
             out.add(Path(str(r["source"]).replace("\\", "/")).as_posix().lstrip("./").lower())
     return out
 
@@ -891,8 +939,9 @@ def side_document(path: str, request: str, ctx: ToolContext) -> bool:
     if name and name in (request or "").lower():
         return False
     ext = Path(name).suffix
+    from ..verification.core import made
     return any(Path(str(p)).suffix.lower() == ext and Path(str(p)).name.lower() != name
-               and (r or {}).get("status") in ("PASS", "PASSED")
+               and made((r or {}).get("status"))
                for p, r in (getattr(ctx, "doc_results", None) or {}).items())
 
 
@@ -919,6 +968,10 @@ def settle_open_todos(run: "Run") -> int:
         run.auto_ticked += n
         run.todos = [dict(t) for t in run.todos]
         _emit(run, "todos", todos=run.todos)
+        # the safety net, on record: how many items only this end-of-task close ticked (a list that lagged shows here)
+        log = run.__dict__.setdefault("todo_log", [])
+        if len(log) < 60:
+            log.append({"t": round(time.time(), 3), "settled_at_end": n})
     return n
 
 
@@ -957,9 +1010,18 @@ async def _run_jobs(run: "Run", ctx: ToolContext, jobs: list, offer, limits: dic
     the call order); anything that changes files or runs commands runs alone, in order."""
     out: list = [None] * len(jobs)
     parallel = limits.get("parallel_tools", True)
+    # The to-do update of a reply goes first: sent next to four lookups it was applied after them and the list on
+    # screen lagged a whole turn behind (2026-12-09). Its result stays in its own place in the answer order.
+    for k, job in enumerate(jobs):
+        if job is not None and job[0] == "todo" and len(jobs) > 1:
+            out[k] = await _exec(run, ctx, *job, offer)
+            _auto_todo(run, job[0], job[1], out[k], len(ctx.files_changed))
     i = 0
     while i < len(jobs):
         job = jobs[i]
+        if out[i] is not None:  # done above (the to-do update)
+            i += 1
+            continue
         if job is None:
             out[i] = ToolResult(False, "Malformed tool call.") if malformed else None
             i += 1
@@ -968,7 +1030,7 @@ async def _run_jobs(run: "Run", ctx: ToolContext, jobs: list, offer, limits: dic
         if parallel and (job[0] in PARALLEL_SAFE or job[0] in PARALLEL_WRITE):
             paths = _job_files(job, ctx.root)
             wrote = job[0] in PARALLEL_WRITE
-            while len(group) < 8 and group[-1] + 1 < len(jobs) and jobs[group[-1] + 1]:
+            while len(group) < 8 and group[-1] + 1 < len(jobs) and jobs[group[-1] + 1] and out[group[-1] + 1] is None:
                 nxt = jobs[group[-1] + 1]
                 # A look at something written earlier in the same reply (write a page, then screenshot it) waits for
                 # the write: run together, the screenshot found no file yet.
@@ -989,16 +1051,27 @@ async def _run_jobs(run: "Run", ctx: ToolContext, jobs: list, offer, limits: dic
                     group.append(group[-1] + 1)
                 else:
                     break
+        if any(jobs[k][0] == "system_info" and str((jobs[k][1] or {}).get("part") or "summary").lower()
+               in ("summary", "") for k in group):
+            ctx.__dict__["sysinfo_overview"] = True  # hardware_info in the same reply then skips the overview part
         if len(group) == 1:
             out[i] = await _exec(run, ctx, *job, offer)
         else:
             res = await asyncio.gather(*(_exec(run, ctx, *jobs[k], offer) for k in group), return_exceptions=True)
             for k, r in zip(group, res):
                 out[k] = r if isinstance(r, ToolResult) else ToolResult(False, f"{type(r).__name__}: {r}")
+        if ctx.__dict__.get("sysinfo_overview") and any(
+                jobs[k][0] == "system_info" and not (isinstance(out[k], ToolResult) and out[k].ok) for k in group):
+            # plan 5 (2026-12-09): set before the calls run (hardware_info in the same reply needs it), kept only when
+            # the overview really came back - a failed system_info left hardware_info without its overview part
+            ctx.__dict__.pop("sysinfo_overview", None)
         for k in group:
             _auto_todo(run, jobs[k][0], jobs[k][1], out[k], len(ctx.files_changed))
             if out[k].ok and jobs[k][0] in EVIDENCE_TOOLS:  # what was really read: the base of later fact checks
                 ctx.evidence |= registry_figures(out[k].output)
+                # whole numbers too (18475): a document may write them with a thousands dot (18.475)
+                ctx.__dict__.setdefault("evidence_ints", set()).update(
+                    re.findall(r"(?<![\d.,])\d{4,9}(?![\d.,])", out[k].output or ""))
                 ctx.sourced = True
         if reconcile_documents(run, ctx, len(ctx.files_changed)):
             _advance_todo(run)
@@ -1121,6 +1194,7 @@ async def _exec(run: Run, ctx: ToolContext, name: str, args: dict, body: str,
         except Exception:
             pass
     t = time.monotonic()
+    waited0 = float(ctx.__dict__.get("approval_ms", 0.0))  # time the user took on approval cards (registry.gate)
     from ..verification import engine as verifier
     try:
         prep = await verifier.prepare(ctx, name, args, body)
@@ -1138,7 +1212,14 @@ async def _exec(run: Run, ctx: ToolContext, name: str, args: dict, body: str,
                 res = ToolResult(res.ok, res.output + "\n\n" + where, res.data)
         except Exception:  # noqa: BLE001 - a hint only
             pass
-    run.perf["tools"].append({"name": name, "ms": (time.monotonic() - t) * 1000, "ok": res.ok})
+    # The wait for the user's approval is not the tool's own time: counted in it, one make_doc read as 130 s of work
+    # (2026-12-09). It is kept apart (perf approval_ms) and shown on the step.
+    waited = float(ctx.__dict__.get("approval_ms", 0.0)) - waited0
+    run.perf["approval_ms"] = run.perf.get("approval_ms", 0.0) + waited
+    run.perf["tools"].append({"name": name, "ms": max(0.0, (time.monotonic() - t) * 1000 - waited), "ok": res.ok,
+                              **({"approval_ms": round(waited)} if waited >= 1 else {})})
+    if waited >= 1 and isinstance(res.data, dict):
+        res.data = {**res.data, "approval_wait_ms": round(waited)}
     # Different calls failing one after another (unzip a file that is not there, list, unzip again...) are a loop too:
     # the per-error count above never sees two equal errors. Make the model change the approach, then stop it.
     # Counted per model turn: ten write_file calls of one turn refused for the same mistake (photos written as text)
@@ -1163,9 +1244,9 @@ async def _exec(run: Run, ctx: ToolContext, name: str, args: dict, body: str,
             # that its passing `python -m shop.cli` was wrong, and it re-read five files and re-ran it ten more times
             # hunting an error fixed long before. A working result is confirmed, not questioned.
             note = (f"This exact call has now worked {count} times with the same result: it is confirmed, and running "
-                    "it again will show nothing new. If this output is what the step needs, the step is done - mark it "
-                    "in the to-do list and go on with the next open item (or write the final answer); if something in "
-                    "it is still wrong, change the code first." if res.ok else
+                    "it again will show nothing new. If this output is what the step needs, the step is done - go on "
+                    "with the next open item (or write the final answer); if something in it is still wrong, change "
+                    "the code first." if res.ok else
                     f"This exact call has now given the same result {count} times: repeating it changes nothing. Work "
                     "out why the result is not what you expect (a script name run alone may only open the file - run "
                     "it with its interpreter, e.g. php create_db.php; a file may be written somewhere else; the error "
@@ -1180,9 +1261,16 @@ async def _exec(run: Run, ctx: ToolContext, name: str, args: dict, body: str,
         run.turn_fail_sigs[sig] = run.turn_fail_sigs.get(sig, 0) + 1
         res = recurring_error(run, name, args, body, res)
         res = hand_doc_script(run, name, args, body, res)
+        res = edit_fail_note(run, name, args, res)
     bumped = False
+    # Sorun 19 (2026-12-09): the app's own refusals (a repeat not run again, a skipped / refused call, a document
+    # refused for a stand-in) are not the model failing a tool: they never count towards "you are stuck".
+    app_refusal = not res.ok and bool(re.match(r"\s*(Not run again|Skipped|Refused|Not generated|Not written)",
+                                               res.output or ""))
     if res.ok:
         run.fail_streak = 0
+    elif app_refusal:
+        pass
     elif run.fail_turn != run.turn_idx:
         run.fail_streak += 1
         run.fail_turn, bumped = run.turn_idx, True
@@ -1499,8 +1587,12 @@ async def _run_tool_once(run: Run, ctx: ToolContext, name: str, args: dict, body
                 except ValueError:
                     spec["add"] = [spec["add"].strip("[]")]
             body = ""
-        if run.todo_closed:
-            # The model kept calling todo without changing anything: the list is the app's from here on.
+        ticked = bool(re.search(r"[1-9]", str(spec.get("done", ""))) or re.search(r"[1-9]", str(spec.get("start", "")))
+                      or str(spec.get("advance", "")).strip().lower() in ("true", "1", "yes"))
+        if run.todo_closed and not ticked:
+            # The model kept calling todo without changing anything: the list is the app's from here on. A real
+            # tick (done / advance / start) is still applied (plan 36, 2026-12-09): refusing it left the list at
+            # "1/5" while the work went on, and the model redid finished steps.
             return ToolResult(True, "The to-do list is closed for this task (it is updated by the app now). Do not call "
                               "todo again: do the next real step with the other tools, or write the final answer.")
         before = json.dumps(run.todos, ensure_ascii=False)
@@ -1543,7 +1635,7 @@ async def _run_tool_once(run: Run, ctx: ToolContext, name: str, args: dict, body
             # ticking a list that does not exist: "The list is empty" made a model resend done=[1,2] turn after turn
             return ToolResult(True, "There is no to-do list in this task, so there is nothing to tick. Do not call "
                               "todo again: go on with the work; when it is finished and its checks pass, give the "
-                              "final answer (say what was not verified).")
+                              "final answer (name a failure only if a tool result showed one).")
         if listed and getattr(run, "factory", False) and run.todos and isinstance(listed, list):
             # App Factory: the eight stages are the list. A model that retyped them in its own words made a second
             # copy under the first stage (9 items, the stage board out of step; nemotron 550B, live). Its list only
@@ -1581,7 +1673,7 @@ async def _run_tool_once(run: Run, ctx: ToolContext, name: str, args: dict, body
                         item.setdefault(key, old[key])
                 if all(item.get(k) == old.get(k) for k in requirements):
                     item.update({k: old[k] for k in ("verify", "verified_at", "proof", "lasting", "proof_paths",
-                                                    "document_paths", "command_check") if k in old})
+                                                    "document_paths", "command_check", "failed_check") if k in old})
                     if old.get("status") == "completed":
                         item["status"] = "completed"
                 elif old:
@@ -1642,6 +1734,10 @@ async def _run_tool_once(run: Run, ctx: ToolContext, name: str, args: dict, body
                 next_step = f"Next: {remaining}. Keep going." if remaining else "All items are completed: give the final answer."
                 res.output = f"To-do list updated ({done}/{len(run.todos)} completed). {next_step}"
             if json.dumps(run.todos, ensure_ascii=False) == before:
+                if ticked:
+                    # Plan 36: ticking an item the app had already ticked is the model agreeing, not a loop - it never
+                    # counts towards closing the list
+                    return res
                 return todo_noop(run, res.output)
             run.todo_noops = 0
         return res
@@ -1730,6 +1826,23 @@ STATE_TOOLS = {"write_file", "edit_file", "delete_file", "move_file", "start", "
 
 
 from .ledger import error_sig  # noqa: E402 - the same signature the chat ledger stores for earlier tasks
+
+
+def edit_fail_note(run: Run, name: str, args: dict, res: ToolResult) -> ToolResult:
+    """F8 (benchmark 2026-12-10): 25 failed edits of two small files in one task. From the 4th failed edit of one file
+    (and every 2nd after it) the way out is said plainly - one complete write_file of it. A direction, never a block or
+    a step ceiling (no debug circuit breaker: the user's rule of 2026-11-18)."""
+    if res.ok or name != "edit_file" or not (path := str((args or {}).get("path") or "").replace("\\", "/").strip()):
+        return res
+    fails = getattr(run, "edit_fail_count", None)
+    if fails is None:
+        fails = run.edit_fail_count = {}
+    fails[path] = fails.get(path, 0) + 1
+    if fails[path] >= 4 and fails[path] % 2 == 0:
+        return ToolResult(False, res.output + f"\n\n[App note] {fails[path]} edits of {path} failed in this task. "
+                          f"Stop editing it in pieces: read_file {path} once, then send the WHOLE corrected file with "
+                          "ONE write_file call (keep every part that is right).", res.data)
+    return res
 
 
 def recurring_error(run: Run, name: str, args: dict, body: str, res: ToolResult) -> ToolResult:

@@ -18,4 +18,4 @@ def test_title_is_the_first_heading_in_docx_and_pdf(tmp_path):
         assert res.ok, res.output
         heads = [h.text for h in doc_check.inspect(tmp_path / f"docs/rapor.{kind}").headings]
         assert heads[:4] == ["Python Raporu", "Giriş", "Güçlü Yanlar", "Sonuç"], (kind, heads)
-        assert "headings: Python Raporu | Giriş" in res.output, res.output[:300]
+        # Sorun 1 (2026-12-09): the one-line result no longer lists the headings; the read-back above is the check

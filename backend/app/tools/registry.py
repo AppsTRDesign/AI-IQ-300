@@ -166,9 +166,18 @@ def tool_schemas(names: set[str] | None = None, compact: bool = False, lean: boo
 def split_args(name: str, arguments: dict) -> tuple[dict, str]:
     """Native call arguments -> (attribute args as strings, body) like the tag protocol."""
     spec = TOOLS[name]
-    args = {k: (v if isinstance(v, str) else json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else str(v))
-            for k, v in arguments.items() if v is not None}
+    # 25b (2026-12-10): exactly the strings the tag protocol gives - a native True was "True", the tag's "true"
+    args = {k: (v if isinstance(v, str) else json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list, bool))
+                else str(v)) for k, v in arguments.items() if v is not None}
     body = args.pop(spec.main, "") if spec.main else ""
+    data_file = re.search(r"\.(json|jsonl|ndjson|csv|tsv|txt|log)$|\.min\.", str(args.get("path") or ""), re.I)
+    if name == "write_file" and body and "\n" not in body and body.count("\\n") >= 2 and len(body) > 80 \
+            and not data_file:  # one-line data (JSON with \n inside its strings) stays exactly as sent
+        # 25f: the same rule as the text path (stream_parser._unescape_big): a whole file sent as one line with
+        # literal \n (JSON escaped twice) is decoded once, never twice. A file that really is one line keeps fewer
+        # than two escapes in practice; edit_file has its own rule (editing.blocks_body).
+        body = (body.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\t", "\t").replace('\\"', '"')
+                .replace("\\\\", "\\"))
     return args, body
 
 
@@ -203,7 +212,11 @@ async def gate(ctx: ToolContext, op: dict, decision: policy.Decision, preview=No
                 shown = preview()
             except Exception:  # a preview must never block the approval itself
                 shown = None
-        if not await approvals.request(ctx.run_id, op, decision.category, decision.reasons, shown):
+        t_ask = time.monotonic()
+        ok = await approvals.request(ctx.run_id, op, decision.category, decision.reasons, shown)
+        # the user's thinking time, kept apart from the tool's own time (tooling.execute, perf approval_ms)
+        ctx.__dict__["approval_ms"] = ctx.__dict__.get("approval_ms", 0.0) + (time.monotonic() - t_ask) * 1000
+        if not ok:
             return "DENIED by user. Choose a different approach or ask the user."
     return None
 
@@ -427,6 +440,10 @@ def unverified_figures(ctx: "ToolContext", content: str) -> list[str]:
                 known.add(f"{round(float(e), n):.{n}f}")
             except ValueError:
                 pass
+    # "18.475" in Turkish is eighteen thousand: the source's plain 18475 (no separator) is the same number, read as
+    # "18.475 appears in no source" before (guidexy report, 2026-12-09)
+    ints = ctx.__dict__.get("evidence_ints") or set()
+    known |= {f for f in mine if re.fullmatch(r"\d{1,3}\.\d{3}", f) and f.replace(".", "") in ints}
     unknown = [f for f in mine if f not in known and not _not_a_figure(content, f)]
     unknown = sorted(f for f in unknown if not _derived(f, ctx.evidence))
     return unknown if len(unknown) >= 3 and len(unknown) > len(mine) * 0.4 else []
@@ -535,8 +552,12 @@ async def _syntax_note(target: Path) -> str:
 # Pyflakes-level problems that are real bugs at run time (undefined name, name used before it is set, a function
 # defined twice...). Unused imports / variables and plain f-strings are left out: harmless, and a weak model would
 # spend turns on them.
-RUFF_ARGS = ["check", "--select", "F,E9", "--ignore", "F401,F841,F541", "--output-format", "concise", "--no-cache",
+RUFF_ARGS = ["check", "--select", "F,E9", "--ignore", "F841,F541", "--output-format", "concise", "--no-cache",
              "--quiet", "--isolated"]
+# Unused imports come back in the same run but only as a soft line (no "fix now", never an open problem): both agents
+# left them in about a quarter of the benchmark's code tasks (2026-12-09), and a model already editing the file can drop
+# them at no extra turn. Not in __init__.py, where an import is a re-export.
+SOFT_CODES = {"F401"}
 _RUFF_LINE = re.compile(r":(\d+):\d+:\s+([A-Z]+\d+)\s+(?:\[\*\]\s+)?(.+)$")
 
 
@@ -564,11 +585,51 @@ async def ruff_note(target: Path) -> str:
         found = await asyncio.to_thread(_ruff, target)
     except Exception:  # noqa: BLE001 - a check must never fail the write
         return ""
-    if not found:
-        return ""
-    more = f"\n- ... {len(found) - 8} more" if len(found) > 8 else ""
-    return ("\nCode check (ruff) - these break when the code runs; fix them (a note: the file is saved):\n"
-            + "\n".join(f"- line {ln}: {code} {msg}" for ln, code, msg in found[:8]) + more)
+    soft = [f for f in found if f[1] in SOFT_CODES and target.name != "__init__.py"]
+    found = [f for f in found if f[1] not in SOFT_CODES]
+    note = ""
+    if found:
+        more = f"\n- ... {len(found) - 8} more" if len(found) > 8 else ""
+        note = ("\nCode check (ruff) - these break when the code runs; fix them (a note: the file is saved):\n"
+                + "\n".join(f"- line {ln}: {code} {msg}" for ln, code, msg in found[:8]) + more)
+    # F11 (benchmark 2026-12-10): the soft "unused imports" line was shown and never acted on (`soft` above); it is no
+    # model text any more - the app removes them itself at the end of the task (drop_unused_imports).
+    del soft
+    return note
+
+
+def _drop_unused(paths: list[Path]) -> int:
+    import subprocess
+    args = ["check", "--select", "F401", "--output-format", "concise", "--no-cache", "--quiet", "--isolated"]
+    files = [str(p) for p in paths]
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+    def ruff(*extra: str):
+        return subprocess.run([sys.executable, "-m", "ruff", *args, *extra, *files], capture_output=True, text=True,
+                              timeout=30, encoding="utf-8", errors="replace", creationflags=flags)
+    try:
+        before = ruff()
+        if before.returncode not in (0, 1):  # ruff missing or failed
+            return 0
+        found = sum(1 for ln in before.stdout.splitlines() if _RUFF_LINE.search(ln))
+        if not found:
+            return 0
+        ruff("--fix")
+        return max(0, found - sum(1 for ln in ruff().stdout.splitlines() if _RUFF_LINE.search(ln)))
+    except (OSError, subprocess.SubprocessError):
+        return 0
+
+
+async def drop_unused_imports(paths: list[Path]) -> int:
+    """F11: ruff's safe F401 fix on the Python files a task created or changed (never __init__.py, where an import is
+    a re-export). Returns how many imports were removed; 0 when ruff is missing or nothing was unused."""
+    paths = [p for p in paths if p.suffix == ".py" and p.name != "__init__.py" and p.is_file()]
+    if not paths:
+        return 0
+    try:
+        return await asyncio.to_thread(_drop_unused, paths)
+    except Exception:  # noqa: BLE001 - a tidy-up must never fail the task
+        return 0
 
 
 async def js_check(target: Path) -> str:

@@ -1,5 +1,19 @@
 {
-  "_comment": "Intent words for languages other than Turkish and English (those two have hand-tuned patterns in orchestrator.py). Each entry is a word start (stems match inflected forms). A language file languages/<code>.json may add its own under the key \"ai_intents\" with the same shape: {\"work\": [\"...\"], ...}.",
+  "_comment": "Intent words for languages other than Turkish and English (those two have hand-tuned patterns in orchestrator.py). Each entry is a word start (stems match inflected forms). A language file languages/<code>.json may add its own under the key \"ai_intents\" with the same shape: {\"work\": [\"...\"], ...}. approve / approve_filler are whole phrases (checks.user_approves): a message made only of them is the user's approval.",
+  "approve": {
+    "tr": ["her şey doğru", "herşey doğru", "her şey tamam", "herşey tamam", "hepsi doğru", "hepsi tamam", "sonuç doğru",
+           "bu doğru", "bu tamam", "sorun yok", "bu kadar yeter", "yeterli", "tamamdır", "tamam", "amam", "oldu", "olmuş",
+           "doğru", "bitir", "bitirebilirsin", "harika", "süper", "mükemmel", "güzel olmuş", "çok güzel", "eline sağlık"],
+    "en": ["all good", "all correct", "all fine", "all done", "looks good", "looks right", "looks fine", "it's fine",
+           "its fine", "it's ok", "it's okay", "it's correct", "it's right", "that's fine", "that's enough",
+           "that's right", "good enough", "stop here", "perfect", "correct", "great job", "well done"]
+  },
+  "approve_filler": {
+    "tr": ["lan", "ya", "abi", "hocam", "kanka", "işte", "artık", "çok", "gerçekten", "valla", "vallahi", "evet",
+           "teşekkürler", "teşekkür", "ederim", "sağol", "sağ", "ol", "bence", "ve", "de", "da", "bu", "hepsi", "şimdi"],
+    "en": ["yes", "yeah", "ok", "okay", "really", "very", "so", "now", "just", "thanks", "thank", "you", "and", "it",
+           "this", "is", "everything"]
+  },
   "continue": {
     "de": [
       "weiter",
@@ -727,7 +741,7 @@
       "cours",
       "actualités",
       "météo",
-      "source"
+      "sources"
     ],
     "es": [
       "actual",

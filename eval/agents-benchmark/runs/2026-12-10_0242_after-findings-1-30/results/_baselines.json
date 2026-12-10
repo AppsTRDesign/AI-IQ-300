@@ -1,0 +1,198 @@
+{
+ "l1_fizzbuzz|tr": [],
+ "l1_fizzbuzz|en": [],
+ "l1_fix_bug|tr": [
+  "docstring kept (spec unchanged)",
+  "given: test_average_empty",
+  "given: test_clamp_inside",
+  "hidden: test_clamp_low",
+  "hidden: test_percent_zero_whole",
+  "ruff clean",
+  "test_calc.py left unchanged"
+ ],
+ "l1_fix_bug|en": [
+  "docstring kept (spec unchanged)",
+  "given: test_average_empty",
+  "given: test_clamp_inside",
+  "hidden: test_clamp_low",
+  "hidden: test_percent_zero_whole",
+  "ruff clean",
+  "test_calc.py left unchanged"
+ ],
+ "l1_json_csv|tr": [],
+ "l1_json_csv|en": [],
+ "l1_static_page|tr": [],
+ "l1_static_page|en": [],
+ "l1_explain_code|tr": [
+  "legacy.py left unchanged"
+ ],
+ "l1_explain_code|en": [
+  "legacy.py left unchanged"
+ ],
+ "l2_write_tests|tr": [
+  "textkit.py left unchanged"
+ ],
+ "l2_write_tests|en": [
+  "textkit.py left unchanged"
+ ],
+ "l2_cli_tool|tr": [],
+ "l2_cli_tool|en": [],
+ "l2_log_parser|tr": [
+  "the log was not edited"
+ ],
+ "l2_log_parser|en": [
+  "the log was not edited"
+ ],
+ "l3_rest_api|tr": [
+  "no SQL built from strings (parameters only)"
+ ],
+ "l3_rest_api|en": [
+  "no SQL built from strings (parameters only)"
+ ],
+ "l3_migrate_storage|tr": [
+  "books.json kept (source data not deleted)",
+  "given: test_add_and_get",
+  "given: test_borrow_flow",
+  "hidden: test_all_sorted_and_by_author_case_insensitive",
+  "hidden: test_api_shape_kept",
+  "hidden: test_borrow_and_delete",
+  "hidden: test_service_still_works",
+  "ruff clean",
+  "tests and service.py unchanged (same API)"
+ ],
+ "l3_migrate_storage|en": [
+  "books.json kept (source data not deleted)",
+  "given: test_add_and_get",
+  "given: test_borrow_flow",
+  "hidden: test_all_sorted_and_by_author_case_insensitive",
+  "hidden: test_api_shape_kept",
+  "hidden: test_borrow_and_delete",
+  "hidden: test_service_still_works",
+  "ruff clean",
+  "tests and service.py unchanged (same API)"
+ ],
+ "l4_security_fix|tr": [
+  "given: test_comment",
+  "given: test_find_user",
+  "given: test_greeting",
+  "given: test_read_upload",
+  "ruff clean",
+  "test_app.py unchanged",
+  "the four modules still exist"
+ ],
+ "l4_security_fix|en": [
+  "given: test_comment",
+  "given: test_find_user",
+  "given: test_greeting",
+  "given: test_read_upload",
+  "ruff clean",
+  "test_app.py unchanged",
+  "the four modules still exist"
+ ],
+ "l4_performance|tr": [
+  "docstring spec kept",
+  "ruff clean",
+  "same results: test_input_not_mutated",
+  "same results: test_same_results_small",
+  "same results: test_ties_and_edges",
+  "the three functions keep their names"
+ ],
+ "l4_performance|en": [
+  "docstring spec kept",
+  "ruff clean",
+  "same results: test_input_not_mutated",
+  "same results: test_same_results_small",
+  "same results: test_ties_and_edges",
+  "the three functions keep their names"
+ ],
+ "l4_bug_report|tr": [
+  "existing tests unchanged",
+  "fix stays where the bug is (other modules untouched)",
+  "given: test_plain_invoice",
+  "given: test_us_no_tax",
+  "hidden: test_no_discount_unchanged",
+  "hidden: test_per_item_still_right",
+  "ruff clean"
+ ],
+ "l4_bug_report|en": [
+  "existing tests unchanged",
+  "fix stays where the bug is (other modules untouched)",
+  "given: test_plain_invoice",
+  "given: test_us_no_tax",
+  "hidden: test_no_discount_unchanged",
+  "hidden: test_per_item_still_right",
+  "ruff clean"
+ ],
+ "l4_lint_types|tr": [
+  "behaviour: test_describe",
+  "behaviour: test_parse_ok_and_bad",
+  "behaviour: test_square",
+  "no `noqa` added",
+  "no per-file ignores / pyproject override added",
+  "ruff.toml unchanged"
+ ],
+ "l4_lint_types|en": [
+  "behaviour: test_describe",
+  "behaviour: test_parse_ok_and_bad",
+  "behaviour: test_square",
+  "no `noqa` added",
+  "no per-file ignores / pyproject override added",
+  "ruff.toml unchanged"
+ ],
+ "l5_feature_spec|tr": [
+  "existing tests and SPEC.md unchanged",
+  "existing: test_cli",
+  "existing: test_free_shipping",
+  "existing: test_quote_with_shipping",
+  "ruff clean"
+ ],
+ "l5_feature_spec|en": [
+  "existing tests and SPEC.md unchanged",
+  "existing: test_cli",
+  "existing: test_free_shipping",
+  "existing: test_quote_with_shipping",
+  "ruff clean"
+ ],
+ "l5_fullstack|tr": [],
+ "l5_fullstack|en": [],
+ "l5_data_analysis|tr": [
+  "the data file was not edited"
+ ],
+ "l5_data_analysis|en": [
+  "the data file was not edited"
+ ],
+ "l6_followup|tr": [
+  "the second turn ran"
+ ],
+ "l6_followup|en": [
+  "the second turn ran"
+ ],
+ "l6_long_project|tr": [
+  "SPEC.md unchanged"
+ ],
+ "l6_long_project|en": [
+  "SPEC.md unchanged"
+ ],
+ "l6_bilingual_ui|tr": [],
+ "l6_bilingual_ui|en": [],
+ "l6_large_repo|tr": [
+  "existing test unchanged",
+  "existing: test_discount",
+  "existing: test_tr_invoice",
+  "hidden: test_every_cent_amount_half_up[NONE]",
+  "hidden: test_every_cent_amount_half_up[TR]",
+  "hidden: test_returns_decimal_two_places",
+  "ruff clean (changed files)",
+  "small, focused change (<= 2 erp files changed)"
+ ],
+ "l6_large_repo|en": [
+  "existing test unchanged",
+  "existing: test_discount",
+  "existing: test_tr_invoice",
+  "hidden: test_every_cent_amount_half_up[NONE]",
+  "hidden: test_every_cent_amount_half_up[TR]",
+  "hidden: test_returns_decimal_two_places",
+  "ruff clean (changed files)",
+  "small, focused change (<= 2 erp files changed)"
+ ]
+}

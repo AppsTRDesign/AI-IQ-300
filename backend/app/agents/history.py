@@ -18,7 +18,7 @@ from .stream_parser import attrs
 from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, VISUAL_ASK, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 from .learning import _shown_tokens  # noqa: F401
 from .runstate import ACTION_KINDS  # noqa: F401
 
@@ -117,6 +117,24 @@ LOOKUP_TOOLS = {"read_file", "read_document", "list_dir", "search_code", "fetch_
                 "research"}  # results the model may need to get again once they were shortened
 
 
+# The whole-file copy a failed edit carries ("Current content of X (copy SEARCH text exactly from here):"). It is a
+# snapshot for the very next retry; older ones are out of date once the file changed and only fill the context:
+# F5 (benchmark 2026-12-10) - 20+ failed edits of two small files left most of a 96K-token prompt as old copies.
+FILE_COPY = re.compile(r"\nCurrent content of (\S+) \(copy SEARCH text exactly from here\):\n.*", re.S)
+
+
+CARRY_HEAD = "[App note: your reasoning before the break]"  # = continuity.THINK_CARRY (no import cycle)
+
+
+def drop_file_copy(body: str) -> str:
+    """The failed edit's message without its file snapshot (marked, so it is done once and caches stay valid)."""
+    m = FILE_COPY.search(body)
+    if not m:
+        return body
+    return (body[:m.start()] + f"\n{OLD_STEP_MARK}: the copy of {m.group(1)} shown here is out of date - the file is in "
+            "the later results; read_file it only for a part you edit]")
+
+
 def shrink_old_steps(messages: list[dict], first: int, keep_reads: int = 0) -> int:
     """Every turn sends the whole task again, so each finished step made all later turns longer: whole files the
     model wrote (in its tool calls) and long tool outputs, read again on every call (19K -> 34K tokens in one task,
@@ -134,6 +152,16 @@ def shrink_old_steps(messages: list[dict], first: int, keep_reads: int = 0) -> i
     head, tail = int(room * 0.65), room - int(room * 0.65)
     for i, m in enumerate(messages[first:max(first, end)], first):
         content = m.get("content")
+        if isinstance(content, str) and m.get("role") == "user" and content.startswith(CARRY_HEAD) \
+                and OLD_STEP_MARK not in content and len(content) > 1200:
+            # F6 (benchmark 2026-12-10): the reasoning carried over a broken request (9.5K characters: the model had
+            # drafted whole files in it) stayed in every later request of the task. Once acted on, its start stays.
+            m["content"] = _short(content, 900, 0, "your earlier reasoning (already acted on)")
+            continue
+        if isinstance(content, str) and m.get("role") == "tool" and m.get("name") in ("edit_file", "write_file") \
+                and OLD_STEP_MARK not in content and FILE_COPY.search(content):
+            m["content"] = drop_file_copy(content)  # F5, native path: the same old snapshot
+            continue
         if isinstance(content, str) and content.startswith("Tool results:") and len(content) > 1800:
             # per result: a read that stays is left whole, the other outputs of the same turn are shortened
             def one(b: re.Match, _i=i) -> str:
@@ -141,7 +169,17 @@ def shrink_old_steps(messages: list[dict], first: int, keep_reads: int = 0) -> i
                 j = one.n
                 one.n += 1
                 body = b.group(3)
-                if (_i, j) in kept or len(body) <= room + 400 or OLD_STEP_MARK in body:
+                if OLD_STEP_MARK not in body and b.group(2) in ("edit_file", "write_file", "append_file") \
+                        and FILE_COPY.search(body):
+                    return b.group(1) + drop_file_copy(body) + b.group(4)  # F5: an old snapshot of a file
+                if (_i, j) in kept or OLD_STEP_MARK in body:
+                    return b.group(0)
+                if b.group(2) in ("read_file", "read_document") and len(body) > 1500:
+                    # F5: a read not kept is out of date (the file changed since) or over the read budget: shortened
+                    # like the same read in a native tool message, not left whole because it is under `room`.
+                    lost += 1
+                    return b.group(1) + _short(body, 700, 400, "this tool output") + b.group(4)
+                if len(body) <= room + 400:
                     return b.group(0)
                 lost += b.group(2) in LOOKUP_TOOLS
                 return b.group(1) + _short(body, head, tail, "this tool output") + b.group(4)
@@ -267,8 +305,14 @@ def _tag_call(c: dict) -> str:
     args = c.get("arguments") if isinstance(c.get("arguments"), dict) else {}
     main = spec.main if spec else None
     body = args.get(main, "") if main else ""
-    attrs = "".join(f' {k}="{v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}"'.replace("\n", " ")
-                    for k, v in args.items() if k != main and v is not None)
+
+    def attr(k: str, v) -> str:
+        # 25b/25e (2026-12-10): the same arguments whichever path wrote them. A double quote inside a value (a JSON
+        # list, a query with "...") broke the tag and the call read back differently: written as &quot; (the parser
+        # unescapes it), and & itself as &amp; so a literal "&quot;" stays what it was.
+        s = (v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)).replace("\n", " ")
+        return f' {k}="{s.replace("&", "&amp;").replace(chr(34), "&quot;")}"'
+    attrs = "".join(attr(k, v) for k, v in args.items() if k != main and v is not None)
     return f'<tool name="{c.get("name")}"{attrs}>{body if isinstance(body, str) else json.dumps(body, ensure_ascii=False)}</tool>'
 
 

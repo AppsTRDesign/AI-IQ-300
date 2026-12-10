@@ -9,11 +9,14 @@ from app.tools import docs_gen, sysinfo
 from app import config
 
 
-def test_docs_skill_brings_doc_template():
-    assert "doc_template" in orchestrator.SKILL_COMPANIONS["make_doc"]
+def test_docs_skill_does_not_bring_doc_template_unasked():
+    # Sorun 8 (2026-12-09): the template tool went with every document request and models listed / picked templates
+    # nobody asked for; it comes only when a template is asked for (the word, the template chip, Template Creator)
+    assert "doc_template" not in orchestrator.SKILL_COMPANIONS["make_doc"]
+    assert {"make_doc", "read_document"} <= orchestrator.SKILL_COMPANIONS["doc_template"]  # the other way still
     from app.agents import catalog
     tools = set(catalog.skills()["docs"]["tools"])
-    assert {"doc_template", "read_document", "make_doc"} <= tools
+    assert {"read_document", "make_doc"} <= tools and "doc_template" not in tools
 
 
 def test_system_info_has_now():
@@ -145,9 +148,12 @@ def test_layouts_build_their_own_first_part():
 # --- v0.18.2 --------------------------------------------------------------------------------------------------------
 
 def test_foreign_stems_do_not_hit_turkish_words():
-    from app.agents.checks import VISUAL_ASK, SMALL_TALK
-    assert VISUAL_ASK.search("müşterilere bakım olacağını bildiren kısa bir resmî yazı") is None
-    assert VISUAL_ASK.search("raporda bir grafik olsun") and VISUAL_ASK.search("Erstelle einen Bericht mit einem Bild")
+    import re
+    from app.agents.checks import _extend, SMALL_TALK
+    # plan 24 (2026-12-09): VISUAL_ASK was no longer used by any check; the foreign-stem rule is tested on its own
+    visual = _extend(re.compile(r"grafi[kğg]|g[öo]rsel|resim|\bchart|\bimage|\bpicture", re.I), "visual")
+    assert visual.search("müşterilere bakım olacağını bildiren kısa bir resmî yazı") is None
+    assert visual.search("raporda bir grafik olsun") and visual.search("Erstelle einen Bericht mit einem Bild")
     assert SMALL_TALK.search("hallo") and SMALL_TALK.search("merhaba")
 
 

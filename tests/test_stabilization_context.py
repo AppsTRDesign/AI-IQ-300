@@ -172,4 +172,5 @@ def test_the_project_tree_in_the_prompt_is_rebuilt_when_the_task_adds_files():
 def test_a_local_task_trims_only_past_three_quarters_of_its_window():
     local = orchestrator._budget({"current": 16384, "threshold": 80, "local": True})
     cloud = orchestrator._budget({"current": 16384, "threshold": 80})
-    assert local == 16384 * 0.75 - 16384 // 5 and cloud == 16384 * 0.80 - 16384 // 5
+    # The user's threshold counts locally too (the 75% cap made "80%" mean ~55% inside a task, 2026-12-09)
+    assert local == cloud == 16384 * 0.80 - 16384 // 5

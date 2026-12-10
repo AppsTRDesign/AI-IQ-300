@@ -49,6 +49,14 @@ result says (length, scenes, layers, texts, voice, music); the user also sees th
   text {"type": "text", "text", "start", "dur", ...same style fields}; image / logo / sticker {"type": "image",
   "src", "start", "dur", "x", "y", "scale" (share of the frame width), "opacity"}; picture-in-picture
   {"type": "video", "src", "in", "dur", "scale", "x", "y"}; sound effect {"type": "audio", "src", "start", "volume"}.
+- "voiceover": {"text"} or {"src": an .mp3}; "voice": {"voice": "piper:tr_TR-fettah-medium" (empty = the user's
+  default; or "gender": female|male), "rate", "pitch", "emotion"}; music is ducked under the voice by itself.
+- "subtitles": true (or {"size", "color", "position": bottom|top}) burns the voice-over in and writes a .srt.
+- "animate": true (whole video or one scene) turns photos into moving AI clips (~1 min per photo, cached).
+- "effects": ["grain", "old_film", "vhs", "glitch", "shake", "letterbox", "glow", "light_leak", "sepia", "bw",
+  "dreamy", "vignette", "sharpen", "flash_in"] for the whole video or a scene.
+- music also: corporate | lofi | cinematic | acoustic | electronic; logo position: top_right | top_left |
+  bottom_right | bottom_left, "size": share of the width.
 
 ## 5. Change a video that exists (the Video Studio project)
 Every render writes <name>.timeline.json. To change it send ONLY the changes - never rewrite the JSON from memory

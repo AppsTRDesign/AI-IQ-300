@@ -6,11 +6,11 @@
 A full-scale software development and command center: autonomous, multi-agent, working with local and cloud LLMs.
 
 ## Current State
-- **Date:** 2026-12-09
-- **Current version:** v1.0.1 (2026-12-09; `VERSION`, tag `v1.0.1`, asset `AI_IQ_300_v1.0.1.zip`).
-- **Removed on 2026-12-09:** the `eval/` folder (agent evaluation, benchmark, voice benchmark), its tests and the CI step "Eval self-test". The version sections below describe it as it was then.
-- **Active task:** none open. v1.0.0 carries the stabilization rounds after v0.26.0 and every item of docs/PLAN_2026-12-08b.md; v1.0.1 is that release tested (1018 tests, mock evaluation 9/9, CI green) and fixed.
-- **Last release:** v1.0.1, v1.0.0 tested and fixed (pymupdf in requirements, a verified PDF closes its check item, Colibri panel polish). v1.0.0, first stable release (plain to-do list, Word callouts as text, fewer and truer app notes, one-turn repeat penalty, local prompt cache, recommended local profile, prefetch, HDD warning, Colibri engine).
+- **Date:** 2026-12-10
+- **Current version:** v1.1.0 (2026-12-10; `VERSION`, tag `v1.1.0`, asset `AI_IQ_300_v1.1.0.zip`).
+- **`eval/`:** removed on 2026-12-09 (agent evaluation, benchmark, voice benchmark); since v1.1.0 it holds only `eval/agents-benchmark/` (AI IQ 300 vs Cline, every run in its own folder under `runs/`).
+- **Active task:** none open. v1.1.0 carries docs/NIHAI_DUZELTME_PLANI_2026-12-09.md and every item of eval/agents-benchmark/FINDINGS.md (1-35).
+- **Last release:** v1.1.0, agent benchmark against Cline (550B 97.1 vs 87.9, 120B 99.8 vs 91.4), every benchmark finding fixed, successful tasks no longer reported unfinished. v1.0.1, v1.0.0 tested and fixed (pymupdf in requirements, a verified PDF closes its check item, Colibri panel polish). v1.0.0, first stable release (plain to-do list, Word callouts as text, fewer and truer app notes, one-turn repeat penalty, local prompt cache, recommended local profile, prefetch, HDD warning, Colibri engine).
 - **Recent releases:**
   - v0.26.0: Workflow Studio, community files
   - v0.25.2: MCP Try tool picker works again, About roadmap up to date
@@ -43,6 +43,14 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - toggle popovers, a drawing pad, folder upload and goal mode
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
+
+## v1.1.0 (2026-12-10): agent benchmark, FINDINGS 1-35, plan 2026-12-09
+- **`eval/agents-benchmark/`:** `benchmark_runner.py` (both agents in parallel per task, alternating start order and API keys, `AGENT_TYPES` registry, `--label` / `--run` / `--note`, `run.json`), `bench_proxy.py` (measuring proxy, keys from `AGB_KEY_1/2` only), `score.py`, `build_report.py` (HTML + MD, TR / EN charts, up to 4 agents), `runs.py` (`runs/<date>_<time>_<label>/`, `INDEX.md` / `INDEX.tr.md`), `preflight.py`, `selftest.py`; runs 3 and 4 are committed with their results and reports.
+- **Plan 2026-12-09 (docs/NIHAI_DUZELTME_PLANI_2026-12-09.md):** a false open record no longer sets `budget` (`meta.warn`, `settle_ok`); approve / filler words in `agents/intents.json`; long skills load by section (`part=`); no web-search note on a first error; cloud first-token wait from the p95 of the last 30 waits (60 s minimum).
+- **FINDINGS 1-30:** native-format leak and `missing_divider_pair` repairs, split SEARCH/REPLACE joined, `breaks_syntax` refuses edits that break a Python / JSON file, `history.shrink_old_steps`, quoted-attribute parsing, native tools for NVIDIA (`router.native_tools`), family profiles (`llm/families.py`) used by every caller, `OpenAICompatProvider` Responses API fallback (`RESPONSES_API`, `_wants_responses`), `MODEL_CAPS` from `/models/{id}`, `mcp_client.native_specs` (max 24), EVREN routed-model header, `thinking: false`, 429 kinds.
+- **FINDINGS 31-35:** `checks.INLINE_CODE` (commands in backticks are not missing files), `workspace.summarize_tree` lists each folder's files first, `read_file` resolves the only same-name file, `delete_file` of a missing file is not a failure, `shell_tools.ps_script` (`DEV_NULL`, `_py_inline` here-string for `python -c`, per-logical-line chaining), WORK_RULES line on test data.
+- **About page:** `content/pages.js` has no `roadmap`; `InfoPages.jsx` shows the advantages full width.
+- **Tests:** `tests/test_plan_20261209.py`, `tests/test_findings_20261210.py`, `tests/test_findings_run3_20261210.py`, `tests/test_catalog_consistency.py`.
 
 ## v1.0.1 (2026-12-09): v1.0.0 tested and fixed
 - `requirements.txt` gains `pymupdf>=1.24` (doc_check reads PDFs with it; a fresh install refused every PDF as FILE_UNREADABLE).

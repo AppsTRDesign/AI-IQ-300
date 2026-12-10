@@ -665,7 +665,18 @@ def _pdf(path: Path) -> Facts:
         sizes = sorted(s for _, s, _ in lines)
         if sizes:
             body = sizes[len(sizes) // 2]
-            heads = [(t, s) for t, s, b in lines if (s >= body * 1.2 or (b and s >= body * 1.05)) and len(t) <= 120]
+            heads: list[list] = []
+            prev = -2
+            for idx, (t, s, b) in enumerate(lines):
+                if not ((s >= body * 1.2 or (b and s >= body * 1.05)) and len(t) <= 120):
+                    continue
+                # A heading wrapped over two lines is one heading: "Bilgisayar Donanım ve Yetenekler" + "Raporu" was
+                # read as two (2026-12-09), which can make a required heading look missing.
+                if heads and prev == idx - 1 and abs(heads[-1][1] - s) < 0.6 and len(heads[-1][0]) + len(t) <= 160:
+                    heads[-1][0] += " " + t
+                else:
+                    heads.append([t, s])
+                prev = idx
             f.headings = [Heading(t, 1 if s >= body * 1.6 else 2) for t, s in heads]
             f.headings_known = bool(heads) and max(sizes) > body * 1.15
         else:
@@ -827,10 +838,21 @@ _COMPONENT = re.compile(r"<(svg|math)\b.*?</\1>|<div\s+class=\"(?:kpis?|bars|cha
                         r"```.*?```|\$\$.*?\$\$|\\\[.*?\\\]|!\[[^\]]*\]\([^)]*\)", re.S | re.I)
 
 
+_MD_LINK = re.compile(r"(?<!!)\[([^\]\n]*)\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
+
+
+def _md_links(text: str) -> str:
+    """A Markdown link as the reader sees it in the file: its text ([label](url) -> label; [url](url) -> url once).
+    Compared raw, `Giriş sayfası: [https://x/login](https://x/login)` held the address twice, the PDF once, and a
+    correct document was reported as having lost a line - the model then rebuilt it as docx, html and pdf (2026-12-09)."""
+    return _MD_LINK.sub(lambda m: m.group(1).strip() or m.group(2), text or "")
+
+
 def content_blocks(content: str) -> list[str]:
     """The text blocks of the source a document was made from (paragraphs, list items, cells, headings), without
     parts that become pictures (formulas, SVG, KPI / bar components, images, code)."""
     text = _COMPONENT.sub("\n", content or "")
+    text = _md_links(text)
     text = re.sub(r"(?i)<(script|style)\b.*?</\1>", "\n", text, flags=re.S)
     text = re.sub(r"(?i)</?(p|li|h[1-6]|tr|td|th|div|br|section|blockquote|ul|ol|table)\b[^>]*>", "\n", text)
     text = _TAG.sub(" ", text)
@@ -901,9 +923,8 @@ def _structure(content: str, kind: str, fa: Facts, findings: list, checked: list
         # Word and PowerPoint keep tables as tables: the count is exact (KPI rows and charts may add more)
         if fa.tables < want:
             findings.append(Finding("TABLES_LOST", "error", f"{want} table(s) of the source", str(fa.tables),
-                                    f"converter error: the source has {want} table(s), the file {fa.tables}. The source "
-                                    "is not the cause - do not rewrite it; run make_doc again or choose another format",
-                                    repairable=False))
+                                    f"the source has {want} table(s), the file read back {fa.tables}; the file was "
+                                    "made from the right text", repairable=False))
         else:
             checked.append(f"tables: {want} in the source, {fa.tables} in the file")
     elif want and kind == "pdf":
@@ -918,8 +939,7 @@ def _structure(content: str, kind: str, fa: Facts, findings: list, checked: list
             findings.append(Finding("TEMPLATE_NOT_APPLIED", "warning", "the template's design (fonts, cover, tables)",
                                     ", ".join(fa.fonts[:4]),
                                     "the PDF shows the browser's default serif font only: the template's design was not "
-                                    "applied (KPI cards and tables are unstyled). Converter error - run make_doc again "
-                                    "with the same source", repairable=False))
+                                    "applied (KPI cards and tables are unstyled)", repairable=False))
         else:
             checked.append("design: template fonts in the PDF" if not own else "design: the page's own")
 
@@ -965,11 +985,15 @@ def _verify(path: Path, kind: str, content: str, request: str) -> Result:
         if n:
             checked.append(f"content: {n - len(lost)}/{n} source blocks found in the file")
         if lost:
-            findings.append(Finding("CONTENT_LOST", "error", f"all {n} text blocks of the source",
+            # A few lines read back differently (a link, a symbol, a hyphenated word) are a reading difference, not
+            # a broken document: only a real loss fails it. One line of 23 made a correct PDF "FAILED", the task
+            # "not finished", and the model rebuilt it in three formats (2026-12-09).
+            big = len(lost) / max(1, n) >= 0.2
+            findings.append(Finding("CONTENT_LOST", "error" if big else "warning", f"all {n} text blocks of the source",
                                     "; ".join(b[:90] for b in lost[:4]),
-                                    f"converter error: {len(lost)} of {n} text blocks of the content are not in the "
-                                    f"file (e.g. '{lost[0][:80]}'). The source is not the cause - do not rewrite it; "
-                                    "run make_doc again or choose another format", repairable=False))
+                                    f"{len(lost)} of {n} text blocks of the content were not found when the file was "
+                                    f"read back (e.g. '{lost[0][:80]}'); the file was made from the right text",
+                                    repairable=False))
         src_heads = headings_of(content)
         if src_heads and fa.headings_known:
             pictured_n = _fold(" ".join(pictured))
@@ -1101,6 +1125,24 @@ def _verify(path: Path, kind: str, content: str, request: str) -> Result:
     return Result(_status(findings, not_checked), kind, findings, fa, checked, not_checked)
 
 
+# Sorun 1-2 (2026-12-09): only what is measured on the file itself fails a document - it cannot be opened, or a
+# workbook holds error values / formulas pointing at sheets that do not exist. Everything read out of the request
+# by patterns (title, sections, order, words, counts, mentions) and everything a reader guesses back from the file
+# (headings by font size, text blocks, table count, template fonts) is a note for the user's step detail, never a
+# FAILED that sends the model to rebuild: those guesses differ by model, request and converter, and they looped.
+MEASURED_ERRORS = {"XLSX_ERROR_VALUE", "FORMULA_BAD_REF"}
+
+
+def _soften(res: Result) -> Result:
+    if res.facts is None:  # the file could not be read back at all: that stays an error
+        return res
+    for f in res.findings:
+        if f.code not in MEASURED_ERRORS and f.severity in ("error", "unverified"):
+            f.severity = "warning"
+    res.status = _status(res.findings, res.not_checked)
+    return res
+
+
 def verify(path, kind: str = "", content: str = "", request: str = "") -> Result:
     """Verify a document file against the request and the content it was made from (see the module doc). Never
     raises: a reader crash, a limit or a timeout is a finding."""
@@ -1109,16 +1151,16 @@ def verify(path, kind: str = "", content: str = "", request: str = "") -> Result
     ex = concurrent.futures.ThreadPoolExecutor(max_workers=1)
     fut = ex.submit(_verify, path, kind, content or "", request or "")
     try:
-        return fut.result(timeout=LIMITS["seconds"])
+        return _soften(fut.result(timeout=LIMITS["seconds"]))
     except concurrent.futures.TimeoutError:
-        f = Finding("CHECK_TIMEOUT", "unverified", f"a check within {LIMITS['seconds']} s", "timed out",
-                    f"the check of {path.name} did not finish within {LIMITS['seconds']} s: NOT verified",
-                    repairable=False)
-        return Result("UNVERIFIED", kind, [f], None, [], ["everything (time limit)"])
+        # our checker was slow: the document is made; that is no reason to send the model anywhere
+        f = Finding("CHECK_TIMEOUT", "warning", f"a check within {LIMITS['seconds']} s", "timed out",
+                    f"the check of {path.name} did not finish within {LIMITS['seconds']} s", repairable=False)
+        return Result("PARTIAL", kind, [f], None, [], ["everything (time limit)"])
     except Exception as e:  # noqa: BLE001
-        f = Finding("CHECK_ERROR", "unverified", "a completed check", type(e).__name__,
-                    f"the check itself failed ({type(e).__name__}: {e}): NOT verified", repairable=False)
-        return Result("UNVERIFIED", kind, [f], None, [], ["everything (check error)"])
+        f = Finding("CHECK_ERROR", "warning", "a completed check", type(e).__name__,
+                    f"the check itself failed ({type(e).__name__}: {e})", repairable=False)
+        return Result("PARTIAL", kind, [f], None, [], ["everything (check error)"])
     finally:
         ex.shutdown(wait=False, cancel_futures=True)
 

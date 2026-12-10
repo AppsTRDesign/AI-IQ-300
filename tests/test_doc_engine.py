@@ -87,9 +87,10 @@ def test_a_heading_that_only_contains_the_name_is_not_the_section(tmp_path):
     res = dc.verify(_gen(tmp_path, "docx", content), "docx", content=content, request=REQ)
     # "strengths" is in the text (inside another heading), so the finding says it is not a heading of its own
     heads = {"HEADING_MISSING", "HEADING_NOT_STYLED"}
-    assert res.status == "FAILED" and codes(res) & heads
+    # Sorun 1 (2026-12-09): a section read out of the request is a warning (PARTIAL), never a FAILED
+    assert res.status == "PARTIAL" and codes(res) & heads
     f = next(f for f in res.findings if f.code in heads)
-    assert f.expected == "Strengths" and f.repairable and f.severity == "error"
+    assert f.expected == "Strengths" and f.repairable and f.severity == "warning"
 
 
 def test_sections_out_of_order_are_reported(tmp_path):
@@ -104,7 +105,8 @@ def test_content_lost_between_source_and_file_is_found(tmp_path):
     path = _gen(tmp_path, "docx", FULL)
     extra = FULL + "<h2>Appendix</h2><p>The appendix lists every benchmark run with its exact command and result.</p>"
     res = dc.verify(path, "docx", content=extra, request="")
-    assert "CONTENT_LOST" in codes(res) and res.status == "FAILED"
+    # Sorun 2 (2026-12-09): a read-back difference is the converter's, not the model's: a warning
+    assert "CONTENT_LOST" in codes(res) and res.status == "PARTIAL"
     assert "appendix" in next(f for f in res.findings if f.code == "CONTENT_LOST").actual.lower()
     assert dc.verify(path, "docx", content=FULL, request="").status == "PASS"
 
@@ -194,7 +196,8 @@ def test_formulas_without_values_are_never_a_pass(tmp_path):
     wb.active["B2"] = "=B1*2"
     wb.save(tmp_path / "y.xlsx")
     res = dc.verify(tmp_path / "y.xlsx", "xlsx")
-    assert res.status == "UNVERIFIED" and "FORMULA_UNCACHED" in codes(res)
+    # Sorun 1-2 (2026-12-09): only measured workbook errors fail; an uncomputed formula is a warning, not a PASS
+    assert res.status == "PARTIAL" and "FORMULA_UNCACHED" in codes(res)
 
 
 # ---- 8: PDF --------------------------------------------------------------------------------------------------------
@@ -214,7 +217,7 @@ def test_a_pdf_without_text_is_unverified_not_passed(tmp_path):
     d.save(tmp_path / "scan.pdf")
     d.close()
     res = dc.verify(tmp_path / "scan.pdf", "pdf", content=FULL, request=REQ)
-    assert res.status == "UNVERIFIED" and "PDF_NO_TEXT" in codes(res)
+    assert res.status == "PARTIAL" and "PDF_NO_TEXT" in codes(res)  # readable file: a warning (2026-12-09)
     assert "text" in " ".join(res.not_checked).lower()
 
 
@@ -269,19 +272,35 @@ def test_a_check_that_takes_too_long_is_unverified(tmp_path, monkeypatch):
     path = _gen(tmp_path, "docx", FULL)
     monkeypatch.setitem(dc.LIMITS, "seconds", 0.0001)
     res = dc.verify(path, "docx", content=FULL)
-    assert res.status == "UNVERIFIED" and "CHECK_TIMEOUT" in codes(res)
+    # our checker was slow: the document is made, so this is a warning and never a reason to rebuild
+    assert res.status == "PARTIAL" and "CHECK_TIMEOUT" in codes(res)
 
 
 # ---- 11: make_doc temp -> verify -> atomic commit ------------------------------------------------------------------
-def test_a_failed_build_never_replaces_a_good_file(tmp_path):
+def test_a_broken_build_never_replaces_a_good_file(tmp_path, monkeypatch):
+    # Sorun 6 (2026-12-09): only a file that cannot be opened keeps the old one; a readable build is written
     good = _gen(tmp_path, "docx", FULL, "report.docx")
     before = good.read_bytes()
-    ctx = _ctx(tmp_path)
-    bad = f"<h1>Python Report</h1><h2>Introduction</h2><p>{PARA * 9}</p>"  # Strengths and Conclusion missing
-    res = _make(ctx, {"path": "report.docx"}, bad)
+    from app.tools import docs_gen
+
+    async def broken(kind, content, target, **k):  # the renderer "succeeds" but the file is not a docx
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"PK\x03\x04 not really a zip")
+        return {"bytes": 22}
+    monkeypatch.setattr(docs_gen, "generate", broken)
+    res = _make(_ctx(tmp_path), {"path": "report.docx"}, FULL)
     assert not res.ok and good.read_bytes() == before
     assert "kept" in res.output and res.data["verification"]["status"] == "FAILED"
     assert not [p for p in tmp_path.rglob("*") if ".aiiq-build" in str(p)]  # no temp files left
+
+
+def test_a_readable_build_that_misses_request_parts_is_written(tmp_path):
+    good = _gen(tmp_path, "docx", FULL, "report.docx")
+    before = good.read_bytes()
+    bad = f"<h1>Python Report</h1><h2>Introduction</h2><p>{PARA * 9}</p>"  # Strengths and Conclusion missing
+    res = _make(_ctx(tmp_path), {"path": "report.docx"}, bad)
+    assert res.ok and good.read_bytes() != before and "kept" not in res.output
+    assert res.data["verification"]["status"] == "PARTIAL"
 
 
 def test_a_crash_during_generation_leaves_the_old_file_and_no_temp(tmp_path, monkeypatch):
@@ -299,26 +318,23 @@ def test_a_crash_during_generation_leaves_the_old_file_and_no_temp(tmp_path, mon
     assert not [p for p in tmp_path.rglob("*") if ".aiiq-build" in str(p)]
 
 
-def test_a_new_file_that_fails_is_written_and_marked(tmp_path):
+def test_a_new_file_that_misses_request_parts_is_written_and_marked(tmp_path):
     ctx = _ctx(tmp_path)
     res = _make(ctx, {"path": "docs/new.docx"}, f"<h1>Python Report</h1><h2>Introduction</h2><p>{PARA * 9}</p>")
-    assert res.ok and (tmp_path / "docs" / "new.docx").is_file() and "NOT AS ASKED" in res.output
-    assert res.data["verification"]["status"] == "FAILED" and res.data["problems"]  # the old contract keys stay
+    assert res.ok and (tmp_path / "docs" / "new.docx").is_file() and "NOT AS ASKED" not in res.output
+    # the findings stay in the step's data (the user sees them); "problems" keeps its key and holds only errors
+    assert res.data["verification"]["status"] == "PARTIAL" and res.data["problems"] == []
+    assert ctx.doc_results["docs/new.docx"]["status"] == "PARTIAL"
 
 
-# ---- 12: bounded repair --------------------------------------------------------------------------------------------
-def test_the_same_failing_build_is_not_repeated_forever(tmp_path):
+# ---- 12: no per-file repair limit (Sorun 7, 2026-12-09) ------------------------------------------------------------
+def test_the_same_build_is_written_each_time_without_a_repair_limit(tmp_path):
     ctx = _ctx(tmp_path)
     bad = f"<h1>Python Report</h1><h2>Introduction</h2><p>{PARA * 9}</p>"
-    first = _make(ctx, {"path": "docs/r.docx"}, bad)
-    again = _make(ctx, {"path": "docs/r.docx"}, bad)
-    # v1.0.0: the same content may be built again (a converter error is not the source's fault); only the
-    # third identical result stops the loop.
-    third = _make(ctx, {"path": "docs/r.docx"}, bad)
-    assert first.ok and again.ok and "REPAIR_LIMIT" in third.output
-    for i in range(3):  # different text, the same findings each time
-        last = _make(ctx, {"path": "docs/r.docx"}, bad + f"<p>Extra line number {i} about the language.</p>")
-    assert "REPAIR_LIMIT" in last.output or "same findings" in last.output
+    results = [_make(ctx, {"path": "docs/r.docx"}, bad) for _ in range(3)]
+    # the general "same calls 3 times" brake of the tool loop stops a real loop; make_doc itself no longer refuses
+    assert all(r.ok for r in results)
+    assert not any("REPAIR_LIMIT" in r.output or "same findings" in r.output for r in results)
 
 
 # ---- 13: ledger, working memory, truthful completion --------------------------------------------------------------
@@ -326,6 +342,8 @@ def test_the_ledger_keeps_each_document_verdict(tmp_path):
     import uuid
     from app.agents import ledger
     sid = uuid.uuid4().hex[:16]
+    (tmp_path / "docs").mkdir(exist_ok=True)  # a document that is gone has no verdict any more (ledger, 2026-12-09)
+    (tmp_path / "docs" / "r.docx").write_bytes(b"x")
     step = {"kind": "document", "title": "docs/r.docx", "status": "done", "detail": "",
             "data": {"tool": "make_doc", "path": "docs/r.docx", "output": "x",
                      "verification": {"status": "FAILED", "codes": ["HEADING_MISSING"]}}}
@@ -335,16 +353,19 @@ def test_the_ledger_keeps_each_document_verdict(tmp_path):
     assert "docs/r.docx" in ledger.view(sid) and "FAILED" in ledger.view(sid)
 
 
-def test_working_memory_shows_documents_that_are_not_verified(tmp_path):
+def test_working_memory_shows_only_failed_documents(tmp_path):
+    # plan 29 (2026-12-09): an UNVERIFIED / PARTIAL document is made; only a measured failure is an open finding
     import types
     from app.agents import workmem
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "r.docx").write_bytes(b"x")
-    ctx = types.SimpleNamespace(doc_results={"docs/r.docx": {"status": "UNVERIFIED", "why": "formulas not computed"}},
-                                files_changed=["docs/r.docx"])
+    (tmp_path / "docs" / "f.xlsx").write_bytes(b"x")
+    ctx = types.SimpleNamespace(doc_results={"docs/r.docx": {"status": "UNVERIFIED", "why": "formulas not computed"},
+                                             "docs/f.xlsx": {"status": "FAILED", "why": "#REF! in B2"}},
+                                files_changed=["docs/r.docx", "docs/f.xlsx"])
     run = types.SimpleNamespace(live_ctx=ctx, started=0, files_read={}, seen={})
     view = workmem.view(run, tmp_path, "s")
-    assert "docs/r.docx" in view and "UNVERIFIED" in view
+    assert "docs/f.xlsx FAILED" in view and "UNVERIFIED" not in view
 
 
 # ---- file tools and documents --------------------------------------------------------------------------------------

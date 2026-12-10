@@ -248,9 +248,10 @@ def test_docx_pages_estimated_are_never_a_pass(tmp_path):
     f = dc.inspect(tmp_path / "x.docx", "docx")
     assert f.pages_source == "estimate" and 4 <= f.pages <= 5
     far = dc.verify(tmp_path / "x.docx", "docx", request="A one-page note, exactly 1 page.")
-    assert far.status == "FAILED" and "COUNT_PAGES" in codes(far)  # clearly outside even for an estimate
+    # Sorun 1 (2026-12-09): a count read out of the request is still found, but as a warning (never a FAILED)
+    assert far.status == "PARTIAL" and "COUNT_PAGES" in codes(far)  # clearly outside even for an estimate
     near = dc.verify(tmp_path / "x.docx", "docx", request=f"A note of exactly {f.pages} pages.")
-    assert near.status == "UNVERIFIED" and "PAGES_ESTIMATED" in codes(near)
+    assert near.status == "PARTIAL" and "PAGES_ESTIMATED" in codes(near)  # still never a PASS
 
 
 # ---- wired into the tool loop --------------------------------------------------------------------------------------

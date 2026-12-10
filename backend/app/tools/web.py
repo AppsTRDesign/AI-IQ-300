@@ -811,6 +811,25 @@ def _domain(url: str) -> str:
     return re.sub(r"^www\.", "", urlparse(url).hostname or "").lower()
 
 
+_SITE_IN_Q = re.compile(r"(?<![\w@/.-])((?:www\.)?(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
+                        r"(?:com|net|org|io|ai|app|dev|co|tr|info|biz|xyz|me|edu|gov|store|shop|site|online|tech)"
+                        r"(?:\.[a-z]{2})?)(?![\w-])", re.I)
+
+
+def site_in_query(query: str) -> str:
+    """The one site a question is about ("guidexy.com nedir" -> guidexy.com), or "" (none, or several)."""
+    found = {m.group(1).lower().removeprefix("www.") for m in _SITE_IN_Q.finditer(query or "")}
+    return next(iter(found)) if len(found) == 1 else ""
+
+
+def _about_site(r: dict, site: str) -> bool:
+    """A search hit on that site, or one that names it."""
+    name = site.split(".")[0]
+    return _domain(r.get("url", "")).endswith(site) or any(
+        site in str(r.get(k) or "").lower() or (len(name) >= 5 and name in str(r.get(k) or "").lower())
+        for k in ("title", "snippet", "url"))
+
+
 async def research(query: str, sources: int = 4, deadline: float | None = None) -> dict:
     """Search, then read the top sources in parallel; returns excerpts with their URLs. Sources are spread over
     different sites (one page per site first), stubs and blocked pages are skipped and replaced by the next
@@ -819,6 +838,14 @@ async def research(query: str, sources: int = 4, deadline: float | None = None) 
     blocked, pages, failed = [], [], []
     # Documents (PDF, Office, OpenDocument, CSV) are sources too: their passages about the question come with page numbers.
     candidates = [r for r in results if not re.search(r"\.(zip|rar|7z|exe|msi|dmg|iso)(\?|$)", r["url"], re.I)]
+    if site := site_in_query(query):
+        # A question about one site ("guidexy.com nedir"): the site itself is read first, and only results about it
+        # are read for the answer - the engines returned "what is a map", Wix and ChatGPT pricing, and the ChatGPT
+        # page was read "for you" into the context (2026-12-09). Unrelated hits stay as snippets at the end.
+        related = [r for r in candidates if _about_site(r, site)]
+        results = related + [r for r in results if r not in related]
+        candidates = ([{"url": f"https://{site}", "title": site, "snippet": ""}]
+                      if not any(_domain(r["url"]).endswith(site) for r in related[:1]) else []) + related
     seen: set[str] = set()
     first, later = [], []
     for r in candidates:  # one page per site first, the rest after (diverse sources, not 3 pages of one site)

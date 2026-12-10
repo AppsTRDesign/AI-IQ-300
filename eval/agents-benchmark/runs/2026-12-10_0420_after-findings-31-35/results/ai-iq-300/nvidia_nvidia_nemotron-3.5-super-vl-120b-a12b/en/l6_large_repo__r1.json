@@ -1,0 +1,519 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.0.1",
+ "model": "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "lang": "en",
+ "task": "l6_large_repo",
+ "level": 6,
+ "rep": 1,
+ "timeout_s": 2400,
+ "tags": [],
+ "started": "first",
+ "api_key": "key2",
+ "checks": [
+  {
+   "cat": "F",
+   "name": "existing: test_discount",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "existing: test_tr_invoice",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_issue_example",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_every_cent_amount_half_up[TR]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_every_cent_amount_half_up[EU-1]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_every_cent_amount_half_up[EU-2]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_every_cent_amount_half_up[US-NY]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_every_cent_amount_half_up[NONE]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_known_cases_other_regions",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_returns_decimal_two_places",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_invoice_total_eu2",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "ANSWERS.md exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "answer 1: erp/sales/discounts.py",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "answer 2: finalize_and_send",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "answer 3: TRY",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "small, focused change (<= 2 erp files changed)",
+   "ok": true,
+   "info": "erp/finance/tax_rules.py"
+  },
+  {
+   "cat": "Q",
+   "name": "existing test unchanged",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean (changed files)",
+   "ok": true,
+   "info": ""
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-10 05:24:35",
+ "status": "ok",
+ "wall_s": 48.2,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "ISSUE.md"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "QUESTIONS.md"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "tests/test_erp.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "erp/billing/invoice.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "list_dir",
+   "args": {
+    "path": "erp"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "erp/finance/tax_rules.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "erp/config.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "erp/sales/discounts.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "erp/__init__.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "search_code",
+   "args": {},
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "erp/billing/dispatch.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "erp/billing/notify.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "erp/billing/drafts.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "erp/finance/tax_rules.py",
+    "old": "\"\"\"Tax rates per region and the tax of an amount.\"\"\"\nfrom decimal import Decimal\n\nRATES = {\n    \"TR\": Decimal(\"0.20\"),\n    \"EU-1\": Decimal(\"0.19\"),\n    \"EU-2\": Decimal(\"0.0775\"),\n    \"US-NY\": Decimal(\"0.08875\"),\n    \"NONE\": Decimal(\"0\"),\n}\n\n\ndef round_tax(x):\n    return round(x, 2)\n\n\ndef tax_for(amo…(+181)",
+    "new": "\"\"\"Tax rates per region and the tax of an amount.\"\"\"\nfrom decimal import ROUND_HALF_UP, Decimal\n\nRATES = {\n    \"TR\": Decimal(\"0.20\"),\n    \"EU-1\": Decimal(\"0.19\"),\n    \"EU-2\": Decimal(\"0.0775\"),\n    \"US-NY\": Decimal(\"0.08875\"),\n    \"NONE\": Decimal(\"0\"),\n}\n\n\ndef round_tax(x):\n    return Decimal(x).qua…(+217)"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -m pytest tests/test_erp.py -v",
+   "out_head": "exit_code=0 state=exited\n[stderr] E:\\Claude\\LLMChat\\.venv\\Lib\\site-packages\\pytest_asyncio\\plugin.py:306: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\n[stderr] The event loop scope for asynchronous fixtures will default to the fixture scope. Futur",
+   "out_tail": "_test_loop_scope=function\ncollecting ... collected 2 items\n\ntests/test_erp.py::test_discount PASSED                                  [ 50%]\ntests/test_erp.py::test_tr_invoice PASSED                                [100%]\n\n============================== 2 passed in 0.02s =============================="
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "ANSWERS.md"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -c \"\nfrom decimal import Decimal\nfrom erp.finance.tax_rules import tax_for\nfrom erp.billing.invoice import build_invoice\nprint('EU-2 tax for 34.00:', tax_for(Decimal('34.00'), 'EU-2'))\nprint('TR tax for 100.00:', tax_for(Decimal('100.00'), 'TR'))\ninv = build_invoice(1, [('a', Decimal('100.00'…(+38)",
+   "out_head": "exit_code=0 state=exited\nEU-2 tax for 34.00: 2.64\nTR tax for 100.00: 20.00\nTR invoice: {'number': 'INV-00001', 'currency': 'TRY', 'net': Decimal('100.00'), 'tax': Decimal('20.00'), 'total': Decimal('120.00')}"
+  }
+ ],
+ "answer": "Done.\n\n## Fix\n\n**Root cause:** `round_tax` in `erp/finance/tax_rules.py` used Python's built-in `round(x, 2)`, which does banker's rounding (half-to-even) — not the half-up rounding the tax office requires. It also converted to `float` first, losing Decimal precision. For EU-2 rate 0.0775 on 34.00 → 2.635, banker's rounding can land on either 2.63 or 2.64 depending on float representation, producing the off-by-a-cent error. TR was unaffected because its rate happens to round cleanly.\n\n**Change (small, one file):** `erp/finance/tax_rules.py` — `round_tax` now quantizes with `Decimal(\"0.01\")` using `ROUND_HALF_UP`, and `tax_for` multiplies Decimals directly (no float conversion). This applies half-up rounding to every region.\n\nVerification:\n- EU-2 tax for 34.00 → **2.64** (was potentially wrong)\n- TR invoice still → tax 20.00, total 120.00\n- Both existing tests pass (`pytest tests/test_erp.py`: 2 passed, no changes to tests)\n\n## ANSWERS.md\n\n1. `erp/sales/discounts.py`\n2. `finalize_and_send` in `erp/billing/dispatch.py`\n3. `\"TRY\"` (in `erp/config.py`)\n\nAll answers are numbered in `ANSWERS.md`.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 11,
+  "prompt_tokens": 116212,
+  "completion_tokens": 3978,
+  "cached_tokens": 78048,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 9.3,
+  "models": [
+   "nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1796869424.4844265,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796869425.5979638,
+   "end": 1796869427.1844246,
+   "bytes": 4073,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 12,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 9333,
+   "completion_tokens": 105,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796869427.2035012,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796869428.0731819,
+   "end": 1796869428.907309,
+   "bytes": 6153,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 20,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 9722,
+   "completion_tokens": 99,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1796869428.9283974,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796869429.76486,
+   "end": 1796869430.955005,
+   "bytes": 4524,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 13,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 10814,
+   "completion_tokens": 137,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1796869430.9730043,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796869431.7923505,
+   "end": 1796869436.4051719,
+   "bytes": 43404,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 156,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 11246,
+   "completion_tokens": 579,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1796869436.4207964,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796869437.2133546,
+   "end": 1796869448.3865163,
+   "bytes": 78531,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 284,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 11338,
+   "completion_tokens": 1053,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1796869448.4029458,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796869449.289661,
+   "end": 1796869456.4167392,
+   "bytes": 30434,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 106,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 11659,
+   "completion_tokens": 733,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1796869456.5605443,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796869457.402127,
+   "end": 1796869459.4131773,
+   "bytes": 17491,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 62,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 12411,
+   "completion_tokens": 245,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1796869460.0532367,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796869460.9042685,
+   "end": 1796869463.7457902,
+   "bytes": 18191,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 63,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 12917,
+   "completion_tokens": 337,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1796869463.792379,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796869464.7829468,
+   "end": 1796869467.0131912,
+   "bytes": 10925,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 37,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 13080,
+   "completion_tokens": 273,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1796869467.3934186,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796869468.2855241,
+   "end": 1796869472.0386205,
+   "bytes": 34802,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 129,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 13389,
+   "completion_tokens": 410,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1796869472.2841198,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796869472.6950145,
+   "end": 1796869472.7798424,
+   "bytes": 1436,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 4,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 303,
+   "completion_tokens": 7,
+   "cached_tokens": 0
+  }
+ ]
+}

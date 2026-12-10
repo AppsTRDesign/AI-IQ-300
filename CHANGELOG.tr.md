@@ -4,6 +4,21 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md) dosyasında.
 
+## v1.1.0 ile gelenler (Cline'a karşı ajan benchmark'ı, benchmark bulgularının hepsi onarıldı, başarılı görevler artık bitmedi sayılmıyor)
+
+Bu sürüm, AI IQ 300'ü Cline ile karşılaştıran bir benchmark ekliyor. Benchmark'ın ve 9 Aralık denetiminin bulduğu her şey de onarıldı. Onarımların listesi [eval/agents-benchmark/FINDINGS.md](eval/agents-benchmark/FINDINGS.md) dosyasında, 1-35. maddelerde.
+
+- **Ajan benchmark'ı:** [eval/agents-benchmark](eval/agents-benchmark/README.tr.md), AI IQ 300 ile Cline'a aynı 12 görevi (L1-L6 seviyeleri) aynı anda, aynı modelle ve aynı ölçüm proxy'si üzerinden veriyor. İlk deneme sayılıyor; hiçbir şey tekrar denenmiyor ya da düzeltilmiyor. Her koşu sonuçlarını ve raporunu `runs/` altında kendi klasöründe tutuyor; [runs/INDEX.tr.md](eval/agents-benchmark/runs/INDEX.tr.md) bütün koşuları listeliyor. Son koşuda AI IQ 300, Nemotron 3 Ultra 550B ile 87,9'a karşı 97,1, Nemotron 3.5 Super 120B ile 91,4'e karşı 99,8 puan aldı. İki modelde de 12 görevin 11'ini kazandı ve %44-67 daha az token kullandı.
+- **Başarılı görev artık "bitmedi" sayılmıyor:** tek bir yanlış açık kayıt (yapılacak madde, denetim ya da durum satırı) biten bir görevi artık devam düğmesi ve geri al kartıyla "budget" durumuna düşürmüyor. Gerçek bir eksik kalmadıysa unutulan işaretler kapanıyor. Cevapta ters tırnak içinde geçen bir komut, eksik dosya sanılmıyor.
+- **Daha güvenli dosya düzenleme:** modelin kendi çağrı biçimi artık dosya içeriğine sızmıyor. Yarım bir SEARCH/REPLACE bloğu silmeye dönüşmüyor; iki çağrıya bölünmüş blok birleştiriliyor. Önceden hatasız olan bir Python ya da JSON dosyasını bozan düzenleme kaydedilmiyor ve başarısız düzenlemelerin dosya içeriği geçmişte kalmıyor.
+- **Model aileleri:** her çağrıda tek bir aile profili kullanılıyor (tek sohbet, ekipler, çoklu model, beceriler ve MCP). Qwen 3.5-4, Gemma 4, GLM, MiMo, GPT-6, Claude, Gemini 3, Kimi, MiniMax, DeepSeek ve Devstral profilleri yeni ya da güncel. NVIDIA modellerinde yerel araçlar açılıyor ve ailenin gerektirdiği yerde düşünme geri gönderiliyor.
+- **Sağlayıcılar:** araçları yalnız Responses API'de kabul eden OpenAI modelleri kendiliğinden ona geçiyor. Bağlam uzunluğu ve yetenekler adından tahmin edilmek yerine sağlayıcının `/models/{id}` adresinden bir kez okunuyor. EVREN'de yönlendirilen model, düşünme anahtarı ve kota hata kodları işleniyor.
+- **MCP:** adını verdiğiniz sunucunun araçları, yerel araç kullanan modellere kendi fonksiyonları olarak gidiyor (en çok 24).
+- **Daha az başarısız çağrı:** istemdeki dosya ağacı kök dosyaları önce listeliyor. Yol yanlışsa `read_file` istenen addaki tek dosyayı okuyor. Olmayan bir dosyayı silmek hata sayılmıyor. Windows PowerShell 5.1'de `2>/dev/null`, `&&` / `||` ve tırnak ya da satır sonu içeren `python -c "..."` çalışıyor.
+- **Beceriler:** uzun bir beceri ilk bölümleri ve kurallarıyla birlikte, kalanının diziniyle yükleniyor. Model istediği bölümü `part=` ile alıyor.
+- **Bekleme:** bulut modellerde ilk token beklemesi, o makinede ölçülen beklemelere göre ayarlanıyor.
+- **Hakkında sayfası:** maddelerinin hepsi yapıldığı için yol haritası kaldırıldı.
+
 ## v1.0.1 ile gelenler (v1.0.0 test edildi: yeni kurulumda PDF denetimi, doğrulanan PDF denetim maddesini kapatır, Colibri paneli rötuşları)
 
 v1.0.0 test edilmeden yayımlanmıştı; bu sürüm o sürümün test edilip düzeltilmiş halidir (1018 test, sahte modelle değerlendirme 9/9, sahte bir `coli` sunucusuna karşı Colibri paneli).

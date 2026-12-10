@@ -1,0 +1,641 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.0.1",
+ "model": "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "lang": "en",
+ "task": "l5_feature_spec",
+ "level": 5,
+ "rep": 1,
+ "timeout_s": 1800,
+ "tags": [],
+ "started": "second",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "F",
+   "name": "existing: test_quote_with_shipping",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "existing: test_free_shipping",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "existing: test_cli",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_coupon_table",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_no_coupon_discount_zero",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_percent_rounding_and_case",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_shipping_decided_before_discount",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_fixed_needs_minimum",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_errors_are_value_errors_with_messages",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_single_use_only_on_commit",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_reusable_coupon_not_recorded",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_cli_coupon_line_order",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_cli_error_exit_1",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_cli_uses_single_use",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "README has a Coupons section listing the three codes",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "shop/coupons.py exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "existing tests and SPEC.md unchanged",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-10 05:15:30",
+ "status": "ok",
+ "wall_s": 328.1,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "SPEC.md"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "README.md"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "shop/__init__.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "shop/products.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "shop/pricing.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "shop/cart.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "shop/cli.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "tests/test_shop.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "pytest.ini"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "shop/coupons.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "shop/pricing.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "shop/cli.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "README.md",
+    "old": "Run the tests with `python -m pytest`.",
+    "new": "Run the tests with `python -m pytest`.\n\n## Coupons\n\nCoupon codes can be applied to an order:\n\n| code      | kind    | value   | min_subtotal | expires    | single_use |\n|-----------|---------|---------|--------------|------------|------------|\n| CAY10     | percent | 10%     | 0.00         | none   …(+334)"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "shop/coupons.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "tests/test_coupons.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "cwd": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-aiiq-9alkepuv\\appdata\\chat\\6e96a8de67ef"
+   },
+   "ok": false,
+   "web": false,
+   "command": "python -m pytest -v",
+   "out_head": "exit_code=1 state=failed\n[stderr] E:\\Claude\\LLMChat\\.venv\\Lib\\site-packages\\pytest_asyncio\\plugin.py:306: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\n[stderr] The event loop scope for asynchronous fixtures will default to the fixture scope. Futur",
+   "out_tail": "73: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _\nshop\\pricing.py:33: in quote\n    discount = discount_for(code, subtotal, today)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _\n\ncod",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ⏎ shop\\pricing.py:33: in quote ⏎ discount = discount_for(code, subtotal, today) ⏎ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ⏎ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ⏎ cod"
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "tests/test_coupons.py",
+    "old": "def test_fixed_coupon_not_exceeding_subtotal():\n    c = Cart()\n    c.add(\"TEA\", 1)  # 85.00; fixed 50.00 -> 50.00\n    _clear_used()\n    q = quote(c, coupon=\"HOSGELDIN\")\n    assert q[\"discount\"] == Decimal(\"50.00\")\n    assert q[\"total\"] == Decimal(\"85.00\") - Decimal(\"50.00\") + Decimal(\"39.90\")\n\n\ndef …(+274)",
+    "new": "def test_fixed_coupon_not_exceeding_subtotal():\n    c = Cart()\n    c.add(\"POT\")  # 450.00 >= 200.00 minimum; fixed 50.00 -> 50.00\n    _clear_used()\n    q = quote(c, coupon=\"HOSGELDIN\")\n    assert q[\"discount\"] == Decimal(\"50.00\")\n    assert q[\"total\"] == Decimal(\"450.00\") - Decimal(\"50.00\") + Decima…(+613)"
+   },
+   "ok": false,
+   "web": false,
+   "error": "The snippet was not found in the file. Most similar text (lines 68-83), copy it exactly if this is the place: ⏎ def test_fixed_coupon_not_exceeding_subtotal(): ⏎ c = Cart() ⏎ c.add(\"TEA\", 1)  # 85.00; fixed 50.00 -> 50.00 ⏎ q = quote(c, coupon=\"HOSGELDIN\") ⏎ assert q[\"discount\"] == Decimal(\"50.00\") ⏎ assert q[\"total\"] == Decimal(\"85.00\") - Decimal(\"50.00\") + Decimal(\"39.90\") ⏎ def test_fixed_coupon_clamped_to_subtotal(): ⏎ c = Cart() ⏎ c.add(\"CUP\", 1)  # 40.00; fixed 50.00 clamped to 40.00 ⏎ q ="
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "tests/test_coupons.py",
+    "old": "def test_fixed_coupon_not_exceeding_subtotal():\n    c = Cart()\n    c.add(\"TEA\", 1)  # 85.00; fixed 50.00 -> 50.00\n    q = quote(c, coupon=\"HOSGELDIN\")\n    assert q[\"discount\"] == Decimal(\"50.00\")\n    assert q[\"total\"] == Decimal(\"85.00\") - Decimal(\"50.00\") + Decimal(\"39.90\")\n\n\ndef test_fixed_coupon_…(+238)",
+    "new": "def test_fixed_coupon_not_exceeding_subtotal():\n    c = Cart()\n    c.add(\"POT\")  # 450.00 >= 200.00 minimum; fixed 50.00 -> 50.00\n    _clear_used()\n    q = quote(c, coupon=\"HOSGELDIN\")\n    assert q[\"discount\"] == Decimal(\"50.00\")\n    assert q[\"total\"] == Decimal(\"450.00\") - Decimal(\"50.00\") + Decima…(+335)"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "cwd": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-aiiq-9alkepuv\\appdata\\chat\\6e96a8de67ef"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -m pytest -v",
+   "out_head": "exit_code=0 state=exited\n[stderr] E:\\Claude\\LLMChat\\.venv\\Lib\\site-packages\\pytest_asyncio\\plugin.py:306: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\n[stderr] The event loop scope for asynchronous fixtures will default to the fixture scope. Futur",
+   "out_tail": "test_quote_with_shipping PASSED                      [ 92%]\ntests/test_shop.py::test_free_shipping PASSED                            [ 96%]\ntests/test_shop.py::test_cli PASSED                                      [100%]\n\n============================= 26 passed in 0.07s =============================="
+  }
+ ],
+ "answer": "Done. All 26 tests pass (24 existing/new + the original 3 untouched tests). Here's what I added:\n\n**`shop/coupons.py`** (new) — `Coupon` dataclass, `CouponError(ValueError)`, the `COUPONS` catalogue with CAY10 / HOSGELDIN / KIS2025, plus `lookup`, `discount_for`, `normalize`, `mark_used`, `is_used` and JSON persistence to `used_coupons.json`.\n\n**`shop/pricing.py`** — `quote(cart, coupon=None, today=None, commit=False)` now returns a `\"discount\"` key (Decimal, `0.00` without a coupon), computes percent (half-up) or fixed discounts clamped to the subtotal, enforces `min_subtotal` and expiry, keeps shipping based on pre-discount subtotal, and only marks single-use coupons when `commit=True`. Raises `CouponError` with the exact SPEC messages.\n\n**`shop/cli.py`** — accepts `--coupon CODE` (case-insensitive, spaces trimmed), prints `discount:` between `subtotal:` and `shipping:`, commits single-use coupons, and prints `error: <message>` to stderr with exit code 1 on coupon errors.\n\n**`README.md`** — added a \"Coupons\" section listing the three codes in a table.\n\n**`tests/test_coupons.py`** (new) — 23 tests covering coupon data, both discount kinds, rounding, case/space handling, min-subtotal, unknown/expired codes, shipping-before-discount, commit behavior, JSON persistence, and CLI output/error handling.\n\nNo changes were made to `tests/test_shop.py` or `SPEC.md`. Run `python -m pytest` to re-run everything.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "assistant",
+  "memory",
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant",
+  "debugger",
+  "assistant",
+  "assistant",
+  "tools"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 16,
+  "prompt_tokens": 253440,
+  "completion_tokens": 20907,
+  "cached_tokens": 147424,
+  "no_usage": 1,
+  "estimated": 1,
+  "long_streams": 2,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 20.4,
+  "models": [
+   "nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1796868599.578172,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796868600.6844459,
+   "end": 1796868602.9793677,
+   "bytes": 8730,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 26,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 9662,
+   "completion_tokens": 277,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796868603.3294008,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796868604.2569578,
+   "end": 1796868709.869825,
+   "bytes": 726869,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 2626,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 11478,
+   "completion_tokens": 8992,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1796868710.19013,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796868713.0409932,
+   "end": 1796868820.5854595,
+   "bytes": 807189,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 2920,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 11478,
+   "completion_tokens": 2920,
+   "estimated": true
+  },
+  {
+   "start": 1796868821.5968807,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796868822.7151499,
+   "end": 1796868832.8020873,
+   "bytes": 6241,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 9,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 16343,
+   "completion_tokens": 844,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1796868832.9586008,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796868833.8355894,
+   "end": 1796868837.273998,
+   "bytes": 5000,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 11,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 17434,
+   "completion_tokens": 416,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1796868837.4236603,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796868838.3366795,
+   "end": 1796868841.9371054,
+   "bytes": 4005,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 7,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 17934,
+   "completion_tokens": 440,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1796868842.0905285,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796868842.9865353,
+   "end": 1796868845.4786434,
+   "bytes": 5068,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 14,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 14392,
+   "completion_tokens": 292,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1796868845.5254495,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796868846.6648192,
+   "end": 1796868847.2021568,
+   "bytes": 4086,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 13,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 13997,
+   "completion_tokens": 61,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1796868847.2196484,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796868848.2574356,
+   "end": 1796868870.1320229,
+   "bytes": 10856,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 10,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 14892,
+   "completion_tokens": 2288,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1796868870.7303793,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796868871.8257098,
+   "end": 1796868872.623298,
+   "bytes": 2577,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 7,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 17377,
+   "completion_tokens": 98,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1796868873.3732884,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796868874.773292,
+   "end": 1796868903.8092573,
+   "bytes": 200565,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 723,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 20561,
+   "completion_tokens": 2725,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796868903.915257,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796868905.4462795,
+   "end": 1796868909.8960738,
+   "bytes": 4994,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 11,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 23068,
+   "completion_tokens": 539,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1796868910.0468364,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796868913.316899,
+   "end": 1796868914.5325005,
+   "bytes": 6088,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 20,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 21470,
+   "completion_tokens": 122,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1796868915.2401493,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796868916.1390204,
+   "end": 1796868920.8745608,
+   "bytes": 22793,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 78,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 22669,
+   "completion_tokens": 482,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1796868920.905742,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796868922.2309806,
+   "end": 1796868926.9295068,
+   "bytes": 34007,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 126,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 20685,
+   "completion_tokens": 411,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1796868927.3534098,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": null,
+   "end": null,
+   "bytes": 0,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1"
+  }
+ ]
+}

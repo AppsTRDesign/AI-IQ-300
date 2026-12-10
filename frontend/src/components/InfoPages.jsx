@@ -240,20 +240,10 @@ export function AboutView() {
         </div>
       </section>
 
-      <div className="mt-8 grid gap-4 md:grid-cols-2">
-        <section className="rounded-2xl border border-line bg-elev p-5">
-          <h2 className="mb-3 text-[15px] font-semibold">{a.adv_title}</h2>
-          <ul className="space-y-2">{a.advantages.map((x) => <li key={x} className="flex gap-2 text-[13px] leading-relaxed text-muted"><Check size={14} className="mt-1 shrink-0 text-ok" />{x}</li>)}</ul>
-        </section>
-        <section className="rounded-2xl border border-line bg-elev p-5">
-          <h2 className="mb-3 text-[15px] font-semibold">{a.roadmap_title}</h2>
-          <ol className="space-y-2">{a.roadmap.map((x, i) => (
-            <li key={x} className="flex gap-2.5 text-[13px] leading-relaxed text-muted">
-              <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent">{i + 1}</span>{x}
-            </li>))}
-          </ol>
-        </section>
-      </div>
+      <section className="mt-8 rounded-2xl border border-line bg-elev p-5">
+        <h2 className="mb-3 text-[15px] font-semibold">{a.adv_title}</h2>
+        <ul className="grid gap-2 md:grid-cols-2">{a.advantages.map((x) => <li key={x} className="flex gap-2 text-[13px] leading-relaxed text-muted"><Check size={14} className="mt-1 shrink-0 text-ok" />{x}</li>)}</ul>
+      </section>
 
       <section className="mt-8 rounded-2xl border border-line bg-elev p-5 sm:p-6">
         <h2 className="mb-4 text-[15px] font-semibold">{a.dev_title}</h2>

@@ -33,8 +33,9 @@ def test_missing_folder_is_an_error_with_the_real_place(tmp_path):
 
 
 def test_missing_file_names_where_it_is(tmp_path):
+    # the only file of that name is read, with its real path (FINDINGS 33, 2026-12-10)
     r = _call("read_file", _project(tmp_path), path="app/config.php")
-    assert not r.ok and "app/app-main/config.php" in r.output
+    assert r.ok and "this is app/app-main/config.php" in r.output
 
 
 def test_reading_a_folder_says_so(tmp_path):

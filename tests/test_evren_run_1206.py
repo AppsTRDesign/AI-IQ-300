@@ -45,10 +45,8 @@ def test_the_quoted_git_path_really_runs(tmp_path):
     assert res.ok and "git version" in res.output, res.output
 
 
-def test_run_the_tests_answered_without_a_test_run_is_sent_back_once():
+def test_the_tests_not_run_note_guessed_from_the_request_words_is_gone():
+    # Sorun 12 (2026-12-09): "run the tests" read out of the request's words sent finished work back; only measured
+    # facts send an answer back now (a failing command stays open through the test evidence and the status block).
     src = (Path(__file__).parent.parent / "backend/app/agents/orchestrator.py").read_text(encoding="utf-8")
-    assert "tests_nudged = True" in src and "ai_note_tests_not_run" in src
-    import json
-    for lang in ("en", "tr"):
-        keys = json.loads((Path(__file__).parent.parent / f"languages/{lang}.json").read_text(encoding="utf-8"))
-        assert "ai_note_tests_not_run" in keys
+    assert "tests_nudged = True" not in src and "ai_note_tests_not_run" not in src

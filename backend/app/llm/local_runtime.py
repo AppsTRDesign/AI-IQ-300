@@ -58,6 +58,53 @@ def apply_profile() -> dict:
     return {"vars": read_vars(), "pending": sorted(_pending)}
 
 
+# ---------------------------------------------------------------- prompt reading speed (prefill) of a CPU model
+def prefill_opts() -> dict:
+    """The measured best num_batch / num_thread (settings local_profile, written by tune_prefill): the same values in
+    every request and in the preload, because another value makes Ollama reload the model."""
+    from ..config import load_settings
+    prof = load_settings().get("local_profile") or {}
+    return {k: int(prof[k]) for k in ("num_batch", "num_thread") if isinstance(prof.get(k), int) and prof[k] > 0}
+
+
+_TUNE_TEXT = ("The quick brown fox jumps over the lazy dog while the engineers measure how fast a local model reads "
+              "its prompt on this computer. ") * 60  # ~1.5K tokens of plain text
+
+
+async def tune_prefill(base_url: str, model: str, num_ctx: int = 4096) -> dict:
+    """Measures the prompt reading speed (prompt_eval_count / prompt_eval_duration from Ollama itself) for a few
+    num_batch x num_thread pairs and keeps the fastest in settings local_profile. 33-47 tokens/s were measured on a
+    6-core i5-12400F where 80-150 are usual (2026-12-09). Each pair reloads the model once; run it from the UI
+    (Settings > Local models), not inside a task."""
+    import psutil
+    from ..config import load_settings, save_settings
+    phys = psutil.cpu_count(logical=False) or 4
+    logical = psutil.cpu_count(logical=True) or phys
+    pairs = [(b, th) for b in (512, 1024) for th in dict.fromkeys((phys, logical))]
+    results = []
+    async with httpx.AsyncClient(timeout=httpx.Timeout(600, connect=5)) as c:
+        for i, (nb, nt) in enumerate(pairs):
+            # a different first line each time, so no run is served from the cache of the previous one
+            prompt = f"Run {i} {time.time()}\n" + _TUNE_TEXT + "\nAnswer with one word: ok"
+            try:
+                r = await c.post(f"{base_url}/api/generate", json={
+                    "model": model, "prompt": prompt, "stream": False, "keep_alive": "5m",
+                    "options": {"num_ctx": num_ctx, "num_batch": nb, "num_thread": nt, "num_predict": 1}})
+                d = r.json()
+                n, ns = int(d.get("prompt_eval_count") or 0), int(d.get("prompt_eval_duration") or 0)
+                if n and ns:
+                    results.append({"num_batch": nb, "num_thread": nt, "tokens_per_s": round(n / (ns / 1e9), 1)})
+            except (httpx.HTTPError, ValueError):
+                continue
+    if not results:
+        return {"ok": False, "results": []}
+    best = max(results, key=lambda x: x["tokens_per_s"])
+    prof = dict(load_settings().get("local_profile") or {})
+    save_settings({"local_profile": {**prof, "num_batch": best["num_batch"], "num_thread": best["num_thread"],
+                                     "prefill_tps": best["tokens_per_s"], "tuned_model": model}})
+    return {"ok": True, "best": best, "results": results}
+
+
 # ---------------------------------------------------------------- the model files: where, which disk, prefetch
 def models_dir() -> Path:
     """Where Ollama keeps its models (OLLAMA_MODELS, else ~/.ollama/models)."""

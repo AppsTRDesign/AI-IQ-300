@@ -110,10 +110,24 @@ def effort_spec(model_id: str, m: dict, settings: dict | None = None) -> dict:
             return api((["off"] if "flash" in name else []) + ["low", "medium", "high"])
         if "openrouter" in url and thinking:
             return api(["off", "minimal", "low", "medium", "high"])  # OpenRouter reasoning.effort
+        if "api.openai.com" in url and re.search(r"(^|/)gpt-6", name):
+            return api(["low", "medium", "high", "xhigh"])  # F20: always reasons, no "none"
+        if "api.openai.com" in url and (g := re.search(r"(^|/)gpt-5\.(\d+)", name)) and int(g.group(2)) >= 2:
+            return api(["low", "medium", "high", "xhigh"])  # F20: GPT-5.2+ add xhigh (values differ per generation)
         if "api.openai.com" in url and re.search(r"(^|/)(o[134]|gpt-5)", name):
             return api((["minimal"] if "gpt-5" in name else []) + ["low", "medium", "high"])  # reasoning_effort
         if "gpt-oss" in name and thinking is not False:
             return api(["low", "medium", "high"])
+        from . import families
+        if m.get("effort_values"):
+            # F27: the server's own list for this model (EVREN /v1/models/{id} capabilities.reasoning_effort)
+            vals = [v for v in m["effort_values"] if v not in ("none", "off")]
+            return api((["off"] if not families.always_thinks(name) else []) + vals)
+        ctl = families.think_effort(name)
+        if ctl and (pname == "evren" or "evren" in url or "ssyz.org.tr" in url or "integrate.api.nvidia.com" in url
+                    or cfg.get("template_kwargs")):
+            # F17b: a family that sets reasoning by level in its chat template (Qwen4: off / low / high / xhigh)
+            return api(list(ctl.get("values") or []))
     if thinking is False:
         return {"efforts": [], "effort_via": None}
     return {"efforts": list(PROMPT_EFFORTS), "effort_via": "prompt"}
@@ -159,7 +173,9 @@ def profile_opts(model_id: str, opts: dict) -> dict:
     if p.get("temperature") is not None:
         opts.setdefault("temperature", p["temperature"])
     from . import families
-    for k, v in families.sampling(split_model_id(model_id)[1]).items():
+    off = (opts.get("no_think") or opts.get("think") is False or opts.get("effort") == "off"
+           or p.get("thinking") == "off")
+    for k, v in families.sampling(split_model_id(model_id)[1], thinking=not off).items():
         # the model card's sampling when nothing else set one (provider rules still drop what a server rejects)
         opts.setdefault(k, v)
     if p.get("max_tokens"):
@@ -193,6 +209,36 @@ def silence_limits(local: bool) -> tuple[float | None, float | None]:
     mid = float(a.get("stream_timeout") or CLOUD_SILENCE)
     first = float(a.get("first_token_timeout") or max(mid, 300))
     return max(30.0, first), max(30.0, mid)
+
+
+_FIRST_WAITS: dict[str, list[float]] = {}  # model -> recent seconds until the first token (cloud)
+_SILENT_ONCE: set[str] = set()  # models whose last request got no first token within its limit
+
+
+def note_first_token(model_id: str, seconds: float) -> None:
+    waits = _FIRST_WAITS.setdefault(model_id, [])
+    waits.append(seconds)
+    del waits[:-30]
+    _SILENT_ONCE.discard(model_id)
+
+
+def note_silent(model_id: str) -> None:
+    _SILENT_ONCE.add(model_id)
+
+
+def first_token_limit(model_id: str, setting: float) -> float:
+    """Plan 18 (2026-12-09): the wait for a cloud model's first token follows its own measured waits - 3 x the 95th
+    percentile of its last 30 (at least 60 s, at most the setting) - instead of a fixed 300 s, and a request right
+    after one that stayed silent waits at most 90 s (the live test waited 3 x 300 s for a provider that never
+    answered). Until 5 waits are measured, the setting."""
+    limit = setting
+    waits = sorted(_FIRST_WAITS.get(model_id) or [])
+    if len(waits) >= 5:
+        p95 = waits[min(len(waits) - 1, int(len(waits) * 0.95))]
+        limit = min(setting, max(60.0, p95 * 3))
+    if model_id in _SILENT_ONCE:
+        limit = min(limit, 90.0)
+    return limit
 
 
 def stall_floor() -> float:
@@ -252,6 +298,10 @@ async def _heartbeat(gen: AsyncIterator[dict], name: str, max_silence: float | N
                        "keepalive": int(time.monotonic() - last_ping) if last_ping else None}
                 continue
             fut, pending = pending, None
+            if fut.exception() is None and isinstance(fut.result(), dict) and fut.result().get("type") in (
+                    "routed", "notice"):
+                yield fut.result()  # response headers (F26 / F30), not data: the silence clocks are not touched
+                continue
             now = time.monotonic()
             if started:
                 chunks += 1
@@ -372,6 +422,8 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
         if rpm := int(free or prov.cfg.get("rpm") or 0):
             await usage.pace(f"{pname}:free" if free else pname, rpm, cancel)
         first, mid = silence_limits(bool(prov.cfg.get("local")))
+        if first and not prov.cfg.get("local"):
+            first = first_token_limit(model_id, first)
         if lane == "side":
             for _ in range(180):  # waits while a task streams on this provider (90 s at most)
                 if not _MAIN_ACTIVE.get(pname):
@@ -380,11 +432,15 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
         slot = await _take_slot(pname, prov.cfg, cancel)
         if lane != "side":
             _MAIN_ACTIVE[pname] = _MAIN_ACTIVE.get(pname, 0) + 1
+        t_sent, got_first = time.monotonic(), False
         try:
             async for evt in _heartbeat(prov.stream(model, messages, opts), pname, mid, first,
                                          adaptive=not prov.cfg.get("local")):
                 if cancel and cancel.is_set():
                     raise asyncio.CancelledError
+                if not got_first and evt.get("type") not in ("idle", "ping"):
+                    got_first = True
+                    note_first_token(model_id, time.monotonic() - t_sent)
                 if evt["type"] == "thinking" and hide_thinking:
                     continue
                 if evt["type"] == "usage":
@@ -397,6 +453,8 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
                 _MAIN_ACTIVE[pname] = max(0, _MAIN_ACTIVE.get(pname, 1) - 1)
         usage.record(model_id, tokens["input"], tokens["output"])  # quota windows (5 h / week)
     except ProviderError as e:
+        if e.code == "timeout" and "no first token" in str(e):
+            note_silent(model_id)  # plan 18: the next try of this model waits 90 s at most
         if e.code == "rate_limit" and prov is not None:
             free = model.endswith(":free") and int(prov.cfg.get("free_rpm") or 0)
             if rpm := int(free or prov.cfg.get("rpm") or 0):  # paced and still a 429: less room than the cap
@@ -677,22 +735,33 @@ def native_tools(model_id: str, info: dict) -> bool:
         # CPU model was 5-10 minutes of silence (nothing visible, everything lost on a drop). The text protocol streams
         # the file as it is written (live progress, resumable). Model profile "native" turns function calling back on.
         return False
-    if forced != "native" and not streams_tool_args(model_id):
-        # One rule for every provider and model, nothing learned per model: native function calling only where the
-        # provider is known to stream a call's arguments live (EVREN). Anywhere else a long file written as a native
-        # call is minutes of silence ("preparing... the provider sends it when complete"), invisible to the user and
-        # lost whole on any break. The text protocol streams every file as it is written and can be continued.
+    # F9 (benchmark 2026-12-10): "native calls work" and "the provider streams a call's arguments" are two questions.
+    # A family whose own call dialect bleeds into the text protocol (Qwen3-Coder XML: Nemotron 3/3.5, Qwen3.5+, Qwen4,
+    # Qwen3-Coder) gets native calls also where the arguments arrive whole at the end (NVIDIA, measured: both Nemotron
+    # models answered finish_reason=tool_calls). The silence while such a call is written is allowed by the stall rule
+    # (it only paces streams whose arguments were arriving), and the provider's own request cap still applies.
+    pref = forced != "tags" and families.prefers_native(split_model_id(model_id)[1])
+    if forced != "native" and not pref and not streams_tool_args(model_id):
+        # Otherwise native function calling only where the provider is known to stream a call's arguments live
+        # (EVREN, first-party APIs). Anywhere else a long file written as a native call is minutes of silence,
+        # invisible to the user and lost whole on any break. The text protocol streams every file as it is written.
         return False
-    return (prov.native_tools and (forced == "native" or info.get("tools") is not False) and model_id not in _NO_NATIVE_TOOLS
-            and f"{pname}:*" not in _NO_NATIVE_TOOLS)
+    learned_off = model_id in _NO_NATIVE_TOOLS or f"{pname}:*" in _NO_NATIVE_TOOLS
+    return (prov.native_tools and (forced == "native" or info.get("tools") is not False)
+            and (not learned_off or (pref and model_id not in _NO_NATIVE_TOOLS_FAILED)))
 
 
-def disable_native_tools(model_id: str, persist: bool = False) -> None:
+_NO_NATIVE_TOOLS_FAILED: set[str] = set()  # native calls really failed (rejected, or a silent call lost) this session
+
+
+def disable_native_tools(model_id: str, persist: bool = False, failed: bool = False) -> None:
     """persist: remembered across restarts (data/stream_tools.json) - for providers that send a native tool call
     only when it is complete, so every later task starts with the streamed text protocol instead of first losing
     a minute (or a whole file) to a silent call."""
     if persist and streams_tool_args(model_id):
         persist = False  # its provider streams tool calls: a silence was a pause, not a call sent only at the end
+    if failed:
+        _NO_NATIVE_TOOLS_FAILED.add(model_id)  # also for a native-preferring family (F9): it really did not work
     _NO_NATIVE_TOOLS.add(model_id)
     if persist:
         # It is the provider's server that holds a tool call back until it is complete, so every model of it does the

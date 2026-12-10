@@ -310,15 +310,17 @@ async def main():
         check("a not-delivered answer is not recorded as ok", meta.get("status") == "budget" and meta.get("resumable"),
               f"{meta.get('status')} resumable={meta.get('resumable')}")
         calls = mock_log()[n0:]
-        check("model was told the file is missing (twice)", sum("Checked on disk" in x["last"] for x in calls) == 2,
-              sum("Checked on disk" in x["last"] for x in calls))
+        # the note's wording since 2026-12-09: "The app looked on disk and did not find: ..." (no "your answer is false")
+        told = sum("looked on disk and did not find" in x["last"] for x in calls)
+        check("model was told the file is missing (twice)", told == 2, told)
         check("request got the make_doc / system_info hint", "make_doc" in calls[0]["last"] and "system_info" in calls[0]["last"],
               calls[0]["last"][-200:])
 
         # 8c1b. an app check sends a full answer back and the model answers it with a short note, doing nothing:
-        # the full answer stays (a GitHub project list was wiped for three lines)
+        # the full answer stays (a GitHub project list was wiped for three lines). Since 2026-12-09 the check is a
+        # measured one (an edit that was not applied), not the "test it" note guessed from the request's words.
         n0 = len(mock_log())
-        sid, r = await new_chat(c, "HELDANS liste.md yaz ve test et")
+        sid, r = await new_chat(c, "HELDANS liste.py yaz ve duzenle")
         check("held-answer task finishes", await wait_done(c, sid))
         ans = (await msgs(c, sid))[-1]["content"]
         calls = mock_log()[n0:]
@@ -332,6 +334,7 @@ async def main():
         check("missing-file task finishes", await wait_done(c, sid))
         calls = mock_log()[n0:]
         check("model told the file does not exist", any("does NOT exist" in x["last"] or "never written" in x["last"]
+                                                        or "is in the project now" in x["last"] or "did not find" in x["last"]
                                                         for x in calls),
               " | ".join(x["last"][-240:] for x in calls[1:3]))
         last = (await msgs(c, sid))[-1]

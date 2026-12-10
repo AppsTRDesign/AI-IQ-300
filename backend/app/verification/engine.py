@@ -19,6 +19,7 @@ there is not done."""
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from pathlib import Path
 
@@ -145,6 +146,14 @@ async def apply(ctx, name: str, args: dict, body: str, res, prep: dict | None = 
         return ToolResult(res.ok, res.output, data) if data != (res.data or {}) else res
     data["verification"] = result.to_dict()
     key = str(data.get("path") or result.target or name)
+    if name in BROWSER_TOOLS or name.startswith("browser_"):
+        if isinstance(args, dict) and args.get("url"):
+            ctx.__dict__["last_browser_url"] = str(args["url"])
+        url = str(ctx.__dict__.get("last_browser_url") or "")
+        # Someone else's site is not this task's work: its failures stay in the step, never in the task's open
+        # checks ("not finished: check failed" for a click on a public page, audit 2026-12-09).
+        if url and not re.match(r"(?i)(file:|https?://(localhost|127\.|0\.0\.0\.0|\[::1\]|[\w-]+\.localhost|[\w.-]+\.test)(?:[:/]|$))", url):
+            store = None
     if store is not None:
         # files are recorded always (a PASS clears an earlier FAILED of the same file); commands and pages only when
         # something is wrong, or when a later run of the same command / page passes
@@ -152,7 +161,9 @@ async def apply(ctx, name: str, args: dict, body: str, res, prep: dict | None = 
             store[key] = {"status": result.status, "kind": result.kind, "codes": data["verification"]["codes"],
                           "problems": result.problems()[:4], "tool": name, "at": time.time()}
     output = res.output
-    if line := result.line():
+    # Sorun 16-17 (2026-12-09): only a measured failure goes to the model; PARTIAL / UNVERIFIED notes stay in the
+    # step's data for the user (they sent models re-checking work that was fine).
+    if result.status == "FAILED" and (line := result.line()):
         output = output.rstrip() + "\n" + line
     ok = res.ok and result.status != "FAILED"
     return ToolResult(ok, output, data)

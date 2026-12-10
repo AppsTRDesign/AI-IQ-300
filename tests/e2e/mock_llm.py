@@ -63,7 +63,8 @@ async def chat(req: Request):
         else:
             text, delay = "The original request is still running.", 25.0
     elif "P0DOC" in whole:
-        if "Verification: PASS" in whole:
+        # make_doc answers with one short line since 2026-12-09 (Sorun 3): "generated report.pdf (1 page(s), 12 KB)"
+        if "generated report.pdf" in whole and "generated report.docx" in whole:
             text = "The PDF and DOCX were created and checked."
         elif "report-source.html" in whole:
             text = ('<tool name="make_doc" path="report.pdf" source="report-source.html" template="report"></tool>'
@@ -127,7 +128,8 @@ async def chat(req: Request):
         return StreamingResponse(bad(), media_type="text/event-stream")
     elif "GARBAGE" in last:
         text = "Duzgun cevap."
-    elif "NOFILE" in whole and "does NOT exist" not in whole and "never written" not in whole:
+    elif ("NOFILE" in whole and "does NOT exist" not in whole and "never written" not in whole
+          and "is in the project now" not in whole and "did not find" not in whole):
         text = 'Calistiriyorum.\n<tool name="run" shell="python">hesap.py</tool>'
     elif "NOFILE" in whole and "Tool results:" in last and "hesap.py" in last and "55" not in whole:
         text = ('Dosyayi yaziyorum.\n<tool name="write_file" path="hesap.py">print(sum(range(1, 11)))</tool>\n'
@@ -138,8 +140,11 @@ async def chat(req: Request):
         # the model judges the app's check not to apply and writes a short note instead of the answer
         text = "Bu gorevde test edilecek bir sunucu yok."
     elif "HELDANS" in whole and not any(m["role"] == "tool" for m in msgs) and "Tool results:" not in whole:
-        # a .py file: a Markdown file alone has nothing to test since 2026-12-08 (documents are not checked code)
-        text = '<tool name="write_file" path="liste.py">print("liste")</tool>'
+        # Sorun 12 (2026-12-09): the "test it" note read from the request's words is gone; a measured fact sends the
+        # answer back instead - an edit that was not applied (its SEARCH text is not in the file)
+        text = ('<tool name="write_file" path="liste.py">print("liste")</tool>\n'
+                '<tool name="edit_file" path="liste.py">\n<<<<<<< SEARCH\nprint("bu satir dosyada yok")\n=======\n'
+                'print("yeni")\n>>>>>>> REPLACE\n</tool>')
     elif "HELDANS" in whole:
         text = "TAM CEVAP: " + "Proje listesi ve aciklamalari burada. " * 12
     elif "FAKEPDF" in whole:

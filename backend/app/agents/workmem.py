@@ -269,10 +269,14 @@ def view(run, root: Path | None, session_id: str, lean: bool = False) -> str:
                 problems.append(f"Translation keys used but missing from the language files ({len(no_key)}; the page "
                                 "shows the raw key): " + ", ".join(list(no_key)[:20]))
         if gone:
-            problems.append("Deleted / not on disk any more: " + ", ".join(gone[-8:]))
+            # Said as a fact, not as a problem to fix: read as "missing", a model wrote a deliberately deleted stray
+            # copy again (2026-12-09).
+            problems.append("Deleted earlier (on purpose or by a command) - do not write them again unless the user "
+                            "asks: " + ", ".join(gone[-8:]))
         # No STALE lines (T1, 2026-12-09): a document whose source changed later is rebuilt by its next make_doc; the
         # tool result already says so once. Repeating it every turn sent models back to rebuild finished documents.
-        open_docs = {d: r for d, r in docs.items() if r.get("status") not in ("PASS", "PARTIAL", "STALE")}
+        from ..verification.core import made
+        open_docs = {d: r for d, r in docs.items() if not made(r.get("status"))}  # measured failures only (plan 29)
         if open_docs:  # doc_check verdicts of this task: such a document is not done
             problems.append("Documents with open verification findings: " + "; ".join(
                 f"{d} {r.get('status')} - {str(r.get('why') or '')[:160]}" for d, r in list(open_docs.items())[:6]))

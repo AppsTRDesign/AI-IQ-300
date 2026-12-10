@@ -38,20 +38,28 @@ def collapse_repeats(text: str) -> tuple[str, int]:
     out: list[str] = []
     removed = 0
     i, n = 0, len(lines)
+    # Running sums of the line lengths (stripped and as written): the size of any block in O(1). Joining every
+    # candidate block of every line again made one check of a 30K-character file ~190 ms, and it runs every 3,000
+    # characters while a file streams in, so the app read the stream slower than the model wrote it (benchmark
+    # 2026-12-09: AI IQ's speed fell with the length of the output, Cline's did not).
+    bare, full = [0], [0]
+    for x in lines:
+        bare.append(bare[-1] + len(x.strip()))
+        full.append(full[-1] + len(x))
     while i < n:
         best = None
         for k in range(1, 26):
             if i + 2 * k > n:
                 break
+            if lines[i + k] != lines[i] or bare[i + k] - bare[i] < 40:
+                continue  # the next copy must start the same way (most lines: no repeat at all)
             block = lines[i:i + k]
-            if len("".join(x.strip() for x in block)) < 40:
-                continue
             reps = 1
             while i + (reps + 1) * k <= n and lines[i + reps * k:i + (reps + 1) * k] == block:
                 reps += 1
             # Only real loops: many back-to-back copies holding a lot of text (a generated table or seed list with a
             # few equal rows stays as written).
-            size = len("\n".join(block)) * reps
+            size = (full[i + k] - full[i] + k - 1) * reps
             if reps >= (10 if k == 1 else 6) and size >= 1200 and (best is None or reps * k > best[0] * best[1]):
                 best = (reps, k)
         if best:

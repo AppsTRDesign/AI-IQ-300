@@ -934,16 +934,54 @@ async def session_context(sid: str, model: str):
     if sess:  # files this chat wrote (newest first): the running task's steps, then the recorded ones
         running = [list(reversed(r.steps)) for r in list(orchestrator.RUNS.values())
                    if (r.session or {}).get("id") == sid]
-        stored = (json.loads(row["meta"] or "{}").get("steps", []) for row in
-                  db.query("SELECT meta FROM messages WHERE session_id=? AND role='assistant' ORDER BY id DESC", (sid,)))
-        for steps in (*running, *stored):
+        stored = _stored_file_steps(sid)
+        gone: set[str] = set()  # newest first: a delete seen before a write means the file is gone now
+        for steps in (*running, stored):
             for st in steps:
                 d = st.get("data") or {}
-                if d.get("tool") in ("write_file", "edit_file", "make_doc") and d.get("path") and st.get("status") == "done":
+                if st.get("status") != "done" or not d.get("path"):
+                    continue
+                if d.get("tool") == "delete_file" and d["path"] not in outputs:
+                    gone.add(d["path"])
+                elif d.get("tool") in ("write_file", "edit_file", "make_doc") and d["path"] not in gone:
                     outputs.setdefault(d["path"], {"path": d["path"], "ts": st.get("ts")})
+        # Deleted or moved later by a command: a file that is not on disk is no output any more.
+        root = workspace.session_root(sess)
+        outputs = {p: o for p, o in outputs.items()
+                   if (Path(p) if Path(p).is_absolute() else root / p).exists()} if root else outputs
     tasks = [p for p in manager.list() if str(p.get("owner", "")).startswith(f"{sid}:")]
+    try:  # plan 6: where trimming starts, in the meter's units (the panel's buffer)
+        compress_at = int(min(info["current"], orchestrator._shown_tokens(orchestrator._budget(info), model)))
+    except Exception:  # noqa: BLE001
+        compress_at = 0
     return {**info, "used": used, "summarized": bool(sess.get("summary")), "stats": stats,
-            "outputs": list(outputs.values())[:100], "tasks": tasks}
+            "outputs": list(outputs.values())[:100], "tasks": tasks, "compress_at": compress_at}
+
+
+_FILE_STEPS: dict[str, tuple] = {}  # sid -> ((last assistant id, count), file steps newest first)
+
+
+def _stored_file_steps(sid: str) -> list[dict]:
+    """The file steps (write / edit / make_doc / delete) of a chat's stored answers, newest first. Plan 8
+    (2026-12-09): parsed once per change of the chat's answers - every panel open, task end and live resync parsed the
+    meta JSON of every answer of a long chat again."""
+    row = db.query("SELECT MAX(id) AS m, COUNT(*) AS n FROM messages WHERE session_id=? AND role='assistant'", (sid,))
+    key = (row[0]["m"], row[0]["n"]) if row else (None, 0)
+    hit = _FILE_STEPS.get(sid)
+    if hit and hit[0] == key:
+        return hit[1]
+    out = []
+    for r in db.query("SELECT meta FROM messages WHERE session_id=? AND role='assistant' ORDER BY id DESC", (sid,)):
+        try:
+            steps = json.loads(r["meta"] or "{}").get("steps", [])
+        except ValueError:
+            continue
+        out += [st for st in steps if (st.get("data") or {}).get("tool") in
+                ("write_file", "edit_file", "make_doc", "delete_file")]
+    if len(_FILE_STEPS) > 200:
+        _FILE_STEPS.pop(next(iter(_FILE_STEPS)))
+    _FILE_STEPS[sid] = (key, out)
+    return out
 
 
 class CompressIn(BaseModel):
@@ -1087,7 +1125,10 @@ class ChatIn(BaseModel):
 async def chat(sid: str, body: ChatIn, request: Request):
     if request.scope.get("aiiq_remote"):
         from . import remote
-        if remote.conf().get("ask_mode"):  # a task sent from the phone: every risky step waits for an approval
+        # A task sent from the phone waits for approvals on risky steps - unless the user chose Full access for it:
+        # then nothing is asked, as on this computer (user decision 2026-12-09).
+        chosen = body.permission_mode or load_settings().get("permission_mode")
+        if remote.conf().get("ask_mode") and chosen != "full":
             body.permission_mode = "ask"
     session = {**_session(sid), "context_used": 0}
     if orchestrator.active_run(sid):
@@ -3020,6 +3061,22 @@ async def local_runtime_profile(pid: str):
         raise fail(400, "not_ollama", "The recommended profile is for a local Ollama server")
     local_runtime.apply_profile()
     return {"kind": "ollama", **await local_runtime.ollama_status(cfg.get("base_url", "").rstrip("/"))}
+
+
+@app.post("/api/local/{pid}/tune")
+async def local_runtime_tune(pid: str, body: dict):
+    """Measures the prompt reading speed for a few num_batch / num_thread pairs and keeps the fastest (each pair
+    reloads the model once: started by the user, never inside a task)."""
+    from .llm import local_runtime
+    cfg = load_settings()["providers"].get(pid) or {}
+    if cfg.get("kind") != "ollama" or not cfg.get("local"):
+        raise fail(400, "not_ollama", "Tuning is for a local Ollama server")
+    model = str(body.get("model") or "")
+    model = model[len(pid) + 1:] if model.startswith(pid + ":") else model  # "ollama:name:tag" -> "name:tag"
+    if not model:
+        raise fail(400, "no_model", "Give the model to measure")
+    return await local_runtime.tune_prefill(cfg.get("base_url", "").rstrip("/"), model,
+                                            int(body.get("num_ctx") or 4096))
 
 
 @app.post("/api/local/{pid}/prefetch")

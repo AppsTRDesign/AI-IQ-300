@@ -32,9 +32,21 @@ _RUNNERS = [
     ("playwright", r"\bplaywright\s+test\b"), ("cypress", r"\bcypress\s+run\b"),
     ("tsc", r"\btsc\b"), ("eslint", r"\beslint\b"), ("ruff", r"\bruff\s+check\b|\bruff\b(?!\s+format)"),
     ("flake8", r"\bflake8\b"), ("mypy", r"\bmypy\b"), ("php-lint", r"\bphp\s+-l\b"),
-    ("py-test-file", r"\bpython3?\s+\S*test\S*\.py\b"),
+    # plan 22 (2026-12-09): a test FILE name (test_x.py, x_test.py, tests.py, tests/x.py), not any name holding
+    # "test" - `python latest.py`, contest.py, attestation.py were taken for test runs and "failed" as no test ran
+    ("py-test-file", r"\bpython3?\s+(?:\S*[\\/])?(?:test_\w*|\w*_test|tests?)\.py\b|"
+                     r"\bpython3?\s+\S*\btests?[\\/]\S+\.py\b"),
 ]
 _RUNNER_RX = [(n, re.compile(rx, re.I)) for n, rx in _RUNNERS]
+# Runners that run the same tests (plan 35, 2026-12-09): `python test_app.py` failing and then `python -m pytest
+# test_app.py` passing, or `npm test` failing and `npx jest` passing, left the first failure open for good and the
+# finished task "not finished".
+_FAMILY = {"py-test-file": "py", "pytest": "py", "unittest": "py",
+           "npm-test": "js", "jest": "js", "vitest": "js", "mocha": "js", "node-test": "js"}
+
+
+def same_family(a: str, b: str) -> bool:
+    return a == b or (a in _FAMILY and _FAMILY.get(a) == _FAMILY.get(b))
 
 
 def _syntax_scope(command: str, cwd: str | None):
@@ -239,9 +251,9 @@ class Evidence:
             if c.state != FAILED:
                 continue
             later = self.checks[i + 1:]
-            if any(x.runner == c.runner and x.state == PASSED and _covers(x.targets, c.targets) for x in later):
+            if any(same_family(x.runner, c.runner) and x.state == PASSED and _covers(x.targets, c.targets) for x in later):
                 continue
-            if any(x.runner == c.runner and x.targets == c.targets and x.state == FAILED for x in later):
+            if any(same_family(x.runner, c.runner) and x.targets == c.targets and x.state == FAILED for x in later):
                 continue  # a newer run of the same scope stands for it
             out.append(c)
         return out

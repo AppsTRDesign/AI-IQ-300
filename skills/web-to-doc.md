@@ -21,4 +21,4 @@ Research, then write the result into the target document without damaging what i
    - .docx: Python with python-docx - open, add heading + paragraphs/table at the end or after the named heading, save to the same file.
    - .xlsx: Python with openpyxl - new sheet named after the topic, header row bold, sources in a last column.
    - No existing file: `make_doc` with a suitable type.
-5. Verify by reading the file back (`read_document`: the new heading / rows are there; make_doc results already report what the new file holds), then reply with the path, what was added where, and the sources.
+5. make_doc reads the file back itself and reports what it holds: do not read it again. Reply with the path, what was added where, and the sources.

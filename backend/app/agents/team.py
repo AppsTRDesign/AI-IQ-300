@@ -184,6 +184,10 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
             system += ("\n\n# Tool protocol\nCall tools by writing tags; their results arrive in the next message.\n"
                        + tools_prompt(member_tools(), True)
                        + '\n- <tool name="team_message" to="all">text</tool>\n  Message a teammate (by title) or all.')
+            from ..llm import families as _families
+            if (fam := _families.resolve(model))["dialect"] not in ("", "tag"):  # 25c/25e: as in the main prompt
+                system += (f"\nWrite every call in the <tool name=...> form above only - never your own call format "
+                           f"({fam['text_format'] or fam['dialect']}) and never inside a file's content.")
         progress = ""
         if log or card.get("files"):
             # This part was started on another model (it failed or ran out of quota) or in a task that was
@@ -259,7 +263,11 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                     push()
                     return
                 if native:
+                    # 25e (2026-12-10): the member's reasoning rides with its calls like the main agent's (orchestrator
+                    # keeps run.last_thinking): DeepSeek / Kimi / MiMo / GLM members answer 400 or lose the plan without
+                    # it. providers.stream sends it only to the families that need it.
                     messages.append({"role": "assistant", "content": text, **({"thinking_blocks": blocks} if blocks else {}),
+                                     **({"reasoning": think[-20000:]} if think else {}),
                                      "tool_calls": [{"id": c["id"], "name": c["name"], "arguments": c["arguments"], **({"extra": c["extra"]} if c.get("extra") else {})} for c in calls]})
                 else:
                     messages.append({"role": "assistant", "content": text or "(tool calls)"})

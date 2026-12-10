@@ -34,7 +34,7 @@ from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
 from .checks import translation_request, RESUME_MESSAGES
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, VISUAL_ASK, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, fix_claimed_names, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, VISUAL_STYLE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, fix_claimed_names, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 # Parts split into their own modules (round 2026-11-20); the names stay available here.
 from .learning import CTX_RATIO, LAST_REAL, FIXED_EST, _RATIO_FILE, _ratio_file, _learn_ratio, _BACKGROUND, SPEED, SLOW_MS_PER_1K, _SPEED_FILE, _speed_file, _learn_speed, is_slow, lean_for, _shown_tokens  # noqa: F401
 from .runstate import Run, PERF, _timing, RUNS, _emit, _step, TOOL_TITLES, ACTION_KINDS  # noqa: F401
@@ -42,7 +42,7 @@ from .guards import PAGE_TOOLS, PAGE_ERR, page_state, output_checked, failed_out
 from .history import LOOKUP_TOOLS, OLD_STEP_MARK, KEEP_RECENT, _short, _gone_body, READ_TOOLS, CHANGE_TOOLS, _RESULT_BLOCK, _READ_HEAD, _TAG_CALL, _pkey, _kept_reads, shrink_old_steps, _tag_call, _for_model, estimate_tokens, SHRUNK, shrink_messages, COMPRESS_PROMPT, compress, context_breakdown, OVERFLOW_DIGEST, DIGEST_TAG, _overflow, _history, _action, _action_log  # noqa: F401
 from .continuity import without_todo_line  # noqa: E402
 from . import workmem as _workmem  # noqa: E402
-from .checks import OWN_DATA, GOOGLE_ACT, ASKS_TESTS, ASKS_CALC, asks_for, printed_code, admits_failure, method_gap  # noqa: E402  (not in checks' star export)
+from .checks import OWN_DATA, GOOGLE_ACT, ASKS_TESTS, ASKS_CALC, asks_for, printed_code, admits_failure, method_gap, fact_mismatch, normalize_app_notes, user_approves, _unsourced_numbers  # noqa: E402,F401  (not in checks' star export)
 from ..verification.engine import open_checks  # noqa: E402
 from .continuity import cap_chars, RUN_STATE, RESUME_TAG, _calls_done, _team_board, _checkpoint, _results_kept, PARTIAL, WRITERS, _file_loop_check, _partial_call, _persist_partial, save_partial, _salvage, _drop_partial_file, RECORD_TAG, CONTINUE_TAG, LOOP_TAG, CUT_TAGS, THINK_CARRY, CARRY_MAX, _carry_thinking, LOOK_TOOLS, _ledger, _load_checkpoint, _drop_checkpoint, resume_note, recover_interrupted, HANDOVER, _handover, SPLIT_HINT_HEAD, _split_rule, split_hint, todo_board, todo_line, _short_desc, EVIDENCE_TOOLS  # noqa: F401
 from .prompting import BROWSER_GUIDE, TEAM_GUIDE, ABILITIES, ABILITY_TASKS, _abilities_load, _abilities_open, _abilities_save, _system_prompt, _parse_mentions  # noqa: F401
@@ -50,7 +50,7 @@ from .streaming import TOOL_NAMES, PREP_NAME, _stream_turn, TRANSIENT, SILENT_TO
 from .progress import state_fingerprint, failure_key, state_block  # noqa: E402
 from .evidence import is_check, failure_count  # noqa: E402
 from .tooling import is_bookkeeping, NARRATIVE_MCP  # noqa: E402,F401
-from .tooling import TEST_ASK, interactive_changed, interacted, asks_test, page_changed  # noqa: E402
+from .tooling import TEST_ASK, interactive_changed, interacted, asks_test, page_changed, doc_task  # noqa: E402,F401
 from .tooling import runnable_changed, evidence_todo, todo_states, deliverables_ready, settle_open_todos, superseded_failure, rebuilt_sources, side_document, explained_in_answer, VERIFY_ASK,VERIFY_TOOLS, TEST_CMD, REPEAT_GUARD, _verified, _served, PLAN_GATED, MEDIA_CAP, BOOKKEEPING, STUCK_WARN, PARALLEL_SAFE, TODO_DOC, TODO_RUN, TODO_START, TODO_FILE, _auto_todo, PARALLEL_WRITE, _job_path, _run_jobs, _exec, _merge_team_calls, _run_tool, _wait_online, RUN_ASK, MD_WORDS, OPENS_URL, _close_visible_browser, _readable  # noqa: F401
 
 
@@ -82,14 +82,10 @@ NOTES = {
                   "en": "Native tool calling not supported; switched to the text protocol: {e}"},
     "leak": {"tr": "Çalıştırılmamış araç sözdizimi gizlendi; modelden çağrıyı doğru biçimde yinelemesi istendi.",
              "en": "Unparsed tool syntax was hidden; the model was asked to retry the call."},
-    "open_todos": {"tr": "Model yanıtı yazdı ama planlanan {n} madde hâlâ açık; kalanları tamamlaması isteniyor.",
-                   "en": "The model wrote its answer while {n} planned items are still open; it is asked to finish them."},
     "unresolved": {"tr": "Son komut başarısız oldu ama model bitti diyordu; önce düzeltmesi isteniyor.",
                    "en": "The last command failed but the model was finishing; it is asked to fix it first."},
     "unresolved_final": {"tr": "⚠️ Son komut hâlâ başarısız: bu cevaptaki ilgili adım tamamlanmamış olabilir.",
                          "en": "⚠️ The last command still fails: the related step in this answer may not be done."},
-    "code_run": {"tr": "Model komutu çalıştırmak yerine kod bloğu olarak yazdı; komut şimdi gerçekten çalıştırılıyor.",
-                 "en": "The model wrote the command as a code block instead of running it; it is being run for real now."},
     "code_not_run": {"tr": "Bir komut yazılmış ama çalıştırılmamıştı; gerçek araçlarla yeniden yapılıyor.",
                      "en": "A command was written but not executed; redoing it with the real tools."},
     "not_delivered": {"tr": "Cevap bir dosyadan bitmiş gibi söz ediyor ama diskte yok ({files}); modelden gerçekten oluşturması isteniyor.",
@@ -137,11 +133,10 @@ async def _summarize_progress(run: Run, model: str, messages: list[dict], first:
     summary = ""
     # Tool-only local turns already have concrete calls, results and the state block below.
     # Summarizing them with another inference also evicts the main request's prefix from the local cache.
-    tool_only = opts.get("num_ctx") and all(
-        m["role"] == "tool" or bool(m.get("tool_calls")) or
-        (m["role"] == "user" and (m.get("content") or "").startswith("Tool results:"))
-        for m in old)
-    if not tool_only:
+    # A local model (num_ctx set) never writes the summary: on a CPU it took 96 s and then the whole history was read
+    # again; the engine's own record below (calls, files, checks, to-dos) is exact and costs nothing (2026-12-09).
+    local = bool(opts.get("num_ctx"))
+    if not local:
         try:
             with _side(run):
                 summary = (await router.complete(model, [
@@ -369,18 +364,48 @@ async def _busy_alternative(model: str, exclude: set[str], need_tokens: int) -> 
     return None
 
 
+def _similar_files(root: Path, missing: list[str]) -> str:
+    """Files on disk with the same name as a missing one (another folder): named in the delivery note, so the model
+    points to them instead of making them again."""
+    from .checks import find_by_name
+    rows = []
+    for m in missing:
+        if m.startswith("*."):
+            continue
+        if hits := find_by_name(root, m, 3):
+            rows.append(f"{m} -> {', '.join(hits)}")
+    return (" Same name found: " + "; ".join(rows) + ".") if rows else ""
+
+
+BG_COMPRESS: dict[str, asyncio.Task] = {}  # chat id -> the summary started when its last task ended over the threshold
+
+
+async def _bg_compress(session_id: str, model: str, target: float) -> None:
+    try:
+        await compress(session_id, model, None, target=target)  # stores the new context_used itself
+    except Exception:  # noqa: BLE001 - the next task compresses again if this failed
+        pass
+
+
+async def _await_bg_compress(session_id: str) -> None:
+    """A new task of the chat starts only after the background summary of the previous one (both write it)."""
+    t = BG_COMPRESS.pop(session_id, None)
+    if t and not t.done():
+        try:
+            await asyncio.wait_for(asyncio.shield(t), 300)
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def _budget(info: dict) -> float:
     """Tokens a task may fill before trimming: the threshold share of the window, minus room for the reply
     (a whole file)."""
     n = info["current"]
+    # The user's threshold (Settings > Context) for every model: locally it was capped at 75%, so "80%" meant ~55% of
+    # a 16K window inside a task and 80% between tasks (2026-12-09). Rewrites stay rare locally because trimming
+    # waits for 85% of this budget there (see the turn loop).
     share = info["threshold"] if 0 < info["threshold"] < 100 else 90
-    if info.get("local"):
-        # A local server reuses the cached prompt prefix: an unchanged turn only reads its new tokens, while every
-        # trim or summary rewrites the history and makes the CPU read the WHOLE prompt again (Cyber Coder store run
-        # 2026-12-08: trims at ~5.7K of a 16K window cost 52-67 s of prefill each, ~160 s of a 525 s task). Keep the
-        # prompt below three quarters of the window instead of a half, so such rewrites stay rare.
-        share = min(share, 75)
-    return n * share / 100 - min(8192, n // 5)
+    return max(n * share / 100 - min(8192, n // 5), n * 0.3)
 
 
 def request_cap(info: dict, run: "Run", fixed: int = 0) -> float:
@@ -514,10 +539,22 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 "memory: the window was limited to {ctx} so the computer does not run out of RAM. Set parallel "
                 "requests to 1 (Settings > Providers > Ollama) for a larger window.", parallel=ram["parallel"],
                 ctx=f"{ctx_info['current'] // 1024}K"))
+        if ctx_info["local"]:
+            try:  # RAM nearly full: the model's KV cache, a browser and the OS swap, and prompt reading slows down
+                import psutil
+                vm = psutil.virtual_memory()
+                if vm.percent >= 88:
+                    _step(run, "note", "context", "done", ui_text(
+                        lang, "ai_note_ram_full", "RAM is {pct}% full ({free} GB free): the local model may be much "
+                        "slower than usual. Closing other programs helps.", pct=int(vm.percent),
+                        free=round(vm.available / 2 ** 30, 1)))
+            except Exception:  # noqa: BLE001
+                pass
         # Side calls (plan, summaries) carry no window of their own: the router gives every request to a local model
         # the same one, also after the task grew it or the RAM guard made it smaller.
         base_opts: dict = {}
         window = LOCAL_HISTORY if ctx_info["local"] else HISTORY_MESSAGES
+        await _await_bg_compress(session["id"])
         if not (translate and source.strip()) and _overflow(session["id"], run.user_msg_id, window) >= window:
             # A long chat: the messages that left the history window join the chat summary now (one call per
             # `window` messages), so nothing said earlier is ever dropped unsummarized. If the call fails, the task
@@ -530,7 +567,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             except ProviderError as e:
                 _step(run, "compress", "context", "error", str(e)[:400], step_id=sid)
         history = [] if translate and source.strip() else _history(session["id"], run.user_msg_id, window)
-        limit = ctx_info["current"] * ctx_info["threshold"] / 100
+        # The same rule as inside the task (_budget): the threshold share minus the room for the reply.
+        limit = max(ctx_info["current"] * ctx_info["threshold"] / 100 - min(8192, ctx_info["current"] // 5),
+                    ctx_info["current"] * 0.3)
         # The real size: the provider's own prompt count of the last request in this chat (usage), or the estimate
         # scaled by the ratio learned from that provider's counts; whichever is larger.
         real_now = max(estimate_tokens(history) * CTX_RATIO.get(model, 1.0) + FIXED_EST.get(session["id"], 2500),
@@ -634,6 +673,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             run.todos = factory.todos(lambda k, fb: ui_text(_ui(lang), k, fb))
             _emit(run, "todos", todos=run.todos, factory=True)
             skill_note += factory.NOTE
+            # plan 4 (2026-12-09): the note names wsl_env, team and the browser tools - their groups are open from the
+            # first turn (no tool_hint runs for the factory, so the model was told to call tools it did not have)
+            run.unlocked |= groups_of(factory.NOTE_TOOLS)
         if opts.get("goal_mode") and not chat_only:
             skill_note += ("\n[Goal mode: this is a goal to reach autonomously. Keep a to-do list, work through every "
                            "item, verify the result yourself and finish only when the goal is fully achieved.]")
@@ -645,6 +687,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 run.unlocked |= groups_of({"make_doc"})
             if GROUP_WORDS["system"].search(clean_text) and WORK.search(clean_text):
                 run.unlocked |= groups_of({"system_info"})
+        if not chat_only and GROUP_WORDS["templates"].search(clean_text):
+            # Sorun 8: the template tool only when a template is asked for (also with /docs and a template chip)
+            run.unlocked |= {"templates", "docs"}
         if translate and opts.get("saved_attachments"):
             chat_only = False
             allowed = {"read_file", "read_document"}
@@ -743,26 +788,20 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         nudges_sent = 0
 
         def nudge_ok(kind: str) -> bool:
+            # One budget for every note that sends an answer back (2026-12-09): at most 2 a task, a soft check only as
+            # the first, none at all once the user said the result is right ("her şey doğru"). Sorun 12: only
+            # fact-based notes are left.
+            if run.__dict__.get("user_ok"):
+                return False
             return nudges_sent < (2 if kind == "essential" else 1)
-        tool_turns = 0  # tool rounds so far (a big job without a to-do list is asked for one once)
-        verify_nudged = False  # a run-and-test request answered without running anything was sent back once
-        looked_nudged = False  # a site was built and answered without its page ever opened: sent back once
-        interact_nudged = False  # "test it" answered after only opening the page (nothing clicked) was sent back once
-        repeat_nudged = False  # a reply that repeated the previous answer word for word was sent back once
-        source_nudged = False  # a sourced-answer agent was told once to research instead of answering from memory
-        tests_nudged = False  # "run the tests" answered with no test really run was sent back once
-        calc_nudged = False  # a number the request asks to work out was told once to come from a run of code
+        tool_turns = 0  # tool rounds so far
+        # Plan 17 (2026-12-09): the flags of notes removed in Sorun 12 (verify / looked / interact / repeat / source /
+        # tests / calc / method / data, visual / read / research retries, pending nudges) and the unused
+        # needs_sources guess are gone; only the notes still sent keep theirs.
         links_nudged = False  # dead source links in the answer / report were sent back once
-        method_nudged = False  # the way of working the request named (team, browser page steps) was skipped: told once
+        facts_nudged = False  # counts the system tools contradict (disks, MCP servers...) were told once
         edit_nudged = False  # an answer over edits that failed and were never applied was sent back once
-        data_nudged = False  # an answer about the user's own account data written without a single tool call
-        # A sourced-answer skill / agent (researcher, web-research...) - not one that merely may research (/docs lists
-        # research for documents that need facts: "explain how templates work" was sent back to research, then the
-        # whole answer was written again "with sources").
-        needs_sources = any(item and {"research", "web_search"} & set(item.get("tools") or [])
-                            and (not {"make_doc", "write_file", "edit_file", "run"} & set(item.get("tools") or [])
-                                 or needs_research(clean_text))
-                            for item in chosen)
+        syntax_nudged = False  # F10: an answer over a changed Python/JSON file that does not parse was sent back once
         truncations = 0
         force_compact = False  # short tool definitions after a "request too large for the per-minute cap" error
         tpm_cap = 10 ** 9  # that cap (tokens per request), once a provider named it
@@ -771,11 +810,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         unresolved_asked = False  # the model was told once not to report a failed step as done
         code_nudges = 0  # "you wrote a command instead of running it" reminders (bounded: no endless loop)
         promise_retries = 0  # "I'll do it / it is being created" with no tool call
-        visual_retry = False  # a chart/image was asked, the document has none: corrected once
-        read_retry = research_retry = edit_retry = False
+        edit_retry = False
         degenerate = 0  # replies that turned into one repeated token (see the 'degenerate' error)
         deliver_retries = 0  # "the PDF is ready" while no PDF exists: asked twice at most to really make it
-        pending_nudges = 0  # a "summary" while planned items were never started: sent back to work (bounded)
         missing_files: list[str] = []
         held_answer, held_turn = "", -1  # a complete answer an app check sent back (see keep_held)
         broken_syntax: dict[str, str] = {}  # written files that do not parse (path -> the write result's error lines)
@@ -877,14 +914,22 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 _emit(run, "reset_text")
                 _emit(run, "delta", text=held_answer)
 
+        def settle_ok(answer: str) -> bool:
+            """Plan 2 (2026-12-09): open items are closed by the app only when nothing the engine measured is open -
+            flag_unresolved() ran first and set no "Not finished" / "not delivered" / "unresolved" warning. Otherwise
+            they stay open next to that block: never "5/5 done" above a list of failures. (Not deliverables_ready:
+            it also asks for files on disk, and a research task's forgotten ticks then stayed "1/5".)"""
+            return not run.end.get("open_warning")
+
         def unresolved_todos() -> list[dict]:
             return [item for item in todo_states(run, len(ctx.files_changed))
                     if item["state"] != "completed"]
 
         def status_block(answer: str = "") -> str:
             """What the engine knows is not done at the end of a work task (empty when nothing is open)."""
+            if run.__dict__.get("user_ok"):
+                return ""  # the user said the result is right during the task
             ul = _ui(lang)
-            n = len(ctx.files_changed)
             rows = [ui_text(ul, "ai_status_check_failed", "failing check: {cmd}", cmd=f"`{c.command[:120]}`")
                     for c in [c for c in run.evidence.open_failures() if not superseded_failure(run, c)][-3:]]
             try:
@@ -908,10 +953,14 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                  if Path(p).as_posix().lstrip("./").lower() not in rebuilt_sources(ctx)][:4]]
             # Documents by the verification engine's verdict (make_doc / doc_check): FAILED = not as asked, UNVERIFIED =
             # could not be checked, STALE = its source changed after it was built. None of them is "done".
+            # Only sure gaps: "could not be checked" (UNVERIFIED) and warnings are not "not finished" - a correct PDF
+            # was listed under "Not finished" next to an answer saying it was fine (2026-12-09).
             docs = {**{p: {"status": "FAILED", "why": w} for p, w in doc_issues.items()},
                     **{p: r for p, r in (getattr(ctx, "doc_results", None) or {}).items()
-                       if r.get("status") in ("FAILED", "UNVERIFIED", "STALE") and p not in doc_issues}}
+                       if r.get("status") == "FAILED" and p not in doc_issues}}  # Sorun 14: measured only
             docs = {p: r for p, r in docs.items() if not side_document(p, clean_text, ctx)}  # T4: unasked extra copy
+            # A document deleted later in the task (moved, replaced) has no verdict to report any more.
+            docs = {p: r for p, r in docs.items() if (Path(p) if Path(p).is_absolute() else root / p).exists()}
             for p, r in list(docs.items())[:4]:
                 key, en = {"FAILED": ("ai_status_doc", "document not as asked: {path} ({why})"),
                            "UNVERIFIED": ("ai_status_doc_unverified", "document NOT verified: {path} ({why})"),
@@ -920,29 +969,16 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             # Every other tool's last verification (verification/engine.py): a git commit that made no commit, an
             # edit that is not in the file, a picture that does not open... Commands are counted by the test
             # evidence and documents above; a file that does not parse is already its own row.
-            for p, r in list(open_checks(ctx, skip=set(broken_syntax)).items())[:4]:
-                key, en = (("ai_status_verify", "check failed: {target} ({why})") if r["status"] == "FAILED" else
-                           ("ai_status_verify_unverified", "NOT verified: {target} ({why})"))
+            for p, r in [(p, r) for p, r in open_checks(ctx, skip=set(broken_syntax)).items()
+                         if r["status"] == "FAILED"][:4]:
+                key, en = ("ai_status_verify", "check failed: {target} ({why})")
                 rows.append(ui_text(ul, key, en, target=f"`{p}`", why="; ".join(r.get("problems") or [])[:200]))
-            overall = run.evidence.overall(n)
-            if not rows and (overall == "BLOCKED" or (overall == "PENDING" and ASKS_TESTS.search(clean_text or ""))):
-                # The request asked to run the tests and not one check passed: a script that ran no test (exit 0),
-                # a runner that is missing, or no check at all. "The tests pass" in the answer is then a claim.
-                why = next((c.note or c.command[:120] for c in reversed(run.evidence.checks)), "")
-                rows.append(ui_text(ul, "ai_status_no_check", "no check passed: the tests were not really run{why}",
-                                    why=f" ({why})" if why else ""))
-            if not rows and overall == "STALE":
-                rows.append(ui_text(ul, "ai_status_stale", "the checks passed before later file changes and were not "
-                                                            "run again"))
-            # T4: an open item the answer already explains is not repeated; with the work on disk and nothing failing
-            # the forgotten ticks are closed instead of being reported as missing work.
-            if not rows and run.todos and answer and deliverables_ready(run, ctx, clean_text, answer, root):
+            # Sorun 14 (2026-12-09): only measured facts above - a failing command, a missing promised file, an
+            # unfinished write, a file that does not parse, an edit not applied, a measured document / tool failure.
+            # The guesses (tests "not really run" from the request's words, checks gone stale, open to-do ticks) are
+            # gone: they marked finished work "not finished". Open ticks are closed by the app.
+            if not rows and run.todos and answer:
                 settle_open_todos(run)
-            open_items = [t for t in unresolved_todos() if not explained_in_answer(t, answer)]
-            if open_items:
-                rows.append(ui_text(ul, "ai_status_open_items", "open to-do items ({n} of {total}): {items}",
-                                    n=len(open_items), total=len(run.todos),
-                                    items="; ".join(t["content"][:60] for t in open_items[:4])))
             if not rows:
                 return ""
             head = ui_text(ul, "ai_status_head", "⚠️ Not finished (the app's own check):")
@@ -1115,6 +1151,19 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 hints, run.steer[:] = list(run.steer), []
                 for h in hints:
                     _step(run, "note", "steer", "done", h)
+                if any(user_approves(h) for h in hints):
+                    # "amam lan herşey doğru": the user's verdict ends the app's own doubts - no more checks send the
+                    # answer back and no "not finished" block is added (the model went on and the task ended
+                    # "not finished" right after it, 2026-12-09).
+                    run.__dict__["user_ok"] = True
+                    # the trace says why no app check ran after this point
+                    run.end = {**run.end, "user_ok": next(x for x in hints if user_approves(x))[:120]}
+                    if run.kept_answers or best:
+                        # Sorun 11 (2026-12-09): the answer is already written and the user says it is right / to
+                        # finish: the task ends with it. Another model turn only waited on the provider (3 x 300 s
+                        # with no first token in the live test) for work that was done.
+                        run.end = {**run.end, "why": "user_ok_done"}
+                        break
                 # A reasoning plan carried over from a break belongs to the old direction: it is dropped, the new
                 # guidance wins.
                 run.carry_thinking, run.no_think = "", False
@@ -1267,6 +1316,14 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             # Live context accounting before every model turn; relieve it inside long tasks. Native tool definitions
             # are part of the prompt the provider counts, so they are counted here too.
             schemas = tool_schemas(offer, compact, lean) if t_native and offer != set() else None
+            if schemas and (offer is None or "mcp" in offer):
+                # 25g: the tools of the MCP server(s) this request is about, as their own functions (server__tool)
+                from .. import mcp_client as _mcp
+                try:
+                    schemas = schemas + [s for s in _mcp.native_specs(clean_text)
+                                         if s["name"] not in {x["name"] for x in schemas}]
+                except Exception:  # noqa: BLE001 - an MCP listing never blocks a turn
+                    pass
             if schemas:
                 # H1: the tool list keeps the order it had earlier in the task; tools offered later go at its end, so
                 # the request's prefix (and the prompt cache) stays the same when a group is added.
@@ -1280,7 +1337,23 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                               _hl.sha1(",".join(sorted(offer or [])).encode()).hexdigest()[:6])
             # The working-memory block rides along with every request: it is part of the fixed size (it was left out of
             # the estimate, so requests were bigger than the limits they were checked against).
+            normalize_app_notes(messages)  # one ending for every app note, no "your answer is false" (checks.py)
             work_note = await asyncio.to_thread(_workmem.view, run, root, session["id"], lean) if not chat_only else ""
+            run.sent_workmem = work_note
+            if t_info["local"] and work_note and messages and messages[-1].get("role") in ("user", "tool"):
+                # Locally the note is written INTO the history (only its new lines) instead of riding on a copy of the
+                # last message: removed again on the next turn, it broke the prompt cache right before the model's
+                # previous reply, and the CPU read that whole reply again (283 s of prefill for a 6K-token answer,
+                # 2026-12-09). What stays in the history keeps its bytes, so the next turn reads only its new part.
+                shown = getattr(run, "workmem_lines", None)
+                lines = work_note.splitlines()
+                fresh = [ln for ln in lines[1:] if ln not in (shown or set())]
+                run.workmem_lines = set(lines)
+                delta = work_note if shown is None else (
+                    lines[0] + " (changes since the last one)\n" + "\n".join(fresh) if fresh else "")
+                if delta:
+                    messages[-1] = _workmem.attach([messages[-1]], delta)[0]
+                work_note = ""
             tool_tok += tokens.count(work_note) if work_note else 0
             # Files read and not changed since stay whole in the history: about a quarter of the window (in characters,
             # ~3.5 per token), at least 8K and at most 90K characters.
@@ -1290,7 +1363,12 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             # files shortened at turn 5 cost 70 s of prefill to save ~3K cached tokens). Locally old steps are shortened
             # only when the prompt is near the budget (at 60% it still fired at ~6.9K of a 9K budget: one more 65 s miss).
             pre_est = estimate_tokens([system] + messages) + tool_tok
-            if (not t_info["local"] or pre_est > budget * 0.85) and shrink_old_steps(messages, first_run_msg, read_room):
+            # A turn whose history was already rewritten (a cut reply removed by salvage) is read again in full anyway:
+            # the trim that would come a few turns later is done now, in the same re-read, instead of costing a
+            # second full prefill (12K tokens 283 s, then a trim and 117 s more, 2026-12-09).
+            broken = bool(t_info["local"] and run.prefix_broken)
+            run.prefix_broken = False
+            if (not t_info["local"] or pre_est > budget * (0.6 if broken else 0.85)) and shrink_old_steps(messages, first_run_msg, read_room):
                 run.ctx_epoch += 1  # shortened reads/pages may be asked for again (not a loop)
             est = estimate_tokens([system] + messages) + tool_tok
             # Only the conversation can shrink; the fixed part (system prompt + tool definitions) cannot. When the fixed
@@ -1298,6 +1376,10 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             # 80%...): the budget then leaves the conversation a fair share, up to the window's hard limit.
             fixed = estimate_tokens([system]) + tool_tok
             FIXED_EST[session["id"]] = int(fixed * CTX_RATIO.get(turn_model, 1.0))  # for the between-task check
+            # The fixed part alone fills half the window: no summary can help (it only shrinks the conversation), so
+            # the next turns get the short tool definitions instead.
+            if not compact and fixed * CTX_RATIO.get(turn_model, 1.0) > t_info["current"] * 0.5:
+                force_compact = True
             # A local window that cannot even hold the fixed prompt plus a reply (8K with the tool rules) only fails
             # or loops: grow it once to the smallest size that works, before the request is sent.
             if t_info["local"] and fixed * CTX_RATIO.get(turn_model, 1.0) > t_info["current"] * 0.6:
@@ -1324,8 +1406,10 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             hard = min(t_info["current"] - reply_room, tpm_cap) / eff
             limit_now = min(max(budget / eff, fixed + budget / eff * 0.35), hard)
             limit_now = min(limit_now, request_cap(t_info, run, fixed * eff) / eff)  # soft / adaptive / hard cap
-            if est > limit_now and shrink_messages(messages, keep_last=4, keep_reads=read_room):
+            trim_gain = 0
+            if est > limit_now * (0.8 if broken else 1.0) and shrink_messages(messages, keep_last=4, keep_reads=read_room):
                 ctx.read_seen.clear()
+                ctx.__dict__.pop("sysinfo_overview", None)  # plan 5: the overview may be gone from the context now
                 run.ctx_epoch += 1
                 est2 = estimate_tokens([system] + messages) + tool_tok
                 # Trim well below the limit (not just under it), so the next tool result does not trigger it again
@@ -1335,10 +1419,14 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 if est2 < est * 0.92:  # a step only when it really made room
                     _step(run, "compress", "context", "done",
                           json.dumps({"before": real_of(est), "after": real_of(est2), "mode": "trim"}))
+                trim_gain = est - est2
                 est = est2
             # A summary again only after 8 new messages (sooner when the request would not fit the window at all:
-            # a local server then cuts the oldest messages itself, the user's request with them).
-            due = len(messages) - max(first_run_msg, run.summarized_at) > (3 if est > hard else 8)
+            # a local server then cuts the oldest messages itself, the user's request with them). Also sooner when
+            # trimming freed almost nothing: a few messages with long outputs (one big file) never reached 8 and the
+            # context stayed over the threshold up to 100% (2026-12-09).
+            new_msgs = len(messages) - max(first_run_msg, run.summarized_at)
+            due = new_msgs > (3 if est > hard else 8) or (est > limit_now and trim_gain < est * 0.05 and new_msgs > 4)
             summary_opts = ({**base_opts, "num_ctx": t_info["current"], "think": False,
                              "effort": "off", "max_tokens": 512} if t_info["local"] else base_opts)
             if est > limit_now and due and est - fixed > limit_now * 0.2:
@@ -1370,13 +1458,29 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                         ctx_info = grown
                     budget = _budget(grown)
             run.prompt_est = est
+            run.ctx_window = int(t_info["current"] or 0)  # the live meter never shows more than the window
             run.model = turn_model
-            run.sent_workmem = work_note
             run.session["context_used"] = shown = real_of(est); run.ctx_peak = max(run.ctx_peak, shown)
             sizes = {**sys_sizes, "tools": sys_sizes.get("tools", 0) + tool_tok}
             run.stats = context_breakdown(sizes, messages, shown)
+            # What the NEXT message will carry once this task ends (its tool traffic is not resent): shown next to the
+            # live count, so "21K now, 13K after" reads as two counts, not a meter that over-measures (2026-12-09).
+            try:
+                fixed_now = sum(v for k, v in run.stats.items() if k in ("system", "tools", "skills", "project", "state"))
+                # plan 9 (2026-12-09): the stored history is read once per task (it does not change while the task
+                # runs) and the answer written so far is added - every turn re-read and re-counted the whole chat
+                if "hist_tok" not in run.__dict__:
+                    run.__dict__["hist_tok"] = estimate_tokens(_history(session["id"]))
+                answer_tok = estimate_tokens([{"role": "assistant", "content": "".join(visible)}]) if visible else 0
+                run.stats["_next_estimate"] = _shown_tokens(run.hist_tok + answer_tok, turn_model) + int(fixed_now)
+            except Exception:  # noqa: BLE001 - a hint only
+                pass
+            # plan 6 (2026-12-09): where trimming really starts (the window rule, in the meter's units) goes with the
+            # count; the panel drew its buffer from the bare threshold % and the ring turned red only well after
+            # compression had begun
             _emit(run, "context", used=shown, model=turn_model, current=t_info["current"],
-                  threshold=t_info["threshold"], stats=run.stats)
+                  threshold=t_info["threshold"], stats=run.stats,
+                  compress_at=int(min(t_info["current"], real_of(_budget(t_info)))))
             t_opts = {"num_ctx": t_info["current"]} if t_info["local"] else {}
             if t_info["local"]:
                 # A local server that reaches the end of its window while writing drops the oldest half of the
@@ -1397,6 +1501,12 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     t_opts.update(think=False, effort="off")
             if translate and chat_only and t_info["local"]:
                 t_opts.update(think=False, effort="off", temperature=0.2)
+            if (t_info["local"] and tool_turns >= 1 and t_opts.get("think") is not False
+                    and not (load_settings().get("agent") or {}).get("local_think_every_turn")):
+                # A CPU model thinks once, in the first turn (the plan); after a tool result it acts. Thinking on every
+                # turn cost 127 s + 72 s + 33 s of reasoning in one PDF task, the first of them cut as a loop
+                # (2026-12-09). Settings > Agent "local_think_every_turn" keeps it on.
+                t_opts.update(think=False, effort="off")
             turn_opts = {**t_opts, "tools": schemas} if schemas else t_opts
             # Working memory: the chat's files as they are on disk now (names, links, missing files / tables / keys,
             # the plan), with the latest message of every turn of every task; events go to memory as they happen.
@@ -1411,7 +1521,8 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                                             visible, turn_opts, work_tools=work_mode)
                 resume_text = ""  # the turn came through: the answer is whole again
                 run.no_think = False  # the carried plan was acted on; later turns reason normally again
-                if run.whole_calls and t_native:
+                if run.whole_calls and t_native and not families.prefers_native(turn_model):
+                    # (F9: a native-preferring family gets whole calls by design - its text dialect is the problem)
                     # This turn's calls run as they are; from the next turn on the model writes with the text
                     # protocol, which streams the file live and can be continued after a drop (remembered for later
                     # tasks too).
@@ -1489,7 +1600,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 if t_native and not "".join(visible) and (e.code == "no_tools" or (
                         e.code == "bad_request" and NATIVE_REJECT.search(str(e)))):
                     # The model/server rejected function calling: remember it and use the tag protocol.
-                    router.disable_native_tools(turn_model)
+                    router.disable_native_tools(turn_model, failed=True)
                     infos[turn_model] = (t_info, False)
                     if turn_model == model:
                         native = False
@@ -1526,6 +1637,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                         prompts.clear()
                     shrink_messages(messages, keep_last=2)
                     ctx.read_seen.clear()
+                    ctx.__dict__.pop("sysinfo_overview", None)  # plan 5
                     run.ctx_epoch += 1
                     est2 = estimate_tokens([system] + messages)
                     if est2 > budget and len(messages) - first_run_msg > 4:
@@ -1587,7 +1699,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     if run.silent_writer and t_native:
                         # This provider sent nothing while the model wrote the call, so a long file always hits
                         # the stall limit and is lost. The text protocol streams the file as it is written.
-                        router.disable_native_tools(turn_model, persist=not router.is_local(turn_model))
+                        router.disable_native_tools(turn_model, persist=not router.is_local(turn_model), failed=True)
                         infos[turn_model] = (t_info, False)
                         if turn_model == model:
                             native = False
@@ -1698,6 +1810,17 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                         base_opts, budget = {}, _budget(ctx_info)
                         prompts.clear()
                         continue
+                if e.code == "timeout" and "no first token" in str(e):
+                    # Sorun 20 (2026-12-09): a provider that sent nothing at all for the whole limit (300 s) twice is
+                    # not going to answer the same request a third time - the live test waited 3 x 300 s and was
+                    # still retrying. One retry, then the task ends: with the answer already written, or with the
+                    # provider's error (no alternative model took over above).
+                    run.__dict__["silent_tries"] = run.__dict__.get("silent_tries", 0) + 1
+                    if run.silent_tries >= 2:
+                        if run.kept_answers or best:
+                            run.end = {**run.end, "why": "provider_silent_answer_kept"}
+                            break
+                        raise
                 if e.code in TRANSIENT and retries < max_retries:
                     wait = RETRY_WAITS[min(retries, len(RETRY_WAITS) - 1)]
                     if e.code in BUSY_CODES and retries == 0:
@@ -1750,6 +1873,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                         continue
                 raise
             retries = 0
+            run.__dict__["silent_tries"] = 0  # the provider answered: earlier silences do not count against it
             if run.truncated and not run.truncated.get("name") and not calls and not tag_blocks and truncations < 3 \
                     and "".join(visible).strip():
                 # A plain answer hit the output limit: keep what was written and let the model finish it.
@@ -1777,7 +1901,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 # The output limit cut a file while it was being written: what was written is kept and the model
                 # continues it (append). Asking for the whole file again "in parts" made it rewrite the same 40K,
                 # hit the same limit and loop.
-                saved = _salvage(run, ctx, messages)
+                saved = _salvage(run, ctx, messages, reason="output_limit")
                 if saved:
                     _step(run, "note", "salvage", "done", ui_text(_ui(lang), "ai_note_truncated_kept",
                           "The model's output limit cut {path} at {n} characters; that part was saved and the model "
@@ -1835,7 +1959,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     break
                 open_todos = unresolved_todos()
                 if (open_todos and used_tools and work_mode and text_now and not calls and not tag_blocks
-                        and not is_announcement(text_now) and len(text_now) >= 200
+                        and not is_announcement(text_now) and len(text_now) >= 40
                         and deliverables_ready(run, ctx, clean_text, text_now, root)):
                     # T3 (2026-12-09): the work is on disk and no check failed - the open items are bookkeeping the
                     # model forgot. They close silently; no "N planned items still open" turn (it cost one more turn
@@ -1852,7 +1976,11 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                           "The model wrote a tool call as plain text ({names}); it was recognized and is being run for real.",
                           names=", ".join(dict.fromkeys(c.name for c in inline))))
                 elif run.tools_off:
-                    if open_todos or run.end.get("closed_by") in ("same_calls_6x", "bookkeeping_only", "task_budget"):
+                    if text_now and deliverables_ready(run, ctx, clean_text, text_now, root):
+                        # Plan 40 (2026-12-09): the work is on disk and nothing measured fails - a loop on a status
+                        # poll after the work was done does not make it unfinished
+                        settle_open_todos(run)
+                    elif open_todos or run.end.get("closed_by") in ("same_calls_6x", "bookkeeping_only", "task_budget"):
                         # a task closed for a loop or its budget did not finish, whatever the answer says (evren's
                         # e-shop ended "ok" with "Uncaught TypeError" in its own answer; big test 2026-12-08, B15)
                         status = "budget"
@@ -1871,30 +1999,32 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     _emit(run, "reset_text")
                     _step(run, "note", "tools", "done", ui_text(_ui(lang), "ai_note_leak", NOTES["leak"]["en"]))
                     messages += [{"role": "assistant", "content": raw},
-                                 {"role": "user", "content": "Your last reply contained raw tool-call syntax that was NOT "
+                                 {"role": "user", "content": "[App note] Your last reply contained raw tool-call syntax that was NOT "
                                   "executed. Call the tool correctly using the available tools, or answer in plain text "
                                   "without any tool syntax. Do not claim actions that did not run."}]
                     continue
-                elif not used_tools and work_mode and not printed_retry and printed_code(text_now) and (
+                elif nudge_ok("essential") and not used_tools and work_mode and not printed_retry and printed_code(text_now) and (
                         asks_for(RUN_ASK, clean_text) or (FILE_NAME.search(clean_text) and asks_for(WORK, clean_text))):
                     # The user asked to run it (or for a named file) and the reply only prints code: do it for real.
                     printed_retry = True
+                    nudges_sent += 1
                     run.hold = True
                     _step(run, "note", "tools", "done", ui_text(_ui(lang), "ai_note_code_not_run", NOTES["code_not_run"]["en"]))
                     messages += [{"role": "assistant", "content": raw},
-                                 {"role": "user", "content": "You only printed the code. The user asked you to create "
+                                 {"role": "user", "content": "[App note] You only printed the code. The user asked you to create "
                                   "and run it: write the file with write_file now, run it with the run tool, and answer "
                                   "with the REAL output. Do not paste the whole code again in the answer."}]
                     continue
-                elif not used_tools and work_mode and code_nudges < 2 and asks_for(WORK, clean_text) \
+                elif nudge_ok("essential") and not used_tools and work_mode and code_nudges < 2 and asks_for(WORK, clean_text) \
                         and CODE_NOT_RUN.search(text_now):
                     # A command/script was printed as text instead of actually run with a tool: redo it for real
                     # (twice at most; after that the reply stands, with the "nothing ran" note of the checks below).
                     code_nudges += 1
+                    nudges_sent += 1
                     run.hold = True
                     _step(run, "note", "tools", "done", ui_text(_ui(lang), "ai_note_code_not_run", NOTES["code_not_run"]["en"]))
                     messages += [{"role": "assistant", "content": raw},
-                                 {"role": "user", "content": "You wrote a command/script instead of actually running "
+                                 {"role": "user", "content": "[App note] You wrote a command/script instead of actually running "
                                   "it. Call the matching tool directly now (my_location for the user's location, "
                                   "places for nearby venues/maps, research/web_search/fetch_url for web facts, run "
                                   "for a real command) - do not install packages or write ad-hoc code for something "
@@ -1911,18 +2041,19 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     _emit(run, "delta", text=visible[0])
                     run.end = {**run.end, "why": "claims_only", "tail": raw[-600:]}
                     break
-                elif not used_tools and work_mode and (
+                elif nudge_ok("essential") and not used_tools and work_mode and (
                         ACTION_ECHO.search(text_now) or (asks_for(CHANGE_REQUEST, clean_text) and CHANGE_CLAIM.search(text_now))):
                     # Claims (or copies the app's action note) without running a single tool: do it for real.
                     fake_claims += 1
+                    nudges_sent += 1
                     run.hold = True
                     messages += [{"role": "assistant", "content": ACTION_ECHO.sub(" ", raw).strip()},
-                                 {"role": "user", "content": "Nothing was executed in this turn: no tool ran, so no file "
+                                 {"role": "user", "content": "[App note] Nothing was executed in this turn: no tool ran, so no file "
                                   "was changed and no command was run. The bracketed '[Tool actions in this turn ...]' "
                                   "notes are written by the app about earlier turns; never write them yourself. Do the "
                                   "requested work now with the tools, then report what really happened."}]
                     continue
-                elif (not used_tools and work_mode and not chat_only and "".join(visible).strip()
+                elif (nudge_ok("essential") and not used_tools and work_mode and not chat_only and "".join(visible).strip()
                       and (is_promise(text_now) or is_announcement(text_now))
                       # a file the reply names but that is not on disk is the stronger case: the delivery check below
                       # asks for it (an "I am checking videos/x.mp4" reply was taken for a mere promise before)
@@ -1930,6 +2061,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     # The reply promises work ("I'll create the chart now", "it is being generated...") but no tool
                     # was called: nothing is happening. Make it act; after two more empty promises say so plainly.
                     promise_retries += 1
+                    nudges_sent += 1
                     if promise_retries > 2:
                         warning = ui_text(_ui(lang), "ai_note_no_action", "Nothing was executed in this turn.")
                         _step(run, "note", "tools", "done", warning)
@@ -1943,65 +2075,27 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     _step(run, "note", "tools", "done", ui_text(_ui(lang), "ai_note_promise",
                           "The model only announced the work; asking it to really do it with tools."))
                     messages += [{"role": "assistant", "content": raw or text_now},
-                                 {"role": "user", "content": "[App note] You only ANNOUNCED the work and called no tool, so "
-                                  "nothing has happened: no file, image or document was created or changed. Do it NOW in "
+                                 {"role": "user", "content": "[App note] This reply only ANNOUNCED the work and called no "
+                                  "tool, so this reply changed nothing (earlier steps stay as they are). Do it NOW in "
                                   "this reply by calling the tools - do not describe, do not say it is in progress. "
-                                  "A chart or image: run (shell=python, matplotlib, plt.savefig('name.png')), then check the "
-                                  "file; a document: make_doc with ![caption](name.png) for real images only. Then report "
-                                  "only what the tool results show."}]
+                                  "Then report only what the tool results show."}]  # plan 13: no chart advice for any request
                     continue
-                elif not read_retry and not used_tools and (unread := _unread_files(clean_text, root, messages)):
-                    # The user named an existing file and the model answered without opening it: what it says
-                    # about the file would be invented. Make it read the file first (once).
-                    read_retry = True
-                    run.hold = True
-                    messages += [{"role": "assistant", "content": raw},
-                                 {"role": "user", "content": f"You answered without opening {', '.join(unread)}; its "
-                                  "content is not in this conversation, so that answer would be made up. Read it with "
-                                  "read_file now, then answer only from what it really contains."}]
-                    continue
-                elif (not research_retry and not used_tools and not chat_only and needs_research(clean_text)
-                      and "research" in (offer if offer is not None else TOOLS)):
-                    # Current facts or sources asked and answered from memory: prices, dates and URLs would be
-                    # invented. Make it look them up first (once).
-                    research_retry = True
-                    run.hold = True
-                    messages += [{"role": "assistant", "content": raw},
-                                 {"role": "user", "content": "You answered from memory, but this question needs current "
-                                  "facts or sources: prices, dates and URLs from memory are often wrong or invented. "
-                                  "Use the research tool now, then answer only from what the sources say and cite "
-                                  "their real URLs."}]
-                    continue
-                elif (used_tools and not visual_retry and work_mode and VISUAL_ASK.search(clean_text)
-                      and (docs := [s for s in run.steps if s.get("status") == "done" and (s.get("data") or {}).get("tool") == "make_doc"
-                                    and not str((s.get("data") or {}).get("path", "")).lower().endswith((".xlsx", ".csv"))])
-                      and not any((s.get("data") or {}).get("images") for s in docs)):
-                    # A chart/image was asked for and the document that was made has none: saying "with a chart"
-                    # would be false. Create it for real and rebuild the document (once).
-                    visual_retry = True
-                    run.hold = True
-                    _step(run, "note", "tools", "done", ui_text(_ui(lang), "ai_note_no_visual",
-                          "The document has no image although one was asked for; the model must create and add it."))
-                    messages += [{"role": "assistant", "content": raw or text_now},
-                                 {"role": "user", "content": "[App note] The user asked for a chart/image, but the document "
-                                  "you made contains 0 images, so it is NOT in it. Now: (1) create the picture for real - "
-                                  "run with shell=python and matplotlib using the real data from this task, "
-                                  "plt.savefig('grafik.png', dpi=160); (2) add ![caption](grafik.png) to the document's "
-                                  "source text (edit_file) and call make_doc again with source=... and the same path; "
-                                  "(3) answer only with what the tool results show. If it cannot be done, say plainly "
-                                  "that the document has no chart."}]
-                    continue
-                elif (used_tools and not edit_retry and work_mode and not ctx.files_changed and text_now
-                      and FILE_EDIT_ASK.search(clean_text) and FILE_REF.search(clean_text)):
+                elif (nudge_ok("essential") and used_tools and not edit_retry and work_mode and not ctx.files_changed and text_now
+                      and FILE_EDIT_ASK.search(clean_text) and FILE_REF.search(clean_text)
+                      # a command (sed, a python script) that changed a file is a change too: no false "unchanged"
+                      and not workspace.files_since(root, (), run.started - 1,
+                                                    names={Path(n).name for n in
+                                                           re.findall(r"[\w./\\-]+\.\w{1,5}\b", clean_text)})):
                     # "Add this to the same file and run it again": a weak model ran a one-off command that printed
                     # the wanted output and reported success, while the file on disk was never touched. Once.
                     edit_retry = True
+                    nudges_sent += 1
                     run.hold = True
                     _step(run, "note", "tools", "done", ui_text(_ui(lang), "ai_note_no_edit",
                           "The request was to change a file, but no file was changed; the model is asked to edit it."))
                     messages += [{"role": "assistant", "content": raw or text_now},
                                  {"role": "user", "content": "[App note] The user asked to change a file, but no file was "
-                                  "written or edited in this task (only commands ran), so the file on disk is unchanged. "
+                                  "written or edited with write_file / edit_file in this task (only commands ran). "
                                   "Make the change in the file itself now with edit_file (read_file first if you do not "
                                   "have its content), run it again if asked, and answer with the real output. If no "
                                   "change is needed at all, say so plainly."}]
@@ -2019,8 +2113,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     _step(run, "note", "tools", "done", ui_text(_ui(lang), "ai_note_code_not_written",
                           "The code was printed in the answer but no file was written; the model is asked to write the files."))
                     messages += [{"role": "assistant", "content": raw or text_now},
-                                 {"role": "user", "content": "[App note] You printed the code in your answer, but no file "
-                                  "was written in this task: nothing exists on disk. Write every file now with write_file "
+                                 {"role": "user", "content": "[App note] You printed the code in your answer, but no "
+                                  "write_file / edit_file call wrote it in this task, so these files do not hold it. "
+                                  "Write every file now with write_file "
                                   "(the real paths in the project), then run and test it as asked, and answer only with "
                                   "what the tool results show."}]
                     continue
@@ -2040,12 +2135,13 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     how = (f" For a {'/'.join(kinds)} document call make_doc (type=\"{kinds[0]}\", path=\"name.{kinds[0]}\", "
                            "the content as Markdown in the body) - no Python libraries needed." if kinds and "make_doc" in TOOLS else "")
                     from .checks import misplaced_note
-                    how += misplaced_note(root, missing)
+                    how += misplaced_note(root, missing, clean_text)
                     messages += [{"role": "assistant", "content": raw or text_now},
-                                 {"role": "user", "content": "[App note] Checked on disk: " + ", ".join(missing) + " does NOT "
-                                  "exist - nothing created it in this task, so your answer is false. Printing code or "
-                                  "writing a tool name in a code block does nothing. Call the tools now to really create "
-                                  "it." + how + (f"\nThe last command failed:\n{unresolved}" if unresolved else "")
+                                 {"role": "user", "content": "[App note] The app looked on disk and did not find: "
+                                  + ", ".join(missing) + ". If you made it under another name or folder, give its real "
+                                  "path in the answer (list_dir shows it) - do not make it again. If it was not made, "
+                                  "make it now with the tools (printing code or a tool name in a code block does "
+                                  "nothing)." + _similar_files(root, missing) + how + (f"\nThe last command failed:\n{unresolved}" if unresolved else "")
                                   + "\nAnswer only after a tool result shows the file was written; if it cannot be done, "
                                   "say plainly that it was not created. This note comes from the app, not from the user "
                                   "(do not apologize to them): your next answer replaces the previous one, so make it "
@@ -2068,8 +2164,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                   "parse:\n" + unresolved + "\nFix that line with edit_file, run the project's check "
                                   "again (tsc / build / tests), and only then answer." if broken_file else
                                   "[App note] A check of this task still FAILS (engine record, not your summary):\n"
-                                  + unresolved + "\nFix the code, then run that check again. Only a passing run of the "
-                                  "same check (or the whole suite) clears it; other commands do not." if check_failed else
+                                  + unresolved + "\nFix the code, then run those tests again. A passing run of the same "
+                                  "tests (with any of their runners, or the whole suite) clears it; other commands do "
+                                  "not." if check_failed else
                                   "[App note] The last command returned a failure exit code, but files its output names "
                                   "exist and were written in this task: " + ", ".join(made[:6]) + ". Open the main one "
                                   "(read_file, or the page in the browser) to check it is complete; if it is, the step "
@@ -2077,192 +2174,23 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                   if made else
                                   "[App note] The last command FAILED and no later command "
                                   "fixed it:\n" + unresolved + "\nIts output file does not exist or is broken. Fix it "
-                                  "now (different options/codec/format, overwrite with -y), check the result, and only "
+                                  "now" + (" (different options/codec/format, overwrite with -y)" if re.search(
+                                      r"ffmpeg|ffprobe", unresolved, re.I) else "") + ", check the result, and only "
                                   "then answer.") + " If it really cannot be done, say plainly in the answer what "
                                   "failed and why - never present it as done. This note comes from the app, not from "
                                   "the user: then give your complete final answer (everything the request asked to "
                                   "see), not only the correction."}]
                     continue
-                elif (nudge_ok("soft") and used_tools and not tests_nudged and text_now and work_mode and not run.tools_off
-                      and ASKS_TESTS.search(clean_text or "") and ctx.files_changed
-                      and run.evidence.overall(len(ctx.files_changed)) in ("PENDING", "BLOCKED")):
-                    # "Fix it, then run the tests and show they pass": evren ran `python test_stats.py` (a test file
-                    # run as a plain script: exit 0, not one test ran) and answered "all tests pass" with one test
-                    # still failing. The status block said so, but the work stayed undone. Once, the facts go back.
-                    tests_nudged = True
-                    nudges_sent += 1  # Y12: the task's nudge budget
-                    held_answer, held_turn = text_now, tool_turns
-                    run.hold = True
-                    _emit(run, "reset_text")
-                    why = next((c.note or c.command[:120] for c in reversed(run.evidence.checks)), "")
-                    _step(run, "note", "tools", "done", ui_text(_ui(lang), "ai_note_tests_not_run",
-                          "The request asked to run the tests, but no test run reported any test; the model is asked "
-                          "to run them now."))
-                    messages += [{"role": "assistant", "content": raw or text_now},
-                                 {"role": "user", "content": "[App note] The request asks to run the tests and show "
-                                  "they pass, but no command in this task reported a single test run"
-                                  + (f" ({why})" if why else "") + ". A test file started as a plain script (python "
-                                  "test_x.py with no test runner call in it) exits 0 without running any test. Run "
-                                  "the tests with their runner now (e.g. python -m pytest -q, npm test, go test ./...), "
-                                  "fix every failure and run them again, then answer with the real result. Your next "
-                                  "answer replaces the previous one: make it the complete final answer."}]
-                    continue
-                elif (nudge_ok("soft") and used_tools and not verify_nudged and text_now and work_mode and asks_test(run, clean_text, VERIFY_ASK)
-                      and (runnable_changed(ctx.delivery_files()) or _served(run)) and not _verified(run)):
-                    # "Start it on localhost and test it in the browser": a weak model wrote the files and reported
-                    # success without running or looking at anything. Once, make it really start and check the result.
-                    # Only when this task made something that can be run: a research answer ("projects I can run with
-                    # AI IQ 300") was sent back and wiped before.
-                    verify_nudged = True
-                    nudges_sent += 1  # Y12: the task's nudge budget
-                    held_answer, held_turn = text_now, tool_turns
-                    run.hold = True
-                    _emit(run, "reset_text")
-                    _step(run, "note", "tools", "done", ui_text(_ui(lang), "ai_note_not_verified",
-                          "The request asked to run and test it, but nothing was run or checked yet; the model is asked "
-                          "to do it now."))
-                    messages += [{"role": "assistant", "content": raw or text_now},
-                                 {"role": "user", "content": "[App note] The request asks to start / run and test the "
-                                  "result, but its page was never opened in a browser in this task (a started server or "
-                                  "a passing build is not a test). Do it now: start it if needed, open the address in the "
-                                  "real browser (browser_navigate: the result lists console errors and failed requests "
-                                  "- 404 / 500 / bundle errors), click through the main pages and forms, fix every error "
-                                  "and check again until the page check is clean, web_screenshot at phone width too, then "
-                                  "report only what you really saw. (This check is triggered by words in the request; if "
-                                  "the user did not actually ask for a run or a test, say so in one line and give your "
-                                  "final answer instead.) Your next "
-                                  "answer replaces the previous one: make it the complete final answer."}]
-                    continue
-                elif (nudge_ok("soft") and used_tools and not interact_nudged and text_now and work_mode and not run.tools_off
-                      and asks_test(run, clean_text, TEST_ASK, methods=("browser",))
-                      and interactive_changed(ctx.delivery_files())
-                      and _verified(run) and not interacted(run)):
-                    # The page was opened once and the answer said "adding, completing and deleting work": nothing was
-                    # clicked or typed, so those features were never tried. Once, make it really use them.
-                    interact_nudged = True
-                    nudges_sent += 1  # Y12: the task's nudge budget
-                    held_answer, held_turn = text_now, tool_turns
-                    run.hold = True
-                    _emit(run, "reset_text")
-                    _step(run, "note", "tools", "done", ui_text(_ui(lang), "ai_note_not_interacted",
-                          "The page was only opened; nothing on it was clicked or typed. The model is asked to try "
-                          "each feature in the browser now."))
-                    messages += [{"role": "assistant", "content": raw or text_now},
-                                 {"role": "user", "content": "[App note] The request asks to test it, but in this task the "
-                                  "page was only opened - nothing on it was clicked or typed, so none of the features "
-                                  "your answer calls working was tried. Use them now in the browser like a user: "
-                                  "browser_type / browser_click (or one browser_batch with the steps) for each feature the "
-                                  "request names (e.g. add an item, mark it done, delete it, reload the page to check it "
-                                  "is kept), read the page after each step and its console errors, fix what breaks and "
-                                  "try again. Then report only what you saw happen. Your next answer replaces the "
-                                  "previous one: make it the complete final answer."}]
-                    continue
-                elif (nudge_ok("soft") and used_tools and not looked_nudged and text_now and work_mode and not run.tools_off
-                      and not verify_nudged and page_changed(ctx.delivery_files()) and not _verified(run)):
-                    # A site / web app was built and the answer came without its page ever being opened ("open it
-                    # and tell me if there is an error" - user, 2026-12-06). Decided by the files written, not by
-                    # words of the request: once, make the model open it and use it like a user.
-                    looked_nudged = True
-                    nudges_sent += 1  # Y12: the task's nudge budget
-                    held_answer, held_turn = text_now, tool_turns
-                    run.hold = True
-                    _emit(run, "reset_text")
-                    _step(run, "note", "tools", "done", ui_text(_ui(lang), "ai_note_not_looked",
-                          "A page was built but never opened; the model is asked to open and try it now."))
-                    messages += [{"role": "assistant", "content": raw or text_now},
-                                 {"role": "user", "content": "[App note] This task wrote web pages but never opened "
-                                  "one, so nobody knows yet whether they load or work - and testing is your job, not the "
-                                  "user's. Now: start a server if the pages need one (PHP, an API, a bundler), open the "
-                                  "main page with browser_navigate (or browser_check), read the console errors and "
-                                  "failed requests it reports, use the main feature once (click / type), fix what is "
-                                  "broken and check again. Then give the final answer with what you saw. (If the user "
-                                  "explicitly said not to open or run it, say so in one line and answer.) Your next "
-                                  "answer replaces the previous one: make it the complete final answer."}]
-                    continue
-                elif (nudge_ok("essential") and not data_nudged and text_now and not chat_only and offer != set()
-                      and not {s.get("data", {}).get("tool") for s in run.steps} & {"mcp", "google"}
-                      and (_mcp_picked(clean_text) or ((google_on or has_mcp) and OWN_DATA.search(clean_text))
-                           or (google_on and GOOGLE_ACT.search(clean_text)))):
-                    # "#google-calendar/list_calendars ile takvimlerimi listele": nemotron answered with two invented
-                    # calendars and called nothing. Account data never comes from memory: once, make it call the tool.
-                    data_nudged = True
-                    nudges_sent += 1  # Y12: the task's nudge budget
-                    run.hold = True
-                    _emit(run, "reset_text")
-                    from .. import mcp_client as _mc
-                    picked = ", ".join(f"{s}/{t}" for s, t in _mc.picked_tools(clean_text))
-                    named = _mc.named_servers(clean_text)
-                    messages += [{"role": "assistant", "content": raw or text_now},
-                                 {"role": "user", "content": "[App note] You answered without calling the tool that holds "
-                                  "the user's account data, so that answer is invented or incomplete - you cannot know it "
-                                  "from memory or a web search. "
-                                  + (f"The user picked the MCP tool {picked}: call it now with the mcp tool. " if picked
-                                     else f"Use the connected MCP server {named[0]} now (mcp server=\"{named[0]}\"; "
-                                     "tool=\"list\" shows its tools). " if named
-                                     else "Call the google tool now (e.g. GET the right googleapis.com URL). " if google_on
-                                     else "Use the connected MCP server for it now. ")
-                                  + "Then answer only from what the tool returned."}]
-                    continue
-                elif (nudge_ok("essential") and not used_tools and not repeat_nudged and text_now and len(text_now) > 120
-                      and _same_as_before(text_now, messages[:first_run_msg])):
-                    # The user said the last result was wrong ("the report is empty, you deleted it") and a weak
-                    # model answered with its previous reply word for word, doing nothing (seen with qwen3-vl).
-                    repeat_nudged = True
-                    nudges_sent += 1  # Y12: the task's nudge budget
-                    run.hold = True
-                    _emit(run, "reset_text")
-                    messages += [{"role": "assistant", "content": raw},
-                                 {"role": "user", "content": "[App note] This reply repeats your previous answer almost "
-                                  "word for word, and no tool was used. The user's latest message asks for something "
-                                  "new or says the previous result is wrong. Read it again, do the work it asks with "
-                                  "tools now (check the files you made, fix them), then answer."}]
-                    continue
-                elif (nudge_ok("essential") and not used_tools and not source_nudged and text_now and needs_sources and not chat_only
-                      and (work_mode or {"research", "web_search"} & allowed)):
-                    # An agent / skill made for sourced answers (@researcher, /web-research...) answered from memory
-                    # without a single search: once, make it look the facts up and cite them.
-                    source_nudged = True
-                    nudges_sent += 1  # Y12: the task's nudge budget
-                    held_answer, held_turn = text_now, tool_turns
-                    run.hold = True
-                    _emit(run, "reset_text")
-                    messages += [{"role": "assistant", "content": raw},
-                                 {"role": "user", "content": "[App note] This agent answers from sources, but no tool was "
-                                  "used: your answer is from memory and may be outdated. Call research (or web_search + "
-                                  "fetch_url) now, then answer with the facts the sources give and their links."}]
-                    continue
-                elif (nudge_ok("soft") and not calc_nudged and used_tools and work_mode and not run.tools_off and not ctx.commands
-                      and len(text_now) >= 40 and ASKS_CALC.search(clean_text or "")
-                      # the numbers are in the answer, or in the file it wrote (evren: totals of a CSV worked out in
-                      # its head straight into ozet.md, all wrong, with no digit in the answer; big test 2026-12-08)
-                      and (re.search(r"\d", text_now) or ctx.files_changed)):
-                    # The request asks for a number to be worked out and no code ran in this task: the number in the
-                    # answer is mental arithmetic (evren: 3,786 and 3404 days for 3433). Once: compute it with code,
-                    # correct every place that holds it, then answer. A task where code ran is never sent back.
-                    calc_nudged = True
-                    nudges_sent += 1  # Y12: the task's nudge budget
-                    held_answer, held_turn = text_now, tool_turns
-                    run.hold = True
-                    _emit(run, "reset_text")
-                    messages += [{"role": "assistant", "content": raw},
-                                 {"role": "user", "content": "[App note] The request asks for a number to be worked out, "
-                                  "and no code ran in this task: the number in your answer is mental arithmetic and may "
-                                  "be wrong. Compute it now with run (a few lines of python), put the printed result in "
-                                  "every file and line that holds the number, then give the final answer. (This note is "
-                                  "from the app, not the user.)"}]
-                    continue
-                elif (nudge_ok("soft") and not method_nudged and work_mode and not run.tools_off and len(text_now) >= 40
-                      and not is_announcement(text_now)
-                      and (gap := method_gap(clean_text or "", {(s.get("data") or {}).get("tool") for s in run.steps},
-                                             set(TOOLS)))):
-                    # The request named the way to work (a team, the browser) and the answer skipped it: once, back.
-                    method_nudged = True
-                    nudges_sent += 1  # Y12: the task's nudge budget
+                elif (nudge_ok("soft") and not facts_nudged and used_tools and len(text_now) >= 40
+                      and (fact_note := fact_mismatch(text_now, run.steps))):
+                    # Counts the system tools contradict (disks, MCP servers, packages): once, with the real values.
+                    facts_nudged = True
+                    nudges_sent += 1
                     held_answer, held_turn = text_now, tool_turns
                     run.hold = True
                     _emit(run, "reset_text")
                     messages += [{"role": "assistant", "content": raw or text_now},
-                                 {"role": "user", "content": f"[App note] {gap} Then give the complete final answer. "
+                                 {"role": "user", "content": f"[App note] {fact_note} Then give the complete final answer. "
                                   "(This note is from the app, not the user.)"}]
                     continue
                 elif (nudge_ok("essential") and not links_nudged and used_tools and work_mode and not run.tools_off and ctx.sourced
@@ -2284,6 +2212,23 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                   "your tool results), or remove it, in the answer and in every file that holds it. "
                                   "Then give the complete final answer. (This note is from the app, not the user.)"}]
                     continue
+                elif (nudge_ok("essential") and not syntax_nudged and used_tools and work_mode and not run.tools_off
+                      and ctx.files_changed and len(text_now) >= 40 and not is_announcement(text_now)
+                      and (broken_now := __import__("app.tools.file_tools", fromlist=["broken_files"]).broken_files(
+                          root, ctx.files_changed))):
+                    # F10 (benchmark 2026-12-10): "all four tests pass" over a users.py that did not compile. A file
+                    # of this task that does not parse is certain and actionable: sent back once with the exact line.
+                    syntax_nudged = True
+                    nudges_sent += 1
+                    held_answer, held_turn = text_now, tool_turns
+                    run.hold = True
+                    _emit(run, "reset_text")
+                    rows = "\n".join(f"- {p}, line {ln}: {msg}" for p, ln, msg in broken_now[:6])
+                    messages += [{"role": "assistant", "content": raw or text_now},
+                                 {"role": "user", "content": "[App note] These Python files of this task do not compile (the "
+                                  f"app compiled them):\n{rows}\nread_file each around that line, fix it, run the check "
+                                  "again, then give the final answer. (This note is from the app, not the user.)"}]
+                    continue
                 elif (nudge_ok("essential") and not edit_nudged and used_tools and work_mode and not run.tools_off
                       and (failed_now := dict(getattr(run, "failed_edits", None) or {}))
                       and len(text_now) >= 40 and not is_announcement(text_now)):
@@ -2303,55 +2248,30 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                   "write_file the whole file), then give the final answer. If a change is in fact not "
                                   "needed there, say why in the answer. (This note is from the app, not the user.)"}]
                     continue
-                elif (nudge_ok("soft") and used_tools and work_mode and not run.tools_off and pending_nudges < 8
-                      and not _mcp_picked(clean_text)
-                      and open_todos and pending_nudges < (1 if run.todo_closed else 2)
-                      and len(text_now) >= 200 and not is_announcement(text_now)
-                      # an honest "this part failed / could not be done" after a reminder is the answer, not a loop
-                      and not (pending_nudges and admits_failure(text_now))):
-                    # (A short note or an announcement - "now I write app.js, reading api.php in parallel:" with the
-                    # call missing - is not a summary: the plain "continue" below handles it. This heavy note on every
-                    # such turn made weak models re-plan, re-read and close items they had not done.)
-                    # A long "summary" while planned items were never started (product page, cart, checkout, profile,
-                    # tests): the task was reported finished half way (round 5). Not an answer yet - carry on with the
-                    # open items; the summary waits until they are done.
-                    pending_nudges += 1
-                    nudges_sent += 1  # Y12: the task's nudge budget
-                    held_answer, held_turn = text_now, tool_turns
-                    run.hold = True
-                    _emit(run, "reset_text")
-                    _step(run, "note", "tools", "done", ui_text(_ui(lang), "ai_note_open_todos", NOTES["open_todos"]["en"],
-                                                                n=len(open_todos)))
-                    messages += [{"role": "assistant", "content": raw or text_now},
-                                 {"role": "user", "content": "[App note] Open items: " f"{todo_board(run)}. "
-                                  + ("An item already done: say so in the answer. " if run.todo_closed else
-                                     "An item already done: todo done=[its number], never redo it. ")
-                                  + "Do the first item really open, then the final answer."}]
-                    continue
                 elif used_tools and len(text_now) >= 200 and not is_announcement(text_now) and open_todos:
-                    # A real final answer with the list left unticked: finish instead of making the model
-                    # write the answer twice. The open items stay open (the app does not claim them done); the
-                    # answer's status block lists them.
+                    # A real final answer with the list left unticked (Sorun 13): the list is bookkeeping, so the app
+                    # closes the open items itself instead of a note sending the model back or the task ending
+                    # "not finished". Real open work shows through the kept facts (failed command / edit, missing
+                    # deliverable) in the status block.
                     keep_held(text_now)
                     await fix_language("".join(visible).strip())
                     flag_unresolved()
-                    status = "budget"
-                    run.end = {**run.end, "why": "answer_open_todos", "tail": raw[-600:]}
+                    if settle_ok(text_now):
+                        settle_open_todos(run)
+                    run.end = {**run.end, "why": "answer_open_todos_closed", "tail": raw[-600:]}
                     break
-                elif used_tools and nudges < (6 if opts.get("goal_mode") or (run.factory and open_todos) else 3) and work_mode and (
-                        not text_now or is_announcement(text_now) or open_todos):
-                    # The model stopped mid-task: it announced a next step without calling a tool, returned
-                    # nothing, or left to-do items open. Ask it to carry on (the Claude-style agent loop).
+                elif used_tools and nudges < (6 if opts.get("goal_mode") or run.factory else 3) and work_mode and (
+                        not text_now or is_announcement(text_now)):
+                    # The model stopped mid-task: it announced a next step without calling a tool, or returned
+                    # nothing. Ask it to carry on (the Claude-style agent loop).
                     nudges += 1
                     if text_now:
                         _step(run, "note", role, "done", text_now)
                     _emit(run, "reset_text")
-                    left = "; ".join(t["content"] for t in open_todos)
                     messages += [{"role": "assistant", "content": raw or "(no reply)"},
-                                 {"role": "user", "content": "Continue the task now: call the tools for the next step "
-                                  "instead of describing it." + (f" Unfinished to-do items: {left}." if left else "")
-                                  + " When everything is really finished, reply with a short final summary of what was "
-                                  "done and how to use it."}]
+                                 {"role": "user", "content": "[App note] Continue the task now: call the tools for the next step "
+                                  "instead of describing it. When everything is really finished, reply with a short "
+                                  "final summary of what was done and how to use it."}]
                     continue
                 elif not text_now and empty_retries < (4 if run.factory and stage_left() else 2):
                     # Nothing visible and no tool call (only reasoning, or a call the model never sent): an empty
@@ -2361,7 +2281,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     empty_retries += 1
                     left = stage_left()
                     messages += [{"role": "assistant", "content": raw or "(no reply)"},
-                                 {"role": "user", "content": "Your last turn produced no answer and no tool call. "
+                                 {"role": "user", "content": "[App note] Your last turn produced no answer and no tool call. "
                                   "If you meant to use a tool, call it now with the available tools; otherwise write "
                                   "the answer." + (f" Open stage: {left}. Continue it with a tool call now." if left else "")}]
                     continue
@@ -2369,8 +2289,8 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     keep_held(text_now)
                     await fix_language("".join(visible).strip())
                     flag_unresolved()
-                    if open_todos and work_mode:
-                        status = "budget"
+                    if open_todos and work_mode and text_now and settle_ok(text_now):
+                        settle_open_todos(run)  # Sorun 13: an answer ends the list; the app closes it
                     run.end = {**run.end, "why": "answer" if text_now else "empty_reply", "tail": raw[-600:],
                                "nudges": nudges, "empty_retries": empty_retries, "work_mode": bool(work_mode),
                                "open_todos": len(open_todos)}
@@ -2390,7 +2310,15 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             run.hold = False
             _emit(run, "reset_text")  # interim narration is kept in the trace, not in the final answer
             narration = "".join(visible).strip()
-            if narration and not run.noted:
+            # Bulgu 9: the very same explanation written again ("PDF and Word ... switching to HTML" at steps 18 and
+            # 170) is a loop even when the calls differ (another format each time): counted like repeated calls.
+            said = re.sub(r"\W+", " ", narration.lower()).strip()
+            said_again = False
+            if len(said) >= 80:
+                seen_said = run.__dict__.setdefault("said", {})
+                seen_said[said] = seen_said.get(said, 0) + 1
+                said_again = seen_said[said] == 2
+            if narration and not run.noted and not said_again:
                 _step(run, "note", role, "done", narration)
             failure = None
             if calls:
@@ -2424,6 +2352,8 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 _ledger_turn(run, ctx, clean_text)
             else:
                 results = []
+                from .stream_parser import join_split_edits
+                parsed = join_split_edits(parsed)  # F4: one SEARCH/REPLACE block sent as two edit_file calls
                 for call in parsed:
                     if call and call.arguments is not None and call.name in TOOLS:
                         call.args, call.body = split_args(call.name, call.arguments)
@@ -2458,7 +2388,16 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 marks = run.__dict__.setdefault("stage_clock", {})
                 if key and key not in marks:
                     marks[key] = time.monotonic()
-                limit = (25 if router.is_local(turn_model) else 12) * 60
+                # Sorun 15 (2026-12-09): the stage's time follows this model's measured pace - about 12 turns at its
+                # median turn time (8-45 min) - instead of a fixed 12 / 25 min that cut a slow model mid-stage and
+                # let a fast one idle. Until 3 turns are measured, the old fixed value.
+                # plan 4: this model's own turns only (a task that switched models mixed a fast and a slow pace)
+                took = sorted(float(t.get("total_ms") or 0) for t in (run.perf.get("turns") or [])
+                              if t.get("total_ms") and t.get("model", turn_model) == turn_model)
+                if len(took) >= 3:
+                    limit = min(45 * 60, max(8 * 60, took[len(took) // 2] / 1000 * 12))
+                else:
+                    limit = (25 if router.is_local(turn_model) else 12) * 60
                 spent = time.monotonic() - marks[key] if key else 0
                 if key and spent > limit and key not in run.__dict__.setdefault("stage_warned", set()):
                     run.stage_warned.add(key)
@@ -2473,6 +2412,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     # retest, I1): the app itself moves on. The long stage goes to the end of the list, still open,
                     # and the next stage starts, so the later deliverables get their time.
                     run.stage_moved.add(key)
+                    marks.pop(key, None)  # plan 4: when its turn comes back, the stage's time starts again
                     cur["status"] = "pending"
                     run.todos.remove(cur)
                     run.todos.append(cur)
@@ -2507,9 +2447,8 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     messages.append({"role": "user", "content": "[App note] You have only been updating the to-do "
                                      "list for several turns. The list is closed now (the app keeps it). Do the next "
                                      "real step with the other tools, or write the final answer if the work is done."})
-            if (tool_turns == 1 and not run.todos and ctx.files_changed and "todo" in (offer or ())
-                    and not chat_only and len(clean_text) >= 150):
-                messages.append({"role": "user", "content": "If several steps remain, track them with todo alongside the next action. Include the acceptance checks from the request."})
+            # Plan 11 (2026-12-09): the unlabeled "If several steps remain, track them with todo..." after the first
+            # tool turn is gone - it read as the user's words and made models open a list for one-step work.
             # Any loop, whatever the tools and whether they "succeed": the same set of calls as in an earlier round of
             # this task (start expo / read App.js, twenty times; list / start / open, again and again). The third time
             # the model is told to stop repeating, the fourth time the tools are closed and it must answer.
@@ -2540,6 +2479,12 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             round_sig = hashlib.sha1(json.dumps(sig_items, ensure_ascii=False, default=str).encode()).hexdigest()
             if sig_items:
                 round_sigs[round_sig] = round_sigs.get(round_sig, 0) + 1
+            if said_again and not run.tools_off and (not sig_items or round_sigs[round_sig] < 3) and nudge_ok("essential"):
+                nudges_sent += 1
+                messages.append({"role": "user", "content": "[App note] You wrote this same explanation earlier in "
+                                 "this task, word for word: the same plan again is a loop. Do not repeat it. Either "
+                                 "the work is done - then answer with the result - or say in one line what is still "
+                                 "missing and do that one thing."})
             if not sig_items:
                 pass
             elif round_sigs[round_sig] in (3, 4) and not run.tools_off:
@@ -2625,16 +2570,10 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 elif playbook:  # a well-known failure: name its real alternatives instead of a web search
                     messages[-1] = {**messages[-1], "content": (messages[-1].get("content") or "")
                                     + f"\n\n[App note: {playbook}]"}
-                elif work_mode and not getattr(run, "search_hinted", False):
-                    # A new error: look it up before guessing a fix (current package ids, flags, versions change).
-                    # The web tools open for the rest of the task. Once per task: asked on every new error, an
-                    # ordinary fix-and-test cycle became a web search after every test run.
-                    run.search_hinted = True
-                    run.unlocked.add("web")
-                    hint = ("\n\n[App note: before the next fix, do ONE short web_search for this exact error with the "
-                            "command/tool and this OS (e.g. the error line + program name), then fix based on what the "
-                            "sources say. Skip the search only if the cause is obvious (a typo, a wrong path).]")
-                    messages[-1] = {**messages[-1], "content": (messages[-1].get("content") or "") + hint}
+                # Plan 12 (2026-12-09): a first, new error gets no "do ONE web_search before the next fix" note and no
+                # web tools opened mid-task: most errors are fixed from their own text (a typo, a path), the note sent
+                # models to the web for them, and a tool set changed mid-task broke the local prompt cache. The web is
+                # suggested only when the SAME error comes back (above).
                 last_failure, role = signature, "debugger"
                 # The shown number counts every debug round of the task (#1, #2, #3...); debug_attempts above restarts per
                 # problem and is only the internal limit - shown, it went #1 #2 #1 #1 and read as a bug (P1-8).
@@ -2712,6 +2651,16 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 except Exception:  # noqa: BLE001
                     block = ""
                 answer = (block + "\n\n" + best) if block else best
+            if not answer and status in ("cancelled", "error"):
+                # A stopped run kept nothing of what streamed: a 20-minute, 8.6 MB reply could not be looked at
+                # afterwards (benchmark 2026-12-09). The trace keeps the tail of the text / the call being written.
+                try:
+                    tail = ("".join(visible) or run.partial_tag
+                            or "".join(s for slot in run.partial_args.values() for s in slot["args"][-400:]))
+                    if tail:
+                        run.end = {**(run.end or {}), "stream_tail": tail[-1500:]}
+                except Exception:  # noqa: BLE001 - diagnosis never breaks the task's end
+                    pass
             no_final = False
             if not answer and status == "ok" and (ctx.files_changed or ctx.commands):
                 no_final = True
@@ -2720,11 +2669,26 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 files = list(dict.fromkeys(ctx.files_changed))[-15:]
                 last_err = [ln for ln in without_todo_line(locals().get("unresolved") or "").strip().splitlines()
                             if ln.strip() and not ln.lstrip().startswith(("[App", "[To-do"))][-1:] or [""]
-                answer = ui_text(_ui(lang), "ai_no_final", "The model stopped without writing a final answer. Done in this "
-                                 "task: {files}.{err} Write \"continue\" to let it go on.",
-                                 files=", ".join(f"`{f}`" for f in files) or "-",
-                                 err=(" " + ui_text(_ui(lang), "ai_no_final_err", "Last error: {e}", e=last_err[0][:200]))
-                                 if last_err[0] else "")
+                try:
+                    finished = (not last_err[0] and run.todos and all(t.get("state", t.get("status")) == "completed"
+                                                                       for t in todo_states(run, len(ctx.files_changed)))
+                                and deliverables_ready(run, ctx, clean_text, "", root))
+                except Exception:  # noqa: BLE001 - when unsure, the plain "stopped" message
+                    finished = False
+                if finished:
+                    # Plan 39 (2026-12-09): every item is done and nothing measured fails - the empty last turn is no
+                    # unfinished task: a short close from the app's own record, no "write continue" (the user did, and
+                    # the model redid finished work).
+                    no_final = False
+                    answer = ui_text(_ui(lang), "ai_no_final_done", "The task is finished (all {n} planned steps are "
+                                     "done). Files: {files}.", n=len(run.todos),
+                                     files=", ".join(f"`{f}`" for f in files) or "-")
+                else:
+                    answer = ui_text(_ui(lang), "ai_no_final", "The model stopped without writing a final answer. Done "
+                                     "in this task: {files}.{err} Write \"continue\" to let it go on.",
+                                     files=", ".join(f"`{f}`" for f in files) or "-",
+                                     err=(" " + ui_text(_ui(lang), "ai_no_final_err", "Last error: {e}",
+                                                        e=last_err[0][:200])) if last_err[0] else "")
             if run.kept_answers:  # answers finished before a follow-up message came in: they lead the final message
                 answer = "\n\n---\n\n".join([*run.kept_answers, answer] if answer else run.kept_answers)
             # Images and web pages the task produced (also by scripts) are shown under the answer.
@@ -2742,19 +2706,33 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             # done for a task that had stopped at item 3.)
             # Items nobody ticked stay open at the end (the app used to tick them all with a final answer: 7/7 done
             # for tasks whose tests still failed); their verification state is sent with the list.
+            warned = False
             if run.todos:
+                if run.__dict__.get("user_ok") and status == "ok":
+                    # Plan 33 (2026-12-09): the user said the result is right - the list is closed with it (it stayed
+                    # "1/5" and the task was stored half done, with "continue" and "undo" under an approved answer).
+                    settle_open_todos(run)
                 unresolved = unresolved_todos()
                 run.todos = todo_states(run, len(ctx.files_changed))
                 for item in run.todos:
                     item["status"] = item["state"]  # only an item whose own check failed is open again (T1)
                 if status == "ok" and work_mode and unresolved:
-                    status = "budget"
+                    # Plan 32: an answer was written - open items are a warning on it, not an unfinished task; only an
+                    # end without an answer is resumable
+                    if no_final or not answer:
+                        status = "budget"
+                    else:
+                        warned = True
                 _emit(run, "todos", todos=run.todos)
-            # The answer went out under the app's own "not finished" warning (a promised file is not on disk, a check
-            # still fails, an edit was not applied): the task is not "ok" either. It is kept resumable like a task
-            # with open items (night run 2026-12-08: a "not delivered" answer was recorded as ok).
+            # The answer went out under the app's own "not finished" warning. A promised file that is not on disk is
+            # unfinished work (kept resumable, night run 2026-12-08); the engine's other status rows (a check, an edit)
+            # are a warning on a written answer: "continue" and "undo" under a finished task told the user to redo or
+            # throw away work that was done (plan 32, 2026-12-09).
             if status == "ok" and work_mode and run.end.get("open_warning"):
-                status = "budget"
+                if run.end.get("open_warning") == "not_delivered":
+                    status = "budget"
+                else:
+                    warned = True
             timing = _timing(run)
             PERF.append({**timing, "status": status, "model": model, "at": time.time()})
             if status in ("ok", "error", "budget"):
@@ -2773,11 +2751,23 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     pass
             if status == "ok":
                 _drop_checkpoint(session["id"])  # finished: nothing to resume
+                if ctx.files_changed and work_mode:
+                    # F11: unused imports in the Python files this task wrote are removed by the app (safe fix), not
+                    # left to a model that ignored the note in every benchmark run.
+                    from ..tools.registry import drop_unused_imports
+                    py = [Path(f) if Path(f).is_absolute() else root / f for f in dict.fromkeys(ctx.files_changed)
+                          if str(f).endswith(".py")]
+                    if py and (n_unused := await drop_unused_imports(py)):
+                        _step(run, "note", "tools", "done", ui_text(_ui(lang), "ai_note_unused_imports",
+                              "Removed {n} unused import(s) from the Python files this task changed (ruff F401 safe "
+                              "fix).", n=n_unused))
                 if ctx.files_changed or ctx.commands:
                     try:  # important events stay in memory (Environment > Memory > Project / Chat history)
                         from .. import environment as _envmod, memory as _memory
                         if _envmod.auto_memory():
-                            files = list(dict.fromkeys(ctx.files_changed))
+                            # only files still on disk: a deleted stray copy is no file this task made
+                            files = [f for f in dict.fromkeys(ctx.files_changed)
+                                     if (Path(f) if Path(f).is_absolute() else root / f).exists()]
                             _memory.log_event(project["id"] if project else None, " ".join(clean_text.split())[:140]
                                               + (f" → {len(files)} " + ("dosya" if lang == "tr" else "files")
                                                  + (": " + ", ".join(files[:5]) if files else "") if files else "")
@@ -2803,6 +2793,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             db.add_message(session["id"], "assistant", answer,
                            {"steps": run.steps, "status": status, "model": model, "todos": run.todos, "outputs": outputs,
                             "resumable": resumable,
+                            **({"warn": True} if warned else {}),
                             **({"factory": True} if run.factory else {}),
                             "timing": timing, **({"changes": changed} if changed else {}),
                             **({"docs": docs_made} if docs_made else {}),
@@ -2839,16 +2830,35 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 # No turn finished (cancelled, error, a stop while the first reply was being written): the fixed
                 # prompt measured before the request. It was left out and the meter fell to "158 / 14K (1%)".
                 static = FIXED_EST.get(session["id"], 0)
-            next_estimate = int(estimate_tokens(_history(session["id"])) * ratio + static)
-            used = run.session.get("context_used") or next_estimate
+            # one conversion for every count the meter shows (_shown_tokens: estimate -> provider units)
+            hist_now = _history(session["id"])
+            next_estimate = _shown_tokens(estimate_tokens(hist_now), model) + int(static)
+            # What the next message carries (the comment below), not the live peak of the task: the peak counted the
+            # whole written output and left the meter at 100% after the task (2026-12-09). The peak stays in _peak.
+            used = next_estimate or run.session.get("context_used") or 0
             # The meter then shows this (what the NEXT message carries: the task's tool traffic is left out), plus
             # the largest request of the finished task, so "34K during the task, 16K after" is explained, not hidden.
-            stored = {**(run.stats or {}), "_next_estimate": next_estimate, **({"_peak": run.ctx_peak} if run.ctx_peak else {})}
+            # The parts are those of the SAME count as the header (what the next message carries): the last turn's
+            # parts (with the task's tool traffic) under a header without it read 13K over ~26K of parts (2026-12-09).
+            fixed_parts = {k: v for k, v in (run.stats or {}).items() if k in ("system", "tools", "skills", "project", "state")}
+            try:
+                next_parts = context_breakdown(fixed_parts, hist_now, next_estimate) if next_estimate else dict(run.stats or {})
+            except Exception:  # noqa: BLE001 - a breakdown must never break the end of a task
+                next_parts = dict(run.stats or {})
+            stored = {**next_parts, "_next_estimate": next_estimate, **({"_peak": run.ctx_peak} if run.ctx_peak else {})}
             db.execute("UPDATE sessions SET context_used=?, context_stats=? WHERE id=?",
                        (used, json.dumps(stored) if stored else None, session["id"]))
             _emit(run, "done", status=status, text=answer, steps=run.steps, context_used=used, todos=run.todos, factory=run.factory,
                   outputs=outputs, timing=timing, changes=changed, resumable=resumable)
             done_sent = True
+            # Over the threshold for the next message: compress now, in the background, instead of leaving the meter
+            # red until the user writes again (the next task waits for it, see _await_bg_compress).
+            try:
+                lim = ctx_info["current"] * ctx_info["threshold"] / 100 - min(8192, ctx_info["current"] // 5)
+                if status == "ok" and 0 < ctx_info["threshold"] < 100 and next_estimate > lim > 0:
+                    BG_COMPRESS[session["id"]] = asyncio.create_task(_bg_compress(session["id"], model, lim * 0.5))
+            except Exception:  # noqa: BLE001 - never breaks the end of a task
+                pass
             try:  # the chat's bell (right panel): an OS notification, and push to paired phones
                 from .. import notifier
                 notifier.chat_turn_finished(session, status, answer)

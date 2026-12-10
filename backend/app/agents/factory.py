@@ -52,6 +52,8 @@ NAME): import os, zipfile; out = "dist/NAME.zip"; os.makedirs("dist", exist_ok=T
 skip]) for f in fs if not f.endswith(".zip") and f != ".env"]; z.close(). Never walk "." without skipping dist/: \
 the archive would pack itself until the disk is full.
 End with a short report: the URL, demo logins, the package path, what was tested.]"""
+# The tools the note names: their groups are opened with the factory (orchestrator), so every call it asks for exists.
+NOTE_TOOLS = {"wsl_env", "team", "browser_check", "start", "run"}
 
 
 # What each stage is to the evidence checks (tooling.item_kind): set here, never guessed from the stage's words, so

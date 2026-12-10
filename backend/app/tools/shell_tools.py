@@ -21,9 +21,15 @@ from .registry import S, SHELLS, ToolContext, ToolResult, _path, _rel, clip, gat
 
 def _did_you_mean(ctx, name: str) -> str:
     """Up to five paths in the working folder with the same file / folder name (for a not-found answer)."""
+    hits = same_name(ctx, name)
+    return (". It exists at: " + ", ".join(hits) + " (use that path)") if hits else ""
+
+
+def same_name(ctx, name: str) -> list[str]:
+    """Up to five working-folder paths with this file / folder name."""
     from ..workspace import IGNORED
     if not name:
-        return ""
+        return []
     hits: list[str] = []
     seen = 0
     low = name.lower()
@@ -33,8 +39,7 @@ def _did_you_mean(ctx, name: str) -> str:
         hits += [_rel(ctx, Path(d) / x) for x in dirs + files if x.lower() == low]
         if len(hits) >= 5 or seen > 20000:  # a huge folder: stop looking, the hint is only a help
             break
-    hits = hits[:5]
-    return (". It exists at: " + ", ".join(hits) + " (use that path)") if hits else ""
+    return hits[:5]
 
 
 DEFAULT_SHELL = "powershell" if sys.platform == "win32" else "bash"
@@ -190,12 +195,66 @@ def _last_statement(command: str) -> str:
     return (lines[-1].rsplit(";", 1)[-1] if lines else "")
 
 
+# Bash's null device in a PowerShell command: `cd x 2>/dev/null` failed with "C:\dev\null not found" (twice in one
+# task, benchmark 2026-12-10). PowerShell's own is $null; &> (all streams) is *> there.
+DEV_NULL = re.compile(r"(?<![\w/])(&>|\d?>>?)\s*/dev/null\b")
+# python -c "..." written with bash quoting: code over several lines and \" inside. PowerShell has no \" escape -
+# the quote ends the string and the rest is a parse error (two tasks, benchmark 2026-12-10).
+PY_C = re.compile(r"(?<![\w.-])((?:python3?|py)(?:\.exe)?)\s+-c\s+\"")
+
+
+def _logical_lines(command: str) -> list[str]:
+    """Lines of a command, a quoted string that spans lines kept whole (its && / || are not chain operators)."""
+    out, buf, quote = [], "", ""
+    for ch in command:
+        if quote:
+            quote = "" if ch == quote else quote
+        elif ch in "'\"":
+            quote = ch
+        elif ch == "\n":
+            out.append(buf)
+            buf = ""
+            continue
+        buf += ch
+    return out + [buf]
+
+
+def _py_inline(command: str) -> tuple[str, str]:
+    """(here-string definitions, command): each bash-quoted python -c "code" that PowerShell cannot parse becomes
+    `$__pyN | python -X utf8 -` with the code, bash escapes undone, in a literal here-string."""
+    pre, out, pos, n = "", "", 0, 0
+    for m in PY_C.finditer(command):
+        if m.start() < pos:
+            continue
+        i, code, raw = m.end(), "", False
+        while i < len(command) and command[i] != '"':
+            if command[i] == "\\" and i + 1 < len(command) and command[i + 1] in '"\\$`':
+                raw = raw or command[i + 1] == '"'
+                code += command[i + 1]
+                i += 2
+                continue
+            code += command[i]
+            i += 1
+        if i >= len(command) or not (raw or "\n" in code) or re.search(r"(?m)^'@", code):
+            continue  # unclosed, simple enough for PowerShell as it is, or the code would close the here-string
+        n += 1
+        pre += f"$__py{n} = @'\n{code}\n'@\n"
+        out += command[pos:m.start()] + f"$__py{n} | {m.group(1)} -X utf8 -"
+        pos = i + 1
+    return pre, out + command[pos:]
+
+
 def ps_script(command: str, pwsh: bool) -> str:
     """Script text for PowerShell: compatibility shims, && / || chains (5.1 only) and a real exit code."""
+    command = DEV_NULL.sub(lambda m: ("*>" if m.group(1) == "&>" else m.group(1)) + "$null", command)
     quiet = bool(PS_QUIET.search(_last_statement(command)))
+    pre = ""
+    if "@'" not in command and '@"' not in command:
+        pre, command = _py_inline(command)
     if not pwsh and "@'" not in command and '@"' not in command:  # here-strings stay as written
         command = "\n".join(ps_chain(l) if ("&&" in l or "||" in l) and not l.rstrip().endswith("`") else l
-                            for l in command.split("\n"))
+                            for l in _logical_lines(command))
+    command = pre + command
     if quiet:  # a silenced cmdlet error is not a failure; a native program's own exit code still counts
         return (PS_SHIM + _bash_shim() + command
                 + "\nif ($LASTEXITCODE -and -not $global:__aiiq_failed) { exit $LASTEXITCODE }"
@@ -814,8 +873,8 @@ def _real_places(ctx, out: str) -> str:
         for n in names:
             if n in files and len(found.setdefault(n, [])) < 4:
                 found[n].append(_rel(ctx, Path(dirpath) / n))
-    lines = [f"{n}: " + (", ".join(found[n]) if found.get(n) else "no file with this name exists in the project - "
-                                                                    "it was never written; create it first") for n in names]
+    lines = [f"{n}: " + (", ".join(found[n]) if found.get(n) else "no file with this name is in the project now "
+                                                                    "(check the name, or create it first)") for n in names]
     cwd = _rel(ctx, _path(ctx, ctx.shell_cwd or "."))
     return (f"\n[App note: commands run in {cwd}. Where these files really are (paths from the task folder): "
             + "; ".join(lines) + "]")

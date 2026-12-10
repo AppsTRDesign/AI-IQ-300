@@ -86,7 +86,10 @@ def test_verified_pdf_closes_its_check_item(monkeypatch):
     run = _Run(_todos())
     tooling._auto_todo(run, "hardware_info", {}, ToolResult(True, "{}"), 0)
     assert run.todos[0]["status"] == "completed" and run.todos[0]["verify"] == "verified"
-    res = ToolResult(True, "generated donanim_raporu.pdf (48 KB). Verification: PASS.", {"path": "donanim_raporu.pdf"})
+    # plan 1 (2026-12-09): the verdict is read from the verification data make_doc returns (PARTIAL counts as made);
+    # the old "Verification: PASS" text is no longer in its output
+    res = ToolResult(True, "generated donanim_raporu.pdf (48 KB)",
+                     {"path": "donanim_raporu.pdf", "verification": {"status": "PARTIAL", "codes": ["HEADING_NOT_STYLED"]}})
     tooling._auto_todo(run, "make_doc", {"path": "donanim_raporu.pdf"}, res, 1)
     assert [t["status"] for t in run.todos] == ["completed", "completed", "completed"]
     assert all(t.get("verify") == "verified" for t in run.todos)

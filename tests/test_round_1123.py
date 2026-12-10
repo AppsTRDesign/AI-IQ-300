@@ -98,9 +98,12 @@ def test_sysinfo_parts_all_start_with_now(monkeypatch):
     import json
     monkeypatch.setattr(sysinfo, "_details", lambda: {"cpu": [{"Name": "Test CPU", "L2CacheSize": 1024}]})
     sysinfo._cache.clear()
-    for part, key in (("summary", "system"), ("hardware", "hardware"), ("mobile", "mobile")):
+    data = json.loads(sysinfo.report("summary"))
+    assert "now" in data and data["now"]["date"] and "system" in data
+    # The detail parts leave "now" out: called together they repeated the same block (2026-12-09)
+    for part, key in (("hardware", "hardware"), ("mobile", "mobile")):
         data = json.loads(sysinfo.report(part))
-        assert "now" in data and data["now"]["date"] and key in data
+        assert "now" not in data and key in data
     assert json.loads(sysinfo.report("summary"))["system"]["cpu"] == "Test CPU"
     sysinfo._cache.clear()
 

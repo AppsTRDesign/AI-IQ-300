@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:  # annotations only (runstate imports this module's neighbours)
     from .runstate import Run  # noqa: F401
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, VISUAL_ASK, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 from .continuity import _short_desc  # noqa: F401
 
 
@@ -181,16 +181,26 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
     # Static part first (the same for every chat on this model): identity, rules, capability map.
     parts = [SYSTEM_CORE.format(model=model, os_name=OS_NAME)]
     if tools is None or tools & WORK_TOOLS:
-        parts.append(WORK_RULES_LEAN if lean else WORK_RULES)
+        rules = WORK_RULES_LEAN if lean else WORK_RULES
+        if native:
+            # 25c (2026-12-10): native calls carry edit_file's old / new as fields; the SEARCH/REPLACE wording is the
+            # text protocol's and made native models put markers inside `old`.
+            rules = rules.replace("(short exact SEARCH/REPLACE)", "(old = a few exact lines copied from the file, "
+                                  "new = their replacement)")
+        parts.append(rules)
         split = int((load_settings().get("agent") or {}).get("split_write_chars") or 0)
         if split > 0:  # Settings > Agent: the user wants very large files written in parts
             parts.append(f"- Files longer than ~{split:,} characters: write the first part with write_file, then each "
                          "next part with write_file append=true (continue exactly where the previous part ended).")
-        parts += [(RULE_TOPICS_LEAN.get(k) if lean else None) or RULE_TOPICS[k][1] for k in sorted(topics) if k in RULE_TOPICS]
+    # Rules picked by THIS request (topics, web tools offered) go after the static part, so a new task of the chat
+    # keeps the cached prefix: placed here they changed the prompt's start, and a CPU model read all ~4.3K tokens of
+    # it again at every task (91 s, 2026-12-09).
+    request_rules = [(RULE_TOPICS_LEAN.get(k) if lean else None) or RULE_TOPICS[k][1]
+                     for k in sorted(topics) if k in RULE_TOPICS] if (tools is None or tools & WORK_TOOLS) else []
     if tools is None or tools & WEB_TOOLS:
-        parts.append(WEB_RULES)
+        request_rules.append(WEB_RULES)
     if (tools is None or "web_screenshot" in tools) and not lean:
-        parts.append(SCREENSHOT_RULE)
+        request_rules.append(SCREENSHOT_RULE)
     asks_abilities = bool(ABILITY_ASK.search(request or ""))
     if tools is None or "need_tools" in tools:
         parts.append(CAPABILITIES_LEAN if lean else CAPABILITIES)
@@ -226,6 +236,13 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
         core = None if tools is None else (tools & CORE_TOOLS) or tools
         extra_tools = set() if tools is None else tools - core
         parts.append(TAG_PROTOCOL.format(tools=tools_prompt(core, compact or lean, lean)))
+        from ..llm import families as _families
+        if (fam := _families.resolve(model))["dialect"] not in ("", "tag"):
+            # 25c: a family trained on its own call format (here on the text protocol: a local server, or native
+            # calls switched off) mixed it into ours and its markup landed in files (FINDINGS item 1). One line,
+            # naming the format it must not mix in.
+            parts[-1] += (f"\nWrite every call in the <tool name=...> form above only - never your own call format "
+                          f"({fam['text_format'] or fam['dialect']}) and never inside a file's content.")
         sizes["tools"] = tokens.count(parts[-1])
     else:
         sizes["tools"] = 0  # native tool definitions travel beside the prompt: counted once per turn
@@ -278,6 +295,9 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
         parts.append(choose + "\n".join(f"- {k}: {_short_desc(v, 160)}" for k, v in available.items()))
         sizes["skills"] = tokens.count(parts[-1])
     parts += tail
+    if request_rules:
+        parts += request_rules
+        sizes["system"] += sum(map(tokens.count, request_rules))
     mem = chat_memory or {}
     if mem.get("groups") or mem.get("skills"):
         # What this chat already opened and used: the model does not ask for it again (no need_tools round trip).

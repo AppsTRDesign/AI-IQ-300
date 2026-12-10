@@ -4,6 +4,21 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](PROJECT_STATE.md).
 
+## New in v1.1.0 (agent benchmark against Cline, every benchmark finding fixed, successful tasks no longer reported unfinished)
+
+This version adds a benchmark of AI IQ 300 against Cline and fixes everything the benchmark and the 9 December review found. The fixes are listed in [eval/agents-benchmark/FINDINGS.md](eval/agents-benchmark/FINDINGS.md), items 1-35.
+
+- **Agent benchmark:** [eval/agents-benchmark](eval/agents-benchmark/README.md) gives AI IQ 300 and Cline the same 12 tasks (levels L1-L6) at the same moment, with the same model and through the same measuring proxy. The first attempt counts, and nothing is retried or corrected. Each run keeps its results and report in its own folder under `runs/`, and [runs/INDEX.md](eval/agents-benchmark/runs/INDEX.md) lists every run. In the newest run AI IQ 300 scored 97.1 against 87.9 with Nemotron 3 Ultra 550B and 99.8 against 91.4 with Nemotron 3.5 Super 120B. It won 11 of 12 tasks with each model and used 44-67% fewer tokens.
+- **A successful task is not "unfinished" any more:** a single wrong open record (a to-do item, a check or a status line) no longer turns a finished task into "budget" with a resume button and an undo card. Forgotten ticks close when no real gap is left. A command named in backticks in the answer is not taken for a missing file.
+- **Safer file edits:** the model's own call format no longer leaks into file content. A half SEARCH/REPLACE block is not turned into a deletion, and a block split over two calls is joined. An edit that breaks a Python or JSON file that parsed before is not saved, and the file content of failed edits no longer stays in the history.
+- **Model families:** one family profile is used for every call (single chat, teams, multi-model, skills and MCP). The profiles are new or updated for Qwen 3.5-4, Gemma 4, GLM, MiMo, GPT-6, Claude, Gemini 3, Kimi, MiniMax, DeepSeek and Devstral. Native tools are switched on for NVIDIA models, and reasoning is passed back where the family needs it.
+- **Providers:** OpenAI models that accept tools only on the Responses API switch to it on their own. Context length and capabilities are read from the provider's `/models/{id}` once, instead of being guessed from the name. On EVREN, the routed model, the thinking switch and the quota error codes are handled.
+- **MCP:** the tools of a server you name reach native-tool models as their own functions (up to 24).
+- **Fewer failed calls:** the prompt's file tree lists root files first. `read_file` reads the only file with the requested name when the path is wrong. Deleting a file that does not exist is not an error. In Windows PowerShell 5.1, `2>/dev/null`, `&&` / `||` and `python -c "..."` with quotes or line breaks work.
+- **Skills:** a long skill loads its first sections and its rules, plus an index of the rest. The model asks for a section with `part=`.
+- **Waiting:** the first-token wait for cloud models follows the waits measured on that machine.
+- **About page:** the roadmap is removed, because all of its items are done.
+
 ## New in v1.0.1 (v1.0.0 tested: PDF checks on fresh installs, a verified PDF closes its check item, Colibri panel polish)
 
 v1.0.0 was released without a test run; this version is that release tested and fixed (1018 tests, the mock evaluation 9/9, the Colibri panel against a stand-in `coli` server).

@@ -72,8 +72,18 @@ const Approval = memo(function Approval({ sid, a }) {
 });
 
 // Documents the run generated (make_doc, or a script the model ran: meta.docs), shown as clickable cards under the answer.
-const docsOf = (steps, made = []) => [...new Set([...(steps || []).filter((s) => s.status === "done" && s.data?.tool === "make_doc" && s.data.path)
-  .map((s) => s.data.path), ...(made || [])])];
+// A document deleted later in the same task (moved, replaced) gets no card: its card opened "Not Found".
+const docKey = (p) => String(p || "").replace(/\\/g, "/").replace(/^\.\//, "").toLowerCase();
+const docsOf = (steps, made = []) => {
+  const last = {};
+  for (const s of steps || []) if (s.status === "done" && ["make_doc", "delete_file"].includes(s.data?.tool) && s.data.path) last[docKey(s.data.path)] = s.data.tool;
+  const byKey = new Map();
+  for (const p of [...(steps || []).filter((s) => s.status === "done" && s.data?.tool === "make_doc" && s.data.path).map((s) => s.data.path), ...(made || [])]) {
+    const k = docKey(p);
+    if (last[k] !== "delete_file" && !byKey.has(k)) byKey.set(k, p);
+  }
+  return [...byKey.values()];
+};
 
 // Read an answer aloud (browser speech synthesis); a second click stops it.
 function SpeakButton({ m }) {
