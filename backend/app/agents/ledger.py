@@ -145,8 +145,8 @@ def path_data(rel: str) -> str:
 def env_line(output: str) -> str:
     """One line of facts from a system tool's JSON answer (os, cpu, ram, gpu...); the date part is left out (it is
     in every prompt anyway and would only make the ledger look stale)."""
-    try:
-        data = json.loads(output)
+    try:  # the first JSON value: a note after it made json.loads fail, and only the `now` block was stored
+        data = json.JSONDecoder().raw_decode((output or "").lstrip())[0]
     except (ValueError, TypeError):
         return _one_line(output, 240)
     if not isinstance(data, dict):
@@ -232,6 +232,9 @@ def _record(session_id: str, root: Path, *, request: str, answer: str, status: s
             docs.pop(d["path"], None)
             docs[d["path"]] = {"status": v["status"], "codes": list(v.get("codes") or [])[:8], "task": n,
                                "at": now, "committed": v.get("committed", True)}
+    # A document deleted since (moved, replaced) has no verdict any more: kept as PASS, a later task took the deleted
+    # PC_Raporu.pdf for a finished document (2026-12-09).
+    docs = {p: r for p, r in docs.items() if _size(root, p) is not None}
     docs = dict(list(docs.items())[-MAX_FILES:])
     # The other tools' verification (verification/engine.py): what is still FAILED / UNVERIFIED; a later PASS of
     # the same file / target clears it.

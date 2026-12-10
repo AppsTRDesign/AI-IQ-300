@@ -3,7 +3,7 @@ import {
   AlertTriangle, Archive, Brain, Bug, Check, ChevronDown, ChevronRight, FileCode2, FileText, FolderTree, GitCommit, Globe,
   Image, ListChecks, Loader2, MessageSquareText, Play, Search, ShieldAlert, Terminal, X, Trash2, Square, Cloud, Sparkles, RotateCw,
   FilePen, FileSearch, Users, BookMarked, Plug, Camera, MapPin, CornerDownRight, Cpu, Copy, Download,
-  Wand2, Clapperboard, Film, ScanEye, AudioLines, FileAudio, Gauge, Network,
+  Wand2, Clapperboard, Film, ScanEye, AudioLines, FileAudio, Gauge, Network, Info,
 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { FaviconStack, PhotoResults, SearchResults } from "./SearchCards";
@@ -45,10 +45,16 @@ const SYSTEM_KEY = { hardware_info: "step_system_hardware", software_info: "step
 
 // The label key of a step, the same on screen and in the exported Markdown (F3: the export said "Thinking" for a
 // finished thought; F4/F5: a finished debug round and a failed command read as still running / as success).
+// Notes the app itself wrote (their titles from the orchestrator); every other note is the model's own text (its role
+// as the title). Shown apart, so a reader can tell the app's notes from what the model wrote (audit Bulgu 41).
+const APP_NOTES = new Set(["language", "context", "tools", "resume", "memory", "budget", "salvage", "online", "loop", "factory", "process"]);
+const isAppNote = (step) => step.kind === "note" && APP_NOTES.has(step.title);
+
 function stepKey(step) {
   const [, key0] = KIND[step.kind] || [null, step.kind];
   const d = step.data || {};
   let key = step.kind === "retry" && OWN_RETRY.has(step.title) ? `step_retry_${step.title}` : key0;
+  if (step.kind === "note") return isAppNote(step) ? "step_note_app" : "step_note_model";
   if (step.kind === "document") {
     if (d.tool === "doc_template" || step.title === "doc_template") key = "step_document_template";
     else if (step.status === "error") key = "step_document_failed";
@@ -146,7 +152,7 @@ const Step = memo(function Step({ step: given }) {
       </div>
     );
   }
-  const [Icon] = KIND[step.kind] || [AlertTriangle];
+  const [Icon] = isAppNote(step) ? [Info] : KIND[step.kind] || [AlertTriangle];
   // A stream that stopped mid-file is not a busy provider: its own heading (the file is kept and continued).
   const label = stepKey(step);
   const d = step.data || {};

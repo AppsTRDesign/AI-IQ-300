@@ -22,6 +22,7 @@ function answerLocation(id) {
 // would otherwise stay stale until the panel is opened - this keeps them in sync without refetching every tick.
 let _ctxResyncAt = 0;
 let _ctxLiveAt = 0; // revision of the last live context event
+let _turnStats = null; // the parts of the current turn's request (live context events add the output to them)
 
 const readB64 = (file) => new Promise((res) => {
   const r = new FileReader();
@@ -323,9 +324,10 @@ export const useStore = create((set, get) => ({
       // A live count that arrived while this request was on its way is newer than the answer: keep it.
       const prev = get().context;
       const keepLive = _ctxLiveAt !== asked && prev && get().runs[sid];
-      set({ context: keepLive ? { ...ctx, used: prev.used, stats: prev.stats ?? ctx.stats,
+      // sid: whose numbers and Outputs these are - the panel shows another chat's list never (Bulgu 15)
+      set({ context: { ...(keepLive ? { ...ctx, used: prev.used, stats: prev.stats ?? ctx.stats,
         current: prev.current ?? ctx.current, threshold: prev.threshold ?? ctx.threshold,
-        model: prev.model ?? ctx.model } : ctx });
+        model: prev.model ?? ctx.model } : ctx), sid: sid || null } });
     } catch {}
   },
 
@@ -376,7 +378,9 @@ export const useStore = create((set, get) => ({
   },
   newChat(projectId) {
     try { sessionStorage.removeItem("aiiq_tab"); } catch { /* no storage */ }
+    // the previous chat's outputs and count are not this new chat's (they stayed until the next load arrived)
     set((s) => ({ sessionId: null, messages: [], hasMore: false, loadingMessages: false, quotes: [], attachments: [], msgSel: null, view: "chat", sidebarOpen: false,
+      context: s.context ? { ...s.context, used: 0, stats: {}, outputs: [], summarized: false, sid: null } : null,
       ...(projectId ? { projectId, scope: "project" } : {}) }));
     get().loadContext();
   },
@@ -882,8 +886,20 @@ export const useStore = create((set, get) => ({
         if (sid === s.sessionId) {
           context = p.used;
           if (p.stats && p.current) {
-            windowStats = { stats: p.stats, current: p.current, threshold: p.threshold, model: p.model };
+            windowStats = { stats: p.stats, current: p.current, threshold: p.threshold, model: p.model,
+              ...(p.compress_at ? { compress_at: p.compress_at } : {}) };
+            _turnStats = p.stats;
             workmemTick++;
+          } else if (p.out != null && _turnStats) {
+            // plan 7 (2026-12-09): while the model writes, the parts are the turn's request (scaled to the request
+            // size the provider reported) plus what was written so far - they add up to the header's count
+            const parts = Object.entries(_turnStats).filter(([k, v]) => !k.startsWith("_") && v > 0);
+            const sum = parts.reduce((a, [, v]) => a + v, 0) || 1;
+            const k = (p.base || sum) / sum;
+            const stats = Object.fromEntries(parts.map(([n, v]) => [n, Math.round(v * k)]));
+            stats.messages = (stats.messages || 0) + p.out;
+            for (const [n, v] of Object.entries(_turnStats)) if (n.startsWith("_")) stats[n] = v;
+            windowStats = { stats };
           }
           // The task's model can change mid-run (quota auto-switch, a team member's own model): refetch the
           // window/threshold for it every few seconds so the ring's percentage never compares `used` against a
@@ -927,11 +943,13 @@ export const useStore = create((set, get) => ({
       }
     }
     for (const id of logCopied) if (logs[id].length > 2000) logs[id] = logs[id].slice(-2000);
-    let ctxNext = context != null ? { ...s.context, ...windowStats, used: context } : null;
+    // live counts and outputs come only for the open chat (sid === s.sessionId above): they are this chat's
+    let ctxNext = context != null ? { ...s.context, ...windowStats, used: context, sid: s.sessionId } : null;
     if (newOut.length && (ctxNext || s.context)) {
       const base = ctxNext || s.context, seen = new Set();
-      const outputs = [...newOut.reverse(), ...(base.outputs || [])].filter((o) => !seen.has(o.path) && seen.add(o.path));
-      ctxNext = { ...base, outputs };
+      const mine = (base.sid ?? null) === (s.sessionId ?? null) ? base.outputs || [] : []; // never another chat's list
+      const outputs = [...newOut.reverse(), ...mine].filter((o) => !seen.has(o.path) && seen.add(o.path));
+      ctxNext = { ...base, outputs, sid: s.sessionId };
     }
     set({ runs, processes, logs, messages, modelStatus, lastSeq, fsTick, serversTick, memoryTick, workmemTick, boot, wfLive, wfApprovals, wfTick, ...(ctxNext ? { context: ctxNext } : {}) });
     if (refresh) get().refreshSessions();

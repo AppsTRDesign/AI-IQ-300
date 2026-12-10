@@ -196,7 +196,10 @@ GROUP_TOOLS = {
     "design": {"stock_photo", "web_screenshot", "generate_image", "render_diagram"},
     "browser": set(BROWSER_TOOLS),
     "places": {"places", "my_location"},
-    "docs": {"make_doc", "read_document", "doc_template", "render_diagram"},
+    "docs": {"make_doc", "read_document", "render_diagram"},
+    # Sorun 8 (2026-12-09): the template tool only when a template is asked for (the word, the template chip, the
+    # Template Creator skill): offered with every document it made models pick or build templates nobody asked for.
+    "templates": {"doc_template"},
     "memory": {"save_catalog", "recall"},  # remember is a core tool (always offered): kept in one place
     "project": {"impact", "symbols"},
     "team": {"team", "ask_model"},
@@ -213,7 +216,7 @@ GROUP_TOOLS = {
 }
 GROUPED = set().union(*GROUP_TOOLS.values())
 # A tool a skill / agent lists brings the tools it is used together with.
-SKILL_COMPANIONS = {"make_doc": {"doc_template", "read_document"}, "doc_template": {"read_document", "inspect_media"},
+SKILL_COMPANIONS = {"make_doc": {"read_document"}, "doc_template": {"make_doc", "read_document", "inspect_media"},
                     "write_file": {"edit_file"}, "read_file": {"read_document"}}
 
 
@@ -270,6 +273,8 @@ GROUP_WORDS = {
                          r"slides?|sunum|ki[şs]i(ler)?\b|rehber|contact|fatura|invoice|ajanda|hat[ıi]rlat|okunmam[ıi][şs]|"
                          r"unread|taslak|draft", re.I),
     "design": RULE_TOPICS["design"][0],
+    # the user's own words for a template (TR + EN; other languages pick the tool through need_tools)
+    "templates": re.compile(r"[şs]ablon|template|antetli|letterhead|kurumsal\s*kimlik|brand\s*(kit|style)", re.I),
     "mcp_setup": re.compile(r"\bmcp\b|model\s*context\s*protocol|ara[çc]\s*sunucu|tool\s*server|entegrasyon|"
                             r"integration|connector|ba[ğg]lay[ıi]c[ıi]", re.I),
     "media": re.compile(r"resim|g[öo]rsel|foto|video|\bses\b|ses\s*kayd|klip|film|g[öo]r[üu]nt[üu]|transkript|"
@@ -537,9 +542,10 @@ def _unread_files(text: str, root: Path, messages: list[dict]) -> list[str]:
 
 
 # Questions whose answer changes over time or that ask for sources: answering them from memory invents facts.
+# "kaynak kod" / "source code" / "open source" are code, not a request for cited sources (2026-12-09 audit)
 CURRENT_INFO = re.compile(r"güncel|bugün|şu an(ki)?|son (durum|haber|fiyat)|fiyat|kaç (tl|lira|dolar|euro)|döviz|"
-                          r"hava durumu|haber|kaynak|\b(link|202[5-9])\b|\b(current|latest|today|price|prices|cost|"
-                          r"news|weather|source|sources|cite)\b", re.I)
+                          r"hava durumu|haber|kaynak(?!\s*(?:kod|dosya))|\b(link|202[5-9])\b|\b(current|latest|today|"
+                          r"price|prices|cost|news|weather|cite)\b|(?<!open\s)\bsources?\b(?!\s+(?:code|files?)\b)", re.I)
 
 
 def needs_research(text: str) -> bool:
@@ -571,8 +577,9 @@ PROMISE = _extend(re.compile(
 
 
 # The request asks for a picture in the result (a chart, graph, image, logo...).
-VISUAL_ASK = _extend(re.compile(r"grafi[kğg]|g[öo]rsel|resim|[şs]ema|diyagram|\bchart|\bgraph|\bplot\b|\bimage|\bpicture|"
-                                r"\bdiagram|\bfigure\b|illustration", re.I), "visual")
+# "görsel tasarım", "görsel olarak anlat", "visual design": a style, not a picture to put in the document
+VISUAL_STYLE = re.compile(r"g[öo]rsel(?:\s+olarak|\s+tasar[ıi]m\w*|\s+kimli\w*|\s+a[çc][ıi]dan|\s+d[üu]zen\w*|"
+                          r"\s+(?:a[çc][ıi]dan|bak[ıi]mdan))|\bvisual(?:ly)?\s+(?:design|identity|style|appeal)", re.I)
 
 
 # A plan drawn or listed in a fence (a mermaid sketch of the steps, a to-do list) is not a result: an announcement with
@@ -652,8 +659,10 @@ DELIVERABLES = [
     (re.compile(r"power\s?point|\bpptx\b|slayt|\bslides\b", re.I), (".pptx", ".odp"), "pptx"),
 ]
 # Output files named in the answer's prose ("open donanim_raporu.pdf"): each must exist on disk.
+# Not followed by another extension: ".doc-sources/X.pdf.partial.md" (make_doc's source text) is no claim of a
+# ".doc-sources/X.pdf"; reading it as one told a model its real PDF did not exist (2026-12-09).
 CLAIMED_FILE = re.compile(r"(?<![\w/\\.-])([\w./\\-]*\w\.(?:pdf|docx|xlsx|pptx|png|jpe?g|gif|webp|svg|mp4|mp3|wav|"
-                          r"zip|csv|html?))\b", re.I | re.U)
+                          r"zip|csv|html?))\b(?![\w-]|\.\w)", re.I | re.U)
 
 
 def _shown_files(missing: list[str]) -> str:
@@ -668,14 +677,21 @@ def tool_hint(request: str) -> str:
         return ""
     hints = []
     if GROUP_WORDS["system"].search(request):
-        hints.append("system_info gives a quick overview of this computer and app; hardware_info / software_info / "
-                     "mobile_info give the details (no systeminfo/wmic commands)")
+        # mobile_info only when the request is about mobile work: for "hardware and abilities" it added ~600 tokens.
+        mobile = re.search(r"mobil|android|ios\b|kotlin|emulat|telefon|phone", request, re.I)
+        hints.append("system_info gives a quick overview of this computer and app; hardware_info / software_info"
+                     + (" / mobile_info" if mobile else "") + " give the details (no systeminfo/wmic commands)")
     if kinds := asked_documents(request):
         # every asked kind, one make_doc call each from the same source (the request asked for Word AND PDF)
         paths = ", ".join(f'path="name.{k}"' for k in kinds)
-        hints.append(f"make the {' and '.join('.' + k for k in kinds)} with make_doc ({paths}; content as an HTML "
-                     "fragment, or write it once to a .html file and pass source=) - no fpdf/reportlab/python-docx "
-                     "script")
+        # Markdown, no inline style="..." attributes: a CPU model spent 521 s writing an inline-styled HTML report that
+        # the output limit cut (2026-12-09); the template gives the styling.
+        # The same rule as skills/docs.md item 3 (Bulgu 35): Markdown by default, an HTML fragment only for the ready
+        # components; never inline styles.
+        hints.append(f"make the {' and '.join('.' + k for k in kinds)} with make_doc ({paths}; content as Markdown - "
+                     "headings, tables, lists - or an HTML fragment only where a ready component (KPI cards, bar "
+                     "chart, columns) is needed; no inline style attributes: the template styles it) - no "
+                     "fpdf/reportlab/python-docx script")
     if TODO_ASK.search(request) or len(NUMBERED_STEP.findall(request)) >= 3:
         # A weak model skipped the list even when the user asked for one: name it in the same reply as the first step.
         hints.append("start with todo (the whole list, first item in_progress) in the same reply as the first action, "
@@ -780,6 +796,11 @@ TODO_ASK =re.compile(r"yap[ıi]lacak(lar)?\s*(liste|kullan)|to-?do|g[öo]rev\s*l
 NUMBERED_STEP = re.compile(r"(?:^|\s)(?:\d{1,2}[.)]|[-•]\s)\s*\S", re.M)
 
 
+INLINE_CODE = re.compile(r"`([^`\n]+)`")
+PLACEHOLDER = re.compile(r"<[^<>\s/=\"']{1,60}\.[A-Za-z0-9]{1,8}>|\[[^\[\]\s]{1,60}\.[A-Za-z0-9]{1,8}\]"
+                         r"|\{[^{}\s]{1,60}\.[A-Za-z0-9]{1,8}\}")  # <file.csv>, [file.csv], {file.csv}
+
+
 def missing_deliverables(request: str, answer: str, root: Path, since: float) -> list[str]:
     """What the answer presents as produced but is not on disk: a requested file kind no file of this task has, and
     output files the answer names that do not exist. Empty for questions and how-to answers."""
@@ -790,33 +811,60 @@ def missing_deliverables(request: str, answer: str, root: Path, since: float) ->
     for rx, exts, kind in DELIVERABLES:
         if rx.search(request) and not workspace.files_since(root, exts, since - 2):
             out.append(f"*.{kind}")
-    prose = re.sub(r"https?://\S+", " ", FENCE.sub(" ", answer))
+    # A placeholder in a usage line (`python export.py <source.json> <target.csv>`) names no file: it was taken for
+    # a promised one, the model was sent twice to make "target.csv" and a correct task ended as not finished
+    # (benchmark 2026-12-09, l1_json_csv)
+    request = PLACEHOLDER.sub(" ", request)
+    prose = re.sub(r"https?://\S+", " ", FENCE.sub(" ", PLACEHOLDER.sub(" ", answer)))
+    # A command shown in `code` (usage: `python export.py source.json target.csv`) names arguments, not files the
+    # answer says it made: without brackets the placeholder was a "missing" file and a correct task ended as not
+    # finished, all 8 checks passing (benchmark 2026-12-10, l1_json_csv, 120B).
+    prose = INLINE_CODE.sub(lambda m: " " if CMD_START.match(m.group(1)) else m.group(0), prose)
     # A file the answer says was NOT made ("sahne2 ve sahne3 oluşturulamadı", "failed: x.mp4") is an honest report,
     # not a claim: the lines that say so are left out (the model was told "your answer is false" for telling the truth).
-    prose = "\n".join(ln for ln in prose.splitlines() if not NOT_MADE.search(ln))
+    # By clause, not by line: "tests: failed=0; rapor.pdf hazır" dropped the whole line and missed a false claim.
+    prose = "\n".join(" ".join(c for c in CLAUSE.split(ln) if not NOT_MADE.search(c)) for ln in prose.splitlines())
     names = {Path(n.replace("\\", "/")).name: n for n in CLAIMED_FILE.findall(prose)}
     # A file the answer names must exist on disk, also when the request named it (asking for videos/x.mp4 and then
     # claiming it was made, with no such file, was exactly the false claim this check exists for).
-    out += [n for n in names.values() if not _on_disk(root, n)]
+    out += [n for n in names.values() if not _on_disk(root, n, strict=False)]
     # Source files the request itself names as part of what to build (`data/mockProducts.ts`): a weak model gave up
     # after a failed install and ended with "I will write it" while not one of them existed. A path with a folder or
     # in `code` marks a file to create; a bare word like "Node.js" or "next.config" in a sentence does not.
     asked = {n.replace("\\", "/") for n in REQUESTED_SOURCE.findall(request)}
-    out += [n for n in sorted(asked) if n not in out and not _on_disk(root, n)]
+    out += [n for n in sorted(asked) if n not in out and not _on_disk(root, n) and not _was_there(root, n, since)]
     # Files the request puts in a folder it names: in that folder (anywhere in the project), not just by name.
-    out += [n for n in in_named_folder(request) if n not in out and not _in_folder(root, n)]
+    out += [n for n in in_named_folder(request) if n not in out and not _in_folder(root, n)
+            and not _was_there(root, n, since)]
     return out[:4]
 
 
-def misplaced_note(root: Path, missing: list[str]) -> str:
+def _was_there(root: Path, rel: str, since: float) -> bool:
+    """A file of that name was in the project before the task began: the request talks about it, it does not ask for
+    it. "The Storage class in the library/ package keeps books in books.json" was read as "make library/books.json"
+    while books.json had always been at the root; the false note made a model move the file and break the task
+    (benchmark 2026-12-09, l3_migrate_storage)."""
+    name = rel.replace("\\", "/").rsplit("/", 1)[-1]
+    try:
+        return any(p.is_file() and p.stat().st_mtime < since - 2 and ".session" not in p.parts
+                   and "node_modules" not in p.parts for p in root.rglob(name))
+    except OSError:
+        return False
+
+
+def misplaced_note(root: Path, missing: list[str], request: str = "") -> str:
     """For files the request puts in a folder that exist under the same name elsewhere: say where they are and where
     they belong. Told only "todo/index.html does NOT exist", evren answered twice that the files were made (they were,
-    at the root) and never moved them (eval web_app, night run 2026-12-08)."""
+    at the root) and never moved them (eval web_app, night run 2026-12-08).
+    Only paths the REQUEST gives: a folder the model wrote in its own answer is no requested place (a model was told
+    to move its PDF into .doc-sources/ because its answer named the source file there, 2026-12-09)."""
     rows = []
     if root is None:
         return ""
+    asked = ({n.replace("\\", "/") for n in REQUESTED_SOURCE.findall(request)} | set(in_named_folder(request))
+             if request else set())
     for rel in missing:
-        if rel.startswith("*.") or "/" not in rel:
+        if rel.startswith("*.") or "/" not in rel or rel not in asked:
             continue
         name = rel.rsplit("/", 1)[1]
         try:
@@ -895,6 +943,147 @@ def method_gap(request: str, used: set[str], tool_names: set[str]) -> str:
     return ""
 
 
+CLAUSE = re.compile(r"(?<=[;!?])\s+|(?<=\.)\s+(?=[A-ZÇĞİÖŞÜ])|\s+(?:ama|fakat|ancak|but|however)\s+", re.I)
+def _unsourced_numbers(answer: str, request: str, ctx) -> list[str]:
+    """Numbers of an answer that no tool result of the task and not the request itself holds (decimals in one
+    spelling, whole numbers of 2+ digits). A figure copied from a tool's output is not mental arithmetic."""
+    from ..tools.registry import figures
+    ints = ctx.__dict__.get("evidence_ints") or set()
+    nums = figures(answer) | set(re.findall(r"(?<![\d.,])\d{2,9}(?![\d.,])", answer or ""))
+    given = figures(request) | set(re.findall(r"\d+", request or ""))
+    return sorted(n for n in nums if n not in (ctx.evidence or set()) and n not in ints and n not in given
+                  and n.replace(".", "") not in ints)
+
+
+_NOT_OK = re.compile(r"\b(?:değil|yanlış|hata\w*|olmamış|olmadı|eksik|bozuk|ama|fakat|ancak|not|wrong|isn'?t|"
+                     r"don'?t|but|missing|broken|error)\b", re.I)
+
+
+def _approve_words() -> tuple[list[str], set[str]]:
+    """Approval phrases and filler words of every installed language (languages/*.json ai_intents approve /
+    approve_filler), longest phrase first."""
+    phrases = {w.casefold().strip() for ws in (INTENTS.get("approve") or {}).values() for w in ws}
+    filler = {w.casefold().strip() for ws in (INTENTS.get("approve_filler") or {}).values() for w in ws}
+    return sorted((p for p in phrases if p), key=len, reverse=True), filler
+
+
+def user_approves(text: str) -> bool:
+    """A short message during a task that is ONLY a verdict that the result is right ("amam lan herşey doğru",
+    "tamam oldu", "looks good"). Plan 10 (2026-12-09): an approval word next to a new instruction ("Tamam, başlığı
+    mavi yap") or in a question ("bu doğru mu?") is no approval - it ended the task and the instruction was lost.
+    The message must be nothing but approval phrases and filler words (from the language files)."""
+    t = (text or "").strip()
+    if not (0 < len(t) <= 80) or "?" in t or _NOT_OK.search(t):
+        return False
+    phrases, filler = _approve_words()
+    rest = " " + re.sub(r"[^\w\s']+", " ", t.casefold().replace("i̇", "i")) + " "
+    rest = re.sub(r"\s+", " ", rest)
+    found = False
+    for p in phrases:
+        if f" {p} " in rest:
+            found = True
+            while f" {p} " in rest:
+                rest = rest.replace(f" {p} ", " ")
+    return found and all(w in filler for w in rest.split())
+
+
+APP_NOTE_TAIL =" (This note is from the app, not the user: do not apologize to them.)"
+_ACCUSING = re.compile(r"your answer is (?:false|wrong|invented)|so that answer (?:is|would be) (?:invented|made up)",
+                       re.I)
+
+
+def normalize_app_notes(messages: list[dict]) -> None:
+    """One contract for every [App note] the model reads (44 of them in 5 files had grown different endings): each
+    says once that it comes from the app, and none calls the answer false or invented - the checks behind the notes
+    are heuristics, and a model told "your answer is false" moved and deleted a real file (2026-12-09). Applied in
+    place, the first time a note is sent: later turns keep the same bytes (the local prompt cache)."""
+    for m in messages:
+        c = m.get("content")
+        if m.get("role") != "user" or not isinstance(c, str) or not c.startswith("[App note"):
+            continue
+        new = _ACCUSING.sub("what the answer says is not confirmed", c)
+        if "from the app" not in new:
+            new = new.rstrip() + APP_NOTE_TAIL
+        if new != c:
+            m["content"] = new
+
+
+def first_json(text: str):
+    """The first JSON value of a tool output that may carry a note after it (json.loads failed on those)."""
+    try:
+        return json.JSONDecoder().raw_decode((text or "").lstrip())[0]
+    except (ValueError, TypeError):
+        return None
+
+
+_FACT_RX = {
+    "drives": re.compile(r"(\d+)\s*(\+)?\s*(?:adet\s+)?(?:depolama\s+birim|disk\b|diske?\b|s[üu]r[üu]c[üu]|drives?\b|storage)", re.I),
+    "mcp": re.compile(r"(\d+)\s*(\+)?\s*MCP", re.I),
+    "packages": re.compile(r"(\d+)\s*(\+)?\s*(?:python\s+)?(?:paket|packages?\b)", re.I),
+    "skills": re.compile(r"(\d+)\s*(\+)?\s*(?:skill|beceri)", re.I),
+    "agents": re.compile(r"(\d+)\s*(\+)?\s*(?:ajan|agents?\b)", re.I),
+    "pages": re.compile(r"(\d+)\s*(\+)?\s*(?:sayfa|pages?\b)", re.I),
+}
+
+
+def fact_mismatch(answer: str, steps: list[dict]) -> str:
+    """Counts in the answer that the system tools of this task contradict ("5 depolama birimi" for 4 drives, "12 MCP
+    sunucusu" for 0, 2026-12-09). An app note naming the real values, or ""."""
+    real: dict[str, set[int]] = {}
+    for s in steps or []:
+        d = s.get("data") or {}
+        if d.get("tool") == "make_doc":
+            # The pages make_doc read back from the file (exact for PDF; "about N" for Word is an estimate, skipped):
+            # "16 sayfalık rapor" for an 8-page PDF (live test 2026-12-09).
+            if m := re.search(r"(?:Read back from the file: |generated \S+ \()(\d+) page\(s\)",
+                              str(d.get("output") or s.get("detail") or "")):
+                real.setdefault("pages", set()).add(int(m.group(1)))
+            continue
+        if d.get("tool") not in ("system_info", "hardware_info", "software_info") or not d.get("output"):
+            continue
+        data = first_json(str(d["output"]))
+        if not isinstance(data, dict):
+            continue
+        part = data.get("system") or data.get("hardware") or data.get("software") or {}
+        if isinstance(part.get("drives"), list):
+            real.setdefault("drives", set()).add(len(part["drives"]))
+        if isinstance(part.get("volumes"), list):
+            real.setdefault("drives", set()).add(len(part["volumes"]))
+        det = part.get("details") or {}
+        for k in ("disks", "physical"):
+            if isinstance(det.get(k), list):
+                real.setdefault("drives", set()).add(len(det[k]))
+        counts = part.get("counts") or {}
+        for k, key in (("mcp", "mcp_servers"), ("skills", "skills"), ("agents", "agents")):
+            if isinstance(counts.get(key), int):
+                real.setdefault(k, set()).add(counts[key])
+        pk = part.get("python_packages")
+        if isinstance(pk, dict) and isinstance(pk.get("count"), int):
+            real.setdefault("packages", set()).add(pk["count"])
+    if not real:
+        return ""
+    prose = FENCE.sub(" ", answer or "")
+    wrong, keys = [], set()
+    for k, rx in _FACT_RX.items():
+        if k not in real:
+            continue
+        for m in rx.finditer(prose):
+            n, plus = int(m.group(1)), bool(m.group(2))
+            ok = any(n <= r for r in real[k]) if plus else n in real[k]
+            if not ok:
+                wrong.append(f"\"{m.group(0).strip()}\" (the tool results say {'/'.join(map(str, sorted(real[k])))})")
+                keys.add(k)
+                break
+    if not wrong:
+        return ""
+    if keys == {"pages"}:  # the document is right; only the answer misstates it - never rebuild for this
+        return ("The page count in your answer differs from the file make_doc read back: " + "; ".join(wrong) +
+                ". Correct only the answer; the document is fine - do not build it again.")
+    return ("These counts in your answer differ from this task's tool results: " + "; ".join(wrong) + ". Use the "
+            "values the tool results give, in the answer and in every file that holds them (edit the document's "
+            "source and build it again if it has them).")
+
+
 NOT_MADE = re.compile(r"olu[şs]tur(ul)?ama|olu[şs]turulmad|[üu]retil(e)?me|[üu]retemed|yap[ıi]lamad|ba[şs]ar[ıi]s[ıi]z|"
                       r"diskte yok|mevcut de[ğg]il|kota|ba[şs]ar[ıi]l[ıi] olmad|haz[ıi]rlanamad|"
                       r"not (been )?(created|made|generated)|could ?n[o']t (be )?(create|make|generate)|failed|"
@@ -948,24 +1137,55 @@ def fix_claimed_names(answer: str, root: Path) -> str:
         if (root / rel).is_file():
             continue
         real = real_path(root, rel)
+        if not real and len(hits := find_by_name(root, rel, 2)) == 1:
+            real = hits[0]  # the one file of that name, in another folder than the answer says
         if real and real != rel:
-            out = out.replace(n, real if "/" in rel else Path(real).name)
+            new = real if "/" in rel else Path(real).name
+            out = re.sub(r"(?<![\w/\\.-])" + re.escape(n) + r"(?![\w-]|\.\w)", lambda _m, s=new: s, out)
     return out
 
 
-def _on_disk(root: Path, name: str) -> bool:
+_WALK_SKIP = {"node_modules", ".git", ".venv", "venv", "__pycache__", "vendor", ".expo", ".session", "build", "dist"}
+
+
+def find_by_name(root: Path, name: str, limit: int = 3) -> list[str]:
+    """Files anywhere in the task folder with the base name of `name` (Turkish letters / case folded), for an answer
+    that names a real file under a wrong folder: the file exists, only the path in the answer is off."""
+    base = fold_name(Path(name.replace("\\", "/")).name)
+    out: list[str] = []
+    seen = 0
+    try:
+        for directory, dirs, files in os.walk(root):
+            dirs[:] = [x for x in dirs if x not in _WALK_SKIP]
+            seen += len(files)
+            for f in files:
+                if fold_name(f) == base:
+                    out.append((Path(directory) / f).relative_to(root).as_posix())
+            if len(out) >= limit or seen > 50_000:
+                break
+    except (OSError, ValueError):
+        pass
+    return out[:limit]
+
+
+def _on_disk(root: Path, name: str, strict: bool = True) -> bool:
+    """`strict`: at that path (or the same folders at its tail), for files the REQUEST puts somewhere. Not strict:
+    a file the ANSWER names counts as made when it exists anywhere under that name; the answer saying
+    ".doc-sources/X.pdf" for the X.pdf at the root is a wrong link (fix_claimed_names), not a missing file. Told
+    "X.pdf does NOT exist" for it, a model moved the real file into the source folder and was accused again."""
     rel = name.replace("\\", "/")
     if (root / rel).is_file() or real_path(root, rel):
         return True
     wanted = tuple(fold_name(part) for part in Path(rel).parts)
     base = wanted[-1] if wanted else ""
-    skip = {"node_modules", ".git", ".venv", "venv", "__pycache__", "vendor", ".expo", ".session", "build", "dist"}
     seen = 0
     try:  # by name anywhere in the task folder (a project subfolder), never through dependency trees
         for directory, dirs, files in os.walk(root):
-            dirs[:] = [x for x in dirs if x not in skip]
+            dirs[:] = [x for x in dirs if x not in _WALK_SKIP]
             seen += len(files)
             if any(fold_name(f) == base for f in files):
+                if not strict:
+                    return True
                 parts = (*map(fold_name, Path(directory).relative_to(root).parts), base)
                 if parts[-len(wanted):] == wanted:
                     return True
@@ -1101,7 +1321,7 @@ def language_rule(code: str, lean: bool = False) -> str:
             f"The agent, skill and instruction texts above may be written in other languages (English, Chinese, ...); "
             f"follow what they say, but they never change the reply language: always answer in {name}.")
 
-__all__ = ['plan_steps', 'request_steps', 'request_parts', 'error_playbook', 'ERROR_PLAYBOOK', 'NOT_FOUND', 'LANG_NAMES', 'SCRIPTS', 'TR_CHARS', 'TR_WORDS', 'EN_WORDS', '_CJK', '_load_intents', 'INTENTS', 'intent_alt', '_extend', '_lang_rx', 'LANG_WORD_RX', '_lang_counts', 'reply_language', 'SMALL_TALK', 'ACTION', 'WORK', 'QUESTION', 'CORE_TOOLS', 'WEB_WORDS', 'GROUP_TOOLS', 'GROUPED', 'GROUP_WORDS', 'tool_groups', 'STRONG_BROWSER', 'BROWSER_WORDS', 'CODE_NOT_RUN', 'HOWTO', 'SHELL_FENCES', 'FENCE', 'CMD_START', 'fenced_commands', 'is_small_talk', 'FILE_NAME', '_unread_files', 'CURRENT_INFO', 'needs_research', 'is_knowledge_question', 'ANNOUNCE', 'PROMISE', 'VISUAL_ASK', 'is_promise', 'is_announcement', 'FILE_CLAIM', 'ACTION_ECHO', 'CHANGE_REQUEST', 'CHANGE_CLAIM', 'FILE_EDIT_ASK', 'FILE_REF', 'DELIVER_VERB', 'DELIVERABLES', 'CLAIMED_FILE', '_shown_files', 'tool_hint', 'missing_deliverables', 'FOREIGN_SCRIPT', 'TRANSLATE_HINT', 'LATIN_LANGS', 'CONTINUE_WORDS', 'wrong_language', '_LANG_FILES', 'ui_text', 'think_reply_reminder', 'language_rule', 'SKILL_COMPANIONS', 'groups_of', 'DELIVER_FORMAT', 'asked_documents']
+__all__ = ['plan_steps', 'request_steps', 'request_parts', 'error_playbook', 'ERROR_PLAYBOOK', 'NOT_FOUND', 'LANG_NAMES', 'SCRIPTS', 'TR_CHARS', 'TR_WORDS', 'EN_WORDS', '_CJK', '_load_intents', 'INTENTS', 'intent_alt', '_extend', '_lang_rx', 'LANG_WORD_RX', '_lang_counts', 'reply_language', 'SMALL_TALK', 'ACTION', 'WORK', 'QUESTION', 'CORE_TOOLS', 'WEB_WORDS', 'GROUP_TOOLS', 'GROUPED', 'GROUP_WORDS', 'tool_groups', 'STRONG_BROWSER', 'BROWSER_WORDS', 'CODE_NOT_RUN', 'HOWTO', 'SHELL_FENCES', 'FENCE', 'CMD_START', 'fenced_commands', 'is_small_talk', 'FILE_NAME', '_unread_files', 'CURRENT_INFO', 'needs_research', 'is_knowledge_question', 'ANNOUNCE', 'PROMISE', 'is_promise', 'is_announcement', 'FILE_CLAIM', 'ACTION_ECHO', 'CHANGE_REQUEST', 'CHANGE_CLAIM', 'FILE_EDIT_ASK', 'FILE_REF', 'DELIVER_VERB', 'DELIVERABLES', 'CLAIMED_FILE', '_shown_files', 'tool_hint', 'missing_deliverables', 'FOREIGN_SCRIPT', 'TRANSLATE_HINT', 'LATIN_LANGS', 'CONTINUE_WORDS', 'wrong_language', '_LANG_FILES', 'ui_text', 'think_reply_reminder', 'language_rule', 'SKILL_COMPANIONS', 'groups_of', 'DELIVER_FORMAT', 'asked_documents']
 
 # The request asks to run the tests / show they pass ("then run the tests and show they pass", "testleri çalıştır").
 ASKS_TESTS = re.compile(r"\b(?:run|execute|show)\b[^.\n]{0,40}\btests?\b|\btests?\b[^.\n]{0,30}\bpass|"

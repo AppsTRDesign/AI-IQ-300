@@ -19,7 +19,7 @@ from .stream_parser import THINK_OPENERS, StreamSplitter, parse_tool
 from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, VISUAL_ASK, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 from .learning import CTX_RATIO, LAST_REAL, _learn_ratio, _learn_speed, _shown_tokens  # noqa: F401
 from .runstate import Run, _emit, _step  # noqa: F401
 from .guards import _loop_cut  # noqa: F401
@@ -84,10 +84,16 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                 out["n"] += (1 if i == 0 else -1) * tokens.count("".join(parts[out["done"][i]:]))
                 out["done"][i] = len(parts)
         written = out["n"] + out["tool"] * 2 // 7  # streamed tool arguments (JSON/code): ~3.5 characters per token
-        used = base + int(written * CTX_RATIO.get(model, 1.0))
+        # The same conversion as every other count of the meter, and never past the window: the next request carries
+        # at most what fits (the meter stood at 100%+ after a long file, 2026-12-09).
+        used = base + _shown_tokens(written, model)
+        if (win := getattr(run, "ctx_window", 0)) > 0:
+            used = min(used, win)
         if used != run.session.get("context_used"):
             run.session["context_used"] = used; run.ctx_peak = max(run.ctx_peak, used)
-            _emit(run, "context", used=used)
+            # plan 7 (2026-12-09): the request (base) and what was written since (out) come with the count, so the
+            # panel's parts add up to the header while the model writes
+            _emit(run, "context", used=used, base=base, out=max(0, used - base))
 
     def prepare(name: str | None, chars: int = 0, seconds: int = 0, force: bool = False) -> None:
         """Live 'preparing <tool>' step while the model is still writing a tool call (throttled)."""
@@ -143,6 +149,20 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                 _emit(run, "reset_text")
             visible.append(text)
             _emit(run, "delta", text=text)
+            out["visible_len"] = out.get("visible_len", 0) + len(text)
+            if out["visible_len"] > VISIBLE_CAP and not tags and not calls and run.overthought < 2:
+                # One reply of plain text far beyond any answer, with no tool call: nemotron-3.5-super streamed 8.6 MB
+                # for 20 minutes in the first turn of a task (benchmark 2026-12-09, l4_bug_report). Cloud requests
+                # carry no max_tokens (NVIDIA cuts streams that do), so nothing else ends such a turn.
+                run.overthought += 1
+                visible[:] = ["".join(visible)[:VISIBLE_KEEP]]  # the start is the sound part; 64K back would cost a turn
+                _emit(run, "reset_text")
+                _emit(run, "delta", text=visible[0])
+                _step(run, "note", "loop", "done", ui_text(
+                    opts.get("lang") or load_settings().get("language") or "en", "ai_note_runaway_text",
+                    "The model wrote far more text than an answer needs without acting; the reply was cut and it "
+                    "is asked to continue with the tools."))
+                raise ProviderError("looping", "very long reply without an action; continuing from its text")
         elif kind == "thinking":
             thinking.append(text)
             thinking_live = True
@@ -344,7 +364,13 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                 # of a turn that only wrote a file showed nothing (or only the speed of its few words of text).
                 gen["chars"] += len(json.dumps(evt.get("arguments") or {}, ensure_ascii=False))
                 gen["t1"] = gen["t1"] or turn.get("t_first") or time.monotonic()
-            if t == "thinking_blocks":
+            if t == "routed":  # F26: the model an auto router answered with (trace + family of the next request)
+                turn["routed"] = evt["model"]
+            elif t == "notice" and evt.get("code") == "images_dropped":  # F30: said, never silently lost
+                _step(run, "note", run.role, "done", ui_text(
+                    opts.get("lang") or load_settings().get("language") or "en", "ai_note_images_dropped",
+                    "The provider did not take some images: {text}.", text=evt["text"]))
+            elif t == "thinking_blocks":
                 run.thinking_blocks = evt["blocks"]
             elif t == "truncated":
                 # A text-protocol file cut by the output limit counts as a cut tool call (its written part is kept)
@@ -375,6 +401,8 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                     slot = run.partial_args.setdefault(evt.get("index", 0), {"name": evt.get("name"), "args": []})
                     slot["name"] = evt.get("name") or slot["name"]
                     slot["args"].append(evt["delta"])
+                    slot["n"] = slot.get("n", 0) + len(evt["delta"])  # kept as it grows: summing every piece again on
+                    # each delta made a 15K-token file write quadratic and slowed the stream (benchmark 2026-12-09)
                     _persist_partial(run)
                     _file_loop_check(run, loop_check)
                 out["tool"] = max(out["tool"], evt.get("chars") or 0)
@@ -428,13 +456,15 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                 output = evt.get("output") or 0
                 # Reasoning is not sent again, so it is not part of the next request: left out (reported by the
                 # provider, else the streamed thinking in this model's units).
-                think_tok = evt.get("reasoning") or int(tokens.count("".join(thinking))
-                                                        * CTX_RATIO.get(model, 1.0))
+                think_tok = evt.get("reasoning") or _shown_tokens(tokens.count("".join(thinking)), model)
                 if output:
                     output -= think_tok
-                used = (run.session.get("usage_input") or base) + max(0, output)
+                sent = run.session.get("usage_input") or base
+                used = sent + max(0, output)
+                if (win := getattr(run, "ctx_window", 0)) > 0:
+                    used = min(used, win)
                 run.session["context_used"] = used; run.ctx_peak = max(run.ctx_peak, used)
-                _emit(run, "context", used=used)
+                _emit(run, "context", used=used, base=sent, out=max(0, used - sent))  # plan 7
             elif t == "text":
                 raw.append(evt["text"])
                 grow()
@@ -600,6 +630,8 @@ SILENT_TOOL_LIMIT = 75
 
 THINK_CAP = 48000  # characters of reasoning in one turn with no action before it is cut and acted on (twice per task)
 LOCAL_THINK_CAP = 6000
+VISIBLE_CAP = 64000  # characters of plain reply text in one turn with no tool call before it is cut (twice per task)
+VISIBLE_KEEP = 6000  # of which the start is kept and continued
 
 
 MIDCALL_STALL = 150  # a file that was streaming and stopped this long mid-way: salvaged and continued (EVREN pauses 60 s+ under load)

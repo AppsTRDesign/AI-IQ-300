@@ -49,11 +49,14 @@ LONE_CLOSE = re.compile(r"</(?:think|thinking|reasoning)>")
 # A JSON list written without quotes (argv=["git","log","-3"], seen live) is taken as well: dropped, run got no
 # command at all.
 # A JSON object the same way (arguments={"owner": "x"}): runs to the last brace on the line.
-ATTR = re.compile(r'(\w+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|(\[[^\]\n<>]*\])|(\{[^\n<>]*\}))')
+# A value with no quotes at all (<tool name=todo>, <tool name=run shell=python>, benchmark 2026-12-10: "Malformed tool
+# call" twice and a lost turn) runs to the next space or the tag's end; a trailing "/" of "/>" is not part of it.
+ATTR = re.compile(r'(\w+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|(\[[^\]\n<>]*\])|(\{[^\n<>]*\})'
+                  r'|([^\s"\'<>=\[{][^\s"\'<>]*?)(?=\s|/?>|/?$))')
 
 
 def attrs(text: str) -> dict:
-    return {k: html.unescape(a or b or c or d) for k, a, b, c, d in ATTR.findall(text or "")}
+    return {k: html.unescape(a or b or c or d or e) for k, a, b, c, d, e in ATTR.findall(text or "")}
 
 
 def tool_attrs(text: str) -> tuple[str, dict]:
@@ -61,8 +64,8 @@ def tool_attrs(text: str) -> tuple[str, dict]:
     own argument: <tool name="wsl_env" action="db" name="task_tracker"> was read as a call of an unknown tool
     "task_tracker", eight times in a row, until the model gave up (Nemotron 3 Ultra 550B, live 2026-12-04)."""
     name, args = "", {}
-    for k, a, b, c, d in ATTR.findall(text or ""):
-        v = html.unescape(a or b or c or d)
+    for k, a, b, c, d, e in ATTR.findall(text or ""):
+        v = html.unescape(a or b or c or d or e)
         if k == "name" and not name:
             name = v
         else:
@@ -384,7 +387,57 @@ def _body_pairs(body: str, name: str = "") -> dict:
     return {}
 
 
+# One argument block of the Qwen3-Coder / Nemotron / Qwen4 XML dialect at the END of a body: <parameter=NAME>v</parameter>,
+# <parameter name="NAME">v</parameter> or the bare form with the name on its own first line:
+# <parameter>\nNAME\nvalue\n</parameter>.
+_ONE_PARAM = re.compile(r'<parameter(?:=([\w.-]+)>|\s+name\s*=\s*"([\w.-]+)"\s*>|>[ \t]*\r?\n?[ \t]*([\w.-]+)[ \t]*\r?\n)'
+                        r'(.*?)</parameter>\s*', re.S)
+_TAIL_JUNK = re.compile(r'(?:\s*</(?:parameter|function|tool_call)>)+\s*$')
+
+
+def strip_param_tail(body: str) -> tuple[str, dict]:
+    """(body, arguments) with the XML-dialect argument blocks a model wrote after its content taken off. Nemotron 3.5
+    Super (native dialect: Qwen3-Coder XML) ended a write_file body with
+    '</parameter>\\n<parameter>\\ncwd\\nC:\\...\\appdata\\chat\\...\\n</parameter>': the tags and the app's folder went
+    into tests/test_server.py and the task spent 99 steps and 5M tokens fixing that file (benchmark 2026-12-10, F1).
+    Only a tail that cannot be the file's own XML is taken: the <parameter=NAME> and bare-name forms always, the
+    name="..." form only when an unopened </parameter> sits before it; a lone closer only when it has no opener."""
+    extra: dict = {}
+    text = body or ""
+    found_bare = False
+    while True:
+        s = text.rstrip()
+        if not s.endswith("</parameter>"):
+            break
+        i = s.rfind("<parameter")
+        m = _ONE_PARAM.fullmatch(s[i:]) if i >= 0 else None
+        if not m:
+            break
+        key = m.group(1) or m.group(2) or m.group(3)
+        if m.group(2) and not found_bare:
+            before = s[:i]
+            if before.count("</parameter>") <= before.count("<parameter"):
+                break  # <parameter name="x">..</parameter> that the file's own XML may hold
+        found_bare = True
+        val = m.group(4)
+        extra.setdefault(key, val[1:] if val.startswith("\n") else val)
+        extra[key] = extra[key][:-1] if extra[key].endswith("\n") else extra[key]
+        text = s[:i]
+    s = text.rstrip()
+    if (j := _TAIL_JUNK.search(s)) and (found_bare or s.count("</parameter>") > s.count("<parameter")
+                                         or s.count("</function>") > s.count("<function")
+                                         or s.count("</tool_call>") > s.count("<tool_call")):
+        s = s[:j.start()] + re.match(r"\s*", s[j.start():]).group(0)  # its leading line end is the content's
+    elif not extra:
+        return body, {}  # nothing of the dialect at the end: the body exactly as written
+    core = s.rstrip(" \t\r\n")
+    return core + ("\n" if "\n" in s[len(core):] else ""), extra  # the line end before the tags stays
+
+
 def _lift_args(args: dict, body: str, name: str = "") -> tuple[dict, str]:
+    body, tail = strip_param_tail(body)
+    if tail:  # the attributes of the head win over a repeated value in the tail
+        args = {**tail, **args}
     if (pairs := _body_pairs(body, name)):
         return {**pairs, **{k: v for k, v in args.items() if v not in ("", None)}}, ""
     pos, lifted = 0, {}
@@ -415,6 +468,28 @@ def _lift_args(args: dict, body: str, name: str = "") -> tuple[dict, str]:
     return {**lifted, **args}, rest
 
 
+_SEARCH_LINE = re.compile(r"(?m)^[ \t]*<{3,9} ?(?:SEARCH|ORIGINAL|OLD|FIND|BEFORE)\b")
+_DIV_LINE = re.compile(r"(?m)^[ \t]*={3,9}[ \t]*$")
+
+
+def join_split_edits(calls: list) -> list:
+    """F4 (benchmark 2026-12-10): one SEARCH/REPLACE block written as TWO edit_file calls on the same path - the first
+    with '<<<<<<< SEARCH' and the old lines but no '=======', the next starting at '=======' with the new lines
+    (Nemotron 3.5 Super did it in every edit of a run: the first half corrupted the file, the second failed). Such a
+    pair is one edit: the second call's body is joined to the first and the second call is dropped."""
+    out: list = []
+    for c in calls:
+        prev = out[-1] if out else None
+        if (c is not None and prev is not None and c.name == prev.name == "edit_file"
+                and (c.args.get("path") or "") == (prev.args.get("path") or "") and prev.args.get("path")
+                and _SEARCH_LINE.search(prev.body or "") and not _DIV_LINE.search(prev.body or "")
+                and _DIV_LINE.match((c.body or "").lstrip("\r\n")) and not _SEARCH_LINE.search(c.body or "")):
+            prev.body = prev.body.rstrip("\r\n") + "\n" + c.body.lstrip("\r\n")
+            continue
+        out.append(c)
+    return out
+
+
 def _is_call(block: str) -> bool:
     """A closed <tool>...</tool> block that is really a call (a name or a JSON body), not the word in prose."""
     return block.startswith("<tool ") and 'name="' in block[:200] or parse_tool(block) is not None
@@ -424,7 +499,10 @@ def _is_call(block: str) -> bool:
 LEAK = re.compile(r"<parameter=|<function=|</?tool_call>|\[TOOL_CALLS\]|<\|tool_call|<tool\s+name=|\"arguments\"\s*:\s*\{|"
                   r"<tools?\s*=|</?tools\b|\[/?tools?(\s*name)?\s*=|\[/tools?\]|"
                   r"<\|channel\|>|<\|message\|>|<｜DSML｜|<invoke name=|minimax:tool_call|<\|python_tag\|>|"
-                  r"\bargument\s+key\s*=\s*\"[\w.-]+\"\s+type\s*=|<\|call>\|",
+                  r"\bargument\s+key\s*=\s*\"[\w.-]+\"\s+type\s*=|<\|call>\||"
+                  # what is left of a call written with special tokens once they are stripped: `call tool="read_file"
+                  # path="calc.py"argument...` (nemotron-3.5-super, benchmark 2026-12-09: it ended the task as its answer)
+                  r"\bcall\s+tool\s*=\s*\"[\w.-]+\"",
                   re.I)
 
 

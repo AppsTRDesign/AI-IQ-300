@@ -277,6 +277,15 @@ async def _write_file(ctx, args, body):
         return ToolResult(False, msg)
     if msg := garbled_path(args["path"]):
         return ToolResult(False, msg)
+    # F1 (benchmark 2026-12-10): a model's own call dialect left at the end of the content ('</parameter>' and
+    # '<parameter>cwd ...</parameter>' blocks) - also through a native call's content field - is never written.
+    from ..agents.stream_parser import strip_param_tail
+    cleaned, tail = strip_param_tail(body)
+    tag_note = ""
+    if cleaned != body:
+        body = cleaned
+        tag_note = (" Note: call markup at the end of your content (" + (", ".join(sorted(tail)) or "</parameter>")
+                    + ") was not written - it is not part of the file.")
     appending = str(args.get("append", "")).lower() in ("true", "1", "yes")
     if not body.strip() and not appending and target.name not in EMPTY_OK:
         # 0-byte placeholders (app-core-utils.txt, cart-icon-content.txt) were left in the project: a call whose
@@ -322,6 +331,15 @@ async def _write_file(ctx, args, body):
             restart_note = (" Note: this content started the file from its beginning again, so it REPLACED the file "
                             "instead of being appended (two copies would have broken it). If it is only the first "
                             "part, continue with write_file append=true from its end - never start over.")
+    if existed and str(args.get("append", "")).lower() not in ("true", "1", "yes") and target.is_file() \
+            and (_text_of(target) or "").replace("\r\n", "\n") == content.replace("\r\n", "\n"):
+        # The same text again: nothing to write. Reported as "written" three times in a row, the model never saw it was
+        # repeating itself (guidexy_raporu.html, 2026-12-09). Counted as a repeat of the same call.
+        same = ctx.__dict__.setdefault("same_writes", {})
+        same[rel0] = same.get(rel0, 0) + 1
+        return ToolResult(True, f"{rel0} is unchanged: it already holds exactly this content (sent {same[rel0] + 1} "
+                                "times). Do not write it again; go on with the next step or answer.",
+                          {"path": rel0, "changed": False, "repeat": same[rel0]})
     if existed and str(args.get("append", "")).lower() not in ("true", "1", "yes"):
         if msg := safe_io.stale_overwrite(ctx, target):
             # Refused until this agent reads the new version (read_file notes it). Never a dead end: a file too big to
@@ -428,7 +446,7 @@ async def _write_file(ctx, args, body):
         # calls each, and a project with stray files when the task broke off.
         note += (f"\nNote: {rel} looks like a temporary copy. Write the real file directly (edit_file for a change) "
                  "and delete this one with delete_file when you no longer need it - never leave it in the project.")
-    return ToolResult(True, f"{'updated' if existed else 'created'} {rel} ({len(content)} chars).{note}{loop_note}",
+    return ToolResult(True, f"{'updated' if existed else 'created'} {rel} ({len(content)} chars).{tag_note}{note}{loop_note}",
                       {"path": rel, "language": target.suffix.lstrip("."), "created": not existed,
                        "sha": text_sha(content),
                        **({"diff": change["diff"], "added": change["added"], "removed": change["removed"]}
@@ -451,14 +469,82 @@ def missing_divider_pair(body: str, text: str) -> list[tuple[str, str]]:
         lines = lines[:-1]
     if len(lines) < 2:
         return []
+    if "\n".join(lines) in text:
+        # F2 (benchmark 2026-12-10): every line of the block is in the file as it is - only the SEARCH half was sent.
+        # Guessed as old + new it replaced N-1 lines with the last one ("+1 -5 lines", a def line gone, the file broken).
+        return []
+    from .editing import _defs
     for k in range(len(lines) - 1, 0, -1):
         old = "\n".join(lines[:k])
         if old.strip() and text.count(old) == 1:
             new = "\n".join(lines[k:])
             if "\n".join(lines[:k + 1]) in text and k + 1 < len(lines):
                 continue  # the next line is in the file too: the split is further down
+            if any(name not in _defs(new) for name in _defs(old)):
+                # The guess would drop a definition the old text had (def find_user removed, l4_security_fix): the
+                # block is not an old/new pair; nothing is guessed.
+                return []
             return [(old, new)]
     return []
+
+
+def _parse_error(suffix: str, text: str) -> tuple[int, str] | None:
+    """(line, message) when text of this kind does not parse; None when it does or no in-memory checker exists."""
+    suffix = suffix.lower()
+    if suffix in (".py", ".pyw"):
+        import warnings
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                compile(text, "<edit>", "exec", dont_inherit=True)
+        except SyntaxError as e:
+            return int(e.lineno or 1), str(e.msg or "syntax error")
+        except (ValueError, MemoryError, RecursionError):
+            return None
+        return None
+    if suffix == ".json":
+        try:
+            json.loads(text) if text.strip() else None
+        except ValueError as e:
+            return int(getattr(e, "lineno", 1) or 1), str(getattr(e, "msg", e))
+    return None
+
+
+def broken_files(root: Path, files) -> list[tuple[str, int, str]]:
+    """F10: the Python files of this task that do not compile now: (path, line, message). Certain and actionable (an
+    answer said "all tests pass" over a users.py that did not compile). Not JSON: tsconfig-style files hold comments."""
+    out = []
+    for f in dict.fromkeys(str(x) for x in (files or [])):
+        p = Path(f) if Path(f).is_absolute() else root / f
+        if p.suffix.lower() not in (".py", ".pyw") or not p.is_file():
+            continue
+        try:
+            if (err := _parse_error(p.suffix, p.read_text(encoding="utf-8", errors="replace"))):
+                out.append((f.replace("\\", "/"), *err))
+        except OSError:
+            continue
+    return out
+
+
+def breaks_syntax(suffix: str, before: str, after: str) -> tuple[int, str] | None:
+    """The parse error an edit brings in: only when the file parsed before (a file already broken may be fixed in
+    steps)."""
+    if _parse_error(suffix, before) is not None:
+        return None
+    return _parse_error(suffix, after)
+
+
+def half_block(body: str, text: str) -> bool:
+    """A block with '<<<<<<< SEARCH' and old lines that are all in the file, and nothing else: the new text is missing."""
+    from .editing import _CLOSE, _DIV, _OPEN
+    rows = body.replace("\r\n", "\n").split("\n")
+    opens = [i for i, r in enumerate(rows) if _OPEN.match(r)]
+    if len(opens) != 1 or any(_DIV.match(r) for r in rows):
+        return False
+    lines = [r for r in rows[opens[0] + 1:] if not _CLOSE.match(r)]
+    while lines and not lines[-1].strip():
+        lines = lines[:-1]
+    return bool(lines) and "\n".join(lines) in text
 
 
 @tool("edit_file",'<tool name="edit_file" path="REL/PATH">\n<<<<<<< SEARCH\nexact lines from the file\n=======\nnew lines\n'
@@ -554,7 +640,10 @@ async def _edit_file(ctx, args, body):
         rows = (body or "").replace("\r\n", "\n").split("\n")
         has = [any(rx.match(r) for r in rows) for rx in (_OPEN, _DIV, _CLOSE)]
         # Which marker is missing is said plainly: told only "No edit found", a model sent the same broken block again.
-        why = (" Your block has '<<<<<<< SEARCH' but no '=======' line on its own between the old and the new text."
+        why = (" Your block has only the OLD text (every line of it is in the file) and no '=======' line and new "
+               "text after it - nothing was changed. Send the old lines, '=======', the new lines and '>>>>>>> REPLACE' "
+               "in ONE call." if has[0] and not has[1] and half_block(body or "", before.replace("\r\n", "\n")) else
+               " Your block has '<<<<<<< SEARCH' but no '=======' line on its own between the old and the new text."
                if has[0] and not has[1] else
                " Your block has '=======' but no '<<<<<<< SEARCH' line before the old text." if has[1] and not has[0]
                else " The SEARCH part of your block is empty." if all(has[:2]) else "")
@@ -619,6 +708,17 @@ async def _edit_file(ctx, args, body):
         # is never refused.
         return ToolResult(False, f"Not saved: the new text is a generation loop ({why}). The file is unchanged.",
                           {"path": args["path"]})
+    if (broke := breaks_syntax(target.suffix, before.replace("\r\n", "\n"), text)):
+        # F3 (benchmark 2026-12-10): a file that parsed before this edit and would not after it is not saved. Saved with
+        # a "SYNTAX ERROR" note, the next test failed for a reason the model never meant and the run spent dozens of
+        # steps on it. All blocks of the call are checked together, so a correct multi-block edit always passes.
+        ln = broke[0]
+        rows = text.split("\n")
+        around = "\n".join(f"{i}: {rows[i - 1]}" for i in range(max(1, ln - 3), min(len(rows), ln + 3) + 1))
+        return ToolResult(False, f"Not saved: this edit would break {args['path']} - line {ln}: {broke[1]}. The file is "
+                                 f"unchanged. The edited text would read:\n{around}\nSend the edit again so the file still "
+                                 "parses (whole statements in old and new, same indentation).",
+                          {"path": args["path"], "changed": False})
     if after == before:
         # A weak model "fixed" an image path three times this way while the page kept showing the old one: say what
         # it means, and a repeat is a failure (the stuck guard then makes it change route).
@@ -751,6 +851,15 @@ async def read_file(ctx, args, body):
     if not target.is_file():
         if target.is_dir():
             return ToolResult(False, f"{args['path']} is a folder; list it with list_dir")
+        # One file of that name in the project: it is the one meant (tests/ISSUE.md for the root's ISSUE.md) -
+        # read it, saying so, instead of a failed call and a second round trip (benchmark 2026-12-10, 7 such calls).
+        from .shell_tools import same_name
+        if len(hits := [h for h in same_name(ctx, target.name) if (ctx.root / h).is_file()]) == 1 \
+                and not args.get("_resolved"):
+            res = await read_file(ctx, {**args, "path": hits[0], "_resolved": True}, body)
+            if res.ok:
+                return ToolResult(True, f"[{args['path']} does not exist; this is {hits[0]}, the only file of that "
+                                        f"name - use that path]\n" + res.output, {**(res.data or {}), "path": hits[0]})
         # A model that "remembers" a file it never wrote (babel.config.js in an Expo project) learns what is really
         # there, so it writes the missing file or reads the right one instead of guessing again.
         here = ""
@@ -898,6 +1007,14 @@ async def delete_file(ctx, args, body):
     preview = lambda: change_preview("delete", _text_of(target), None, _rel(ctx, target)) if target.is_file() else None  # noqa: E731
     if ".session" in target.parts:
         return ToolResult(False, "The chat's .session folder is the app's own record; it cannot be deleted.")
+    if not target.exists():
+        # Gone already is what a delete wants ("not a file" sent a model looking for a problem, 2026-12-10); a file of
+        # that name elsewhere may be the one meant, so that case stays a failure with its path.
+        if hint := _did_you_mean(ctx, target.name):
+            return ToolResult(False, f"not found: {args['path']}{hint}")
+        return ToolResult(True, f"nothing to delete: {args['path']} does not exist", {"path": args["path"]})
+    if target.is_dir():
+        return ToolResult(False, f"{args['path']} is a folder; delete_file removes files only")
     try:  # a file this task itself made (a failed output, a temp file) in the working folder: its own to remove
         own = target.is_file() and target.stat().st_mtime >= ctx.started - 1 and target.resolve().is_relative_to(ctx.root.resolve())
     except OSError:

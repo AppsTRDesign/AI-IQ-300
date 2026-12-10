@@ -238,6 +238,10 @@ async def my_location(ctx, args, body):
 
 async def _sysinfo(ctx, part: str, name: str, query: str = "") -> ToolResult:
     from . import sysinfo
+    if name == "hardware_info" and ctx.__dict__.get("sysinfo_overview"):
+        # system_info already gave OS, RAM, drives and VRAM in this task (or in this same reply): only the details
+        # it lacks come here - the donanım report carried the same ~1.5K tokens twice (2026-12-09).
+        part = "hardware-extra"
     try:
         text = await asyncio.to_thread(sysinfo.report, part, ctx.root, query)
     except Exception as e:  # noqa: BLE001 - a missing source must not break the task
@@ -261,7 +265,8 @@ async def system_info(ctx, args, body):
 @tool("hardware_info", '<tool name="hardware_info"></tool>',
       "Every hardware detail of this computer: CPU (cores, cache, base clock), RAM modules (maker, speed, slot), GPU, "
       "driver and VRAM, motherboard, BIOS, physical disks with health, each drive letter's disk and type (SSD/HDD), "
-      "network adapters, monitors, battery, OS install / boot time. " + NOW_NOTE)
+      "network adapters, monitors, battery, OS install / boot time. After system_info in the same task it leaves out "
+      "what system_info already gave (OS, RAM totals, drives, VRAM).")
 async def hardware_info(ctx, args, body):
     return await _sysinfo(ctx, "hardware", "hardware_info")
 
@@ -272,7 +277,7 @@ async def hardware_info(ctx, args, body):
       "connected MCP servers and their tools, active web search engines, usable stock-photo / image services, how to "
       "find and download a GitHub project, skills, agents, commands and model providers, with their real counts. "
       "Python packages and MCP tools come as counts: query=<name> lists the matching packages / tools (query=<mcp "
-      "server> all its tools). Use it before installing something. " + NOW_NOTE,
+      "server> all its tools). Use it before installing something.",
       {"query": {"type": "string", "description": "Optional: a package, MCP server or tool name to list in full"}})
 async def software_info(ctx, args, body):
     res = await _sysinfo(ctx, "software", "software_info", str(args.get("query") or body or "").strip())
@@ -285,8 +290,7 @@ async def software_info(ctx, args, body):
 
 @tool("mobile_info", '<tool name="mobile_info"></tool>',
       "The mobile toolchain the app keeps in its data folder: Android SDK, platforms, build tools, emulator and AVDs, "
-      "Gradle, JDK, Kotlin set, Maestro (iOS simulator on macOS). For setting up or running devices use mobile_env. "
-      + NOW_NOTE)
+      "Gradle, JDK, Kotlin set, Maestro (iOS simulator on macOS). For setting up or running devices use mobile_env.")
 async def mobile_info(ctx, args, body):
     return await _sysinfo(ctx, "mobile", "mobile_info")
 

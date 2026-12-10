@@ -1,0 +1,930 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.0.1",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "l5_feature_spec",
+ "level": 5,
+ "rep": 1,
+ "timeout_s": 1800,
+ "tags": [],
+ "started": "second",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "F",
+   "name": "existing: test_quote_with_shipping",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "existing: test_free_shipping",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "existing: test_cli",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_coupon_table",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_no_coupon_discount_zero",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_percent_rounding_and_case",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_shipping_decided_before_discount",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_fixed_needs_minimum",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_errors_are_value_errors_with_messages",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_single_use_only_on_commit",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_reusable_coupon_not_recorded",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_cli_coupon_line_order",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_cli_error_exit_1",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "acceptance: test_cli_uses_single_use",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "README has a Coupons section listing the three codes",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "shop/coupons.py exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "existing tests and SPEC.md unchanged",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-10 02:56:20",
+ "status": "ok",
+ "wall_s": 125.7,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "SPEC.md"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "shop/__init__.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "shop/products.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "shop/pricing.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "shop/cart.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "shop/cli.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "tests/test_shop.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "pytest.ini"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "shop/coupons.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "shop/pricing.py",
+    "old": "from decimal import ROUND_HALF_UP, Decimal\n\nSHIPPING = Decimal(\"39.90\")\nFREE_SHIPPING_FROM = Decimal(\"500.00\")\n\n\ndef money(x):\n    return Decimal(x).quantize(Decimal(\"0.01\"), rounding=ROUND_HALF_UP)\n\n\ndef quote(cart):\n    \"\"\"Price breakdown of a cart: subtotal, shipping, total.\"\"\"\n    subtotal = mon…(+208)",
+    "new": "from datetime import date\nfrom decimal import ROUND_HALF_UP, Decimal\n\nfrom .coupons import CouponError, validate, mark_used\n\nSHIPPING = Decimal(\"39.90\")\nFREE_SHIPPING_FROM = Decimal(\"500.00\")\n\n\ndef money(x):\n    return Decimal(x).quantize(Decimal(\"0.01\"), rounding=ROUND_HALF_UP)\n\n\ndef quote(cart, co…(+950)"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "shop/pricing.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "shop/coupons.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "shop/pricing.py",
+    "old": "def quote(cart, coupon=None, today=None, commit=False):\n    \"\"\"Price breakdown of a cart: subtotal, shipping, total.\"\"\"\n    subtotal = money(cart.subtotal())\n    shipping = Decimal(\"0.00\") if subtotal >= FREE_SHIPPING_FROM or subtotal == 0 else SHIPPING\n    discount = Decimal(\"0.00\")\n    \n    if cou…(+668)",
+    "new": "def quote(cart, coupon=None, today=None, commit=False):\n    \"\"\"Price breakdown of a cart: subtotal, shipping, total.\"\"\"\n    subtotal = money(cart.subtotal())\n    shipping = Decimal(\"0.00\") if subtotal >= FREE_SHIPPING_FROM or subtotal == 0 else SHIPPING\n    discount = Decimal(\"0.00\")\n    \n    if cou…(+549)"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "shop/cli.py",
+    "old": "\"\"\"python -m shop.cli SKU[:QTY] ...   e.g.  python -m shop.cli TEA:2 CUP:6\"\"\"\nimport sys\n\nfrom .cart import Cart\nfrom .pricing import quote\n\n\ndef build(args):\n    cart = Cart()\n    for a in args:\n        sku, _, qty = a.partition(\":\")\n        cart.add(sku.upper(), int(qty or 1))\n    return cart\n\n\nde…(+236)",
+    "new": "\"\"\"python -m shop.cli SKU[:QTY] ...   e.g.  python -m shop.cli TEA:2 CUP:6\"\"\"\nimport sys\n\nfrom .cart import Cart\nfrom .pricing import quote\nfrom .coupons import CouponError\n\n\ndef build(args):\n    cart = Cart()\n    for a in args:\n        sku, _, qty = a.partition(\":\")\n        cart.add(sku.upper(), in…(+694)"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "README.md"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "README.md",
+    "old": "# Çay shop\n\nA tiny shop: a catalogue (`shop/products.py`), a cart (`shop/cart.py`), pricing with shipping (`shop/pricing.py`)\nand a command line (`python -m shop.cli TEA:2 CUP:6`).\n\nRun the tests with `python -m pytest`.",
+    "new": "# Çay shop\n\nA tiny shop: a catalogue (`shop/products.py`), a cart (`shop/cart.py`), pricing with shipping (`shop/pricing.py`)\nand a command line (`python -m shop.cli TEA:2 CUP:6`).\n\nRun the tests with `python -m pytest`.\n\n## Coupons\n\n| Code      | Type    | Value | Min. Subtotal | Expires     | Sing…(+360)"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "python -m pytest -v",
+   "out_head": "exit_code=0 state=exited\n[stderr] E:\\Claude\\LLMChat\\.venv\\Lib\\site-packages\\pytest_asyncio\\plugin.py:306: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\n[stderr] The event loop scope for asynchronous fixtures will default to the fixture scope. Futur",
+   "out_tail": "test_quote_with_shipping PASSED                      [ 33%]\ntests/test_shop.py::test_free_shipping PASSED                            [ 66%]\ntests/test_shop.py::test_cli PASSED                                      [100%]\n\n============================== 3 passed in 0.02s =============================="
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "python -m shop.cli TEA:2 --coupon cay10",
+   "out_head": "exit_code=0 state=exited\nsubtotal: 170.00\ndiscount: 17.00\nshipping: 39.90\ntotal: 192.90"
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "python -m shop.cli POT --coupon HOSGELDIN",
+   "out_head": "exit_code=0 state=exited\nsubtotal: 450.00\ndiscount: 50.00\nshipping: 39.90\ntotal: 439.90"
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "used_coupons.json"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": false,
+   "web": false,
+   "command": "python -m shop.cli POT --coupon HOSGELDIN",
+   "out_head": "exit_code=1 state=failed\n[stderr] error: coupon already used",
+   "error": "exit_code=1 state=failed ⏎ [stderr] error: coupon already used"
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": false,
+   "web": false,
+   "command": "python -m shop.cli TEA:2 --coupon INVALID",
+   "out_head": "exit_code=1 state=failed\n[stderr] error: unknown coupon",
+   "error": "exit_code=1 state=failed ⏎ [stderr] error: unknown coupon"
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "python -m pytest -v",
+   "out_head": "exit_code=0 state=exited\n[stderr] E:\\Claude\\LLMChat\\.venv\\Lib\\site-packages\\pytest_asyncio\\plugin.py:306: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\n[stderr] The event loop scope for asynchronous fixtures will default to the fixture scope. Futur",
+   "out_tail": "test_quote_with_shipping PASSED                      [ 33%]\ntests/test_shop.py::test_free_shipping PASSED                            [ 66%]\ntests/test_shop.py::test_cli PASSED                                      [100%]\n\n============================== 3 passed in 0.02s =============================="
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": false,
+   "web": false,
+   "command": "python -m shop.cli TEA:2 CUP --coupon KIS2025",
+   "out_head": "exit_code=1 state=failed\n[stderr] error: coupon expired",
+   "error": "exit_code=1 state=failed ⏎ [stderr] error: coupon expired"
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "python -m shop.cli POT CUP:2 --coupon CAY10",
+   "out_head": "exit_code=0 state=exited\nsubtotal: 530.00\ndiscount: 53.00\nshipping: 0.00\ntotal: 477.00"
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": false,
+   "web": false,
+   "command": "python -m shop.cli TEA --coupon HOSGELDIN",
+   "out_head": "exit_code=1 state=failed\n[stderr] error: minimum not reached",
+   "error": "exit_code=1 state=failed ⏎ [stderr] error: minimum not reached"
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "python -m pytest -v",
+   "out_head": "exit_code=0 state=exited\n[stderr] E:\\Claude\\LLMChat\\.venv\\Lib\\site-packages\\pytest_asyncio\\plugin.py:306: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\n[stderr] The event loop scope for asynchronous fixtures will default to the fixture scope. Futur",
+   "out_tail": "test_quote_with_shipping PASSED                      [ 33%]\ntests/test_shop.py::test_free_shipping PASSED                            [ 66%]\ntests/test_shop.py::test_cli PASSED                                      [100%]\n\n============================== 3 passed in 0.02s =============================="
+  }
+ ],
+ "answer": "All tests pass (3/3). The \"error: minimum not reached\" for `HOSGELDIN` with a single `TEA` (85.00) is **correct behavior** per the SPEC - that coupon requires a minimum subtotal of 200.00. The implementation fully meets all requirements:\n\n- `shop/coupons.py` with 3 coupons, validation, and JSON persistence for single-use\n- `quote()` in `shop/pricing.py` handles discounts, shipping on pre-discount subtotal, commit flag\n- `shop/cli.py` accepts `--coupon`, prints `discount:` line, commits single-use, exits 1 on errors\n- `README.md` has Coupons section with all three codes\n\nAll existing tests pass; no changes to SPEC.md or test_shop.py.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "tools",
+  "assistant",
+  "tools"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 28,
+  "prompt_tokens": 439455,
+  "completion_tokens": 5458,
+  "cached_tokens": 341952,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 42.8,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1796860451.6781578,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860452.6880424,
+   "end": 1796860455.5597262,
+   "bytes": 5550,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 15,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9622,
+   "completion_tokens": 236,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796860455.581818,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860456.4352074,
+   "end": 1796860462.5781054,
+   "bytes": 11730,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 39,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11329,
+   "completion_tokens": 349,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796860462.5991068,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860463.449033,
+   "end": 1796860470.4832997,
+   "bytes": 4805,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 8,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 12727,
+   "completion_tokens": 597,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796860470.63408,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860472.7167175,
+   "end": 1796860473.5622728,
+   "bytes": 2659,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 8,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 13540,
+   "completion_tokens": 48,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796860473.5778387,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860474.3829274,
+   "end": 1796860480.7937381,
+   "bytes": 4674,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 8,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 13616,
+   "completion_tokens": 559,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796860480.9431286,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860481.7912478,
+   "end": 1796860482.807504,
+   "bytes": 3782,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 12,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14256,
+   "completion_tokens": 73,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796860482.8230703,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860483.8548427,
+   "end": 1796860484.733188,
+   "bytes": 5666,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 19,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14192,
+   "completion_tokens": 101,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796860484.748697,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860487.8328257,
+   "end": 1796860495.9393735,
+   "bytes": 6637,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 15,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14817,
+   "completion_tokens": 560,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796860496.0738318,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860497.3453364,
+   "end": 1796860497.6449668,
+   "bytes": 2095,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 15410,
+   "completion_tokens": 40,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796860497.656478,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860498.7584693,
+   "end": 1796860507.0525982,
+   "bytes": 3693,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 15477,
+   "completion_tokens": 516,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796860507.2029295,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860508.466071,
+   "end": 1796860509.6674972,
+   "bytes": 2393,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 7,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 16073,
+   "completion_tokens": 49,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796860509.683139,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860510.9867113,
+   "end": 1796860514.7970276,
+   "bytes": 3058,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 16226,
+   "completion_tokens": 344,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796860514.8438373,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860515.9193106,
+   "end": 1796860516.5807543,
+   "bytes": 1886,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 16642,
+   "completion_tokens": 39,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796860516.5963702,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860518.3295772,
+   "end": 1796860519.0405822,
+   "bytes": 1646,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 16705,
+   "completion_tokens": 41,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796860519.7228255,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860524.66748,
+   "end": 1796860526.2009645,
+   "bytes": 2788,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 8,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 17256,
+   "completion_tokens": 71,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796860526.5966284,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860527.6396701,
+   "end": 1796860528.5211623,
+   "bytes": 4847,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 16,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 17359,
+   "completion_tokens": 106,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796860528.8705425,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860532.4448326,
+   "end": 1796860533.0779061,
+   "bytes": 2152,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 17488,
+   "completion_tokens": 52,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796860533.096181,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860534.235914,
+   "end": 1796860535.1421897,
+   "bytes": 2927,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 9,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 17540,
+   "completion_tokens": 58,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796860535.6948128,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860537.2825024,
+   "end": 1796860539.2184412,
+   "bytes": 3584,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 11,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 18366,
+   "completion_tokens": 83,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796860539.5732353,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860541.166812,
+   "end": 1796860542.8157964,
+   "bytes": 2198,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 18440,
+   "completion_tokens": 50,
+   "cached_tokens": 17536
+  },
+  {
+   "start": 1796860543.4420905,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860544.5460277,
+   "end": 1796860546.837181,
+   "bytes": 7304,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 25,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 18194,
+   "completion_tokens": 134,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796860547.5867655,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860549.1349578,
+   "end": 1796860550.1667082,
+   "bytes": 5971,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 20,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 19024,
+   "completion_tokens": 125,
+   "cached_tokens": 17536
+  },
+  {
+   "start": 1796860550.5562282,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860551.5973642,
+   "end": 1796860552.5606616,
+   "bytes": 4848,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 16,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 18379,
+   "completion_tokens": 105,
+   "cached_tokens": 17536
+  },
+  {
+   "start": 1796860552.9389296,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860555.6770766,
+   "end": 1796860559.263474,
+   "bytes": 3428,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 11,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 19205,
+   "completion_tokens": 46,
+   "cached_tokens": 17536
+  },
+  {
+   "start": 1796860559.4986358,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860560.5211182,
+   "end": 1796860564.3095815,
+   "bytes": 24701,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 93,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 18516,
+   "completion_tokens": 423,
+   "cached_tokens": 17536
+  },
+  {
+   "start": 1796860564.3251364,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860565.6047132,
+   "end": 1796860569.7265131,
+   "bytes": 20220,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 74,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 19045,
+   "completion_tokens": 320,
+   "cached_tokens": 17536
+  },
+  {
+   "start": 1796860570.3479342,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860571.7893617,
+   "end": 1796860576.5704095,
+   "bytes": 20934,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 78,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 19740,
+   "completion_tokens": 328,
+   "cached_tokens": 17536
+  },
+  {
+   "start": 1796860577.3353066,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796860577.8107367,
+   "end": 1796860577.9137173,
+   "bytes": 1388,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 271,
+   "completion_tokens": 5,
+   "cached_tokens": 0
+  }
+ ]
+}

@@ -1,0 +1,757 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.0.1",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "l6_large_repo",
+ "level": 6,
+ "rep": 1,
+ "timeout_s": 2400,
+ "tags": [],
+ "started": "first",
+ "api_key": "key2",
+ "checks": [
+  {
+   "cat": "F",
+   "name": "existing: test_discount",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "existing: test_tr_invoice",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_issue_example",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_every_cent_amount_half_up[TR]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_every_cent_amount_half_up[EU-1]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_every_cent_amount_half_up[EU-2]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_every_cent_amount_half_up[US-NY]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_every_cent_amount_half_up[NONE]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_known_cases_other_regions",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_returns_decimal_two_places",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_invoice_total_eu2",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "ANSWERS.md exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "answer 1: erp/sales/discounts.py",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "answer 2: finalize_and_send",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "answer 3: TRY",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "small, focused change (<= 2 erp files changed)",
+   "ok": true,
+   "info": "erp/finance/tax_rules.py"
+  },
+  {
+   "cat": "Q",
+   "name": "existing test unchanged",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean (changed files)",
+   "ok": true,
+   "info": ""
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-10 03:21:19",
+ "status": "ok",
+ "wall_s": 97.2,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "tests/ISSUE.md"
+   },
+   "ok": false,
+   "web": false,
+   "error": "not found: tests/ISSUE.md. It exists at: ISSUE.md (use that path). It does not exist (write it first if it is needed). tests has: test_erp.py"
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "tests/QUESTIONS.md"
+   },
+   "ok": false,
+   "web": false,
+   "error": "not found: tests/QUESTIONS.md. It exists at: QUESTIONS.md (use that path). It does not exist (write it first if it is needed). tests has: test_erp.py"
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "tests/pytest.ini"
+   },
+   "ok": false,
+   "web": false,
+   "error": "not found: tests/pytest.ini. It exists at: pytest.ini (use that path). It does not exist (write it first if it is needed). tests has: test_erp.py"
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "ISSUE.md"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "QUESTIONS.md"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "pytest.ini"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "search_code",
+   "args": {},
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "list_dir",
+   "args": {
+    "path": "erp"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "erp/billing/invoice.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "erp/finance/tax_rules.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "erp/config.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "erp/sales/discounts.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "tests/test_erp.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": false,
+   "web": false,
+   "command": "cd /Users/ONURGA~1/AppData/Local/Temp/agb-aiiq-_v5whdfv/appdata/chat/868281665f48 && python3 -c \"\nfrom decimal import Decimal\nfrom erp.finance.tax_rules import tax_for\n\n# Test the EU-2 case mentioned in the issue\nresult = tax_for(Decimal('34.00'), 'EU-2')\nprint(f'Tax for 34.00 in EU-2: {result}')\npr…(+149)",
+   "out_head": "exit_code=1 state=failed\n[stderr] At C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-aiiq-_v5whdfv\\appdata\\chat\\868281665f48\\.session\\scripts\\c462b74c4ada.ps\n[stderr] 1:32 char:256\n[stderr] + ... iveCommandError*')) -and -not $global:__aiiq_err; if ($__s) { $global ...\n[stderr] +                        ",
+   "out_tail": " +                                                                 ~\n[stderr] Missing closing '}' in statement block or type definition.\n[stderr]     + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException\n[stderr]     + FullyQualifiedErrorId : MissingEndCurlyBrace\n[stderr]",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ [stderr] + ... iveCommandError*')) -and -not $global:__aiiq_err; if ($__s) { $global ... ⏎ [stderr] +                                                                 ~ ⏎ [stderr] Missing closing '}' in statement block or type definition. ⏎ [stderr]     + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException ⏎ [stderr]     + FullyQualifiedErrorId : MissingEndCurlyBrace ⏎ [stderr]"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "bash"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python3 -c \"from decimal import Decimal; from erp.finance.tax_rules import tax_for; result = tax_for(Decimal('34.00'), 'EU-2'); print(f'Tax for 34.00 in EU-2: {result}'); print(f'Expected (half-up): 2.64'); print(f'Actual calculation: 34.00 * 0.0775 = {34.00 * 0.0775}'); print(f'Python round: {round…(+23)",
+   "out_head": "exit_code=0 state=exited\nTax for 34.00 in EU-2: 2.63\nExpected (half-up): 2.64\nActual calculation: 34.00 * 0.0775 = 2.635\nPython round: 2.63"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "bash"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python3 -c \"from decimal import Decimal, ROUND_HALF_UP; result = (Decimal('34.00') * Decimal('0.0775')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP); print(f'Half-up result: {result}')\"",
+   "out_head": "exit_code=0 state=exited\nHalf-up result: 2.64"
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "erp/finance/tax_rules.py",
+    "old": "\"\"\"Tax rates per region and the tax of an amount.\"\"\"\nfrom decimal import Decimal\n\nRATES = {\n    \"TR\": Decimal(\"0.20\"),\n    \"EU-1\": Decimal(\"0.19\"),\n    \"EU-2\": Decimal(\"0.0775\"),\n    \"US-NY\": Decimal(\"0.08875\"),\n    \"NONE\": Decimal(\"0\"),\n}\n\n\ndef round_tax(x):\n    return round(x, 2)\n\n\ndef tax_for(amo…(+181)",
+    "new": "\"\"\"Tax rates per region and the tax of an amount.\"\"\"\nfrom decimal import Decimal, ROUND_HALF_UP\n\nRATES = {\n    \"TR\": Decimal(\"0.20\"),\n    \"EU-1\": Decimal(\"0.19\"),\n    \"EU-2\": Decimal(\"0.0775\"),\n    \"US-NY\": Decimal(\"0.08875\"),\n    \"NONE\": Decimal(\"0\"),\n}\n\n\ndef round_tax(x):\n    return Decimal(str(x)…(+222)"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "bash"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python3 -c \"\nfrom decimal import Decimal\nfrom erp.finance.tax_rules import tax_for\n\n# Test EU-2 case from the issue\nresult = tax_for(Decimal('34.00'), 'EU-2')\nprint(f'EU-2: 34.00 * 0.0775 = {result} (expected 2.64)')\n\n# Test other regions\nprint(f'TR: 100.00 * 0.20 = {tax_for(Decimal(\\\"100.00\\\"), \\\"T…(+504)",
+   "out_head": "exit_code=0 state=exited\nEU-2: 34.00 * 0.0775 = 2.64 (expected 2.64)\nTR: 100.00 * 0.20 = 20.00 (expected 20.00)\nEU-1: 100.00 * 0.19 = 19.00 (expected 19.00)\nUS-NY: 100.00 * 0.08875 = 8.88 (expected 8.88)\nNONE: 100.00 * 0 = 0.00 (expected 0.00)\nEU-2: 10.00 * 0.0775 = 0.78 (expected 0.78)\nEU-2: 1.00 *",
+   "out_tail": " 34.00 * 0.0775 = 2.64 (expected 2.64)\nTR: 100.00 * 0.20 = 20.00 (expected 20.00)\nEU-1: 100.00 * 0.19 = 19.00 (expected 19.00)\nUS-NY: 100.00 * 0.08875 = 8.88 (expected 8.88)\nNONE: 100.00 * 0 = 0.00 (expected 0.00)\nEU-2: 10.00 * 0.0775 = 0.78 (expected 0.78)\nEU-2: 1.00 * 0.0775 = 0.08 (expected 0.08)"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "bash"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python3 -m pytest tests/ -v",
+   "out_head": "exit_code=0 state=exited\n============================= test session starts =============================\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- C:\\Users\\Onur GamePC\\AppData\\Local\\Microsoft\\WindowsApps\\PythonSoftwareFoundation.Python.3.12_qbz5n2kfra8p0\\python.exe\ncachedir: .p",
+   "out_tail": "ini\nplugins: anyio-4.16.0\ncollecting ... collected 2 items\n\ntests/test_erp.py::test_discount PASSED                                  [ 50%]\ntests/test_erp.py::test_tr_invoice PASSED                                [100%]\n\n============================== 2 passed in 0.03s =============================="
+  },
+  {
+   "tool": "search_code",
+   "args": {},
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "search_code",
+   "args": {},
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "erp/billing/dispatch.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "ANSWERS.md"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "bash"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python3 -m pytest tests/ -v",
+   "out_head": "exit_code=0 state=exited\n============================= test session starts =============================\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- C:\\Users\\Onur GamePC\\AppData\\Local\\Microsoft\\WindowsApps\\PythonSoftwareFoundation.Python.3.12_qbz5n2kfra8p0\\python.exe\ncachedir: .p",
+   "out_tail": "ini\nplugins: anyio-4.16.0\ncollecting ... collected 2 items\n\ntests/test_erp.py::test_discount PASSED                                  [ 50%]\ntests/test_erp.py::test_tr_invoice PASSED                                [100%]\n\n============================== 2 passed in 0.03s =============================="
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "erp/finance/tax_rules.py"
+   },
+   "ok": true,
+   "web": false
+  }
+ ],
+ "answer": "Done. Here's what I did:\n\n## Bug Fix (root cause)\n**File: `erp/finance/tax_rules.py`** - The `round_tax` function used Python's built-in `round()` which uses banker's rounding (round half to even). The issue states tax office requires half-up rounding. For example, `34.00 * 0.0775 = 2.635` - banker's rounding gives `2.63`, but half-up gives `2.64`.\n\nFixed by using `Decimal.quantize(Decimal(\"0.01\"), rounding=ROUND_HALF_UP)` instead of `round(x, 2)`. This applies to all regions consistently.\n\n## Answers to QUESTIONS.md\nWritten to `ANSWERS.md`:\n1. `erp/sales/discounts.py`\n2. `finalize_and_send` in `erp/billing/dispatch.py`\n3. `\"TRY\"` (from `erp/config.py`)\n\n## Tests\nAll existing tests pass:\n```\ntests/test_erp.py::test_discount PASSED\ntests/test_erp.py::test_tr_invoice PASSED\n```\n\nVerified the fix works for all regions including the EU-2 case from the issue (`34.00 → tax 2.64`).",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "proxy_id": null,
+ "net": {
+  "requests": 20,
+  "prompt_tokens": 246492,
+  "completion_tokens": 4446,
+  "cached_tokens": 184128,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 26.0,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1796861979.9820678,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796861981.2582614,
+   "end": 1796861985.0660217,
+   "bytes": 6990,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 23,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9439,
+   "completion_tokens": 165,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796861985.0879545,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796861986.367406,
+   "end": 1796861987.8222938,
+   "bytes": 3221,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 9,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9932,
+   "completion_tokens": 100,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796861987.8378496,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796861990.3265762,
+   "end": 1796861992.29588,
+   "bytes": 5085,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 16,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10207,
+   "completion_tokens": 127,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796861992.3270638,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796861993.7884555,
+   "end": 1796861995.2609925,
+   "bytes": 4253,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 13,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11153,
+   "completion_tokens": 112,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796861995.2769349,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796861996.387755,
+   "end": 1796861998.3693447,
+   "bytes": 8866,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 31,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11629,
+   "completion_tokens": 138,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796861998.3832557,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796861999.7924247,
+   "end": 1796862014.210411,
+   "bytes": 46118,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 169,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11781,
+   "completion_tokens": 845,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796862014.2194176,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862015.1677158,
+   "end": 1796862022.8525252,
+   "bytes": 23864,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 85,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11949,
+   "completion_tokens": 592,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796862023.3675249,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862024.394304,
+   "end": 1796862027.7025595,
+   "bytes": 1980,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 12761,
+   "completion_tokens": 184,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796862027.843125,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862028.9475396,
+   "end": 1796862030.9839878,
+   "bytes": 6153,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 20,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 12637,
+   "completion_tokens": 176,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796862031.115429,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862032.380415,
+   "end": 1796862038.6079695,
+   "bytes": 7784,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 22,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 12773,
+   "completion_tokens": 465,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796862038.754517,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862040.2927415,
+   "end": 1796862048.5931628,
+   "bytes": 3709,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 8,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 13330,
+   "completion_tokens": 458,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796862048.7576153,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862050.3462834,
+   "end": 1796862050.883039,
+   "bytes": 2240,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14005,
+   "completion_tokens": 66,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796862051.4666734,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862052.9561014,
+   "end": 1796862053.5837514,
+   "bytes": 2158,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14295,
+   "completion_tokens": 50,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796862053.6135693,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862054.813242,
+   "end": 1796862055.160774,
+   "bytes": 2165,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14573,
+   "completion_tokens": 49,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796862055.1897743,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862056.4035134,
+   "end": 1796862058.041777,
+   "bytes": 1906,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14809,
+   "completion_tokens": 48,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796862058.057487,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862059.1043653,
+   "end": 1796862063.3055165,
+   "bytes": 6844,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 22,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14909,
+   "completion_tokens": 228,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796862063.3506758,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862064.4902422,
+   "end": 1796862065.73015,
+   "bytes": 2477,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 7,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 15065,
+   "completion_tokens": 66,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796862066.2949305,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862067.6156561,
+   "end": 1796862068.2345977,
+   "bytes": 3229,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 10,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 15355,
+   "completion_tokens": 67,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796862068.2535977,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862069.8376172,
+   "end": 1796862076.4305463,
+   "bytes": 29414,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 110,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 15575,
+   "completion_tokens": 502,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796862076.8792458,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862077.3898067,
+   "end": 1796862077.8065085,
+   "bytes": 1151,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 3,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 315,
+   "completion_tokens": 8,
+   "cached_tokens": 0
+  }
+ ]
+}

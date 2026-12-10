@@ -23,16 +23,12 @@ def _owner(ctx) -> str:
 
 
 @tool("wsl_env", '<tool name="wsl_env" action="status"></tool>',
-      "PHP / MySQL test server in WSL2 on Windows: Ubuntu + Apache + PHP 8 + MySQL (or the MariaDB already there) + "
-      "phpMyAdmin + Composer. Use it for every PHP, Laravel, WordPress or MySQL site you build or test. "
-      "action=status (what is installed, urls, the database user and password, served sites, rules: read it first) | "
-      "setup (installs only what is missing, once: WSL itself, Ubuntu, the packages; 5-20 min) | start / stop "
-      "(Apache + MySQL) | site (path=project folder: served on its own port, returns the url; copy=true serves a copy "
-      "inside Linux: faster and writable) | unsite (name=) | run (body = bash command, cwd=folder: composer, php "
-      "artisan, phpunit, apt...) | db (name=: creates a utf8mb4 database, returns the DSN and credentials) | sql "
-      "(db=, body = SQL; or path=dump.sql to import) | test (path= and/or url=: php -l on every file, PHPUnit/Pest "
-      "when present, the page requested and PHP errors in it and in the Apache log) | logs (name=site). "
-      "Open the site url with the browser tools to click through it.",
+      # Sorun 18: short
+      "PHP / MySQL test server in WSL2 (Apache, PHP 8, MySQL/MariaDB, phpMyAdmin, Composer) for PHP, Laravel, "
+      "WordPress sites. status first (urls, db user/password, rules). setup installs what is missing once; start / "
+      "stop; site path= serves a folder and returns its url (copy=true: faster copy in Linux); unsite name=; run = a "
+      "bash command (cwd=); db name= creates a database; sql db= with SQL (or path=dump.sql); test path=/url= (php -l, "
+      "PHPUnit, page errors, Apache log); logs name=.",
       {"action": S("Action", enum=ACTIONS), "path": S("Project folder (Windows path) or .sql file"),
        "cwd": S("Folder for action=run"), "name": S("Site name (unsite, logs, test) or database name (db)"),
        "db": S("Database for action=sql"), "url": S("Page to request for action=test"),

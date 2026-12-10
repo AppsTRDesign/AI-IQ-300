@@ -403,16 +403,12 @@ GOOGLE_ALWAYS_ASK = re.compile(r"/messages/send|/drafts/send|/permissions|:batch
 
 
 @tool("google", '<tool name="google" method="GET" url="https://gmail.googleapis.com/gmail/v1/users/me/messages?q=is:unread&maxResults=10"></tool>',
-      "Call a Google REST API with the user's connected Google account: method + full url (query in the url) + the "
-      "JSON body IN the body argument (POST/PUT/PATCH need it). Main URLs: Gmail https://gmail.googleapis.com/gmail/v1/"
-      "users/me/messages?q=... (then messages/<id>?format=full; drafts body {to, subject, text}); Drive "
-      "https://www.googleapis.com/drive/v3/files?q=name contains 'x'; Calendar https://www.googleapis.com/calendar/v3/"
-      "calendars/primary/events?timeMin=...&timeMax=...&singleEvents=true&orderBy=startTime; Sheets "
-      "https://sheets.googleapis.com/v4/spreadsheets (body {\"properties\": {\"title\": ...}}), values: PUT "
-      "spreadsheets/<id>/values/<Sheet>!A1?valueInputOption=USER_ENTERED body {\"values\": [[...]]}; Docs "
-      "https://docs.googleapis.com/v1/documents; Contacts https://people.googleapis.com/v1/people/me?personFields=names. "
-      "Upload a local file to Drive: POST https://www.googleapis.com/upload/drive/v3/files file=\"report.pdf\" body "
-      "{\"name\": \"report.pdf\"}. save=<path> stores a download (GET only). use_skill google has every endpoint.",
+      # Sorun 18: short; use_skill google has every endpoint
+      "Call a Google REST API with the user's connected account: method + full url + JSON body (POST/PUT/PATCH). "
+      "Gmail https://gmail.googleapis.com/gmail/v1/users/me/messages?q=..., Drive https://www.googleapis.com/drive/v3/"
+      "files, Calendar https://www.googleapis.com/calendar/v3/calendars/primary/events, Sheets https://sheets."
+      "googleapis.com/v4/spreadsheets, Docs https://docs.googleapis.com/v1/documents. file= uploads a local file "
+      "(Drive upload URL), save= stores a download. use_skill google lists every endpoint.",
       {"method": S("GET (default), POST, PUT, PATCH or DELETE"),
        "url": S("Full URL, e.g. https://www.googleapis.com/drive/v3/files?q=name contains 'invoice'"),
        "body": S("JSON body for POST/PUT/PATCH, as a JSON object (for an upload: the file's metadata, e.g. "
@@ -491,7 +487,9 @@ async def google(ctx, args, body):
     if method != "GET":
         always = bool(GOOGLE_ALWAYS_ASK.search(url)) or method == "DELETE"
         op = {"tool": "google", "method": method, "url": url, "body": json.dumps(data, ensure_ascii=False)[:600] if data else ""}
-        decision = policy.Decision("allow" if ctx.mode == "full" and not always else "ask", "google", [f"{method} {url}"])
+        # 'full' (Tam erişim): never asked, sending / sharing / deleting included (user decision 2026-12-09).
+        decision = policy.Decision("allow" if ctx.mode == "full" else "ask", "google",
+                                   [f"{method} {url}" + (" (sends / shares / deletes)" if always else "")])
         if msg := await gate(ctx, op, decision):
             return ToolResult(False, msg)
     try:
@@ -807,14 +805,11 @@ async def ask_model(ctx, args, body):
 
 
 @tool("remember", '<tool name="remember" name="short title" type="user|feedback|project|reference" description="one line">the note</tool>',
-      "Save a memory note that later turns and tasks get (this chat's own memory, or every chat's): who the user is and what they prefer (user), how they want the work "
-      "done - corrections and confirmed ways (feedback, with why), facts about the project that the files do not show "
-      "(project), where things are - urls, accounts, dashboards (reference). Save on your own when you learn something "
-      "lasting, and when the user says \"always ...\", \"bundan sonra ...\", \"hatırla\", \"remember\". Same name = the "
-      "note is updated, so keep one note per fact. Scope: chat (default for project / reference facts - this chat's "
-      "site, database, files, decisions; the chat's project when it has one), global (default for user / feedback: "
-      "every chat). Never save secrets "
-      "(keys, passwords) or one-off task details.",
+      # Sorun 18: short
+      "Save a lasting memory note: the user and their preferences (user), how they want work done (feedback, with "
+      "why), project facts the files do not show (project), where things are (reference). Save when the user says "
+      "\"always\" / \"remember\" / \"hatırla\" or you learn something lasting. Same name updates the note. scope: chat "
+      "(default for project/reference) or global (default for user/feedback). Never secrets or one-off details.",
       {"note": S("The note itself: the fact, and for feedback why and how to apply it"),
        "name": S("Short title of the note (same title updates it)"),
        "description": S("One line: what the note is about"),
@@ -873,9 +868,58 @@ async def recall(ctx, args, body):
     return ToolResult(True, clip(text, 6000))
 
 
+SKILL_CORE_MAX = 3200  # plan 25 (2026-12-09): a long skill sends its first sections; the rest on request (part=)
+
+
+def skill_sections(prompt: str) -> list[tuple[str, str]]:
+    """A skill's text as (heading, text) parts split at its '## ' headings; the intro has the heading ''."""
+    parts, head, buf = [], "", []
+    for line in prompt.splitlines(keepends=True):
+        if line.startswith("## "):
+            parts.append((head, "".join(buf)))
+            head, buf = line[3:].strip(), [line]
+        else:
+            buf.append(line)
+    parts.append((head, "".join(buf)))
+    return [(h, t) for h, t in parts if t.strip()]
+
+
+def skill_text(name: str, prompt: str, part: str = "") -> str:
+    """What use_skill returns: a named part (its sections), the whole of a short skill, or the first sections of a long
+    one (up to SKILL_CORE_MAX characters) and the headings of the rest. 15K characters of localhost-project in one
+    tool result filled a third of a 16K window before any work."""
+    secs = skill_sections(prompt)
+    if part:
+        words = [w for w in re.findall(r"\w+", part.casefold()) if len(w) > 1 or w.isdigit()]
+
+        def score(h: str) -> int:  # the headings that hold the most of the asked words ("Step 6" is not every step)
+            toks = re.findall(r"\w+", h.casefold())
+            return sum(any(t == w or (len(w) > 2 and t.startswith(w)) for t in toks) for w in words)
+        best = max((score(h) for h, _ in secs if h), default=0)
+        hit = [t for h, t in secs if h and best and score(h) == best]
+        return "".join(hit) if hit else (f"No part of {name} matches '{part}'. Parts: "
+                                          + "; ".join(h for h, _ in secs if h))
+    if len(prompt) <= SKILL_CORE_MAX:
+        return prompt
+    out, rest = "", []
+    for h, t in secs:
+        if re.search(r"(?i)\balways\b|ask first|\brules?\b|\bnever\b|kural|onay", h):
+            out += t  # the skill's rules and "ask first" lists always come with it
+        elif not rest and (not out or len(out) + len(t) <= SKILL_CORE_MAX):
+            out += t
+        else:
+            rest.append(h)
+    if rest:
+        out = out.rstrip() + ("\n\nMore of this skill, loaded when the work reaches it (use_skill name=" + name
+                              + " part=\"<heading words>\"): " + "; ".join(rest))
+    return out
+
+
 @tool("use_skill", '<tool name="use_skill">skill-name</tool>',
-      "Load the full instructions of a skill listed under 'Available skills' when the request matches it; then follow them.",
-      {"name": S("Skill name")}, main="name", required=("name",))
+      "Load the instructions of a skill listed under 'Available skills' when the request matches it; then follow them. "
+      "A long skill comes with its first sections and the headings of the rest: load one with part=.",
+      {"name": S("Skill name"), "part": S("Optional: words of a section heading of a long skill to load that section")},
+      main="name", required=("name",))
 async def use_skill(ctx, args, body):
     from ..agents import catalog
     # the name under another key (skill="docs", id=, value=) or as a bare word in the body: an empty name failed with
@@ -888,7 +932,9 @@ async def use_skill(ctx, args, body):
         name = close[0]
     if name not in skills:
         return ToolResult(False, f"Unknown skill '{name}'. Available: {', '.join(skills) or 'none'}")
-    return ToolResult(True, f"# Skill: {skills[name]['title']}\n{skills[name]['prompt']}", {"skill": name})
+    part = str(args.get("part") or "").strip()
+    return ToolResult(True, f"# Skill: {skills[name]['title']}" + (f" - {part}" if part else "") + "\n"
+                      + skill_text(name, skills[name]["prompt"], part), {"skill": name})
 
 
 @tool("save_catalog", '<tool name="save_catalog" kind="skills|agents" name="my-skill">---\nname: ...\n---\ninstructions</tool>',
@@ -948,21 +994,18 @@ STATUS_ALIASES = {"done": "completed", "complete": "completed", "finished": "com
                   "todo": "pending", "open": "pending", "not_started": "pending", "waiting": "pending"}
 
 
-NEED_GROUPS = ["web", "media", "design", "browser", "places", "docs", "memory", "project", "team", "mcp", "mcp_setup",
-               "system", "mobile", "wsl", "google"]  # every tool group (test_tool_catalog_consistency keeps them equal)
+NEED_GROUPS = ["web", "media", "design", "browser", "places", "docs", "templates", "memory", "project", "team", "mcp",
+               "mcp_setup", "system", "mobile", "wsl", "google"]  # every tool group (test_tool_catalog_consistency keeps them equal)
 
 
 @tool("need_tools", '<tool name="need_tools" groups="web,docs"></tool>',
-      "Only the tools this request needs are loaded. To get more, open groups: web (search, research, fetch_url, "
-      "web_screenshot), media (inspect_media: see/hear images, videos, audio), design (stock_photo: real photos for "
-      "pages; web_screenshot), browser (act in a real browser window), places (maps, nearby venues, the user's location), "
-      "docs (make/read PDF, Word, Excel, PowerPoint), memory (remember rules, recall earlier tasks of this chat, save skills/agents), project (symbols, "
-      "impact), team (agent team, ask another model), mcp (connected MCP servers), mcp_setup (mcp_search: find an "
-      "MCP server for any service on the registry / npm / GitHub; mcp_add: connect it), system (system_info overview, hardware_info, software_info, mobile_info), mobile (mobile_env: Android emulator / iOS simulator, "
-      "Maestro UI tests for mobile apps), wsl (wsl_env: PHP + MySQL + phpMyAdmin server in WSL2 Ubuntu: serve, "
-      "test and debug PHP / Laravel / WordPress sites), google (google: Gmail, Drive, Calendar, Docs and Sheets of the "
-      "connected Google account). files: when the request was taken for a question and only reading tools are "
-      "offered, groups=\"files\" brings back write_file, edit_file, run and the other work tools.",
+      # Sorun 18: short - the group names say most of it
+      "Load more tools by group: web (search, fetch pages), media (see/hear/edit media, voices), design (photos, "
+      "images), browser (act in a browser), places (maps, location), docs (make/read documents), templates (document "
+      "templates), memory (earlier tasks of this chat), project (symbols, impact), team (other agents/models), mcp "
+      "(connected MCP servers' tools), mcp_setup (find/connect MCP "
+      "servers), system (this PC), mobile (emulators), wsl (PHP/MySQL server), google (the user's Google account). "
+      "files = back to the work tools (write, edit, run).",
       # "files" is not a group of tools: it lifts the read-only limit (P2-15: the soft-gate note named it, the list
       # did not, and models were told the group does not exist)
       {"groups": S("Comma separated group names: " + ", ".join(NEED_GROUPS) + "; files = the work tools")},
@@ -1066,18 +1109,11 @@ def loose_json(text: str):
 
 
 @tool("todo", '<tool name="todo">[{"content": "Create the database schema", "status": "in_progress"}, ...]</tool>',
-      "Task list shown live to the user. For any task with 3 or more steps, send it with the whole plan in the "
-      "same reply as the first actions (not a reply of its own) (short imperative items in the user's language). "
-      "Afterwards update it SHORT, never by retyping the list: advance=true (the item in progress is done, the next "
-      "starts), done=[numbers] / start=number (1-based), add=[\"new item\"] for work found on the way (a bug fix). "
-      "Tick each item THE MOMENT its work is done: put advance=true in the same reply as the call that starts the "
-      "next item, never all items at the end. "
-      "Exactly one item in progress. Give every item its kind: build (write or change files/code), run (start the "
-      "app/server), test (check it really works: in the browser like a user, or run the tests), fix, research, doc, "
-      "other. Put the exact project-relative deliverables in paths and give each test a check method "
-      "(browser, command, document). If the user asked to run, try, test or check the result - in any words - the plan has a test item. The "
-      "app checks each item by its kind with evidence (a written file, a started server, browser actions or a test "
-      "run); an item you could not finish stays open and the answer says so plainly - never call it done.",
+      # Sorun 18: short; no word about the app checking items (it made models chase ticks)
+      "Task list shown live to the user. For a task of 3+ steps send the whole plan (short items in the user's "
+      "language) in the same reply as the first actions. Then update it short, never retyping the list: advance=true "
+      "(current item done, next starts) in the same reply as the next step's call; done=[numbers] / start=number "
+      "(1-based); add=[\"item\"] for new work. One item in progress. Optional per item: kind, paths (files it delivers).",
       {"items": {"type": "array", "description": "The whole list, in order (first call / a new plan only)",
                  "items": {"type": "object", "properties": {"content": S("Short imperative item"),
                                                             "status": S("Item state", enum=list(TODO_STATES)),
@@ -1140,8 +1176,9 @@ async def todo(ctx, args, body):
         [i["content"] for i in items if i["status"] == "pending"]
     note = f"Next: {left[0]}. Keep going." if left else "All items are completed: give the final answer."
     from ..agents.checks import wrong_language
-    if ctx.lang in ("tr", "en") and wrong_language(" ".join(i["content"] for i in items), ctx.lang):
-        # The user reads this list: a weak model wrote it in English for a Turkish user
-        note += (" [App note: the user's language is " + ("Turkish" if ctx.lang == "tr" else "English")
+    if ctx.lang and wrong_language(" ".join(i["content"] for i in items), ctx.lang):
+        # The user reads this list: a weak model wrote it in English for a Turkish user. Plan 15 (2026-12-09): every
+        # language by its own name (LANG_NAMES), not only Turkish / English.
+        note += (" [App note: the user's language is " + _lang_name(ctx.lang)
                  + ": with your next todo call write every item in that language.]")
     return ToolResult(True, f"To-do list updated ({done}/{len(items)} completed). {note}", {"todos": items[:30]})

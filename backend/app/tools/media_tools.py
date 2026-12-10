@@ -114,13 +114,10 @@ PHOTO_WORDS = re.compile(r"photo|realistic|3d\s+render|illustration\s+of\s+a\s+p
 
 
 @tool("generate_image",'<tool name="generate_image" path="images/hero.jpg" width="1280" height="768">detailed English prompt</tool>',
-      "Create a new picture from a description. The services with a key the user saved (Gemini, Cloudflare FLUX, Hugging "
-      "Face, Together, OpenAI, Stability) are used in order; a service that is out of quota or rate limited is skipped "
-      "and the next one takes over; when none is available the free FLUX of Pollinations makes it (no key). The result "
-      "says which service made the picture. Photo-realistic scenes, product shots, illustrations, 3D renders, a picture "
-      "'like this one' (first describe the original with inspect_media, then write that description as the prompt). "
-      "Write a detailed English prompt: subject, setting, lighting, camera/style (e.g. 'food photography, top view, soft "
-      "daylight'). For flowcharts / process diagrams write a ```mermaid block in the answer (the chat draws it); for other exact or text-heavy graphics draw with code (skia/drawsvg).",
+      # Sorun 18: short (the service order is the app's business, not the model's)
+      "Create a new picture (photo, product shot, illustration, 3D) from a detailed English prompt: subject, setting, "
+      "lighting, style. A picture 'like this one': describe the original with inspect_media first. Diagrams: a "
+      "```mermaid block in the answer; exact or text-heavy graphics: draw with code.",
       {"prompt": S("Detailed English description of the picture"), "path": S("Output file (default images/generated.jpg)"),
        "width": {"type": "integer", "description": "Width in px (256-2048, default 1024)"},
        "height": {"type": "integer", "description": "Height in px (256-2048, default 1024)"},
@@ -158,36 +155,13 @@ async def generate_image(ctx, args, body):
 
 
 @tool("edit_video", '<tool name="edit_video">{"photos": ["images/a.jpg", "images/b.jpg"], "title": "Kahve Dükkanı", "captions": ["", "Dostlarla bir fincan"], "duration": 10, "music": "ambient", "output": "videos/tanitim.mp4"}</tool>',
-      "Make a professional video with ffmpeg: moving pictures (Ken Burns zoom/pan), real transitions, animated titles, "
-      "captions and name bars, colour looks, background music, neural voice-over, 16:9 / 9:16 / 1:1. The body is ONE "
-      "JSON object. EASIEST (use it for photo videos): {\"photos\": [files or a folder], \"title\", \"subtitle\", "
-      "\"captions\": [one per photo], \"narration\": [one spoken line per photo] (or one text / an .mp3 you made with "
-      "text_to_speech for the whole video), \"duration\": seconds, \"music\": "
-      "\"corporate\"|\"upbeat\"|\"lofi\"|\"cinematic\"|\"acoustic\"|\"electronic\"|\"ambient\"|\"calm\" (original music "
-      "generated for this video) or an audio file, \"look\":\"warm\"|\"cinematic\"|\"vivid\"|\"bw\"|\"vintage\"|\"cool\", "
-      "\"aspect\": \"16:9\"|\"9:16\"|\"1:1\", \"output\"} - timing, motion and transitions are done for you. FULL "
-      "CONTROL: \"scenes\": [{\"src\", \"dur\", \"in\" (video start), \"motion\": zoom_in|zoom_out|pan_left|pan_right|"
-      "pan_up|pan_down|none, \"transition\" (to the next): fade|dissolve|slideleft|slideup|circleopen|wipeleft|"
-      "smoothleft|zoomin|radial|fadeblack|cut, \"title\", \"subtitle\", \"caption\", \"lower_third\", \"say\" (voice "
-      "line), \"fit\": cover|blur|contain}] played in order; plus \"clips\": free layers at exact times ({\"type\": "
-      "image|video|audio|text, \"src\", \"start\", \"dur\", \"x\", \"y\", \"scale\", \"style\": title|caption|"
-      "lower_third|top}) for logos, picture-in-picture, extra text or sound; \"voiceover\": {\"text\"} or {\"src\"}. "
-      "REAL MOTION: \"animate\": true (whole video or one scene) turns photos into AI video clips that move (free, ~1 min "
-      "per photo, cached; without quota they keep Ken Burns). EFFECTS (free): \"effects\": [\"grain\", \"old_film\", "
-      "\"vhs\", \"glitch\", \"shake\", \"letterbox\", \"glow\", \"light_leak\", \"sepia\", \"bw\", \"dreamy\", \"vignette\", "
-      "\"sharpen\", \"flash_in\"] for the whole video or a scene. STYLED TEXT: any scene text may be an object "
-      "{\"text\", \"x\": \"6%\", \"y\": \"74%\", \"size_pct\", \"color\", \"box\": \"#E8A33D@0.9\", \"outline\", \"bold\", "
-      "\"font\": sans|serif|display|mono|script|condensed, \"animation\": fade|slide_up|slide_left|pop|none}. VOICE: "
-      "\"voice\": {\"voice\": \"piper:tr_TR-fettah-medium\" (empty: the user's default voice; or \"gender\": female|male), "
-      "\"rate\": 1, \"pitch\": 0, \"emotion\": 0.5, \"studio\": \"video\"}; the music is ducked under the voice by itself. "
-      "SUBTITLES: \"subtitles\": true (or {\"size\", \"color\", \"position\": bottom|top}) burns the voice-over's "
-      "sentences in with their real timings and writes a .srt next to the video. "
-      "LOGO: \"logo\": {\"src\": \"images/logo.png\", \"position\": \"top_right\"|\"top_left\"|\"bottom_right\"|"
-      "\"bottom_left\", \"size\": 0.15}. CHANGE A VIDEO YOU MADE: send only the changes on top of its project file: "
-      "{\"base\": \"videos/x.timeline.json\", \"scenes\": {\"3\": {\"caption\": \"new text\"}}, \"logo\": {...}, "
-      "\"music\": \"upbeat\", \"add_clips\": [...]} - everything else stays as it was (null removes a field). "
-      "Sources are files in the working folder (download photos first with stock_photo). The result says exactly what "
-      "the video contains (scenes, layers, texts, voice, music) and shows a preview sheet of key frames to the user.",
+      # Sorun 18 (2026-12-09): short; the full options are in the video-studio skill (use_skill video-studio)
+      "Make a video from photos/clips with motion, transitions, titles, music and voice-over. Body: ONE JSON object. "
+      "Simple form: {\"photos\": [files], \"title\", \"captions\": [one per photo], \"narration\": [one line per "
+      "photo], \"duration\": seconds, \"music\": \"ambient\"|\"upbeat\"|\"calm\"|\"cinematic\" or a file, \"look\", "
+      "\"aspect\": \"16:9\"|\"9:16\"|\"1:1\", \"logo\": {\"src\"}, \"subtitles\": true, \"output\"}. Full control "
+      "(scenes, layers, styled text, effects, animate): the video-studio skill. To change a made video send only the "
+      "changes: {\"base\": \"videos/x.timeline.json\", \"scenes\": {\"2\": {\"caption\": \"...\"}}}.",
       {"timeline": S("ONE JSON object as described (photos + title is enough for a slideshow)"),
        "output": S("Output file, default videos/video.mp4")},
       main="timeline", required=("timeline",))
@@ -360,17 +334,12 @@ async def generate_video(ctx, args, body):
 
 
 @tool("mobile_env", '<tool name="mobile_env" action="status"></tool>',
-      "Mobile app testing: Android emulator (Windows/macOS/Linux) and Maestro UI flows; iOS simulator only on macOS "
-      "with Xcode. action=status (what is installed and running) | setup (installs the Android SDK, emulator, a Pixel "
-      "AVD and Maestro into the app's data folder, no admin; several GB, once; installs Java 17 itself) | java (a portable JDK 17 into the app's data folder: no installer, no admin, works while winget / MSI is locked) | start (boots the "
-      "emulator and waits for it) | install (path=app.apk) | launch (package=com.x.y) | screenshot (path=shots/x.png, "
-      "you can look at it) | flow (path=flow.yaml: a Maestro test; launchApp, tapOn, inputText, assertVisible...) | "
-      "adb (args=\"shell pm list packages\") | gradle (installs Gradle 8.13 once for all projects; args=version) | "
-      "sdk (args=\"platforms;android-36 build-tools;36.0.0\" installs SDK packages; args=\"--list\" shows the names). "
-      "status returns every path (ANDROID_HOME, JAVA_HOME, gradle, adb, emulator, sdkmanager), the installed "
-      "platforms / build-tools / system images, verified version sets for compileSdk 36 and 37, and the rules - read it "
-      "first instead of searching the disk. Web-based apps (Expo web, Flutter web, Capacitor, PWA) are tested "
-      "faster in the browser tools at phone size.",
+      # Sorun 18: short
+      "Android emulator and Maestro UI tests (iOS simulator only on macOS). Call status first: it returns every path "
+      "(SDK, Java, gradle, adb), installed versions and the rules - no disk search needed. setup installs the SDK, "
+      "emulator and Maestro once (no admin); java a portable JDK 17; start boots the emulator; install path=app.apk; "
+      "launch package=; screenshot path=; flow path=flow.yaml; adb args=; gradle; sdk args=\"platforms;android-36\". "
+      "Web-based apps test faster in the browser tools.",
       {"action": S("Action", enum=["status", "setup", "java", "start", "install", "launch", "screenshot", "flow", "adb",
                                    "gradle", "sdk"]),
        "path": S("APK, flow .yaml or screenshot path"), "package": S("Android package id for launch"),
@@ -499,19 +468,11 @@ async def speech_to_text(ctx, args, body):
 
 
 @tool("text_to_speech", '<tool name="text_to_speech" path="audio/intro.mp3" language="tr" gender="female" srt="true">text to read</tool>',
-      "Turn text into natural speech with a studio finish: writes an .mp3 (or .wav/.m4a) into the working folder, any "
-      "length. Voices (Settings > Voices): local and offline first (piper:tr_TR-fettah-medium, kokoro:af_heart, "
-      "chatterbox:default@tr for the most natural / emotional; installed Turkish voice packs such as seda:v03, "
-      "pocket:female_1, supertonic:M1, xtts:<speaker> - only ids the user installed; the user's own cloned voices are "
-      "<engine>:ref-<name>, e.g. xtts:ref-onur), then Microsoft's online voices "
-      "(tr-TR-EmelNeural). "
-      "Leave voice empty: the user's default voice for the language (gender female/male picks one). Tone: rate "
-      "0.5-2.0, pitch -6..+6 semitones, emotion 0-1, pause (seconds between sentences), studio natural|podcast|"
-      "broadcast|video|warm|none. Emotion: mood happy|excited|calm|sad|angry|surprised|whisper|curious|mysterious|"
-      "sarcastic|fearful|tender|serious for the whole text, and inline cues in front of a sentence ([laughs], "
-      "[sighs], [whispers], [sad], [excited]...) that ElevenLabs v3/v4, Gemini and gpt-4o-mini-tts act out and "
-      "local packs with styles use as the sentence's mood (never read aloud). Dialogs: lines 'Name: text' with speakers {\"Ayşe\": \"female\", \"Can\": "
-      "\"male\"} (or voice ids) are read by different voices. srt=true also writes subtitles with real timings.",
+      # Sorun 18: short; the options are in the parameters
+      "Turn text into natural speech: writes an .mp3 (or .wav/.m4a), any length. Leave voice empty for the user's "
+      "default voice of the language (gender picks female/male); voice= only an id the user has (Settings > Voices). "
+      "Inline cues before a sentence ([laughs], [whispers], [sad]) set its mood and are not read aloud. Dialogs: lines "
+      "'Name: text' with speakers {\"Ayşe\": \"female\", \"Can\": \"male\"}. srt=true also writes timed subtitles.",
       {"text": S("The text to read"), "path": S("Output path (default speech.mp3)"),
        "language": S("Language code: tr, en, de..."), "gender": S("female | male"),
        "voice": S("Optional exact voice id"),

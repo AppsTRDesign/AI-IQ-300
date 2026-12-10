@@ -1,0 +1,6 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 16px; }
+nav { display: flex; gap: 16px; flex-wrap: wrap; }
+section { padding: 32px 16px; }
+input { max-width: 100%; }

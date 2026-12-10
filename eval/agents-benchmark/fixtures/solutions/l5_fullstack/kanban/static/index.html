@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kanban</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <form id="new-card"><input id="card-title" placeholder="Card title"><button id="add-card" type="submit">Add</button></form>
+  <main class="board">
+    <section><h2>To do</h2><div id="todo" class="col"></div></section>
+    <section><h2>Doing</h2><div id="doing" class="col"></div></section>
+    <section><h2>Done</h2><div id="done" class="col"></div></section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

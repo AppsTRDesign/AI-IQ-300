@@ -19,7 +19,7 @@ from ..tools.browser_tools import BROWSER_TOOLS
 from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, VISUAL_ASK, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 
 
 
@@ -48,12 +48,16 @@ class Run:
     evidence: Evidence = field(default_factory=Evidence)
     # Files whose last edit failed and that nothing changed since: path -> first line of the failure (tooling.py).
     failed_edits: dict = field(default_factory=dict)
+    edit_fail_count: dict = field(default_factory=dict)  # path -> failed edit_file calls in this task (F8)
     file_hist: FileHistory = field(default_factory=FileHistory)  # content hashes per file (A -> B -> A, same rewrite)
     fail_streak: int = 0  # model turns whose tool calls failed in a row: every 4 the model must change the approach
     turn_idx: int = 0  # tool rounds so far (fail_streak counts one per round)
     counted: dict = field(default_factory=dict)  # call pattern with numbers masked -> calls (counting loops)
     media_calls: dict = field(default_factory=dict)  # media tool -> calls in this task (MEDIA_CAP)
     ctx_peak: int = 0  # the largest context a turn of this task sent (the meter shows it after the task)
+    ctx_window: int = 0  # the window of the current turn: the live meter is capped at it
+    workmem_lines: set | None = None  # working-memory lines already written into the history (local models)
+    prefix_broken: bool = False  # this turn's history was already rewritten (salvage, loop cut): trim joins it
     tools_off: bool = False  # stuck in a loop: no tools are offered or run any more, the model must answer
     turn_counts: dict = field(default_factory=dict)  # calls in the current turn
     turn_fail_sigs: dict = field(default_factory=dict)  # (turn, tool, error kind) -> failures in that turn
@@ -161,13 +165,14 @@ def _timing(run: "Run") -> dict:
             "tps": (round(sum(t.get("out_tokens", 0) for t in p["turns"])
                           / max(0.001, sum(t.get("gen_ms", 0) for t in p["turns"]) / 1000), 2)
                     if sum(t.get("gen_ms", 0) for t in p["turns"]) > 300 else None),
-            "tools_ms": r(tools_ms), "tools": {k: {**v, "ms": r(v["ms"]), "max_ms": r(v["max_ms"])} for k, v in tools.items()},
+            "tools_ms": r(tools_ms), "approval_ms": r(p.get("approval_ms") or 0.0), "tools": {k: {**v, "ms": r(v["ms"]), "max_ms": r(v["max_ms"])} for k, v in tools.items()},
             "team_ms": r(tools.get("team", {}).get("ms", 0.0)), "side_ms": r(p["side_ms"]),
             "retry_ms": r(p.get("retry_ms", 0.0)),  # waiting after provider errors (rate limits, overload)
             # H1: prompt tokens served from the cache vs read again, over the whole task
             "cached_tokens": sum(int(t.get("cached_tokens") or 0) for t in p["turns"]) or None,
             "fresh_tokens": sum(int(t.get("fresh_tokens") or 0) for t in p["turns"]) or None,
-            "overhead_ms": r(max(0.0, total - model - tools_ms - p["side_ms"] - p.get("retry_ms", 0.0)))}
+            "overhead_ms": r(max(0.0, total - model - tools_ms - p["side_ms"] - p.get("retry_ms", 0.0)
+                                 - (p.get("approval_ms") or 0.0)))}
 
 
 RUNS: dict[str, Run] = {}

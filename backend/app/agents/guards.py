@@ -11,7 +11,7 @@ from pathlib import Path
 from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, VISUAL_ASK, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 
 
 
@@ -153,6 +153,9 @@ def _list_cut(text: str) -> str | None:
     return None
 
 
+BABBLE_TAIL = 8000
+
+
 def _babble_cut(text: str) -> str | None:
     """A model that lost the thread writes a run of tiny, all-different lines ("BOOM.", "LFG.", "tulcall.", "火.",
     "DISPARAR.") in mixed languages instead of calling its tool: none repeats, so the loop check above never fired
@@ -160,10 +163,17 @@ def _babble_cut(text: str) -> str | None:
     cut where the run starts."""
     if text.count("```") % 2:
         return None
-    lines = text.split("\n")
+    # Only the tail (14 short lines fit easily): scanning the whole text every 800 characters made long reasoning
+    # slower and slower to read (benchmark 2026-12-09). Starts on a line boundary, with the code state before it.
+    pos = max(0, len(text) - BABBLE_TAIL)
+    if pos:
+        pos = text.find("\n", pos) + 1 or len(text)
+    lines = text[pos:].split("\n")
     run_start, run_len = None, 0
-    in_code = False
-    for i, ln in enumerate(lines):
+    in_code = bool(text.count("```", 0, pos) % 2)
+    at = pos
+    for ln in lines:
+        start, at = at, at + len(ln) + 1
         if ln.lstrip().startswith("```"):
             in_code = not in_code
             run_len = 0
@@ -182,7 +192,7 @@ def _babble_cut(text: str) -> str | None:
                  and not re.match(r"^(\d+[.)]|[|<{`$]|[\w./\\-]+\.\w{1,5}\b)", s))
         if short:
             if run_len == 0:
-                run_start = sum(len(x) + 1 for x in lines[:i])
+                run_start = start
             run_len += 1
             if run_len >= 14:
                 return text[:run_start].rstrip()

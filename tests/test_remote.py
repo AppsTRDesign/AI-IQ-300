@@ -88,9 +88,13 @@ def test_remote_task_runs_in_ask_mode(phone, monkeypatch):
     code = remote.new_code()["code"]
     phone.post("/api/remote/pair", json={"code": code})
     sid = phone.post("/api/sessions", json={}).json()["id"]
-    r = phone.post(f"/api/sessions/{sid}/chat", json={"text": "hi", "model": "mock:m", "permission_mode": "full"})
+    r = phone.post(f"/api/sessions/{sid}/chat", json={"text": "hi", "model": "mock:m", "permission_mode": "auto"})
     assert r.status_code == 200, r.text
     assert seen["permission_mode"] == "ask"
+    # Full access chosen: nothing is asked, on the phone either (user decision 2026-12-09)
+    r = phone.post(f"/api/sessions/{sid}/chat", json={"text": "hi", "model": "mock:m", "permission_mode": "full"})
+    assert r.status_code == 200, r.text
+    assert seen["permission_mode"] == "full"
 
 
 def test_helpers():

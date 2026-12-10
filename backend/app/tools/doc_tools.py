@@ -3,7 +3,6 @@
 Split out of registry.py (round 2026-11-20). registry imports this module at its end and re-exports every name, so registry.X keeps working; import tools from registry, not from here."""
 from __future__ import annotations
 import asyncio
-import hashlib
 import json
 import os
 import re
@@ -142,30 +141,20 @@ def _doc_name(args: dict, body: str) -> str:
 
 @tool("make_doc", '<tool name="make_doc" type="pdf|docx|pptx|xlsx|html" path="docs/report.pdf" theme="corporate">'
       'the whole document: HTML, Markdown, or JSON rows for xlsx</tool>',
-      "Generate a designed document (every language and script, clickable links, LaTeX math) from the WHOLE text you "
-      "give: content= (or the body) with the complete document, or source= a .html/.md/.json file you wrote. Never a "
-      "title or a scrap: that is refused. pdf/docx/pptx/html: HTML is best (<h1> once, <h2> sections, <p>, <table>; "
-      "the template adds fonts, colours, cover and page numbers; ready parts: KPI cards <div class=\"kpis\"><div "
-      "class=\"kpi\"><span>USD/TRY</span><b>50,36</b><em class=\"up\">+0,22%</em></div></div>, bars <div "
-      "class=\"bars\"><div style=\"--v:76%\"><span>USD</span><i></i><b>50,36</b></div></div>, <div "
-      "class=\"callout\">, <span class=\"badge\">, <div class=\"cols\">, inline <svg>); Markdown also works. pptx: "
-      "every h1/h2 (# / ##) starts a slide. xlsx: JSON rows, {\"sheets\": {\"Name\": rows}} or Markdown tables. "
-      "Several formats of one document: write the text once to a file, then one make_doc per format with the same "
-      "source=. Every build is verified before it is saved: the file is read back (words, headings, tables, images, "
-      "pages / slides / sheets, formulas) and compared with your content and the request (title, sections and their "
-      "order, things to mention or avoid, word / page / slide counts). The result says Verification: PASS, PARTIAL, "
-      "FAILED (what is missing) or UNVERIFIED (what could not be checked) - that IS the check of the document: no "
-      "screenshot or script is needed (to look at a PDF's design use inspect_media). A build that fails never "
-      "replaces a good file, and the same text is not built twice. Real data and real source URLs only.",
+      # Sorun 9 (2026-12-09): short, and no word about verification - it made models check and rebuild
+      "Make a designed pdf/docx/pptx/xlsx/html document from the WHOLE text: content= (or the body), or source= a "
+      ".html/.md/.json file you wrote. HTML or Markdown: one <h1>, <h2> sections, <p>, <table>, images "
+      "![](file.png); styling, cover and page numbers are added. pptx: each h1/h2 is a slide. xlsx: JSON rows, "
+      "{\"sheets\": {\"Name\": rows}} or Markdown tables. Several formats: write the text to a file once, then one "
+      "make_doc per format with the same source=. The file is ready when the result says generated.",
       {"type": S("Document type", enum=["pdf", "docx", "pptx", "xlsx", "html"]), "path": S("Output path"),
        "content": S("The whole document: HTML / Markdown, or JSON rows for xlsx"),
        "source": S("Instead of content: a .html/.md/.json/.csv file in the working folder with the whole document"),
        "theme": S("Color theme", enum=["corporate", "blue", "green", "red", "purple", "orange", "teal", "gray", "dark"]),
-       "template": S("Optional registered template ID. Omit for a general report. Layout names such as 'report' "
-                     "are not template IDs. doc_template action=list returns the registered IDs."),
+       "template": S("Only when the user picked a template: its ID"),
        "landscape": {"type": "boolean", "description": "PDF in landscape (wide tables)"},
-       "header": S("Optional, with a letterhead template: this document's own letterhead lines (organisation | unit)"),
-       "footer": S("Optional, with a template: this document's own footer lines (address | phone | web)")},
+       "header": S("With a letterhead template: letterhead lines"),
+       "footer": S("With a template: footer lines")},
       main="content", required=())
 async def make_doc(ctx, args, body):
     """One contract: the whole document comes as content (or the body) or as source=<file>. Nothing is guessed: a
@@ -233,66 +222,52 @@ async def make_doc(ctx, args, body):
                           "document. Send the WHOLE document text as content, or source=<the file with it>."
                           + _written_sources(ctx))
 
-    # --- what a document must not be ---
-    tpl = doc_templates.get(tid) if tid else None
+    # --- what a document must not be: only real stand-ins (Sorun 5: the template-title and repeated-paragraph
+    # refusals made the model rewrite a whole document for a guess; they are gone) ---
     lang_ = getattr(ctx, "lang", None) or "en"
-    outline = (doc_templates.text(tpl, "outline", lang_) or []) if tpl else []
     from ..agents.checks import request_core
     goal = request_core(getattr(ctx, "goal", "") or "")
-    if outline and sum(o.lower() in goal.lower() for o in outline) >= 2:
-        outline = []  # the user asked for these sections themselves
-    if tpl and not tpl.get("user"):
-        # The template's own name as the document's title ("Proje Teklifi" over a hardware report): weak models
-        # copied it. A user's own template may carry their organisation's title on purpose.
-        names = {str(v).strip().lower() for v in (tpl.get("name") or {}).values() if v}
-        m = re.search(r"^#\s+(.+)$|<h1[^>]*>(.*?)</h1>", content, re.M | re.S)
-        h1 = re.sub(r"<[^>]+>", "", (m.group(1) or m.group(2)) if m else "").strip().lower()
-        if h1 and h1 in names and h1 not in goal.lower():
-            return ToolResult(False, f"Not generated: the title is the template's name ('{h1}'), not this document's. "
-                                     "The template is only the design: write a title from the user's request and content.")
-    if problem := filler_problem(content, outline):
-        return ToolResult(False, f"Not generated: {problem}. Call make_doc again with the real content.")
-    holes, soft_holes = placeholder_verdict(content)
+    holes, _soft = placeholder_verdict(content)
     if holes:
         return ToolResult(False, "The content has placeholders instead of real text: " + ", ".join(holes[:6])
                           + ". Write the actual text of every part (in the user's language, real data and sources), "
                             "then call make_doc again. No template markers, variables or backslash commands.")
     content = _anchor_images(ctx, content, base_dir, target)
+    # Where the time goes (approval wait / render / read-back check), in the result: one make_doc took 130 s and
+    # another 15 s for the same source, and the step's single number could not say why (2026-12-09).
+    timing: dict[str, int] = {}
+    t_gate = time.monotonic()
     if msg := await gate(ctx, {"tool": "make_doc", "path": str(target)}, policy.decide_file_write(target, ctx.root, ctx.mode)):
         return ToolResult(False, msg)
+    timing["approval_ms"] = int((time.monotonic() - t_gate) * 1000)
 
     rel = _rel(ctx, target)
-    # --- bounded repair: only "the same findings 3 times" stops a loop (Y2, 2026-12-09). The old "same content,
-    # not generated again" refusal also refused a rebuild after a converter fix and confused the model. ---
-    digest = hashlib.sha256(f"{kind}|{args.get('theme')}|{args.get('landscape')}|{content}".encode()).hexdigest()[:16]
-    tries = ctx.doc_attempts.setdefault(rel, [])
-    if len(tries) >= 3 and len({t["sig"] for t in tries[-3:]}) == 1 and tries[-1]["status"] in ("FAILED", "UNVERIFIED"):
-        return ToolResult(False, f"REPAIR_LIMIT - {rel} came back with the same findings 3 times "
-                                 f"({tries[-1]['why'][:300]}). Rebuilding again will not fix them: stop calling make_doc "
-                                 "for this file and say plainly in the answer what the document still lacks.",
-                          {"path": rel, "verification": {"status": tries[-1]["status"], "codes": tries[-1]["codes"]}})
+    # (Sorun 7: the per-file repair limit and the same-text counter only fought loops the checks themselves caused;
+    # with those checks gone the general "same calls 3 times" brake is enough.)
 
     # --- generate into a temp file next to the target (same disk: the commit is one atomic rename) ---
     existed = target.is_file()
-    prior = ctx.doc_results.get(rel, {}).get("status")
     build = target.parent / f".aiiq-build-{os.getpid()}-{int(time.time() * 1000) % 10**8}"
     tmp = build / target.name  # the same file name: renderers use it as the fallback title
     try:
         try:
             build.mkdir(parents=True, exist_ok=True)
             from . import docs_gen  # looked up at call time (tests replace the renderer to force a crash)
+            t_render = time.monotonic()
             info = await docs_gen.generate(kind, content, tmp, base_dir=base_dir, theme=args.get("theme"), lang=lang_,
                                            landscape=str(args.get("landscape", "")).lower() in ("true", "1", "yes"))
+            timing["render_ms"] = int((time.monotonic() - t_render) * 1000)
         except Exception as e:  # noqa: BLE001 - a renderer crash leaves the old file as it was
             return ToolResult(False, f"Not generated: {type(e).__name__ + ': ' if not isinstance(e, ValueError) else ''}"
                                      f"{e}. Nothing was written; " + (f"{rel} is unchanged." if existed else
                                                                       f"{rel} was not created."))
         # --- verify the temp file: what it really holds, and what it lacks ---
+        t_check = time.monotonic()
         res = await asyncio.to_thread(doc_check.verify, tmp, kind, content, goal)
+        timing["check_ms"] = int((time.monotonic() - t_check) * 1000)
         broken = res.facts is None and any(f.severity == "error" for f in res.findings)
-        # A build that fails its check never replaces a file that was fine (an existing file of the user's, or one
-        # this task made that passed): the good file stays and the failed build is dropped.
-        keep_old = existed and (broken or (res.status == "FAILED" and prior != "FAILED"))
+        # Only a file that cannot be opened never replaces a good one (Sorun 6); every readable build is written.
+        keep_old = existed and broken
         if not keep_old and not broken:
             os.replace(tmp, target)
     finally:
@@ -313,8 +288,6 @@ async def make_doc(ctx, args, body):
             src_rel = ""
     problems = res.problems()
     why = "; ".join(problems)[:600] or res.status
-    tries.append({"hash": digest, "status": res.status, "why": why, "sig": res.signature(),
-                  "codes": sorted({f.code for f in res.findings})})
     verification = {**res.to_dict(), "committed": not (keep_old or broken)}
     verification["findings"] = verification["findings"][:12]
     if keep_old or broken:
@@ -327,51 +300,33 @@ async def make_doc(ctx, args, body):
 
     ctx.files_changed.append(rel)
     ctx.doc_results[rel] = {"status": res.status, "why": why, "codes": verification["codes"], "source": src_rel}
-    notes = [f"generated {rel} ({info.get('bytes', 0) // 1024} KB). Read back from the file: {res.summary()}. "
-             f"Verification: {res.status}"]
-    if kind != "xlsx":
-        notes.append(f"{info.get('images', 0)} image(s)/chart(s) in it")
+    # Sorun 3-4 (2026-12-09): one short line. The read-back details, the verification wording, the figure / count
+    # guesses and the source-file instructions made models check, re-read and rebuild; they stay in the step's data
+    # (the user sees them) and the source path in the working memory.
+    fa = res.facts
+    size = []
+    if fa is not None and kind in ("pdf", "pptx", "xlsx", "html"):
+        size.append(fa.units())
+    size.append(f"{info.get('bytes', 0) // 1024} KB")
+    notes = [f"generated {rel} ({', '.join(x for x in size if x)})"]
     if miss := info.get("missing_images"):
-        # The document was written without them: the model must know, so it never tells the user they are there.
-        notes.append(f"WARNING: {len(miss)} image(s) were NOT included (no such image file): {', '.join(miss)}. The "
-                     "document has NO such picture: create it first (e.g. matplotlib plt.savefig('chart.png')), then "
-                     "make_doc again; never claim an image that was not included")
-    if soft_holes:
-        notes.append(f"Note: {soft_holes[0]} looks like a placeholder; if it is not meant literally, replace it with "
-                     "the real text")
-    if counts := ctx.__dict__.get("app_counts"):
-        from .sysinfo import count_claims
-        if wrong := count_claims(content, counts):
-            notes.append(f"WARNING: counts that differ from software_info's real numbers: {', '.join(wrong[:6])}. "
-                         "Correct them in the source and run make_doc again (lists in software_info are cut; use "
-                         "its counts)")
-    if bad := unverified_figures(ctx, content):
-        notes.append(f"WARNING: {len(bad)} figures appear in NO source read in this task: {', '.join(bad[:12])}. "
-                     "Read the sources again and correct them, or say which values are your own calculation")
-    if res.status == "FAILED":
-        same = [t for t in tries[-3:] if t["sig"] == res.signature()]
-        if len(tries) >= 3 and len(same) == 3:
-            notes.append("REPAIR_LIMIT - the same findings came back 3 times (" + why[:300] + "): rebuilding again "
-                         "will not fix them. Stop calling make_doc for this file and say plainly in the answer what "
-                         "the document still lacks")
-        elif all(not f.repairable for f in res.findings if f.severity == "error"):
-            # Y1: what is wrong is the converter's, not the text's: never "fix the source".
-            notes.append("CONVERTER ERROR - " + "; ".join(problems) + ". The source text is fine: do not rewrite it. "
-                         "Say in the answer what the file lacks, or make the document in another format")
-        else:
-            notes.append("NOT AS ASKED - " + "; ".join(problems) + ". Fix the text (edit_file the source) and call "
-                         "make_doc again with the same path; the answer must not call this document complete until then")
-    elif res.status == "UNVERIFIED":
-        notes.append("NOT VERIFIED - " + "; ".join(problems) + ". The answer must say what could not be checked")
-    elif res.status == "PARTIAL":
-        notes.append("Warnings - " + "; ".join(f.message for f in res.findings[:6]))
-    if src_rel:
-        notes.append(f"Source text: {src_rel} (to change the document: edit_file it, then make_doc source={src_rel} "
-                     "with the same path)")
+        # measured: these image files do not exist, so the document has no such picture
+        notes.append(f"{len(miss)} image(s) were not included because the file does not exist: {', '.join(miss)}")
+    if res.status == "FAILED":  # measured workbook errors only (error values, formulas to missing sheets)
+        notes.append("the workbook has errors: " + "; ".join(problems[:4]))
+    for f in res.findings:
+        # Sorun 1: a count the request states and the file misses by far (over 30%) is said once, as a fact for the
+        # answer - not as an order to rebuild.
+        if f.code.startswith(("COUNT_", "WORDS_")):
+            want = [int(x) for x in re.findall(r"\d+", f.expected)]
+            have = [int(x) for x in re.findall(r"\d+", f.actual)]
+            if want and have and abs(have[0] - want[0]) > 0.3 * max(1, want[0]):
+                notes.append(f"note for the answer: {f.message}")
+                break
     return ToolResult(True, ". ".join(notes),
                       {"path": rel, "source": src_rel, "images": info.get("images", 0),
                        "words": res.facts.words if res.facts else None, "problems": problems,
-                       "verification": verification,
+                       "verification": verification, "timing": timing,
                        **{k: v for k, v in info.items() if k in ("slides", "sheets", "engine")}})
 
 
@@ -387,23 +342,12 @@ def _written_sources(ctx) -> str:
 
 
 @tool("doc_template", '<tool name="doc_template" action="create" id="brand_report" kinds="pdf,docx" colors="#123456,#0b1d2e,#eef3f8" layout="report" cover="hero" name="Brand Report" outline="Summary | Market | Plan"></tool>',
-      "Document templates for make_doc (the user picks them in the chat; Template Creator makes new ones). A template "
-      "is a full design, not only colours: a page layout, type, margins, letterhead / footer, logo, heading and table "
-      "styles and your own CSS. action=list shows them. action=inspect reference=<file> (pdf, docx, pptx or an image) "
-      "reads a reference in one step: palette, fonts, sizes, every text line with its zone (header / body / footer), "
-      "alignment and position in mm, text margins, and it saves the page as a picture plus crops of its graphics "
-      "(logos) in template_ref/ - look at the page picture with inspect_media to see the design. action=create saves "
-      "the template: id (a-z, 0-9, _), kinds, colors (accent, dark, tint #rrggbb), layout (report = coloured cover | "
-      "letter = official letter: letterhead with logo + header lines, centred title, date on the right, justified "
-      "body, footer lines | memo | academic | magazine | invoice | resume | minimal), cover (for report: hero|band|"
-      "minimal|dark|photo|split|editorial|corner), h2 (bar|number|underline|caps), table (solid|lines|soft), font "
-      "(sans|serif), font_family (e.g. Times New Roman), margins in mm (top right bottom left), header (letterhead "
-      "lines, | between), footer (footer lines on every page, | between), logo (an image file from the working folder, "
-      "e.g. template_ref/x_graphic1.png), css (your own CSS for details the options cannot express; classes: .lh "
-      "letterhead, .doc-title, .doc-date, .hero, main.doc, h2, table, .kpi), name, description, outline. Reproduce the "
-      "reference as closely as these allow. action=preview id=<id> renders a sample page of a template to "
-      "template_ref/<id>_preview.png - compare it with the reference picture (inspect_media) and create again with "
-      "fixes if it differs. action=delete removes one the user made. Use it: make_doc template=<id>.",
+      # Sorun 18: short; the option lists are in the parameters
+      "Document templates for make_doc (a full design: layout, fonts, margins, letterhead, footer, logo, styles). "
+      "list shows them. To make one from the user's reference file: inspect reference=<file> (palette, fonts, every "
+      "line's position in mm, logo crops in template_ref/), then create with the options that reproduce it (css for "
+      "the rest), then preview id=<id> and compare with the reference picture; create again if it differs. Ask for a "
+      "reference file if none is attached. delete removes a user's template. Use one: make_doc template=<id>.",
       {"action": S("list | inspect | create | preview | delete", enum=["list", "inspect", "create", "preview", "delete"]),
        "id": S("Template id"), "kinds": S("Formats, comma separated: pdf, docx, xlsx, pptx"),
        "colors": S("accent, dark, tint (#rrggbb, comma separated)"), "font": S("sans | serif"),

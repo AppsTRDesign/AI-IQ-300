@@ -551,7 +551,8 @@ async def watchdog(state, busy, notify, relief=None, other_local=None) -> None:
                         continue
                     new = shrink(name, ctx) if ctx else None
                     if new:
-                        opts = {"num_ctx": new, **({"num_thread": n} if (n := num_thread()) else {})}
+                        from .local_runtime import prefill_opts
+                        opts = {**prefill_opts(), "num_ctx": new, **({"num_thread": n} if (n := num_thread()) else {})}
                         body = {"model": name, "keep_alive": "10m", "options": opts}
                         await c.post(f"{base}/api/generate", json=body, timeout=600)
                         notify("shrunk", model=name, old=ctx, new=new, free=free_gb, total=total_gb, what=what)

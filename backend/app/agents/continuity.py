@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:  # annotations only (runstate imports this module's neighbours)
     from .runstate import Run  # noqa: F401
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, VISUAL_ASK, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 
 
 
@@ -125,15 +125,24 @@ TINY_ARGS = frozenset({"my_location", "system_info", "hardware_info", "software_
 # Calls with a JSON body that is small in practice (an API request, MCP arguments, a to-do list): cut far later than
 # the tiny ones. nemotron streamed one google call for 9 minutes (280K characters) before anything stopped it.
 SMALL_ARGS = {"google": 24000, "mcp": 24000, "todo": 12000, "need_tools": 3000, "use_skill": 3000}
+CALL_CAP = 300_000  # characters of one call of any tool (see _file_loop_check)
 
 
 def _file_loop_check(run: "Run", loop_check: list) -> None:
     """A file streaming in that turned into one block repeated again and again (a generation loop: 30K characters of
     the same <script>): stop it early. The salvage keeps the written part with the repeats removed and the model
     continues from there, instead of writing the loop for minutes and handing it over as the file."""
-    size = len(run.partial_tag) + sum(len(x) for s in run.partial_args.values() for x in s["args"])
+    def chars(slot: dict) -> int:  # the running count (streaming keeps it); summed only for a slot made elsewhere
+        return slot["n"] if "n" in slot else sum(len(x) for x in slot["args"])
+    size = len(run.partial_tag) + sum(chars(s) for s in run.partial_args.values())
+    if size > CALL_CAP:
+        # Far past any file written in one call (~85K tokens): an endless call that repeats nothing would otherwise
+        # run until the task's time limit (benchmark 2026-12-09: one 20-minute, 8.6 MB turn). The part is kept.
+        run.file_loops += 1
+        raise ProviderError("looping", f"one call grew past {CALL_CAP:,} characters; the written part is kept - "
+                                       "continue it in parts (append)")
     for slot in run.partial_args.values():
-        n = sum(len(x) for x in slot["args"])
+        n = chars(slot)
         if slot.get("name") in TINY_ARGS and n > 3000:
             # A call with a few short arguments (my_location, a search, a click) that keeps streaming: a generation
             # loop inside the arguments (seen live: "preparing my_location" growing for minutes). Cut now.
@@ -287,7 +296,13 @@ def save_partial(root, tool: str, args: dict, append: bool) -> tuple[str, int] |
         if Path(root).resolve() not in target.parents:
             return None
         if tool == "make_doc":
-            target = target.parent / ".doc-sources" / f"{target.name}.partial.md"
+            # The extension says what the text is: HTML content kept as ".partial.md" made the model unsure what to
+            # append (2026-12-09). An earlier part keeps its own name (the continuation goes into the same file).
+            md = target.parent / ".doc-sources" / f"{target.name}.partial.md"
+            html = target.parent / ".doc-sources" / f"{target.name}.partial.html"
+            looks_html = bool(re.match(r"\s*<(?:!doctype|html|head|body|div|section|h[1-6]|p|table|style)\b",
+                                       content, re.I))
+            target = md if md.is_file() else html if (html.is_file() or looks_html) else md
         target.parent.mkdir(parents=True, exist_ok=True)
         old = target.read_text(encoding="utf-8", errors="replace") if target.is_file() else ""
         rel = target.relative_to(Path(root).resolve()).as_posix()
@@ -364,13 +379,18 @@ def _backup(target: Path, text: str) -> None:
         pass
 
 
-def _salvage(run: "Run", ctx, messages: list[dict]) -> tuple[str, int] | None:
+def _salvage(run: "Run", ctx, messages: list[dict], reason: str = "connection") -> tuple[str, int] | None:
     """A turn broke off while a file was being written: keep what was written and tell the model to go on from
-    there (append), instead of losing it and writing it all again."""
+    there (append), instead of losing it and writing it all again. `reason`: "output_limit" (the reply reached the
+    model's output limit) or "connection" (the stream broke). The note names the real one: told "the connection
+    dropped" after an output-limit cut, a model looked for a network fault and thought for 127 s (2026-12-09)."""
+    why = ("You reached the output limit of one reply while writing" if reason == "output_limit"
+           else "The connection dropped while you were writing")
     got = _partial_call(run)
     run.partial_args, run.partial_tag = {}, ""
     if not got:
         return None
+    run.prefix_broken = True  # the cut reply leaves the history: the next turn is read again anyway
     if got[1].get("path"):  # the live copy goes back to how it was; the saved part is written once below
         from ..tools.file_tools import live_restore
         live_restore(ctx, Path(ctx.root) / got[1]["path"])
@@ -397,14 +417,14 @@ def _salvage(run: "Run", ctx, messages: list[dict]) -> tuple[str, int] | None:
             f"...{tail}\n\nNow continue with write_file path=\"{path}\" append=true, starting right after that end: "
             "the app joins the saved part and your continuation into the file in one step (never start the file "
             f"over: that is the part already saved). {_split_rule(True, run.model or '', run.tps)} "
-            "Do not read the file first.")})
+            "The end shown above is where you continue; a read of the file is not needed for that.")})
         _drop_partial_file(run.session["id"])
         return path, n
     ctx.files_changed.append(path)
     full = (Path(ctx.root) / path).read_text(encoding="utf-8", errors="replace") if (Path(ctx.root) / path).is_file() else ""
     if mode == "kept":
         messages.append({"role": "user", "content": (
-            f"[App note] The connection dropped while you were writing {got[1]['path']} again from its beginning. "
+            f"[App note] {why} {got[1]['path']} again from its beginning. "
             f"That rewrite was cut off SHORTER than the file already is, so it was NOT applied: {path} still holds "
             f"its complete earlier version ({len(full)} characters). Its last lines are:\n...{full[-1500:]}\n\n"
             "Do not start the file over. Change only what must change with edit_file, or add what is missing with "
@@ -426,11 +446,15 @@ def _salvage(run: "Run", ctx, messages: list[dict]) -> tuple[str, int] | None:
     how = (f"continue writing it with write_file path=\"{path}\" append=true" if got[0] == "write_file" else
            f"continue the document's source with write_file path=\"{path}\" append=true, then make_doc "
            f"source=\"{path}\" path=\"{got[1]['path']}\"")
-    messages.append({"role": "user", "content": f"[App note] The connection dropped while you were writing "
+    messages.append({"role": "user", "content": f"[App note] {why} "
                      f"{got[1]['path']}. The {n} characters you had written are SAVED in {path} - do not write them "
                      f"again. It ends with:\n...{tail}\n\nNow {how}, starting right after that end (never write the "
                      f"file from its beginning again: that is the part already saved). "
-                     f"{_split_rule(True, run.model or '', run.tps)} Do not read the file first."})
+                     f"{_split_rule(True, run.model or '', run.tps)} The end shown above is where you continue; a "
+                     "read of the file is not needed for that."
+                     + (" It is the body of a document, not a whole page: write no <html>/<head>/<body> tags and no "
+                        "closing </body></html> (make_doc adds the page around it); close only the elements still "
+                        "open in the part above." if got[0] != "write_file" else "")})
     _drop_partial_file(run.session["id"])
     return saved
 
@@ -751,7 +775,7 @@ def todo_board(run: "Run") -> str:
     return "  ".join(f"{i}. [{mark.get(t.get('status'), ' ')}] {t['content']}" for i, t in enumerate(run.todos, 1))
 
 
-TODO_TRAILER = re.compile(r"\n?\[To-do \d+/\d+ done; now: .*?\]\s*$", re.S)
+TODO_TRAILER = re.compile(r"\n?\[To-do \d+/\d+ done(?:; now:| \(kept by the app\); next:) .*?\]\s*$", re.S)
 
 
 def without_todo_line(text: str) -> str:
@@ -762,10 +786,19 @@ def without_todo_line(text: str) -> str:
 
 def todo_line(run: "Run") -> str:
     """The list's current state, added to tool results so every model (single or in a team) works along it."""
-    if not run.todos or all(t["status"] == "completed" for t in run.todos):
+    if not run.todos:
         return ""
-    cur = next((t["content"] for t in run.todos if t["status"] == "in_progress"), None) or \
-        next((t["content"] for t in run.todos if t["status"] != "completed"), "")
-    done = sum(t["status"] == "completed" for t in run.todos)
-    return (f"\n[To-do {done}/{len(run.todos)} done; now: {cur}. When this item is finished: todo advance=true "
+    # Plan 37 (2026-12-09): the same states the list on screen and the end of the task use (todo_states), so the
+    # model never reads "1/5" while the user sees 5/5.
+    from .tooling import todo_states
+    items = todo_states(run, 0)
+    if all(t["state"] == "completed" for t in items):
+        return ""
+    cur = next((t["content"] for t in items if t["state"] == "in_progress"), None) or \
+        next((t["content"] for t in items if t["state"] != "completed"), "")
+    done = sum(t["state"] == "completed" for t in items)
+    if getattr(run, "todo_closed", False):
+        # Plan 36: the list is the app's now - no "call todo" next to "do not call todo again"
+        return f"\n[To-do {done}/{len(items)} done (kept by the app); next: {cur}.]"
+    return (f"\n[To-do {done}/{len(items)} done; now: {cur}. When this item is finished: todo advance=true "
             "(never retype the list; add=[...] for new work found on the way).]")

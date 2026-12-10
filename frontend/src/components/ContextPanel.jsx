@@ -37,6 +37,7 @@ function ContextPanel() {
   const sid = useStore((s) => s.sessionId);
   const processes = useStore((s) => s.processes);
   const compressing = useStore((s) => s.compressing);
+  const live = useStore((s) => !!(s.sessionId && s.runs[s.sessionId]));
   const [open, setOpen] = useState(false);
   const [val, setVal] = useState(null);
   const [sec, setSec] = useState({ outputs: true, tasks: true, size: false, done: false });
@@ -56,11 +57,15 @@ function ContextPanel() {
   const used = ctx.used || 0;
   const cap = ctx.current || 1;
   const pct = Math.min(100, (used / cap) * 100);
-  const color = pct >= ctx.threshold ? "var(--danger)" : pct >= ctx.threshold * 0.75 ? "var(--warn)" : "var(--accent)";
+  // plan 6 (2026-12-09): where the backend really starts trimming (compress_at) - the bare threshold % put the red
+  // mark well after compression had begun on small windows
+  const at = ctx.compress_at > 0 && ctx.compress_at <= cap ? ctx.compress_at : cap * ctx.threshold / 100;
+  const atPct = (at / cap) * 100;
+  const color = pct >= atPct ? "var(--danger)" : pct >= atPct * 0.75 ? "var(--warn)" : "var(--accent)";
   const R = 7, C = 2 * Math.PI * R;
   const stats = ctx.stats || {};
   const rows = CATS.filter(([k]) => stats[k] > 0).map(([k, c]) => ({ k, c, v: stats[k] }));
-  const buffer = Math.round(cap * (100 - ctx.threshold) / 100);
+  const buffer = Math.round(cap - at);
   const free = Math.max(0, cap - used - buffer);
   const toggle = (k) => setSec((x) => ({ ...x, [k]: !x[k] }));
   const commit = async () => {
@@ -68,7 +73,8 @@ function ContextPanel() {
     await useStore.getState().setModelContext(ctx.model, val);
     setVal(null);
   };
-  const outputs = ctx.outputs || [];
+  // Only this chat's files: a context loaded for another chat (a switch mid-request) shows no list (Bulgu 15).
+  const outputs = (ctx.sid === undefined || (ctx.sid || null) === (sid || null)) ? ctx.outputs || [] : [];
 
   return (
     <div className="relative">
@@ -89,6 +95,9 @@ function ContextPanel() {
           {stats._peak > used && (
             <div className="mt-1 text-[11.5px] text-subtle">{t("ctx_peak", { n: formatTokens(stats._peak) })}</div>
           )}
+          {live && stats._next_estimate > 0 && stats._next_estimate < used && (
+            <div className="mt-1 text-[11.5px] text-subtle">{t("ctx_next", { n: formatTokens(stats._next_estimate) })}</div>
+          )}
           <div className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-hover">
             {rows.length ? rows.map((r) => <div key={r.k} style={{ width: `${(r.v / cap) * 100}%`, background: r.c }} />)
               : <div style={{ width: `${pct}%`, background: color }} />}
@@ -99,7 +108,7 @@ function ContextPanel() {
             {rows.map((r) => (
               <div key={r.k} className="flex items-center gap-2 text-[12.5px]">
                 <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: r.c }} />
-                <span className="flex-1 text-muted">{t(`ctx_${r.k}`)}</span>
+                <span className="flex-1 text-muted">{t(live && r.k === "tool_io" ? "ctx_tool_io_live" : `ctx_${r.k}`)}</span>
                 <span className="w-14 text-right font-mono text-xs">{formatTokens(r.v)}</span>
                 <span className="w-12 text-right font-mono text-xs text-subtle">{fmtPct((r.v / cap) * 100)}</span>
               </div>
@@ -107,7 +116,7 @@ function ContextPanel() {
             {!rows.length && <div className="text-xs text-subtle">{t("ctx_no_stats")}</div>}
             <div className="flex items-center gap-2 text-[12.5px]">
               <span className="h-2.5 w-2.5 shrink-0 rounded-[3px] bg-active" />
-              <span className="flex-1 text-muted">{t("ctx_buffer", { n: ctx.threshold })}</span>
+              <span className="flex-1 text-muted">{t("ctx_buffer", { n: Math.round(atPct) })}</span>
               <span className="w-14 text-right font-mono text-xs">{formatTokens(buffer)}</span>
               <span className="w-12 text-right font-mono text-xs text-subtle">{fmtPct((buffer / cap) * 100)}</span>
             </div>

@@ -13,6 +13,13 @@ from typing import Any
 STATUSES = ("PASS", "PARTIAL", "FAILED", "UNVERIFIED")
 
 
+def made(status) -> bool:
+    """The tool's work is there: anything but a measured failure (plan 1/29, 2026-12-09). PARTIAL (warnings only) and
+    UNVERIFIED (could not be checked) documents and files are made; reading them as "not done" froze the to-do list
+    and sent models to build finished documents again. The one rule for the list, the status block and the engine."""
+    return bool(status) and str(status).upper() not in ("FAILED", "")
+
+
 @dataclass
 class Finding:
     code: str

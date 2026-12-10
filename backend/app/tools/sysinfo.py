@@ -113,6 +113,13 @@ def _label_volumes(out: dict) -> None:
                 c[k] = f"{c[k] / 1024:g} MB"
         if isinstance(c.get("MaxClockSpeed"), (int, float)):
             c["BaseClock"] = f"{c.pop('MaxClockSpeed') / 1000:g} GHz (base; turbo is higher)"
+    if any(isinstance(c, dict) and c.get("Name") for c in d.get("cpu") or []):
+        out.pop("cpu_brand", None)  # "Intel64 Family 6 Model 151 Stepping 5": the real name is in details.cpu
+    for g in d.get("gpu") or []:
+        # "1920 x 1080 x 4294967296 renk" (Windows' colour count) -> "1920 x 1080, 75 Hz"
+        if isinstance(g, dict) and (m := re.match(r"\s*(\d+)\s*x\s*(\d+)", str(g.pop("VideoModeDescription", "") or ""))):
+            hz = g.pop("CurrentRefreshRate", None)
+            g["Resolution"] = f"{m.group(1)} x {m.group(2)}" + (f", {hz} Hz" if hz else "")
 
 
 def collect(details: bool = True) -> dict:
@@ -345,8 +352,14 @@ def environment(work_root=None, mobile: bool = True, query: str = "") -> dict:
         "read_one_file": "fetch_url https://raw.githubusercontent.com/<owner>/<repo>/<branch>/<path>"}
     try:  # what the user can invoke: /skills, @agents
         from ..agents import catalog
-        env["skills"] = {k: v.get("title", "") for k, v in catalog.skills().items()}
-        env["agents"] = {k: v.get("title", "") for k, v in catalog.agents().items()}
+        # Names only (they say the purpose) unless asked with query=: the 41 titles were ~1.5K tokens of every
+        # software_info answer, re-read on a CPU at each later turn (2026-12-09).
+        if query:
+            env["skills"] = {k: v.get("title", "") for k, v in catalog.skills().items()}
+            env["agents"] = {k: v.get("title", "") for k, v in catalog.agents().items()}
+        else:
+            env["skills"] = ", ".join(catalog.skills())
+            env["agents"] = ", ".join(catalog.agents())
         env["commands"] = "/<skill> runs a skill, @<agent> adds an agent; the use_skill tool loads a skill's instructions"
     except Exception:  # noqa: BLE001
         pass
@@ -503,12 +516,21 @@ def summary(work_root=None) -> dict:
 
 
 def report(part: str = "summary", work_root=None, query: str = "") -> str:
-    """One JSON answer that always starts with `now` (date, time, weekday, time zone)."""
+    """One JSON answer; the overview, `all` and the date question start with `now` (date, time, weekday, time zone).
+    The detail parts leave it out: four tools called together repeated the same ~150-token block four times
+    (2026-12-09), and the date is in the system prompt anyway."""
     part = (part or "summary").lower().strip()
-    data: dict = {"now": now_info()}
+    detail = part in ("hardware", "hardware-extra", "hw", "donanım", "software", "sw", "environment", "env", "yazılım",
+                      "mobile", "android", "ios", "mobil")
+    data: dict = {} if detail else {"now": now_info()}
     if part in ("now", "date", "time", "tarih", "saat"):
         return json.dumps(data, ensure_ascii=False, indent=1)
-    if part in ("hardware", "hw", "donanım"):
+    if part == "hardware-extra":  # after system_info: only what the overview does not hold
+        hw = _clean(hardware())
+        for k in ("os", "hostname", "cores", "threads", "ram_total", "ram_free", "ram_used_pct", "volumes", "vram"):
+            hw.pop(k, None)
+        data["hardware"] = {**hw, "overview": "OS, CPU cores, RAM totals, drives and VRAM: in the system_info result above"}
+    elif part in ("hardware", "hw", "donanım"):
         data["hardware"] = _clean(hardware())
     elif part in ("software", "sw", "environment", "env", "yazılım"):
         data["software"] = environment(work_root, mobile=False, query=query)

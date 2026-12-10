@@ -180,8 +180,39 @@ def list_dirs(path: str | None) -> dict:
 
 
 def summarize_tree(root: Path, limit: int = 150) -> str:
-    items = tree(root, limit)
-    return "\n".join(("📁 " if i["dir"] else "   ") + i["path"] for i in items) or "(empty)"
+    """The working folder for the prompt. Entries are chosen shallow-first (the root's files and folders always
+    fit before a deep package fills the limit) and each folder lists its own files before its subfolders: with
+    folders first, the root's ISSUE.md / pytest.ini came last, indented under "📁 tests", and a model read
+    tests/ISSUE.md, tests/QUESTIONS.md, tests/pytest.ini - three failed calls - while tests/test_erp.py was cut
+    by the limit (benchmark 2026-12-10, l6_large_repo)."""
+    chosen: dict[Path, bool] = {}
+    level = [root]
+    for _depth in range(9):
+        nxt = []
+        for d in level:
+            try:
+                entries = sorted(d.iterdir(), key=lambda p: (p.is_dir(), p.name.lower()))
+            except OSError:
+                continue
+            for p in entries:
+                if p.name in IGNORED or len(chosen) >= limit:
+                    continue
+                chosen[p] = p.is_dir()
+                if chosen[p]:
+                    nxt.append(p)
+        if not nxt or len(chosen) >= limit:
+            break
+        level = nxt
+    lines: list[str] = []
+
+    def emit(d: Path) -> None:
+        kids = sorted((p for p in chosen if p.parent == d), key=lambda p: (chosen[p], p.name.lower()))
+        for p in kids:
+            lines.append(("📁 " if chosen[p] else "   ") + p.relative_to(root).as_posix())
+            if chosen[p]:
+                emit(p)
+    emit(root)
+    return "\n".join(lines) or "(empty)"
 
 
 def write_state(state: Path, root: Path, name: str, last: str, files: list[str], commands: list[str],
@@ -200,8 +231,14 @@ def write_state(state: Path, root: Path, name: str, last: str, files: list[str],
         files = list(dict.fromkeys(earlier + list(files)))
     stamp = time.strftime("%Y-%m-%d %H:%M")
     entry = f"- {stamp} [{status}] {last[:200]}\n"
+    # Each file once, and a file not on disk any more marked as deleted (it was listed twice, as if it existed).
+    files = list(dict.fromkeys(str(f).replace("\\", "/") for f in files))
+
+    def row(f: str) -> str:
+        p = Path(f) if Path(f).is_absolute() else root / f
+        return f"- `{f}`" + ("" if p.exists() else " (deleted)") + "\n"
     body = (f"# {name} - PROJECT_STATE.md\n\n## Current state\n- **Date:** {stamp}\n- **Last task:** {last}\n"
-            f"- **Status:** {status}\n\n## Changed files\n" + "".join(f"- `{f}`\n" for f in files[-50:])
+            f"- **Status:** {status}\n\n## Changed files\n" + "".join(row(f) for f in files[-50:])
             + "\n## Commands run\n" + "".join(f"- `{c[:160]}`\n" for c in commands[-30:])
             + "\n## File tree\n```\n" + summarize_tree(root, 80) + "\n```\n\n## History\n"
             + entry + "".join(history.splitlines(keepends=True)[:200]))
@@ -299,7 +336,7 @@ def files_since(root: Path, exts: tuple[str, ...], since: float, names: set[str]
     seen = 0
     low = {n.lower() for n in names or ()}
 
-    def walk(d: Path, depth: int) -> None:
+    def walk(d: Path, depth: int, hidden: bool) -> None:
         nonlocal seen
         if depth > 5 or seen > 6000 or len(found) > 20:
             return
@@ -309,18 +346,23 @@ def files_since(root: Path, exts: tuple[str, ...], since: float, names: set[str]
             return
         for p in entries:
             seen += 1
-            if p.name in IGNORED or p.name.startswith("."):
+            if p.name in IGNORED or (p.name.startswith(".") and not (hidden and p.is_dir())):
                 continue
             try:
                 if p.is_dir():
-                    walk(p, depth + 1)
+                    walk(p, depth + 1, hidden)
                 elif (p.name.lower() in low if low else p.suffix.lower() in exts) and p.stat().st_mtime >= since:
                     found.append(p.relative_to(root).as_posix())
             except OSError:
                 continue
 
     if root.is_dir():
-        walk(root, 0)
+        walk(root, 0, False)
+        if not found:
+            # A file the task really made in a dot folder (.doc-sources/X.pdf) is still made: without this second
+            # look the app said "PDF NOT created" for a PDF that was on disk (2026-12-09).
+            seen = 0
+            walk(root, 0, True)
     return found
 
 

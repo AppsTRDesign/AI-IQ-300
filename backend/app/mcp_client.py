@@ -504,6 +504,29 @@ def prompt_section(request: str = "") -> str:
 
 
 DETAILED_MAX = 40  # MCP tools listed with their arguments in the prompt; the rest by name
+NATIVE_MAX = 24  # 25g: MCP tools offered as their own native functions in one request (lean-tools budget)
+_NATIVE_NAME = re.compile(r"[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*__[A-Za-z0-9_-]+")
+
+
+def native_specs(request: str = "") -> list[dict]:
+    """25g (2026-12-10): for native-calling models, the tools of the MCP servers this request is about (a picked
+    server/tool, a server it names) as their OWN functions - `server__tool` with the server's own argument schema -
+    so the model no longer guesses argument names inside the generic mcp tool. Called back through tooling.mcp_route.
+    Every other enabled server stays reachable with the mcp tool and is listed in the prompt (MCP stays dynamic)."""
+    picked = picked_tools(request)
+    named = set(named_servers(request)) | {s for s, _ in picked}
+    hide = hidden_servers() - {s for s, _ in picked}
+    first, rest = [], []
+    for k, t in available_tools():
+        name = f"{k}__{t.get('name') or ''}"
+        if k in hide or k not in named or len(name) > 64 or not _NATIVE_NAME.fullmatch(name):
+            continue
+        schema = t.get("inputSchema") if isinstance(t.get("inputSchema"), dict) else {}
+        spec = {"name": name, "description": f"[MCP {k}] " + _first_sentence(t.get("description") or "", 300),
+                "parameters": {"type": "object", "properties": schema.get("properties") or {},
+                               "required": list(schema.get("required") or [])}}
+        (first if (k, t.get("name")) in picked else rest).append(spec)
+    return (first + rest)[:NATIVE_MAX]
 
 def _first_sentence(text: str, cap: int) -> str:
     text = " ".join((text or "").split())

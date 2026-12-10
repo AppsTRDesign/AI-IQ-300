@@ -22,4 +22,7 @@ def test_a_chart_from_the_task_folder_is_in_every_format(tmp_path):
                        ({"path": "docs/r.docx"}, '<h1>Rapor</h1><p>Bu rapor aylık satışların gelişimini ve bölgelere göre dağılımını kısaca anlatır.</p>'
                        '<img src="grafik.png">')):
         res = asyncio.run(TOOLS["make_doc"].fn(ctx, args, body))
-        assert res.ok and "1 image(s)/chart(s) in it" in res.output and "NOT included" not in res.output, res.output
+        # Sorun 1 (2026-12-09): make_doc answers in one line; the picture is counted in the file itself
+        from app.tools import doc_check
+        assert res.ok and "NOT included" not in res.output, res.output
+        assert doc_check.inspect(tmp_path / args["path"]).images >= 1, args["path"]

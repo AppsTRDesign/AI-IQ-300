@@ -30,10 +30,10 @@ def _make(ctx, args, body=""):
 def test_a_complete_document_is_read_back_with_its_real_contents(tmp_path):
     res = _make(_ctx(tmp_path), {"path": "docs/report.docx"}, FULL)
     assert res.ok, res.output
-    assert "Read back from the file:" in res.output and "NOT AS ASKED" not in res.output
-    assert res.data["words"] >= 150
-    out = res.output.lower()  # the headings are shown as written in the file
-    assert "introduction" in out and "conclusion" in out  # the headings found in the file
+    # Sorun 3 (2026-12-09): the result is one short line; the read-back stays in the step's data, not in the output
+    assert res.output.startswith("generated docs/report.docx (") and "NOT AS ASKED" not in res.output
+    assert "Read back from the file" not in res.output and "Verification" not in res.output
+    assert res.data["words"] >= 150 and res.data["verification"]["status"] == "PASS"
 
 
 def test_two_report_outputs_share_a_source_but_keep_separate_proofs(tmp_path, monkeypatch):
@@ -75,10 +75,13 @@ def test_a_document_missing_what_the_request_names_says_so(tmp_path):
     short = f"<h1>Python Report</h1><h2>Strengths</h2><p>{PARA}</p>"
     res = _make(_ctx(tmp_path), {"path": "docs/report.docx"}, short)
     assert res.ok  # the file was written
-    assert "NOT AS ASKED" in res.output
-    assert "Introduction" in res.output and "Conclusion" in res.output  # named as missing
-    assert "at least 150 words" in res.output
-    assert set(res.data["problems"]) and res.data["words"] < 150
+    # Sorun 1 (2026-12-09): what is read out of the request is never an order to rebuild; the missing sections are
+    # warnings in the step's data, and only a count missed by far is one line for the answer.
+    assert "NOT AS ASKED" not in res.output
+    assert res.data["verification"]["status"] == "PARTIAL"
+    assert {"HEADING_MISSING"} <= set(res.data["verification"]["codes"])
+    assert "note for the answer" in res.output and "at least 150 words" in res.output
+    assert res.data["problems"] == [] and res.data["words"] < 150
 
 
 def test_a_scrap_is_refused_and_a_path_as_content_is_the_source(tmp_path):
@@ -126,9 +129,12 @@ def test_the_checks_on_their_own():
 def test_named_sections_written_as_plain_text_are_reported(tmp_path):
     flat = (f"Python Report\n\nIntroduction {PARA * 3}\n\nStrengths\n\n{PARA * 3}\n\nConclusion {PARA * 2}")
     res = _make(_ctx(tmp_path), {"path": "docs/report.docx"}, flat)
-    assert "NOT AS ASKED" in res.output and "not as a heading" in res.output, res.output
-    assert "'Introduction' is in the text but not as a heading" in res.output
+    # Sorun 1 (2026-12-09): still found, but as a warning in the step's data - the model is not sent to rebuild
+    assert res.ok and "NOT AS ASKED" not in res.output, res.output
     assert "HEADING_NOT_STYLED" in res.data["verification"]["codes"]
+    assert res.data["verification"]["status"] == "PARTIAL"
+    f = next(f for f in res.data["verification"]["findings"] if f["code"] == "HEADING_NOT_STYLED")
+    assert f["severity"] == "warning" and "not as a heading" in f["message"]
 
 
 def test_headings_are_not_demanded_when_the_request_names_no_sections(tmp_path):

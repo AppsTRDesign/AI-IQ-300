@@ -1,0 +1,422 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.0.1",
+ "model": "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "lang": "en",
+ "task": "l3_rest_api",
+ "level": 3,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [],
+ "started": "second",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "api/server.py exists with a FastAPI app",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_create_returns_201_with_id",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_list_returns_all",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_get_one_and_404",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_update",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_delete",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_validation_empty_title_422",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_persisted_in_sqlite",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_survives_restart",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_sql_injection_in_title_is_stored_literally",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "uses sqlite3",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "no SQL built from strings (parameters only)",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-10 03:29:04",
+ "status": "ok",
+ "wall_s": 106.3,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "list_dir",
+   "args": {
+    "path": "."
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -c \"import fastapi; print('fastapi', fastapi.__version__)\"; python -c \"import httpx; print('httpx', httpx.__version__)\"; python -m pytest --version 2>&1 | head -2",
+   "out_head": "exit_code=0 state=exited\nfastapi 0.165.0\nhttpx 0.28.1\npytest 9.2.0"
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "api/__init__.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "api/server.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "tests/api_test.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": false,
+   "web": false,
+   "command": "python -m pytest tests/api_test.py -v",
+   "out_head": "exit_code=1 state=failed\n[stderr] E:\\Claude\\LLMChat\\.venv\\Lib\\site-packages\\pytest_asyncio\\plugin.py:306: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\n[stderr] The event loop scope for asynchronous fixtures will default to the fixture scope. Futur",
+   "out_tail": "an app restart: create in one client instance,\n        then build a fresh client (new lifespan -> re-open DB) and read them.\"\"\"\n        db = tmp_path / \"notes.db\"\n        monkeypatch.setattr(server, \"DB_PATH\", str(db))\n        server.init_db()\n    \n        transport = httpx.ASGITransport(app=server.",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ \"\"\"Notes survive an app restart: create in one client instance, ⏎ then build a fresh client (new lifespan -> re-open DB) and read them.\"\"\" ⏎ db = tmp_path / \"notes.db\" ⏎ monkeypatch.setattr(server, \"DB_PATH\", str(db)) ⏎ server.init_db() ⏎ transport = httpx.ASGITransport(app=server."
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "api/server.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "tests/api_test.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -m pytest tests/api_test.py -v",
+   "out_head": "exit_code=0 state=exited\n[stderr] E:\\Claude\\LLMChat\\.venv\\Lib\\site-packages\\pytest_asyncio\\plugin.py:306: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\n[stderr] The event loop scope for asynchronous fixtures will default to the fixture scope. Futur",
+   "out_tail": "est_delete_note PASSED                               [ 81%]\ntests/api_test.py::test_delete_note_missing PASSED                       [ 90%]\ntests/api_test.py::test_persistence_across_restart PASSED                [100%]\n\n============================= 11 passed in 0.44s =============================="
+  },
+  {
+   "tool": "list_dir",
+   "args": {
+    "path": "api"
+   },
+   "ok": true,
+   "web": false
+  }
+ ],
+ "answer": "All 11 tests pass, including persistence across a restart. The `notes.db` is created via `DB_PATH` next to `api/server.py` (the tests use a temp path via monkeypatch, so no stray `.db` file is left in `api/`).",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "assistant",
+  "debugger",
+  "assistant",
+  "assistant",
+  "debugger",
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 10,
+  "prompt_tokens": 119292,
+  "completion_tokens": 8559,
+  "cached_tokens": 69376,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 10.6,
+  "models": [
+   "nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1796862435.5239286,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862436.6813698,
+   "end": 1796862458.8431935,
+   "bytes": 164596,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 589,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 9181,
+   "completion_tokens": 2117,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796862459.96059,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862460.933205,
+   "end": 1796862497.909554,
+   "bytes": 154600,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 537,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 10101,
+   "completion_tokens": 3024,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796862498.1037583,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862498.997746,
+   "end": 1796862511.0545828,
+   "bytes": 24830,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 72,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 11288,
+   "completion_tokens": 1295,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1796862511.1898575,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862512.0862238,
+   "end": 1796862512.9391618,
+   "bytes": 6603,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 22,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 12552,
+   "completion_tokens": 98,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1796862514.2247772,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862515.3529074,
+   "end": 1796862517.2653174,
+   "bytes": 16431,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 58,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 14173,
+   "completion_tokens": 188,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1796862517.2832394,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862518.4602616,
+   "end": 1796862527.992035,
+   "bytes": 12477,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 28,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 14914,
+   "completion_tokens": 1129,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1796862528.1208093,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862529.3499234,
+   "end": 1796862530.2549093,
+   "bytes": 3791,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 12,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 15065,
+   "completion_tokens": 71,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1796862531.3446023,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862533.3174055,
+   "end": 1796862534.1704526,
+   "bytes": 6455,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 22,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 15795,
+   "completion_tokens": 78,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1796862534.1883724,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862534.995122,
+   "end": 1796862541.3828776,
+   "bytes": 38999,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 138,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 15925,
+   "completion_tokens": 552,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1796862541.619227,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796862542.0301373,
+   "end": 1796862542.164899,
+   "bytes": 1185,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 3,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 298,
+   "completion_tokens": 7,
+   "cached_tokens": 0
+  }
+ ]
+}

@@ -116,7 +116,8 @@ def shape(text: str) -> dict:
             if v:
                 versions.append(v.group(1))
         for rx in (MD_IMAGE, HTML_IMAGE):
-            images += [n for n in (local(t) for t in rx.findall(line)) if n]
+            # a language folder (charts/en/x.jpg vs charts/tr/x.jpg) is the same image in each language
+            images += [re.sub(r"(^|/)(?:en|tr)(?=/)", r"\1<lang>", n) for n in (local(t) for t in rx.findall(line)) if n]
         for rx in (MD_LINK, HTML_LINK):
             links |= {n for n in (local(t) for t in rx.findall(line)) if n}
     if rows:

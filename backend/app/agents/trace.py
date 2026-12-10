@@ -74,8 +74,16 @@ def events(steps: list[dict], perf: dict | None) -> list[dict]:
                 ev["args"] = {k: _short(v) for k, v in list(args.items())[:8]}
             if d.get("command"):
                 ev["command"] = _short(d["command"])
+            if d["tool"] in ("run", "start") and (o := str(d.get("output") or "").strip()):
+                # F13 (benchmark 2026-12-10): what a command printed, head and tail - a false "all tests pass" could
+                # only be explained from workspace zips before
+                ev["out_head"] = o[:_ARG_CHARS]
+                if len(o) > _ARG_CHARS:
+                    ev["out_tail"] = o[-_ARG_CHARS:]
             if d.get("engine"):
                 ev["engine"] = d["engine"]  # browser steps: Playwright MCP or the built-in engine
+            if isinstance(d.get("timing"), dict) and d["timing"]:
+                ev["timing"] = d["timing"]  # make_doc: approval wait / render / read-back check
         if s.get("kind") in ("retry", "fallback", "debug", "budget") and s.get("detail"):
             ev["detail"] = _short(str(s["detail"]))
         if err := _first_error(s):
@@ -84,6 +92,20 @@ def events(steps: list[dict], perf: dict | None) -> list[dict]:
                 ev["received"] = d["received"]
         out.append(ev)
     return out
+
+
+def _split_files(files: list[str] | None, steps: list[dict]) -> dict:
+    """{"files": written and still there, "deleted": removed later in the task}, by the task's own last operation on
+    each path: a deleted stray copy counted as a written file in reports and benchmark counts (2026-12-09)."""
+    last: dict[str, str] = {}
+    for s in steps or []:
+        d = s.get("data") or {}
+        if s.get("status") == "done" and d.get("path") and d.get("tool") in (
+                "write_file", "edit_file", "make_doc", "delete_file"):
+            last[str(d["path"]).replace("\\", "/")] = d["tool"]
+    names = list(dict.fromkeys(str(f).replace("\\", "/") for f in files or []))
+    gone = [f for f in names if last.get(f) == "delete_file"]
+    return {"files": [f for f in names if f not in gone][:200], **({"deleted": gone[:50]} if gone else {})}
 
 
 def record(session_id: str, run_id: str, *, model: str, status: str, request: str, started: float,
@@ -96,9 +118,11 @@ def record(session_id: str, run_id: str, *, model: str, status: str, request: st
         folder.mkdir(parents=True, exist_ok=True)
         head = {"type": "run", "run": run_id, "model": model, "status": status, "request": _short(request or ""),
                 "started": round(started, 3), "ended": round(time.time(), 3), "timing": timing or {},
-                "files": list(dict.fromkeys(files or []))[:200], "commands": len(commands or []),
+                # files still on disk, and the ones deleted in the task apart (counted as written before)
+                **_split_files(files, steps), "commands": len(commands or []),
                 **({"error": error[:500]} if error else {}),
-                **({"end": {k: _short(v) if isinstance(v, str) else v for k, v in end.items()}} if end else {})}
+                **({"end": {k: (v[-1500:] if k == "stream_tail" else _short(v)) if isinstance(v, str) else v
+                            for k, v in end.items()}} if end else {})}
         lines = [head, *events(steps, perf), *({"type": "todo", **x} for x in (todo_log or []))]
         path = folder / f"{run_id}.jsonl"
         tmp = path.with_suffix(".tmp")

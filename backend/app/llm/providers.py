@@ -110,7 +110,15 @@ def _caps_from(d: dict) -> dict:
         vision = d["task"] == "vision_chat"
     thinking = caps.get("thinking") if "thinking" in caps else (
         any(p in params for p in ("reasoning", "include_reasoning")) if params is not None else None)
-    return {"tools": _tools_from(d), "vision": vision, "thinking": thinking}
+    out = {"tools": _tools_from(d), "vision": vision, "thinking": thinking}
+    # F27 (EVREN /v1/models/{id}): answer limit, image cap and the model's own reasoning_effort values
+    if isinstance(v := d.get("default_max_output_tokens"), int) and v > 0:
+        out["max_output"] = v
+    if isinstance(v := caps.get("max_images_per_request"), int) and v > 0:
+        out["max_images"] = v
+    if isinstance(eff := caps.get("reasoning_effort"), dict) and eff.get("values"):
+        out["effort_values"] = list(eff["values"])
+    return out
 
 
 def _args(raw: Any) -> dict:
@@ -120,7 +128,18 @@ def _args(raw: Any) -> dict:
         v = json.loads(raw or "{}")
         return v if isinstance(v, dict) else {"_raw": raw}
     except (TypeError, json.JSONDecodeError):
-        return {"_raw": raw}
+        pass
+    # 25f (2026-12-10): a Windows path written raw inside the JSON ("C:\Users\a") is an invalid escape, and the whole
+    # call was taken as cut ("truncated") and never ran. A backslash that starts no valid JSON escape is kept as one
+    # literal backslash; valid escapes (\n, \", \\, \u...) are untouched. A real cut (unclosed JSON) still fails.
+    if isinstance(raw, str) and "\\" in raw:
+        try:
+            v = json.loads(re.sub(r'\\(?![\\"/bfnrtu])', r"\\\\", raw), strict=False)
+            if isinstance(v, dict):
+                return v
+        except json.JSONDecodeError:
+            pass
+    return {"_raw": raw}
 
 
 @dataclass
@@ -190,7 +209,11 @@ async def _sse(resp: httpx.Response) -> AsyncIterator[dict]:
                 continue
         else:
             data = line[5:].strip()
-            if not data or data == "[DONE]":
+            if data == "[DONE]":
+                buf = ""
+                yield {"_done": True}  # the stream's own end marker (F6: an end without it is a drop)
+                continue
+            if not data:
                 buf = ""
                 continue
             buf = data if not buf else buf + data
@@ -221,6 +244,18 @@ def stream_error(err: Any) -> ProviderError:
     code = classify_error(status or 500, raw)
     return ProviderError(code if code != "http" else "server", text)
 
+
+MODEL_CAPS: dict[str, dict] = {}  # "provider:model" -> capabilities its server reported (F27)
+RESPONSES_API: set[str] = set()  # "provider:model" answered through OpenAI's Responses API (item 20)
+_RESPONSES_HINT = re.compile(r"responses api|/v1/responses|function tools?.*(reasoning|effort)|"
+                             r"(reasoning|effort).*function tools?|not supported (with|in) (the )?chat completions", re.I)
+
+
+def _wants_responses(base_url: str, opts: dict, err: "ProviderError") -> bool:
+    """Item 20: OpenAI refused a request with tools on Chat Completions and points at the Responses API / reasoning."""
+    return ("api.openai.com" in base_url and bool(opts.get("tools")) and err.code in ("bad_request", "no_tools")
+            and bool(_RESPONSES_HINT.search(str(err))))
+ROUTED: dict[str, str] = {}  # "provider:model" -> the model an auto router last answered with (X-Evren-Routed-Model)
 
 # Status -> normalized code, following the providers' documented errors (OpenAI, Anthropic, OpenRouter, Gemini,
 # Ollama, EVREN). The UI translates codes (err_<code> in languages/*.json); the raw message is kept as detail.
@@ -320,8 +355,29 @@ def _cf_code(body: str) -> str | None:
     return next((CF_CODES[e["code"]] for e in errs if isinstance(e, dict) and e.get("code") in CF_CODES), None)
 
 
+# F29: EVREN's documented error codes (EVREN API docs): what each means for the task - wait (rate_limit), switch model
+# (overloaded), stop and say so (quota: the 25M-token daily allowance), accept the terms first (terms).
+EVREN_CODES = {"daily": "quota", "concurrency": "rate_limit", "fair_share": "rate_limit", "rate": "rate_limit",
+               "token_rate": "rate_limit", "model_capacity_exhausted": "overloaded", "auto_pool_exhausted": "overloaded",
+               "execution_unknown": "server", "terms_not_accepted": "terms"}
+
+
+def _named_code(body: str) -> str | None:
+    """A documented error code in {"error": {"code" | "type": ...}} (or at the top level)."""
+    obj = _parse_any(body)
+    if not isinstance(obj, dict):
+        return None
+    for d in (obj.get("error") if isinstance(obj.get("error"), dict) else {}, obj):
+        for k in ("code", "type", "reason"):
+            if isinstance(v := d.get(k), str) and v.strip().lower() in EVREN_CODES:
+                return EVREN_CODES[v.strip().lower()]
+    return None
+
+
 def classify_error(status: int, body: str) -> str:
     if code := _cf_code(body):
+        return code
+    if status in (403, 429, 503) and (code := _named_code(body)):
         return code
     code = STATUS_CODES.get(status, "server" if status >= 500 else "http")
     if status in (400, 402, 403, 404, 413, 422, 429, 500, 503):
@@ -411,7 +467,8 @@ class OllamaProvider(Provider):
         body: dict = {"model": model, "keep_alive": keep_alive()}
         if num_ctx:
             from .memguard import num_thread
-            body["options"] = {"num_ctx": num_ctx, **({"num_thread": n} if (n := num_thread()) else {})}
+            from .local_runtime import prefill_opts
+            body["options"] = {**prefill_opts(), "num_ctx": num_ctx, **({"num_thread": n} if (n := num_thread()) else {})}
         async with pooled(timeout=httpx.Timeout(600, connect=10)) as c:
             r = await c.post(f"{self.base_url}/api/generate", json=body)
             await _raise_for(r, self.name)
@@ -438,8 +495,11 @@ class OllamaProvider(Provider):
         options = {k: v for k, v in opts.items() if k in ("temperature", "num_ctx", "top_p", "repeat_penalty", "repeat_last_n")}
         if self.local or not self.base_url.startswith("https://ollama.com"):
             from .memguard import num_thread
+            from .local_runtime import prefill_opts
             if n := num_thread():  # only when the user chose "leave one core free" (memory guard on)
                 options.setdefault("num_thread", n)
+            for k, v in prefill_opts().items():  # the measured best (tune_prefill), same as the preload
+                options.setdefault(k, v)
         else:  # Ollama Cloud: its own hardware and window - no local CPU threads, no local num_ctx limit
             options.pop("num_ctx", None)
         if opts.get("max_tokens"):
@@ -553,6 +613,24 @@ class OpenAICompatProvider(Provider):
                                 "state": d.get("state")}
             except httpx.HTTPError:
                 pass
+        if not self.local and "generativelanguage.googleapis.com" not in self.base_url:
+            # F27: a server that describes each model at /models/{id} (EVREN: context, answer limit, tools, thinking,
+            # effort values, vision, image cap; OpenRouter, vLLM and gateways: some of them) is read once per model
+            # and kept - also when it says nothing (no second request) - and used before any guess from the name.
+            if (key := f"{self.name}:{model}") not in MODEL_CAPS:
+                MODEL_CAPS[key] = {}
+                try:
+                    async with pooled(timeout=8) as c:
+                        r = await c.get(f"{self.base_url}/models/{model}", headers=self.headers())
+                        d = r.json() if r.status_code < 400 else None
+                        d = (d.get("data") if isinstance(d, dict) and isinstance(d.get("data"), dict) else d)
+                        if isinstance(d, dict):
+                            MODEL_CAPS[key] = {"context": _ctx_from(d), **_caps_from(d)}
+                except (httpx.HTTPError, ValueError):
+                    pass
+            if info := {k: v for k, v in MODEL_CAPS.get(key, {}).items() if v is not None}:
+                base = await super().model_info(model)
+                return {**base, **{k: v for k, v in info.items() if v is not None}}
         return await super().model_info(model)
 
     @property
@@ -618,20 +696,182 @@ class OpenAICompatProvider(Provider):
             out.append({"role": m["role"], "content": parts})
         return out
 
+    def _route_headers(self, model: str, headers) -> list[dict]:
+        """F26 / F30 (EVREN docs): the model an `auto` request was routed to, and images the server dropped."""
+        out = []
+        if routed := (headers.get("x-evren-routed-model") or "").strip():
+            ROUTED[f"{self.name}:{model}"] = routed
+            out.append({"type": "routed", "model": routed})
+        if dropped := (headers.get("x-evren-images-dropped") or "").strip():
+            out.append({"type": "notice", "code": "images_dropped", "text": dropped})
+        return out
+
     async def stream(self, model, messages, opts):
+        """Chat Completions; on OpenAI's own API a model that refuses function tools there (item 20: reported for
+        GPT-5.5 with a reasoning effort) goes through the Responses API instead - once learned, for the session."""
+        key = f"{self.name}:{model}"
+        if key not in RESPONSES_API:
+            produced = False
+            try:
+                async for evt in self._chat_stream(model, messages, opts):
+                    produced = produced or evt.get("type") not in ("routed", "notice", "ping")
+                    yield evt
+                return
+            except ProviderError as err:
+                if produced or not _wants_responses(self.base_url, opts, err):
+                    raise
+                RESPONSES_API.add(key)
+        async for evt in self._responses_stream(model, messages, opts):
+            yield evt
+
+    @staticmethod
+    def _responses_input(messages: list[dict]) -> tuple[str, list[dict]]:
+        """(instructions, input items) of the Responses API from the app's messages."""
+        system, items = [], []
+        for m in messages:
+            role = m["role"]
+            if role == "system":
+                system.append(m.get("content") or "")
+            elif role == "tool":
+                items.append({"type": "function_call_output", "call_id": m["tool_call_id"],
+                              "output": m.get("content") or ""})
+            elif m.get("tool_calls"):
+                if m.get("content"):
+                    items.append({"role": "assistant", "content": m["content"]})
+                items += [{"type": "function_call", "call_id": c["id"], "name": c["name"],
+                           "arguments": json.dumps(c["arguments"], ensure_ascii=False)} for c in m["tool_calls"]]
+            elif m.get("images") and role == "user":
+                items.append({"role": "user", "content": [{"type": "input_text", "text": m.get("content") or ""}] + [
+                    {"type": "input_image", "image_url": f"data:image/png;base64,{b}"} for b in m["images"]]})
+            else:
+                items.append({"role": role, "content": m.get("content") or ""})
+        return "\n\n".join(s for s in system if s), items
+
+    async def _responses_stream(self, model, messages, opts):
+        instructions, items = self._responses_input(messages)
+        body: dict = {"model": model, "input": items, "stream": True, "store": False}
+        if instructions:
+            body["instructions"] = instructions
+        if opts.get("tools"):
+            body["tools"] = [{"type": "function", "name": t["name"], "description": t.get("description") or "",
+                              "parameters": t.get("parameters") or {"type": "object", "properties": {}}}
+                             for t in opts["tools"]]
+        if (e := opts.get("effort")) and e not in ("on", "off"):
+            body["reasoning"] = {"effort": e, "summary": "auto"}
+        if opts.get("max_tokens"):
+            body["max_output_tokens"] = opts["max_tokens"]
+        calls: dict[int, dict] = {}
+        try:
+            async with pooled(timeout=TIMEOUT) as c:
+                async with c.stream("POST", f"{self.base_url}/responses", json=body, headers=self.headers()) as r:
+                    await _raise_for(r, self.name)
+                    async for d in _sse(r):
+                        if d.get("_ping"):
+                            yield {"type": "ping"}
+                            continue
+                        t = d.get("type") or ""
+                        if t == "response.output_text.delta" and d.get("delta"):
+                            yield {"type": "text", "text": d["delta"]}
+                        elif t in ("response.reasoning_summary_text.delta", "response.reasoning_text.delta") \
+                                and d.get("delta"):
+                            yield {"type": "thinking", "text": d["delta"]}
+                        elif t == "response.output_item.added" and (it := d.get("item") or {}).get("type") == "function_call":
+                            idx = int(d.get("output_index") or len(calls))
+                            calls[idx] = {"id": it.get("call_id") or it.get("id"), "name": it.get("name") or "",
+                                          "args": it.get("arguments") or ""}
+                            yield {"type": "tool_call_start", "name": calls[idx]["name"], "chars": 0, "index": idx,
+                                   "delta": ""}
+                        elif t == "response.function_call_arguments.delta":
+                            idx = int(d.get("output_index") or 0)
+                            slot = calls.setdefault(idx, {"id": d.get("item_id"), "name": "", "args": ""})
+                            slot["args"] += d.get("delta") or ""
+                            yield {"type": "tool_call_progress", "name": slot["name"], "chars": len(slot["args"]),
+                                   "index": idx, "delta": d.get("delta") or ""}
+                        elif t == "response.output_item.done" and (it := d.get("item") or {}).get("type") == "function_call":
+                            idx = int(d.get("output_index") or 0)
+                            slot = calls.setdefault(idx, {"id": None, "name": "", "args": ""})
+                            slot.update(id=it.get("call_id") or slot["id"], name=it.get("name") or slot["name"],
+                                        args=it.get("arguments") or slot["args"])
+                        elif t in ("response.completed", "response.incomplete"):
+                            resp = d.get("response") or {}
+                            u = resp.get("usage") or {}
+                            if u:
+                                yield {"type": "usage", "input": u.get("input_tokens"), "output": u.get("output_tokens"),
+                                       "reasoning": (u.get("output_tokens_details") or {}).get("reasoning_tokens"),
+                                       "cached": (u.get("input_tokens_details") or {}).get("cached_tokens") or 0}
+                            if t == "response.incomplete":
+                                cut = next((s for s in calls.values() if "_raw" in _args(s["args"])), None)
+                                yield {"type": "truncated", "name": cut["name"] if cut else None,
+                                       "chars": len(cut["args"]) if cut else 0, "reason": "length"}
+                                calls = {k: v for k, v in calls.items() if v is not cut}
+                        elif t in ("error", "response.failed"):
+                            err = d.get("error") or (d.get("response") or {}).get("error") or d
+                            raise stream_error(err)
+        except httpx.ConnectError as e:
+            raise _connect_error(self.name, e)
+        for slot in calls.values():
+            args = _args(slot["args"])
+            if "_raw" in args and slot["args"].strip():
+                yield {"type": "truncated", "name": slot["name"], "chars": len(slot["args"]), "reason": "cut"}
+                continue
+            yield {"type": "tool_call", "id": slot["id"] or uuid.uuid4().hex[:12], "name": slot["name"],
+                   "arguments": args}
+
+    async def _chat_stream(self, model, messages, opts):
         streaming = opts.get("stream", self.cfg.get("streaming", True))
         if streaming and opts.get("tools") and f"{self.name}:{model}" in NO_TOOL_STREAM:
             streaming = False  # this model's tool parser broke while streaming (see _tool_stream_failed)
+        if self.is_evren:
+            # F30: at most the model's image cap (EVREN: 8 per request, data URLs); the oldest go first and it is said
+            cap = (MODEL_CAPS.get(f"{self.name}:{model}") or {}).get("max_images") or 8
+            total = sum(len(m.get("images") or []) for m in messages)
+            if total > cap:
+                drop, kept_msgs = total - cap, []
+                for m in messages:
+                    if drop and m.get("images"):
+                        n = min(drop, len(m["images"]))
+                        m, drop = {**m, "images": m["images"][n:]}, drop - n
+                    kept_msgs.append(m)
+                messages = kept_msgs
+                yield {"type": "notice", "code": "images_dropped",
+                       "text": f"{total - cap} of {total} images (this model takes at most {cap} per request)"}
         body: dict = {"model": model, "messages": self._messages(messages), "stream": streaming}
         if "mistral.ai" in self.base_url:
             body["messages"] = _mistral_ids(body["messages"])
+        from . import families
+        # F26: an `auto` model answers with the model EVREN routed it to (X-Evren-Routed-Model of the last answer)
+        fam = families.resolve(model, routed=ROUTED.get(f"{self.name}:{model}"))
+        back = fam["reasoning_back"]
+        # F14 (2026-12-10): the reasoning goes back by FAMILY, not by host. DeepSeek V3.2/V4, Kimi K2.6/K3, MiniMax M3,
+        # MiMo, GLM (preserved thinking), Qwen3.6/Qwen4 and gpt-oss need an assistant turn's reasoning with its tool
+        # calls (HTTP 400 or a broken tool loop otherwise), whichever server runs them. Only in a native tool loop (the
+        # rule's scope); MiniMax M2 keeps it as <think> in the content instead.
+        give_back = back in ("field", "content_think") and (bool(opts.get("tools")) or "api.deepseek.com" in self.base_url)
+        field = "reasoning" if fam["family"] == "gpt-oss" and "api.groq.com" not in self.base_url else "reasoning_content"
         for m in body["messages"]:
-            # Only DeepSeek's own API takes the reasoning back (required with tools in thinking mode); any other
-            # server gets the message without it.
-            if (r := m.pop("_reasoning", None)) and "api.deepseek.com" in self.base_url:
-                m["reasoning_content"] = r
+            r = m.pop("_reasoning", None)
+            if not (r and give_back):
+                continue
+            if back == "content_think":
+                m["content"] = f"<think>{r}</think>" + (m.get("content") or "")
+            else:
+                m[field] = r
+        if fam["escape_think_tags"]:
+            # A literal <think> / </think> in the prompt ends DeepSeek's reasoning (EVREN docs): written escaped.
+            for m in body["messages"]:
+                if m.get("role") in ("user", "tool", "system") and isinstance(m.get("content"), str) \
+                        and "think>" in m["content"]:
+                    m["content"] = re.sub(r"<(/?)think>", r"&lt;\1think&gt;", m["content"])
         if "temperature" in opts:
             body["temperature"] = opts["temperature"]
+        # F17b / F24: the rest of the model card's sampling (top_p everywhere; top_k and presence_penalty only on vLLM /
+        # SGLang / NIM servers, which take them - OpenAI itself rejects top_k)
+        if "top_p" in opts:
+            body["top_p"] = opts["top_p"]
+        if self.is_evren or "integrate.api.nvidia.com" in self.base_url or self.cfg.get("template_kwargs"):
+            for k in ("top_k", "presence_penalty"):
+                if k in opts:
+                    body[k] = opts[k]
         if opts.get("repeat_penalty") and not _no_penalty(self.base_url, model):
             # The OpenAI-style counterpart of a repeat penalty: after a generation loop the next try repeats less.
             body["frequency_penalty"] = round(min(1.0, (float(opts["repeat_penalty"]) - 1) * 2.5), 2)
@@ -642,6 +882,7 @@ class OpenAICompatProvider(Provider):
             if "max_tokens" in body:
                 body["max_completion_tokens"] = body.pop("max_tokens")
             body.pop("temperature", None)
+            body.pop("top_p", None)
         if _fixed_sampling(self.base_url, model):
             body.pop("temperature", None)
             body.pop("top_p", None)
@@ -669,19 +910,56 @@ class OpenAICompatProvider(Provider):
         if (sw := _thinking_switch(self.base_url, model, opts)) is not None:
             body.update(sw)
             body.pop("reasoning_effort", None)  # Kimi K2.x / GLM take their own switch, not this field (Kimi docs)
-        template_server = self.is_evren or "integrate.api.nvidia.com" in self.base_url
-        if (opts.get("no_think") or opts.get("think") is False or opts.get("effort") == "off") and template_server:
+        # vLLM / SGLang / NIM servers read chat_template_kwargs; a self-hosted one is marked so in its provider settings
+        template_server = self.is_evren or "integrate.api.nvidia.com" in self.base_url or bool(self.cfg.get("template_kwargs"))
+        effort_ctl = fam["think_effort"]
+        if fam["think_line"] and (off or (opts.get("tools") and fam["tools_think_off"])):
+            # Llama-Nemotron: the switch is a line of the system prompt, and tool calls work only with it off (NIM).
+            line = fam["think_line"].format(on_off="off")
+            if body["messages"] and body["messages"][0].get("role") == "system":
+                body["messages"][0] = {**body["messages"][0],
+                                       "content": f"{line}\n\n{body['messages'][0].get('content') or ''}"}
+            else:
+                body["messages"].insert(0, {"role": "system", "content": line})
+        elif off and template_server and effort_ctl and effort_ctl.get("off"):
+            # F17b: Qwen4's template reads reasoning_effort (off/low/high/xhigh), not enable_thinking - the unknown-model
+            # fallback sent both enable_thinking and thinking, which its template is reported to reject.
+            body["chat_template_kwargs"] = {effort_ctl["key"]: effort_ctl["off"]}
+            body.pop("reasoning_effort", None)
+        elif off and template_server:
             # vLLM / NIM ignore reasoning_effort; the chat template switch really turns reasoning off (checked on
             # EVREN: 0 reasoning tokens). The key depends on the model's template (vLLM docs): Qwen / Nemotron / GLM
             # read enable_thinking, DeepSeek V3.1+ reads thinking - a key the template does not use is ignored, so
             # both are sent (before, DeepSeek on EVREN kept reasoning for 190 s with "off").
-            from . import families
-            key = families.think_key(model)
+            key = fam["think_key"]
             # the family's own key when known (models.families); both when not - a key the template does not use
             # is ignored. A model that always reasons gets nothing (its template has no switch).
-            if not families.always_thinks(model):
+            if not fam["always_thinks"]:
                 body["chat_template_kwargs"] = {key: False} if key else {"enable_thinking": False, "thinking": False}
-        elif self.is_evren and opts.get("tools"):  # thinking on too: past the cap nothing is written; vLLM ignores unknown fields
+        elif template_server and effort_ctl and (e := opts.get("effort")) and e not in ("on", "off"):
+            # A level for a family that sets reasoning by effort in its template (Qwen4): the template's own values.
+            e = (effort_ctl.get("aliases") or {}).get(e, e)
+            if e in (effort_ctl.get("values") or []):
+                body.setdefault("chat_template_kwargs", {})[effort_ctl["key"]] = e
+                body.pop("reasoning_effort", None)
+        if off and self.is_evren and not fam["always_thinks"]:
+            # F28: EVREN's documented switch, the same for all its chat models (EVREN API docs): top-level thinking,
+            # sent together with the template key (both measured / documented to work; unknown fields are ignored).
+            body["thinking"] = False
+            body.pop("reasoning_effort", None)
+        if not off and template_server and fam["preserve"] and opts.get("tools"):
+            # F14/F17/F18: earlier reasoning stays in the prompt (Qwen3.6 / Qwen4 preserve_thinking - without it Qwen3.6
+            # loops on tool calls with empty arguments; GLM clear_thinking=false). Template kwargs a template does not
+            # use are ignored.
+            body.setdefault("chat_template_kwargs", {}).update(fam["preserve"])
+        if not off and fam["family"] == "glm" and ("api.z.ai" in self.base_url or "bigmodel.cn" in self.base_url) \
+                and opts.get("tools"):
+            body["thinking"] = {**(body.get("thinking") if isinstance(body.get("thinking"), dict) else
+                                   {"type": "enabled"}), "clear_thinking": False}  # Z.ai preserved thinking
+        if not off and template_server and fam["min_max_tokens"] and body.get("max_tokens") and body["max_tokens"] < fam["min_max_tokens"]:
+            # F23: the limit is shared with the reasoning (DeepSeek / Qwen on EVREN): under 2048 nothing is answered.
+            body["max_tokens"] = fam["min_max_tokens"]
+        if not off and self.is_evren and opts.get("tools"):  # thinking on too: past the cap nothing is written; vLLM ignores unknown fields
             # A provider that ends every request after a fixed time (EVREN ~194 s, measured): reasoning that takes
             # most of it leaves no time to write (every turn of a game "broke off after thinking"). The reasoning is
             # given a budget that fits the cap at this model's speed (NIM / vLLM thinking_token_budget).
@@ -701,6 +979,8 @@ class OpenAICompatProvider(Provider):
                 if not streaming:
                     r = await c.post(url, json=body, headers=self.headers())
                     await _raise_for(r, self.name)
+                    for evt in self._route_headers(model, getattr(r, "headers", None) or {}):
+                        yield evt
                     d = r.json()
                     for ch in d.get("choices", []):
                         msg = ch.get("message") or {}
@@ -724,12 +1004,25 @@ class OpenAICompatProvider(Provider):
                     calls: dict[int, dict] = {}
                     last_usage = None
                     finish = None
+                    ended = False  # the provider's own "[DONE]" arrived
+                    produced = 0  # characters of reasoning received
+                    answered = False  # any answer text or tool call arrived
                     async with c.stream("POST", url, json=body, headers=self.headers()) as r:
                         await _raise_for(r, self.name)
+                        for evt in self._route_headers(model, getattr(r, "headers", None) or {}):
+                            yield evt
                         async for d in _sse(r):
                             if d.get("_ping"):
                                 yield {"type": "ping"}
                                 continue
+                            if d.get("_done"):
+                                ended = True
+                                continue
+                            for ch in d.get("choices") or []:
+                                dl = ch.get("delta") or {}
+                                produced += len(str(dl.get("reasoning_content") or dl.get("reasoning") or ""))
+                                if dl.get("content") or dl.get("tool_calls"):
+                                    answered = True
                             if d.get("error"):
                                 raise self._tool_stream_failed(model, opts, stream_error(d["error"]))
                             for ch in d.get("choices") or []:
@@ -772,6 +1065,14 @@ class OpenAICompatProvider(Provider):
                                 # Some providers (Cloudflare) put a per-chunk usage on every chunk (prompt 0,
                                 # 1-2 output tokens): only the last one is the real total, sent once at the end.
                                 last_usage = u
+                    if not finish and not ended and produced and not answered and not last_usage:
+                        # (only a stream that stopped inside the reasoning: some servers end a finished answer without
+                        # finish_reason or [DONE], and that answer is whole)
+                        # F6 (benchmark 2026-12-10): NVIDIA closed a stream after 23 s of reasoning with no
+                        # finish_reason, no usage and no [DONE]; it looked like an ordinary end and the cause was
+                        # never recorded. Said as what it is: the provider dropped the stream mid-answer.
+                        raise ProviderError("network", f"{self.name}: the stream was closed by the provider mid-answer "
+                                                       f"(no finish_reason, no [DONE]) after {produced} characters")
                     if last_usage:
                         u = last_usage
                         yield {"type": "usage", "input": u.get("prompt_tokens"), "output": u.get("completion_tokens"),
