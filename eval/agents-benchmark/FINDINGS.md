@@ -4,7 +4,9 @@
 
 Each item: `[ ] N. Problem: solution method`. Fixed items are ticked (`[x]`), struck and carry a
 **Done** line (2026-12-10, tests in `tests/test_findings_20261210.py`); every item is now fixed (open items of
-the first pass finished in the second). No live rerun yet.
+the first pass finished in the second). Live reruns after the fixes: run 3 (section E, its findings 31-35 fixed) and run 4
+after them: AI IQ 300 97.1 vs Cline 87.9 (550B) and 99.8 vs 91.4 (120B), 11 of 12 tasks won with each model
+([runs/INDEX.md](runs/INDEX.md)).
 
 Run 2 summary (AI IQ 300 vs Cline, 12 tasks, first attempts):
 

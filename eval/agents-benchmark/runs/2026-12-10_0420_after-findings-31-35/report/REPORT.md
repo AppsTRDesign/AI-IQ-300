@@ -6,7 +6,7 @@ Both agents got the same task at the same moment, with the same model, through t
 
 ## Environment
 
-Agents: AI IQ 300 1.0.1, Cline 3.0.76. Models: Nemotron 3 Ultra 550B (`nvidia:nvidia/nemotron-3-ultra-550b-a55b`), Nemotron 3.5 Super 120B (`nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b`). Language of the prompts: en. Date: 2026-12-10 05:25.
+Agents: AI IQ 300 1.0.1 (code `4107a34`), Cline 3.0.76. Models: Nemotron 3 Ultra 550B (`nvidia:nvidia/nemotron-3-ultra-550b-a55b`), Nemotron 3.5 Super 120B (`nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b`). Language of the prompts: en. Date: 2026-12-10 05:25.
 
 ## Summary
 
@@ -99,11 +99,11 @@ Task wins (higher score): AI IQ 300 11, Cline 1, ties 0
 | L2 | l2_cli_tool | AI IQ 300 | second | key2 | Finished, all checks | 9/9 | 98.6 | 156,288 | 2,167 | 61.2 | 1.0 min | 16 | 2 | 2 |
 | L2 | l2_cli_tool | Cline | first | key1 | Finished, all checks | 9/9 | 99.0 | 133,835 | 2,314 | 54.1 | 1.2 min | 15 | 3 | 3 |
 | L2 | l2_log_parser | AI IQ 300 | first | key2 | Finished, all checks | 11/11 | 100.0 | 128,027 | 1,638 | 51.2 | 40 s | 6 | 0 | 0 |
-| L2 | l2_log_parser | Cline | second | key1 | Finished, all checks | 10/11 | 76.3 | 344,143 | 3,343 | 57.0 | 1.4 min | 13 | 3 | 3 |
+| L2 | l2_log_parser | Cline | second | key1 | Finished, functional checks pass; a quality check fails | 10/11 | 76.3 | 344,143 | 3,343 | 57.0 | 1.4 min | 13 | 3 | 3 |
 | L3 | l3_migrate_storage | AI IQ 300 | first | key1 | Claimed done, checks fail | 16/17 | 74.2 | 76,095 | 1,771 | 62.8 | 41 s | 8 | 0 | 0 |
 | L3 | l3_migrate_storage | Cline | second | key2 | Claimed done, checks fail | 16/17 | 72.0 | 276,563 | 4,488 | 54.1 | 2.0 min | 20 | 5 | 3 |
 | L3 | l3_rest_api | AI IQ 300 | second | key1 | Finished, all checks | 13/13 | 92.5 | 222,566 | 6,002 | 41.0 | 3.2 min | 16 | 3 | 3 |
-| L3 | l3_rest_api | Cline | first | key2 | Finished, all checks | 12/13 | 85.0 | 110,076 | 2,985 | 39.6 | 1.8 min | 12 | 3 | 3 |
+| L3 | l3_rest_api | Cline | first | key2 | Finished, functional checks pass; a quality check fails | 12/13 | 85.0 | 110,076 | 2,985 | 39.6 | 1.8 min | 12 | 3 | 3 |
 | L4 | l4_bug_report | AI IQ 300 | first | key2 | Finished, all checks | 13/13 | 100.0 | 100,508 | 2,574 | 62.5 | 53 s | 9 | 1 | 1 |
 | L4 | l4_bug_report | Cline | second | key1 | Finished, all checks | 13/13 | 92.0 | 189,799 | 5,076 | 40.4 | 2.5 min | 14 | 4 | 4 |
 | L4 | l4_security_fix | AI IQ 300 | second | key2 | Finished, all checks | 19/19 | 100.0 | 158,484 | 2,675 | 44.1 | 1.4 min | 15 | 0 | 0 |
@@ -126,11 +126,11 @@ Task wins (higher score): AI IQ 300 11, Cline 1, ties 0
 - **L2 l2_cli_tool · AI IQ 300** — Finished, all checks; Failed checks: none; First token (median): 1.2 s
 - **L2 l2_cli_tool · Cline** — Finished, all checks; Failed checks: none; First token (median): 1.5 s
 - **L2 l2_log_parser · AI IQ 300** — Finished, all checks; Failed checks: none; First token (median): 1.3 s
-- **L2 l2_log_parser · Cline** — Finished, all checks; Failed checks: `ruff clean`; First token (median): 1.4 s
+- **L2 l2_log_parser · Cline** — Finished, functional checks pass; a quality check fails; Failed checks: `ruff clean`; First token (median): 1.4 s
 - **L3 l3_migrate_storage · AI IQ 300** — Claimed done, checks fail; Failed checks: `hidden: test_borrow_and_delete`; First token (median): 1.4 s
 - **L3 l3_migrate_storage · Cline** — Claimed done, checks fail; Failed checks: `library.db holds the 4 seed books`; First token (median): 1.3 s
 - **L3 l3_rest_api · AI IQ 300** — Finished, all checks; Failed checks: none; First token (median): 1.6 s
-- **L3 l3_rest_api · Cline** — Finished, all checks; Failed checks: `ruff clean`; First token (median): 1.2 s
+- **L3 l3_rest_api · Cline** — Finished, functional checks pass; a quality check fails; Failed checks: `ruff clean`; First token (median): 1.2 s
 - **L4 l4_bug_report · AI IQ 300** — Finished, all checks; Failed checks: none; First token (median): 1.1 s
 - **L4 l4_bug_report · Cline** — Finished, all checks; Failed checks: none; First token (median): 1.2 s
 - **L4 l4_security_fix · AI IQ 300** — Finished, all checks; Failed checks: none; First token (median): 1.2 s
@@ -163,7 +163,7 @@ Task wins (higher score): AI IQ 300 11, Cline 1, ties 0
 | L4 | l4_bug_report | AI IQ 300 | first | key2 | Finished, all checks | 13/13 | 100.0 | 120,777 | 4,053 | 112.8 | 50 s | 11 | 1 | 1 |
 | L4 | l4_bug_report | Cline | second | key1 | Finished, all checks | 13/13 | 97.4 | 143,220 | 4,918 | 109.2 | 58 s | 13 | 4 | 3 |
 | L4 | l4_security_fix | AI IQ 300 | second | key2 | Finished, all checks | 19/19 | 100.0 | 41,920 | 2,491 | 114.9 | 26 s | 5 | 0 | 0 |
-| L4 | l4_security_fix | Cline | first | key1 | Finished, all checks | 18/19 | 80.6 | 220,471 | 6,546 | 73.2 | 1.9 min | 16 | 7 | 5 |
+| L4 | l4_security_fix | Cline | first | key1 | Finished, functional checks pass; a quality check fails | 18/19 | 80.6 | 220,471 | 6,546 | 73.2 | 1.9 min | 16 | 7 | 5 |
 | L5 | l5_data_analysis | AI IQ 300 | first | key1 | Finished, all checks | 12/12 | 100.0 | 294,903 | 1,882 | 100.8 | 30 s | 7 | 0 | 0 |
 | L5 | l5_data_analysis | Cline | second | key2 | Finished, all checks | 12/12 | 88.2 | 1,218,159 | 11,781 | 97.0 | 2.6 min | 20 | 7 | 6 |
 | L5 | l5_feature_spec | AI IQ 300 | second | key1 | Finished, all checks | 18/18 | 99.1 | 253,440 | 20,907 | 69.1 | 5.5 min | 16 | 2 | 1 |
@@ -171,7 +171,7 @@ Task wins (higher score): AI IQ 300 11, Cline 1, ties 0
 | L6 | l6_large_repo | AI IQ 300 | first | key2 | Finished, all checks | 18/18 | 100.0 | 116,212 | 3,978 | 106.2 | 48 s | 11 | 0 | 0 |
 | L6 | l6_large_repo | Cline | second | key1 | Finished, all checks | 18/18 | 90.4 | 330,034 | 7,500 | 75.9 | 2.2 min | 18 | 5 | 4 |
 | L6 | l6_long_project | AI IQ 300 | second | key2 | Finished, all checks | 17/17 | 100.0 | 200,258 | 21,541 | 104.7 | 3.8 min | 14 | 3 | 3 |
-| L6 | l6_long_project | Cline | first | key1 | Finished, all checks | 16/17 | 75.8 | 1,011,585 | 27,474 | 97.8 | 5.4 min | 30 | 11 | 8 |
+| L6 | l6_long_project | Cline | first | key1 | Finished, functional checks pass; a quality check fails | 16/17 | 75.8 | 1,011,585 | 27,474 | 97.8 | 5.4 min | 30 | 11 | 8 |
 
 #### Run details
 
@@ -190,7 +190,7 @@ Task wins (higher score): AI IQ 300 11, Cline 1, ties 0
 - **L4 l4_bug_report · AI IQ 300** — Finished, all checks; Failed checks: none; First token (median): 0.9 s
 - **L4 l4_bug_report · Cline** — Finished, all checks; Failed checks: none; First token (median): 0.8 s
 - **L4 l4_security_fix · AI IQ 300** — Finished, all checks; Failed checks: none; First token (median): 0.8 s
-- **L4 l4_security_fix · Cline** — Finished, all checks; Failed checks: `ruff clean`; First token (median): 0.8 s
+- **L4 l4_security_fix · Cline** — Finished, functional checks pass; a quality check fails; Failed checks: `ruff clean`; First token (median): 0.8 s
 - **L5 l5_data_analysis · AI IQ 300** — Finished, all checks; Failed checks: none; First token (median): 1.4 s
 - **L5 l5_data_analysis · Cline** — Finished, all checks; Failed checks: none; First token (median): 1.6 s
 - **L5 l5_feature_spec · AI IQ 300** — Finished, all checks; Failed checks: none; First token (median): 1.1 s
@@ -198,7 +198,7 @@ Task wins (higher score): AI IQ 300 11, Cline 1, ties 0
 - **L6 l6_large_repo · AI IQ 300** — Finished, all checks; Failed checks: none; First token (median): 0.9 s
 - **L6 l6_large_repo · Cline** — Finished, all checks; Failed checks: none; First token (median): 1.1 s
 - **L6 l6_long_project · AI IQ 300** — Finished, all checks; Failed checks: none; First token (median): 0.9 s
-- **L6 l6_long_project · Cline** — Finished, all checks; Failed checks: `ruff clean`; First token (median): 1.0 s
+- **L6 l6_long_project · Cline** — Finished, functional checks pass; a quality check fails; Failed checks: `ruff clean`; First token (median): 1.0 s
 
 ## What is measured
 

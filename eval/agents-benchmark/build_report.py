@@ -70,7 +70,8 @@ T = {
         "pts_min": "Points per minute", "wins": "Task wins (higher score)", "ties": "ties", "checks": "Checks",
         "end": "Ended", "failed_checks": "Failed checks", "none": "none", "started": "Started",
         "first": "first", "second": "second", "key": "API key", "status": "Status",
-        "e_full": "Finished, all checks", "e_claimed": "Claimed done, checks fail", "e_time_limit": "Time limit",
+        "e_full": "Finished, functional checks pass", "e_full_all": "Finished, all checks",
+        "e_full_q": "Finished, functional checks pass; a quality check fails", "e_claimed": "Claimed done, checks fail", "e_time_limit": "Time limit",
         "e_crashed": "Crashed / error", "e_killed_processes": "Killed processes",
         "c_score_level": "Mean score per level", "c_success": "Fully successful tasks",
         "c_tokens": "Tokens used (all tasks)", "c_speed": "Output speed", "c_time": "Time per task",
@@ -111,7 +112,8 @@ T = {
         "pts_min": "Dakika başına puan", "wins": "Görev galibiyeti (yüksek puan)", "ties": "berabere",
         "checks": "Kontrol", "end": "Bitiş", "failed_checks": "Geçmeyen kontroller", "none": "yok",
         "started": "Başlama", "first": "önce", "second": "sonra", "key": "API anahtarı", "status": "Durum",
-        "e_full": "Bitti, tüm kontroller", "e_claimed": "Bitti dedi, kontrol geçmedi", "e_time_limit": "Süre sınırı",
+        "e_full": "Bitti, işlev kontrolleri geçti", "e_full_all": "Bitti, tüm kontroller",
+        "e_full_q": "Bitti, işlev kontrolleri geçti; bir kalite kontrolü geçmedi", "e_claimed": "Bitti dedi, kontrol geçmedi", "e_time_limit": "Süre sınırı",
         "e_crashed": "Çöktü / hata", "e_killed_processes": "Süreç öldürdü",
         "c_score_level": "Seviyeye göre ortalama puan", "c_success": "Tam başarılı görev",
         "c_tokens": "Kullanılan token (tüm görevler)", "c_speed": "Çıktı hızı", "c_time": "Görev başına süre",
@@ -149,6 +151,15 @@ def _union(iv: list[tuple[float, float]]) -> float:
                 total += cur[1] - cur[0]
             cur = [a, b]
     return total + (cur[1] - cur[0] if cur else 0.0)
+
+
+def end_text(t: dict, r: dict) -> str:
+    """How one run ended. "full" needs every functional (F) and requirement (R) check; a failed quality (Q)
+    check does not stop it, so a full run with a failed check says so instead of "all checks"."""
+    end = r["m"]["end2"]
+    if end != "full":
+        return t[f"e_{end}"]
+    return t["e_full_q"] if any(not c["ok"] for c in r["checks"]) else t["e_full_all"]
 
 
 def measure(r: dict) -> dict:
@@ -455,7 +466,7 @@ def run_rows(rows, m, t):
     for r in lst:
         mm = r["m"]
         body.append([f"L{r['level']}", r["task"], NAME[r["agent"]], t.get(r.get("started") or "", "—"),
-                     r.get("api_key") or "—", t[f"e_{mm['end2']}"], f"{sum(c['ok'] for c in r['checks'])}/{len(r['checks'])}",
+                     r.get("api_key") or "—", end_text(t, r), f"{sum(c['ok'] for c in r['checks'])}/{len(r['checks'])}",
                      fnum(r["score"], 1), fnum(mm["tok_in"]), fnum(mm["tok_out"]), fnum(mm["tok_s"], 1),
                      fmin(r["wall_s"]), fnum(mm["requests"]), fnum(mm["tools_failed"]), fnum(mm["cmds_failed"])])
     return head, body, lst
@@ -471,11 +482,15 @@ def md_table(head, body, best=None) -> list[str]:
 
 
 def env_line(rows, t) -> str:
-    vers = sorted({f"{NAME[r['agent']]} {r.get('agent_version', '?')}" for r in rows})
+    vers = sorted({f"{NAME[r['agent']]} {r.get('agent_version', '?')}" + (f" (code `{CODE[r['agent']]}`)" if r["agent"] in CODE else "")
+                   for r in rows})
     models = list(dict.fromkeys(short_model(r["model"]) + f" (`{r['model']}`)" for r in rows))
     return t["env_line"].format(agents=", ".join(vers), models=", ".join(models),
                                 langs=", ".join(sorted({r["lang"] for r in rows})), date=max(r["date"] for r in rows)[:16])
 
+
+# run.json "code": {agent: git commit of the code that ran}, shown next to the version in the report
+CODE: dict = {}
 
 CHART_ORDER = ["score_level", "success", "tokens", "speed", "task_score", "time", "errors", "ends"]
 
@@ -500,7 +515,7 @@ def write_md(rows, models, agents, lang, out: Path) -> None:
             mm = r["m"]
             fc = ", ".join(f"`{x}`" for x in mm["failed_checks"]) or t["none"]
             err = (r.get("error") or "").strip().replace("\n", " ")[:300]
-            md += [f"- **L{r['level']} {r['task']} · {NAME[r['agent']]}** — {t[f'e_{mm['end2']}']}; "
+            md += [f"- **L{r['level']} {r['task']} · {NAME[r['agent']]}** — {end_text(t, r)}; "
                    f"{t['failed_checks']}: {fc}" + (f"; error: `{err}`" if err else "")
                    + (f"; {t['ttft']}: {mm['ttft']:.1f} s" if mm["ttft"] is not None else "")
                    + (f"; {t['limited']}: {mm['limited']}" if mm["limited"] else "")]
@@ -586,7 +601,7 @@ def write_html(rows, models, agents, lang, svgs, out: Path) -> None:
                              + "</li>" for c in r["checks"])
             err = (r.get("error") or "").strip()
             p.append(f"<details><summary><b>L{r['level']} {html.escape(r['task'])}</b> · {NAME[r['agent']]} · "
-                     f"{t[f'e_{mm['end2']}']} · {fnum(r['score'], 1)}</summary><div class='card'>"
+                     f"{end_text(t, r)} · {fnum(r['score'], 1)}</summary><div class='card'>"
                      + (f"<p><b>Error:</b> <code>{html.escape(err[:500])}</code></p>" if err else "")
                      + f"<ul>{checks}</ul><p class='muted'>{t['ttft']}: "
                      + (f"{mm['ttft']:.1f} s" if mm["ttft"] is not None else "—")
@@ -608,6 +623,7 @@ def main() -> int:
     run = None if a.results else (runs.run_dir(a.run) if a.run else runs.latest())
     if not a.results and run is None:
         sys.exit("no run in runs/ - give --run <id> or --results <folder> --out <folder>")
+    CODE.update((runs.meta(run).get("code") or {}) if run else {})
     rows = load(Path(a.results) if a.results else run / "results")
     out = Path(a.out) if a.out else (run / "report" if run else BENCH / "report")
     out.mkdir(parents=True, exist_ok=True)

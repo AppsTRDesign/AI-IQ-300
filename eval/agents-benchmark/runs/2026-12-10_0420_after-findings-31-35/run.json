@@ -31,6 +31,9 @@
  "ctx": {},
  "keys": 2,
  "finished": "2026-12-10 05:25",
- "note": "Run 4: after FINDINGS 31-35 were fixed.",
- "note_tr": "4. koşu: FINDINGS 31-35 onarıldıktan sonra."
+ "note": "Run 4: after FINDINGS 31-35 were fixed. AI IQ 300 ran the code of commit 4107a34 (v1.1.0); VERSION still said 1.0.1 during the run, only the About page and docs changed after it.",
+ "note_tr": "4. koşu: FINDINGS 31-35 onarıldıktan sonra. AI IQ 300, 4107a34 commit'inin (v1.1.0) koduyla çalıştı; koşu sırasında VERSION hâlâ 1.0.1 diyordu, sonrasında yalnız Hakkında sayfası ve belgeler değişti.",
+ "code": {
+  "ai-iq-300": "4107a34"
+ }
 }
