@@ -52,10 +52,11 @@ def test_run_env_appends_toolchain(tmp_path, monkeypatch):
     monkeypatch.setattr(mobile, "sdk_root", lambda: sdk)
     monkeypatch.setattr(mobile, "gradle_bin", lambda: str(gradle / "gradle.bat"))
     monkeypatch.setattr(mobile, "java_home", lambda: jdk)
-    env = {"PATH": "C:\\mine", "JAVA_HOME": "C:\\myjdk"}
+    mine = str(tmp_path / "mine")  # a path of this OS: "C:\mine" splits at ":" on Linux / macOS
+    env = {"PATH": mine, "JAVA_HOME": "C:\\myjdk"}
     mobile.add_to_run_env(env)
     parts = env["PATH"].split(os.pathsep)
-    assert parts[0] == "C:\\mine"  # the user's own PATH comes first
+    assert parts[0] == mine  # the user's own PATH comes first
     assert str(gradle) in parts and str(sdk / "platform-tools") in parts and str(jdk / "bin") in parts
     assert env["ANDROID_HOME"] == str(sdk) and env["JAVA_HOME"] == "C:\\myjdk"  # an existing JAVA_HOME stays
     mobile.add_to_run_env(env)

@@ -614,6 +614,49 @@ def _xlsx(path: Path) -> Facts:
     return f
 
 
+def _cell_grids(page) -> int:
+    """Tables drawn as filled cell backgrounds (the document template: a dark header row, light body rows), counted
+    without PyMuPDF's line finder. On macOS Chromium lays the same cells out at sub-point widths and find_tables
+    found none of them (CI 2026-12-10, same PyMuPDF that found both on Windows and Linux). A grid is two or more rows
+    of two or more side-by-side cells (gap under 2 pt) whose rows touch and share their left and right edges; cards
+    laid out with margins between them are not touching cells and are not counted."""
+    try:
+        cells = [x["rect"] for x in page.get_drawings() if x.get("fill") is not None and x.get("type") == "f"
+                 and len(x.get("items") or []) == 1 and x["items"][0][0] == "re"]
+    except Exception:  # noqa: BLE001 - drawings that cannot be read: no grid counted
+        return 0
+    page_area = page.rect.width * page.rect.height
+    cells = [r for r in cells if r.height >= 6 and r.width >= 6 and r.width * r.height < page_area * 0.5]
+    rows: dict = {}
+    for r in cells:
+        rows.setdefault((round(r.y0), round(r.y1)), []).append(r)
+    spans = []  # (y0, y1, x0, x1) of every row made of 2+ touching cells
+    for (y0, y1), rs in rows.items():
+        rs.sort(key=lambda r: r.x0)
+        run = [rs[0]]
+        for r in rs[1:]:
+            if abs(r.x0 - run[-1].x1) < 2:
+                run.append(r)
+            else:
+                if len(run) > 1:
+                    spans.append((y0, y1, run[0].x0, run[-1].x1))
+                run = [r]
+        if len(run) > 1:
+            spans.append((y0, y1, run[0].x0, run[-1].x1))
+    spans.sort()
+    # a grid needs two rows: count runs of 2+ touching rows with the same left and right edges
+    grids, run_len, last = 0, 0, None
+    for sp in spans:
+        if last and abs(sp[2] - last[2]) < 2 and abs(sp[3] - last[3]) < 2 and 0 <= sp[0] - last[1] < 3:
+            run_len += 1
+            if run_len == 2:
+                grids += 1
+        else:
+            run_len = 1
+        last = sp
+    return grids
+
+
 def _pdf(path: Path) -> Facts:
     import pymupdf
     f = Facts(kind="pdf")
@@ -638,7 +681,7 @@ def _pdf(path: Path) -> Facts:
                 except Exception:  # noqa: BLE001 - fonts are a hint only
                     pass
             try:  # ruled tables found by the reader on the page (PyMuPDF find_tables)
-                f.tables += len(page.find_tables().tables)
+                f.tables += max(len(page.find_tables().tables), _cell_grids(page))
             except Exception:  # noqa: BLE001 - a page the table finder cannot read: tables not counted
                 f.truncated = f.truncated or "tables of some pages could not be read"
             # Reading order on the page (top to bottom), not drawing order: a cover title drawn by the page callback
