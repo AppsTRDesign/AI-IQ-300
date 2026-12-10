@@ -57,7 +57,7 @@ v0.6'dan bugüne her sürüm: **[CHANGELOG.tr.md](CHANGELOG.tr.md)** · İndirme
 
 ## 📊 Benchmark: AI IQ 300 ile Cline
 
-İki ajan aynı görevi aynı anda, aynı modelle ve aynı ölçüm proxy'si üzerinden aldı. Hiçbir şey tekrar denenmedi ya da düzeltilmedi; ilk deneme sonuçtur. 12 görev (L1 basit hata düzeltme → L6 büyük depo ve uzun proje), 2026-12-10 tarihinde 48 çalıştırma; bu sürümün koduyla AI IQ 300, varsayılan ayarlarıyla Cline 3.0.76'ya karşı.
+İki ajan aynı görevi aynı anda, aynı modelle ve aynı ölçüm proxy'si üzerinden aldı. Hiçbir şey tekrar denenmedi ya da düzeltilmedi; ilk deneme sonuçtur. 12 görev (L1 basit hata düzeltme → L6 büyük depo ve uzun proje), 2026-12-10 tarihinde 48 çalıştırma; `4107a34` commit'indeki kodla AI IQ 300 (v1.1.0; sürüm numarası koşudan sonra yükseltildiği için koşunun raporu 1.0.1 gösterir), varsayılan ayarlarıyla Cline 3.0.76'ya karşı.
 
 <p align="center"><img src="eval/agents-benchmark/runs/2026-12-10_0420_after-findings-31-35/report/charts/tr/score_level.jpg" alt="Seviye başına ortalama puan, AI IQ 300 ile Cline, iki Nemotron modeli" width="100%"></p>
 

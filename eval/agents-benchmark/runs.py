@@ -64,6 +64,29 @@ TEXT = {
            "note": "Notlar"},
 }
 
+# Runs 1 and 2 (same 12 tasks, AI IQ 300 1.0.1 before the FINDINGS fixes) predate runs/: their raw results were
+# deleted before run 3, so only the summaries the reports gave at the time are kept here.
+EARLIER = {
+    "en": ["## Earlier runs (summary only, raw data not kept)", "",
+           "Runs 1 and 2 used the same 12 tasks and both Nemotron models, before the fixes in FINDINGS.md. Their "
+           "results folders were deleted before run 3, so there is no report or raw data to keep; these are the "
+           "mean scores their reports gave. Run 2 is described in detail in [FINDINGS.md](../FINDINGS.md).", "",
+           "| Run | Date | Mean score |", "|---|---|---|",
+           "| Run 1 | 2026-12-09 | nemotron-3-ultra-550b-a55b: AI IQ 300 90.0, Cline 85.8<br>"
+           "nemotron-3.5-super-vl-120b-a12b: AI IQ 300 78.5, Cline 95.0 |",
+           "| Run 2 | 2026-12-10 | nemotron-3-ultra-550b-a55b: AI IQ 300 96.2, Cline 87.6<br>"
+           "nemotron-3.5-super-vl-120b-a12b: AI IQ 300 88.8, Cline 93.4 |"],
+    "tr": ["## Önceki koşular (yalnız özet, ham veri saklanmadı)", "",
+           "1. ve 2. koşular aynı 12 görevle ve iki Nemotron modeliyle, FINDINGS.tr.md'deki onarımlardan önce yapıldı. "
+           "Sonuç klasörleri 3. koşudan önce silindiği için saklanacak rapor ya da ham veri yok; bunlar raporlarının "
+           "verdiği ortalama puanlar. 2. koşu [FINDINGS.tr.md](../FINDINGS.tr.md) içinde ayrıntılı anlatılıyor.", "",
+           "| Koşu | Tarih | Ortalama puan |", "|---|---|---|",
+           "| 1. koşu | 2026-12-09 | nemotron-3-ultra-550b-a55b: AI IQ 300 90,0, Cline 85,8<br>"
+           "nemotron-3.5-super-vl-120b-a12b: AI IQ 300 78,5, Cline 95,0 |",
+           "| 2. koşu | 2026-12-10 | nemotron-3-ultra-550b-a55b: AI IQ 300 96,2, Cline 87,6<br>"
+           "nemotron-3.5-super-vl-120b-a12b: AI IQ 300 88,8, Cline 93,4 |"],
+}
+
 
 def write_index() -> None:
     """runs/INDEX.md and runs/INDEX.tr.md: one row per run, from run.json and report/summary.json."""
@@ -85,7 +108,9 @@ def write_index() -> None:
                     scores.append(short + ": " + ", ".join(f"{label(a)} {v['score']:.1f}" for a, v in per.items()
                                                            if isinstance(v, dict) and "score" in v))
             n = sum(1 for _ in (d / "results").glob("*/*/*/*__r*.json"))
-            agents = ", ".join(f"{label(a)} {v}" for a, v in (m.get("agents") or {}).items()) or "?"
+            code = m.get("code") or {}
+            agents = ", ".join(f"{label(a)} {v}" + (f" (`{code[a]}`)" if a in code else "")
+                               for a, v in (m.get("agents") or {}).items()) or "?"
             models = ", ".join(x.rsplit("/", 1)[-1] for x in m.get("models") or []) or "?"
             report = (f"[{'report' if lang == 'en' else 'rapor'}]({d.name}/report/"
                       f"{'REPORT.md' if lang == 'en' else 'REPORT.tr.md'})") if (d / "report").is_dir() else "-"
@@ -95,4 +120,5 @@ def write_index() -> None:
                 notes.append(f"- **{d.name}:** {note}")
         if notes:
             rows += ["", f"## {t['note']}", ""] + notes
+        rows += [""] + EARLIER[lang]
         (RUNS / ("INDEX.md" if lang == "en" else "INDEX.tr.md")).write_text("\n".join(rows) + "\n", encoding="utf-8")

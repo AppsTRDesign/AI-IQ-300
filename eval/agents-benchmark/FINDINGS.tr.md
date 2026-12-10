@@ -4,7 +4,9 @@
 
 Her madde: `[ ] N. Sorun: çözüm yöntemi`. Onarılan maddeler işaretli (`[x]`), üstü çizili ve bir **Yapıldı**
 satırı taşıyor (2026-12-10, testler `tests/test_findings_20261210.py` içinde). Artık her madde onarıldı (ilk geçişte
-açık kalanlar ikinci geçişte bitti). Bu dosya İngilizce sürümün çevirisidir.
+açık kalanlar ikinci geçişte bitti). Onarımlardan sonraki canlı koşular: 3. koşu (E bölümü, bulguları 31-35 onarıldı)
+ve onlardan sonra 4. koşu: 550B'de AI IQ 300 97,1, Cline 87,9; 120B'de 99,8'e 91,4; iki modelde de 12 görevin 11'i
+kazanıldı ([runs/INDEX.tr.md](runs/INDEX.tr.md)). Bu dosya İngilizce sürümün çevirisidir.
 
 2. koşu özeti (AI IQ 300 ile Cline, 12 görev, ilk denemeler):
 

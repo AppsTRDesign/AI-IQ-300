@@ -57,7 +57,7 @@ Every version from v0.6 to today: **[CHANGELOG.md](CHANGELOG.md)** · Downloads:
 
 ## 📊 Benchmark: AI IQ 300 vs Cline
 
-Both agents got the same task at the same moment, with the same model, through the same measuring proxy. Nothing was retried or corrected; the first attempt is the result. 12 tasks (L1 simple fix → L6 large repository and long project), 48 runs on 2026-12-10, AI IQ 300 at this release's code against Cline 3.0.76 with its default settings.
+Both agents got the same task at the same moment, with the same model, through the same measuring proxy. Nothing was retried or corrected; the first attempt is the result. 12 tasks (L1 simple fix → L6 large repository and long project), 48 runs on 2026-12-10, AI IQ 300 at commit `4107a34` (v1.1.0; the run's report shows 1.0.1 because the version number was raised after the run) against Cline 3.0.76 with its default settings.
 
 <p align="center"><img src="eval/agents-benchmark/runs/2026-12-10_0420_after-findings-31-35/report/charts/en/score_level.jpg" alt="Mean score per level, AI IQ 300 vs Cline, two Nemotron models" width="100%"></p>
 

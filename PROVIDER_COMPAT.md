@@ -8,7 +8,7 @@ This document compares how the providers in Settings stream, send tool calls and
 
 | Symptom (in the logs) | Cause | Status |
 |---|---|---|
-| "no data for 62/90/92 s" while the provider answers a new request in 1 s | The vLLM/NIM tool parser **holds a tool call's arguments until the call is complete**. Not a byte arrives meanwhile, so a proxy or gateway in between closes the idle connection. The NVIDIA forum reports the same: arguments are not streamed, and after 300 s of silence the stream closes with no finish_reason. | Existing: a provider that writes silently is moved to the text protocol, so the file streams as text. |
+| "no data for 62/90/92 s" while the provider answers a new request in 1 s | The vLLM/NIM tool parser **holds a tool call's arguments until the call is complete**. Not a byte arrives meanwhile, so a proxy or gateway in between closes the idle connection. The NVIDIA forum reports the same: arguments are not streamed, and after 300 s of silence the stream closes with no finish_reason. | Existing: a provider that writes silently is moved to the text protocol, so the file streams as text. **Since v1.1.0** the families whose own call format leaks into the text protocol (Nemotron 3 / 3.5, Qwen3.5+, Qwen4, Qwen3-Coder) keep native calls even where the arguments arrive whole; only a real native-call failure switches them to text. |
 | "the provider ends a request after about 194 s" (evren) | Evren ends every request after a fixed time (measured: 194 s). DeepSeek **reasoned** for 120–190 s per turn, leaving no time to write. | **Fixed:** evren tool requests get a `thinking_token_budget` sized to the cap and the model's speed. |
 | DeepSeek still reasons with thinking "off" | The code sent only `chat_template_kwargs.enable_thinking=false`, which is the Qwen/Nemotron/GLM key. Per the vLLM docs, the DeepSeek V3.1+ template reads `thinking`. | **Fixed:** both keys are sent (a template ignores the key it does not use), and NVIDIA NIM gets them too. |
 | A file went from 80K to 0; 50K of game.js was lost | Our bug: when a plain rewrite of an existing file was written live, the restore base was `""`, so a break emptied the file. After a second break, the cut rewrite was written over the file. | **Fixed:** the file guard (below). |
@@ -26,6 +26,7 @@ This document compares how the providers in Settings stream, send tool calls and
   - OpenAI-compatible.
   - Reasoning is switched with `chat_template_kwargs.enable_thinking`, and `thinking_token_budget` is also supported.
   - Tool arguments are not streamed, and the stream closes after 300 s of silence (forum report; seen here too).
+  - Native calls still work on both Nemotron models (`finish_reason: tool_calls`, measured 2026-12-10), so Nemotron uses native tools on NIM since v1.1.0.
   - The NIM release notes report a parser error when streaming with tool calls; their workaround is `stream:false` for tool requests.
 - **Ollama (local / Cloud)**
   - Streams NDJSON from `/api/chat`.
@@ -91,6 +92,7 @@ Each provider was checked against its own current documentation. ✓ = in the co
 ### NVIDIA NIM (integrate.api.nvidia.com)
 - ✓ `chat_template_kwargs.enable_thinking` / `thinking` turn reasoning off. `thinking_token_budget` is honoured.
 - ✓ Tool arguments are not streamed, and a stream silent for 300 s is closed by NIM. The "Tool call sent whole" watchdog switches such a model to the streamed text protocol. A tool-parser error repeats the request with `stream:false`.
+- ✓ Since v1.1.0, Nemotron 3 / 3.5 (and Qwen3.5+, Qwen4, Qwen3-Coder) keep native tool calls on NIM although the arguments arrive whole: in the text protocol they mixed their own Qwen3-Coder XML into files (eval/agents-benchmark FINDINGS 1 and 9). The watchdog does not move them to text; only a real native-call failure does. The provider's request cap still applies.
 - ✓ Rate limit 40 RPM (the provider's `rpm` setting).
 
 ### EVREN (vLLM)

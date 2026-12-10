@@ -736,6 +736,8 @@ def main() -> int:
     ap.add_argument("--run", default="", help="run id under runs/ to continue (an interrupted run); default: a new run")
     ap.add_argument("--label", default="", help="short label for a new run's id (2026-12-10_2215_<label>)")
     ap.add_argument("--note", default="", help="one line about the run, shown in runs/INDEX.md")
+    ap.add_argument("--code", action="append", default=[], metavar="AGENT=COMMIT",
+                    help="git commit of the code an agent runs (e.g. ai-iq-300=4107a34), shown in the report and index")
     ap.add_argument("--out", default="", help="a results folder outside runs/ (tests); default: runs/<id>/results")
     ap.add_argument("--timeout-scale", type=float, default=1.0)
     ap.add_argument("--dry-run", action="store_true", help="print the schedule (order, keys) and stop")
@@ -805,7 +807,9 @@ def main() -> int:
                             agents={**(old.get("agents") or {}), **{x.name: x.version for x in agents.values()}},
                             models=list(dict.fromkeys((old.get("models") or []) + models)),
                             langs=langs, tasks=[t.id for t in tasks], reps=a.reps, timeout_scale=a.timeout_scale,
-                            ctx=ctx, keys=len(keys), finished=None, **({"note": a.note} if a.note else {}))
+                            ctx=ctx, keys=len(keys), finished=None, **({"note": a.note} if a.note else {}),
+                            **({"code": {**(old.get("code") or {}), **dict(x.split("=", 1) for x in a.code if "=" in x)}}
+                               if a.code else {}))
         for model in models:
             log(f"=== model {model} ===")
             for rep in range(a.rep_start, a.rep_start + a.reps):

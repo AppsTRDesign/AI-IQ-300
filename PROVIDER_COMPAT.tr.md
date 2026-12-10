@@ -8,7 +8,7 @@ Bu belge, ayarlardaki sağlayıcıların akış (streaming), araç çağrısı v
 
 | Belirti (kayıtlarda) | Neden | Durum |
 |---|---|---|
-| "no data for 62/90/92 s", sağlayıcı yeni isteğe 1 sn'de cevap veriyor | vLLM/NIM araç parser'ı, araç çağrısının argümanlarını **tamamlanana kadar biriktiriyor**; o sürede tek bayt gelmiyor, araya giren vekil/ağ geçidi boşta kalan bağlantıyı kesiyor. NVIDIA forumunda aynı durum: argümanlar akmıyor, 300 sn sessizlikte akış finish_reason olmadan kapanıyor. | Var olan: sessiz yazan sağlayıcı metin protokolüne geçirilir (dosya metin olarak akar). |
+| "no data for 62/90/92 s", sağlayıcı yeni isteğe 1 sn'de cevap veriyor | vLLM/NIM araç parser'ı, araç çağrısının argümanlarını **tamamlanana kadar biriktiriyor**; o sürede tek bayt gelmiyor, araya giren vekil/ağ geçidi boşta kalan bağlantıyı kesiyor. NVIDIA forumunda aynı durum: argümanlar akmıyor, 300 sn sessizlikte akış finish_reason olmadan kapanıyor. | Var olan: sessiz yazan sağlayıcı metin protokolüne geçirilir (dosya metin olarak akar). **v1.1.0'dan beri** kendi çağrı biçimi metin protokolüne sızan aileler (Nemotron 3 / 3.5, Qwen3.5+, Qwen4, Qwen3-Coder), argümanlar bütün gelse de yerel çağrıda kalır; onları metne yalnız gerçek bir yerel çağrı hatası geçirir. |
 | "the provider ends a request after about 194 s" (evren) | Evren tarafında her isteğe sabit üst süre var (ölçülen 194 sn). DeepSeek her turda 120–190 sn **düşündüğü** için yazmaya zaman kalmıyordu. | **Düzeltildi:** evren'de araçlı isteklerde `thinking_token_budget` süre sınırına ve model hızına göre veriliyor. |
 | "Düşünme kapalı" iken DeepSeek yine düşünüyor | Kod yalnızca `chat_template_kwargs.enable_thinking=false` gönderiyordu; bu Qwen/Nemotron/GLM anahtarı. vLLM belgesine göre DeepSeek V3.1+ şablonu `thinking` anahtarını okuyor. | **Düzeltildi:** ikisi birden gönderiliyor (şablon tanımadığını yok sayar); NVIDIA NIM'e de uygulanıyor. |
 | Dosya 80K → 0, game.js 50K kayıp | Bizim hatamız: canlı yazma, var olan dosyanın düz yeniden yazımında geri yükleme tabanını `""` tutuyordu; kopunca dosya boşalıyordu. İkinci kopmada kesik yeniden yazım dosyanın üstüne yazılıyordu. | **Düzeltildi:** dosya guard (aşağıda). |
@@ -17,7 +17,7 @@ Bu belge, ayarlardaki sağlayıcıların akış (streaming), araç çağrısı v
 ## Sağlayıcı bazında
 
 - **Evren (vLLM, OpenAI uyumlu)**: SSE, `stream_options.include_usage` destekli. Araç argümanları modele/parser'a göre biriktirilebilir. Düşünme `chat_template_kwargs` ile (`enable_thinking` / `thinking`). İstek başına sabit süre sınırı var (ölçülüyor: `data/request_caps.json`). DeepSeek'te araç çağrısı vLLM belgesine göre düşünmesiz modda destekleniyor.
-- **NVIDIA NIM (integrate.api.nvidia.com)**: OpenAI uyumlu. Düşünme `chat_template_kwargs.enable_thinking`, ayrıca `thinking_token_budget`. Araç argümanları akmıyor ve 300 sn sessizlikte akış kapanıyor (forum bildirimi; bizde de görüldü). NIM sürüm notlarında akış + araç çağrısında parser hatası için öneri: araçlı isteklerde `stream:false`.
+- **NVIDIA NIM (integrate.api.nvidia.com)**: OpenAI uyumlu. Düşünme `chat_template_kwargs.enable_thinking`, ayrıca `thinking_token_budget`. Araç argümanları akmıyor ve 300 sn sessizlikte akış kapanıyor (forum bildirimi; bizde de görüldü). NIM sürüm notlarında akış + araç çağrısında parser hatası için öneri: araçlı isteklerde `stream:false`. Yerel çağrılar iki Nemotron modelinde de çalışıyor (`finish_reason: tool_calls`, 2026-12-10'da ölçüldü); bu yüzden Nemotron v1.1.0'dan beri NIM'de yerel araç kullanıyor.
 - **Ollama (yerel / Cloud)**: `/api/chat` NDJSON akışı. Araç çağrıları parça parça değil bütün gelir. CPU'da ilk token dakikalar sürebilir (yerel sessizlik kesilmez).
 - **Google Gemini (OpenAI uyumluluk katmanı)**: Akıştaki `tool_calls` parçalarında `index` olmayabilir, `id` boş gelebilir, argümanlar tek parçada gelir, finish_reason `stop` olabilir. Gemini 3'te `thought_signature` geri gönderilmezse 400. Bizde: index yoksa yeni çağrı sayılıyor, boş id üretiliyor, imza `extra_content` ile geri gidiyor.
 - **Mistral**: araç çağrısı kimliği **tam 9 harf/rakam** olmalı, yoksa 422. **Düzeltildi:** başka sağlayıcıdan gelen kimlikler çağrıda ve sonucunda aynı şekilde 9 karaktere eşleniyor.
@@ -62,6 +62,7 @@ Her sağlayıcı kendi güncel belgesiyle karşılaştırıldı. ✓ = artık ko
 ### NVIDIA NIM (integrate.api.nvidia.com)
 - ✓ Düşünme `chat_template_kwargs.enable_thinking` / `thinking` ile kapatılıyor; `thinking_token_budget` dikkate alınıyor.
 - ✓ Araç argümanları akmıyor ve NIM 300 sn sessiz kalan akışı kapatıyor. "Bütün gelen araç çağrısı" bekçisi böyle bir modeli canlı akan metin biçimine geçiriyor. Araç ayrıştırıcısı hata verirse istek `stream:false` ile tekrarlanıyor.
+- ✓ v1.1.0'dan beri Nemotron 3 / 3.5 (ve Qwen3.5+, Qwen4, Qwen3-Coder), argümanlar bütün gelse de NIM'de yerel araç çağrısında kalıyor: metin protokolünde kendi Qwen3-Coder XML'lerini dosyalara karıştırıyorlardı (eval/agents-benchmark FINDINGS 1 ve 9). Bekçi onları metne geçirmiyor; yalnız gerçek bir yerel çağrı hatası geçiriyor. Sağlayıcının istek süresi sınırı yine geçerli.
 - ✓ Hız sınırı 40 RPM (sağlayıcının `rpm` ayarı).
 
 ### EVREN (vLLM)
