@@ -2,8 +2,7 @@ name: CI
 
 # Every push and pull request: the version is the same everywhere, English and Turkish docs match in shape
 # (check_docs.py), the frontend builds, the whole test suite passes.
-# Windows is the platform the app is built and tested on and must pass. Linux and macOS run the same steps; until the
-# suite is known to pass there they report their result without failing the workflow (continue-on-error).
+# The suite runs on Windows, Linux and macOS; each must pass.
 # A tag push (vX.Y.Z) also checks that the tag matches VERSION. Tests never reach real models or the real data/
 # folder (tests/conftest.py uses a temporary AIIQ_DATA and points local model servers at a closed port).
 
@@ -25,7 +24,6 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.os != 'windows-latest' }}
     timeout-minutes: 40
     env:
       PYTHONUTF8: "1"

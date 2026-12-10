@@ -124,7 +124,10 @@ def resolve_in(base: Path, rel: str, allow_outside: bool = False) -> Path:
     # The home folder as a shell writes it (~\.claude, $HOME\.claude\skills\x\SKILL.md, %USERPROFILE%): a file tool
     # took it for a folder named "$HOME" in the workspace and reported "not found".
     if m := re.match(r"(~|\$HOME|\$env:(?:USERPROFILE|HOME)|%USERPROFILE%|%HOME%)(?=[\\/]|$)", str(rel or ""), re.I):
-        rel = str(Path.home()) + str(rel)[m.end():]
+        rest = str(rel)[m.end():]
+        # Written the Windows way on Linux / macOS ($HOME\.claude\x.md): a backslash is a file-name character there,
+        # so the path became one file named ".claude\x.md" in the home folder.
+        rel = str(Path.home()) + (rest.replace("\\", "/") if os.name != "nt" else rest)
     # A WSL path on Windows (/mnt/e/Claude/x, what wsl_env itself reports): it became E:\mnt\e\Claude\x, "not a
     # folder", and the model guessed its way round it every time (live, wsl_env site / test).
     if os.name == "nt" and (m := re.match(r"^/mnt/([a-zA-Z])(?:/(.*))?$", str(rel or ""))):

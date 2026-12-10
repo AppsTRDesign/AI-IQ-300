@@ -317,10 +317,15 @@ def test_reaper_stops_a_detached_program_of_the_task_folder(tmp_path):
     since = time.time()
     import shutil
     win = sys.platform == "win32"
+    linux = sys.platform.startswith("linux")
     exe = tmp_path / ("server.exe" if win else "server")
-    shutil.copy(shutil.which("ping" if win else "sleep"), exe)  # a program inside the task folder, as a mysqld.exe
-    p = subprocess.Popen([str(exe), "-n", "60", "127.0.0.1"] if win else [str(exe), "60"], cwd=str(tmp_path),
-                         stdout=subprocess.DEVNULL)
+    # a program inside the task folder, as a mysqld.exe. Linux's `sleep` is the coreutils multi-call binary, which
+    # refuses to run under another name ("coreutils: unknown program 'server'"): a copy of sh waits there instead
+    # ("; exit 0" keeps sh from exec'ing sleep, so the process stays the program in the folder).
+    shutil.copy(shutil.which("ping" if win else "sh" if linux else "sleep"), exe)
+    cmd = ([str(exe), "-n", "60", "127.0.0.1"] if win else [str(exe), "-c", "sleep 60; exit 0"] if linux
+           else [str(exe), "60"])
+    p = subprocess.Popen(cmd, cwd=str(tmp_path), stdout=subprocess.DEVNULL)
     try:
         time.sleep(0.5)
         assert pm.reap_strays(tmp_path, since, {p.pid}) == []      # tracked: left alone
