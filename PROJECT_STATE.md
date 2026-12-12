@@ -7,10 +7,10 @@ A full-scale software development and command center: autonomous, multi-agent, w
 
 ## Current State
 - **Date:** 2026-12-12
-- **Current version:** v1.3.0 (2026-12-12; `VERSION`, asset `AI_IQ_300_v1.3.0.zip`; it includes v1.2.0, which was not released on its own).
+- **Current version:** v1.3.1 (2026-12-12; `VERSION`, asset `AI_IQ_300_v1.3.1.zip`).
 - **`eval/`:** `eval/agents-benchmark/` (AI IQ 300 against Cline, OpenCode, Roo Code and Continue; every run in its own folder under `runs/`, findings in FINDINGS / FINDINGS2 / FINDINGS3, EN and TR) and `eval/kv-cache/` (prompt-cache measurements of local models).
 - **Active task:** none open. Every run-dependent item of FINDINGS3 is closed (§19); F13 (whether two NVIDIA keys share one quota) can only be checked in the account. The 429 wait from the server (N2) is in place but not yet run live.
-- **Last release:** v1.3.0, benchmark against four agents (round 3: 120B 95.2, 550B 89.3, the highest mean score with both models), every finding of rounds 2 and 3 fixed, 429 waits follow the server. v1.2.0, local models keep what they already read (stable prompt prefix, llama.cpp provider with each chat's KV cache on disk, local summaries by the side model). v1.1.0, agent benchmark against Cline (550B 97.1 vs 87.9, 120B 99.8 vs 91.4).
+- **Last release:** v1.3.1, no false "last command failed" over a delivered result, soft model time limits. v1.3.0, benchmark against four agents (round 3: 120B 95.2, 550B 89.3, the highest mean score with both models), every finding of rounds 2 and 3 fixed, 429 waits follow the server. v1.2.0, local models keep what they already read. v1.1.0, agent benchmark against Cline (550B 97.1 vs 87.9, 120B 99.8 vs 91.4).
 - **Recent releases:**
   - v0.26.0: Workflow Studio, community files
   - v0.25.2: MCP Try tool picker works again, About roadmap up to date
@@ -43,6 +43,11 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - toggle popovers, a drawing pad, folder upload and goal mode
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
+
+## v1.3.1 (2026-12-12): side fetches, soft model timeouts (FINDINGS3 §20)
+- **U1:** `guards.FETCH_CMD` / `ASKS_FETCH` / `side_fetch()`; orchestrator `fetch_failed` clears `unresolved` / `last_cmd_failed` when write_file / edit_file or a committed make_doc succeeds after a failed fetch; the "last command FAILED" note asks to fix it only if the result depends on it.
+- **U2:** `process_manager._supervise(hard_timeout=)` and `tree_bytes()` (os.stat sizes, capped at 30,000 entries / 0.6 s); `shell_tools` passes the app's `command_timeout` as the hard limit; a model timeout is extended by 15 s while the command prints or its folder grows by more than 256 KB.
+- **Measured:** `git clone --depth 1` of the repository with timeout 60: exit 0 after 108 s (was killed at 60 s); an idle process with timeout 8 ends at 8 s; 1149 tests pass.
 
 ## v1.3.0 (2026-12-12): five-agent benchmark, FINDINGS2 and FINDINGS3
 - **`eval/agents-benchmark/`:** `more_agents.py` (OpenCode, Roo Code, Continue next to Cline; `setup_agents.py` installs them), suites `simple` / `web` / `full` / `hidden` / `r3` (`tasks/round3/`, `validators/round3.py`, `tasks/hidden/`), `rescore.py`, `captures.py`, `--sequential`, `--ollama-ctx`, `--timeout-scale`; `bench_proxy` records Roo Code's exit codes (`_exit_codes`, `more_agents.roo_exit_codes`); reports show start and end, a column with one unmeasured step shows the measured runs. Runs: round 2 `2026-12-11_0641_full5-nvidia`, round 3 `2026-12-12_0043_r3-nvidia` and `_r3-evren`, checks `_f3-check-aiiq`, `_f3-check2-aiiq`, `_f3-final-120b`, `_f3-final-550b` (each with `report/`, `results/`, `run.json`).

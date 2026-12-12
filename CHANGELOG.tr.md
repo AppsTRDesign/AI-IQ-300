@@ -4,6 +4,13 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md) dosyasında.
 
+## v1.3.1 ile gelenler (teslim edilmiş bir sonucun üstünde yanlış "son komut başarısız" yok; uzun komutlar çalışırken kesilmiyor)
+
+Gerçek bir görevden iki düzeltme: AI IQ 300'ü web'de ve GitHub'da araştırıp rakip analiziyle bir PDF rapor yazmak. Ayrıntılar: [FINDINGS3.tr.md §20](eval/agents-benchmark/FINDINGS3.tr.md).
+
+- **Yanlış "son komut başarısız" yok:** model daha fazla bağlam için `git clone` denedi; komut başarısız oldu, model okuduklarıyla devam etti ve doğrulanmış bir PDF yazdı. Uygulama yine de klonu "düzeltmesini" istedi, çıktı dosyasının bozuk olduğunu söyledi ve doğru yanıtın üstüne "son komut hâlâ başarısız" koydu. Yalnızca okunacak malzeme getiren başarısız bir komut (git clone / fetch / pull, curl, wget, Invoke-WebRequest, pip download ve benzerleri), iş başka yoldan teslim edildiğinde artık açık sayılmıyor; istek o klonu ya da indirmeyi kendisi istemişse sayılmaya devam ediyor. Not artık bakmadan bozuk çıktı dosyası iddia etmiyor.
+- **Uzun komutlar çalışırken kesilmiyor:** modelin bir komuta koyduğu süre sınırı (`timeout="60"`) artık yumuşak. Klasörüne hâlâ yazan ya da çıktı veren bir komut, uygulamanın komut sınırına (varsayılan 300 sn) kadar her seferinde 15 sn daha alıyor; hiçbir şey yapmayan bir komut yine modelin sınırında bitiyor. 41 MB'lık bir deponun sığ `git clone`'u 60 sn'de kesiliyordu; artık yaklaşık 100 sn'de bitiyor. Windows'ta yazılmakta olan bir dosyanın boyutu dosyanın kendisinden okunuyor, çünkü klasör listesi eski boyutu tutuyor.
+
 ## v1.3.0 ile gelenler (dört ajana karşı benchmark: Cline, OpenCode, Roo Code ve Continue; 2. ve 3. turun bulgularının hepsi onarıldı; 429 beklemeleri sunucuya uyuyor)
 
 Bu sürüm AI IQ 300'ü dört kodlama ajanıyla ölçüyor ve turların bulduğu her şeyi onarıyor. 3. turda (hiçbir düzeltmenin göre ayarlanmadığı 20 görev, 200 çalıştırma) AI IQ 300 iki Nemotron modelinde de en yüksek ortalama puanı aldı: 120B ile 95,2 (sonraki Cline 88,7), 550B ile 89,3 (sonraki Roo Code 87,6). Sonuçlar: [README benchmark bölümü](README.tr.md#-benchmark-ai-iq-300-cline-opencode-roo-code-ve-continue); her onarım: [FINDINGS2.tr.md](eval/agents-benchmark/FINDINGS2.tr.md) ve [FINDINGS3.tr.md](eval/agents-benchmark/FINDINGS3.tr.md). Ayrı yayınlanmayan v1.2.0'ın (aşağıda) hepsini de içeriyor.

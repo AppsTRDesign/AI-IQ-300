@@ -4,6 +4,13 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](PROJECT_STATE.md).
 
+## New in v1.3.1 (no false "last command failed" over a delivered result; long commands are not cut while they work)
+
+Two fixes from a real task: research AI IQ 300 on the web and GitHub and write a PDF report with a competitor analysis. Details: [FINDINGS3.md §20](eval/agents-benchmark/FINDINGS3.md).
+
+- **No false "last command failed":** the model tried `git clone` for more context; it failed, the model went on with what it had read and wrote a verified PDF. The app still asked it to "fix" the clone, said its output file was broken, and put "the last command still fails" over the correct answer. A failed command that only fetched material to read (git clone / fetch / pull, curl, wget, Invoke-WebRequest, pip download and the like) no longer counts as open once the work is delivered another way, unless the request asked for that clone or download. The note no longer claims a broken output file without looking.
+- **Long commands are not cut while they work:** a time limit the model sets on a command (`timeout="60"`) is soft now. A command still writing into its folder or printing gets more time, 15 s at a time, up to the app's command limit (300 s by default); a command that does nothing still ends at the model's limit. A shallow `git clone` of a 41 MB repository was killed at 60 s; it now finishes in about 100 s. On Windows the size of a file being written is read from the file itself, because the folder listing keeps its old size.
+
 ## New in v1.3.0 (benchmarked against four agents: Cline, OpenCode, Roo Code and Continue; every finding of rounds 2 and 3 fixed; 429 waits follow the server)
 
 This version measures AI IQ 300 against four coding agents and fixes everything the rounds found. In round 3 (20 tasks no fix was tuned on, 200 runs) AI IQ 300 had the highest mean score with both Nemotron models: 95.2 with 120B (next Cline 88.7) and 89.3 with 550B (next Roo Code 87.6). Results: [README benchmark section](README.md#-benchmark-ai-iq-300-vs-cline-opencode-roo-code-and-continue); every fix: [FINDINGS2.md](eval/agents-benchmark/FINDINGS2.md) and [FINDINGS3.md](eval/agents-benchmark/FINDINGS3.md). It also brings everything of v1.2.0 (below), which was not published on its own.

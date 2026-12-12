@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/sürüm-1.3.0-2563eb" alt="sürüm">
+  <img src="https://img.shields.io/badge/sürüm-1.3.1-2563eb" alt="sürüm">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -39,18 +39,15 @@ Ayrıntılar: [Kurulum](#️-kurulum) · [Kullanım](#-kullanım) · uygulamadak
 
 ## 🆕 Yenilikler
 
-### v1.3.0 · Dört ajana karşı benchmark, bulguların hepsi onarıldı
+### v1.3.1 · Yanlış "son komut başarısız" yok, uzun komutlar çalışmayı sürdürüyor
 
-**3. turda (hiçbir düzeltmenin göre ayarlanmadığı 20 görev, 200 çalıştırma) AI IQ 300, Cline, OpenCode, Roo Code ve Continue'ya karşı iki Nemotron modelinde de en yüksek ortalama puanı aldı: 120B ile 95,2, 550B ile 89,3.** Turların bulduğu her şey onarıldı; onarımlardan sonra 120B sorunlu 10 görevin hepsini öncekiyle aynı tokenle geçti.
+**v1.3.1 gerçek bir araştırma + PDF görevinin gösterdiği iki şeyi düzeltiyor:** başarısız bir yan adım (daha fazla bağlam için bir `git clone`) artık teslim edilmiş, doğrulanmış bir sonucu "son komut hâlâ başarısız"a çevirmiyor ve hâlâ çalışan bir komut modelin verdiği kısa süre sınırında kesilmiyor.
 
 | | Öne çıkanlar |
 |---|---|
-| 📊 | **Beş ajanlı benchmark:** AI IQ 300 ve Cline'ın yanında OpenCode, Roo Code ve Continue; yeni görev takımları (`r3`, gizli görevler) |
-| 🧰 | **Araç çağrıları kaybolmuyor:** karışık ya da sarılı çağrılar çalışır, atılan çağrı bildirilir, adım sınırındaki koşu yanıtla biter |
-| ✅ | **Daha doğru denetimler:** bilerek yapılan hata testleri, zincirli düzenleme blokları ve uygulamanın çalıştıramadığı denetimler artık başarısızlık sayılmıyor |
-| ⏱️ | **429 beklemeleri sunucuya uyuyor:** sağlayıcının kendi bekleme süresi geri sayım olarak, ardından istek kaldığı yerden sürüyor |
-| 🐘 | **PHP eklentileri:** mbstring, intl, curl, zip ve diğer paketli eklentiler uygulama ve kurulum aracıyla açılıyor |
-| 💾 | **Bulutta istem önbelleği:** geçmiş yalnızca gerektiğinde kısaltılıyor; v1.2.0'ın yerel KV önbellek işi de dahil |
+| ✅ | **Yanlış hata notu yok:** sonucun ihtiyaç duymadığı başarısız bir indirme (klon, indirme, API çağrısı), iş başka yoldan teslim edilince açık hata sayılmıyor |
+| ⏳ | **Yumuşak model süre sınırları:** hâlâ yazan ya da çıktı veren komut uygulamanın sınırına (300 sn) kadar ek süre alıyor; boşta bekleyen yine zamanında biter |
+| 📊 | **v1.3.0'dan:** Cline, OpenCode, Roo Code ve Continue'ya karşı benchmark; 3. turda iki Nemotron modelinde de en yüksek ortalama puan |
 
 v0.6'dan bugüne her sürüm: **[CHANGELOG.tr.md](CHANGELOG.tr.md)** · İndirmeler: [GitHub sürümleri](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
@@ -458,7 +455,7 @@ Projenin tam durumu iki dilde tutuluyor: vizyon, mimari ve klasör yapısı, sü
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 
-**Şu an:** v1.3.0 tamamlandı: dört kodlama ajanına (Cline, OpenCode, Roo Code, Continue) karşı bir benchmark (3. turda AI IQ 300 iki Nemotron modelinde de en yüksek ortalama puanı aldı) ve onun bütün bulgularının onarımı; kaybolan araç çağrılarından yanlış başarısızlıklara ve sunucuya uyan 429 beklemelerine kadar. v1.2.0 da dahil (yerel modeller okuduklarını koruyor). Önceki tüm sürümler [CHANGELOG.tr.md](CHANGELOG.tr.md) dosyasında.
+**Şu an:** v1.3.1 tamamlandı: teslim edilmiş bir sonucun üstünde yanlış "son komut başarısız" yok ve hâlâ çalışan komutlar modelin kısa süre sınırında kesilmiyor. v1.3.0'ın üzerine kuruludur: dört kodlama ajanına (Cline, OpenCode, Roo Code, Continue) karşı bir benchmark (3. turda AI IQ 300 iki Nemotron modelinde de en yüksek ortalama puanı aldı) ve onun bütün bulgularının onarımı. Önceki tüm sürümler [CHANGELOG.tr.md](CHANGELOG.tr.md) dosyasında.
 
 | Alan | Durum |
 |---|---|

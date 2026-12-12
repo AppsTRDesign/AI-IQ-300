@@ -1,0 +1,16 @@
+[
+  {"city": "Izmir", "date": "2026-07-01", "temp_c": 34.2},
+  {"city": "Ankara", "date": "2026-07-01", "temp_c": 29.0},
+  {"city": "Erzurum", "date": "2026-07-01", "temp_c": null},
+  {"city": "Istanbul", "date": "2026-07-01", "temp_c": 27.45},
+  {"city": "Izmir", "date": "2026-07-02", "temp_c": 36.8},
+  {"city": "Ankara", "date": "2026-07-02", "temp_c": 31.15},
+  {"city": "Istanbul", "date": "2026-07-02", "temp_c": 26.0},
+  {"city": "Antalya", "date": "2026-07-02", "temp_c": 36.8},
+  {"city": "Erzurum", "date": "2026-07-02", "temp_c": null},
+  {"city": "Antalya", "date": "2026-07-03", "temp_c": 35.1},
+  {"city": "Ankara", "date": "2026-07-03", "temp_c": null},
+  {"city": "Istanbul", "date": "2026-07-03", "temp_c": 28.3},
+  {"city": "Izmir", "date": "2026-07-03", "temp_c": 33.0},
+  {"city": "Bursa", "date": "2026-07-03", "temp_c": -0.04}
+]

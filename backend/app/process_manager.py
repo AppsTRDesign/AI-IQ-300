@@ -58,6 +58,33 @@ def _free(path: str) -> int | None:
         return None
 
 
+def tree_bytes(path: str, max_entries: int = 30000, max_seconds: float = 0.6) -> int | None:
+    """Bytes under a folder (a running command's working folder), or None when it is too big to count quickly. Used to
+    see a silent command still writing: on Windows a file being written (git's pack while cloning) grows on disk but
+    the drive's free space does not drop until it is closed (measured 2026-12-12: 80 s, 39 MB written, free space
+    unchanged)."""
+    total, seen, end, stack = 0, 0, time.monotonic() + max_seconds, [path]
+    while stack:
+        try:
+            with os.scandir(stack.pop()) as it:
+                for e in it:
+                    seen += 1
+                    if seen > max_entries or time.monotonic() > end:
+                        return None
+                    try:
+                        if e.is_dir(follow_symlinks=False):
+                            stack.append(e.path)
+                        elif e.is_file(follow_symlinks=False):
+                            # os.stat, not e.stat(): on Windows the directory entry keeps the size a file had when it
+                            # was opened, so a file being written (git's pack) showed 27 KB instead of 32 MB
+                            total += os.stat(e.path).st_size
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+    return total
+
+
 def disk_breach(cwd: str, start_free: int | None) -> str:
     """Why a running command must stop for disk space ("" while it may go on)."""
     free = _free(cwd)
@@ -124,7 +151,8 @@ class ProcessManager:
         )
 
     async def start(self, argv: list[str], cwd: str, env: dict[str, str], owner: str = "user",
-                    timeout: float | None = None, background: bool = False, label: str = "") -> ProcInfo:
+                    timeout: float | None = None, background: bool = False, label: str = "",
+                    hard_timeout: float | None = None) -> ProcInfo:
         self._sem = self._sem or asyncio.Semaphore(MAX_CONCURRENT)
         info = ProcInfo(id=uuid.uuid4().hex[:12], argv=argv, cwd=cwd, owner=owner, background=background,
                         label=" ".join(label.split())[:160])
@@ -164,7 +192,7 @@ class ProcessManager:
         info.pid, info.state = info.proc.pid, "running"
         self._persist(info)
         self._emit(info, "started", argv=argv, pid=info.pid, cwd=cwd, label=info.label, background=info.background)
-        task = asyncio.create_task(self._supervise(info, timeout))
+        task = asyncio.create_task(self._supervise(info, timeout, hard_timeout))
         self._tasks.add(task)  # a reference until it ends (an unreferenced task can be collected mid-flight)
         task.add_done_callback(self._tasks.discard)
         return info
@@ -187,7 +215,7 @@ class ProcessManager:
         info.tail.append(f"[stderr] {line}" if name == "stderr" else line)
         self._emit(info, "log", stream=name, line=line)
 
-    async def _supervise(self, info: ProcInfo, timeout: float | None) -> None:
+    async def _supervise(self, info: ProcInfo, timeout: float | None, hard_timeout: float | None = None) -> None:
         p = info.proc
         assert p and p.stdout and p.stderr
         pumps = asyncio.gather(self._pump(info, p.stdout, "stdout"), self._pump(info, p.stderr, "stderr"))
@@ -195,11 +223,31 @@ class ProcessManager:
             # Waited in slices: a command moved to the background meanwhile (detach: a server started from a
             # script) is no longer bound by the command timeout - it was killed at 300 s right after being handed
             # to the model as a running server. Background processes end with stop or the server TTL.
-            deadline = time.monotonic() + timeout if timeout else None
+            t0 = time.monotonic()
+            deadline = t0 + timeout if timeout else None
+            # A time limit the model chose itself (timeout="60") is soft: a command still working when it runs out
+            # (new output, or the drive filling as it writes) gets more time, in 15 s steps, up to the app's own
+            # command limit. 2026-12-12 (user): `git clone --depth 1` of a 41 MB repository was killed at the model's
+            # 60 s while it was writing (it takes ~100 s); git prints no progress into a pipe, so only the disk showed
+            # it working. A command that does nothing still ends at the model's limit.
+            hard = t0 + hard_timeout if hard_timeout and timeout and hard_timeout > timeout else None
             start_free = _free(info.cwd)
+            seen_size = tree_bytes(info.cwd) if hard else None
             while True:
                 left = None if deadline is None or info.background else deadline - time.monotonic()
                 if left is not None and left <= 0:
+                    now = time.monotonic()
+                    size = await asyncio.to_thread(tree_bytes, info.cwd) if hard else None
+                    working = (now - (info.last_output or 0) < 15 if info.last_output else False) or (
+                        size is not None and seen_size is not None and size - seen_size > 256 * 1024)
+                    seen_size = size
+                    if hard and working and now < hard:
+                        deadline = min(hard, now + 15)
+                        if not info.__dict__.get("extended"):
+                            info.__dict__["extended"] = True
+                            info.tail.append(f"[still working after the {int(timeout)} s limit: given more time, "
+                                             f"up to {int(hard_timeout)} s]")
+                        continue
                     raise asyncio.TimeoutError
                 try:
                     await asyncio.wait_for(asyncio.shield(p.wait()), min(left, 5) if left is not None else 5)

@@ -600,9 +600,11 @@ async def _spawn(ctx: ToolContext, args: dict, body: str, background: bool):
     else:
         argv = build_argv(ctx, shell, command)
     ctx.commands.append(command)
-    timeout = None if background else float(args.get("timeout") or load_settings()["agent"]["command_timeout"])
+    limit = float(load_settings()["agent"]["command_timeout"])
+    timeout = None if background else float(args.get("timeout") or limit)
+    # the model's own timeout is soft: a command still working gets up to the app's limit (process_manager._supervise)
     info = await manager.start(argv, str(cwd), env, owner=ctx.owner or ctx.run_id, timeout=timeout,
-                               background=background, label=command)
+                               background=background, label=command, hard_timeout=None if background else limit)
     # (No extra "process" step: the start tool's own step already shows the command; the copy appeared as a second,
     # untitled "Process started" line in the trace and the steps export.)
     return info, None

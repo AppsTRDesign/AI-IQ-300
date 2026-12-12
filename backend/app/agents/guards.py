@@ -61,6 +61,23 @@ def _norm_path(p: str, root: Path | None) -> str:
     return p.lstrip("./")
 
 
+# A command that only fetches something to read (a clone, a download, an API call): when it fails and the task's work is
+# then delivered another way, it is a side step the model gave up on, not an open failure. 2026-12-12 (user): a research
+# + PDF task tried `git clone` for more context, it timed out, the model went on with what web_search / fetch_url had
+# given and make_doc wrote a verified 6-page PDF - yet the app said "the last command FAILED ... its output file does not
+# exist or is broken, fix it" and put "the last command still fails" over a correct answer.
+FETCH_CMD = re.compile(r"(?:^|[;&|]\s*)(?:&\s*)?(?:git(?:\.exe)?\s+(?:clone|fetch|pull|ls-remote)|gh\s+(?:repo\s+clone|api|"
+                       r"release\s+download)|curl(?:\.exe)?|wget|Invoke-WebRequest|iwr|Invoke-RestMethod|irm|"
+                       r"pip3?\s+download|npm\s+(?:view|info|show)|svn\s+(?:checkout|co|export)|hg\s+clone)\b", re.I)
+# The request itself asks for the clone / download: then its failure is the task's failure.
+ASKS_FETCH = re.compile(r"\bclon|klonla|\bdownload|\bindir(?!ge)|\bgit\s+pull|\bcurl\b|\bwget\b", re.I)
+
+
+def side_fetch(cmd: str, request: str) -> bool:
+    """A failed command that only fetched material to read, in a task that did not ask for the fetch itself."""
+    return bool(FETCH_CMD.search(cmd or "")) and not ASKS_FETCH.search(request or "")
+
+
 def failed_outputs(unresolved: str, root: Path | None, since: float) -> list[str]:
     """Files the failed command's output names that exist on disk and were written during this task (a program that
     finished its job and only reported a non-zero exit: 'done in 63.7s', "report": "out\\x\\report.html")."""

@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.3.0-2563eb" alt="version">
+  <img src="https://img.shields.io/badge/version-1.3.1-2563eb" alt="version">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -39,18 +39,15 @@ Details: [Installation](#️-installation) · [Usage](#-usage) · the in-app **G
 
 ## 🆕 What's new
 
-### v1.3.0 · Benchmarked against four agents, every finding fixed
+### v1.3.1 · No false "last command failed", long commands keep running
 
-**In round 3 (20 tasks no fix was tuned on, 200 runs) AI IQ 300 had the highest mean score with both Nemotron models: 95.2 with 120B and 89.3 with 550B, against Cline, OpenCode, Roo Code and Continue.** Everything the rounds found is fixed; after the fixes 120B passed all 10 problem tasks with the same tokens as before.
+**v1.3.1 fixes two things a real research + PDF task showed:** a failed side step (a `git clone` for more context) no longer turns a delivered, verified result into "the last command still fails", and a command still working is not cut at the short time limit the model gave it.
 
 | | Highlight |
 |---|---|
-| 📊 | **Five-agent benchmark:** OpenCode, Roo Code and Continue next to AI IQ 300 and Cline, with new task sets (`r3`, hidden tasks) |
-| 🧰 | **No lost tool calls:** mixed or wrapped calls are run, a dropped call is reported, a run at the step limit ends with an answer |
-| ✅ | **Truer checks:** intended error tests, chained edit blocks and checks the app could not run no longer count as failures |
-| ⏱️ | **429 waits follow the server:** the provider's own wait time as a countdown, then the request goes on where it stopped |
-| 🐘 | **PHP extensions:** mbstring, intl, curl, zip and the other bundled ones switched on by the app and the installer |
-| 💾 | **Prompt cache on the cloud:** history shortened only when needed; v1.2.0's local KV cache work is included |
+| ✅ | **No false failure note:** a failed fetch (clone, download, API call) the result does not need is not an open failure once the work is delivered another way |
+| ⏳ | **Soft model time limits:** a command still writing or printing gets more time, up to the app's limit (300 s); an idle one still ends on time |
+| 📊 | **From v1.3.0:** benchmark against Cline, OpenCode, Roo Code and Continue, with the highest mean score with both Nemotron models in round 3 |
 
 Every version from v0.6 to today: **[CHANGELOG.md](CHANGELOG.md)** · Downloads: [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
@@ -458,7 +455,7 @@ The full project state (vision, architecture and folder layout, every completed 
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 
-**Now:** v1.3.0 is complete: a benchmark against four coding agents (Cline, OpenCode, Roo Code, Continue), in which AI IQ 300 had the highest mean score with both Nemotron models in round 3, and every finding of it fixed, from lost tool calls and false failures to 429 waits that follow the server. It includes v1.2.0 (local models keep what they already read). Every earlier version is in [CHANGELOG.md](CHANGELOG.md).
+**Now:** v1.3.1 is complete: no false "last command failed" over a delivered result, and commands still working are not cut at the model's short time limit. It builds on v1.3.0, a benchmark against four coding agents (Cline, OpenCode, Roo Code, Continue) in which AI IQ 300 had the highest mean score with both Nemotron models in round 3, with every finding of it fixed. Every earlier version is in [CHANGELOG.md](CHANGELOG.md).
 
 | Area | State |
 |---|---|

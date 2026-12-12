@@ -38,7 +38,7 @@ from .checks import plan_steps, request_steps, request_parts, error_playbook, NO
 # Parts split into their own modules (round 2026-11-20); the names stay available here.
 from .learning import CTX_RATIO, LAST_REAL, FIXED_EST, _RATIO_FILE, _ratio_file, _learn_ratio, _BACKGROUND, SPEED, SLOW_MS_PER_1K, _SPEED_FILE, _speed_file, _learn_speed, is_slow, lean_for, _shown_tokens, think_switch_breaks_cache, think_switch_known, learn_think_switch, THINK_SWITCH  # noqa: F401
 from .runstate import Run, PERF, _timing, RUNS, _emit, _step, TOOL_TITLES, ACTION_KINDS  # noqa: F401
-from .guards import PAGE_TOOLS, PAGE_ERR, page_state, output_checked, failed_outputs, failure_signature, _UNIT, _loop_cut, _babble_cut, _SALAD_WORD, _salad_cut  # noqa: F401
+from .guards import PAGE_TOOLS, PAGE_ERR, page_state, output_checked, failed_outputs, side_fetch, failure_signature, _UNIT, _loop_cut, _babble_cut, _SALAD_WORD, _salad_cut  # noqa: F401
 from .history import save_sent_request, LOOKUP_TOOLS, OLD_STEP_MARK, KEEP_RECENT, _short, _gone_body, READ_TOOLS, CHANGE_TOOLS, _RESULT_BLOCK, _READ_HEAD, _TAG_CALL, _pkey, _kept_reads, shrink_old_steps, _tag_call, _for_model, estimate_tokens, SHRUNK, shrink_messages, COMPRESS_PROMPT, compress, context_breakdown, OVERFLOW_DIGEST, DIGEST_TAG, _overflow, _history, _action, _action_log  # noqa: F401
 from .checks import input_files, content_lines, shows_content  # E2: content exposure of input files
 from .continuity import without_todo_line  # noqa: E402
@@ -847,6 +847,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         # older, deliberate failure (a CLI run without arguments, exit 2) was still open in the evidence. The hold and
         # its banner now need the newest command itself to have failed (or a written file that does not parse).
         last_cmd_failed = ""
+        fetch_failed = [""]  # the last failed command only fetched material to read (guards.side_fetch)
         unresolved_asked = False  # the model was told once not to report a failed step as done
         code_nudges = 0  # "you wrote a command instead of running it" reminders (bounded: no endless loop)
         promise_retries = 0  # "I'll do it / it is being created" with no tool call
@@ -1027,6 +1028,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     unresolved = "" if ok else (check.note if check is not None and check.note
                                                 else without_todo_line(res.output)[-700:])
                     last_cmd_failed = unresolved
+                    fetch_failed[0] = cmd if unresolved and side_fetch(cmd, clean_text) else ""
                     ran_ok = ran_ok or ok
                     # A debug round ("Hata incelendi #n" + the debugging guidance) only for a real failure: an exit code
                     # other than 0, or a runner whose own summary reports failures. An exit-0 command the evidence only
@@ -1035,6 +1037,11 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     if not ok and (data.get("exit_code", 0) != 0 or not res.ok
                                    or (check is not None and check.state == "FAILED")):
                         failure = res.output
+            if fetch_failed[0] and res.ok and (name in ("write_file", "edit_file") or (
+                    name == "make_doc" and ((res.data or {}).get("verification") or {}).get("committed") is not False)):
+                # The fetch failed and the work was then delivered another way (a written file, a document that passed
+                # its check): the fetch was a side step, not a step of the result. Nothing is left to fix.
+                unresolved = last_cmd_failed = fetch_failed[0] = ""
             unresolved = output_checked(unresolved, name, args, body, res.ok, root, run.started)
             unresolved = page_state(name, res, unresolved, args)
             unresolved = track_syntax(name, res)
@@ -2479,10 +2486,11 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                   "worked - say so with what the file shows. If it is broken or empty, fix the command."
                                   if made else
                                   "[App note] The last command FAILED and no later command "
-                                  "fixed it:\n" + unresolved + "\nIts output file does not exist or is broken. Fix it "
-                                  "now" + (" (different options/codec/format, overwrite with -y)" if re.search(
+                                  "fixed it:\n" + unresolved + "\nIf the result depends on it, fix it now"
+                                  + (" (different options/codec/format, overwrite with -y)" if re.search(
                                       r"ffmpeg|ffprobe", unresolved, re.I) else "") + ", check the result, and only "
-                                  "then answer.") + " If it really cannot be done, say plainly in the answer what "
+                                  "then answer. If the result was reached another way and does not need it, say so "
+                                  "in one line with the reason.") + " If it really cannot be done, say plainly in the answer what "
                                   "failed and why - never present it as done. This note comes from the app, not from "
                                   "the user: then give your complete final answer (everything the request asked to "
                                   "see), not only the correction."}]

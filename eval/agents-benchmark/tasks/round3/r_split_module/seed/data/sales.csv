@@ -1,0 +1,13 @@
+date,region,product,qty,unit_price
+2026-10-01,North,Widget,3,9.99
+2026-10-01,South,Gadget,1,24.50
+2026-10-02,North,Gadget,2,24.50
+2026-10-03,East,Widget,10,9.99
+2026-10-03,South,Doohickey,4,3.25
+2026-10-04,West,Widget,1,9.99
+2026-10-05,East,Gadget,3,24.50
+2026-10-05,North,Doohickey,12,3.25
+2026-10-06,South,Widget,0,9.99
+2026-10-07,West,Gadget,2,24.50
+2026-10-08,East,Doohickey,7,3.25
+2026-10-09,North,Widget,5,9.99

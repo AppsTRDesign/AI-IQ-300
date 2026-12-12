@@ -508,3 +508,24 @@ r_web_pdf_report, r_rate_limiter, r_static_site, r_race_fix. Önceki AI IQ koşu
   geri çekilme süresiyle uzatılmıyor ve uygulamanın kendi tahmini hiçbir zaman model değiştirmiyor.
 - **Hiçbir koşuda ulaşılmadı (kod yerinde):** F01 adım sınırı (hiçbir koşu yaklaşmadı), G3 ruff `--fix` notu
   (düzeltilebilir ruff bulgusu yok), M3-2 (her AI IQ koşusu ölçüldü), X3 (bu denetimlerde Roo Code koşmadı).
+
+## 20. v1.3.0'dan sonra: yanlış "son komut başarısız" ve kesilen git clone (2026-12-12, kullanıcının adım dökümü)
+
+Görev: AI IQ 300'ü web'de ve GitHub'da araştır, rakip analiziyle bir PDF rapor yaz (120B). Model daha fazla bağlam
+için `git clone --depth 1` denedi; komut 60 sn'de kesildi, model web_search / fetch_url'in verdikleriyle devam etti ve
+make_doc doğrulanmış 6 sayfalık bir PDF yazdı. Uygulama ardından "son komut BAŞARISIZ ... çıktı dosyası yok ya da
+bozuk, düzelt" notunu gönderdi ve doğru yanıtın üstüne "son komut hâlâ başarısız" koydu.
+
+- [x] ~~**U1 - Sonucun ihtiyaç duymadığı başarısız bir indirme görevi "başarısız" tutuyordu (Motor, DOĞRULANDI).**~~
+  Başarısız bir komut yalnızca sonraki başarılı bir komutla temizleniyordu ve not, bakmadan bozuk bir çıktı dosyası
+  iddia ediyordu. Düzeltme: indirmenin kendisini istemeyen bir görevde yalnızca okunacak malzeme getiren başarısız bir
+  komut (git clone / fetch / pull, gh repo clone / api, curl, wget, Invoke-WebRequest, pip download, npm view,
+  svn / hg; `guards.side_fetch`), iş ardından başka yoldan teslim edilince (write_file / edit_file ya da denetimini
+  geçen bir make_doc) temizleniyor. Not artık bozuk çıktı dosyası iddia etmiyor: komutu yalnızca sonuç ona bağlıysa
+  düzeltmesini, değilse neden gerekmediğini tek satırda söylemesini istiyor.
+- [x] ~~**U2 - Modelin kendi kısa süre sınırı hâlâ çalışan bir komutu kesti (Motor, DOĞRULANDI).**~~ Model timeout=60
+  verdi; deponun sığ klonu (41 MB, burada ~100 sn) kesildi. git bir boruya ilerleme yazmıyor ve Windows'ta git paketini
+  yazarken sürücünün boş alanı düşmüyor. Düzeltme (`process_manager._supervise`, `tree_bytes`): modelin seçtiği sınır
+  yumuşak; klasörüne hâlâ yazan ya da çıktı veren bir komut her seferinde 15 sn daha alıyor, uygulamanın komut
+  sınırına (300 sn) kadar. Sessizce bekleyen bir komut yine modelin sınırında bitiyor. Ölçüldü: aynı klon timeout 60
+  ile artık 108 sn sonra çıkış 0 ile bitiyor; timeout 8 verilen boşta bekleyen bir süreç 8 sn'de bitiyor.

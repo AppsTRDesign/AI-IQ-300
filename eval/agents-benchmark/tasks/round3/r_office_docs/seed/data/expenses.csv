@@ -1,0 +1,13 @@
+date,department,category,amount
+2026-11-02,Sales,Travel,420.50
+2026-11-03,Engineering,Hardware,1299.99
+2026-11-05,Sales,Meals,86.40
+2026-11-07,Marketing,Ads,750.00
+2026-11-09,Engineering,Software,249.00
+2026-11-12,Marketing,Events,1180.25
+2026-11-14,Sales,Travel,310.00
+2026-11-16,Engineering,Hardware,560.10
+2026-11-19,Support,Software,99.95
+2026-11-21,Marketing,Ads,325.60
+2026-11-24,Support,Meals,45.30
+2026-11-27,Engineering,Travel,640.00

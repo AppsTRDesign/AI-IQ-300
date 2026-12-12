@@ -497,3 +497,25 @@ r_rate_limiter, r_static_site, r_race_fix. Same 10 tasks from the earlier AI IQ 
   time is no longer stretched by the backoff, and our own estimate never switches the model.
 - **Not reached in any run (code in place):** F01 step limit (no run came near it), G3 ruff `--fix` note (no
   fixable ruff finding), M3-2 (every AI IQ run measured), X3 (Roo Code not run in these checks).
+
+## 20. After v1.3.0: a false "last command failed" and a cut git clone (2026-12-12, user's steps export)
+
+Task: research AI IQ 300 on the web and GitHub, write a PDF report with a competitor analysis (120B). The model tried
+`git clone --depth 1` for more context; it was killed at 60 s, so the model went on with what web_search / fetch_url
+had given, and make_doc wrote a verified 6-page PDF. The app then sent "the last command FAILED ... its output file
+does not exist or is broken, fix it" and put "the last command still fails" over the correct answer.
+
+- [x] ~~**U1 - A failed fetch the result does not need kept the task "failed" (Engine, VERIFIED).**~~ A failed command
+  was cleared only by a later successful command, and the note claimed a broken output file without looking. Fix:
+  a failed command that only fetches material to read (git clone / fetch / pull, gh repo clone / api, curl, wget,
+  Invoke-WebRequest, pip download, npm view, svn / hg) in a task that did not ask for the fetch itself
+  (`guards.side_fetch`) is cleared when the work is then delivered another way (write_file / edit_file, or a make_doc
+  that passed its check). The note no longer claims a broken output file: it asks to fix the command only if the
+  result depends on it, or to say in one line why it is not needed.
+- [x] ~~**U2 - The model's own short timeout cut a command that was still working (Engine, VERIFIED).**~~ The model
+  passed timeout=60; a shallow clone of the repository (41 MB, ~100 s here) was killed. git prints no progress into a
+  pipe, and on Windows the drive's free space does not drop while git writes its pack. Fix
+  (`process_manager._supervise`, `tree_bytes`): a model-chosen limit is soft; a command still writing into its
+  folder or printing gets 15 s more at a time, up to the app's command limit (300 s). A silent idle command still
+  ends at the model's limit. Measured: the same clone with timeout 60 now ends with exit 0 after 108 s; an idle
+  sleeper with timeout 8 ends at 8 s.
