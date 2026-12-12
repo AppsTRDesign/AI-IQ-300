@@ -150,9 +150,45 @@ def no_test_shown(runner: str, output: str) -> str:
             "npm test)")
 
 
+_INTERPRETER_SHELLS = {"python": "python", "python3": "python", "py": "python", "node": "node", "deno": "deno",
+                       "php": "php", "ruby": "ruby", "perl": "perl"}
+
+
+def command_as_run(shell, command: str) -> str:
+    """The command line as it ran, for judging it. run(shell="python", command="test_calc.py") runs
+    `python test_calc.py`, but only "test_calc.py" reached record(): no runner was recognized, the empty output was
+    not questioned, and "the tests pass" stood on a test file that ran no test (FINDINGS2 E1, 2026-12-11). A single
+    line given to an interpreter shell is that interpreter's command line; a line that already names a runner or
+    program, and multi-line source code, stay as they are."""
+    interp = _INTERPRETER_SHELLS.get(str(shell or "").strip().lower())
+    line = (command or "").strip()
+    if not interp and (m := re.fullmatch(r"[\w./\\:-]+\.(py|js|mjs|cjs|php|rb|pl)(?:\s.*)?", line, re.I)):
+        # a lone script in a system shell is run with its interpreter too (shell_tools SCRIPT_ONLY)
+        interp = {"py": "python", "php": "php", "rb": "ruby", "pl": "perl"}.get(m.group(1).lower(), "node")
+    if not interp or not line or "\n" in line or runner_of(line):
+        return command
+    if re.match(r"(?i)(?:python3?|py|node|deno|php|ruby|perl|pip3?|npm|npx|composer)(?:\.exe)?(?:\s|$)", line):
+        return command
+    return f"{interp} {line}"
+
+
+# A runner's NAME in a command is not a run of it: `python -m pip show pytest pytest-asyncio` (exit 0) was taken for a
+# pytest run that showed no test, recorded as a failing check, and the model got "this is NOT a passing test run"
+# plus a debug round (#4) over a command that worked (user, 2026-12-11, x1-evren l6). Package managers, version and
+# help queries name runners without running a test.
+_NOT_A_RUN = re.compile(
+    r"^\s*(?:(?:python3?|py)(?:\.exe)?\s+-m\s+pip|pip3?|uv\s+(?:pip|add|remove|tool)|pipx|conda|mamba|poetry\s+"
+    r"(?:add|remove|show)|npm\s+(?:i|install|ci|ls|list|view|info|show|uninstall|remove|outdated)|npx\s+-y\s+add|"
+    r"(?:pnpm|yarn|bun)\s+(?:add|install|remove|list|info|why)|composer\s+(?:require|install|show)|"
+    r"go\s+(?:get|install|mod)|cargo\s+(?:add|install)|where(?:\.exe)?|which|Get-Command|gcm)\b|"
+    r"(?:^|\s)(?:--version|-V|--help|-h)\s*$", re.I)
+
+
 def runner_of(command: str) -> str | None:
+    parts = [p for line in (command or "").splitlines() for p in _SEP.split(line)
+             if p.strip() and not _NOT_A_RUN.search(p)]
     for name, rx in _RUNNER_RX:
-        if rx.search(command or ""):
+        if any(rx.search(p) for p in parts):
             return name
     return None
 

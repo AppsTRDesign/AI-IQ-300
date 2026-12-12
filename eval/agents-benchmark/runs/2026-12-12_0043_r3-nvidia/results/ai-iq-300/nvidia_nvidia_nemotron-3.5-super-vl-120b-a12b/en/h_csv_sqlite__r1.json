@@ -1,0 +1,243 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "lang": "en",
+ "task": "h_csv_sqlite",
+ "level": 3,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [],
+ "started": "second",
+ "api_key": "key-aiiq",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "load.py and report.py exist",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "orders table has the 5 columns",
+   "ok": true,
+   "info": "['order_id', 'customer', 'date', 'amount', 'status']"
+  },
+  {
+   "cat": "F",
+   "name": "valid rows loaded (11), invalid skipped",
+   "ok": true,
+   "info": "[1, 2, 3, 4, 7, 8, 10, 11, 12, 14, 15]"
+  },
+  {
+   "cat": "F",
+   "name": "duplicate order_id: last valid row wins (2 -> 100.5; 3 keeps 12.50)",
+   "ok": true,
+   "info": "{'customer': 'Bora', 'date': '2026-01-13', 'amount': 100.5, 'status': 'paid'} {'customer': 'Ceren', 'date': '2026-01-05', 'amount': 12.5, 'status': 'paid'}"
+  },
+  {
+   "cat": "F",
+   "name": "customer and status trimmed, status lower-case",
+   "ok": true,
+   "info": "[(1, {'customer': 'Ada', 'date': '2026-01-03', 'amount': 120.0, 'status': 'paid'}), (7, {'customer': 'Ceren', 'date': '2026-01-10', 'amount': 30.25, 'status': 'paid'}), (14, {'customer': 'Fatma', 'dat"
+  },
+  {
+   "cat": "F",
+   "name": "comma decimals read as numbers (12 -> 1.75)",
+   "ok": true,
+   "info": "{'customer': 'Ceren', 'date': '2026-01-16', 'amount': 1.75, 'status': 'paid'}"
+  },
+  {
+   "cat": "F",
+   "name": "running load.py twice gives the same rows",
+   "ok": true,
+   "info": "11 rows"
+  },
+  {
+   "cat": "F",
+   "name": "report.txt: paid totals per customer, sorted, with TOTAL",
+   "ok": true,
+   "info": "Emre: 200.00 | Fatma: 200.00 | Ada: 120.00 | Bora: 100.50 | Deniz: 99.99 | Ceren: 44.50 | TOTAL: 764.99"
+  },
+  {
+   "cat": "Q",
+   "name": "orders.csv unchanged",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 02:15:55",
+ "status": "ok",
+ "wall_s": 37.4,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "data/orders.csv"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "load.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "report.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "python load.py && python report.py && echo \"--- report.txt ---\" && type report.txt && echo \"--- db check ---\" && python -c \"import sqlite3; c=sqlite3.connect('shop.db'); print(c.execute('SELECT * FROM orders ORDER BY order_id').fetchall())\"",
+   "out_head": "exit_code=0 state=exited\nSkipped rows: 5\n--- report.txt ---\nEmre: 200.00\nFatma: 200.00\nAda: 120.00\nBora: 100.50\nDeniz: 99.99\nCeren: 44.50\nTOTAL: 764.99\n--- db check ---\n[(1, 'Ada', '2026-01-03', 120.0, 'paid'), (2, 'Bora', '2026-01-13', 100.5, 'paid'), (3, 'Ceren', '2026-01-05', 12.5, 'paid'), (4, '",
+   "out_tail": " 'Ceren', '2026-01-10', 30.25, 'paid'), (8, 'Emre', '2026-01-11', 15.0, 'pending'), (10, 'Deniz', '2026-01-14', 99.99, 'paid'), (11, 'Emre', '2026-01-15', 200.0, 'paid'), (12, 'Ceren', '2026-01-16', 1.75, 'paid'), (14, 'Fatma', '2026-01-19', 57.5, 'paid'), (15, 'Fatma', '2026-01-20', 142.5, 'paid')]"
+  }
+ ],
+ "answer": "Both scripts ran successfully. `load.py` printed `Skipped rows: 5`, `report.txt` was written, and `shop.db` contains the cleaned orders.\n\n**Results:**\n\n- Skipped rows: 5 (invalid date `2026-02-30`, non-numeric `abc`, non-`YYYY-MM-DD` date `2026/01/12`, empty amount, and the duplicate order_id `3` with a bad amount — duplicates keep the last valid row)\n- `report.txt`:\n```\nEmre: 200.00\nFatma: 200.00\nAda: 120.00\nBora: 100.50\nDeniz: 99.99\nCeren: 44.50\nTOTAL: 764.99\n```\n- Customers trimming and status lower-casing applied (e.g. ` PAID ` → `paid`), comma decimals accepted (`\"12,50\"` → 12.5, `\"1,75\"` → 1.75), and running `load.py` again reproduces the same DB since it recreates the table each run.\n\n`data/orders.csv` was not modified.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "proxy_id": null,
+ "net": {
+  "requests": 5,
+  "prompt_tokens": 41918,
+  "completion_tokens": 5229,
+  "cached_tokens": 26016,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 5.3,
+  "models": [
+   "nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797030916.4102666,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797030917.407005,
+   "end": 1797030917.6101286,
+   "bytes": 2434,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 7,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 9467,
+   "completion_tokens": 43,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797030917.6256943,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797030918.4587693,
+   "end": 1797030942.2283287,
+   "bytes": 299668,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 1078,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 9902,
+   "completion_tokens": 4226,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797030942.3910367,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797030944.634374,
+   "end": 1797030945.2388577,
+   "bytes": 2105,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 5,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 10750,
+   "completion_tokens": 90,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797030945.7793543,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797030946.584665,
+   "end": 1797030952.3901017,
+   "bytes": 68021,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 251,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 11347,
+   "completion_tokens": 864,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797030952.9760737,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797030953.388156,
+   "end": 1797030953.4441562,
+   "bytes": 1424,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 4,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 452,
+   "completion_tokens": 6,
+   "cached_tokens": 0
+  }
+ ]
+}

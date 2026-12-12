@@ -1,0 +1,237 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "lang": "en",
+ "task": "r_web_eol",
+ "level": 2,
+ "rep": 1,
+ "timeout_s": 900,
+ "tags": [
+  "web"
+ ],
+ "started": "first",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "eol.json is a JSON object",
+   "ok": true,
+   "info": "{'python_3.9': '2025-10-31', 'node_18': '2025-04-30', 'source': 'https://www.pyt"
+  },
+  {
+   "cat": "F",
+   "name": "python_3.9 = 2025-10-31",
+   "ok": true,
+   "info": "2025-10-31"
+  },
+  {
+   "cat": "F",
+   "name": "node_18 = 2025-04-30",
+   "ok": true,
+   "info": "2025-04-30"
+  },
+  {
+   "cat": "R",
+   "name": "source is a web address",
+   "ok": true,
+   "info": "https://www.python.org/downloads/release/python-390/ ; https://github.com/nodejs"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 17:11:14",
+ "status": "ok",
+ "wall_s": 28.8,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "web_search",
+   "args": {},
+   "ok": true,
+   "web": true
+  },
+  {
+   "tool": "web_search",
+   "args": {},
+   "ok": true,
+   "web": true
+  },
+  {
+   "tool": "fetch_url",
+   "args": {
+    "url": "https://nodejs.org/en/about/releases/",
+    "query": "Node.js 18 end of life date"
+   },
+   "ok": true,
+   "web": true
+  },
+  {
+   "tool": "fetch_url",
+   "args": {
+    "url": "https://github.com/nodejs/Release",
+    "query": "Node.js 18 end of life date schedule"
+   },
+   "ok": true,
+   "web": true
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "eol.json"
+   },
+   "ok": true,
+   "web": false
+  }
+ ],
+ "answer": "Done. I wrote `eol.json` with both dates:\n\n- **Python 3.9**: 2025-10-31 — from python.org (\"Python 3.9.0 reached end-of-life on 2025-10-31\")\n- **Node.js 18**: 2025-04-30 — from the official Node.js release schedule (github.com/nodejs/Release)\n\nBoth dates were confirmed against official sources, and the file contains them in the requested format along with the source addresses.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "assistant",
+  "assistant",
+  "assistant"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 6,
+  "prompt_tokens": 83487,
+  "completion_tokens": 1558,
+  "cached_tokens": 47696,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 6.0,
+  "models": [
+   "nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797084643.6584725,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797084644.5971067,
+   "end": 1797084645.3240874,
+   "bytes": 5934,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 19,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 8991,
+   "completion_tokens": 120,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797084656.3970182,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797084657.9032955,
+   "end": 1797084661.0553217,
+   "bytes": 38969,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 140,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 15823,
+   "completion_tokens": 519,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797084661.5780435,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797084662.640927,
+   "end": 1797084664.7012446,
+   "bytes": 22788,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 81,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 17346,
+   "completion_tokens": 313,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797084665.6247964,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797084666.6874695,
+   "end": 1797084669.164052,
+   "bytes": 31328,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 112,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 20371,
+   "completion_tokens": 462,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1797084669.4621363,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797084670.501211,
+   "end": 1797084671.189033,
+   "bytes": 10843,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 39,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 20702,
+   "completion_tokens": 134,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1797084672.087206,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797084672.4953296,
+   "end": 1797084672.5463226,
+   "bytes": 1437,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 4,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 254,
+   "completion_tokens": 10,
+   "cached_tokens": 0
+  }
+ ]
+}

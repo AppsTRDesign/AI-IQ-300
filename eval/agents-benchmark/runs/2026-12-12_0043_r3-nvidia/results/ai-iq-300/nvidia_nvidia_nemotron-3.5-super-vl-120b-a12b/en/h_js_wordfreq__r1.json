@@ -1,0 +1,452 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "lang": "en",
+ "task": "h_js_wordfreq",
+ "level": 2,
+ "rep": 1,
+ "timeout_s": 900,
+ "tags": [],
+ "started": "first",
+ "api_key": "key-aiiq",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "wordfreq.js exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "topWords: sample top 5",
+   "ok": true,
+   "info": "got [[\"deniz\", 4], [\"the\", 4], [\"de\", 3], [\"yol\", 3], [\"2026\", 2]] want [[\"deniz\", 4], [\"the\", 4], [\"de\", 3], [\"yol\", 3], [\"2026\", 2]]"
+  },
+  {
+   "cat": "F",
+   "name": "topWords: Turkish I / İ lower-casing",
+   "ok": true,
+   "info": "got [[\"istanbul\", 2], [\"ıstanbul\", 2]] want [[\"istanbul\", 2], [\"ıstanbul\", 2]]"
+  },
+  {
+   "cat": "F",
+   "name": "topWords: empty text",
+   "ok": true,
+   "info": "got [] want []"
+  },
+  {
+   "cat": "F",
+   "name": "topWords: no words",
+   "ok": true,
+   "info": "got [] want []"
+  },
+  {
+   "cat": "F",
+   "name": "topWords: ties by word",
+   "ok": true,
+   "info": "got [[\"a\", 3], [\"b\", 2]] want [[\"a\", 3], [\"b\", 2]]"
+  },
+  {
+   "cat": "F",
+   "name": "topWords: letters and digits only",
+   "ok": true,
+   "info": "got [[\"x1\", 3], [\"2\", 2], [\"y\", 2]] want [[\"x1\", 3], [\"2\", 2], [\"y\", 2]]"
+  },
+  {
+   "cat": "F",
+   "name": "CLI --top 3 prints word<TAB>count",
+   "ok": true,
+   "info": "rc=0 'deniz\\t4\\nthe\\t4\\nde\\t3'"
+  },
+  {
+   "cat": "F",
+   "name": "CLI default is 10 lines",
+   "ok": true,
+   "info": "10 lines"
+  },
+  {
+   "cat": "F",
+   "name": "missing file: stderr and exit 1",
+   "ok": true,
+   "info": "rc=1"
+  },
+  {
+   "cat": "R",
+   "name": "test/wordfreq.test.js uses node:test",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "`node --test` passes",
+   "ok": true,
+   "info": "rc=0"
+  },
+  {
+   "cat": "Q",
+   "name": "no packages installed",
+   "ok": true,
+   "info": ""
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 01:03:07",
+ "status": "ok",
+ "wall_s": 92.8,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "wordfreq.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "test/wordfreq.test.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "sample.txt"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "timeout": "30"
+   },
+   "ok": false,
+   "web": false,
+   "command": "node --test",
+   "out_head": "exit_code=1 state=failed\n✔ empty input returns an empty list (1.563ms)\n✔ counts frequencies and returns top n (0.6572ms)\n✔ orders by count descending (0.1317ms)\n✔ breaks ties by word ascending (0.1001ms)\n✔ n larger than distinct words returns all words (0.0925ms)\n✔ n = 0 returns an empty list (0.067",
+   "out_tail": ", [['hello', 1], ['world', 1]]);\n>   51 |   assert.deepStrictEqual(topWords('foo_bar-baz', 10), [['foo', 1], ['bar', 1], ['baz', 1]]);\n    52 |   assert.deepStrictEqual(topWords('a1b2', 10), [['a1b2', 1]]);\n    53 | });\n    54 | \n    55 | test('mixed case Turkish text collapses to one word', () => {",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ 50 |   assert.deepStrictEqual(topWords('hello-world', 10), [['hello', 1], ['world', 1]]); ⏎ >   51 |   assert.deepStrictEqual(topWords('foo_bar-baz', 10), [['foo', 1], ['bar', 1], ['baz', 1]]); ⏎ 52 |   assert.deepStrictEqual(topWords('a1b2', 10), [['a1b2', 1]]); ⏎ 53 | }); ⏎ 54 | ⏎ 55 | test('mixed case Turkish text collapses to one word', () => {"
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "test/wordfreq.test.js",
+    "old": "  assert.deepStrictEqual(topWords('foo_bar-baz', 10), [['foo', 1], ['bar', 1], ['baz', 1]]);",
+    "new": "  assert.deepStrictEqual(topWords('foo_bar-baz', 10), [['bar', 1], ['baz', 1], ['foo', 1]]);"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "timeout": "30"
+   },
+   "ok": true,
+   "web": false,
+   "command": "node --test",
+   "out_head": "exit_code=0 state=exited\n✔ empty input returns an empty list (1.134ms)\n✔ counts frequencies and returns top n (0.7187ms)\n✔ orders by count descending (0.1286ms)\n✔ breaks ties by word ascending (0.0885ms)\n✔ n larger than distinct words returns all words (0.0844ms)\n✔ n = 0 returns an empty list (0.057",
+   "out_tail": "Turkish rule: İ becomes i (0.1388ms)\n✔ Unicode letters and digits are words (0.1569ms)\n✔ words are longest runs of letters or digits (0.1003ms)\n✔ mixed case Turkish text collapses to one word (0.0668ms)\nℹ tests 12\nℹ suites 0\nℹ pass 12\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 60.4301"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "timeout": "15"
+   },
+   "ok": true,
+   "web": false,
+   "command": "node wordfreq.js sample.txt --top 5",
+   "out_head": "exit_code=0 state=exited\ndeniz\t4\nthe\t4\nde\t3\nyol\t3\n2026\t2"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "timeout": "15"
+   },
+   "ok": true,
+   "web": false,
+   "command": "node wordfreq.js nonexistent.txt; echo \"exit=$?\"",
+   "out_head": "exit_code=0 state=exited\n[stderr] Error: cannot read file \"nonexistent.txt\": ENOENT: no such file or directory, open 'D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_0043_r3-nvidia\\_aiiq\\appdata\\chat\\700323a5ed21\\nonexistent.txt'\nexit=False"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "timeout": "15"
+   },
+   "ok": false,
+   "web": false,
+   "command": "cmd /c \"node wordfreq.js nonexistent.txt 2>err.txt; if %errorlevel% neq 0 echo EXIT=%errorlevel% && type err.txt\"",
+   "out_head": "exit_code=1 state=failed",
+   "error": "exit_code=1 state=failed"
+  },
+  {
+   "tool": "list_dir",
+   "args": {
+    "path": "."
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "make_doc",
+   "args": {
+    "type": "docx",
+    "path": "wordfreq-documentation.docx"
+   },
+   "ok": true,
+   "web": false
+  }
+ ],
+ "answer": "file → stderr error, exit code 1\n- No packages installed — plain Node.js only\n\n### `test/wordfreq.test.js` — 12 tests with `node:test`\nAll 12 pass: empty input, frequency counting, count-descending order, tie-breaking, n > distinct count, n = 0, negative n, Turkish `I`/`ı`, Turkish `İ`/`i`, Unicode words, longest-run splitting, mixed-case Turkish collapse.\n\n### `wordfreq-documentation.docx` — Documentation document\nGenerated via `make_doc` with the full module spec, CLI usage, test results table, and example output.\n\n## Verification results\n```\n✔ empty input returns an empty list\n✔ counts frequencies and returns top n\n✔ orders by count descending\n✔ breaks ties by word ascending\n✔ n larger than distinct words returns all words\n✔ n = 0 returns an empty list\n✔ negative n returns an empty list\n✔ Turkish rule: capital I becomes dotless ı\n✔ Turkish rule: İ becomes i\n✔ Unicode letters and digits are words\n✔ words are longest runs of letters or digits\n✔ mixed case Turkish text collapses to one word\ntests 12, pass 12, fail 0\n```\n\nCLI checked: `node wordfreq.js sample.txt --top 5` produces correct `word<TAB>count` output, and a missing file prints an error to stderr with exit code 1.\n\n## Files in working folder\n- `wordfreq.js` — module implementation + CLI\n- `test/wordfreq.test.js` — test suite\n- `sample.txt` — sample Turkish text\n- `wordfreq-documentation.docx` — documentation\n- `err.txt` — created by a failed ad-hoc command (not part of the deliverables; can be removed if not needed)",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "debugger",
+  "assistant",
+  "assistant",
+  "tools"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 11,
+  "prompt_tokens": 146002,
+  "completion_tokens": 11180,
+  "cached_tokens": 108400,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 1,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 10.3,
+  "models": [
+   "nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797026493.1472526,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797026494.492534,
+   "end": 1797026547.19747,
+   "bytes": 507451,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 1827,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 11676,
+   "completion_tokens": 7272,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797026547.3693485,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797026548.248958,
+   "end": 1797026548.5186193,
+   "bytes": 2169,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 6,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 13423,
+   "completion_tokens": 50,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797026548.9091866,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797026549.7540457,
+   "end": 1797026551.3565917,
+   "bytes": 14370,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 50,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 14692,
+   "completion_tokens": 255,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797026551.7153835,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797026552.5209384,
+   "end": 1797026552.8339636,
+   "bytes": 2714,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 8,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 14878,
+   "completion_tokens": 49,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797026553.1489797,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797026554.216577,
+   "end": 1797026554.984643,
+   "bytes": 6172,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 20,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 15222,
+   "completion_tokens": 141,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797026555.567869,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797026556.620984,
+   "end": 1797026558.8217177,
+   "bytes": 25596,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 91,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 15490,
+   "completion_tokens": 320,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797026559.1355593,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797026560.2858105,
+   "end": 1797026563.0416615,
+   "bytes": 38455,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 141,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 14386,
+   "completion_tokens": 436,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797026563.4916685,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797026564.558376,
+   "end": 1797026569.8673606,
+   "bytes": 69803,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 250,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 14898,
+   "completion_tokens": 811,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797026569.8823605,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797026570.7141998,
+   "end": 1797026579.1429439,
+   "bytes": 38243,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 125,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 14974,
+   "completion_tokens": 1240,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797026580.3190916,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797026581.155872,
+   "end": 1797026585.5386496,
+   "bytes": 44887,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 166,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 15968,
+   "completion_tokens": 600,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797026585.6636503,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797026586.0639393,
+   "end": 1797026586.1431687,
+   "bytes": 1429,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 4,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 395,
+   "completion_tokens": 6,
+   "cached_tokens": 0
+  }
+ ]
+}

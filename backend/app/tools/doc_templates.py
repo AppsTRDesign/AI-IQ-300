@@ -348,7 +348,7 @@ def _layout_css(t: dict) -> str:
                 " text-transform: uppercase; letter-spacing: .4pt; border: 0; }"
                 " .doc-date { text-align: right; font-size: 10pt; margin: 0 0 18pt; color: #111; }"
                 " body { color: #111; } main.doc p { text-align: justify; text-indent: 1.25cm; margin-bottom: 6pt; line-height: 1.5; }"
-                f" h2 {{ font-size: 12pt !important; color: #111 !important; border-left: 0 !important; padding-left: 0 !important; }}\n")
+                " h2 { font-size: 12pt !important; color: #111 !important; border-left: 0 !important; padding-left: 0 !important; }\n")
     if lay == "memo":
         return (f".memo {{ border-bottom: 2pt solid {d}; padding-bottom: 8pt; margin-bottom: 16pt; }}"
                 f" .memo .kicker {{ font-size: 26pt; font-weight: 800; letter-spacing: 6pt; color: {a}; }}"

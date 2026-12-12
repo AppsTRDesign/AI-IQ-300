@@ -179,7 +179,35 @@ def _duration(v: str) -> float | None:
     try:
         return datetime.fromisoformat(v.replace("Z", "+00:00")).timestamp() - time.time()
     except ValueError:
+        pass
+    try:  # Retry-After as an HTTP date: "Wed, 21 Oct 2026 07:28:00 GMT"
+        from email.utils import parsedate_to_datetime
+        return parsedate_to_datetime(v).timestamp() - time.time()
+    except (TypeError, ValueError, IndexError):
         return None
+
+
+def told_wait(headers) -> float | None:
+    """When a 429 / 503 response itself says to try again (epoch seconds), from its own headers: Retry-After
+    (seconds or a date), retry-after-ms, the reset of a request / token budget that is used up (x-ratelimit-reset-*,
+    anthropic-ratelimit-*-reset), the IETF RateLimit-Reset. None when it says nothing."""
+    h = {k.lower(): v for k, v in (headers or {}).items()}
+    now = time.time()
+    if (ms := _num(h.get("retry-after-ms"))) is not None:
+        return now + ms / 1000
+    if (ra := _duration(h.get("retry-after", ""))) is not None:
+        return now + max(0.0, ra)
+    waits = []
+    for kind in ("requests", "tokens"):
+        left = h.get(f"x-ratelimit-remaining-{kind}") or h.get(f"anthropic-ratelimit-{kind}-remaining")
+        reset = h.get(f"x-ratelimit-reset-{kind}") or h.get(f"anthropic-ratelimit-{kind}-reset")
+        if reset and (left is None or _num(left) == 0) and (secs := _duration(reset)) is not None:
+            waits.append(secs)
+    for name in ("ratelimit-reset", "x-ratelimit-reset"):
+        if (v := _num(h.get(name))) is not None:
+            waits.append(v - now if v > 1e9 else float(v))  # an epoch time or seconds from now
+    waits = [w for w in waits if 0 <= w < 24 * 3600]
+    return now + max(waits) if waits else None
 
 
 def observe(url: str, headers) -> None:
@@ -266,35 +294,73 @@ async def account(pid: str, cfg: dict) -> dict | None:
 
 
 _SENT: dict[str, list[float]] = {}
-# A 429 while pacing: something else uses the same key (another copy of the app, a phone, a script), so the real room
-# is smaller than the cap. The cap is lowered to what fit before the 429 for 10 minutes. Without this, two runs on one
-# NVIDIA key went on at 40 a minute each and waited 1,171 s on 429 backoffs in one task.
-_LOWER: dict[str, tuple[float, int]] = {}
+# Pace caps (FINDINGS2 N1, 2026-12-11). Two levels: the provider's key (`pid`, its configured rpm is the shared
+# ceiling every model of that key stays under together) and each model on it (`pid|model`, 550B and 120B on one NVIDIA
+# key clearly had different limits). A cap is lowered only when 429s come while we send near it (AIMD: halved, at most
+# once per 10 s burst) and grows back by a tenth of the ceiling per minute without a 429. The old rule set the cap to
+# 0.75 x what AI IQ itself had sent in the last minute (2-3 requests) for 10 minutes: one 429 on 550B paced every
+# later request to one a minute (69 gaps of 50-60 s, 4,247 s outside the model). A 429 that comes while we send far
+# below the cap is someone else's load or the provider's own: the retry (Retry-After, else a short backoff) handles it.
+_CAPS: dict[str, dict] = {}
+_MODEL_429: dict[str, dict[str, float]] = {}  # pid -> model -> last 429 (several models at once = the shared limit)
 
 
-def note_rate_limit(pid: str, rpm: int) -> None:
+def _cap(key: str, rpm: int, now: float) -> int:
+    st = _CAPS.get(key)
+    if not st:
+        return rpm
+    grown = st["cap"] + max(1, rpm // 10) * int((now - st["last_429"]) // 60)
+    if grown >= rpm:
+        _CAPS.pop(key, None)
+        return rpm
+    return max(1, int(grown))
+
+
+def _cut(key: str, rpm: int, now: float) -> None:
+    sent = sum(1 for t in _SENT.get(key, []) if now - t < 60)
+    cur = _cap(key, rpm, now)
+    st = _CAPS.setdefault(key, {"cap": cur, "last_429": now, "last_cut": 0.0})
+    if sent >= cur * 0.5 and now - st["last_cut"] >= 10:
+        st["cap"], st["last_cut"] = max(1, cur // 2), now
+    else:
+        st["cap"] = cur  # not near the cap, or the same burst: keep the pace, the retry backs off
+    st["last_429"] = now
+
+
+def note_rate_limit(pid: str, rpm: int, model: str = "") -> None:
     now = time.time()
-    sent = sum(1 for t in _SENT.get(pid, []) if now - t < 60)
-    cur = effective_rpm(pid, rpm)
-    _LOWER[pid] = (now + 600, max(2, min(cur - 1, int(sent * 0.75)) if sent else max(2, cur // 2)))
+    if model:
+        _cut(f"{pid}|{model}", rpm, now)
+        seen = _MODEL_429.setdefault(pid, {})
+        seen[model] = now
+        if sum(1 for t in seen.values() if now - t < 60) < 2:
+            return  # one model's own limit; the shared ceiling stays
+    _cut(pid, rpm, now)
 
 
-def effective_rpm(pid: str, rpm: int) -> int:
-    until, low = _LOWER.get(pid, (0.0, rpm))
-    return min(rpm, low) if until > time.time() else rpm
+def effective_rpm(pid: str, rpm: int, model: str = "") -> int:
+    now = time.time()
+    return min(_cap(pid, rpm, now), _cap(f"{pid}|{model}", rpm, now)) if model else _cap(pid, rpm, now)
 
 
-async def pace(pid: str, rpm: int, cancel=None) -> None:
-    """Wait until another request fits the provider's per-minute cap (calls started in the last 60 s)."""
+async def pace(pid: str, rpm: int, cancel=None, model: str = "") -> None:
+    """Wait until another request fits the per-minute caps: the key's shared ceiling (calls of every model in the
+    last 60 s) and, with a model, that model's own cap."""
     import asyncio
     while True:
         now = time.time()
         sent = [t for t in _SENT.get(pid, []) if now - t < 60]
-        if len(sent) < effective_rpm(pid, rpm):
+        mkey = f"{pid}|{model}" if model else ""
+        msent = [t for t in _SENT.get(mkey, []) if now - t < 60] if mkey else []
+        if len(sent) < _cap(pid, rpm, now) and (not mkey or len(msent) < _cap(mkey, rpm, now)):
             sent.append(now)
             _SENT[pid] = sent
+            if mkey:
+                msent.append(now)
+                _SENT[mkey] = msent
             return
-        wait = 60 - (now - sent[0]) + 0.05
+        full = sent if len(sent) >= _cap(pid, rpm, now) else msent
+        wait = 60 - (now - full[0]) + 0.05
         if cancel is not None:
             try:
                 await asyncio.wait_for(cancel.wait(), wait)
@@ -302,6 +368,27 @@ async def pace(pid: str, rpm: int, cancel=None) -> None:
             except asyncio.TimeoutError:
                 continue
         await asyncio.sleep(wait)
+
+
+def mark_sent(pid: str, model: str = "") -> None:
+    """A request to a provider without a known per-minute cap: kept for window_free_at after a 429."""
+    now = time.time()
+    for k in [pid] + ([f"{pid}|{model}"] if model else []):
+        _SENT[k] = [t for t in _SENT.get(k, []) if now - t < 60] + [now]
+
+
+def window_free_at(pid: str, model: str = "") -> float | None:
+    """A 429 that says nothing about when (NVIDIA NIM sends no Retry-After): the limit is per minute, so another
+    request fits when the oldest one we sent in the last 60 s leaves the window - one wait the size of the limit
+    instead of short retries that each got a 429 again. Final check 2026-12-12, 550B h_java_roman: 42 of 76 requests
+    were 429s, 226 s of 490 s in 2-10 s retries, many of them answered 429 again. None when we sent nothing in the
+    last minute (someone else's load): the caller backs off briefly instead."""
+    now = time.time()
+    keys = [pid] + ([f"{pid}|{model}"] if model else [])
+    sent = [t for k in keys for t in _SENT.get(k, []) if now - t < 60]
+    if not sent:
+        return None
+    return max(now + 2, min(sent) + 60.5)
 
 
 def retry_delay(body: str) -> float | None:

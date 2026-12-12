@@ -72,7 +72,7 @@ def xlsx_thumb(t: dict, name: str, lang: str) -> str:
                        + "".join(f"<td style='padding:0;width:6px;background:{a if s <= w < e else 'transparent'}'></td>" for w in range(12))
                        + "</tr>" for n, s, e, c in tasks)
         return (css + f"<div class='band'>{nm}</div><div class='sub'>{'Haftalık plan' if tr else 'Weekly plan'}</div>"
-                f"<table><tr><th>{'Görev' if tr else 'Task'}</th><th></th>" + "".join(f"<th style='padding:0'></th>" for _ in range(12))
+                f"<table><tr><th>{'Görev' if tr else 'Task'}</th><th></th>" + "".join("<th style='padding:0'></th>" for _ in range(12))
                 + f"</tr>{rows}</table>" + end)
     if lay == "pipeline":
         rows = "".join(f"<tr><td>{c}</td><td><span class='chip' style='background:{col}22;color:{col}'>{s}</span></td><td>${v:,}</td></tr>"

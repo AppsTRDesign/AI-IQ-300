@@ -114,7 +114,9 @@ def write_index() -> None:
             models = ", ".join(x.rsplit("/", 1)[-1] for x in m.get("models") or []) or "?"
             report = (f"[{'report' if lang == 'en' else 'rapor'}]({d.name}/report/"
                       f"{'REPORT.md' if lang == 'en' else 'REPORT.tr.md'})") if (d / "report").is_dir() else "-"
-            rows.append(f"| {d.name} | {m.get('started', '?')} | {agents} | {models} | {len(m.get('tasks') or [])} "
+            # H3: a run without an end time stopped (or still runs): never shown as a finished one
+            done = "" if m.get("finished") else (" (yarım)" if lang == "tr" else " (incomplete)")
+            rows.append(f"| {d.name}{done} | {m.get('started', '?')} | {agents} | {models} | {len(m.get('tasks') or [])} "
                         f"| {n} | {'<br>'.join(scores) or '-'} | {report} |")
             if note := (m.get("note_" + lang) or m.get("note")):
                 notes.append(f"- **{d.name}:** {note}")

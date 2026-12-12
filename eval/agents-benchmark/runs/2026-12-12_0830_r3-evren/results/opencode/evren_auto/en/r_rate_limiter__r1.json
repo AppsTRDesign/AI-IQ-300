@@ -1,0 +1,924 @@
+{
+ "agent": "opencode",
+ "agent_version": "2.4.5",
+ "model": "evren:auto",
+ "lang": "en",
+ "task": "r_rate_limiter",
+ "level": 2,
+ "rep": 1,
+ "timeout_s": 900,
+ "tags": [],
+ "started": "second",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "ratelimit.py exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_starts_full_and_drains",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_refill_capped",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_failed_allow_changes_nothing",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_retry_after",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_config[0-1]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_config[-1-1]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_config[1-0]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_config[1--2]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_cost[0]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_cost[-1]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_cost[6]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_keyed_separate_buckets",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "own tests written",
+   "ok": true,
+   "info": "test_ratelimit.py"
+  },
+  {
+   "cat": "R",
+   "name": "own tests pass",
+   "ok": true,
+   "info": "38 passed in 0.08s"
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 09:15:57",
+ "status": "ok",
+ "wall_s": 258.3,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python --version; python -c \"print('ok')\""
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Python 3.12.10\r\nok\r\n",
+   "command": "python --version; python -c \"print('ok')\"",
+   "exit_code": 0
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "dir"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "(no output, exit code 0)",
+   "command": "dir",
+   "exit_code": 0
+  },
+  {
+   "tool": "write",
+   "args": {
+    "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-6_hdpbkf\\ws\\ratelimit.py",
+    "content": "\"\"\"Token-bucket rate limiting.\n\n``TokenBucket`` holds up to ``capacity`` tokens and refills at\n``refill_per_sec`` tokens per second.  ``KeyedLimiter`` keeps one independent\nbucket per key (per client, tenant, IP, ...).\n\nTime comes from ``clock()``, which defaults to :func:`time.monotonic`; any\nzero-argument callable returning seconds works, which makes the classes easy\nto drive from a fake clock in tests.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport math\nimport time\n\n__all__ = [\"TokenBucket\", \"KeyedLimiter\"]\n\n_REAL_TOLERANCE = 1e-9  # relative slack used for float comparisons\n\n\ndef _check_positive(name, value):\n    \"\"\"Validate that ``value`` is a real number greater than zero.\"\"\"\n    if isinstance(value, bool) or not isinstance(value, (int, float)):\n        raise TypeError(\"%s must be a number, got %r\" % (name, value))\n    number = float(value)\n    if math.isnan(number) or not number > 0:\n        raise ValueError(\"%s must be positive, got %r\" % (name, value))\n    return number\n\n\nclass TokenBucket:\n    \"\"\"A token bucket that starts full and refills continuously.\n\n    :param capacity: maximum number of tokens the bucket can hold.\n    :param refill_per_sec: tokens added per second.\n    :param clock: zero-argument callable returning the current time in seconds.\n    \"\"\"\n\n    def __init__(self, capacity, refill_per_sec, clock=time.monotonic):\n        self._capacity = _check_positive(\"capacity\", capacity)\n        self._refill_per_sec = _check_positive(\"refill_per_sec\", refill_per_sec)\n        if not callable(clock):\n            raise TypeError(\"clock must be callable\")\n        self._clock = clock\n        self._tokens = self._capacity\n        self._last_refill = self._clock()\n        # Absolute slack so that a bucket refilled to exactly ``cost`` tokens\n        # is not denied because of floating point round-off.\n        self._eps = _REAL_TOLERANCE * max(1.0, abs(self._capacity))\n\n    def __repr__(self):\n        return \"%s(capacity=%r, refill_per_sec=%r, tokens=%r)\" % (\n            type(self).__name__,\n            self._capacity,\n            self._refill_per_sec,\n            self.tokens,\n        )\n\n    @property\n    def capacity(self):\n        return self._capacity\n\n    @property\n    def refill_per_sec(self):\n        return self._refill_per_sec\n\n    def _refill(self):\n        \"\"\"Bring the bucket up to date with the clock (never above capacity).\"\"\"\n        now = self._clock()\n        elapsed = now - self._last_refill\n        if elapsed > 0:\n            self._tokens = min(\n                self._capacity, self._tokens + elapsed * self._refill_per_sec\n            )\n            self._last_refill = now\n        # A clock that moves backwards is ignored: the bucket keeps the tokens\n        # it already credited and waits for time to catch up.\n\n    def _check_cost(self, cost):\n        value = _check_positive(\"cost\", cost)\n        if value > self._capacity + self._eps:\n            raise ValueError(\n                \"cost %r exceeds capacity %r\" % (cost, self._capacity)\n            )\n        return value\n\n    @property\n    def tokens(self):\n        \"\"\"Current number of tokens (float, between 0 and ``capacity``).\"\"\"\n        self._refill()\n        return self._tokens\n\n    def allow(self, cost=1):\n        \"\"\"Spend ``cost`` tokens if available.\n\n        Returns ``True`` and consumes the tokens when the bucket can pay;\n        otherwise returns ``False`` and leaves the bucket untouched.\n        \"\"\"\n        value = self._check_cost(cost)\n        self._refill()\n        if self._tokens + self._eps >= value:\n            # Never let rounding push the balance below zero.\n            self._tokens = max(0.0, self._tokens - value)\n            return True\n        return False\n\n    def retry_after(self, cost=1):\n        \"\"\"Seconds until ``cost`` tokens would be available (0 if now).\"\"\"\n        value = self._check_cost(cost)\n        self._refill()\n        missing = value - self._tokens\n        if missing <= self._eps:\n            return 0.0\n        return missing / self._refill_per_sec\n\n\nclass KeyedLimiter:\n    \"\"\"A :class:`TokenBucket` per key, created lazily (each one starts full).\"\"\"\n\n    def __init__(self, capacity, refill_per_sec, clock=time.monotonic):\n        self._capacity = _check_positive(\"capacity\", capacity)\n        self._refill_per_sec = _check_positive(\"refill_per_sec\", refill_per_sec)\n        if not callable(clock):\n            raise TypeError(\"clock must be callable\")\n        self._clock = clock\n        self._buckets = {}\n\n    def __repr__(self):\n        return \"%s(capacity=%r, refill_per_sec=%r, keys=%d)\" % (\n            type(self).__name__,\n            self._capacity,\n            self._refill_per_sec,\n            len(self._buckets),\n        )\n\n    @property\n    def capacity(self):\n        return self._capacity\n\n    @property\n    def refill_per_sec(self):\n        return self._refill_per_sec\n\n    @property\n    def keys(self):\n        \"\"\"The keys that currently have a bucket.\"\"\"\n        return list(self._buckets)\n\n    def __len__(self):\n        return len(self._buckets)\n\n    def __contains__(self, key):\n        return key in self._buckets\n\n    def _bucket(self, key):\n        bucket = self._buckets.get(key)\n        if bucket is None:\n            bucket = TokenBucket(\n                self._capacity, self._refill_per_sec, clock=self._clock\n            )\n            self._buckets[key] = bucket\n        return bucket\n\n    def allow(self, key, cost=1):\n        \"\"\"Spend ``cost`` tokens from ``key``'s bucket.\"\"\"\n        return self._bucket(key).allow(cost)\n\n    def retry_after(self, key, cost=1):\n        \"\"\"Seconds until ``key`` could pay ``cost`` (0 if it can now).\"\"\"\n        return self._bucket(key).retry_after(cost)\n\n    def tokens(self, key):\n        \"\"\"Tokens currently available to ``key`` (0 if the key is unknown).\"\"\"\n        bucket = self._buckets.get(key)\n        return 0.0 if bucket is None else bucket.tokens\n"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Created file successfully: ratelimit.py"
+  },
+  {
+   "tool": "edit",
+   "args": {
+    "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-6_hdpbkf\\ws\\ratelimit.py",
+    "oldString": "    def tokens(self, key):\n        \"\"\"Tokens currently available to ``key`` (0 if the key is unknown).\"\"\"\n        bucket = self._buckets.get(key)\n        return 0.0 if bucket is None else bucket.tokens",
+    "newString": "    def tokens(self, key):\n        \"\"\"Tokens currently available to ``key``.\n\n        An unknown key has no bucket yet, so it reports a full one, which is\n        what it would get on its first request.\n        \"\"\"\n        bucket = self._buckets.get(key)\n        return self._capacity if bucket is None else bucket.tokens"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Edited ratelimit.py (1 replacement)"
+  },
+  {
+   "tool": "write",
+   "args": {
+    "content": "\"\"\"Tests for ratelimit.py:  python -m unittest -v test_ratelimit.py\"\"\"\n\nimport math\nimport time\nimport unittest\n\nfrom ratelimit import KeyedLimiter, TokenBucket\n\n\nclass FakeClock:\n    \"\"\"Manually driven clock so tests do not have to sleep.\"\"\"\n\n    def __init__(self, start=1000.0):\n        self.now = float(start)\n        self.calls = 0\n\n    def __call__(self):\n        self.calls += 1\n        return self.now\n\n    def advance(self, seconds):\n        self.now += seconds\n\n\nclass TokenBucketTests(unittest.TestCase):\n    def setUp(self):\n        self.clock = FakeClock()\n\n    def bucket(self, capacity=5, refill_per_sec=1):\n        return TokenBucket(capacity, refill_per_sec, clock=self.clock)\n\n    # -- basics ----------------------------------------------------------\n\n    def test_starts_full(self):\n        b = self.bucket(capacity=5)\n        self.assertEqual(b.tokens, 5.0)\n        self.assertIsInstance(b.tokens, float)\n\n    def test_allow_consumes_one_token_by_default(self):\n        b = self.bucket(capacity=3, refill_per_sec=1)\n        self.assertTrue(b.allow())\n        self.assertAlmostEqual(b.tokens, 2.0)\n        self.assertTrue(b.allow())\n        self.assertAlmostEqual(b.tokens, 1.0)\n\n    def test_allow_consumes_requested_cost(self):\n        b = self.bucket(capacity=10, refill_per_sec=1)\n        self.assertTrue(b.allow(cost=4))\n        self.assertAlmostEqual(b.tokens, 6.0)\n        self.assertTrue(b.allow(cost=6))\n        self.assertAlmostEqual(b.tokens, 0.0)\n\n    def test_burst_up_to_capacity_then_denied(self):\n        b = self.bucket(capacity=3, refill_per_sec=1)\n        self.assertEqual([b.allow() for _ in range(5)], [True, True, True, False, False])\n\n    def test_denied_allow_changes_nothing(self):\n        b = self.bucket(capacity=2, refill_per_sec=1)\n        b.allow(cost=2)\n        before = b.tokens\n        self.assertFalse(b.allow())\n        self.assertFalse(b.allow(cost=1.5))\n        self.assertEqual(b.tokens, before)\n\n    def test_tokens_property_does_not_consume(self):\n        b = self.bucket(capacity=4, refill_per_sec=1)\n        for _ in range(3):\n            self.assertEqual(b.tokens, 4.0)\n        self.assertTrue(b.allow(cost=4))\n\n    def test_exact_balance_is_enough(self):\n        b = self.bucket(capacity=2, refill_per_sec=0.5)\n        b.allow(cost=2)\n        self.clock.advance(2.0)  # exactly one token back\n        self.assertAlmostEqual(b.tokens, 1.0)\n        self.assertTrue(b.allow(cost=1))\n        self.assertAlmostEqual(b.tokens, 0.0)\n\n    def test_fractional_costs_and_tokens(self):\n        b = self.bucket(capacity=1, refill_per_sec=1)\n        self.assertTrue(b.allow(cost=0.25))\n        self.assertAlmostEqual(b.tokens, 0.75)\n        self.assertFalse(b.allow(cost=0.8))\n        self.assertAlmostEqual(b.tokens, 0.75)\n\n    # -- refilling -------------------------------------------------------\n\n    def test_refills_at_configured_rate(self):\n        b = self.bucket(capacity=10, refill_per_sec=2)\n        b.allow(cost=10)\n        self.assertAlmostEqual(b.tokens, 0.0)\n        self.clock.advance(0.5)\n        self.assertAlmostEqual(b.tokens, 1.0)\n        self.clock.advance(1.0)\n        self.assertAlmostEqual(b.tokens, 3.0)\n\n    def test_refill_never_exceeds_capacity(self):\n        b = self.bucket(capacity=5, refill_per_sec=100)\n        b.allow(cost=5)\n        self.clock.advance(10_000)\n        self.assertEqual(b.tokens, 5.0)\n        # No credit banked while idle: only a capacity-sized burst is possible.\n        self.assertEqual([b.allow() for _ in range(7)], [True] * 5 + [False, False])\n\n    def test_partial_refill_grants_partial_permission(self):\n        b = self.bucket(capacity=5, refill_per_sec=2)\n        b.allow(cost=5)\n        self.clock.advance(0.5)  # one token\n        self.assertFalse(b.allow(cost=2))\n        self.assertTrue(b.allow(cost=1))\n        self.assertAlmostEqual(b.tokens, 0.0)\n\n    def test_time_passes_between_checks(self):\n        b = self.bucket(capacity=1, refill_per_sec=1)\n        self.assertTrue(b.allow())\n        self.assertFalse(b.allow())\n        self.clock.advance(1.0)\n        self.assertTrue(b.allow())\n        self.assertFalse(b.allow())\n\n    def test_clock_moving_backwards_is_ignored(self):\n        b = self.bucket(capacity=5, refill_per_sec=1)\n        b.allow(cost=5)\n        self.clock.advance(-30)\n        self.assertAlmostEqual(b.tokens, 0.0)\n        self.clock.advance(30 + 2)\n        self.assertAlmostEqual(b.tokens, 2.0)\n\n    # -- retry_after -----------------------------------------------------\n\n    def test_retry_after_is_zero_when_it_passes_now(self):\n        b = self.bucket(capacity=5, refill_per_sec=1)\n        self.assertEqual(b.retry_after(), 0.0)\n        self.assertEqual(b.retry_after(cost=5), 0.0)\n        b.allow(cost=4)\n        self.assertEqual(b.retry_after(cost=1), 0.0)\n        self.assertGreater(b.retry_after(cost=2), 0.0)\n\n    def test_retry_after_reports_missing_time(self):\n        b = self.bucket(capacity=10, refill_per_sec=4)\n        b.allow(cost=10)\n        self.assertAlmostEqual(b.retry_after(cost=1), 0.25)\n        self.assertAlmostEqual(b.retry_after(cost=2.5), 0.625)\n        self.assertAlmostEqual(b.retry_after(cost=10), 2.5)\n\n    def test_retry_after_does_not_consume(self):\n        b = self.bucket(capacity=4, refill_per_sec=1)\n        b.allow(cost=4)\n        for _ in range(3):\n            self.assertEqual(b.retry_after(), 1.0)\n        self.assertAlmostEqual(b.tokens, 0.0)\n\n    def test_retry_after_shrinks_as_time_passes(self):\n        b = self.bucket(capacity=10, refill_per_sec=1)\n        b.allow(cost=10)\n        first = b.retry_after(cost=3)\n        self.assertAlmostEqual(first, 3.0)\n        self.clock.advance(1.0)\n        self.assertAlmostEqual(b.retry_after(cost=3), 2.0)\n        self.clock.advance(2.0)\n        self.assertEqual(b.retry_after(cost=3), 0.0)\n        self.assertTrue(b.allow(cost=3))\n\n    def test_retry_after_after_partial_refill(self):\n        b = self.bucket(capacity=8, refill_per_sec=2)\n        b.allow(cost=8)\n        self.clock.advance(0.75)  # 1.5 tokens back -> needs 0.5 more\n        self.assertAlmostEqual(b.retry_after(cost=2), 0.25)\n\n    # -- validation ------------------------------------------------------\n\n    def test_invalid_capacity_raises_value_error(self):\n        for bad in (0, -1, -0.5, float(\"nan\")):\n            with self.assertRaises(ValueError):\n                TokenBucket(bad, 1, clock=self.clock)\n\n    def test_invalid_refill_raises_value_error(self):\n        for bad in (0, 0.0, -2, float(\"nan\")):\n            with self.assertRaises(ValueError):\n                TokenBucket(10, bad, clock=self.clock)\n\n    def test_invalid_cost_raises_value_error(self):\n        b = self.bucket(capacity=5, refill_per_sec=1)\n        for bad in (0, -1, 5.5, 100, float(\"nan\")):\n            with self.assertRaises(ValueError):\n                b.allow(cost=bad)\n            with self.assertRaises(ValueError):\n                b.retry_after(cost=bad)\n        self.assertEqual(b.tokens, 5.0)  # nothing consumed by the bad calls\n\n    def test_validation_happens_before_consuming(self):\n        b = self.bucket(capacity=5, refill_per_sec=1)\n        with self.assertRaises(ValueError):\n            b.allow(cost=6)\n        self.assertAlmostEqual(b.tokens, 5.0)\n\n    def test_non_numeric_arguments_raise_type_error(self):\n        with self.assertRaises(TypeError):\n            TokenBucket(\"10\", 1)\n        with self.assertRaises(TypeError):\n            TokenBucket(10, None)\n        with self.assertRaises(TypeError):\n            TokenBucket(10, 1, clock=123)\n\n    def test_default_clock_is_monotonic(self):\n        b = TokenBucket(2, 1)\n        self.assertTrue(b.allow())\n        self.assertTrue(b.allow())\n        self.assertFalse(b.allow())\n        wait = b.retry_after()\n        self.assertGreater(wait, 0.0)\n        self.assertLessEqual(wait, 1.0)\n\n    def test_capacity_and_refill_are_exposed(self):\n        b = self.bucket(capacity=7, refill_per_sec=2.5)\n        self.assertEqual(b.capacity, 7)\n        self.assertEqual(b.refill_per_sec, 2.5)\n        self.assertIn(\"capacity=7.0\", repr(b))\n\n    def test_clock_is_shared_per_call(self):\n        b = self.bucket(capacity=5, refill_per_sec=1)\n        before = self.clock.calls\n        b.allow()\n        self.assertGreater(self.clock.calls, before)\n\n\nclass KeyedLimiterTests(unittest.TestCase):\n    def setUp(self):\n        self.clock = FakeClock()\n        self.limiter = KeyedLimiter(3, 1, clock=self.clock)\n\n    def test_keys_get_separate_buckets(self):\n        for _ in range(3):\n            self.assertTrue(self.limiter.allow(\"alice\"))\n        self.assertFalse(self.limiter.allow(\"alice\"))\n        # bob is untouched by alice's traffic\n        self.assertTrue(self.limiter.allow(\"bob\"))\n        self.assertAlmostEqual(self.limiter.tokens(\"bob\"), 2.0)\n        self.assertAlmostEqual(self.limiter.tokens(\"alice\"), 0.0)\n\n    def test_unknown_key_starts_full(self):\n        self.assertEqual(self.limiter.tokens(\"new\"), 3.0)\n        self.assertNotIn(\"new\", self.limiter)\n        self.assertEqual(len(self.limiter), 0)\n        self.assertTrue(self.limiter.allow(\"new\", cost=3))\n        self.assertIn(\"new\", self.limiter)\n        self.assertEqual(len(self.limiter), 1)\n\n    def test_buckets_refill_independently(self):\n        self.limiter.allow(\"a\", cost=3)\n        self.clock.advance(1.0)\n        self.limiter.allow(\"b\", cost=3)\n        self.assertAlmostEqual(self.limiter.tokens(\"a\"), 1.0)\n        self.assertAlmostEqual(self.limiter.tokens(\"b\"), 0.0)\n        self.clock.advance(2.0)\n        self.assertAlmostEqual(self.limiter.tokens(\"a\"), 3.0)\n        self.assertAlmostEqual(self.limiter.tokens(\"b\"), 2.0)\n\n    def test_first_bucket_is_created_at_first_use(self):\n        limiter = KeyedLimiter(1, 1, clock=self.clock)\n        self.clock.advance(600)\n        self.assertTrue(limiter.allow(\"late\"))\n        self.assertFalse(limiter.allow(\"late\"))  # no credit for existing idle\n\n    def test_cost_and_retry_after_per_key(self):\n        self.assertTrue(self.limiter.allow(\"a\", cost=2))\n        self.assertEqual(self.limiter.retry_after(\"a\"), 0.0)\n        self.assertAlmostEqual(self.limiter.retry_after(\"a\", cost=2), 1.0)\n        self.assertFalse(self.limiter.allow(\"a\", cost=2))\n        self.clock.advance(1.0)\n        self.assertTrue(self.limiter.allow(\"a\", cost=2))\n\n    def test_unhashable_key_raises_type_error(self):\n        with self.assertRaises(TypeError):\n            self.limiter.allow([\"a\"])\n\n    def test_invalid_cost_for_key_raises_value_error(self):\n        for bad in (0, -3, 4, float(\"nan\")):\n            with self.assertRaises(ValueError):\n                self.limiter.allow(\"a\", cost=bad)\n            with self.assertRaises(ValueError):\n                self.limiter.retry_after(\"a\", cost=bad)\n        self.assertEqual(len(self.limiter), 0)\n\n    def test_invalid_construction(self):\n        for bad in (0, -1):\n            with self.assertRaises(ValueError):\n                KeyedLimiter(bad, 1, clock=self.clock)\n            with self.assertRaises(ValueError):\n                KeyedLimiter(10, bad, clock=self.clock)\n        with self.assertRaises(TypeError):\n            KeyedLimiter(10, 1, clock=\"monotonic\")\n\n    def test_keys_and_repr(self):\n        self.limiter.allow(\"a\")\n        self.limiter.allow(\"b\")\n        self.assertEqual(sorted(self.limiter.keys), [\"a\", \"b\"])\n        self.assertIn(\"keys=2\", repr(self.limiter))\n\n    def test_default_clock(self):\n        limiter = KeyedLimiter(1, 50)\n        self.assertTrue(limiter.allow(\"a\"))\n        deadline = time.monotonic() + 0.5\n        while not limiter.allow(\"a\"):\n            if time.monotonic() > deadline:\n                self.fail(\"bucket never refilled with the default clock\")\n        self.assertLess(limiter.retry_after(\"a\"), 0.1)\n\n    def test_wait_helper_matches_retry_after(self):\n        \"\"\"Sanity check: waiting retry_after() seconds really lets you in.\"\"\"\n        self.limiter.allow(\"a\", cost=3)\n        wait = self.limiter.retry_after(\"a\", cost=3)\n        self.assertAlmostEqual(wait, 3.0)\n        self.clock.advance(wait)\n        self.assertTrue(self.limiter.allow(\"a\", cost=3))\n        self.assertFalse(self.limiter.allow(\"a\", cost=3))\n\n\nclass RealTimeSmokeTest(unittest.TestCase):\n    def test_refill_in_wall_clock_time(self):\n        b = TokenBucket(1, 20)  # a token every 50 ms\n        self.assertTrue(b.allow())\n        self.assertFalse(b.allow())\n        time.sleep(0.06)\n        self.assertTrue(b.allow())\n        self.assertLess(b.retry_after(), 0.05)\n        self.assertTrue(math.isfinite(b.tokens))\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+    "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-6_hdpbkf\\ws\\test_ratelimit.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Created file successfully: test_ratelimit.py"
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python -m unittest -v test_ratelimit.py 2>&1"
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "python : test_buckets_refill_independently (test_ratelimit.KeyedLimiterTests.test_buckets_refill_independently) ... ok\r\nAt line:1 char:1\r\n+ python -m unittest -v test_ratelimit.py 2>&1\r\n+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : NotSpecified: (test_buckets_re...nde",
+   "out_tail": "ata\\Local\\Temp\\agb-6_hdpbkf\\ws\\test_ratelimit.py\", line 326, in test_refill_in_wall_cl\r\nock_time\r\n    self.assertLess(b.retry_after(), 0.05)\r\nAssertionError: 0.05 not less than 0.05\r\n----------------------------------------------------------------------\r\nRan 38 tests in 0.096s\r\nFAILED (failures=2)\r\n",
+   "command": "python -m unittest -v test_ratelimit.py 2>&1",
+   "exit_code": 1
+  },
+  {
+   "tool": "edit",
+   "args": {
+    "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-6_hdpbkf\\ws\\ratelimit.py",
+    "oldString": "def _check_positive(name, value):\n    \"\"\"Validate that ``value`` is a real number greater than zero.\"\"\"\n    if isinstance(value, bool) or not isinstance(value, (int, float)):\n        raise TypeError(\"%s must be a number, got %r\" % (name, value))\n    number = float(value)\n    if math.isnan(number) or not number > 0:\n        raise ValueError(\"%s must be positive, got %r\" % (name, value))\n    return number",
+    "newString": "def _check_positive(name, value):\n    \"\"\"Validate that ``value`` is a real number greater than zero.\"\"\"\n    if isinstance(value, bool) or not isinstance(value, (int, float)):\n        raise TypeError(\"%s must be a number, got %r\" % (name, value))\n    number = float(value)\n    if math.isnan(number) or not number > 0:\n        raise ValueError(\"%s must be positive, got %r\" % (name, value))\n    return number\n\n\ndef _check_cost(capacity, cost):\n    \"\"\"Validate a request cost against ``capacity`` and return it as a float.\"\"\"\n    number = _check_positive(\"cost\", cost)\n    tolerance = _REAL_TOLERANCE * max(1.0, abs(capacity))\n    if number > capacity + tolerance:\n        raise ValueError(\"cost %r exceeds capacity %r\" % (cost, capacity))\n    return number"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Edited ratelimit.py (1 replacement)"
+  },
+  {
+   "tool": "edit",
+   "args": {
+    "newString": "    def _check_cost(self, cost):\n        return _check_cost(self._capacity, cost)",
+    "oldString": "    def _check_cost(self, cost):\n        value = _check_positive(\"cost\", cost)\n        if value > self._capacity + self._eps:\n            raise ValueError(\n                \"cost %r exceeds capacity %r\" % (cost, self._capacity)\n            )\n        return value",
+    "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-6_hdpbkf\\ws\\ratelimit.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Edited ratelimit.py (1 replacement)"
+  },
+  {
+   "tool": "edit",
+   "args": {
+    "newString": "    def allow(self, key, cost=1):\n        \"\"\"Spend ``cost`` tokens from ``key``'s bucket.\n\n        The cost is checked before a bucket is created, so a rejected request\n        cannot leave state behind for a bogus key.\n        \"\"\"\n        value = _check_cost(self._capacity, cost)\n        return self._bucket(key).allow(value)\n\n    def retry_after(self, key, cost=1):\n        \"\"\"Seconds until ``key`` could pay ``cost`` (0 if it can now).\"\"\"\n        value = _check_cost(self._capacity, cost)\n        return self._bucket(key).retry_after(value)",
+    "oldString": "    def allow(self, key, cost=1):\n        \"\"\"Spend ``cost`` tokens from ``key``'s bucket.\"\"\"\n        return self._bucket(key).allow(cost)\n\n    def retry_after(self, key, cost=1):\n        \"\"\"Seconds until ``key`` could pay ``cost`` (0 if it can now).\"\"\"\n        return self._bucket(key).retry_after(cost)",
+    "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-6_hdpbkf\\ws\\ratelimit.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Edited ratelimit.py (1 replacement)"
+  },
+  {
+   "tool": "edit",
+   "args": {
+    "newString": "    def test_refill_in_wall_clock_time(self):\n        b = TokenBucket(1, 40)  # a token every 25 ms\n        self.assertTrue(b.allow())\n        self.assertFalse(b.allow())\n        time.sleep(0.03)\n        self.assertTrue(b.allow())\n        self.assertLess(b.retry_after(), 0.05)\n        self.assertTrue(math.isfinite(b.tokens))",
+    "oldString": "    def test_refill_in_wall_clock_time(self):\n        b = TokenBucket(1, 20)  # a token every 50 ms\n        self.assertTrue(b.allow())\n        self.assertFalse(b.allow())\n        time.sleep(0.06)\n        self.assertTrue(b.allow())\n        self.assertLess(b.retry_after(), 0.05)\n        self.assertTrue(math.isfinite(b.tokens))",
+    "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-6_hdpbkf\\ws\\test_ratelimit.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Edited test_ratelimit.py (1 replacement)"
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python -m unittest test_ratelimit.py 2>&1 | Select-Object -Last 8; python -m unittest test_ratelimit.py 2>&1 | Select-Object -Last 4; python -m unittest discover -p \"test_*.py\" 2>&1 | Select-Object -Last 4",
+    "timeout": 180000
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "python : ......................................\r\nAt line:1 char:1\r\n+ python -m unittest test_ratelimit.py 2>&1 | Select-Object -Last 8; py ...\r\n+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : NotSpecified: (......................................:String) [], RemoteException",
+   "out_tail": "------------------------------------\r\nRan 38 tests in 0.052s\r\nOK\r\n----------------------------------------------------------------------\r\nRan 38 tests in 0.063s\r\nFAILED (failures=1)\r\n----------------------------------------------------------------------\r\nRan 38 tests in 0.060s\r\nFAILED (failures=1)\r\n",
+   "command": "python -m unittest test_ratelimit.py 2>&1 | Select-Object -Last 8; python -m unittest test_ratelimit.py 2>&1 | Select-Object -Last 4; python -m unittest discover -p \"test_*.py\" 2>&1 | Select-Object -Last 4",
+   "exit_code": 1
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python -m unittest test_ratelimit.py 2>&1 | Out-String -Stream | Where-Object {$_ -notmatch '^\\+|CategoryInfo|FullyQualified|^At line|~~~~'} | Select-Object -Last 25",
+    "timeout": 120000
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "python : ......................................\r\n \r\n----------------------------------------------------------------------\r\nRan 38 tests in 0.055s\r\n\r\nOK\r\n",
+   "command": "python -m unittest test_ratelimit.py 2>&1 | Out-String -Stream | Where-Object {$_ -notmatch '^\\+|CategoryInfo|FullyQualified|^At line|~~~~'} | Select-Object -Last 25",
+   "exit_code": 1
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "for ($i=0; $i -lt 12; $i++) { $out = python -m unittest test_ratelimit.py 2>&1 | Out-String; if ($out -match 'FAIL:|ERROR:') { $out | Out-File -Append faillog.txt } }; if (Test-Path faillog.txt) { Get-Content faillog.txt | Select-Object -First 40 } else { 'all runs passed' }",
+    "timeout": 300000
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "all runs passed\r\n",
+   "command": "for ($i=0; $i -lt 12; $i++) { $out = python -m unittest test_ratelimit.py 2>&1 | Out-String; if ($out -match 'FAIL:|ERROR:') { $out | Out-File -Append faillog.txt } }; if (Test-Path faillog.txt) { Get-Content faillog.txt | Select-Object -First 40 } else { 'all runs passed' }",
+   "exit_code": 0
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "$names=@(); for ($i=0; $i -lt 25; $i++) { $out = python -m unittest test_ratelimit.py 2>&1 | Out-String; foreach ($m in ([regex]::Matches($out,'(?m)^(FAIL|ERROR): (\\S+) \\(([^)]+)\\)'))) { $names += $m.Groups[3].Value } }; if ($names.Count) { $names | Group-Object | ForEach-Object { \"$($_.Count) x $($_.Name)\" } } else { '25 clean runs' }",
+    "timeout": 300000
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "4 x test_ratelimit.RealTimeSmokeTest.test_refill_in_wall_clock_time\r\n",
+   "command": "$names=@(); for ($i=0; $i -lt 25; $i++) { $out = python -m unittest test_ratelimit.py 2>&1 | Out-String; foreach ($m in ([regex]::Matches($out,'(?m)^(FAIL|ERROR): (\\S+) \\(([^)]+)\\)'))) { $names += $m.Groups[3].Value } }; if ($names.Count) { $names | Group-Object | ForEach-Object { \"$($_.Count) x $($_.Name)\" } } else { '25 clean runs' }",
+   "exit_code": 0
+  },
+  {
+   "tool": "edit",
+   "args": {
+    "newString": "class RealTimeSmokeTest(unittest.TestCase):\n    \"\"\"Poll the real clock instead of asserting on a fixed sleep length:\n    Windows timer granularity makes bare ``sleep`` bounds flaky.\"\"\"\n\n    def test_refill_in_wall_clock_time(self):\n        rate = 40  # one token per 25 ms\n        b = TokenBucket(1, rate)\n        self.assertTrue(b.allow())\n        self.assertFalse(b.allow())\n\n        start = time.monotonic()\n        while not b.allow():\n            if time.monotonic() - start > 2.0:\n                self.fail(\"bucket never refilled against the real clock\")\n            time.sleep(0.005)\n\n        # The token arrived on the order of 1/rate, not instantly and not never.\n        self.assertGreater(time.monotonic() - start, 0.9 / rate)\n        self.assertLessEqual(b.retry_after(), 1 / rate + 0.1)\n        self.assertTrue(math.isfinite(b.tokens))",
+    "oldString": "class RealTimeSmokeTest(unittest.TestCase):\n    def test_refill_in_wall_clock_time(self):\n        b = TokenBucket(1, 40)  # a token every 25 ms\n        self.assertTrue(b.allow())\n        self.assertFalse(b.allow())\n        time.sleep(0.03)\n        self.assertTrue(b.allow())\n        self.assertLess(b.retry_after(), 0.05)\n        self.assertTrue(math.isfinite(b.tokens))",
+    "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-6_hdpbkf\\ws\\test_ratelimit.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Edited test_ratelimit.py (1 replacement)"
+  },
+  {
+   "tool": "edit",
+   "args": {
+    "newString": "        deadline = time.monotonic() + 0.5\n        while not limiter.allow(\"a\"):\n            if time.monotonic() > deadline:\n                self.fail(\"bucket never refilled with the default clock\")\n            time.sleep(0.001)\n        self.assertLess(limiter.retry_after(\"a\"), 0.1)",
+    "oldString": "        deadline = time.monotonic() + 0.5\n        while not limiter.allow(\"a\"):\n            if time.monotonic() > deadline:\n                self.fail(\"bucket never refilled with the default clock\")\n        self.assertLess(limiter.retry_after(\"a\"), 0.1)",
+    "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-6_hdpbkf\\ws\\test_ratelimit.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Edited test_ratelimit.py (1 replacement)"
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "$names=@(); for ($i=0; $i -lt 25; $i++) { $out = python -m unittest test_ratelimit.py 2>&1 | Out-String; foreach ($m in ([regex]::Matches($out,'(?m)^(FAIL|ERROR): (\\S+) \\(([^)]+)\\)'))) { $names += $m.Groups[3].Value } }; if ($names.Count) { $names | Group-Object | ForEach-Object { \"$($_.Count) x $($_.Name)\" } } else { '25 clean runs' }",
+    "timeout": 300000
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "25 clean runs\r\n",
+   "command": "$names=@(); for ($i=0; $i -lt 25; $i++) { $out = python -m unittest test_ratelimit.py 2>&1 | Out-String; foreach ($m in ([regex]::Matches($out,'(?m)^(FAIL|ERROR): (\\S+) \\(([^)]+)\\)'))) { $names += $m.Groups[3].Value } }; if ($names.Count) { $names | Group-Object | ForEach-Object { \"$($_.Count) x $($_.Name)\" } } else { '25 clean runs' }",
+   "exit_code": 0
+  },
+  {
+   "tool": "read",
+   "args": {
+    "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-6_hdpbkf\\ws\\ratelimit.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Read file C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-6_hdpbkf\\ws\\ratelimit.py, lines 1-190\n1: \"\"\"Token-bucket rate limiting.\n2: \n3: ``TokenBucket`` holds up to ``capacity`` tokens and refills at\n4: ``refill_per_sec`` tokens per second.  ``KeyedLimiter`` keeps one independent\n5: bucket per key (per cli",
+   "out_tail": "tly available to ``key``.\n185: \n186:         An unknown key has no bucket yet, so it reports a full one, which is\n187:         what it would get on its first request.\n188:         \"\"\"\n189:         bucket = self._buckets.get(key)\n190:         return self._capacity if bucket is None else bucket.tokens"
+  },
+  {
+   "tool": "edit",
+   "args": {
+    "newString": "import math\nimport time",
+    "oldString": "from __future__ import annotations\n\nimport math\nimport time",
+    "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-6_hdpbkf\\ws\\ratelimit.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Edited ratelimit.py (1 replacement)"
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python -m unittest test_ratelimit.py 2>&1 | Out-String -Stream | Where-Object {$_ -notmatch 'CategoryInfo|FullyQualified|^\\+ |^At line|~~~~'} | Select-Object -Last 6\npython - <<'PY'\nfrom ratelimit import TokenBucket, KeyedLimiter\nt = 0.0\nclock = lambda: t\nb = TokenBucket(3, 2, clock=clock)\nprint(\"full:\", b.tokens, b.allow(), b.allow(), b.allow(), b.allow())\nprint(\"retry_after:\", b.retry_after(), \"tokens:\", b.tokens)\nt += 1.0\nprint(\"after 1s:\", b.tokens, b.allow(cost=2))\nk = KeyedLimiter(2, 1, clock=clock)\nprint(k.allow(\"a\"), k.allow(\"a\"), k.allow(\"a\"), k.allow(\"b\"), k.retry_after(\"a\", 2))\ntry:\n    b.allow(cost=99)\nexcept ValueError as e:\n    print(\"ValueError:\", e)\nPY",
+    "timeout": 120000
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "At line:2 char:11\r\n+ python - <<'PY'\r\n+           ~\r\nMissing file specification after redirection operator.\r\nAt line:2 char:10\r\n+ python - <<'PY'\r\n+          ~\r\nThe '<' operator is reserved for future use.\r\nAt line:2 char:11\r\n+ python - <<'PY'\r\n+           ~\r\nThe '<' operator is reserved for future ",
+   "out_tail": "      ~~~~~~~~\r\nUnexpected token 'b.tokens' in expression or statement.\r\nNot all parse errors were reported.  Correct the reported errors and try again.\r\n    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException\r\n    + FullyQualifiedErrorId : MissingFileSpecification\r\n \r\n",
+   "command": "python -m unittest test_ratelimit.py 2>&1 | Out-String -Stream | Where-Object {$_ -notmatch 'CategoryInfo|FullyQualified|^\\+ |^At line|~~~~'} | Select-Object -Last 6\npython - <<'PY'\nfrom ratelimit import TokenBucket, KeyedLimiter\nt = 0.0\nclock = lambda: t\nb = TokenBucket(3, 2, clock=clock)\nprint(\"full:\", b.tokens, b.allow(), b.allow(), b.allow(), b.allow())\nprint(\"retry_after:\", b.retry_after(), \"tokens:\", b.tokens)\nt += 1.0\nprint(\"after 1s:\", b.tokens, b.allow(cost=2))\nk = KeyedLimiter(2, 1, clock=clock)\nprint(k.allow(\"a\"), k.allow(\"a\"), k.allow(\"a\"), k.allow(\"b\"), k.retry_after(\"a\", 2))\ntry:\n    b.allow(cost=99)\nexcept ValueError as e:\n    print(\"ValueError:\", e)\nPY",
+   "exit_code": 1
+  },
+  {
+   "tool": "write",
+   "args": {
+    "content": "\"\"\"Quick manual demo: python demo.py\"\"\"\n\nfrom ratelimit import KeyedLimiter, TokenBucket\n\nt = 0.0\n\n\ndef clock():\n    return t\n\n\nb = TokenBucket(3, 2, clock=clock)\nprint(\"starts full:\", b.tokens)\nprint(\"burst:\", [b.allow() for _ in range(4)])\nprint(\"retry_after 1 token:\", b.retry_after(), \"tokens:\", b.tokens)\nt += 1.0\nprint(\"after 1s -> tokens:\", b.tokens, \"allow(cost=2):\", b.allow(cost=2))\n\nk = KeyedLimiter(2, 1, clock=clock)\nprint(\"a,a,a,b:\", k.allow(\"a\"), k.allow(\"a\"), k.allow(\"a\"), k.allow(\"b\"))\nprint(\"retry_after a (cost 2):\", k.retry_after(\"a\", 2), \"tokens b:\", k.tokens(\"b\"))\n\nfor bad in (lambda: TokenBucket(0, 1), lambda: TokenBucket(5, -1), lambda: b.allow(cost=0), lambda: b.allow(cost=4)):\n    try:\n        bad()\n    except ValueError as exc:\n        print(\"ValueError:\", exc)\n",
+    "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-6_hdpbkf\\ws\\demo.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Created file successfully: demo.py"
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python demo.py 2>&1 | Out-String; python -m unittest test_ratelimit.py 2>&1 | Out-String -Stream | Where-Object {$_ -notmatch 'CategoryInfo|FullyQualified|^\\+ |^At line|~~~~|RemoteException'} | Select-Object -Last 5",
+    "timeout": 120000
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "starts full: 3.0\r\nburst: [True, True, True, False]\r\nretry_after 1 token: 0.5 tokens: 0.0\r\nafter 1s -> tokens: 2.0 allow(cost=2): True\r\na,a,a,b: True True False True\r\nretry_after a (cost 2): 2.0 tokens b: 1.0\r\nValueError: capacity must be positive, got 0\r\nValueError: refill_per_sec must be positive, ",
+   "out_tail": "ns b: 1.0\r\nValueError: capacity must be positive, got 0\r\nValueError: refill_per_sec must be positive, got -1\r\nValueError: cost must be positive, got 0\r\nValueError: cost 4 exceeds capacity 3.0\r\n\r\n \r\n----------------------------------------------------------------------\r\nRan 38 tests in 0.048s\r\n\r\nOK\r\n",
+   "command": "python demo.py 2>&1 | Out-String; python -m unittest test_ratelimit.py 2>&1 | Out-String -Stream | Where-Object {$_ -notmatch 'CategoryInfo|FullyQualified|^\\+ |^At line|~~~~|RemoteException'} | Select-Object -Last 5",
+   "exit_code": 1
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python -m unittest test_ratelimit.py 2>$null; \"unittest exit code: $LASTEXITCODE\"; python -m compileall -q ratelimit.py test_ratelimit.py demo.py; \"compile exit: $LASTEXITCODE\"",
+    "timeout": 120000
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "unittest exit code: 0\r\ncompile exit: 0\r\n",
+   "command": "python -m unittest test_ratelimit.py 2>$null; \"unittest exit code: $LASTEXITCODE\"; python -m compileall -q ratelimit.py test_ratelimit.py demo.py; \"compile exit: $LASTEXITCODE\"",
+   "exit_code": 0
+  }
+ ],
+ "answer": " last refill, capped at `capacity` (no banked credit while idle).\n- `tokens` property returns the current float balance without consuming anything.\n- `allow(cost=1)` spends `cost` and returns `True`, or returns `False` leaving the bucket byte-for-byte untouched.\n- `retry_after(cost=1)` returns `0.0` when the cost would pass now, otherwise `(cost - tokens) / refill_per_sec`; it never consumes tokens.\n- `ValueError` for non-positive/NaN `capacity`, `refill_per_sec`, or `cost`, and for `cost > capacity`; `TypeError` for non-numeric arguments or a non-callable clock. Validation runs before any state change.\n- A tiny relative epsilon (1e-9 of capacity) stops float round-off from denying a bucket that refilled to exactly `cost`. A clock that moves backwards is ignored rather than refunding or erasing tokens.\n\n**`KeyedLimiter(capacity, refill_per_sec, clock=time.monotonic)`**\n- `allow(key, cost=1)` with one independent bucket per key, created lazily on first use so an idle-then-first-seen key gets a fresh full bucket.\n- Also `retry_after(key, cost=1)`, `tokens(key)`, `keys`, `len()`, `in`. Cost is validated before the bucket is created, so rejected requests for bogus keys can't leak per-key state.\n\n**Test result:** `python -m unittest test_ratelimit.py` → `Ran 38 tests ... OK` (exit 0). The one timing-sensitive test originally slept a fixed interval and failed in 4 of 25 runs on Windows timer granularity, so it now polls against a deadline; 25 consecutive runs since then were clean.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "agent_usage": {
+  "input": 395217,
+  "output": 9198
+ },
+ "raw_tool_events": [
+  "{\"type\":\"tool_use\",\"timestamp\":1797055900619,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e0e79b001L1AZ0b0bmpvxQl\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e0e2e4001TDnLOS8cH7Mn5f\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-9f726023f8d28b5c\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python --version; python -c \\\"print('ok')\\\"\"},\"output\":\"Python 3.12.10\\r\\nok\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"Python 3.12.10\\r\\nok\\r\\n\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\": \\\"python --version; python -c \\\\\\\"print('ok')\\\\\\\"\\\"}\"},\"time\":{\"start\":1797055899547,\"end\":1797055900619}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797055900743,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e0e995001uuMaB3TGLW173S\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e0e2e4001TDnLOS8cH7Mn5f\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-9997f9943424a05e\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"dir\"},\"output\":\"(no output, exit code 0)\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"(no output, exit code 0)\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\": \\\"dir\\\"}\"},\"time\":{\"start\":1797055900053,\"end\":1797055900743}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797055956222,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e171aa002TUpecn9aaKkt8G\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e0ec51001MwzwggkRu8ubx7\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-8c58a0dba2b75b4b\",\"tool\":\"write\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-6_hdpbkf\\\\ws\\\\ratelimit.py\",\"content\":\"\\\"\\\"\\\"Token-bucket rate limiting.\\n\\n``TokenBucket`` holds up to ``capacity`` tokens and refills at\\n``refill_per_sec`` tokens per second.  ``KeyedLimiter`` keeps one independent\\nbucket per key (per client, tenant, IP, ...).\\n\\nTime comes from ``clock()``, which defaults to :func:`time.monotonic`; any\\nzero-argument callable returning seconds works, which makes the classes easy\\nto drive from a fake clock in tests.\\n\\\"\\\"\\\"\\n\\nfrom __future__ import annotations\\n\\nimport math\\nimport time\\n\\n__all__ = [\\\"TokenBucket\\\", \\\"KeyedLimiter\\\"]\\n\\n_REAL_TOLERANCE = 1e-9  # relative slack used for float comparisons\\n\\n\\ndef _check_positive(name, value):\\n    \\\"\\\"\\\"Validate that ``value`` is a real number greater than zero.\\\"\\\"\\\"\\n    if isinstance(value, bool) or not i",
+  "{\"type\":\"tool_use\",\"timestamp\":1797055961170,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e1cecb001WxP4yDNdcERQcE\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e1c506001VeT4T63muMgUCy\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-a05792cc4550527c\",\"tool\":\"edit\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-6_hdpbkf\\\\ws\\\\ratelimit.py\",\"oldString\":\"    def tokens(self, key):\\n        \\\"\\\"\\\"Tokens currently available to ``key`` (0 if the key is unknown).\\\"\\\"\\\"\\n        bucket = self._buckets.get(key)\\n        return 0.0 if bucket is None else bucket.tokens\",\"newString\":\"    def tokens(self, key):\\n        \\\"\\\"\\\"Tokens currently available to ``key``.\\n\\n        An unknown key has no bucket yet, so it reports a full one, which is\\n        what it would get on its first request.\\n        \\\"\\\"\\\"\\n        bucket = self._buckets.get(key)\\n        return self._capacity if bucket is None else bucket.tokens\"},\"output\":\"Edited ratelimit.py (1 replacement)\",\"title\":\"edit\",\"metadata\":{\"metadata\":{\"files\":[{\"file\":\"ratelimit.py\",\"patch\":\"Index: ratelimit.py\\n===========================================================",
+  "{\"type\":\"tool_use\",\"timestamp\":1797056009236,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e1f549002PeDoI41S265VxS\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e1d85a001DuTHcRbBK721Ij\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-a3df6c0401cf6c7a\",\"tool\":\"write\",\"state\":{\"status\":\"completed\",\"input\":{\"content\":\"\\\"\\\"\\\"Tests for ratelimit.py:  python -m unittest -v test_ratelimit.py\\\"\\\"\\\"\\n\\nimport math\\nimport time\\nimport unittest\\n\\nfrom ratelimit import KeyedLimiter, TokenBucket\\n\\n\\nclass FakeClock:\\n    \\\"\\\"\\\"Manually driven clock so tests do not have to sleep.\\\"\\\"\\\"\\n\\n    def __init__(self, start=1000.0):\\n        self.now = float(start)\\n        self.calls = 0\\n\\n    def __call__(self):\\n        self.calls += 1\\n        return self.now\\n\\n    def advance(self, seconds):\\n        self.now += seconds\\n\\n\\nclass TokenBucketTests(unittest.TestCase):\\n    def setUp(self):\\n        self.clock = FakeClock()\\n\\n    def bucket(self, capacity=5, refill_per_sec=1):\\n        return TokenBucket(capacity, refill_per_sec, clock=self.clock)\\n\\n    # -- basics ----------------------------------------------------------\\n\\n    def test_starts_full(self):\\n    ",
+  "{\"type\":\"tool_use\",\"timestamp\":1797056016257,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e2ac11001jFDPNQNWU3OEP0\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e2941d001vi0LWc2lQd3QdY\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-a5f4be4d947bfcd0\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python -m unittest -v test_ratelimit.py 2>&1\"},\"output\":\"python : test_buckets_refill_independently (test_ratelimit.KeyedLimiterTests.test_buckets_refill_independently) ... ok\\r\\nAt line:1 char:1\\r\\n+ python -m unittest -v test_ratelimit.py 2>&1\\r\\n+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\\r\\n    + CategoryInfo          : NotSpecified: (test_buckets_re...ndently) ... ok:String) [], RemoteException\\r\\n    + FullyQualifiedErrorId : NativeCommandError\\r\\n \\r\\ntest_cost_and_retry_after_per_key (test_ratelimit.KeyedLimiterTests.test_cost_and_retry_after_per_key) ... ok\\r\\ntest_default_clock (test_ratelimit.KeyedLimiterTests.test_default_clock) ... ok\\r\\ntest_first_bucket_is_created_at_first_use (test_ratelimit.KeyedLimiterTests.test_first_bucket_is_created_at_first_use) \\r\\n... ok\\r\\ntest_invalid_construction (test_ratelimit.KeyedLimiterTest",
+  "{\"type\":\"tool_use\",\"timestamp\":1797056029921,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e2d0810028u8XoT5umP06JP\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e2af8a001Bd7uwxReBbegWv\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-999af9d83afdbbf2\",\"tool\":\"edit\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-6_hdpbkf\\\\ws\\\\ratelimit.py\",\"oldString\":\"def _check_positive(name, value):\\n    \\\"\\\"\\\"Validate that ``value`` is a real number greater than zero.\\\"\\\"\\\"\\n    if isinstance(value, bool) or not isinstance(value, (int, float)):\\n        raise TypeError(\\\"%s must be a number, got %r\\\" % (name, value))\\n    number = float(value)\\n    if math.isnan(number) or not number > 0:\\n        raise ValueError(\\\"%s must be positive, got %r\\\" % (name, value))\\n    return number\",\"newString\":\"def _check_positive(name, value):\\n    \\\"\\\"\\\"Validate that ``value`` is a real number greater than zero.\\\"\\\"\\\"\\n    if isinstance(value, bool) or not isinstance(value, (int, float)):\\n        raise TypeError(\\\"%s must be a number, got %r\\\" % (name, value))\\n    number = float(value)\\n    if math.isnan(number) or not number > 0:\\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797056033790,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e2efb0001NOUVSfKPqEmnE9\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e2e4e9001l5RKp1728Facq3\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-b407b6c59ba1cc98\",\"tool\":\"edit\",\"state\":{\"status\":\"completed\",\"input\":{\"newString\":\"    def _check_cost(self, cost):\\n        return _check_cost(self._capacity, cost)\",\"oldString\":\"    def _check_cost(self, cost):\\n        value = _check_positive(\\\"cost\\\", cost)\\n        if value > self._capacity + self._eps:\\n            raise ValueError(\\n                \\\"cost %r exceeds capacity %r\\\" % (cost, self._capacity)\\n            )\\n        return value\",\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-6_hdpbkf\\\\ws\\\\ratelimit.py\"},\"output\":\"Edited ratelimit.py (1 replacement)\",\"title\":\"edit\",\"metadata\":{\"metadata\":{\"files\":[{\"file\":\"ratelimit.py\",\"patch\":\"Index: ratelimit.py\\n===================================================================\\n--- ratelimit.py\\n+++ ratelimit.py\\n@@ -86,14 +86,9 @@\\n         # A clock that moves backwards is ignored: the bucket keeps the tokens\\n         # it already credited and waits for",
+  "{\"type\":\"tool_use\",\"timestamp\":1797056042461,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e30236002gvnX0CRUHvMNFp\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e2f406001iu3VKryqLum4Jw\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-ba2a2af49e36d6d9\",\"tool\":\"edit\",\"state\":{\"status\":\"completed\",\"input\":{\"newString\":\"    def allow(self, key, cost=1):\\n        \\\"\\\"\\\"Spend ``cost`` tokens from ``key``'s bucket.\\n\\n        The cost is checked before a bucket is created, so a rejected request\\n        cannot leave state behind for a bogus key.\\n        \\\"\\\"\\\"\\n        value = _check_cost(self._capacity, cost)\\n        return self._bucket(key).allow(value)\\n\\n    def retry_after(self, key, cost=1):\\n        \\\"\\\"\\\"Seconds until ``key`` could pay ``cost`` (0 if it can now).\\\"\\\"\\\"\\n        value = _check_cost(self._capacity, cost)\\n        return self._bucket(key).retry_after(value)\",\"oldString\":\"    def allow(self, key, cost=1):\\n        \\\"\\\"\\\"Spend ``cost`` tokens from ``key``'s bucket.\\\"\\\"\\\"\\n        return self._bucket(key).allow(cost)\\n\\n    def retry_after(self, key, cost=1):\\n        \\\"\\\"\\\"Seconds until ``key`` could pay ``cost`` (0 if it can now).\\\"\\\"\\\"",
+  "{\"type\":\"tool_use\",\"timestamp\":1797056047199,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e31dd8001F9LufnthyIBqRh\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e315e6001dP2yyUmIPIieUD\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-a12d7935a2e0d3c0\",\"tool\":\"edit\",\"state\":{\"status\":\"completed\",\"input\":{\"newString\":\"    def test_refill_in_wall_clock_time(self):\\n        b = TokenBucket(1, 40)  # a token every 25 ms\\n        self.assertTrue(b.allow())\\n        self.assertFalse(b.allow())\\n        time.sleep(0.03)\\n        self.assertTrue(b.allow())\\n        self.assertLess(b.retry_after(), 0.05)\\n        self.assertTrue(math.isfinite(b.tokens))\",\"oldString\":\"    def test_refill_in_wall_clock_time(self):\\n        b = TokenBucket(1, 20)  # a token every 50 ms\\n        self.assertTrue(b.allow())\\n        self.assertFalse(b.allow())\\n        time.sleep(0.06)\\n        self.assertTrue(b.allow())\\n        self.assertLess(b.retry_after(), 0.05)\\n        self.assertTrue(math.isfinite(b.tokens))\",\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-6_hdpbkf\\\\ws\\\\test_ratelimit.py\"},\"output\":\"Edited test_ratelimit.py (1 replacement)\",\"title\":\"edit\",\"metadata\":{\"",
+  "{\"type\":\"tool_use\",\"timestamp\":1797056051770,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e332af0017XShImFJ95n8fb\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e328670012sDgOae7ZMx7XR\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-acd2f1bd36ae8943\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python -m unittest test_ratelimit.py 2>&1 | Select-Object -Last 8; python -m unittest test_ratelimit.py 2>&1 | Select-Object -Last 4; python -m unittest discover -p \\\"test_*.py\\\" 2>&1 | Select-Object -Last 4\",\"timeout\":180000},\"output\":\"python : ......................................\\r\\nAt line:1 char:1\\r\\n+ python -m unittest test_ratelimit.py 2>&1 | Select-Object -Last 8; py ...\\r\\n+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\\r\\n    + CategoryInfo          : NotSpecified: (......................................:String) [], RemoteException\\r\\n    + FullyQualifiedErrorId : NativeCommandError\\r\\n \\r\\n----------------------------------------------------------------------\\r\\nRan 38 tests in 0.052s\\r\\nOK\\r\\n----------------------------------------------------------------------\\r\\nRan 38 tests in 0.063s\\r\\nFAILED (failures=1)\\r\\n------------------",
+  "{\"type\":\"tool_use\",\"timestamp\":1797056061561,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e35787001Ic4KooNVWUU0W8\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e33a43001etqcMmkxyRHUcL\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-a5f575a24cc498e9\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python -m unittest test_ratelimit.py 2>&1 | Out-String -Stream | Where-Object {$_ -notmatch '^\\\\+|CategoryInfo|FullyQualified|^At line|~~~~'} | Select-Object -Last 25\",\"timeout\":120000},\"output\":\"python : ......................................\\r\\n \\r\\n----------------------------------------------------------------------\\r\\nRan 38 tests in 0.055s\\r\\n\\r\\nOK\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":1},\"content\":[{\"type\":\"text\",\"text\":\"python : ......................................\\r\\n \\r\\n----------------------------------------------------------------------\\r\\nRan 38 tests in 0.055s\\r\\n\\r\\nOK\\r\\n\"},{\"type\":\"text\",\"text\":\"Exit code: 1\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\": \\\"python -m unittest test_ratelimit.py 2>&1 | Out-String -Stre",
+  "{\"type\":\"tool_use\",\"timestamp\":1797056067585,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e366750018t7nceujvu6tgu\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e36081001ynK6NNFLuvAoOA\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-91e0a2ca933eab71\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"for ($i=0; $i -lt 12; $i++) { $out = python -m unittest test_ratelimit.py 2>&1 | Out-String; if ($out -match 'FAIL:|ERROR:') { $out | Out-File -Append faillog.txt } }; if (Test-Path faillog.txt) { Get-Content faillog.txt | Select-Object -First 40 } else { 'all runs passed' }\",\"timeout\":300000},\"output\":\"all runs passed\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"all runs passed\\r\\n\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\": \\\"for ($i=0; $i -lt 12; $i++) { $out = python -m unittest test_ratelimit.py 2>&1 | Out-String; if ($out -match 'FAIL:|ERROR:') { $out | Out-File -Append faillog.txt } }; if (Test-Path faillog.txt) { Get-Content faillog.txt | Select-Object -First 40 } else { 'all runs passed' }\\\", \\\"ti",
+  "{\"type\":\"tool_use\",\"timestamp\":1797056086553,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e3a9fc001702B9azWeK2p0z\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e3780a0013SOeTTh6MhTYsB\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-ab94d5f5c40ad5df\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"$names=@(); for ($i=0; $i -lt 25; $i++) { $out = python -m unittest test_ratelimit.py 2>&1 | Out-String; foreach ($m in ([regex]::Matches($out,'(?m)^(FAIL|ERROR): (\\\\S+) \\\\(([^)]+)\\\\)'))) { $names += $m.Groups[3].Value } }; if ($names.Count) { $names | Group-Object | ForEach-Object { \\\"$($_.Count) x $($_.Name)\\\" } } else { '25 clean runs' }\",\"timeout\":300000},\"output\":\"4 x test_ratelimit.RealTimeSmokeTest.test_refill_in_wall_clock_time\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"4 x test_ratelimit.RealTimeSmokeTest.test_refill_in_wall_clock_time\\r\\n\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\": \\\"$names=@(); for ($i=0; $i -lt 25; $i++) { $out = python -m unittest test_ratelimit.py 2>&1 | Out-String; foreach",
+  "{\"type\":\"tool_use\",\"timestamp\":1797056099729,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e3e309001tvDM2taLA27bF5\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e3c2210013pts4PXsu4mUqS\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-8dc1e357f68913df\",\"tool\":\"edit\",\"state\":{\"status\":\"completed\",\"input\":{\"newString\":\"class RealTimeSmokeTest(unittest.TestCase):\\n    \\\"\\\"\\\"Poll the real clock instead of asserting on a fixed sleep length:\\n    Windows timer granularity makes bare ``sleep`` bounds flaky.\\\"\\\"\\\"\\n\\n    def test_refill_in_wall_clock_time(self):\\n        rate = 40  # one token per 25 ms\\n        b = TokenBucket(1, rate)\\n        self.assertTrue(b.allow())\\n        self.assertFalse(b.allow())\\n\\n        start = time.monotonic()\\n        while not b.allow():\\n            if time.monotonic() - start > 2.0:\\n                self.fail(\\\"bucket never refilled against the real clock\\\")\\n            time.sleep(0.005)\\n\\n        # The token arrived on the order of 1/rate, not instantly and not never.\\n        self.assertGreater(time.monotonic() - start, 0.9 / rate)\\n        self.assertLessEqual(b.retry_after(), 1 / rate + 0.1)\\n        self.assertTrue(m",
+  "{\"type\":\"tool_use\",\"timestamp\":1797056110433,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e414e0001XgchDygzNkZcFF\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e3f59a001q1z0N7n5ef2u1I\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-ad6356bececf64a5\",\"tool\":\"edit\",\"state\":{\"status\":\"completed\",\"input\":{\"newString\":\"        deadline = time.monotonic() + 0.5\\n        while not limiter.allow(\\\"a\\\"):\\n            if time.monotonic() > deadline:\\n                self.fail(\\\"bucket never refilled with the default clock\\\")\\n            time.sleep(0.001)\\n        self.assertLess(limiter.retry_after(\\\"a\\\"), 0.1)\",\"oldString\":\"        deadline = time.monotonic() + 0.5\\n        while not limiter.allow(\\\"a\\\"):\\n            if time.monotonic() > deadline:\\n                self.fail(\\\"bucket never refilled with the default clock\\\")\\n        self.assertLess(limiter.retry_after(\\\"a\\\"), 0.1)\",\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-6_hdpbkf\\\\ws\\\\test_ratelimit.py\"},\"output\":\"Edited test_ratelimit.py (1 replacement)\",\"title\":\"edit\",\"metadata\":{\"metadata\":{\"files\":[{\"file\":\"test_ratelimit.py\",\"patch\":\"Index: test_ratelimit.py\\n============================",
+  "{\"type\":\"tool_use\",\"timestamp\":1797056117632,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e42489001491S24InA39K8y\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e41f69001tc3JFw6EQbhpH8\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-9d7aacacb9e994fe\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"$names=@(); for ($i=0; $i -lt 25; $i++) { $out = python -m unittest test_ratelimit.py 2>&1 | Out-String; foreach ($m in ([regex]::Matches($out,'(?m)^(FAIL|ERROR): (\\\\S+) \\\\(([^)]+)\\\\)'))) { $names += $m.Groups[3].Value } }; if ($names.Count) { $names | Group-Object | ForEach-Object { \\\"$($_.Count) x $($_.Name)\\\" } } else { '25 clean runs' }\",\"timeout\":300000},\"output\":\"25 clean runs\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"25 clean runs\\r\\n\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\": \\\"$names=@(); for ($i=0; $i -lt 25; $i++) { $out = python -m unittest test_ratelimit.py 2>&1 | Out-String; foreach ($m in ([regex]::Matches($out,'(?m)^(FAIL|ERROR): (\\\\\\\\S+) \\\\\\\\(([^)]+)\\\\\\\\)'))) { $names += $m.Groups[3].V",
+  "{\"type\":\"tool_use\",\"timestamp\":1797056121646,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e449c4002nN59ChELsZaLSo\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e43b89001q3JjjIERRBTqPE\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-bb21af3546d634c0\",\"tool\":\"read\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-6_hdpbkf\\\\ws\\\\ratelimit.py\"},\"output\":\"Read file C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-6_hdpbkf\\\\ws\\\\ratelimit.py, lines 1-190\\n1: \\\"\\\"\\\"Token-bucket rate limiting.\\n2: \\n3: ``TokenBucket`` holds up to ``capacity`` tokens and refills at\\n4: ``refill_per_sec`` tokens per second.  ``KeyedLimiter`` keeps one independent\\n5: bucket per key (per client, tenant, IP, ...).\\n6: \\n7: Time comes from ``clock()``, which defaults to :func:`time.monotonic`; any\\n8: zero-argument callable returning seconds works, which makes the classes easy\\n9: to drive from a fake clock in tests.\\n10: \\\"\\\"\\\"\\n11: \\n12: from __future__ import annotations\\n13: \\n14: import math\\n15: import time\\n16: \\n17: __all__ = [\\\"TokenBucket\\\", \\\"KeyedLimiter\\\"]\\n18: \\n19: _REAL_TOLERANCE = 1e-9  # relative slack used for float comp",
+  "{\"type\":\"tool_use\",\"timestamp\":1797056126814,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e457c9002aeRxon27r90emH\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e44b36001TFS2TGbVijEmot\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-b45f4aaac2ad26ba\",\"tool\":\"edit\",\"state\":{\"status\":\"completed\",\"input\":{\"newString\":\"import math\\nimport time\",\"oldString\":\"from __future__ import annotations\\n\\nimport math\\nimport time\",\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-6_hdpbkf\\\\ws\\\\ratelimit.py\"},\"output\":\"Edited ratelimit.py (1 replacement)\",\"title\":\"edit\",\"metadata\":{\"metadata\":{\"files\":[{\"file\":\"ratelimit.py\",\"patch\":\"Index: ratelimit.py\\n===================================================================\\n--- ratelimit.py\\n+++ ratelimit.py\\n@@ -8,10 +8,8 @@\\n zero-argument callable returning seconds works, which makes the classes easy\\n to drive from a fake clock in tests.\\n \\\"\\\"\\\"\\n \\n-from __future__ import annotations\\n-\\n import math\\n import time\\n \\n __all__ = [\\\"TokenBucket\\\", \\\"KeyedLimiter\\\"]\\n\",\"status\":\"modified\",\"additions\":0,\"deletions\":2}],\"truncated\":false},\"content\":[{\"type\":\"text\",\"text\":\"Edited ratelimit.py (1 replacement)\"}],\"",
+  "{\"type\":\"tool_use\",\"timestamp\":1797056134983,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e467db001k1ik8HHqTXmDgQ\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e45f650019H4dWxEXi1eL9C\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-82aedf548c05cd99\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python -m unittest test_ratelimit.py 2>&1 | Out-String -Stream | Where-Object {$_ -notmatch 'CategoryInfo|FullyQualified|^\\\\+ |^At line|~~~~'} | Select-Object -Last 6\\npython - <<'PY'\\nfrom ratelimit import TokenBucket, KeyedLimiter\\nt = 0.0\\nclock = lambda: t\\nb = TokenBucket(3, 2, clock=clock)\\nprint(\\\"full:\\\", b.tokens, b.allow(), b.allow(), b.allow(), b.allow())\\nprint(\\\"retry_after:\\\", b.retry_after(), \\\"tokens:\\\", b.tokens)\\nt += 1.0\\nprint(\\\"after 1s:\\\", b.tokens, b.allow(cost=2))\\nk = KeyedLimiter(2, 1, clock=clock)\\nprint(k.allow(\\\"a\\\"), k.allow(\\\"a\\\"), k.allow(\\\"a\\\"), k.allow(\\\"b\\\"), k.retry_after(\\\"a\\\", 2))\\ntry:\\n    b.allow(cost=99)\\nexcept ValueError as e:\\n    print(\\\"ValueError:\\\", e)\\nPY\",\"timeout\":120000},\"output\":\"At line:2 char:11\\r\\n+ python - <<'PY'\\r\\n+           ~\\r\\nMissing file specification after redirection operat",
+  "{\"type\":\"tool_use\",\"timestamp\":1797056139992,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e483fc002eWXm49OeKxEtbb\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e47f4f00191fKX4xOePL4hi\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-91a7b3cda251799b\",\"tool\":\"write\",\"state\":{\"status\":\"completed\",\"input\":{\"content\":\"\\\"\\\"\\\"Quick manual demo: python demo.py\\\"\\\"\\\"\\n\\nfrom ratelimit import KeyedLimiter, TokenBucket\\n\\nt = 0.0\\n\\n\\ndef clock():\\n    return t\\n\\n\\nb = TokenBucket(3, 2, clock=clock)\\nprint(\\\"starts full:\\\", b.tokens)\\nprint(\\\"burst:\\\", [b.allow() for _ in range(4)])\\nprint(\\\"retry_after 1 token:\\\", b.retry_after(), \\\"tokens:\\\", b.tokens)\\nt += 1.0\\nprint(\\\"after 1s -> tokens:\\\", b.tokens, \\\"allow(cost=2):\\\", b.allow(cost=2))\\n\\nk = KeyedLimiter(2, 1, clock=clock)\\nprint(\\\"a,a,a,b:\\\", k.allow(\\\"a\\\"), k.allow(\\\"a\\\"), k.allow(\\\"a\\\"), k.allow(\\\"b\\\"))\\nprint(\\\"retry_after a (cost 2):\\\", k.retry_after(\\\"a\\\", 2), \\\"tokens b:\\\", k.tokens(\\\"b\\\"))\\n\\nfor bad in (lambda: TokenBucket(0, 1), lambda: TokenBucket(5, -1), lambda: b.allow(cost=0), lambda: b.allow(cost=4)):\\n    try:\\n        bad()\\n    except ValueError as exc:\\n        print(\\\"ValueError:\\\", ",
+  "{\"type\":\"tool_use\",\"timestamp\":1797056144110,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e49c5d0016eZM3nz3P64iki\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e492e0001iJLS4gD7NVETua\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-a77d0de970a12064\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python demo.py 2>&1 | Out-String; python -m unittest test_ratelimit.py 2>&1 | Out-String -Stream | Where-Object {$_ -notmatch 'CategoryInfo|FullyQualified|^\\\\+ |^At line|~~~~|RemoteException'} | Select-Object -Last 5\",\"timeout\":120000},\"output\":\"starts full: 3.0\\r\\nburst: [True, True, True, False]\\r\\nretry_after 1 token: 0.5 tokens: 0.0\\r\\nafter 1s -> tokens: 2.0 allow(cost=2): True\\r\\na,a,a,b: True True False True\\r\\nretry_after a (cost 2): 2.0 tokens b: 1.0\\r\\nValueError: capacity must be positive, got 0\\r\\nValueError: refill_per_sec must be positive, got -1\\r\\nValueError: cost must be positive, got 0\\r\\nValueError: cost 4 exceeds capacity 3.0\\r\\n\\r\\n \\r\\n----------------------------------------------------------------------\\r\\nRan 38 tests in 0.048s\\r\\n\\r\\nOK\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":fa",
+  "{\"type\":\"tool_use\",\"timestamp\":1797056147136,\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"part\":{\"partID\":\"prt_268e4aaa2001U11efNuPUfyObb\",\"sessionID\":\"ses_d971f2048ffes4edM9UK8y61cw\",\"messageID\":\"msg_268e4a2f6001W7Z7sDQeUU4uYO\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-be890ea9bbf490ac\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python -m unittest test_ratelimit.py 2>$null; \\\"unittest exit code: $LASTEXITCODE\\\"; python -m compileall -q ratelimit.py test_ratelimit.py demo.py; \\\"compile exit: $LASTEXITCODE\\\"\",\"timeout\":120000},\"output\":\"unittest exit code: 0\\r\\ncompile exit: 0\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"unittest exit code: 0\\r\\ncompile exit: 0\\r\\n\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\": \\\"python -m unittest test_ratelimit.py 2>$null; \\\\\\\"unittest exit code: $LASTEXITCODE\\\\\\\"; python -m compileall -q ratelimit.py test_ratelimit.py demo.py; \\\\\\\"compile exit: $LASTEXITCODE\\\\\\\"\\\", \\\"timeout\\\": 120000}\"},\"time\":{\"start\":1797056146082,\"end\":1797056147136}}}}\n"
+ ],
+ "net": {
+  "requests": 24,
+  "prompt_tokens": 395839,
+  "completion_tokens": 15159,
+  "cached_tokens": 318400,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 1,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 22.2,
+  "models": [
+   "auto"
+  ],
+  "routed_models": {
+   "qwen/qwen3-vl-30b-a3b": 1,
+   "qwen/qwen3.8-flash-next": 23
+  },
+  "answered_models": [
+   "qwen3-vl-30b",
+   "qwen3.8-flash-next"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797055898.3276577,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797055898.656681,
+   "end": 1797055899.2291272,
+   "bytes": 2695,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 10,
+   "answered_model": "qwen3-vl-30b",
+   "prompt_tokens": 622,
+   "completion_tokens": 9,
+   "cached_tokens": 0,
+   "routed_model": "qwen/qwen3-vl-30b-a3b"
+  },
+  {
+   "start": 1797055898.343266,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797055898.9969482,
+   "end": 1797055900.141029,
+   "bytes": 8269,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 32,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 5285,
+   "completion_tokens": 126,
+   "cached_tokens": 0,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797055900.7575283,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797055901.3423138,
+   "end": 1797055956.204029,
+   "bytes": 305749,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 1290,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 5450,
+   "completion_tokens": 3437,
+   "cached_tokens": 3200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797055956.2292495,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797055956.872121,
+   "end": 1797055961.1565738,
+   "bytes": 28000,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 113,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 8910,
+   "completion_tokens": 337,
+   "cached_tokens": 3200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797055961.183102,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797055961.707125,
+   "end": 1797056009.2280939,
+   "bytes": 297331,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 1147,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 9271,
+   "completion_tokens": 3758,
+   "cached_tokens": 6400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056009.249693,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056010.0304391,
+   "end": 1797056015.9080923,
+   "bytes": 31341,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 138,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 13053,
+   "completion_tokens": 371,
+   "cached_tokens": 6400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056016.2616913,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056017.2487588,
+   "end": 1797056029.905772,
+   "bytes": 66053,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 275,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 14812,
+   "completion_tokens": 821,
+   "cached_tokens": 11200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056029.9338665,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056030.7122898,
+   "end": 1797056033.773995,
+   "bytes": 17195,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 67,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 15657,
+   "completion_tokens": 224,
+   "cached_tokens": 12800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056033.7996824,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056036.0457842,
+   "end": 1797056042.4436285,
+   "bytes": 28690,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 111,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 15905,
+   "completion_tokens": 384,
+   "cached_tokens": 12800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056042.4692836,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056043.4225786,
+   "end": 1797056047.1755204,
+   "bytes": 22440,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 86,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 16313,
+   "completion_tokens": 321,
+   "cached_tokens": 12800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056047.2011766,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056048.2747233,
+   "end": 1797056050.9527998,
+   "bytes": 15888,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 64,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 16659,
+   "completion_tokens": 204,
+   "cached_tokens": 14400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056051.7831097,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056053.5855036,
+   "end": 1797056061.0366142,
+   "bytes": 39325,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 172,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 17027,
+   "completion_tokens": 459,
+   "cached_tokens": 14400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056061.5721815,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056062.3789296,
+   "end": 1797056065.4698744,
+   "bytes": 13485,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 51,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 17531,
+   "completion_tokens": 166,
+   "cached_tokens": 14400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056067.5913916,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056068.5870676,
+   "end": 1797056082.4812965,
+   "bytes": 73424,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 325,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 17715,
+   "completion_tokens": 809,
+   "cached_tokens": 14400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056086.566564,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056087.8014772,
+   "end": 1797056099.7049053,
+   "bytes": 66760,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 278,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 18556,
+   "completion_tokens": 795,
+   "cached_tokens": 16000,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056099.7305474,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056100.8945231,
+   "end": 1797056110.4206135,
+   "bytes": 54208,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 233,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 19376,
+   "completion_tokens": 605,
+   "cached_tokens": 16000,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056110.4456136,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056111.1300392,
+   "end": 1797056113.6613462,
+   "bytes": 14802,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 57,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 20006,
+   "completion_tokens": 219,
+   "cached_tokens": 17600,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056117.6459446,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056118.4397476,
+   "end": 1797056121.6335597,
+   "bytes": 17226,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 73,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 20244,
+   "completion_tokens": 182,
+   "cached_tokens": 17600,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056121.6486053,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056122.492982,
+   "end": 1797056126.7915173,
+   "bytes": 19831,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 83,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 22793,
+   "completion_tokens": 244,
+   "cached_tokens": 17600,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056126.8168192,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056127.753953,
+   "end": 1797056134.785252,
+   "bytes": 29824,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 117,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 23061,
+   "completion_tokens": 379,
+   "cached_tokens": 20800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056134.9880147,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056135.9597933,
+   "end": 1797056139.9866729,
+   "bytes": 27941,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 105,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 23884,
+   "completion_tokens": 350,
+   "cached_tokens": 20800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056140.0046704,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056141.195626,
+   "end": 1797056143.550629,
+   "bytes": 15828,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 64,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 24255,
+   "completion_tokens": 183,
+   "cached_tokens": 20800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056144.1129398,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056144.974301,
+   "end": 1797056146.759619,
+   "bytes": 16230,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 66,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 24614,
+   "completion_tokens": 199,
+   "cached_tokens": 22400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056147.1490588,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056147.8265772,
+   "end": 1797056155.2214086,
+   "bytes": 45787,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 205,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 24840,
+   "completion_tokens": 577,
+   "cached_tokens": 22400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  }
+ ]
+}

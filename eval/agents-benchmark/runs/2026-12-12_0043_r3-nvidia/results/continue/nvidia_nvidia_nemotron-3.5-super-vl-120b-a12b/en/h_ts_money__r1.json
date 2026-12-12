@@ -1,0 +1,491 @@
+{
+ "agent": "continue",
+ "agent_version": "1.5.47",
+ "model": "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "lang": "en",
+ "task": "h_ts_money",
+ "level": 3,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [],
+ "started": "second",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "src/money.ts exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "typed: exports type Money and annotated functions",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "only erasable syntax (no enum / namespace)",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "module loads with node's type stripping",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "parseMoney: 12.5 USD, 12.50 EUR, -3 TRY, 0.07 USD",
+   "ok": true,
+   "info": "[{'cents': 1250, 'currency': 'USD'}, {'cents': 1250, 'currency': 'EUR'}, {'cents': -300, 'currency': 'TRY'}, {'cents': 7, 'currency': 'USD'}]"
+  },
+  {
+   "cat": "F",
+   "name": "parseMoney rejects bad text (7 forms)",
+   "ok": true,
+   "info": "['ERR', 'ERR', 'ERR', 'ERR', 'ERR', 'ERR', 'ERR']"
+  },
+  {
+   "cat": "F",
+   "name": "add sums cents; mixed currencies throw",
+   "ok": true,
+   "info": "{'cents': 425, 'currency': 'EUR'} ERR"
+  },
+  {
+   "cat": "F",
+   "name": "format: 2 decimals and sign",
+   "ok": true,
+   "info": "['12.50 EUR', '-3.05 TRY', '0.07 USD', '-0.07 USD']"
+  },
+  {
+   "cat": "F",
+   "name": "allocate: 100 / [1,1,1] = 34, 33, 33",
+   "ok": true,
+   "info": "[{'cents': 34, 'currency': 'USD'}, {'cents': 33, 'currency': 'USD'}, {'cents': 33, 'currency': 'USD'}]"
+  },
+  {
+   "cat": "F",
+   "name": "allocate: 1000 / [70,30] = 700, 300",
+   "ok": true,
+   "info": "[{'cents': 700, 'currency': 'EUR'}, {'cents': 300, 'currency': 'EUR'}]"
+  },
+  {
+   "cat": "F",
+   "name": "allocate: 5 cents to 7 shares",
+   "ok": true,
+   "info": "[{'cents': 1, 'currency': 'TRY'}, {'cents': 1, 'currency': 'TRY'}, {'cents': 1, 'currency': 'TRY'}, {'cents': 1, 'currency': 'TRY'}, {'cents': 1, 'currency': 'T"
+  },
+  {
+   "cat": "F",
+   "name": "allocate rejects empty or non-positive ratios",
+   "ok": true,
+   "info": "['ERR', 'ERR', 'ERR']"
+  },
+  {
+   "cat": "Q",
+   "name": "no float money (no parseFloat / toFixed on amounts)",
+   "ok": true,
+   "info": ""
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 01:52:20",
+ "status": "ok",
+ "wall_s": 60.1,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "List",
+   "args": {
+    "dirpath": "."
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Files in C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-_nqe3o57\\ws:\nREADME.md (file, 175 bytes)"
+  },
+  {
+   "tool": "Write",
+   "args": {
+    "filepath": "src/money.ts",
+    "content": "export type Money = { cents: number; currency: string };\n\nconst MONEY_RE = /^(-?\\d+(\\.\\d{1,2})?)\\s+([A-Z]{3})$/;\n\nexport function parseMoney(text: string): Money {\n  const match = text.trim().match(MONEY_RE);\n  if (!match) {\n    throw new Error(`Invalid money format: ${text}`);\n  }\n  const [, amount, , currency] = match;\n  const [whole, frac = \"\"] = amount.split(\".\");\n  const cents = Math.abs(pars"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Successfully created file: src/money.ts"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "node --version && node src/money.ts 2>&1 || true"
+   },
+   "ok": false,
+   "web": false,
+   "command": "node --version && node src/money.ts 2>&1 || true",
+   "out_head": "Error executing tool Bash: Error (exit code 1): At line:1 char:16\r\n+ node --version && node src/money.ts 2>&1 || true\r\n+                ~~\r\nThe token '&&' is not a valid statement separator in this version.\r\nAt line:1 char:42\r\n+ node --version && node src/money.ts 2>&1 || true\r\n+                    ",
+   "out_tail": "e --version && node src/money.ts 2>&1 || true\r\n+                                          ~~\r\nThe token '||' is not a valid statement separator in this version.\r\n    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException\r\n    + FullyQualifiedErrorId : InvalidEndOfLine\r\n \r\n",
+   "error": "errored"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "node --version"
+   },
+   "ok": true,
+   "web": false,
+   "command": "node --version",
+   "out_head": "v26.13.0\r\n"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "node src/money.ts 2>&1 || true"
+   },
+   "ok": false,
+   "web": false,
+   "command": "node src/money.ts 2>&1 || true",
+   "out_head": "Error executing tool Bash: Error (exit code 1): At line:1 char:24\r\n+ node src/money.ts 2>&1 || true\r\n+                        ~~\r\nThe token '||' is not a valid statement separator in this version.\r\n    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException\r\n    + FullyQual",
+   "out_tail": "it code 1): At line:1 char:24\r\n+ node src/money.ts 2>&1 || true\r\n+                        ~~\r\nThe token '||' is not a valid statement separator in this version.\r\n    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException\r\n    + FullyQualifiedErrorId : InvalidEndOfLine\r\n \r\n",
+   "error": "errored"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "node src/money.ts 2>&1"
+   },
+   "ok": true,
+   "web": false,
+   "command": "node src/money.ts 2>&1"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "node --input-type=module -e \"import {parseMoney, add, format, allocate} from './src/money.ts'; console.log(format(parseMoney('12.5 USD'))); console.log(format(parseMoney('-3 TRY'))); console.log(format(add(parseMoney('12.50 EUR', 'x'), parseMoney('1.00 EUR')))); console.log(JSON.stringify(allocate(parseMoney('100 USD'), [30, 30, 40]))); console.log(JSON.stringify(allocate(parseMoney('100 USD'), [1, 1, 1])));\""
+   },
+   "ok": true,
+   "web": false,
+   "command": "node --input-type=module -e \"import {parseMoney, add, format, allocate} from './src/money.ts'; console.log(format(parseMoney('12.5 USD'))); console.log(format(parseMoney('-3 TRY'))); console.log(format(add(parseMoney('12.50 EUR', 'x'), parseMoney('1.00 EUR')))); console.log(JSON.stringify(allocate(parseMoney('100 USD'), [30, 30, 40]))); console.log(JSON.stringify(allocate(parseMoney('100 USD'), [1, 1, 1])));\"",
+   "out_head": "12.50 USD\n-3.00 TRY\n13.50 EUR\n[{\"cents\":3000,\"currency\":\"USD\"},{\"cents\":3000,\"currency\":\"USD\"},{\"cents\":4000,\"currency\":\"USD\"}]\n[{\"cents\":3334,\"currency\":\"USD\"},{\"cents\":3333,\"currency\":\"USD\"},{\"cents\":3333,\"currency\":\"USD\"}]\n"
+  },
+  {
+   "tool": "Read",
+   "args": {
+    "filepath": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-_nqe3o57\\ws\\src\\money.ts"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Content of C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-_nqe3o57\\ws\\src\\money.ts:\nexport type Money = { cents: number; currency: string };\n\nconst MONEY_RE = /^(-?\\d+(\\.\\d{1,2})?)\\s+([A-Z]{3})$/;\n\nexport function parseMoney(text: string): Money {\n  const match = text.trim().match(MONEY_RE);\n  if (!match)",
+   "out_tail": "oors += s;\n  }\n\n  const leftover = m.cents - sumFloors;\n  const result: Money[] = [];\n  for (let i = 0; i < ratios.length; i++) {\n    let cents = exactShares[i];\n    if (leftover > 0 && i < leftover) {\n      cents += 1;\n    }\n    result.push({ cents, currency: m.currency });\n  }\n\n  return result;\n}\n"
+  },
+  {
+   "tool": "MultiEdit",
+   "args": {
+    "file_path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-_nqe3o57\\ws\\src\\money.ts",
+    "edits": [
+     {
+      "old_string": "  const total = ratios.reduce((sum, r) => sum + r, 0);\n  const base = Math.floor((m.cents * ratios[0]) / total);\n  // Compute exact share for each ratio using integer arithmetic\n  const shares: number[] = [];\n  let remaining = m.cents;\n  let remainingRatio = total;\n\n  for (let i = 0; i < ratios.length; i++) {\n    const r = ratios[i];\n    if (i === ratios.length - 1) {\n      shares.push(remaining);\n    } else {\n      const share = Math.floor((m.cents * r) / total);\n      shares.push(share);\n      remaining -= share;\n      remainingRatio -= r;\n    }\n  }\n\n  // Distribute leftover cents one each to the first shares\n  // We need to recompute: floor each, then give remainder to first N",
+      "new_string": "  const total = ratios.reduce((sum, r) => sum + r, 0);\n\n  // Floor each share, then distribute leftover cents one each to the first shares"
+     },
+     {
+      "old_string": "  const exactShares: number[] = [];\n  let sumFloors = 0;\n  for (const r of ratios) {\n    const s = Math.floor((m.cents * r) / total);\n    exactShares.push(s);\n    sumFloors += s;\n  }",
+      "new_string": "  const shares: number[] = [];\n  let sumFloors = 0;\n  for (const r of ratios) {\n    const s = Math.floor((m.cents * r) / total);\n    shares.push(s);\n    sumFloors += s;\n  }"
+     },
+     {
+      "old_string": "  const leftover = m.cents - sumFloors;\n  const result: Money[] = [];\n  for (let i = 0; i < ratios.length; i++) {\n    let cents = exactShares[i];\n    if (leftover > 0 && i < leftover) {\n      cents += 1;\n    }\n    result.push({ cents, currency: m.currency });\n  }",
+      "new_string": "  const leftover = m.cents - sumFloors;\n  const result: Money[] = [];\n  for (let i = 0; i < ratios.length; i++) {\n    let cents = shares[i];\n    if (leftover > 0 && i < leftover) {\n      cents += 1;\n    }\n    result.push({ cents, currency: m.currency });\n  }"
+     }
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Successfully edited C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-_nqe3o57\\ws\\src\\money.ts with 3 edits\nDiff:\nIndex: C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-_nqe3o57\\ws\\src\\money.ts\n===================================================================\n--- C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-_nqe3o57\\",
+   "out_tail": "h(s);\n+    shares.push(s);\n     sumFloors += s;\n   }\n \n   const leftover = m.cents - sumFloors;\n   const result: Money[] = [];\n   for (let i = 0; i < ratios.length; i++) {\n-    let cents = exactShares[i];\n+    let cents = shares[i];\n     if (leftover > 0 && i < leftover) {\n       cents += 1;\n     }\n"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "node --input-type=module -e \"import {parseMoney, add, format, allocate} from './src/money.ts'; console.log(format(parseMoney('12.5 USD'))); console.log(format(parseMoney('-3 TRY'))); console.log(format(add(parseMoney('12.50 EUR', 'x'), parseMoney('1.00 EUR')))); console.log(JSON.stringify(allocate(parseMoney('100 USD'), [30, 30, 40]))); console.log(JSON.stringify(allocate(parseMoney('100 USD'), [1, 1, 1]))); console.log(JSON.stringify(allocate(parseMoney('100 USD'), [1]))); try { allocate(parseMoney('100 USD'), []); } catch(e) { console.log('empty:', e.message); } try { allocate(parseMoney('100 USD'), [1, -1]); } catch(e) { console.log('neg:', e.message); } try { add(parseMoney('1 USD'), parseMoney('1 EUR')); } catch(e) { console.log('curr:', e.message); } try { parseMoney('12.5 US'); } catch(e) { console.log('bad:', e.message); }\""
+   },
+   "ok": true,
+   "web": false,
+   "command": "node --input-type=module -e \"import {parseMoney, add, format, allocate} from './src/money.ts'; console.log(format(parseMoney('12.5 USD'))); console.log(format(parseMoney('-3 TRY'))); console.log(format(add(parseMoney('12.50 EUR', 'x'), parseMoney('1.00 EUR')))); console.log(JSON.stringify(allocate(parseMoney('100 USD'), [30, 30, 40]))); console.log(JSON.stringify(allocate(parseMoney('100 USD'), [1, 1, 1]))); console.log(JSON.stringify(allocate(parseMoney('100 USD'), [1]))); try { allocate(parseMoney('100 USD'), []); } catch(e) { console.log('empty:', e.message); } try { allocate(parseMoney('100 USD'), [1, -1]); } catch(e) { console.log('neg:', e.message); } try { add(parseMoney('1 USD'), parseMoney('1 EUR')); } catch(e) { console.log('curr:', e.message); } try { parseMoney('12.5 US'); } catch(e) { console.log('bad:', e.message); }\"",
+   "out_head": "12.50 USD\n-3.00 TRY\n13.50 EUR\n[{\"cents\":3000,\"currency\":\"USD\"},{\"cents\":3000,\"currency\":\"USD\"},{\"cents\":4000,\"currency\":\"USD\"}]\n[{\"cents\":3334,\"currency\":\"USD\"},{\"cents\":3333,\"currency\":\"USD\"},{\"cents\":3333,\"currency\":\"USD\"}]\n[{\"cents\":10000,\"currency\":\"USD\"}]\nempty: Cannot allocate over an empty ra",
+   "out_tail": "000,\"currency\":\"USD\"}]\n[{\"cents\":3334,\"currency\":\"USD\"},{\"cents\":3333,\"currency\":\"USD\"},{\"cents\":3333,\"currency\":\"USD\"}]\n[{\"cents\":10000,\"currency\":\"USD\"}]\nempty: Cannot allocate over an empty ratio list\nneg: Ratio must be positive: -1\ncurr: Cannot add USD and EUR\nbad: Invalid money format: 12.5 US\n"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "node src/money.ts 2>&1; echo \"exit: $?\""
+   },
+   "ok": true,
+   "web": false,
+   "command": "node src/money.ts 2>&1; echo \"exit: $?\"",
+   "out_head": "exit: True\r\n"
+  }
+ ],
+ "answer": "The module is complete at `src/money.ts` and runs directly with `node src/money.ts` (Node.js type stripping). All exports work:\n\n- `parseMoney` — parses \"12.5 USD\", \"-3 TRY\", etc., validates 3-letter currency and ≤2 decimals\n- `add` — throws on different currencies\n- `format` — always 2 decimals with leading minus\n- `allocate` — distributes leftover cents to first shares, throws on empty or non-positive ratios\n\nNo floating-point math — everything is integer cents. Erasable TypeScript syntax only (no `enum`, `namespace`, or parameter properties).",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "agent_usage": {
+  "input": 55431,
+  "output": 8423
+ },
+ "net": {
+  "requests": 12,
+  "prompt_tokens": 55431,
+  "completion_tokens": 8423,
+  "cached_tokens": 17344,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 1,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 7.2,
+  "models": [
+   "nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797029480.065579,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797029480.604491,
+   "end": 1797029512.1466484,
+   "bytes": 434987,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 1577,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 2762,
+   "completion_tokens": 5432,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797029512.1716237,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797029512.7262666,
+   "end": 1797029516.918126,
+   "bytes": 6800,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 13,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 2844,
+   "completion_tokens": 824,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797029516.9493184,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797029517.5298753,
+   "end": 1797029520.3595328,
+   "bytes": 3574,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 11,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 3660,
+   "completion_tokens": 67,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797029520.5615964,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797029521.1730788,
+   "end": 1797029521.4068785,
+   "bytes": 3508,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 11,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 3864,
+   "completion_tokens": 51,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797029521.57876,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797029522.2365956,
+   "end": 1797029522.5327032,
+   "bytes": 3250,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 10,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 3917,
+   "completion_tokens": 57,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797029522.720144,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797029523.3167977,
+   "end": 1797029523.611716,
+   "bytes": 3793,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 12,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 4063,
+   "completion_tokens": 58,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797029523.8326335,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797029524.455887,
+   "end": 1797029525.7307823,
+   "bytes": 9756,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 32,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 4112,
+   "completion_tokens": 238,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797029525.9444761,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797029526.550816,
+   "end": 1797029529.8243022,
+   "bytes": 30787,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 110,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 4385,
+   "completion_tokens": 444,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797029529.839848,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797029530.4687612,
+   "end": 1797029534.118085,
+   "bytes": 6153,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 13,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 5260,
+   "completion_tokens": 726,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1797029534.144046,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797029534.7236009,
+   "end": 1797029536.1279397,
+   "bytes": 3272,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 7,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 6528,
+   "completion_tokens": 297,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1797029536.3473551,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797029536.9573836,
+   "end": 1797029537.2855086,
+   "bytes": 3304,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 10,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 6988,
+   "completion_tokens": 60,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1797029537.6999056,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797029538.3016944,
+   "end": 1797029539.1780002,
+   "bytes": 14926,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 54,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 7048,
+   "completion_tokens": 169,
+   "cached_tokens": 4336
+  }
+ ]
+}

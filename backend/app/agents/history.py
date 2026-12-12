@@ -18,7 +18,7 @@ from .stream_parser import attrs
 from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 from .learning import _shown_tokens  # noqa: F401
 from .runstate import ACTION_KINDS  # noqa: F401
 
@@ -68,7 +68,7 @@ def _kept_reads(messages: list[dict], first: int, budget: int) -> set:
     three turns took away the files the model had just read: it read style.css twelve times in 80 steps ("I need the
     class names again"), forgot, read again - the reading loop users saw in every long task."""
     if budget <= 0:
-        return set()
+        return _Kept()
     changed: dict[str, int] = {}
     calls: dict[str, tuple[str, dict]] = {}
     reads: list[tuple[tuple, str, int]] = []  # (id, file key, size)
@@ -102,7 +102,7 @@ def _kept_reads(messages: list[dict], first: int, budget: int) -> set:
                 rng = f"{head.group(2)}-{head.group(3)}" if head else json.dumps(
                     {k: v for k, v in a.items() if k != "path"}, sort_keys=True)
                 reads.append(((i, j), f"{_pkey(path)}#{rng}", len(b.group(3))))
-    keep, seen, used = set(), set(), 0
+    keep, seen, used = _Kept(), set(), 0
     for rid, key, size in reversed(reads):
         path = key.split("#", 1)[0]
         if not path or key in seen or changed.get(path, -1) > rid[0] or used + size > budget:
@@ -110,7 +110,13 @@ def _kept_reads(messages: list[dict], first: int, budget: int) -> set:
         seen.add(key)
         used += size
         keep.add(rid)
+    # Older copies of a read whose newest copy stays whole: shortening them takes nothing away from the model.
+    keep.superseded = {rid for rid, key, _ in reads if key in seen and rid not in keep}  # type: ignore[attr-defined]
     return keep
+
+
+class _Kept(set):
+    superseded: set = set()
 
 
 LOOKUP_TOOLS = {"read_file", "read_document", "list_dir", "search_code", "fetch_url", "use_skill", "web_search",
@@ -135,7 +141,10 @@ def drop_file_copy(body: str) -> str:
             "the later results; read_file it only for a part you edit]")
 
 
-def shrink_old_steps(messages: list[dict], first: int, keep_reads: int = 0) -> int:
+SHRINK_BATCH = 8  # cloud: the shortening window moves in steps of this many messages (see shrink_old_steps)
+
+
+def shrink_old_steps(messages: list[dict], first: int, keep_reads: int = 0, memo: dict | None = None) -> int:
     """Every turn sends the whole task again, so each finished step made all later turns longer: whole files the
     model wrote (in its tool calls) and long tool outputs, read again on every call (19K -> 34K tokens in one task,
     minutes before the first token, dropped connections). Older steps keep their beginning and end; the last
@@ -144,6 +153,16 @@ def shrink_old_steps(messages: list[dict], first: int, keep_reads: int = 0) -> i
     keep_reads characters (see _kept_reads), so it does not have to read them again. Returns how many lookup results
     (reads, listings, searches, pages, skills) were shortened now: the caller lets those calls run again."""
     end = len(messages) - KEEP_RECENT
+    if memo is not None:
+        # FINDINGS2 X2 (2026-12-11): moved one message per turn, the window rewrote one earlier message in every
+        # request (a write_file body 2,697 -> 285 characters on 120B), so the provider's prompt cache ended there each
+        # time. With a memo (the cloud: shortening runs every turn) the boundary moves only every SHRINK_BATCH
+        # messages, and nothing is rewritten between two moves: a few turns of a slightly longer prompt that stays
+        # cached, instead of a cache miss on every turn.
+        end = first + max(0, end - first) // SHRINK_BATCH * SHRINK_BATCH
+        if memo.get("end") == end:
+            return 0
+        memo["end"] = end
     kept = _kept_reads(messages, first, keep_reads)
     lost = 0
     # How much of an old tool output stays: 1.1K characters on a small window, up to 16K on a large one (a 1M window
@@ -177,7 +196,11 @@ def shrink_old_steps(messages: list[dict], first: int, keep_reads: int = 0) -> i
                 if b.group(2) in ("read_file", "read_document") and len(body) > 1500:
                     # F5: a read not kept is out of date (the file changed since) or over the read budget: shortened
                     # like the same read in a native tool message, not left whole because it is under `room`.
-                    lost += 1
+                    # FINDINGS2 step 7 (2026-12-11): an older copy of a file read again (and still whole in its
+                    # newer read) is not lost. Counted, every repeat of one read shortened the copy before it, the
+                    # context epoch moved on each turn, and 44 identical reads of api/server.py were never seen as a
+                    # loop by the round guard (EVREN, l3_rest_api, until the 60-turn budget).
+                    lost += (_i, j) not in kept.superseded
                     return b.group(1) + _short(body, 700, 400, "this tool output") + b.group(4)
                 if len(body) <= room + 400:
                     return b.group(0)
@@ -197,7 +220,7 @@ def shrink_old_steps(messages: list[dict], first: int, keep_reads: int = 0) -> i
                 if (i, None) not in kept and (stale_read or len(content) > room + 400):
                     m["content"] = (_short(content, 700, 400, "this tool output") if stale_read
                                     else _short(content, head, tail, "this tool output"))
-                    lost += m.get("name") in LOOKUP_TOOLS
+                    lost += m.get("name") in LOOKUP_TOOLS and (i, None) not in kept.superseded
             elif m.get("role") == "assistant":
                 # tag protocol: file contents inside <tool name="write_file" ...>...</tool>
                 m["content"] = re.sub(
@@ -215,21 +238,37 @@ def shrink_old_steps(messages: list[dict], first: int, keep_reads: int = 0) -> i
     return lost
 
 
-def _history(session_id: str, before_id: int | None = None, limit: int = HISTORY_MESSAGES) -> list[dict]:
-    """Messages after the last compression point, preceded by the stored summary."""
+def _history(session_id: str, before_id: int | None = None, limit: int = HISTORY_MESSAGES,
+             stepped: bool = False, sent: bool | None = None) -> list[dict]:
+    """Messages after the last compression point, preceded by the stored summary. stepped: the window moves in
+    steps (local models, see KV plan 1.6); otherwise exactly the last `limit` messages, as before."""
     sess = db.query("SELECT summary, summary_upto FROM sessions WHERE id=?", (session_id,))
     summary, upto = (sess[0]["summary"], sess[0]["summary_upto"] or 0) if sess else (None, 0)
+    # KV plan 1.6 (2026-12-10), local models only: the window moves in steps, not by one task at a time. A window that
+    # dropped its oldest message at every task changed the start of the history (and the digest before it) every
+    # time, so a local server read the whole history again at every new task. Stepped, it keeps `limit` to
+    # `limit + step - 1` messages and moves by `step` at once: the prompt start stays the same for step/2 tasks.
+    # Cloud models keep the exact window (step 1).
+    step = history_step(limit) if stepped else 1
+    total = db.query("SELECT COUNT(*) AS c FROM messages WHERE session_id=? AND id>? AND id<? "
+                     "AND role IN ('user','assistant')", (session_id, upto, before_id or 1 << 62))
+    total = int(total[0]["c"]) if total else 0
+    drop = (max(0, total - limit) // step) * step
     rows = db.query("SELECT id, role, content, meta FROM messages WHERE session_id=? AND id>? AND id<? "
                     "AND role IN ('user','assistant') ORDER BY id DESC LIMIT ?",
-                    (session_id, upto, before_id or 1 << 62, limit))
+                    (session_id, upto, before_id or 1 << 62, total - drop)) if total - drop > 0 else []
     msgs = []
     for r in reversed(rows):
         content = r["content"] or ""
         if r["role"] == "assistant":
             content += _action_log(r["meta"])
+        elif (stepped if sent is None else sent) and (as_sent := _sent_request(r["meta"])):
+            # local, on a server that can go back to where that request ended: the request as it went to the model
+            # (see save_sent_request). Ollama with a hybrid model cannot, and the longer requests only cost there.
+            content = as_sent
         if content.strip():
             msgs.append({"role": r["role"], "content": content})
-    if rows and len(rows) >= limit:
+    if rows and (drop > 0 or (not stepped and len(rows) >= limit)):
         # Messages older than the window that no summary covers yet were simply left out: the model forgot them
         # without a trace (after 12 messages on a local model, 30 on a cloud one). They stay as a short digest until
         # the next summary takes them in (see _fold_overflow).
@@ -256,6 +295,38 @@ def _history(session_id: str, before_id: int | None = None, limit: int = HISTORY
 
 
 OVERFLOW_DIGEST = 40  # older messages kept as one-line digests until a summary covers them
+
+
+def save_sent_request(msg_id: int, sent: list[dict], at: int) -> None:
+    """B12: keep a task's request as the local model read it in the task's first turn (the message at index at-1 of
+    the outgoing list), so later tasks send the same bytes and a local server reuses everything up to its end."""
+    try:
+        if not msg_id or not (0 <= at - 1 < len(sent)) or sent[at - 1].get("role") != "user":
+            return
+        content = sent[at - 1].get("content")
+        if not isinstance(content, str) or not content:
+            return
+        rows = db.query("SELECT meta FROM messages WHERE id=?", (msg_id,))
+        if not rows:
+            return
+        meta = json.loads(rows[0]["meta"] or "{}")
+        meta["sent"] = content
+        db.execute("UPDATE messages SET meta=? WHERE id=?", (json.dumps(meta, ensure_ascii=False), msg_id))
+    except (ValueError, TypeError, OSError):
+        pass
+
+
+def _sent_request(meta: str | None) -> str:
+    try:
+        v = json.loads(meta or "{}").get("sent")
+        return v if isinstance(v, str) else ""
+    except (ValueError, TypeError, AttributeError):
+        return ""
+
+
+def history_step(limit: int) -> int:
+    """How many messages the history window moves at once (even: it keeps starting at a user message)."""
+    return max(2, (limit // 2) // 2 * 2)
 
 
 DIGEST_TAG = "[Earlier messages of this conversation, shortened (older than the ones below)]"
@@ -421,6 +492,15 @@ themselves), and never list an action, file or result that is not there.
 Mark unfinished or failed work as such. Output only the summary (no reasoning, no preamble)."""
 
 
+def summary_model(model: str, local: bool) -> str:
+    """KV plan 1.4 (user decision 2026-12-10): a local chat's summary is written by the cloud side model (the one that
+    already writes chat titles) when one is set up: on a CPU the summary cost minutes of prompt reading and pushed the
+    chat out of the local server's cache. Settings context.local_summary = "local" keeps it on the local model."""
+    if not local or str((load_settings().get("context") or {}).get("local_summary") or "side") == "local":
+        return model
+    return router.side_model() or model
+
+
 async def compress(session_id: str, model: str, cancel: asyncio.Event | None = None,
                    keep_recent: int | None = None, before_id: int | None = None, target: float | None = None) -> dict:
     """Summarize older messages. The `keep_recent` latest stay verbatim, fewer when they alone are larger than
@@ -451,9 +531,17 @@ async def compress(session_id: str, model: str, cancel: asyncio.Event | None = N
     opts = {"num_ctx": info["current"], "think": False, "effort": "off", "max_tokens": 768} if info["local"] else {}
     last_user = next((r["content"] for r in reversed(rows) if r["role"] == "user"), "")
     lang = reply_language(last_user, load_settings().get("language"))
-    summary = (await router.complete(model, [
-        {"role": "system", "content": COMPRESS_PROMPT + f"\nWrite the summary in {LANG_NAMES.get(lang, lang)}."},
-        {"role": "user", "content": transcript}], opts, cancel)).strip()
+    prompt = [{"role": "system", "content": COMPRESS_PROMPT + f"\nWrite the summary in {LANG_NAMES.get(lang, lang)}."},
+              {"role": "user", "content": transcript}]
+    writer, summary = summary_model(model, bool(info["local"])), ""
+    if writer != model:
+        try:
+            summary = (await router.complete(writer, prompt, {"think": False, "effort": "off", "max_tokens": 1024},
+                                             cancel)).strip()
+        except ProviderError:
+            summary = ""  # quota, network: the local model writes it after all
+    if not summary:
+        summary = (await router.complete(model, prompt, opts, cancel)).strip()
     if not summary:
         raise ProviderError("empty", "The model returned an empty summary")
     db.execute("UPDATE sessions SET summary=?, summary_upto=? WHERE id=?", (summary, old[-1]["id"], session_id))

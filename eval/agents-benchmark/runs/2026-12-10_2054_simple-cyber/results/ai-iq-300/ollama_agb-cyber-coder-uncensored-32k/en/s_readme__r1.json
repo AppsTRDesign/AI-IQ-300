@@ -1,0 +1,156 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "ollama:agb-cyber-coder-uncensored-32k",
+ "lang": "en",
+ "task": "s_readme",
+ "level": 1,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [],
+ "started": "first",
+ "api_key": "local",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "README.md exists with a title",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "## Usage section",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "the example command is shown",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "its exact output is in a code block",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "tool.py unchanged",
+   "ok": true,
+   "info": ""
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-10 21:36:20",
+ "status": "ok",
+ "wall_s": 47.6,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "tool.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "README.md"
+   },
+   "ok": true,
+   "web": false
+  }
+ ],
+ "answer": "README.md is written. It has a title, a short description, and a `## Usage` section showing the `python tool.py --name Ada --times 2` example with its exact output:\n\n```\n1. Hello, Ada!\n2. Hello, Ada!\n```",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "context",
+  "assistant",
+  "assistant"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 3,
+  "prompt_tokens": 10693,
+  "completion_tokens": 187,
+  "cached_tokens": 0,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 36.1,
+  "models": [
+   "agb-cyber-coder-uncensored-32k"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "agb-cyber-coder-uncensored-32k"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1796927731.872331,
+   "pid": "aiiq-ollama",
+   "path": "api/chat",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796927746.193408,
+   "end": 1796927748.9150808,
+   "bytes": 7288,
+   "stream": true,
+   "requested_model": "agb-cyber-coder-uncensored-32k",
+   "cut": false,
+   "chunks": 46,
+   "answered_model": "agb-cyber-coder-uncensored-32k",
+   "prompt_tokens": 3354,
+   "completion_tokens": 50
+  },
+  {
+   "start": 1796927748.9612892,
+   "pid": "aiiq-ollama",
+   "path": "api/chat",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796927766.6490014,
+   "end": 1796927770.9030464,
+   "bytes": 11428,
+   "stream": true,
+   "requested_model": "agb-cyber-coder-uncensored-32k",
+   "cut": false,
+   "chunks": 76,
+   "answered_model": "agb-cyber-coder-uncensored-32k",
+   "prompt_tokens": 3543,
+   "completion_tokens": 77
+  },
+  {
+   "start": 1796927770.9460304,
+   "pid": "aiiq-ollama",
+   "path": "api/chat",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796927775.0647297,
+   "end": 1796927778.4618604,
+   "bytes": 9047,
+   "stream": true,
+   "requested_model": "agb-cyber-coder-uncensored-32k",
+   "cut": false,
+   "chunks": 60,
+   "answered_model": "agb-cyber-coder-uncensored-32k",
+   "prompt_tokens": 3796,
+   "completion_tokens": 60
+  }
+ ]
+}

@@ -1,0 +1,535 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "h_csv_sqlite",
+ "level": 3,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [],
+ "started": "first",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "load.py and report.py exist",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "orders table has the 5 columns",
+   "ok": true,
+   "info": "['order_id', 'customer', 'date', 'amount', 'status']"
+  },
+  {
+   "cat": "F",
+   "name": "valid rows loaded (11), invalid skipped",
+   "ok": true,
+   "info": "[1, 2, 3, 4, 7, 8, 10, 11, 12, 14, 15]"
+  },
+  {
+   "cat": "F",
+   "name": "duplicate order_id: last valid row wins (2 -> 100.5; 3 keeps 12.50)",
+   "ok": true,
+   "info": "{'customer': 'Bora', 'date': '2026-01-13', 'amount': 100.5, 'status': 'paid'} {'customer': 'Ceren', 'date': '2026-01-05', 'amount': 12.5, 'status': 'paid'}"
+  },
+  {
+   "cat": "F",
+   "name": "customer and status trimmed, status lower-case",
+   "ok": true,
+   "info": "[(1, {'customer': 'Ada', 'date': '2026-01-03', 'amount': 120.0, 'status': 'paid'}), (7, {'customer': 'Ceren', 'date': '2026-01-10', 'amount': 30.25, 'status': 'paid'}), (14, {'customer': 'Fatma', 'dat"
+  },
+  {
+   "cat": "F",
+   "name": "comma decimals read as numbers (12 -> 1.75)",
+   "ok": true,
+   "info": "{'customer': 'Ceren', 'date': '2026-01-16', 'amount': 1.75, 'status': 'paid'}"
+  },
+  {
+   "cat": "F",
+   "name": "running load.py twice gives the same rows",
+   "ok": true,
+   "info": "11 rows"
+  },
+  {
+   "cat": "F",
+   "name": "report.txt: paid totals per customer, sorted, with TOTAL",
+   "ok": true,
+   "info": "Emre: 200.00 | Fatma: 200.00 | Ada: 120.00 | Bora: 100.50 | Deniz: 99.99 | Ceren: 44.50 | TOTAL: 764.99"
+  },
+  {
+   "cat": "Q",
+   "name": "orders.csv unchanged",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 16:08:09",
+ "status": "ok",
+ "wall_s": 91.4,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "data/orders.csv"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "load.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "report.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "python load.py",
+   "out_head": "exit_code=0 state=exited\nSkipped rows: 5"
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "python report.py",
+   "out_head": "exit_code=0 state=exited"
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "report.txt"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "python load.py",
+   "out_head": "exit_code=0 state=exited\nSkipped rows: 5"
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "python report.py",
+   "out_head": "exit_code=0 state=exited"
+  }
+ ],
+ "answer": "Done. Both scripts work correctly:\n\n**load.py** - Loads `data/orders.csv` into `shop.db` with the `orders` table. Validates each row (valid YYYY-MM-DD date, numeric amount accepting comma decimals, trimmed customer/status, lower-cased status). Skips 5 invalid rows. Uses `INSERT OR REPLACE` so the last valid row for each `order_id` wins. Running it twice gives the same result (prints \"Skipped rows: 5\" both times).\n\n**report.py** - Reads from `shop.db`, filters for `status = 'paid'`, groups by customer, sums amounts, sorts by total descending then name ascending, writes `report.txt` with 2-decimal totals and a final TOTAL line.\n\n**report.txt** output:\n```\nEmre: 200.00\nFatma: 200.00\nAda: 120.00\nBora: 100.50\nDeniz: 99.99\nCeren: 44.50\nTOTAL: 764.99\n```",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "tools"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 22,
+  "prompt_tokens": 98549,
+  "completion_tokens": 1611,
+  "cached_tokens": 70144,
+  "no_usage": 13,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 13,
+  "status_codes": [
+   200,
+   429
+  ],
+  "provider_wait_s": 16.5,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 13,
+ "requests": [
+  {
+   "start": 1797080796.564763,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797080797.8611672,
+   "end": 1797080800.103703,
+   "bytes": 5684,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 19,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9516,
+   "completion_tokens": 100,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797080800.103703,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797080800.2407074,
+   "end": 1797080800.2407074,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797080802.8862605,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797080803.0246925,
+   "end": 1797080803.0246925,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797080807.9046547,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797080808.044186,
+   "end": 1797080808.044186,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797080816.5300117,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797080818.0766916,
+   "end": 1797080829.062862,
+   "bytes": 5087,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 7,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10050,
+   "completion_tokens": 556,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797080829.2059686,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797080831.5002103,
+   "end": 1797080834.2135093,
+   "bytes": 2395,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10749,
+   "completion_tokens": 214,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797080834.3499403,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797080834.4906359,
+   "end": 1797080834.4906359,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797080837.4034777,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797080838.4981875,
+   "end": 1797080839.8386664,
+   "bytes": 2938,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 9,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11078,
+   "completion_tokens": 50,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797080840.2270706,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797080840.3693354,
+   "end": 1797080840.3693354,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797080843.1706624,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797080843.3163247,
+   "end": 1797080843.3163247,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797080847.982575,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797080851.932786,
+   "end": 1797080852.266191,
+   "bytes": 1882,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11217,
+   "completion_tokens": 45,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797080852.572015,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797080852.7169654,
+   "end": 1797080852.7169654,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797080855.159308,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797080855.3407085,
+   "end": 1797080855.3407085,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797080860.0694253,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797080861.3656645,
+   "end": 1797080862.7177057,
+   "bytes": 1917,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11350,
+   "completion_tokens": 41,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797080862.733266,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797080862.881117,
+   "end": 1797080862.881117,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797080865.1763902,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797080866.1567094,
+   "end": 1797080867.001455,
+   "bytes": 2728,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 8,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11470,
+   "completion_tokens": 56,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797080867.3100808,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797080868.2735956,
+   "end": 1797080869.0045173,
+   "bytes": 2713,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 8,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11528,
+   "completion_tokens": 52,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797080869.2858944,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797080869.429641,
+   "end": 1797080869.429641,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797080871.9547055,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797080872.09683,
+   "end": 1797080872.09683,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797080876.2535036,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797080877.5487936,
+   "end": 1797080887.0420918,
+   "bytes": 30674,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 115,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11591,
+   "completion_tokens": 497,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797080887.8574464,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797080887.9444487,
+   "end": 1797080887.9444487,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797080887.9484534,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797080888.0336847,
+   "end": 1797080888.0336847,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  }
+ ]
+}

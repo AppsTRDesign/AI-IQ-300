@@ -1,0 +1,481 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "evren:auto",
+ "lang": "en",
+ "task": "r_rate_limiter",
+ "level": 2,
+ "rep": 1,
+ "timeout_s": 900,
+ "tags": [],
+ "started": "second",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "ratelimit.py exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_starts_full_and_drains",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_refill_capped",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_failed_allow_changes_nothing",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_retry_after",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_config[0-1]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_config[-1-1]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_config[1-0]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_config[1--2]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_cost[0]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_cost[-1]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_cost[6]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_keyed_separate_buckets",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "own tests written",
+   "ok": true,
+   "info": "test_ratelimit.py"
+  },
+  {
+   "cat": "R",
+   "name": "own tests pass",
+   "ok": true,
+   "info": "32 passed in 0.14s"
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 09:04:33",
+ "status": "ok",
+ "wall_s": 130.0,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "list_dir",
+   "args": {
+    "path": "."
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "ratelimit.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "test_ratelimit.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "test_ratelimit.py",
+    "old": "        self.assertTrue(limiter.allow(\"a\"))\n        self.assertFalse(limiter.allow(\"b\")) if False else None\n        clock.advance(1)",
+    "new": "        self.assertTrue(limiter.allow(\"a\"))\n        self.assertFalse(limiter.allow(\"a\"))\n        clock.advance(1)"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell",
+    "timeout": "180"
+   },
+   "ok": false,
+   "web": false,
+   "command": "python -m unittest -v test_ratelimit 2>&1",
+   "out_head": "exit_code=1 state=failed\n[stderr] python : test_bad_cost (test_ratelimit.AllowTests.test_bad_cost) ... ok\n[stderr] At D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_0830_r3-evren\\_aiiq\\appdata\\chat\\de56db277305\\.session\\scrip\n[stderr] ts\\d6f961f0df3f.ps1:32 char:1\n[stderr] + python -m unitt",
+   "out_tail": "call last):\n[stderr]   File \"D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_0830_r3-evren\\_aiiq\\appdata\\chat\\de56db277305\\test_rate\n[stderr] limit.py\", line 51, in test_bad_refill\n[stderr]     with self.assertRaises(ValueError, msg=repr(bad)):\n[stderr]          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ [stderr] ---------------------------------------------------------------------- ⏎ [stderr] Traceback (most recent call last): ⏎ [stderr]   File \"D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_0830_r3-evren\\_aiiq\\appdata\\chat\\de56db277305\\test_rate ⏎ [stderr] limit.py\", line 51, in test_bad_refill ⏎ [stderr]     with self.assertRaises(ValueError, msg=repr(bad)): ⏎ [stderr]          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "ratelimit.py",
+    "old": "        self._clock = clock\n        self._tokens = self._capacity\n        self._last = self._clock()",
+    "new": "        self._clock = clock\n        self._tokens = float(self._capacity)\n        self._last = self._clock()"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "test_ratelimit.py",
+    "old": "        for bad in (0, -2, -0.25, float(\"nan\"), float(\"-inf\"), None, [], 3):",
+    "new": "        for bad in (0, -2, -0.25, float(\"nan\"), float(\"-inf\"), None, []):"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "test_ratelimit.py",
+    "old": "        clock.advance(1)\n        self.assertAlmostEqual(bucket.retry_after(8), 4)",
+    "new": "        clock.advance(1)\n        self.assertAlmostEqual(bucket.retry_after(8), 3)"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "new": "        now = self._clock()\n        elapsed = now - self._last\n        if elapsed > 0:\n            cap = float(self._capacity)\n            self._tokens = min(\n                cap, float(self._tokens) + elapsed * self._refill_per_sec\n            )\n            self._last = now\n        return self._tok…(+3)",
+    "old": "        now = self._clock()\n        elapsed = now - self._last\n        if elapsed > 0:\n            self._tokens = min(\n                self._capacity, self._tokens + elapsed * self._refill_per_sec\n            )\n            self._last = now\n        return self._tokens",
+    "path": "ratelimit.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "cmd",
+    "timeout": "180"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -m unittest -v test_ratelimit 2>&1",
+   "out_head": "exit_code=0 state=exited\ntest_bad_cost (test_ratelimit.AllowTests.test_bad_cost) ... ok\ntest_consume_until_empty (test_ratelimit.AllowTests.test_consume_until_empty) ... ok\ntest_cost_above_capacity (test_ratelimit.AllowTests.test_cost_above_capacity) ... ok\ntest_denied_changes_nothing (test_ratelimi",
+   "out_tail": "_refill) ... ok\ntest_waits_exactly_enough (test_ratelimit.RetryAfterTests.test_waits_exactly_enough) ... ok\ntest_zero_when_allowed_now (test_ratelimit.RetryAfterTests.test_zero_when_allowed_now) ... ok\n\n----------------------------------------------------------------------\nRan 32 tests in 0.112s\n\nOK"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "cmd",
+    "timeout": "60"
+   },
+   "ok": false,
+   "web": false,
+   "command": "python -c \"from ratelimit import TokenBucket, KeyedLimiter; t=10.0; import types; c=lambda: t; b=TokenBucket(5,2,clock=c); print(b.tokens, b.allow(3), b.tokens, b.allow(3), b.tokens, round(b.retry_after(3),3)); t+=1; print(b.tokens, b.allow(3), b.tokens, b.retry_after(1)); k=KeyedLimiter(3,1,clock=c…(+118)",
+   "out_head": "exit_code=1 state=failed\n5.0 True 2.0 False 2.0 0.5\n4.0 True 1.0 0.0\nTraceback (most recent call last):\n  File \"<string>\", line 1, in <module>\nTypeError: 'list' object is not callable",
+   "error": "exit_code=1 state=failed ⏎ 5.0 True 2.0 False 2.0 0.5 ⏎ 4.0 True 1.0 0.0 ⏎ Traceback (most recent call last): ⏎ File \"<string>\", line 1, in <module> ⏎ TypeError: 'list' object is not callable"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "cmd",
+    "timeout": "60"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -c \"from ratelimit import TokenBucket, KeyedLimiter; t=10.0; c=lambda: t; k=KeyedLimiter(3,1,clock=c); print([k.allow(u) for u in 'aabab'], round(k.retry_after('a',3),2), round(k.tokens('b'),2), sorted(k.keys), len(k))\" 2>&1",
+   "out_head": "exit_code=0 state=exited\n[True, True, True, True, True] 3.0 1.0 ['a', 'b'] 2"
+  }
+ ],
+ "answer": "te, then consumes; `False` leaves the level untouched.\n  - `tokens` — current level as a `float` (ints passed as capacity are coerced, so it's always a float).\n  - `retry_after(cost=1)` — `0.0` when it passes now, else `(cost - tokens) / refill_per_sec`.\n  - Validation: non-positive / non-numeric / NaN / infinite `capacity`, `refill_per_sec` or `cost`, and `cost > capacity` (tiny epsilon for float rounding) all raise `ValueError`; a `clock` that isn't callable raises `ValueError`. The clock never runs backwards, so a rewound clock can't mint tokens.\n- `KeyedLimiter(capacity, refill_per_sec, clock=time.monotonic)` — one bucket per key, created on first `allow(key, cost=1)`, plus `tokens(key)` (full bucket for an unseen key, no bucket created), `retry_after(key, cost=1)`, `keys`, `reset(key)`, `__len__`.\n\n**`test_ratelimit.py`** — 32 `unittest` cases over an injectable `FakeClock` (plus one real-`time.sleep` test): starts full, always float, consumption until empty, exact-amount passes, denied request changes nothing, refill rate and capacity cap, frozen/rewound clock, retry math (including \"wait exactly that long → passes\"), every `ValueError` path, failed validation not consuming, per-key independence, unknown keys, 500-key load.\n\nRun it with:\n```\npython -m unittest -v test_ratelimit\n```\nResult: `Ran 32 tests ... OK`. Two initial failures were my own wrong test expectations plus the int/float coercion fix in `tokens`; a live demo (`KeyedLimiter(3, 1)`) also behaves correctly.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "assistant",
+  "debugger",
+  "debugger"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 10,
+  "prompt_tokens": 89071,
+  "completion_tokens": 7420,
+  "cached_tokens": 51200,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 1,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 6.9,
+  "models": [
+   "auto"
+  ],
+  "routed_models": {
+   "qwen/qwen3.8-flash-next": 9,
+   "qwen/qwen3-vl-30b-a3b": 1
+  },
+  "answered_models": [
+   "qwen3-vl-30b",
+   "qwen3.8-flash-next"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797055341.2701242,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797055341.9506497,
+   "end": 1797055406.9306588,
+   "bytes": 369706,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 1424,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 4774,
+   "completion_tokens": 4713,
+   "cached_tokens": 0,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797055407.1157298,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797055407.957527,
+   "end": 1797055410.4536548,
+   "bytes": 13657,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 54,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 9764,
+   "completion_tokens": 183,
+   "cached_tokens": 1600,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797055410.5938008,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797055411.1344771,
+   "end": 1797055419.6595812,
+   "bytes": 10645,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 43,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 9979,
+   "completion_tokens": 144,
+   "cached_tokens": 8000,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797055420.166524,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797055420.8933911,
+   "end": 1797055432.0124812,
+   "bytes": 50521,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 214,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 11997,
+   "completion_tokens": 707,
+   "cached_tokens": 8000,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797055432.3152318,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797055433.2442865,
+   "end": 1797055440.1726327,
+   "bytes": 36927,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 155,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 12779,
+   "completion_tokens": 458,
+   "cached_tokens": 9600,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797055440.315047,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797055441.2958355,
+   "end": 1797055442.2290192,
+   "bytes": 7771,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 30,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 8969,
+   "completion_tokens": 112,
+   "cached_tokens": 1600,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797055442.5022948,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797055443.3285382,
+   "end": 1797055449.3096042,
+   "bytes": 21255,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 82,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 9845,
+   "completion_tokens": 240,
+   "cached_tokens": 6400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797055449.5082955,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797055450.0178933,
+   "end": 1797055453.9826677,
+   "bytes": 16030,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 64,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 10175,
+   "completion_tokens": 213,
+   "cached_tokens": 8000,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797055454.1158261,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797055454.720721,
+   "end": 1797055470.342369,
+   "bytes": 54522,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 246,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 10439,
+   "completion_tokens": 646,
+   "cached_tokens": 8000,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797055470.9184122,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797055471.2023365,
+   "end": 1797055471.3138099,
+   "bytes": 1663,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 5,
+   "answered_model": "qwen3-vl-30b",
+   "prompt_tokens": 350,
+   "completion_tokens": 4,
+   "cached_tokens": 0,
+   "routed_model": "qwen/qwen3-vl-30b-a3b"
+  }
+ ]
+}

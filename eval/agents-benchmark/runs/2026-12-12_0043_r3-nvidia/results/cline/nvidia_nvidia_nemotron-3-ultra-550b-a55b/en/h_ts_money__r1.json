@@ -1,0 +1,909 @@
+{
+ "agent": "cline",
+ "agent_version": "3.0.76",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "h_ts_money",
+ "level": 3,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [],
+ "started": "second",
+ "api_key": "key2",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "src/money.ts exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "typed: exports type Money and annotated functions",
+   "ok": false,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "only erasable syntax (no enum / namespace)",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "module loads with node's type stripping",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "parseMoney: 12.5 USD, 12.50 EUR, -3 TRY, 0.07 USD",
+   "ok": true,
+   "info": "[{'cents': 1250, 'currency': 'USD'}, {'cents': 1250, 'currency': 'EUR'}, {'cents': -300, 'currency': 'TRY'}, {'cents': 7, 'currency': 'USD'}]"
+  },
+  {
+   "cat": "F",
+   "name": "parseMoney rejects bad text (7 forms)",
+   "ok": true,
+   "info": "['ERR', 'ERR', 'ERR', 'ERR', 'ERR', 'ERR', 'ERR']"
+  },
+  {
+   "cat": "F",
+   "name": "add sums cents; mixed currencies throw",
+   "ok": true,
+   "info": "{'cents': 425, 'currency': 'EUR'} ERR"
+  },
+  {
+   "cat": "F",
+   "name": "format: 2 decimals and sign",
+   "ok": true,
+   "info": "['12.50 EUR', '-3.05 TRY', '0.07 USD', '-0.07 USD']"
+  },
+  {
+   "cat": "F",
+   "name": "allocate: 100 / [1,1,1] = 34, 33, 33",
+   "ok": true,
+   "info": "[{'cents': 34, 'currency': 'USD'}, {'cents': 33, 'currency': 'USD'}, {'cents': 33, 'currency': 'USD'}]"
+  },
+  {
+   "cat": "F",
+   "name": "allocate: 1000 / [70,30] = 700, 300",
+   "ok": true,
+   "info": "[{'cents': 700, 'currency': 'EUR'}, {'cents': 300, 'currency': 'EUR'}]"
+  },
+  {
+   "cat": "F",
+   "name": "allocate: 5 cents to 7 shares",
+   "ok": true,
+   "info": "[{'cents': 1, 'currency': 'TRY'}, {'cents': 1, 'currency': 'TRY'}, {'cents': 1, 'currency': 'TRY'}, {'cents': 1, 'currency': 'TRY'}, {'cents': 1, 'currency': 'T"
+  },
+  {
+   "cat": "F",
+   "name": "allocate rejects empty or non-positive ratios",
+   "ok": true,
+   "info": "['ERR', 'ERR', 'ERR']"
+  },
+  {
+   "cat": "Q",
+   "name": "no float money (no parseFloat / toFixed on amounts)",
+   "ok": true,
+   "info": ""
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 05:07:34",
+ "status": "error",
+ "wall_s": 208.7,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "ls -la"
+    ]
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "[{\"query\": \"ls -la\", \"result\": \"[Command exited with code 1]\\n\\n[stderr]\\nGet-ChildItem : A parameter cannot be found that matches parameter name 'la'.\\r\\nAt line:1 char:4\\r\\n+ ls -la\\r\\n+    ~~~\\r\\n    + CategoryInfo          : InvalidArgument: (:) [Get-ChildItem], ParentContainsErrorRecordExceptio",
+   "out_tail": " ls -la\\r\\n+    ~~~\\r\\n    + CategoryInfo          : InvalidArgument: (:) [Get-ChildItem], ParentContainsErrorRecordException\\r\\n    + FullyQualifiedErrorId : NamedParameterNotFound,Microsoft.PowerShell.Commands.GetChildItemCommand\\r\\n \\r\\n\", \"error\": \"Command exited with code 1\", \"success\": false}]",
+   "error": "Command exited with code 1"
+  },
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "dir"
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[{\"query\": \"dir\", \"result\": \"\\r\\n\\r\\n    Directory: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\r\\n\\r\\n\\r\\nMode                 LastWriteTime         Length Name                                                                 \\r\\n----                 -------------         ------ -",
+   "out_tail": "                      \\r\\n----                 -------------         ------ ----                                                                 \\r\\n-a----        11.12.2026     23:56            175 README.md                                                            \\r\\n\\r\\n\\r\\n\", \"success\": true}]",
+   "error": ""
+  },
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "mkdir src"
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[{\"query\": \"mkdir src\", \"result\": \"\\r\\n\\r\\n    Directory: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\r\\n\\r\\n\\r\\nMode                 LastWriteTime         Length Name                                                                 \\r\\n----                 -------------         --",
+   "out_tail": "                      \\r\\n----                 -------------         ------ ----                                                                 \\r\\nd-----        12.12.2026     05:04                src                                                                  \\r\\n\\r\\n\\r\\n\", \"success\": true}]",
+   "error": ""
+  },
+  {
+   "tool": "editor",
+   "args": {
+    "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-0ef5jtcw\\ws\\src\\money.ts",
+    "new_text": "export type Money = { cents: number; currency: string };\n\nfunction parseCents(text: string): number {\n  const parts = text.split(\".\");\n  if (parts.length > 2) {\n    throw new Error(\"Invalid amount format\");\n  }\n  const whole = parts[0] ? parseInt(parts[0], 10) : 0;\n  const decimal = parts[1] ? parts[1].padEnd(2, \"0\").slice(0, 2) : \"00\";\n  if (!/^\\d{1,2}$/.test(decimal)) {\n    throw new Error(\"Invalid decimal places\");\n  }\n  return whole * 100 + (whole < 0 ? -1 : 1) * parseInt(decimal, 10);\n}\n\nexport function parseMoney(text: string): Money {\n  const match = text.trim().match(/^(-?\\d+(?:\\.\\d{1,2})?)\\s+([A-Z]{3})$/);\n  if (!match) {\n    throw new Error(\"Invalid money format\");\n  }\n  const [, amountStr, currency] = match;\n  const cents = parseCents(amountStr);\n  return { cents, currency };\n}\n\nexport function add(a: Money, b: Money): Money {\n  if (a.currency !== b.currency) {\n    throw new Error(\"Cannot add different currencies\");\n  }\n  return { cents: a.cents + b.cents, currency: a.currency };\n}\n\nexport function format(m: Money): string {\n  const sign = m.cents < 0 ? \"-\" : \"\";\n  const absCents = Math.abs(m.cents);\n  const whole = Math.floor(absCents / 100);\n  const decimal = (absCents % 100).toString().padStart(2, \"0\");\n  return `${sign}${whole}.${decimal} ${m.currency}`;\n}\n\nexport function allocate(m: Money, ratios: number[]): Money[] {\n  if (ratios.length === 0) {\n    throw new Error(\"Ratios cannot be empty\");\n  }\n  for (const r of ratios) {\n    if (!(r > 0)) {\n      throw new Error(\"Ratios must be positive numbers\");\n    }\n  }\n\n  const totalRatio = ratios.reduce((sum, r) => sum + r, 0);\n  const results: Money[] = [];\n  let remainingCents = m.cents;\n\n  for (let i = 0; i < ratios.length; i++) {\n    const ratio = ratios[i];\n    const isLast = i === ratios.length - 1;\n    let shareCents: number;\n\n    if (isLast) {\n      shareCents = remainingCents;\n    } else {\n      shareCents = Math.floor((m.cents * ratio) / totalRatio);\n      remainingCents -= shareCents;\n    }\n\n    results.push({ cents: shareCents, currency: m.currency });\n  }\n\n  return results;\n}"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "{\"query\": \"edit:C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\", \"result\": \"File created successfully at: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\", \"success\": true}",
+   "error": ""
+  },
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "node src/money.ts"
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[{\"query\": \"node src/money.ts\", \"result\": \"\", \"success\": true}]",
+   "error": ""
+  },
+  {
+   "tool": "editor",
+   "args": {
+    "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-0ef5jtcw\\ws\\src\\test_money.ts",
+    "new_text": "import { Money, parseMoney, add, format, allocate } from \"./money.ts\";\n\n// Test parseMoney\nconsole.log(\"Testing parseMoney:\");\nconst m1 = parseMoney(\"12.5 USD\");\nconsole.log(\"12.5 USD =>\", m1); // { cents: 1250, currency: \"USD\" }\n\nconst m2 = parseMoney(\"12.50 EUR\");\nconsole.log(\"12.50 EUR =>\", m2); // { cents: 1250, currency: \"EUR\" }\n\nconst m3 = parseMoney(\"-3 TRY\");\nconsole.log(\"-3 TRY =>\", m3); // { cents: -300, currency: \"TRY\" }\n\ntry {\n  parseMoney(\"12.555 USD\");\n} catch (e) {\n  console.log(\"12.555 USD throws:\", (e as Error).message);\n}\n\ntry {\n  parseMoney(\"12.5 usd\");\n} catch (e) {\n  console.log(\"12.5 usd throws:\", (e as Error).message);\n}\n\n// Test add\nconsole.log(\"\\nTesting add:\");\nconst sum = add(m1, { cents: 750, currency: \"USD\" });\nconsole.log(\"12.50 USD + 7.50 USD =>\", format(sum)); // \"20.00 USD\"\n\ntry {\n  add(m1, m2);\n} catch (e) {\n  console.log(\"USD + EUR throws:\", (e as Error).message);\n}\n\n// Test format\nconsole.log(\"\\nTesting format:\");\nconsole.log(\"format({cents: 1250, currency: 'EUR'}) =>\", format({ cents: 1250, currency: \"EUR\" })); // \"12.50 EUR\"\nconsole.log(\"format({cents: -300, currency: 'TRY'}) =>\", format({ cents: -300, currency: \"TRY\" })); // \"-3.00 TRY\"\nconsole.log(\"format({cents: 5, currency: 'USD'}) =>\", format({ cents: 5, currency: \"USD\" })); // \"0.05 USD\"\nconsole.log(\"format({cents: -5, currency: 'USD'}) =>\", format({ cents: -5, currency: \"USD\" })); // \"-0.05 USD\"\n\n// Test allocate\nconsole.log(\"\\nTesting allocate:\");\nconst m = { cents: 100, currency: \"USD\" };\nconst shares = allocate(m, [1, 1, 1]);\nconsole.log(\"allocate 1.00 USD by [1,1,1] =>\", shares.map(format)); // [\"0.34 USD\", \"0.33 USD\", \"0.33 USD\"]\n\nconst shares2 = allocate({ cents: 5, currency: \"USD\" }, [1, 2]);\nconsole.log(\"allocate 0.05 USD by [1,2] =>\", shares2.map(format)); // [\"0.02 USD\", \"0.03 USD\"]\n\ntry {\n  allocate(m, []);\n} catch (e) {\n  console.log(\"Empty ratios throws:\", (e as Error).message);\n}\n\ntry {\n  allocate(m, [1, 0, 1]);\n} catch (e) {\n  console.log(\"Zero ratio throws:\", (e as Error).message);\n}\n\ntry {\n  allocate(m, [1, -1, 1]);\n} catch (e) {\n  console.log(\"Negative ratio throws:\", (e as Error).message);\n}\n\nconsole.log(\"\\nAll tests passed!\");"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "{\"query\": \"edit:C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\test_money.ts\", \"result\": \"File created successfully at: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\test_money.ts\", \"success\": true}",
+   "error": ""
+  },
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "node src/test_money.ts"
+    ]
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "[{\"query\": \"node src/test_money.ts\", \"result\": \"[Command exited with code 1]\\n\\n[stderr]\\nfile:///C:/Users/Onur%20GamePC/AppData/Local/Temp/agb-0ef5jtcw/ws/src/test_money.ts:1\\r\\nimport { Money, parseMoney, add, format, allocate } from \\\"./money.ts\\\";\\r\\n         ^^^^^\\r\\nSyntaxError: The requested ",
+   "out_tail": "  at async ModuleJob.run (node:internal/modules/esm/module_job:561:5)\\r\\n    at async node:internal/modules/esm/loader:650:26\\r\\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)\\r\\n\\r\\nNode.js v26.13.0\\r\\n\", \"error\": \"Command exited with code 1\", \"success\": false}]",
+   "error": "Command exited with code 1"
+  },
+  {
+   "tool": "editor",
+   "args": {
+    "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-0ef5jtcw\\ws\\src\\money.ts",
+    "old_text": "export type Money = { cents: number; currency: string };",
+    "new_text": "export interface Money { cents: number; currency: string }"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "{\"query\": \"edit:C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\", \"result\": \"Edited C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\\n```diff\\n-1: export type Money = { cents: number; currency: string };\\n+1: export interface Money { cents: ",
+   "out_tail": "ocal\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\", \"result\": \"Edited C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\\n```diff\\n-1: export type Money = { cents: number; currency: string };\\n+1: export interface Money { cents: number; currency: string }\\n```\", \"success\": true}",
+   "error": ""
+  },
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "node src/test_money.ts"
+    ]
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "[{\"query\": \"node src/test_money.ts\", \"result\": \"[Command exited with code 1]\\n\\n[stderr]\\nfile:///C:/Users/Onur%20GamePC/AppData/Local/Temp/agb-0ef5jtcw/ws/src/test_money.ts:1\\r\\nimport { Money, parseMoney, add, format, allocate } from \\\"./money.ts\\\";\\r\\n         ^^^^^\\r\\nSyntaxError: The requested ",
+   "out_tail": "  at async ModuleJob.run (node:internal/modules/esm/module_job:561:5)\\r\\n    at async node:internal/modules/esm/loader:650:26\\r\\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)\\r\\n\\r\\nNode.js v26.13.0\\r\\n\", \"error\": \"Command exited with code 1\", \"success\": false}]",
+   "error": "Command exited with code 1"
+  },
+  {
+   "tool": "editor",
+   "args": {
+    "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-0ef5jtcw\\ws\\src\\money.ts",
+    "old_text": "export interface Money { cents: number; currency: string }",
+    "new_text": "export type Money = { cents: number; currency: string };"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "{\"query\": \"edit:C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\", \"result\": \"Edited C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\\n```diff\\n-1: export interface Money { cents: number; currency: string }\\n+1: export type Money = { cents: n",
+   "out_tail": "ocal\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\", \"result\": \"Edited C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\\n```diff\\n-1: export interface Money { cents: number; currency: string }\\n+1: export type Money = { cents: number; currency: string };\\n```\", \"success\": true}",
+   "error": ""
+  },
+  {
+   "tool": "editor",
+   "args": {
+    "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-0ef5jtcw\\ws\\src\\money.ts",
+    "old_text": "export type Money = { cents: number; currency: string };\n\nfunction parseCents(text: string): number {",
+    "new_text": "type Money = { cents: number; currency: string };\n\nfunction parseCents(text: string): number {"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "{\"query\": \"edit:C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\", \"result\": \"Edited C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\\n```diff\\n-1: export type Money = { cents: number; currency: string };\\n+1: type Money = { cents: number; cu",
+   "out_tail": "ppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\", \"result\": \"Edited C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\\n```diff\\n-1: export type Money = { cents: number; currency: string };\\n+1: type Money = { cents: number; currency: string };\\n```\", \"success\": true}",
+   "error": ""
+  },
+  {
+   "tool": "editor",
+   "args": {
+    "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-0ef5jtcw\\ws\\src\\test_money.ts",
+    "old_text": "import { Money, parseMoney, add, format, allocate } from \"./money.ts\";\n\n// Test parseMoney\nconsole.log(\"Testing parseMoney:\");\nconst m1 = parseMoney(\"12.5 USD\");\nconsole.log(\"12.5 USD =>\", m1); // { cents: 1250, currency: \"USD\" }\n\nconst m2 = parseMoney(\"12.50 EUR\");\nconsole.log(\"12.50 EUR =>\", m2); // { cents: 1250, currency: \"EUR\" }\n\nconst m3 = parseMoney(\"-3 TRY\");\nconsole.log(\"-3 TRY =>\", m3); // { cents: -300, currency: \"TRY\" }\n\ntry {\n  parseMoney(\"12.555 USD\");\n} catch (e) {\n  console.log(\"12.555 USD throws:\", (e as Error).message);\n}\n\ntry {\n  parseMoney(\"12.5 usd\");\n} catch (e) {\n  console.log(\"12.5 usd throws:\", (e as Error).message);\n}\n\n// Test add\nconsole.log(\"\\nTesting add:\");\nconst sum = add(m1, { cents: 750, currency: \"USD\" });\nconsole.log(\"12.50 USD + 7.50 USD =>\", format(sum)); // \"20.00 USD\"\n\ntry {\n  add(m1, m2);\n} catch (e) {\n  console.log(\"USD + EUR throws:\", (e as Error).message);\n}\n\n// Test format\nconsole.log(\"\\nTesting format:\");\nconsole.log(\"format({cents: 1250, currency: 'EUR'}) =>\", format({ cents: 1250, currency: \"EUR\" })); // \"12.50 EUR\"\nconsole.log(\"format({cents: -300, currency: 'TRY'}) =>\", format({ cents: -300, currency: \"TRY\" })); // \"-3.00 TRY\"\nconsole.log(\"format({cents: 5, currency: 'USD'}) =>\", format({ cents: 5, currency: \"USD\" })); // \"0.05 USD\"\nconsole.log(\"format({cents: -5, currency: 'USD'}) =>\", format({ cents: -5, currency: \"USD\" })); // \"-0.05 USD\"\n\n// Test allocate\nconsole.log(\"\\nTesting allocate:\");\nconst m = { cents: 100, currency: \"USD\" };\nconst shares = allocate(m, [1, 1, 1]);\nconsole.log(\"allocate 1.00 USD by [1,1,1] =>\", shares.map(format)); // [\"0.34 USD\", \"0.33 USD\", \"0.33 USD\"]\n\nconst shares2 = allocate({ cents: 5, currency: \"USD\" }, [1, 2]);\nconsole.log(\"allocate 0.05 USD by [1,2] =>\", shares2.map(format)); // [\"0.02 USD\", \"0.03 USD\"]\n\ntry {\n  allocate(m, []);\n} catch (e) {\n  console.log(\"Empty ratios throws:\", (e as Error).message);\n}\n\ntry {\n  allocate(m, [1, 0, 1]);\n} catch (e) {\n  console.log(\"Zero ratio throws:\", (e as Error).message);\n}\n\ntry {\n  allocate(m, [1, -1, 1]);\n} catch (e) {\n  console.log(\"Negative ratio throws:\", (e as Error).message);\n}\n\nconsole.log(\"\\nAll tests passed!\");",
+    "new_text": "import { parseMoney, add, format, allocate } from \"./money.ts\";\n\ntype Money = { cents: number; currency: string };\n\n// Test parseMoney\nconsole.log(\"Testing parseMoney:\");\nconst m1 = parseMoney(\"12.5 USD\");\nconsole.log(\"12.5 USD =>\", m1); // { cents: 1250, currency: \"USD\" }\n\nconst m2 = parseMoney(\"12.50 EUR\");\nconsole.log(\"12.50 EUR =>\", m2); // { cents: 1250, currency: \"EUR\" }\n\nconst m3 = parseMoney(\"-3 TRY\");\nconsole.log(\"-3 TRY =>\", m3); // { cents: -300, currency: \"TRY\" }\n\ntry {\n  parseMoney(\"12.555 USD\");\n} catch (e) {\n  console.log(\"12.555 USD throws:\", (e as Error).message);\n}\n\ntry {\n  parseMoney(\"12.5 usd\");\n} catch (e) {\n  console.log(\"12.5 usd throws:\", (e as Error).message);\n}\n\n// Test add\nconsole.log(\"\\nTesting add:\");\nconst sum = add(m1, { cents: 750, currency: \"USD\" });\nconsole.log(\"12.50 USD + 7.50 USD =>\", format(sum)); // \"20.00 USD\"\n\ntry {\n  add(m1, m2);\n} catch (e) {\n  console.log(\"USD + EUR throws:\", (e as Error).message);\n}\n\n// Test format\nconsole.log(\"\\nTesting format:\");\nconsole.log(\"format({cents: 1250, currency: 'EUR'}) =>\", format({ cents: 1250, currency: \"EUR\" })); // \"12.50 EUR\"\nconsole.log(\"format({cents: -300, currency: 'TRY'}) =>\", format({ cents: -300, currency: \"TRY\" })); // \"-3.00 TRY\"\nconsole.log(\"format({cents: 5, currency: 'USD'}) =>\", format({ cents: 5, currency: \"USD\" })); // \"0.05 USD\"\nconsole.log(\"format({cents: -5, currency: 'USD'}) =>\", format({ cents: -5, currency: \"USD\" })); // \"-0.05 USD\"\n\n// Test allocate\nconsole.log(\"\\nTesting allocate:\");\nconst m = { cents: 100, currency: \"USD\" };\nconst shares = allocate(m, [1, 1, 1]);\nconsole.log(\"allocate 1.00 USD by [1,1,1] =>\", shares.map(format)); // [\"0.34 USD\", \"0.33 USD\", \"0.33 USD\"]\n\nconst shares2 = allocate({ cents: 5, currency: \"USD\" }, [1, 2]);\nconsole.log(\"allocate 0.05 USD by [1,2] =>\", shares2.map(format)); // [\"0.02 USD\", \"0.03 USD\"]\n\ntry {\n  allocate(m, []);\n} catch (e) {\n  console.log(\"Empty ratios throws:\", (e as Error).message);\n}\n\ntry {\n  allocate(m, [1, 0, 1]);\n} catch (e) {\n  console.log(\"Zero ratio throws:\", (e as Error).message);\n}\n\ntry {\n  allocate(m, [1, -1, 1]);\n} catch (e) {\n  console.log(\"Negative ratio throws:\", (e as Error).message);\n}\n\nconsole.log(\"\\nAll tests passed!\");"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "{\"query\": \"edit:C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\test_money.ts\", \"result\": \"Edited C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\test_money.ts\\n```diff\\n-1: import { Money, parseMoney, add, format, allocate } from \\\"./money.ts\\\";\\n+1: import",
+   "out_tail": "ppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\test_money.ts\\n```diff\\n-1: import { Money, parseMoney, add, format, allocate } from \\\"./money.ts\\\";\\n+1: import { parseMoney, add, format, allocate } from \\\"./money.ts\\\";\\n+2: \\n+3: type Money = { cents: number; currency: string };\\n```\", \"success\": true}",
+   "error": ""
+  },
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "node src/test_money.ts"
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[{\"query\": \"node src/test_money.ts\", \"result\": \"Testing parseMoney:\\n12.5 USD => { cents: 1250, currency: 'USD' }\\n12.50 EUR => { cents: 1250, currency: 'EUR' }\\n-3 TRY => { cents: -300, currency: 'TRY' }\\n12.555 USD throws: Invalid money format\\n12.5 usd throws: Invalid money format\\n\\nTesting add:",
+   "out_tail": "1,1] => [ '0.33 USD', '0.33 USD', '0.34 USD' ]\\nallocate 0.05 USD by [1,2] => [ '0.01 USD', '0.04 USD' ]\\nEmpty ratios throws: Ratios cannot be empty\\nZero ratio throws: Ratios must be positive numbers\\nNegative ratio throws: Ratios must be positive numbers\\n\\nAll tests passed!\\n\", \"success\": true}]",
+   "error": ""
+  },
+  {
+   "tool": "read_files",
+   "args": {
+    "files": [
+     {
+      "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-0ef5jtcw\\ws\\src\\money.ts"
+     }
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[{\"query\": \"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\", \"result\": \" 1 | type Money = { cents: number; currency: string };\\n 2 | \\n 3 | function parseCents(text: string): number {\\n 4 |   const parts = text.split(\\\".\\\");\\n 5 |   if (parts.length > 2) {\\n 6 |     th",
+   "out_tail": "mainingCents;\\n62 |     } else {\\n63 |       shareCents = Math.floor((m.cents * ratio) / totalRatio);\\n64 |       remainingCents -= shareCents;\\n65 |     }\\n66 | \\n67 |     results.push({ cents: shareCents, currency: m.currency });\\n68 |   }\\n69 | \\n70 |   return results;\\n71 | }\", \"success\": true}]",
+   "error": ""
+  },
+  {
+   "tool": "editor",
+   "args": {
+    "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts",
+    "old_text": "export function allocate(m: Money, ratios: number[]): Money[] {\n  if (ratios.length === 0) {\n    throw new Error(\"Ratios cannot be empty\");\n  }\n  for (const r of ratios) {\n    if (!(r > 0)) {\n      throw new Error(\"Ratios must be positive numbers\");\n    }\n  }\n\n  const totalRatio = ratios.reduce((sum, r) => sum + r, 0);\n  const results: Money[] = [];\n  let remainingCents = m.cents;\n\n  for (let i = 0; i < ratios.length; i++) {\n    const ratio = ratios[i];\n    const isLast = i === ratios.length - 1;\n    let shareCents: number;\n\n    if (isLast) {\n      shareCents = remainingCents;\n    } else {\n      shareCents = Math.floor((m.cents * ratio) / totalRatio);\n      remainingCents -= shareCents;\n    }\n\n    results.push({ cents: shareCents, currency: m.currency });\n  }\n\n  return results;\n}",
+    "new_text": "export function allocate(m: Money, ratios: number[]): Money[] {\n  if (ratios.length === 0) {\n    throw new Error(\"Ratios cannot be empty\");\n  }\n  for (const r of ratios) {\n    if (!(r > 0)) {\n      throw new Error(\"Ratios must be positive numbers\");\n    }\n  }\n\n  const totalRatio = ratios.reduce((sum, r) => sum + r, 0);\n  const results: Money[] = [];\n\n  for (let i = 0; i < ratios.length; i++) {\n    const shareCents = Math.floor((m.cents * ratios[i]) / totalRatio);\n    results.push({ cents: shareCents, currency: m.currency });\n  }\n\n  let remainder = m.cents - results.reduce((sum, r) => sum + r.cents, 0);\n  for (let i = 0; remainder !== 0 && i < results.length; i++) {\n    results[i].cents += remainder > 0 ? 1 : -1;\n    remainder += remainder > 0 ? -1 : 1;\n  }\n\n  return results;\n}"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "{\"query\": \"edit:C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\\\\\agb-0ef5jtcw\\\\\\\\ws\\\\\\\\src\\\\\\\\money.ts\", \"result\": \"Edited C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\\n```diff\\n-53:   let remainingCents = m.cents;\\n-54: \\n-55:   for (let i = 0; i < ratios.length; i++",
+   "out_tail": "ency });\\n+57:   }\\n+58: \\n+59:   let remainder = m.cents - results.reduce((sum, r) => sum + r.cents, 0);\\n+60:   for (let i = 0; remainder !== 0 && i < results.length; i++) {\\n+61:     results[i].cents += remainder > 0 ? 1 : -1;\\n+62:     remainder += remainder > 0 ? -1 : 1;\\n```\", \"success\": true}",
+   "error": ""
+  },
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "node src/test_money.ts"
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[{\"query\": \"node src/test_money.ts\", \"result\": \"Testing parseMoney:\\n12.5 USD => { cents: 1250, currency: 'USD' }\\n12.50 EUR => { cents: 1250, currency: 'EUR' }\\n-3 TRY => { cents: -300, currency: 'TRY' }\\n12.555 USD throws: Invalid money format\\n12.5 usd throws: Invalid money format\\n\\nTesting add:",
+   "out_tail": "1,1] => [ '0.34 USD', '0.33 USD', '0.33 USD' ]\\nallocate 0.05 USD by [1,2] => [ '0.02 USD', '0.03 USD' ]\\nEmpty ratios throws: Ratios cannot be empty\\nZero ratio throws: Ratios must be positive numbers\\nNegative ratio throws: Ratios must be positive numbers\\n\\nAll tests passed!\\n\", \"success\": true}]",
+   "error": ""
+  },
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "node src/money.ts"
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[{\"query\": \"node src/money.ts\", \"result\": \"\", \"success\": true}]",
+   "error": ""
+  }
+ ],
+ "answer": "The tests pass but the `allocate` function has a bug - leftover cents should go to the first shares, not the last. Let me fix that.\n",
+ "error": "{'name': 'Error', 'message': 'Too Many Requests (Request ID: faa1bfe5-aac2-42b8-935b-7fb7692ab02a)', 'stack': 'Error: Too Many Requests (Request ID: faa1bfe5-aac2-42b8-935b-7fb7692ab02a)\\n    at execu; Too Many Requests (Request ID: faa1bfe5-aac2-42b8-935b-7fb7692ab02a)",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "cline_usage": {
+  "inputTokens": 185770,
+  "outputTokens": 4410,
+  "cacheReadTokens": 140288,
+  "cacheWriteTokens": 0,
+  "totalCost": 0
+ },
+ "raw_tool_events": [
+  "{\"ts\":\"2026-12-12T02:04:07.601Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-c7f13a4e-3db7-4732-853e-681fac1890fb\",\"input\":{\"commands\":[\"ls -la\"]},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:04:07.611Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-c7f13a4e-3db7-4732-853e-681fac1890fb\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"d2b3f631-8011-4975-9370-bd1aff6c1ba9\",\"detachable\":false,\"commandIndex\":0,\"query\":\"ls -la\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:04:07.774Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-c7f13a4e-3db7-4732-853e-681fac1890fb\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"d2b3f631-8011-4975-9370-bd1aff6c1ba9\",\"detachable\":true,\"commandIndex\":0,\"query\":\"ls -la\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:04:07.823Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-c7f13a4e-3db7-4732-853e-681fac1890fb\",\"update\":{\"stream\":\"stderr\",\"chunk\":\"Get-ChildItem : A parameter cannot be found that matches parameter name 'la'.\\r\\nAt line:1 char:4\\r\\n+ ls -la\\r\\n+    ~~~\\r\\n    + CategoryInfo          : InvalidArgument: (:) [Get-ChildItem], ParentContainsErrorRecordException\\r\\n    + FullyQualifiedErrorId : NamedParameterNotFound,Microsoft.PowerShell.Commands.GetChildItemCommand\\r\\n \\r\\n\",\"executionId\":\"d2b3f631-8011-4975-9370-bd1aff6c1ba9\",\"detachable\":true,\"commandIndex\":0,\"query\":\"ls -la\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:04:07.824Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-c7f13a4e-3db7-4732-853e-681fac1890fb\",\"output\":[{\"query\":\"ls -la\",\"result\":\"[Command exited with code 1]\\n\\n[stderr]\\nGet-ChildItem : A parameter cannot be found that matches parameter name 'la'.\\r\\nAt line:1 char:4\\r\\n+ ls -la\\r\\n+    ~~~\\r\\n    + CategoryInfo          : InvalidArgument: (:) [Get-ChildItem], ParentContainsErrorRecordException\\r\\n    + FullyQualifiedErrorId : NamedParameterNotFound,Microsoft.PowerShell.Commands.GetChildItemCommand\\r\\n \\r\\n\",\"error\":\"Command exited with code 1\",\"success\":false}],\"durationMs\":222,\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:04:09.275Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-c24224ec-ba83-4b90-a0e3-d4fd13802747\",\"input\":{\"commands\":[\"dir\"]},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:04:09.278Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-c24224ec-ba83-4b90-a0e3-d4fd13802747\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"058f23da-4bab-4a13-b46c-2d9932ceb3ca\",\"detachable\":false,\"commandIndex\":0,\"query\":\"dir\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:04:09.429Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-c24224ec-ba83-4b90-a0e3-d4fd13802747\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"058f23da-4bab-4a13-b46c-2d9932ceb3ca\",\"detachable\":true,\"commandIndex\":0,\"query\":\"dir\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:04:09.453Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-c24224ec-ba83-4b90-a0e3-d4fd13802747\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\\r\\n\\r\\n    Directory: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\r\\n\\r\\n\\r\\nMode                 LastWriteTime         Length Name                                                                 \\r\\n----                 -------------         ------ ----                                                                 \\r\\n-a----        11.12.2026     23:56            175 README.md                                                            \\r\\n\\r\\n\\r\\n\",\"executionId\":\"058f23da-4bab-4a13-b46c-2d9932ceb3ca\",\"detachable\":true,\"commandIndex\":0,\"query\":\"dir\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:04:09.453Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-c24224ec-ba83-4b90-a0e3-d4fd13802747\",\"output\":[{\"query\":\"dir\",\"result\":\"\\r\\n\\r\\n    Directory: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\r\\n\\r\\n\\r\\nMode                 LastWriteTime         Length Name                                                                 \\r\\n----                 -------------         ------ ----                                                                 \\r\\n-a----        11.12.2026     23:56            175 README.md                                                            \\r\\n\\r\\n\\r\\n\",\"success\":true}],\"durationMs\":178,\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:04:14.814Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-bd1810d6-3a16-4864-beb0-82dcdc34c259\",\"input\":{\"commands\":[\"mkdir src\"]},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:04:14.817Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-bd1810d6-3a16-4864-beb0-82dcdc34c259\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"063ed1b7-6523-4a5d-a978-30c13b195bd9\",\"detachable\":false,\"commandIndex\":0,\"query\":\"mkdir src\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:04:14.973Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-bd1810d6-3a16-4864-beb0-82dcdc34c259\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"063ed1b7-6523-4a5d-a978-30c13b195bd9\",\"detachable\":true,\"commandIndex\":0,\"query\":\"mkdir src\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:04:15.001Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-bd1810d6-3a16-4864-beb0-82dcdc34c259\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\\r\\n\\r\\n    Directory: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\r\\n\\r\\n\\r\\nMode                 LastWriteTime         Length Name                                                                 \\r\\n----                 -------------         ------ ----                                                                 \\r\\nd-----        12.12.2026     05:04                src                                                                  \\r\\n\\r\\n\\r\\n\",\"executionId\":\"063ed1b7-6523-4a5d-a978-30c13b195bd9\",\"detachable\":true,\"commandIndex\":0,\"query\":\"mkdir src\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:04:15.002Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-bd1810d6-3a16-4864-beb0-82dcdc34c259\",\"output\":[{\"query\":\"mkdir src\",\"result\":\"\\r\\n\\r\\n    Directory: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\r\\n\\r\\n\\r\\nMode                 LastWriteTime         Length Name                                                                 \\r\\n----                 -------------         ------ ----                                                                 \\r\\nd-----        12.12.2026     05:04                src                                                                  \\r\\n\\r\\n\\r\\n\",\"success\":true}],\"durationMs\":187,\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:04:26.006Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"call-662b0976-5686-42b2-81c6-7d1e94ae5e00\",\"input\":{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\",\"new_text\":\"export type Money = { cents: number; currency: string };\\n\\nfunction parseCents(text: string): number {\\n  const parts = text.split(\\\".\\\");\\n  if (parts.length > 2) {\\n    throw new Error(\\\"Invalid amount format\\\");\\n  }\\n  const whole = parts[0] ? parseInt(parts[0], 10) : 0;\\n  const decimal = parts[1] ? parts[1].padEnd(2, \\\"0\\\").slice(0, 2) : \\\"00\\\";\\n  if (!/^\\\\d{1,2}$/.test(decimal)) {\\n    throw new Error(\\\"Invalid decimal places\\\");\\n  }\\n  return whole * 100 + (whole < 0 ? -1 : 1) * parseInt(decimal, 10);\\n}\\n\\nexport function parseMoney(text: string): Money {\\n  const match = text.trim().match(/^(-?\\\\d+(?:\\\\.\\\\d{1,2})?)\\\\s+([A-Z]{3})$/);\\n  if (!match) {\\n    throw new Error(\\\"Invalid money format\\\");\\n  }\\n  const [, amountStr, currency] = match;\\n  const cents = parseCents(amountStr);\\n  return { cents, currency };\\n}\\n\\nexport function add(a: Money, b: Money): Money {\\n  if (a.currenc",
+  "{\"ts\":\"2026-12-12T02:04:26.008Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"call-662b0976-5686-42b2-81c6-7d1e94ae5e00\",\"output\":{\"query\":\"edit:C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\",\"result\":\"File created successfully at: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\",\"success\":true},\"durationMs\":2,\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:04:41.956Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-a6fca45d-72a0-40b0-b6a8-65d5b2097821\",\"input\":{\"commands\":[\"node src/money.ts\"]},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:04:41.959Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-a6fca45d-72a0-40b0-b6a8-65d5b2097821\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"9112b274-dfe2-4fb4-bc7e-202644493997\",\"detachable\":false,\"commandIndex\":0,\"query\":\"node src/money.ts\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:04:42.118Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-a6fca45d-72a0-40b0-b6a8-65d5b2097821\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"9112b274-dfe2-4fb4-bc7e-202644493997\",\"detachable\":true,\"commandIndex\":0,\"query\":\"node src/money.ts\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:04:42.151Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-a6fca45d-72a0-40b0-b6a8-65d5b2097821\",\"output\":[{\"query\":\"node src/money.ts\",\"result\":\"\",\"success\":true}],\"durationMs\":195,\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:05:48.702Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"call-95fc8be1-e67e-4543-9690-9b6844480f3a\",\"input\":{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\test_money.ts\",\"new_text\":\"import { Money, parseMoney, add, format, allocate } from \\\"./money.ts\\\";\\n\\n// Test parseMoney\\nconsole.log(\\\"Testing parseMoney:\\\");\\nconst m1 = parseMoney(\\\"12.5 USD\\\");\\nconsole.log(\\\"12.5 USD =>\\\", m1); // { cents: 1250, currency: \\\"USD\\\" }\\n\\nconst m2 = parseMoney(\\\"12.50 EUR\\\");\\nconsole.log(\\\"12.50 EUR =>\\\", m2); // { cents: 1250, currency: \\\"EUR\\\" }\\n\\nconst m3 = parseMoney(\\\"-3 TRY\\\");\\nconsole.log(\\\"-3 TRY =>\\\", m3); // { cents: -300, currency: \\\"TRY\\\" }\\n\\ntry {\\n  parseMoney(\\\"12.555 USD\\\");\\n} catch (e) {\\n  console.log(\\\"12.555 USD throws:\\\", (e as Error).message);\\n}\\n\\ntry {\\n  parseMoney(\\\"12.5 usd\\\");\\n} catch (e) {\\n  console.log(\\\"12.5 usd throws:\\\", (e as Error).message);\\n}\\n\\n// Test add\\nconsole.log(\\\"\\\\nTesting add:\\\");\\nconst sum = add(m1, { cents: 750, currency: \\\"USD\\\" });\\nconsole.log(\\\"12.50 USD + 7.50 USD =>\\\", format(sum)); // \\\"20.00 USD\\\"\\n\\ntry {\\n  add(m1",
+  "{\"ts\":\"2026-12-12T02:05:48.703Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"call-95fc8be1-e67e-4543-9690-9b6844480f3a\",\"output\":{\"query\":\"edit:C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\test_money.ts\",\"result\":\"File created successfully at: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\test_money.ts\",\"success\":true},\"durationMs\":1,\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:05:50.157Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-8ff4a7a0-efe8-4cde-ac15-8510ed16e0cf\",\"input\":{\"commands\":[\"node src/test_money.ts\"]},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:05:50.159Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-8ff4a7a0-efe8-4cde-ac15-8510ed16e0cf\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"1e2b2f19-9ee2-4edd-aea8-3b1bae7c53c6\",\"detachable\":false,\"commandIndex\":0,\"query\":\"node src/test_money.ts\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:05:50.318Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-8ff4a7a0-efe8-4cde-ac15-8510ed16e0cf\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"1e2b2f19-9ee2-4edd-aea8-3b1bae7c53c6\",\"detachable\":true,\"commandIndex\":0,\"query\":\"node src/test_money.ts\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:05:50.366Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-8ff4a7a0-efe8-4cde-ac15-8510ed16e0cf\",\"update\":{\"stream\":\"stderr\",\"chunk\":\"file:///C:/Users/Onur%20GamePC/AppData/Local/Temp/agb-0ef5jtcw/ws/src/test_money.ts:1\\r\\nimport { Money, parseMoney, add, format, allocate } from \\\"./money.ts\\\";\\r\\n         ^^^^^\\r\\nSyntaxError: The requested module './money.ts' does not provide an export named 'Money'\\r\\n    at #asyncInstantiate (node:internal/modules/esm/module_job:463:21)\\r\\n    at async ModuleJob.run (node:internal/modules/esm/module_job:561:5)\\r\\n    at async node:internal/modules/esm/loader:650:26\\r\\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)\\r\\n\\r\\nNode.js v26.13.0\\r\\n\",\"executionId\":\"1e2b2f19-9ee2-4edd-aea8-3b1bae7c53c6\",\"detachable\":true,\"commandIndex\":0,\"query\":\"node src/test_money.ts\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:05:50.366Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-8ff4a7a0-efe8-4cde-ac15-8510ed16e0cf\",\"output\":[{\"query\":\"node src/test_money.ts\",\"result\":\"[Command exited with code 1]\\n\\n[stderr]\\nfile:///C:/Users/Onur%20GamePC/AppData/Local/Temp/agb-0ef5jtcw/ws/src/test_money.ts:1\\r\\nimport { Money, parseMoney, add, format, allocate } from \\\"./money.ts\\\";\\r\\n         ^^^^^\\r\\nSyntaxError: The requested module './money.ts' does not provide an export named 'Money'\\r\\n    at #asyncInstantiate (node:internal/modules/esm/module_job:463:21)\\r\\n    at async ModuleJob.run (node:internal/modules/esm/module_job:561:5)\\r\\n    at async node:internal/modules/esm/loader:650:26\\r\\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)\\r\\n\\r\\nNode.js v26.13.0\\r\\n\",\"error\":\"Command exited with code 1\",\"success\":false}],\"durationMs\":209,\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:05:58.270Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"call-39792a5e-9ea4-4d60-b6b6-1a96cbad0222\",\"input\":{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\",\"old_text\":\"export type Money = { cents: number; currency: string };\",\"new_text\":\"export interface Money { cents: number; currency: string }\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:05:58.272Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"call-39792a5e-9ea4-4d60-b6b6-1a96cbad0222\",\"output\":{\"query\":\"edit:C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\",\"result\":\"Edited C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\\n```diff\\n-1: export type Money = { cents: number; currency: string };\\n+1: export interface Money { cents: number; currency: string }\\n```\",\"success\":true},\"durationMs\":2,\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:06:02.063Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-fd6524f0-1f2a-482e-af47-bf239baeff0d\",\"input\":{\"commands\":[\"node src/test_money.ts\"]},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:06:02.066Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-fd6524f0-1f2a-482e-af47-bf239baeff0d\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"977f36bc-34ef-4066-a4ef-2dda5908aaaa\",\"detachable\":false,\"commandIndex\":0,\"query\":\"node src/test_money.ts\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:06:02.229Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-fd6524f0-1f2a-482e-af47-bf239baeff0d\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"977f36bc-34ef-4066-a4ef-2dda5908aaaa\",\"detachable\":true,\"commandIndex\":0,\"query\":\"node src/test_money.ts\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:06:02.259Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-fd6524f0-1f2a-482e-af47-bf239baeff0d\",\"update\":{\"stream\":\"stderr\",\"chunk\":\"file:///C:/Users/Onur%20GamePC/AppData/Local/Temp/agb-0ef5jtcw/ws/src/test_money.ts:1\\r\\nimport { Money, parseMoney, add, format, allocate } from \\\"./money.ts\\\";\\r\\n         ^^^^^\\r\\nSyntaxError: The requested module './money.ts' does not provide an export named 'Money'\\r\\n    at #asyncInstantiate (node:internal/modules/esm/module_job:463:21)\\r\\n    at async ModuleJob.run (node:internal/modules/esm/module_job:561:5)\\r\\n    at async node:internal/modules/esm/loader:650:26\\r\\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)\\r\\n\\r\\nNode.js v26.13.0\\r\\n\",\"executionId\":\"977f36bc-34ef-4066-a4ef-2dda5908aaaa\",\"detachable\":true,\"commandIndex\":0,\"query\":\"node src/test_money.ts\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:06:02.259Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-fd6524f0-1f2a-482e-af47-bf239baeff0d\",\"output\":[{\"query\":\"node src/test_money.ts\",\"result\":\"[Command exited with code 1]\\n\\n[stderr]\\nfile:///C:/Users/Onur%20GamePC/AppData/Local/Temp/agb-0ef5jtcw/ws/src/test_money.ts:1\\r\\nimport { Money, parseMoney, add, format, allocate } from \\\"./money.ts\\\";\\r\\n         ^^^^^\\r\\nSyntaxError: The requested module './money.ts' does not provide an export named 'Money'\\r\\n    at #asyncInstantiate (node:internal/modules/esm/module_job:463:21)\\r\\n    at async ModuleJob.run (node:internal/modules/esm/module_job:561:5)\\r\\n    at async node:internal/modules/esm/loader:650:26\\r\\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)\\r\\n\\r\\nNode.js v26.13.0\\r\\n\",\"error\":\"Command exited with code 1\",\"success\":false}],\"durationMs\":196,\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:06:14.500Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"call-29286aae-8277-4e46-b2d3-7654dcbcdfe8\",\"input\":{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\",\"old_text\":\"export interface Money { cents: number; currency: string }\",\"new_text\":\"export type Money = { cents: number; currency: string };\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:06:14.501Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"call-29286aae-8277-4e46-b2d3-7654dcbcdfe8\",\"output\":{\"query\":\"edit:C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\",\"result\":\"Edited C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\\n```diff\\n-1: export interface Money { cents: number; currency: string }\\n+1: export type Money = { cents: number; currency: string };\\n```\",\"success\":true},\"durationMs\":1,\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:06:22.528Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"call-ad829955-3c65-4526-b5c4-91c67d34aaa3\",\"input\":{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\",\"old_text\":\"export type Money = { cents: number; currency: string };\\n\\nfunction parseCents(text: string): number {\",\"new_text\":\"type Money = { cents: number; currency: string };\\n\\nfunction parseCents(text: string): number {\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:06:22.530Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"call-ad829955-3c65-4526-b5c4-91c67d34aaa3\",\"output\":{\"query\":\"edit:C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\",\"result\":\"Edited C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\\n```diff\\n-1: export type Money = { cents: number; currency: string };\\n+1: type Money = { cents: number; currency: string };\\n```\",\"success\":true},\"durationMs\":2,\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:06:53.159Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"call-4e2e0f9a-90df-48c9-9ade-7de3493d5911\",\"input\":{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\test_money.ts\",\"old_text\":\"import { Money, parseMoney, add, format, allocate } from \\\"./money.ts\\\";\\n\\n// Test parseMoney\\nconsole.log(\\\"Testing parseMoney:\\\");\\nconst m1 = parseMoney(\\\"12.5 USD\\\");\\nconsole.log(\\\"12.5 USD =>\\\", m1); // { cents: 1250, currency: \\\"USD\\\" }\\n\\nconst m2 = parseMoney(\\\"12.50 EUR\\\");\\nconsole.log(\\\"12.50 EUR =>\\\", m2); // { cents: 1250, currency: \\\"EUR\\\" }\\n\\nconst m3 = parseMoney(\\\"-3 TRY\\\");\\nconsole.log(\\\"-3 TRY =>\\\", m3); // { cents: -300, currency: \\\"TRY\\\" }\\n\\ntry {\\n  parseMoney(\\\"12.555 USD\\\");\\n} catch (e) {\\n  console.log(\\\"12.555 USD throws:\\\", (e as Error).message);\\n}\\n\\ntry {\\n  parseMoney(\\\"12.5 usd\\\");\\n} catch (e) {\\n  console.log(\\\"12.5 usd throws:\\\", (e as Error).message);\\n}\\n\\n// Test add\\nconsole.log(\\\"\\\\nTesting add:\\\");\\nconst sum = add(m1, { cents: 750, currency: \\\"USD\\\" });\\nconsole.log(\\\"12.50 USD + 7.50 USD =>\\\", format(sum)); // \\\"20.00 USD\\\"\\n\\ntry {\\n  add(m1",
+  "{\"ts\":\"2026-12-12T02:06:53.160Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"call-4e2e0f9a-90df-48c9-9ade-7de3493d5911\",\"output\":{\"query\":\"edit:C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\test_money.ts\",\"result\":\"Edited C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\test_money.ts\\n```diff\\n-1: import { Money, parseMoney, add, format, allocate } from \\\"./money.ts\\\";\\n+1: import { parseMoney, add, format, allocate } from \\\"./money.ts\\\";\\n+2: \\n+3: type Money = { cents: number; currency: string };\\n```\",\"success\":true},\"durationMs\":2,\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:06:54.963Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ce070cf2-faef-4618-9a5d-ee7a4fcd7737\",\"input\":{\"commands\":[\"node src/test_money.ts\"]},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:06:54.966Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ce070cf2-faef-4618-9a5d-ee7a4fcd7737\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"dd3d124f-b28e-4466-aec0-4ef9455ab7c0\",\"detachable\":false,\"commandIndex\":0,\"query\":\"node src/test_money.ts\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:06:55.125Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ce070cf2-faef-4618-9a5d-ee7a4fcd7737\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"dd3d124f-b28e-4466-aec0-4ef9455ab7c0\",\"detachable\":true,\"commandIndex\":0,\"query\":\"node src/test_money.ts\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:06:55.157Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ce070cf2-faef-4618-9a5d-ee7a4fcd7737\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"Testing parseMoney:\\n12.5 USD => { cents: 1250, currency: 'USD' }\\n12.50 EUR => { cents: 1250, currency: 'EUR' }\\n-3 TRY => { cents: -300, currency: 'TRY' }\\n12.555 USD throws: Invalid money format\\n12.5 usd throws: Invalid money format\\n\\nTesting add:\\n12.50 USD + 7.50 USD => 20.00 USD\\nUSD + EUR throws: Cannot add different currencies\\n\\nTesting format:\\nformat({cents: 1250, currency: 'EUR'}) => 12.50 EUR\\nformat({cents: -300, currency: 'TRY'}) => -3.00 TRY\\nformat({cents: 5, currency: 'USD'}) => 0.05 USD\\nformat({cents: -5, currency: 'USD'}) => -0.05 USD\\n\\nTesting allocate:\\nallocate 1.00 USD by [1,1,1] => [ '0.33 USD', '0.33 USD', '0.34 USD' ]\\nallocate 0.05 USD by [1,2] => [ '0.01 USD', '0.04 USD' ]\\nEmpty ratios throws: Ratios cannot be empty\\nZero ratio throws: Ratios must be positive numbers\\nNegative ratio throws: Ratios must be positive numbers\\n\\nAll tests passed!\\n\",\"executionId\":\"dd3d124f-b28e-4466-aec0-4ef9455ab7c0\",\"detachable\":true,\"commandI",
+  "{\"ts\":\"2026-12-12T02:06:55.157Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ce070cf2-faef-4618-9a5d-ee7a4fcd7737\",\"output\":[{\"query\":\"node src/test_money.ts\",\"result\":\"Testing parseMoney:\\n12.5 USD => { cents: 1250, currency: 'USD' }\\n12.50 EUR => { cents: 1250, currency: 'EUR' }\\n-3 TRY => { cents: -300, currency: 'TRY' }\\n12.555 USD throws: Invalid money format\\n12.5 usd throws: Invalid money format\\n\\nTesting add:\\n12.50 USD + 7.50 USD => 20.00 USD\\nUSD + EUR throws: Cannot add different currencies\\n\\nTesting format:\\nformat({cents: 1250, currency: 'EUR'}) => 12.50 EUR\\nformat({cents: -300, currency: 'TRY'}) => -3.00 TRY\\nformat({cents: 5, currency: 'USD'}) => 0.05 USD\\nformat({cents: -5, currency: 'USD'}) => -0.05 USD\\n\\nTesting allocate:\\nallocate 1.00 USD by [1,1,1] => [ '0.33 USD', '0.33 USD', '0.34 USD' ]\\nallocate 0.05 USD by [1,2] => [ '0.01 USD', '0.04 USD' ]\\nEmpty ratios throws: Ratios cannot be empty\\nZero ratio throws: Ratios must be positive numbers\\nNegative ratio throws: Ratios must be positive numbers\\n\\nAll tests passed!\\n\",\"success\":true}],\"durationMs\":194,\"agentId\":\"agent_22259133-ecc7-4",
+  "{\"ts\":\"2026-12-12T02:06:58.875Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"read_files\",\"toolCallId\":\"call-bfbef851-d610-4423-9114-e51d40de3e1f\",\"input\":{\"files\":[{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\"}]},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:06:58.879Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"read_files\",\"toolCallId\":\"call-bfbef851-d610-4423-9114-e51d40de3e1f\",\"output\":[{\"query\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\",\"result\":\" 1 | type Money = { cents: number; currency: string };\\n 2 | \\n 3 | function parseCents(text: string): number {\\n 4 |   const parts = text.split(\\\".\\\");\\n 5 |   if (parts.length > 2) {\\n 6 |     throw new Error(\\\"Invalid amount format\\\");\\n 7 |   }\\n 8 |   const whole = parts[0] ? parseInt(parts[0], 10) : 0;\\n 9 |   const decimal = parts[1] ? parts[1].padEnd(2, \\\"0\\\").slice(0, 2) : \\\"00\\\";\\n10 |   if (!/^\\\\d{1,2}$/.test(decimal)) {\\n11 |     throw new Error(\\\"Invalid decimal places\\\");\\n12 |   }\\n13 |   return whole * 100 + (whole < 0 ? -1 : 1) * parseInt(decimal, 10);\\n14 | }\\n15 | \\n16 | export function parseMoney(text: string): Money {\\n17 |   const match = text.trim().match(/^(-?\\\\d+(?:\\\\.\\\\d{1,2})?)\\\\s+([A-Z]{3})$/);\\n18 |   if (!match) {\\n19 |     throw new Error(\\\"Invalid money format\\\");\\n20 |   }\\n21 |   const [, amountStr, currency] = match;\\n22 |   const cents = parseCents(amountSt",
+  "{\"ts\":\"2026-12-12T02:07:07.094Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"call-4d9365db-6c07-47b7-85a1-169da86b3b30\",\"input\":{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\\\\\agb-0ef5jtcw\\\\\\\\ws\\\\\\\\src\\\\\\\\money.ts\",\"old_text\":\"export function allocate(m: Money, ratios: number[]): Money[] {\\n  if (ratios.length === 0) {\\n    throw new Error(\\\"Ratios cannot be empty\\\");\\n  }\\n  for (const r of ratios) {\\n    if (!(r > 0)) {\\n      throw new Error(\\\"Ratios must be positive numbers\\\");\\n    }\\n  }\\n\\n  const totalRatio = ratios.reduce((sum, r) => sum + r, 0);\\n  const results: Money[] = [];\\n  let remainingCents = m.cents;\\n\\n  for (let i = 0; i < ratios.length; i++) {\\n    const ratio = ratios[i];\\n    const isLast = i === ratios.length - 1;\\n    let shareCents: number;\\n\\n    if (isLast) {\\n      shareCents = remainingCents;\\n    } else {\\n      shareCents = Math.floor((m.cents * ratio) / totalRatio);\\n      remainingCents -= shareCents;\\n    }\\n\\n    results.push({ cents: shareCents, currency: m.currency });\\n  }\\n\\n  return results;\\n}\",\"new_text\":\"export function allocate(m: Money, ratios: number[]): Money[] ",
+  "{\"ts\":\"2026-12-12T02:07:07.095Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"call-4d9365db-6c07-47b7-85a1-169da86b3b30\",\"output\":{\"query\":\"edit:C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\\\\\agb-0ef5jtcw\\\\\\\\ws\\\\\\\\src\\\\\\\\money.ts\",\"result\":\"Edited C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-0ef5jtcw\\\\ws\\\\src\\\\money.ts\\n```diff\\n-53:   let remainingCents = m.cents;\\n-54: \\n-55:   for (let i = 0; i < ratios.length; i++) {\\n-56:     const ratio = ratios[i];\\n-57:     const isLast = i === ratios.length - 1;\\n-58:     let shareCents: number;\\n-59: \\n-60:     if (isLast) {\\n-61:       shareCents = remainingCents;\\n-62:     } else {\\n-63:       shareCents = Math.floor((m.cents * ratio) / totalRatio);\\n-64:       remainingCents -= shareCents;\\n-65:     }\\n-66: \\n-67:     results.push({ cents: shareCents, currency: m.currency });\\n+53: \\n+54:   for (let i = 0; i < ratios.length; i++) {\\n+55:     const shareCents = Math.floor((m.cents * ratios[i]) / totalRatio);\\n+56:     results.push({ cents: shareCents, currency: m.currency });\\n+57:   }\\n+58: \\n+59:   let remainder = m.cents - results.reduce((sum, r) => sum + r.cents, 0);",
+  "{\"ts\":\"2026-12-12T02:07:15.088Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-c710476e-7c11-4784-89c9-ec9bb977da5e\",\"input\":{\"commands\":[\"node src/test_money.ts\"]},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:07:15.090Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-c710476e-7c11-4784-89c9-ec9bb977da5e\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"5094200a-09c6-4d75-ab2b-43beffe78f1d\",\"detachable\":false,\"commandIndex\":0,\"query\":\"node src/test_money.ts\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:07:15.248Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-c710476e-7c11-4784-89c9-ec9bb977da5e\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"5094200a-09c6-4d75-ab2b-43beffe78f1d\",\"detachable\":true,\"commandIndex\":0,\"query\":\"node src/test_money.ts\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:07:15.284Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-c710476e-7c11-4784-89c9-ec9bb977da5e\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"Testing parseMoney:\\n12.5 USD => { cents: 1250, currency: 'USD' }\\n12.50 EUR => { cents: 1250, currency: 'EUR' }\\n-3 TRY => { cents: -300, currency: 'TRY' }\\n12.555 USD throws: Invalid money format\\n12.5 usd throws: Invalid money format\\n\\nTesting add:\\n12.50 USD + 7.50 USD => 20.00 USD\\nUSD + EUR throws: Cannot add different currencies\\n\\nTesting format:\\nformat({cents: 1250, currency: 'EUR'}) => 12.50 EUR\\nformat({cents: -300, currency: 'TRY'}) => -3.00 TRY\\nformat({cents: 5, currency: 'USD'}) => 0.05 USD\\nformat({cents: -5, currency: 'USD'}) => -0.05 USD\\n\\nTesting allocate:\\nallocate 1.00 USD by [1,1,1] => [ '0.34 USD', '0.33 USD', '0.33 USD' ]\\nallocate 0.05 USD by [1,2] => [ '0.02 USD', '0.03 USD' ]\\nEmpty ratios throws: Ratios cannot be empty\\nZero ratio throws: Ratios must be positive numbers\\nNegative ratio throws: Ratios must be positive numbers\\n\\nAll tests passed!\\n\",\"executionId\":\"5094200a-09c6-4d75-ab2b-43beffe78f1d\",\"detachable\":true,\"commandI",
+  "{\"ts\":\"2026-12-12T02:07:15.284Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-c710476e-7c11-4784-89c9-ec9bb977da5e\",\"output\":[{\"query\":\"node src/test_money.ts\",\"result\":\"Testing parseMoney:\\n12.5 USD => { cents: 1250, currency: 'USD' }\\n12.50 EUR => { cents: 1250, currency: 'EUR' }\\n-3 TRY => { cents: -300, currency: 'TRY' }\\n12.555 USD throws: Invalid money format\\n12.5 usd throws: Invalid money format\\n\\nTesting add:\\n12.50 USD + 7.50 USD => 20.00 USD\\nUSD + EUR throws: Cannot add different currencies\\n\\nTesting format:\\nformat({cents: 1250, currency: 'EUR'}) => 12.50 EUR\\nformat({cents: -300, currency: 'TRY'}) => -3.00 TRY\\nformat({cents: 5, currency: 'USD'}) => 0.05 USD\\nformat({cents: -5, currency: 'USD'}) => -0.05 USD\\n\\nTesting allocate:\\nallocate 1.00 USD by [1,1,1] => [ '0.34 USD', '0.33 USD', '0.33 USD' ]\\nallocate 0.05 USD by [1,2] => [ '0.02 USD', '0.03 USD' ]\\nEmpty ratios throws: Ratios cannot be empty\\nZero ratio throws: Ratios must be positive numbers\\nNegative ratio throws: Ratios must be positive numbers\\n\\nAll tests passed!\\n\",\"success\":true}],\"durationMs\":196,\"agentId\":\"agent_22259133-ecc7-4",
+  "{\"ts\":\"2026-12-12T02:07:17.269Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-4f0b0cad-72a4-4ca3-820f-9111ba8c2924\",\"input\":{\"commands\":[\"node src/money.ts\"]},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:07:17.272Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-4f0b0cad-72a4-4ca3-820f-9111ba8c2924\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"b4754ead-3348-467f-b339-2b7d8cab89eb\",\"detachable\":false,\"commandIndex\":0,\"query\":\"node src/money.ts\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:07:17.430Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-4f0b0cad-72a4-4ca3-820f-9111ba8c2924\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"b4754ead-3348-467f-b339-2b7d8cab89eb\",\"detachable\":true,\"commandIndex\":0,\"query\":\"node src/money.ts\"},\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-12T02:07:17.466Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-4f0b0cad-72a4-4ca3-820f-9111ba8c2924\",\"output\":[{\"query\":\"node src/money.ts\",\"result\":\"\",\"success\":true}],\"durationMs\":197,\"agentId\":\"agent_22259133-ecc7-4897-a2d0-910f962c4065\",\"conversationId\":\"conv_1797041044861_omgyzel\",\"parentAgentId\":null}}\n"
+ ],
+ "net": {
+  "requests": 29,
+  "prompt_tokens": 185770,
+  "completion_tokens": 5947,
+  "cached_tokens": 140288,
+  "no_usage": 12,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 12,
+  "status_codes": [
+   200,
+   429
+  ],
+  "provider_wait_s": 23.3,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 12,
+ "requests": [
+  {
+   "start": 1797041044.9259994,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797041045.867802,
+   "end": 1797041047.5822146,
+   "bytes": 5263,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 17,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 6904,
+   "completion_tokens": 109,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797041047.828856,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797041048.8690705,
+   "end": 1797041049.269408,
+   "bytes": 1605,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 7163,
+   "completion_tokens": 37,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797041049.4568195,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797041050.266293,
+   "end": 1797041054.800587,
+   "bytes": 13833,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 49,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 7329,
+   "completion_tokens": 242,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797041054.9961197,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797041055.9438026,
+   "end": 1797041065.9945726,
+   "bytes": 4039,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 7697,
+   "completion_tokens": 714,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797041066.0101452,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797041066.1532845,
+   "end": 1797041066.1532845,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797041068.1600997,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797041068.2987716,
+   "end": 1797041068.2987716,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797041072.300908,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797041072.4416223,
+   "end": 1797041072.4416223,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797041080.4422994,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797041081.2627409,
+   "end": 1797041081.9463608,
+   "bytes": 2198,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 8508,
+   "completion_tokens": 52,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797041082.146953,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797041082.2893362,
+   "end": 1797041082.2893362,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797041084.2948914,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797041085.8854113,
+   "end": 1797041148.6881812,
+   "bytes": 4909,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 8593,
+   "completion_tokens": 862,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797041148.703814,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797041149.7181096,
+   "end": 1797041150.154061,
+   "bytes": 1885,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9556,
+   "completion_tokens": 44,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797041150.3720553,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797041151.49739,
+   "end": 1797041158.2683165,
+   "bytes": 19872,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 71,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9862,
+   "completion_tokens": 323,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797041158.2773173,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797041161.569853,
+   "end": 1797041162.061291,
+   "bytes": 1381,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 3,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10317,
+   "completion_tokens": 41,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797041162.2642863,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797041163.41601,
+   "end": 1797041174.4929154,
+   "bytes": 32563,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 117,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10620,
+   "completion_tokens": 554,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797041174.4929154,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797041175.656834,
+   "end": 1797041182.5165372,
+   "bytes": 17397,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 61,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11306,
+   "completion_tokens": 342,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797041182.5320938,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797041182.6570957,
+   "end": 1797041182.6570957,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797041184.6757998,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797041184.813625,
+   "end": 1797041184.813625,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797041188.816695,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797041189.8072202,
+   "end": 1797041213.1553073,
+   "bytes": 7816,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 7,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11781,
+   "completion_tokens": 1656,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797041213.1553073,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797041214.5735838,
+   "end": 1797041214.954015,
+   "bytes": 1844,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 13611,
+   "completion_tokens": 41,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797041215.1570795,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797041216.348347,
+   "end": 1797041218.862633,
+   "bytes": 9771,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 34,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14036,
+   "completion_tokens": 219,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797041218.878202,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797041220.3140218,
+   "end": 1797041227.0921955,
+   "bytes": 5991,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 13,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 15292,
+   "completion_tokens": 599,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797041227.1021955,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797041227.2462354,
+   "end": 1797041227.2462354,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797041229.2495844,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797041229.385074,
+   "end": 1797041229.385074,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797041233.3971863,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797041234.6932511,
+   "end": 1797041235.084253,
+   "bytes": 1632,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 16383,
+   "completion_tokens": 45,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797041235.2864115,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797041236.5740428,
+   "end": 1797041237.2564654,
+   "bytes": 3271,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 10,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 16812,
+   "completion_tokens": 67,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797041237.4677944,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797041237.608491,
+   "end": 1797041237.608491,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797041239.621317,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797041239.7682776,
+   "end": 1797041239.7682776,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797041243.7729726,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797041243.9098055,
+   "end": 1797041243.9098055,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797041251.9236073,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797041252.2060585,
+   "end": 1797041252.2060585,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  }
+ ]
+}

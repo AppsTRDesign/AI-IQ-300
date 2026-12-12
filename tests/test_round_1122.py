@@ -47,6 +47,8 @@ def test_growing_rewrite_and_untouched_files_are_not_guarded(tmp_path):
     assert _write(ctx, path="a.js", body=BIG).ok
     assert _write(ctx, path="a.js", body=BIG + "// more\n").ok
     (tmp_path / "user.js").write_text(BIG, encoding="utf-8")  # a project file this task did not write
+    # R3 (FINDINGS2): a given file not read in this task is refused once; the same write sent again goes through
+    assert _write(ctx, path="user.js", body="console.log(1);\n").data.get("unread_refused")
     assert _write(ctx, path="user.js", body="console.log(1);\n").ok
 
 

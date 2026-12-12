@@ -1,0 +1,343 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "h_ts_money",
+ "level": 3,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [],
+ "started": "first",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "src/money.ts exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "typed: exports type Money and annotated functions",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "only erasable syntax (no enum / namespace)",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "module loads with node's type stripping",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "parseMoney: 12.5 USD, 12.50 EUR, -3 TRY, 0.07 USD",
+   "ok": true,
+   "info": "[{'cents': 1250, 'currency': 'USD'}, {'cents': 1250, 'currency': 'EUR'}, {'cents': -300, 'currency': 'TRY'}, {'cents': 7, 'currency': 'USD'}]"
+  },
+  {
+   "cat": "F",
+   "name": "parseMoney rejects bad text (7 forms)",
+   "ok": true,
+   "info": "['ERR', 'ERR', 'ERR', 'ERR', 'ERR', 'ERR', 'ERR']"
+  },
+  {
+   "cat": "F",
+   "name": "add sums cents; mixed currencies throw",
+   "ok": true,
+   "info": "{'cents': 425, 'currency': 'EUR'} ERR"
+  },
+  {
+   "cat": "F",
+   "name": "format: 2 decimals and sign",
+   "ok": true,
+   "info": "['12.50 EUR', '-3.05 TRY', '0.07 USD', '-0.07 USD']"
+  },
+  {
+   "cat": "F",
+   "name": "allocate: 100 / [1,1,1] = 34, 33, 33",
+   "ok": true,
+   "info": "[{'cents': 34, 'currency': 'USD'}, {'cents': 33, 'currency': 'USD'}, {'cents': 33, 'currency': 'USD'}]"
+  },
+  {
+   "cat": "F",
+   "name": "allocate: 1000 / [70,30] = 700, 300",
+   "ok": true,
+   "info": "[{'cents': 700, 'currency': 'EUR'}, {'cents': 300, 'currency': 'EUR'}]"
+  },
+  {
+   "cat": "F",
+   "name": "allocate: 5 cents to 7 shares",
+   "ok": true,
+   "info": "[{'cents': 1, 'currency': 'TRY'}, {'cents': 1, 'currency': 'TRY'}, {'cents': 1, 'currency': 'TRY'}, {'cents': 1, 'currency': 'TRY'}, {'cents': 1, 'currency': 'T"
+  },
+  {
+   "cat": "F",
+   "name": "allocate rejects empty or non-positive ratios",
+   "ok": true,
+   "info": "['ERR', 'ERR', 'ERR']"
+  },
+  {
+   "cat": "Q",
+   "name": "no float money (no parseFloat / toFixed on amounts)",
+   "ok": true,
+   "info": ""
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 16:02:18",
+ "status": "ok",
+ "wall_s": 56.7,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "src/money.ts"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "node src/money.ts",
+   "out_head": "exit_code=0 state=exited"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "node -e \"\nconst { parseMoney, add, format, allocate } = await import('./src/money.ts');\nconsole.log('parseMoney:', parseMoney('12.5 USD'));\nconsole.log('parseMoney:', parseMoney('12.50 EUR'));\nconsole.log('parseMoney:', parseMoney('-3 TRY'));\nconsole.log('add:', add(parseMoney('10 USD'), parseMoney(…(+373)",
+   "out_head": "exit_code=0 state=exited\nparseMoney: { cents: 1250, currency: 'USD' }\nparseMoney: { cents: 1250, currency: 'EUR' }\nparseMoney: { cents: -300, currency: 'TRY' }\nadd: { cents: 1500, currency: 'USD' }\nformat: 12.50 EUR\nformat: -3.00 TRY\nallocate: [\n  { cents: 34, currency: 'USD' },\n  { cents: 33, curre",
+   "out_tail": ": [\n  { cents: 34, currency: 'USD' },\n  { cents: 33, currency: 'USD' },\n  { cents: 33, currency: 'USD' }\n]\nallocate: [\n  { cents: 34, currency: 'USD' },\n  { cents: 34, currency: 'USD' },\n  { cents: 33, currency: 'USD' }\n]\nallocate: [ { cents: -67, currency: 'USD' }, { cents: -33, currency: 'USD' } ]"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "node -e \"\nconst { parseMoney, add, allocate } = await import('./src/money.ts');\ntry { parseMoney('12.5 US'); } catch(e) { console.log('parseMoney error:', e.message); }\ntry { parseMoney('12.555 USD'); } catch(e) { console.log('parseMoney error:', e.message); }\ntry { add({cents: 100, currency: 'USD'}…(+423)",
+   "out_head": "exit_code=0 state=exited\nparseMoney error: Invalid money format\nparseMoney error: Invalid money format\nadd error: Currency mismatch\nallocate error: Ratios cannot be empty\nallocate error: Ratios must be positive\nallocate error: Ratios must be positive"
+  }
+ ],
+ "answer": "The `src/money.ts` module is complete and working. It runs directly with `node src/money.ts` using only erasable TypeScript syntax (no enums, namespaces, or parameter properties).\n\n**Exports verified:**\n- `type Money = { cents: number; currency: string }`\n- `parseMoney(text)` — parses \"12.5 USD\", \"12.50 EUR\", \"-3 TRY\" into Money; validates 3-letter currency code and max 2 decimals\n- `add(a, b)` — adds same-currency Money; throws on mismatch\n- `format(m)` — returns \"12.50 EUR\" (always 2 decimals, leading `-` for negative)\n- `allocate(m, ratios)` — splits by ratios without losing cents; leftover cents distributed to first shares; throws on empty ratios or non-positive values\n\nAll integer-cent arithmetic, no floating-point money.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "proxy_id": null,
+ "net": {
+  "requests": 10,
+  "prompt_tokens": 61641,
+  "completion_tokens": 1675,
+  "cached_tokens": 35072,
+  "no_usage": 4,
+  "estimated": 1,
+  "long_streams": 0,
+  "errors": 4,
+  "status_codes": [
+   200,
+   429
+  ],
+  "provider_wait_s": 8.8,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 4,
+ "requests": [
+  {
+   "start": 1797080480.6771777,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797080480.8669798,
+   "end": 1797080480.8669798,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797080483.4865804,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797080483.6765726,
+   "end": 1797080483.6765726,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797080488.0022354,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797080490.1875975,
+   "end": 1797080507.2145407,
+   "bytes": 7758,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 19,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9150,
+   "completion_tokens": 692,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797080507.2697535,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797080508.6437485,
+   "end": 1797080509.1520162,
+   "bytes": 2461,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 7,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9942,
+   "completion_tokens": 66,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797080509.9233794,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797080510.903385,
+   "end": 1797080516.9103558,
+   "bytes": 3693,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 9,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10007,
+   "completion_tokens": 277,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797080517.2238913,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797080518.245272,
+   "end": 1797080522.5188637,
+   "bytes": 3718,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 9,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10496,
+   "completion_tokens": 292,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797080522.844855,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797080523.0361803,
+   "end": 1797080523.0361803,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797080525.5126069,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797080526.7309875,
+   "end": 1797080536.9093285,
+   "bytes": 21341,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 79,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11023,
+   "completion_tokens": 347,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797080537.049952,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797080537.1840687,
+   "end": 1797080537.1840687,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797080537.1840687,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797080538.5327418,
+   "end": null,
+   "bytes": 268,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 1,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11023,
+   "completion_tokens": 1,
+   "estimated": true
+  }
+ ]
+}

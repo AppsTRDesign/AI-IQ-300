@@ -1,0 +1,256 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "h_php_register",
+ "level": 3,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [],
+ "started": "first",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "register.php exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "including the file prints nothing",
+   "ok": true,
+   "info": "''"
+  },
+  {
+   "cat": "F",
+   "name": "valid input: ok, cleaned data, no passwords",
+   "ok": true,
+   "info": "{\"ok\": true, \"errors\": [], \"data\": {\"name\": \"Ayşe Yılmaz\", \"email\": \"ayse@example.com\", \"age\": 42}}"
+  },
+  {
+   "cat": "F",
+   "name": "name: 1 char rejected, 50 multibyte accepted, 51 rejected",
+   "ok": true,
+   "info": "[{\"ok\": false, \"errors\": {\"name\": \"Name must be 2-50 characters.\"}}, {\"ok\": true, \"errors\": [], \"data\": {\"name\": \"şşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşş\", \"email\": \"ayse@example.com\", \"age"
+  },
+  {
+   "cat": "F",
+   "name": "email: invalid rejected (only that field)",
+   "ok": true,
+   "info": "{\"ok\": false, \"errors\": {\"email\": \"Invalid email address.\"}}"
+  },
+  {
+   "cat": "F",
+   "name": "age: 4.5 / 12 / 121 / abc rejected, int 13 accepted",
+   "ok": true,
+   "info": "[{\"ok\": false, \"errors\": {\"age\": \"Age must be a whole number.\"}}, {\"ok\": false, \"errors\": {\"age\": \"Age must be between 13 and 120.\"}}, {\"ok\": false, \"errors\": {\"age\": \"Age must be between 13 and 120.\""
+  },
+  {
+   "cat": "F",
+   "name": "password: short and letters-only rejected",
+   "ok": true,
+   "info": "[{\"ok\": false, \"errors\": {\"password\": \"Password must be at least 8 characters.\"}}, {\"ok\": false, \"errors\": {\"password\": \"Password must contain at least one letter and one digit.\"}}]"
+  },
+  {
+   "cat": "F",
+   "name": "password_confirm mismatch rejected",
+   "ok": true,
+   "info": "{\"ok\": false, \"errors\": {\"password_confirm\": \"Passwords do not match.\"}}"
+  },
+  {
+   "cat": "F",
+   "name": "missing field is an error",
+   "ok": true,
+   "info": "{\"ok\": false, \"errors\": {\"email\": \"Email is required.\"}}"
+  },
+  {
+   "cat": "F",
+   "name": "POST valid: 200 JSON ok",
+   "ok": true,
+   "info": "200 {'ok': True, 'data': {'name': 'Ayşe Yılmaz', 'email': 'ayse@example.com', 'age': 42}}"
+  },
+  {
+   "cat": "F",
+   "name": "POST invalid: 422 JSON with errors",
+   "ok": true,
+   "info": "422 {'ok': False, 'errors': {'email': 'Invalid email address.'}}"
+  },
+  {
+   "cat": "F",
+   "name": "GET: 405",
+   "ok": true,
+   "info": "405"
+  },
+  {
+   "cat": "Q",
+   "name": "php -l clean",
+   "ok": true,
+   "info": "No syntax errors detected in register.php"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 19:35:10",
+ "status": "ok",
+ "wall_s": 37.0,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "register.php"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "php -l register.php",
+   "out_head": "exit_code=0 state=exited\nNo syntax errors detected in register.php"
+  }
+ ],
+ "answer": "Done. Created `register.php` with:\n\n- **`validate_registration(array $in): array`** — validates all fields per your rules (multibyte-safe name length, email format, integer age 13–120 rejecting decimals/non-numeric, password ≥8 chars with letter+digit, confirmation match). Missing fields are errors. Returns `['ok' => bool, 'errors' => [...], 'data' => [...]]` with `data` only on success (trimmed name, lower-cased email, int age; no passwords).\n\n- **HTTP handler** — runs only when accessed via web server (not CLI). Accepts `POST` with form fields or JSON; returns `200 + {\"ok\":true,\"data\":...}` on success, `422 + {\"ok\":false,\"errors\":...}` on validation failure, `405` for other methods. No output when included.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "proxy_id": null,
+ "net": {
+  "requests": 6,
+  "prompt_tokens": 40611,
+  "completion_tokens": 1865,
+  "cached_tokens": 13152,
+  "no_usage": 2,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 2,
+  "status_codes": [
+   200,
+   429
+  ],
+  "provider_wait_s": 5.0,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 2,
+ "requests": [
+  {
+   "start": 1797093271.5786145,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797093272.8561404,
+   "end": 1797093290.9757612,
+   "bytes": 12047,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 25,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9479,
+   "completion_tokens": 1340,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797093291.0382545,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797093292.4328022,
+   "end": 1797093293.9227912,
+   "bytes": 2996,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 9,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 15278,
+   "completion_tokens": 69,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797093294.1602728,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797093294.3465517,
+   "end": 1797093294.3465517,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797093297.0540624,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797093298.2233336,
+   "end": 1797093307.9788396,
+   "bytes": 29738,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 111,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 15462,
+   "completion_tokens": 451,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797093308.1388018,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797093308.2622125,
+   "end": 1797093308.2622125,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797093308.2652109,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797093309.1309464,
+   "end": 1797093309.205654,
+   "bytes": 1138,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 3,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 392,
+   "completion_tokens": 5,
+   "cached_tokens": 0
+  }
+ ]
+}

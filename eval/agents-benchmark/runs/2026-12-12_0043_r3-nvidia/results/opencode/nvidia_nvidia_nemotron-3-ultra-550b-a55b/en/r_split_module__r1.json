@@ -1,0 +1,607 @@
+{
+ "agent": "opencode",
+ "agent_version": "2.4.5",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "r_split_module",
+ "level": 3,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [],
+ "started": "second",
+ "api_key": "key2",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "salesreport/ has loader, stats, render, __main__",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "`python report.py` output byte-identical",
+   "ok": true,
+   "info": "           23\nWidget                        19\nGadget                         8\n"
+  },
+  {
+   "cat": "F",
+   "name": "`python -m salesreport data/sales.csv` same output",
+   "ok": true,
+   "info": "           23\nWidget                        19\nGadget                         8\n"
+  },
+  {
+   "cat": "F",
+   "name": "`python report.py <csv>` same output on another file",
+   "ok": true,
+   "info": "-------------\nOther                          3\nThing                          3\n"
+  },
+  {
+   "cat": "F",
+   "name": "load_rows -> summarize -> render gives the report",
+   "ok": true,
+   "info": ".75\n\nUnits by product\n--------------------------------\nOther                          3\nThing                          3"
+  },
+  {
+   "cat": "R",
+   "name": "report.py is a thin wrapper (< 20 lines, imports salesreport)",
+   "ok": true,
+   "info": "15 lines"
+  },
+  {
+   "cat": "Q",
+   "name": "sales.csv unchanged",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 04:54:58",
+ "status": "ok",
+ "wall_s": 49.1,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "read",
+   "args": {
+    "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-6xej_bzb\\ws\\report.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Read file C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-6xej_bzb\\ws\\report.py, lines 1-37\n1: \"\"\"Monthly sales report. Usage: python report.py [csv]  (default data/sales.csv)\"\"\"\n2: import csv\n3: import sys\n4: from collections import defaultdict\n5: from decimal import ROUND_HALF_UP, Decimal\n6: \n7: path ",
+   "out_tail": "ion):\n33:     lines.append(f\"{region:<12}{by_region[region].quantize(Decimal('0.01')):>20}\")\n34: lines += [\"\", \"Units by product\", \"-\" * 32]\n35: for product, qty in sorted(by_product.items(), key=lambda kv: (-kv[1], kv[0])):\n36:     lines.append(f\"{product:<12}{qty:>20}\")\n37: print(\"\\n\".join(lines))"
+  },
+  {
+   "tool": "glob",
+   "args": {
+    "pattern": "data/*"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-6xej_bzb\\ws\\data\\sales.csv"
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "mkdir -p salesreport"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "\r\n\r\n    Directory: C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-6xej_bzb\\ws\r\n\r\n\r\nMode                 LastWriteTime         Length Name                                                                 \r\n----                 -------------         ------ ----                                             ",
+   "out_tail": "                                                    \r\n----                 -------------         ------ ----                                                                 \r\nd-----        12.12.2026     04:54                salesreport                                                          \r\n\r\n\r\n",
+   "command": "mkdir -p salesreport",
+   "exit_code": 0
+  },
+  {
+   "tool": "write",
+   "args": {
+    "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-6xej_bzb\\ws\\salesreport\\loader.py",
+    "content": "\"\"\"Load and parse sales CSV rows.\"\"\"\nimport csv\nfrom decimal import Decimal\n\n\ndef load_rows(path: str) -> list[dict]:\n    \"\"\"Load rows from a sales CSV file.\n\n    Args:\n        path: Path to the CSV file.\n\n    Returns:\n        List of row dicts with keys: date, region, product, qty, unit_price.\n        Rows with qty <= 0 are skipped.\n    \"\"\"\n    rows = []\n    with open(path, encoding=\"utf-8\", newline=\"\") as f:\n        for r in csv.DictReader(f):\n            qty = int(r[\"qty\"])\n            if qty <= 0:\n                continue\n            rows.append({\n                \"date\": r[\"date\"],\n                \"region\": r[\"region\"].strip(),\n                \"product\": r[\"product\"].strip(),\n                \"qty\": qty,\n                \"unit_price\": Decimal(r[\"unit_price\"]),\n            })\n    return rows"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Created file successfully: ../../../../../../Onur GamePC/AppData/Local/Temp/agb-6xej_bzb/ws/salesreport/loader.py"
+  },
+  {
+   "tool": "write",
+   "args": {
+    "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-6xej_bzb\\ws\\salesreport\\stats.py",
+    "content": "\"\"\"Compute sales summary statistics.\"\"\"\nfrom collections import defaultdict\nfrom decimal import Decimal, ROUND_HALF_UP\n\n\ndef summarize(rows: list[dict]) -> dict:\n    \"\"\"Summarize sales rows into statistics.\n\n    Args:\n        rows: List of row dicts from load_rows().\n\n    Returns:\n        Dict with keys:\n        - rows_used: int\n        - days: int\n        - total_revenue: Decimal\n        - avg_per_day: Decimal\n        - best_region: str\n        - by_region: dict[str, Decimal]\n        - by_product: dict[str, int]\n    \"\"\"\n    by_region = defaultdict(Decimal)\n    by_product = defaultdict(int)\n    days = set()\n\n    for r in rows:\n        revenue = r[\"unit_price\"] * r[\"qty\"]\n        by_region[r[\"region\"]] += revenue\n        by_product[r[\"product\"]] += r[\"qty\"]\n        days.add(r[\"date\"])\n\n    total = sum(by_region.values(), Decimal(0))\n    best_region = (\n        sorted(by_region.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]\n        if by_region\n        else \"-\"\n    )\n    avg_per_day = (\n        (total / len(days)).quantize(Decimal(\"0.01\"), ROUND_HALF_UP)\n        if days\n        else Decimal(\"0.00\")\n    )\n\n    return {\n        \"rows_used\": len(rows),\n        \"days\": len(days),\n        \"total_revenue\": total,\n        \"avg_per_day\": avg_per_day,\n        \"best_region\": best_region,\n        \"by_region\": dict(by_region),\n        \"by_product\": dict(by_product),\n    }"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Created file successfully: ../../../../../../Onur GamePC/AppData/Local/Temp/agb-6xej_bzb/ws/salesreport/stats.py"
+  },
+  {
+   "tool": "write",
+   "args": {
+    "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-6xej_bzb\\ws\\salesreport\\render.py",
+    "content": "\"\"\"Render sales summary as text.\"\"\"\nfrom decimal import Decimal\n\n\ndef render(summary: dict) -> str:\n    \"\"\"Render summary dict as formatted text report.\n\n    Args:\n        summary: Dict from summarize().\n\n    Returns:\n        Formatted text report string.\n    \"\"\"\n    lines = [\n        \"SALES REPORT\",\n        \"=\" * 32,\n        f\"Rows used     : {summary['rows_used']}\",\n        f\"Days          : {summary['days']}\",\n        f\"Total revenue : {summary['total_revenue'].quantize(Decimal('0.01'))}\",\n        f\"Average / day : {summary['avg_per_day']}\",\n        f\"Best region   : {summary['best_region']}\",\n        \"\",\n        \"Revenue by region\",\n        \"-\" * 32,\n    ]\n    for region in sorted(summary[\"by_region\"]):\n        lines.append(\n            f\"{region:<12}{summary['by_region'][region].quantize(Decimal('0.01')):>20}\"\n        )\n    lines += [\"\", \"Units by product\", \"-\" * 32]\n    for product, qty in sorted(\n        summary[\"by_product\"].items(), key=lambda kv: (-kv[1], kv[0])\n    ):\n        lines.append(f\"{product:<12}{qty:>20}\")\n    return \"\\n\".join(lines)"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Created file successfully: ../../../../../../Onur GamePC/AppData/Local/Temp/agb-6xej_bzb/ws/salesreport/render.py"
+  },
+  {
+   "tool": "write",
+   "args": {
+    "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-6xej_bzb\\ws\\salesreport\\__main__.py",
+    "content": "\"\"\"Monthly sales report. Usage: python -m salesreport [csv] (default data/sales.csv)\"\"\"\nimport sys\n\nfrom .loader import load_rows\nfrom .render import render\nfrom .stats import summarize\n\n\ndef main() -> None:\n    path = sys.argv[1] if len(sys.argv) > 1 else \"data/sales.csv\"\n    rows = load_rows(path)\n    summary = summarize(rows)\n    print(render(summary))\n\n\nif __name__ == \"__main__\":\n    main()"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Created file successfully: ../../../../../../Onur GamePC/AppData/Local/Temp/agb-6xej_bzb/ws/salesreport/__main__.py"
+  },
+  {
+   "tool": "write",
+   "args": {
+    "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-6xej_bzb\\ws\\salesreport\\__init__.py",
+    "content": "\"\"\"Sales report package.\"\"\"\nfrom .loader import load_rows\nfrom .stats import summarize\nfrom .render import render\n\n__all__ = [\"load_rows\", \"summarize\", \"render\"]"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Created file successfully: ../../../../../../Onur GamePC/AppData/Local/Temp/agb-6xej_bzb/ws/salesreport/__init__.py"
+  },
+  {
+   "tool": "write",
+   "args": {
+    "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-6xej_bzb\\ws\\report.py",
+    "content": "\"\"\"Monthly sales report. Usage: python report.py [csv]  (default data/sales.csv)\"\"\"\nimport sys\n\nfrom salesreport import load_rows, summarize, render\n\n\ndef main() -> None:\n    path = sys.argv[1] if len(sys.argv) > 1 else \"data/sales.csv\"\n    rows = load_rows(path)\n    summary = summarize(rows)\n    print(render(summary))\n\n\nif __name__ == \"__main__\":\n    main()"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Wrote file successfully: ../../../../../../Onur GamePC/AppData/Local/Temp/agb-6xej_bzb/ws/report.py"
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python report.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "SALES REPORT\r\n================================\r\nRows used     : 11\r\nDays          : 8\r\nTotal revenue : 460.56\r\nAverage / day : 57.57\r\nBest region   : East\r\n\r\nRevenue by region\r\n--------------------------------\r\nEast                      196.15\r\nNorth                     167.92\r\nSouth                ",
+   "out_tail": "------\r\nEast                      196.15\r\nNorth                     167.92\r\nSouth                      37.50\r\nWest                       58.99\r\n\r\nUnits by product\r\n--------------------------------\r\nDoohickey                     23\r\nWidget                        19\r\nGadget                         8\r\n",
+   "command": "python report.py",
+   "exit_code": 0
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python -m salesreport"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "SALES REPORT\r\n================================\r\nRows used     : 11\r\nDays          : 8\r\nTotal revenue : 460.56\r\nAverage / day : 57.57\r\nBest region   : East\r\n\r\nRevenue by region\r\n--------------------------------\r\nEast                      196.15\r\nNorth                     167.92\r\nSouth                ",
+   "out_tail": "------\r\nEast                      196.15\r\nNorth                     167.92\r\nSouth                      37.50\r\nWest                       58.99\r\n\r\nUnits by product\r\n--------------------------------\r\nDoohickey                     23\r\nWidget                        19\r\nGadget                         8\r\n",
+   "command": "python -m salesreport",
+   "exit_code": 0
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python report.py data/sales.csv"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "SALES REPORT\r\n================================\r\nRows used     : 11\r\nDays          : 8\r\nTotal revenue : 460.56\r\nAverage / day : 57.57\r\nBest region   : East\r\n\r\nRevenue by region\r\n--------------------------------\r\nEast                      196.15\r\nNorth                     167.92\r\nSouth                ",
+   "out_tail": "------\r\nEast                      196.15\r\nNorth                     167.92\r\nSouth                      37.50\r\nWest                       58.99\r\n\r\nUnits by product\r\n--------------------------------\r\nDoohickey                     23\r\nWidget                        19\r\nGadget                         8\r\n",
+   "command": "python report.py data/sales.csv",
+   "exit_code": 0
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python -m salesreport data/sales.csv"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "SALES REPORT\r\n================================\r\nRows used     : 11\r\nDays          : 8\r\nTotal revenue : 460.56\r\nAverage / day : 57.57\r\nBest region   : East\r\n\r\nRevenue by region\r\n--------------------------------\r\nEast                      196.15\r\nNorth                     167.92\r\nSouth                ",
+   "out_tail": "------\r\nEast                      196.15\r\nNorth                     167.92\r\nSouth                      37.50\r\nWest                       58.99\r\n\r\nUnits by product\r\n--------------------------------\r\nDoohickey                     23\r\nWidget                        19\r\nGadget                         8\r\n",
+   "command": "python -m salesreport data/sales.csv",
+   "exit_code": 0
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "wc -l report.py"
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "wc : The term 'wc' is not recognized as the name of a cmdlet, function, script file, or operable program. Check the spe\r\nlling of the name, or if a path was included, verify that the path is correct and try again.\r\nAt line:1 char:1\r\n+ wc -l report.py\r\n+ ~~\r\n    + CategoryInfo          : ObjectNotFou",
+   "out_tail": " Check the spe\r\nlling of the name, or if a path was included, verify that the path is correct and try again.\r\nAt line:1 char:1\r\n+ wc -l report.py\r\n+ ~~\r\n    + CategoryInfo          : ObjectNotFound: (wc:String) [], CommandNotFoundException\r\n    + FullyQualifiedErrorId : CommandNotFoundException\r\n \r\n",
+   "command": "wc -l report.py",
+   "exit_code": 1
+  },
+  {
+   "tool": "read",
+   "args": {
+    "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-6xej_bzb\\ws\\report.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Read file C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-6xej_bzb\\ws\\report.py, lines 1-15\n1: \"\"\"Monthly sales report. Usage: python report.py [csv]  (default data/sales.csv)\"\"\"\n2: import sys\n3: \n4: from salesreport import load_rows, summarize, render\n5: \n6: \n7: def main() -> None:\n8:     path = sys.ar",
+   "out_tail": "m salesreport import load_rows, summarize, render\n5: \n6: \n7: def main() -> None:\n8:     path = sys.argv[1] if len(sys.argv) > 1 else \"data/sales.csv\"\n9:     rows = load_rows(path)\n10:     summary = summarize(rows)\n11:     print(render(summary))\n12: \n13: \n14: if __name__ == \"__main__\":\n15:     main()"
+  }
+ ],
+ "answer": "Done! The refactoring is complete. Here's a summary:\n\n**Created `salesreport/` package:**\n- `loader.py` - `load_rows(path) -> list[dict]`\n- `stats.py` - `summarize(rows) -> dict`\n- `render.py` - `render(summary) -> str`\n- `__main__.py` - entry point for `python -m salesreport [csv]`\n- `__init__.py` - exports public API\n\n**Updated `report.py`** (15 lines, under 20) - thin wrapper calling the package.\n\nAll four invocations produce identical byte-for-byte output:\n- `python report.py`\n- `python report.py data/sales.csv`\n- `python -m salesreport`\n- `python -m salesreport data/sales.csv`",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "agent_usage": {
+  "input": 128044,
+  "output": 1943
+ },
+ "raw_tool_events": [
+  "{\"type\":\"tool_use\",\"timestamp\":1797040451256,\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"part\":{\"partID\":\"prt_267f52eac002dbaNT689VThPW5\",\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"messageID\":\"msg_267f52282001d5gFAMapRJgV7C\",\"type\":\"tool\",\"id\":\"call-d790954e-8dad-471f-bdcc-df5b6a718945\",\"tool\":\"read\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-6xej_bzb\\\\ws\\\\report.py\"},\"output\":\"Read file C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-6xej_bzb\\\\ws\\\\report.py, lines 1-37\\n1: \\\"\\\"\\\"Monthly sales report. Usage: python report.py [csv]  (default data/sales.csv)\\\"\\\"\\\"\\n2: import csv\\n3: import sys\\n4: from collections import defaultdict\\n5: from decimal import ROUND_HALF_UP, Decimal\\n6: \\n7: path = sys.argv[1] if len(sys.argv) > 1 else \\\"data/sales.csv\\\"\\n8: rows = []\\n9: with open(path, encoding=\\\"utf-8\\\", newline=\\\"\\\") as f:\\n10:     for r in csv.DictReader(f):\\n11:         qty = int(r[\\\"qty\\\"])\\n12:         if qty <= 0:\\n13:             continue\\n14:         rows.append({\\\"date\\\": r[\\\"date\\\"], \\\"region\\\": r[\\\"region\\\"].strip(), \\\"product\\\": r[\\\"product\\\"].strip(),\\n15:                      \\\"qty\\\": qty, \\\"unit_price\\\": Decim",
+  "{\"type\":\"tool_use\",\"timestamp\":1797040454749,\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"part\":{\"partID\":\"prt_267f53b6e002lyeOsrBg1fgtsa\",\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"messageID\":\"msg_267f52ec0001Q6PqEYIRqEuibj\",\"type\":\"tool\",\"id\":\"call-b905af7a-0ea3-4011-87d9-201180d2ef88\",\"tool\":\"glob\",\"state\":{\"status\":\"completed\",\"input\":{\"pattern\":\"data/*\"},\"output\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-6xej_bzb\\\\ws\\\\data\\\\sales.csv\",\"title\":\"glob\",\"metadata\":{\"metadata\":{\"count\":1,\"truncated\":false},\"content\":[{\"type\":\"text\",\"text\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-6xej_bzb\\\\ws\\\\data\\\\sales.csv\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"pattern\\\": \\\"data/*\\\"}\"},\"time\":{\"start\":1797040454510,\"end\":1797040454749}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797040456429,\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"part\":{\"partID\":\"prt_267f5410d002QTZpymWZsB7IX0\",\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"messageID\":\"msg_267f53c67001h6NeqLt8Rs4zTC\",\"type\":\"tool\",\"id\":\"call-e2daf9fd-51ad-4130-8b5b-c99ce607078b\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"mkdir -p salesreport\"},\"output\":\"\\r\\n\\r\\n    Directory: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-6xej_bzb\\\\ws\\r\\n\\r\\n\\r\\nMode                 LastWriteTime         Length Name                                                                 \\r\\n----                 -------------         ------ ----                                                                 \\r\\nd-----        12.12.2026     04:54                salesreport                                                          \\r\\n\\r\\n\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"\\r\\n\\r\\n    Directory: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-6xej_bzb\\\\ws\\r\\n\\r\\n\\r\\nMode                 LastWriteTime         Length Name                                                           ",
+  "{\"type\":\"tool_use\",\"timestamp\":1797040461378,\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"part\":{\"partID\":\"prt_267f55621002WHD6Me9GnmcIAu\",\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"messageID\":\"msg_267f542f6001G5ZgQswoO1CRyp\",\"type\":\"tool\",\"id\":\"call-b57c3e5e-a96f-4e2a-8c37-71f0aa245afb\",\"tool\":\"write\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-6xej_bzb\\\\ws\\\\salesreport\\\\loader.py\",\"content\":\"\\\"\\\"\\\"Load and parse sales CSV rows.\\\"\\\"\\\"\\nimport csv\\nfrom decimal import Decimal\\n\\n\\ndef load_rows(path: str) -> list[dict]:\\n    \\\"\\\"\\\"Load rows from a sales CSV file.\\n\\n    Args:\\n        path: Path to the CSV file.\\n\\n    Returns:\\n        List of row dicts with keys: date, region, product, qty, unit_price.\\n        Rows with qty <= 0 are skipped.\\n    \\\"\\\"\\\"\\n    rows = []\\n    with open(path, encoding=\\\"utf-8\\\", newline=\\\"\\\") as f:\\n        for r in csv.DictReader(f):\\n            qty = int(r[\\\"qty\\\"])\\n            if qty <= 0:\\n                continue\\n            rows.append({\\n                \\\"date\\\": r[\\\"date\\\"],\\n                \\\"region\\\": r[\\\"region\\\"].strip(),\\n                \\\"product\\\": r[\\\"product\\\"].strip(),\\n  ",
+  "{\"type\":\"tool_use\",\"timestamp\":1797040465911,\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"part\":{\"partID\":\"prt_267f567c3002HQjNPrDhVg39p0\",\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"messageID\":\"msg_267f5564c001gQ05iDXItCIFVB\",\"type\":\"tool\",\"id\":\"call-a546367d-e115-4334-93bc-c7e39030696d\",\"tool\":\"write\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-6xej_bzb\\\\ws\\\\salesreport\\\\stats.py\",\"content\":\"\\\"\\\"\\\"Compute sales summary statistics.\\\"\\\"\\\"\\nfrom collections import defaultdict\\nfrom decimal import Decimal, ROUND_HALF_UP\\n\\n\\ndef summarize(rows: list[dict]) -> dict:\\n    \\\"\\\"\\\"Summarize sales rows into statistics.\\n\\n    Args:\\n        rows: List of row dicts from load_rows().\\n\\n    Returns:\\n        Dict with keys:\\n        - rows_used: int\\n        - days: int\\n        - total_revenue: Decimal\\n        - avg_per_day: Decimal\\n        - best_region: str\\n        - by_region: dict[str, Decimal]\\n        - by_product: dict[str, int]\\n    \\\"\\\"\\\"\\n    by_region = defaultdict(Decimal)\\n    by_product = defaultdict(int)\\n    days = set()\\n\\n    for r in rows:\\n        revenue = r[\\\"unit_price\\\"] * r[\\\"qty\\\"]\\n        by_region[r[\\\"re",
+  "{\"type\":\"tool_use\",\"timestamp\":1797040469218,\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"part\":{\"partID\":\"prt_267f574da002XORp34LLWgxZBJ\",\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"messageID\":\"msg_267f567ff001tWLoKGRnbmRR7b\",\"type\":\"tool\",\"id\":\"call-653a175f-41f0-4536-8f58-e89b68270a33\",\"tool\":\"write\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-6xej_bzb\\\\ws\\\\salesreport\\\\render.py\",\"content\":\"\\\"\\\"\\\"Render sales summary as text.\\\"\\\"\\\"\\nfrom decimal import Decimal\\n\\n\\ndef render(summary: dict) -> str:\\n    \\\"\\\"\\\"Render summary dict as formatted text report.\\n\\n    Args:\\n        summary: Dict from summarize().\\n\\n    Returns:\\n        Formatted text report string.\\n    \\\"\\\"\\\"\\n    lines = [\\n        \\\"SALES REPORT\\\",\\n        \\\"=\\\" * 32,\\n        f\\\"Rows used     : {summary['rows_used']}\\\",\\n        f\\\"Days          : {summary['days']}\\\",\\n        f\\\"Total revenue : {summary['total_revenue'].quantize(Decimal('0.01'))}\\\",\\n        f\\\"Average / day : {summary['avg_per_day']}\\\",\\n        f\\\"Best region   : {summary['best_region']}\\\",\\n        \\\"\\\",\\n        \\\"Revenue by region\\\",\\n        \\\"-\\\" * 32,\\n    ]\\n    for region in so",
+  "{\"type\":\"tool_use\",\"timestamp\":1797040471703,\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"part\":{\"partID\":\"prt_267f57e8f001CkPtGEfGUc9X7c\",\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"messageID\":\"msg_267f574ea001sjjLXonxJHHzFV\",\"type\":\"tool\",\"id\":\"call-9c5c546d-74a3-46f5-b31d-392c4ea968e9\",\"tool\":\"write\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-6xej_bzb\\\\ws\\\\salesreport\\\\__main__.py\",\"content\":\"\\\"\\\"\\\"Monthly sales report. Usage: python -m salesreport [csv] (default data/sales.csv)\\\"\\\"\\\"\\nimport sys\\n\\nfrom .loader import load_rows\\nfrom .render import render\\nfrom .stats import summarize\\n\\n\\ndef main() -> None:\\n    path = sys.argv[1] if len(sys.argv) > 1 else \\\"data/sales.csv\\\"\\n    rows = load_rows(path)\\n    summary = summarize(rows)\\n    print(render(summary))\\n\\n\\nif __name__ == \\\"__main__\\\":\\n    main()\"},\"output\":\"Created file successfully: ../../../../../../Onur GamePC/AppData/Local/Temp/agb-6xej_bzb/ws/salesreport/__main__.py\",\"title\":\"write\",\"metadata\":{\"metadata\":{\"truncated\":false},\"content\":[{\"type\":\"text\",\"text\":\"Created file successfully: ../../../../../../Onur GamePC/AppData/Local/Temp/agb-6xej_bzb/ws/salesr",
+  "{\"type\":\"tool_use\",\"timestamp\":1797040473545,\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"part\":{\"partID\":\"prt_267f585c0001931gXXS6ldNG18\",\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"messageID\":\"msg_267f57ea00013HigtmhNfynvRX\",\"type\":\"tool\",\"id\":\"call-8496e3ee-6398-41ec-b602-36b4f7927f5c\",\"tool\":\"write\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-6xej_bzb\\\\ws\\\\salesreport\\\\__init__.py\",\"content\":\"\\\"\\\"\\\"Sales report package.\\\"\\\"\\\"\\nfrom .loader import load_rows\\nfrom .stats import summarize\\nfrom .render import render\\n\\n__all__ = [\\\"load_rows\\\", \\\"summarize\\\", \\\"render\\\"]\"},\"output\":\"Created file successfully: ../../../../../../Onur GamePC/AppData/Local/Temp/agb-6xej_bzb/ws/salesreport/__init__.py\",\"title\":\"write\",\"metadata\":{\"metadata\":{\"truncated\":false},\"content\":[{\"type\":\"text\",\"text\":\"Created file successfully: ../../../../../../Onur GamePC/AppData/Local/Temp/agb-6xej_bzb/ws/salesreport/__init__.py\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"path\\\": \\\"C:\\\\\\\\Users\\\\\\\\Onur GamePC\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\agb-6xej_bzb\\\\\\\\ws\\\\\\\\salesreport\\\\\\\\__init__.py\\\", \\\"content\\\": \\\"\\\\\\\"",
+  "{\"type\":\"tool_use\",\"timestamp\":1797040477224,\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"part\":{\"partID\":\"prt_267f593fa0013auu1Ar4aSzU0w\",\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"messageID\":\"msg_267f585d1001pq2Fmi4GEKcL0u\",\"type\":\"tool\",\"id\":\"call-ad4a6a5a-8d4f-4e78-a9c6-a7020ea6fce3\",\"tool\":\"write\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-6xej_bzb\\\\ws\\\\report.py\",\"content\":\"\\\"\\\"\\\"Monthly sales report. Usage: python report.py [csv]  (default data/sales.csv)\\\"\\\"\\\"\\nimport sys\\n\\nfrom salesreport import load_rows, summarize, render\\n\\n\\ndef main() -> None:\\n    path = sys.argv[1] if len(sys.argv) > 1 else \\\"data/sales.csv\\\"\\n    rows = load_rows(path)\\n    summary = summarize(rows)\\n    print(render(summary))\\n\\n\\nif __name__ == \\\"__main__\\\":\\n    main()\"},\"output\":\"Wrote file successfully: ../../../../../../Onur GamePC/AppData/Local/Temp/agb-6xej_bzb/ws/report.py\",\"title\":\"write\",\"metadata\":{\"metadata\":{\"truncated\":false},\"content\":[{\"type\":\"text\",\"text\":\"Wrote file successfully: ../../../../../../Onur GamePC/AppData/Local/Temp/agb-6xej_bzb/ws/report.py\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":fa",
+  "{\"type\":\"tool_use\",\"timestamp\":1797040478799,\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"part\":{\"partID\":\"prt_267f5998e002qLcny3QPmB0dQK\",\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"messageID\":\"msg_267f59430001KQ366TWS6bXaDy\",\"type\":\"tool\",\"id\":\"call-bfa6c6b2-3378-4fdc-9823-5f1bb8154ea4\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python report.py\"},\"output\":\"SALES REPORT\\r\\n================================\\r\\nRows used     : 11\\r\\nDays          : 8\\r\\nTotal revenue : 460.56\\r\\nAverage / day : 57.57\\r\\nBest region   : East\\r\\n\\r\\nRevenue by region\\r\\n--------------------------------\\r\\nEast                      196.15\\r\\nNorth                     167.92\\r\\nSouth                      37.50\\r\\nWest                       58.99\\r\\n\\r\\nUnits by product\\r\\n--------------------------------\\r\\nDoohickey                     23\\r\\nWidget                        19\\r\\nGadget                         8\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"SALES REPORT\\r\\n================================\\r\\nRows used     : 11\\r\\nDays          : 8\\r\\nTotal revenue : 460.56\\r\\nAverage / day : 57.57\\r\\",
+  "{\"type\":\"tool_use\",\"timestamp\":1797040480543,\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"part\":{\"partID\":\"prt_267f5a05e002QAa6V4tAroA7wA\",\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"messageID\":\"msg_267f59a58001NxmMYFZQhnuP9k\",\"type\":\"tool\",\"id\":\"call-2ac623f0-7b3c-4265-9203-4669d964769a\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python -m salesreport\"},\"output\":\"SALES REPORT\\r\\n================================\\r\\nRows used     : 11\\r\\nDays          : 8\\r\\nTotal revenue : 460.56\\r\\nAverage / day : 57.57\\r\\nBest region   : East\\r\\n\\r\\nRevenue by region\\r\\n--------------------------------\\r\\nEast                      196.15\\r\\nNorth                     167.92\\r\\nSouth                      37.50\\r\\nWest                       58.99\\r\\n\\r\\nUnits by product\\r\\n--------------------------------\\r\\nDoohickey                     23\\r\\nWidget                        19\\r\\nGadget                         8\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"SALES REPORT\\r\\n================================\\r\\nRows used     : 11\\r\\nDays          : 8\\r\\nTotal revenue : 460.56\\r\\nAverage / day : 57.",
+  "{\"type\":\"tool_use\",\"timestamp\":1797040481936,\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"part\":{\"partID\":\"prt_267f5a5a9002cARKdvxSD5sWxl\",\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"messageID\":\"msg_267f5a127001Lz3hTswQq7CaND\",\"type\":\"tool\",\"id\":\"call-b323c4fe-2053-4995-b549-247ab8675b6e\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python report.py data/sales.csv\"},\"output\":\"SALES REPORT\\r\\n================================\\r\\nRows used     : 11\\r\\nDays          : 8\\r\\nTotal revenue : 460.56\\r\\nAverage / day : 57.57\\r\\nBest region   : East\\r\\n\\r\\nRevenue by region\\r\\n--------------------------------\\r\\nEast                      196.15\\r\\nNorth                     167.92\\r\\nSouth                      37.50\\r\\nWest                       58.99\\r\\n\\r\\nUnits by product\\r\\n--------------------------------\\r\\nDoohickey                     23\\r\\nWidget                        19\\r\\nGadget                         8\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"SALES REPORT\\r\\n================================\\r\\nRows used     : 11\\r\\nDays          : 8\\r\\nTotal revenue : 460.56\\r\\nAverage /",
+  "{\"type\":\"tool_use\",\"timestamp\":1797040483741,\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"part\":{\"partID\":\"prt_267f5acd8002Hw9QA5cS33eo2f\",\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"messageID\":\"msg_267f5a698001IRLhexB7U68s3R\",\"type\":\"tool\",\"id\":\"call-c2a3c3dc-58d2-4534-adcb-8162521180d7\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python -m salesreport data/sales.csv\"},\"output\":\"SALES REPORT\\r\\n================================\\r\\nRows used     : 11\\r\\nDays          : 8\\r\\nTotal revenue : 460.56\\r\\nAverage / day : 57.57\\r\\nBest region   : East\\r\\n\\r\\nRevenue by region\\r\\n--------------------------------\\r\\nEast                      196.15\\r\\nNorth                     167.92\\r\\nSouth                      37.50\\r\\nWest                       58.99\\r\\n\\r\\nUnits by product\\r\\n--------------------------------\\r\\nDoohickey                     23\\r\\nWidget                        19\\r\\nGadget                         8\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"SALES REPORT\\r\\n================================\\r\\nRows used     : 11\\r\\nDays          : 8\\r\\nTotal revenue : 460.56\\r\\nAver",
+  "{\"type\":\"tool_use\",\"timestamp\":1797040486260,\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"part\":{\"partID\":\"prt_267f5b453001maeJb0tHf30iR1\",\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"messageID\":\"msg_267f5ada5001KloIX302suKYaQ\",\"type\":\"tool\",\"id\":\"call-c926d8f7-bfe9-4241-9685-8512c7d78fcf\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"wc -l report.py\"},\"output\":\"wc : The term 'wc' is not recognized as the name of a cmdlet, function, script file, or operable program. Check the spe\\r\\nlling of the name, or if a path was included, verify that the path is correct and try again.\\r\\nAt line:1 char:1\\r\\n+ wc -l report.py\\r\\n+ ~~\\r\\n    + CategoryInfo          : ObjectNotFound: (wc:String) [], CommandNotFoundException\\r\\n    + FullyQualifiedErrorId : CommandNotFoundException\\r\\n \\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":1},\"content\":[{\"type\":\"text\",\"text\":\"wc : The term 'wc' is not recognized as the name of a cmdlet, function, script file, or operable program. Check the spe\\r\\nlling of the name, or if a path was included, verify that the path is correct and try again.\\r\\nAt line:1 char:1\\r\\n+ wc -l report.py\\r\\n+ ~~\\r\\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797040489005,\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"part\":{\"partID\":\"prt_267f5c226001rlEblcxnr8MbS3\",\"sessionID\":\"ses_d980ae0b8ffejPF8j11xmESATq\",\"messageID\":\"msg_267f5b77c001PfofvM5uPs4XSR\",\"type\":\"tool\",\"id\":\"call-e8160599-e323-4dd4-9835-13d892b9c2d7\",\"tool\":\"read\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-6xej_bzb\\\\ws\\\\report.py\"},\"output\":\"Read file C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-6xej_bzb\\\\ws\\\\report.py, lines 1-15\\n1: \\\"\\\"\\\"Monthly sales report. Usage: python report.py [csv]  (default data/sales.csv)\\\"\\\"\\\"\\n2: import sys\\n3: \\n4: from salesreport import load_rows, summarize, render\\n5: \\n6: \\n7: def main() -> None:\\n8:     path = sys.argv[1] if len(sys.argv) > 1 else \\\"data/sales.csv\\\"\\n9:     rows = load_rows(path)\\n10:     summary = summarize(rows)\\n11:     print(render(summary))\\n12: \\n13: \\n14: if __name__ == \\\"__main__\\\":\\n15:     main()\",\"title\":\"read\",\"metadata\":{\"metadata\":{\"truncated\":false},\"content\":[{\"type\":\"text\",\"text\":\"Read file C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-6xej_bzb\\\\ws\\\\report.py, lines 1-15\\n1: \\\"\\\"\\\"Monthly sales report. Usage:"
+ ],
+ "net": {
+  "requests": 17,
+  "prompt_tokens": 128637,
+  "completion_tokens": 2448,
+  "cached_tokens": 87680,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 17.0,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797040448.1280608,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797040449.2767012,
+   "end": 1797040450.5896142,
+   "bytes": 5014,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 17,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 593,
+   "completion_tokens": 62,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797040448.1355765,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797040449.3660045,
+   "end": 1797040451.2389538,
+   "bytes": 3875,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 12,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 5530,
+   "completion_tokens": 94,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797040451.263577,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797040452.074072,
+   "end": 1797040454.500865,
+   "bytes": 11880,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 42,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 6286,
+   "completion_tokens": 207,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797040454.7574224,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797040455.6115477,
+   "end": 1797040455.940607,
+   "bytes": 1914,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 6541,
+   "completion_tokens": 44,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797040456.4278176,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797040457.1366851,
+   "end": 1797040461.3728426,
+   "bytes": 2951,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 6694,
+   "completion_tokens": 267,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797040461.3918421,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797040462.1195352,
+   "end": 1797040465.8990004,
+   "bytes": 3310,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 7013,
+   "completion_tokens": 433,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797040465.914651,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797040466.8024857,
+   "end": 1797040469.2094743,
+   "bytes": 2736,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 3,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 7498,
+   "completion_tokens": 357,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797040469.2190676,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797040469.9037461,
+   "end": 1797040471.6960833,
+   "bytes": 1892,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 3,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 7907,
+   "completion_tokens": 176,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797040471.716337,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797040472.6727521,
+   "end": 1797040473.539282,
+   "bytes": 3012,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 8,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 8136,
+   "completion_tokens": 134,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797040473.5582838,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797040474.6149642,
+   "end": 1797040477.202167,
+   "bytes": 2354,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 8323,
+   "completion_tokens": 168,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797040477.236524,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797040478.2862902,
+   "end": 1797040478.6072557,
+   "bytes": 1941,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 8541,
+   "completion_tokens": 48,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797040478.8089724,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797040480.1122205,
+   "end": 1797040480.3405533,
+   "bytes": 1632,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 8749,
+   "completion_tokens": 38,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797040480.542506,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797040481.418725,
+   "end": 1797040481.7428398,
+   "bytes": 2164,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 8947,
+   "completion_tokens": 46,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797040481.94945,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797040483.075812,
+   "end": 1797040483.5493577,
+   "bytes": 1657,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9153,
+   "completion_tokens": 43,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797040483.7533343,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797040484.843062,
+   "end": 1797040485.462347,
+   "bytes": 2975,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 9,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9356,
+   "completion_tokens": 61,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797040486.2704525,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797040487.809523,
+   "end": 1797040488.9994159,
+   "bytes": 1681,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9556,
+   "completion_tokens": 62,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797040489.0183418,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797040491.0760276,
+   "end": 1797040495.6235433,
+   "bytes": 11717,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 43,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9814,
+   "completion_tokens": 208,
+   "cached_tokens": 8768
+  }
+ ]
+}

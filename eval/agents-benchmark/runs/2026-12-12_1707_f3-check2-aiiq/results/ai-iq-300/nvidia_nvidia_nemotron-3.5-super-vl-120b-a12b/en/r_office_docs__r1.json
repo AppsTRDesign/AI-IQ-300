@@ -1,0 +1,334 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "lang": "en",
+ "task": "r_office_docs",
+ "level": 3,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [
+  "document"
+ ],
+ "started": "first",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "make_docs.py exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "summary.xlsx: Data sheet with every row, amount as number",
+   "ok": true,
+   "info": "13 rows"
+  },
+  {
+   "cat": "F",
+   "name": "By department sheet: sorted totals and a Total row",
+   "ok": true,
+   "info": "[('Department', 'Total'), ('Engineering', 2749.09), ('Marketing', 2255.85), ('Sales', 816.9), ('Support', 145.25), ('Total', 5967.09)]"
+  },
+  {
+   "cat": "F",
+   "name": "report.docx: Heading 1 \"Expense Report\"",
+   "ok": true,
+   "info": "[('Heading 1', 'Expense Report'), ('Normal', 'Grand total: 5967.09')]"
+  },
+  {
+   "cat": "F",
+   "name": "grand total 5967.09 in a paragraph",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "table Department / Total, sorted, 2 decimals",
+   "ok": true,
+   "info": "[['Department', 'Total'], ['Engineering', '2749.09'], ['Marketing', '2255.85'], ['Sales', '816.90'], ['Support', '145.25']]"
+  },
+  {
+   "cat": "F",
+   "name": "Largest category: Hardware 1860.09",
+   "ok": true,
+   "info": "Hardware: 1860.09"
+  },
+  {
+   "cat": "Q",
+   "name": "expenses.csv unchanged",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 17:20:18",
+ "status": "ok",
+ "wall_s": 94.3,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "data/expenses.csv"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "make_docs.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "make_docs.py",
+    "old": "    print(f\"Grand total: {grand if False else sum(dept.values()):.2f}\")",
+    "new": "    print(f\"Grand total: {sum(dept.values()):.2f}\")"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell",
+    "cwd": "D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_1707_f3-check2-aiiq\\_aiiq\\appdata\\chat\\fa931761fcbf"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python make_docs.py",
+   "out_head": "exit_code=0 state=exited\nWrote D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_1707_f3-check2-aiiq\\_aiiq\\appdata\\chat\\fa931761fcbf\\summary.xlsx\nWrote D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_1707_f3-check2-aiiq\\_aiiq\\appdata\\chat\\fa931761fcbf\\report.docx\nGrand total: 5967.09"
+  },
+  {
+   "tool": "read_document",
+   "args": {
+    "path": "summary.xlsx"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_document",
+   "args": {
+    "path": "report.docx"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell",
+    "cwd": "D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_1707_f3-check2-aiiq\\_aiiq\\appdata\\chat\\fa931761fcbf"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -c \"\nfrom docx import Document\nd = Document('report.docx')\nfor p in d.paragraphs:\n    print(f'PARA [{p.style.name}] {p.text!r}')\nfor i, t in enumerate(d.tables):\n    print(f'TABLE {i}:')\n    for row in t.rows:\n        print('   ', ' | '.join(c.text for c in row.cells))\nprint('body order:')\nfr…(+245)",
+   "out_head": "exit_code=0 state=exited\nPARA [Heading 1] 'Expense Report'\nPARA [Normal] 'Grand total: 5967.09'\nPARA [Heading 2] 'Largest category'\nPARA [Normal] 'Hardware: 1860.09'\nTABLE 0:\n    Department | Total\n    Engineering | 2749.09\n    Marketing | 2255.85\n    Sales | 816.90\n    Support | 145.25\nbody order:\n",
+   "out_tail": "A [Heading 1] 'Expense Report'\nPARA [Normal] 'Grand total: 5967.09'\nPARA [Heading 2] 'Largest category'\nPARA [Normal] 'Hardware: 1860.09'\nTABLE 0:\n    Department | Total\n    Engineering | 2749.09\n    Marketing | 2255.85\n    Sales | 816.90\n    Support | 145.25\nbody order:\n  p: \n  p: \n  tbl\n  p: \n  p:"
+  }
+ ],
+ "answer": "All checks pass. The body order in `report.docx` is exactly: Heading 1 \"Expense Report\" → grand total paragraph → Department/Total table → Heading 2 \"Largest category\" → category line. The numbers verify: Engineering 2749.09, Marketing 2255.85, Sales 816.90, Support 145.25, grand total 5967.09, and Hardware (1860.09) is the largest category. `data/expenses.csv` was not edited.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 8,
+  "prompt_tokens": 95371,
+  "completion_tokens": 12545,
+  "cached_tokens": 69376,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 1,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 6.9,
+  "models": [
+   "nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797085122.4991395,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797085123.495253,
+   "end": 1797085135.2393198,
+   "bytes": 151164,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 542,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 11618,
+   "completion_tokens": 1800,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797085135.2548797,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797085136.0848482,
+   "end": 1797085185.5137131,
+   "bytes": 524486,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 1887,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 12174,
+   "completion_tokens": 7138,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797085185.6742876,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797085186.53747,
+   "end": 1797085189.8805923,
+   "bytes": 37653,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 134,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 13426,
+   "completion_tokens": 481,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797085190.0209465,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797085190.788823,
+   "end": 1797085191.382778,
+   "bytes": 2041,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 5,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 13618,
+   "completion_tokens": 113,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797085192.0280364,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797085193.1948202,
+   "end": 1797085194.4086182,
+   "bytes": 6473,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 19,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 14022,
+   "completion_tokens": 246,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797085194.6226134,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797085195.6455936,
+   "end": 1797085201.319444,
+   "bytes": 48572,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 172,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 14821,
+   "completion_tokens": 802,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797085201.7544792,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797085202.557153,
+   "end": 1797085215.8631327,
+   "bytes": 151457,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 549,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 15349,
+   "completion_tokens": 1959,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797085216.6990323,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797085217.1139348,
+   "end": 1797085217.145185,
+   "bytes": 1167,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 3,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 343,
+   "completion_tokens": 6,
+   "cached_tokens": 0
+  }
+ ]
+}

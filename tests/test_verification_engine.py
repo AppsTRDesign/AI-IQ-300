@@ -291,7 +291,9 @@ def test_open_checks_lists_what_is_not_confirmed(tmp_path):
                          "git commit": {"status": "FAILED", "kind": "execution", "codes": ["GIT_NO_NEW_COMMIT"]},
                          "c.png": {"status": "PASS", "kind": "image", "codes": []},
                          "d.mp4": {"status": "UNVERIFIED", "kind": "media", "codes": ["MEDIA_NOT_CHECKED"]}}
-    assert set(engine.open_checks(ctx)) == {"a.py", "d.mp4"}  # syntax rows and commands are counted elsewhere
+    # syntax rows and commands are counted elsewhere; UNVERIFIED (the app could not look) is not "not done" since
+    # FINDINGS3 (it kept models looping over a check they could not change)
+    assert set(engine.open_checks(ctx)) == {"a.py"}
 
 
 def test_a_later_pass_clears_an_earlier_failure(tmp_path, quiet):

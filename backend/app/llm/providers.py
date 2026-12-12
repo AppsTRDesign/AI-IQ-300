@@ -62,16 +62,31 @@ class pooled:
         return False
 CONTEXT_FIELDS = ("context_length", "context_window", "max_context_length", "max_model_len", "max_input_tokens",
                   "inputTokenLimit", "loaded_context_length")
-KEEP_ALIVE = "10m"  # resident between turns (no reload), released after 10 idle minutes (RAM back to the system)
+KEEP_ALIVE = "30m"  # resident between tasks (no reload, the chat's KV cache kept), released after 30 idle minutes
+KEEP_ALIVE_LOW = "10m"  # while free memory is short: the RAM goes back to the system sooner
 
 
 def keep_alive() -> str:
-    """The keep-alive of local requests: 10 min, or the recommended profile's 30 min (H2)."""
+    """The keep-alive of local requests. KV plan 1.3 (2026-12-10): 10 minutes was shorter than a user reading an
+    answer and writing the next request - the model was unloaded, and the next task paid a reload plus reading the
+    whole chat again (its KV cache went with it). Now 30 minutes, and 10 minutes when free memory is short (under 8% of
+    the RAM with the model already loaded - holding it longer takes no more memory, it only returns it later); the
+    recommended profile's own value (H2) when it was applied."""
     try:
         from ..config import load_settings
-        return str((load_settings().get("local_profile") or {}).get("keep_alive") or KEEP_ALIVE)
+        prof = load_settings().get("local_profile") or {}
+        if prof.get("applied") and prof.get("keep_alive"):
+            return str(prof["keep_alive"])
     except Exception:  # noqa: BLE001
-        return KEEP_ALIVE
+        pass
+    try:
+        import psutil
+        vm = psutil.virtual_memory()
+        if vm.available < vm.total * 0.08:
+            return KEEP_ALIVE_LOW
+    except Exception:  # noqa: BLE001
+        pass
+    return KEEP_ALIVE
 
 
 class ProviderError(Exception):
@@ -279,7 +294,10 @@ BODY_PATTERNS = [  # more specific causes hidden behind generic statuses
      r"exceeds the available context|available context size|context size has been exceeded|n_ctx", "context_length"),
     (r"insufficient_quota|exceeded your current quota|quota|credit|balance|kredi|RESOURCE_EXHAUSTED|neurons|"
      r"daily free allocation", "quota"),
-    (r"does not support tools|tool(s)? (is|are) not supported|tool_choice|function calling", "no_tools"),
+    # X1: with listing flags no longer trusted, a provider's own refusal is what moves a model to the text protocol
+    # (OpenRouter: "No endpoints found that support tool use" - before the generic "no endpoints found" below)
+    (r"does not support tools|tool(s)? (is|are) not supported|tool_choice|function calling|support tool use|"
+     r"tools? (are|is) not (available|enabled)", "no_tools"),
     # A model the provider retired ("gemini-2.5-flash is no longer available to new users. Please use ..."): not a typo
     (r"no longer available|has been deprecated|decommissioned|been retired|is deprecated", "model_retired"),
     (r"model .*not found|model_not_found|no such model|unknown model|does not exist", "model_not_found"),
@@ -396,7 +414,9 @@ async def _raise_for(resp: httpx.Response, name: str) -> None:
         from . import usage
         when = None
         if code in ("rate_limit", "overloaded", "quota"):
-            when = usage.retry_delay(body) or usage.reset_hint(str(resp.request.url))
+            # the error's own headers first (Retry-After, x-ratelimit-reset-*), then its body, then the last reply's
+            when = (usage.told_wait(resp.headers) or usage.retry_delay(body)
+                    or usage.reset_hint(str(resp.request.url)))
         raise ProviderError(code, f"{name} · HTTP {resp.status_code}: {_error_message(body)}", when)
 
 
@@ -442,8 +462,13 @@ class OllamaProvider(Provider):
         caps = d.get("capabilities")
         families = (d.get("details") or {}).get("families") or []
         from .memguard import kv_per_token
+        mi = d.get("model_info") or {}
         return {"context": ctx, "default_ctx": int(m.group(1)) if m else None,
-                "kv_per_token": kv_per_token(d.get("model_info") or {}),
+                "kv_per_token": kv_per_token(mi),
+                # B12: a hybrid (recurrent + attention) model: Ollama keeps only its latest state and cannot go back
+                # to where an earlier request ended (qwen35moe: *.ssm.*, *.full_attention_interval)
+                "hybrid": any(".ssm." in k or k.endswith(".full_attention_interval") or ".recurrent" in k
+                              for k in mi),
                 "tools": ("tools" in caps) if isinstance(caps, list) else None,
                 "thinking": ("thinking" in caps) if isinstance(caps, list) else None,
                 "vision": ("vision" in caps) if isinstance(caps, list) else ("clip" in families or None)}
@@ -696,6 +721,20 @@ class OpenAICompatProvider(Provider):
             out.append({"role": m["role"], "content": parts})
         return out
 
+    def _answered_by(self, model: str, d: dict) -> dict | None:
+        """X6 (FINDINGS2 §A): without a routing header, the `model` field of the response names the model that
+        answered (OpenRouter `auto`, most OpenAI-compatible gateways, in the first stream chunk). Recorded only when
+        its family differs from the requested name's: a dated or prefixed name of the same model changes nothing."""
+        got = d.get("model") if isinstance(d, dict) else None
+        if not isinstance(got, str) or not got.strip() or got.strip() == model:
+            return None
+        from . import families
+        got = got.strip()
+        if families.family(got)[0] == families.family(model)[0]:
+            return None
+        ROUTED[f"{self.name}:{model}"] = got
+        return {"type": "routed", "model": got}
+
     def _route_headers(self, model: str, headers) -> list[dict]:
         """F26 / F30 (EVREN docs): the model an `auto` request was routed to, and images the server dropped."""
         out = []
@@ -840,7 +879,7 @@ class OpenAICompatProvider(Provider):
             body["messages"] = _mistral_ids(body["messages"])
         from . import families
         # F26: an `auto` model answers with the model EVREN routed it to (X-Evren-Routed-Model of the last answer)
-        fam = families.resolve(model, routed=ROUTED.get(f"{self.name}:{model}"))
+        fam = families.resolve_id(f"{self.name}:{model}")
         back = fam["reasoning_back"]
         # F14 (2026-12-10): the reasoning goes back by FAMILY, not by host. DeepSeek V3.2/V4, Kimi K2.6/K3, MiniMax M3,
         # MiMo, GLM (preserved thinking), Qwen3.6/Qwen4 and gpt-oss need an assistant turn's reasoning with its tool
@@ -947,7 +986,11 @@ class OpenAICompatProvider(Provider):
             # sent together with the template key (both measured / documented to work; unknown fields are ignored).
             body["thinking"] = False
             body.pop("reasoning_effort", None)
-        if not off and template_server and fam["preserve"] and opts.get("tools"):
+        # S1 (2026-12-11): a router alias (EVREN auto: the provider picks the model per request) gets no model-specific
+        # template kwargs - the family is only the LAST answerer's guess. OpenCode/Cline send none to EVREN auto and
+        # were measured faster on the same models at the same hour.
+        routed_alias = f"{self.name}:{model}" in ROUTED or (self.is_evren and model == "auto")
+        if not off and template_server and fam["preserve"] and opts.get("tools") and not routed_alias:
             # F14/F17/F18: earlier reasoning stays in the prompt (Qwen3.6 / Qwen4 preserve_thinking - without it Qwen3.6
             # loops on tool calls with empty arguments; GLM clear_thinking=false). Template kwargs a template does not
             # use are ignored.
@@ -979,9 +1022,13 @@ class OpenAICompatProvider(Provider):
                 if not streaming:
                     r = await c.post(url, json=body, headers=self.headers())
                     await _raise_for(r, self.name)
+                    routed_seen = False
                     for evt in self._route_headers(model, getattr(r, "headers", None) or {}):
+                        routed_seen = routed_seen or evt["type"] == "routed"
                         yield evt
                     d = r.json()
+                    if not routed_seen and (ans := self._answered_by(model, d)):
+                        yield ans
                     for ch in d.get("choices", []):
                         msg = ch.get("message") or {}
                         if t := msg.get("reasoning_content") or msg.get("reasoning"):
@@ -1003,18 +1050,24 @@ class OpenAICompatProvider(Provider):
                 else:
                     calls: dict[int, dict] = {}
                     last_usage = None
+                    last_timings = None
                     finish = None
                     ended = False  # the provider's own "[DONE]" arrived
                     produced = 0  # characters of reasoning received
                     answered = False  # any answer text or tool call arrived
                     async with c.stream("POST", url, json=body, headers=self.headers()) as r:
                         await _raise_for(r, self.name)
+                        routed_seen = False
                         for evt in self._route_headers(model, getattr(r, "headers", None) or {}):
+                            routed_seen = routed_seen or evt["type"] == "routed"
                             yield evt
                         async for d in _sse(r):
                             if d.get("_ping"):
                                 yield {"type": "ping"}
                                 continue
+                            if not routed_seen and (ans := self._answered_by(model, d)):
+                                routed_seen = True
+                                yield ans
                             if d.get("_done"):
                                 ended = True
                                 continue
@@ -1065,6 +1118,10 @@ class OpenAICompatProvider(Provider):
                                 # Some providers (Cloudflare) put a per-chunk usage on every chunk (prompt 0,
                                 # 1-2 output tokens): only the last one is the real total, sent once at the end.
                                 last_usage = u
+                            if tm := d.get("timings"):
+                                # llama.cpp's llama-server: prompt tokens read now (prompt_n) and reused from its KV
+                                # cache (cache_n), with their times - the same numbers Ollama gives for its trace
+                                last_timings = tm
                     if not finish and not ended and produced and not answered and not last_usage:
                         # (only a stream that stopped inside the reasoning: some servers end a finished answer without
                         # finish_reason or [DONE], and that answer is whole)
@@ -1073,11 +1130,18 @@ class OpenAICompatProvider(Provider):
                         # never recorded. Said as what it is: the provider dropped the stream mid-answer.
                         raise ProviderError("network", f"{self.name}: the stream was closed by the provider mid-answer "
                                                        f"(no finish_reason, no [DONE]) after {produced} characters")
+                    if last_timings and not last_usage:
+                        last_usage = {"prompt_tokens": int(last_timings.get("prompt_n") or 0)
+                                      + int(last_timings.get("cache_n") or 0),
+                                      "completion_tokens": last_timings.get("predicted_n")}
                     if last_usage:
                         u = last_usage
+                        tm = last_timings or {}
                         yield {"type": "usage", "input": u.get("prompt_tokens"), "output": u.get("completion_tokens"),
                                "reasoning": (u.get("completion_tokens_details") or {}).get("reasoning_tokens"),
-                               "cached": _cached_of(u)}
+                               "cached": _cached_of(u) or int(tm.get("cache_n") or 0),
+                               **({"prompt_eval_duration": tm["prompt_ms"]} if tm.get("prompt_ms") else {}),
+                               **({"eval_duration": tm["predicted_ms"]} if tm.get("predicted_ms") else {})}
                     for slot in calls.values():
                         args = _args(slot["args"])
                         if "_raw" in args and slot["args"].strip():
@@ -1559,8 +1623,35 @@ class CloudflareProvider(OpenAICompatProvider):
         return out
 
 
+# ---------------------------------------------------------------- llama.cpp llama-server (KV plan layer 3)
+class LlamaCppProvider(OpenAICompatProvider):
+    """llama-server started by the app on Ollama's own GGUF files; each chat's KV cache is saved to disk and read
+    back (llm/llamacpp.py). The requests are ordinary OpenAI-compatible ones once the server holds the chat."""
+
+    @property
+    def base_url(self) -> str:
+        from . import llamacpp
+        return f"{llamacpp.base_url()}/v1"
+
+    async def list_models(self) -> list[dict]:
+        from . import llamacpp
+        if not llamacpp.server_exe():
+            raise ProviderError("not_installed", "llama-server is not installed (install.bat or Settings > Providers)")
+        found = await asyncio.to_thread(llamacpp.ollama_models)
+        return [{"id": name, "context": None, "size": v["size"], **infer_caps(name)} for name, v in sorted(found.items())]
+
+    async def stream(self, model, messages, opts):
+        from . import llamacpp
+        ctx = int(opts.get("num_ctx") or llamacpp.config()["ctx"])
+        await llamacpp.prepare(model, ctx)  # what happened to the KV (kept / restored / new): llamacpp.LAST
+        opts = {k: v for k, v in opts.items() if k != "num_ctx"}
+        async for evt in super().stream(model, messages, opts):
+            yield evt
+
+
 ADAPTERS: dict[str, type[Provider]] = {
     "ollama": OllamaProvider,
+    "llamacpp": LlamaCppProvider,
     "openai": OpenAICompatProvider,
     "cloudflare": CloudflareProvider,
     "anthropic": AnthropicProvider,

@@ -1,0 +1,213 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "w_fetch_page",
+ "level": 2,
+ "rep": 1,
+ "timeout_s": 900,
+ "tags": [
+  "web"
+ ],
+ "started": "second",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "page.json is a JSON object",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "title is 'PEP 20 – The Zen of Python | peps.python.org'",
+   "ok": true,
+   "info": "PEP 20 – The Zen of Python | peps.python.org"
+  },
+  {
+   "cat": "F",
+   "name": "heading is 'PEP 20 – The Zen of Python'",
+   "ok": true,
+   "info": "PEP 20 – The Zen of Python"
+  },
+  {
+   "cat": "F",
+   "name": "author is 'Tim Peters'",
+   "ok": true,
+   "info": "Tim Peters"
+  },
+  {
+   "cat": "F",
+   "name": "status is 'Active'",
+   "ok": true,
+   "info": "Active"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-11 09:04:09",
+ "status": "ok",
+ "wall_s": 123.8,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "fetch_url",
+   "args": {
+    "url": "https://peps.python.org/pep-0020/"
+   },
+   "ok": true,
+   "web": true
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "page.json"
+   },
+   "ok": true,
+   "web": false
+  }
+ ],
+ "answer": "Done. I read the PEP 20 page and wrote the requested data to `page.json`:\n\n```json\n{\"title\": \"PEP 20 – The Zen of Python | peps.python.org\", \"heading\": \"PEP 20 – The Zen of Python\", \"author\": \"Tim Peters\", \"status\": \"Active\"}\n```\n\n- **title**: The page's `<title>` tag\n- **heading**: The main heading on the page\n- **author**: Tim Peters (without the email)\n- **status**: Active",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "proxy_id": null,
+ "net": {
+  "requests": 6,
+  "prompt_tokens": 25296,
+  "completion_tokens": 476,
+  "cached_tokens": 8768,
+  "no_usage": 1,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 1,
+  "status_codes": [
+   200,
+   429
+  ],
+  "provider_wait_s": 5.0,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 1,
+ "requests": [
+  {
+   "start": 1796968923.2892785,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796968924.064482,
+   "end": 1796968924.6032789,
+   "bytes": 3726,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 12,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 5129,
+   "completion_tokens": 69,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796968924.624215,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796968924.7599607,
+   "end": 1796968924.7599607,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1796968983.3575063,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796968985.0349507,
+   "end": 1796968985.4170504,
+   "bytes": 2388,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 7,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 6206,
+   "completion_tokens": 58,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796968986.2054884,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796968987.1753151,
+   "end": 1796968992.7080352,
+   "bytes": 7733,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 26,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 6732,
+   "completion_tokens": 196,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1796969043.4139154,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796969044.3684595,
+   "end": 1796969046.7090437,
+   "bytes": 9061,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 33,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 6969,
+   "completion_tokens": 142,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1796969046.818362,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796969047.2938027,
+   "end": 1796969047.6063008,
+   "bytes": 1377,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 260,
+   "completion_tokens": 11,
+   "cached_tokens": 0
+  }
+ ]
+}

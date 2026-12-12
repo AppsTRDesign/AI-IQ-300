@@ -111,11 +111,40 @@ must get full marks and the untouched seed must not.
 - **Provider.** NVIDIA's free endpoint can be slow or rate-limit at busy hours. The alternating keys and start order
   spread this over both agents; the report shows provider errors and first-token times per agent.
 
+## A local model and five agents (2026-12-10)
+
+The same rules hold for a run on a local model with five agents, with these additions:
+
+- **Agents:** AI IQ 300, Cline CLI, OpenCode (the CLI that ships with its desktop app), Roo Code CLI and Continue
+  CLI (`cn`). Each runs with its own defaults and its own switch that approves every action: Cline `--auto-approve`,
+  OpenCode `--auto`, Roo `-p` (its headless mode approves every action), Continue `--auto`. Each agent's settings,
+  sessions and caches live in a temporary home folder per run; the user's own settings are never read or written.
+- **One after another.** With a local model (`--sequential auto`) the agents take a task one after another, not at the
+  same time: a local model on one machine serves one request at a time; running together would make each agent wait
+  for the others. The agent that starts moves on by one with every task. The `.venv` packages are put back after
+  every agent.
+- **The same context window.** `--ollama-ctx N` makes a copy of the Ollama model with a fixed `num_ctx`
+  (`agb-<model>-<N>k`; it shares the model's files, nothing is downloaded) and all five agents use that copy. Agents
+  that speak the OpenAI protocol cannot send `num_ctx`; without the copy Ollama would give them its own default window.
+  Each agent is also told the window size in its own settings. AI IQ 300's RAM guard is off in the benchmark: it would
+  make the window smaller under memory pressure, and no other agent has such a guard.
+- **No key.** A local model needs no API key; the proxy still measures every request.
+- **Time limit.** On a CPU-only model `--timeout-scale` gives every agent the same longer limit.
+- **Roo Code CLI on Windows.** The official build is for macOS and Linux only. The CLI is JavaScript and wasm; the
+  Linux build runs on Windows' Node with a Windows ripgrep and a launcher. The CLI has no option for an
+  OpenAI-compatible server's address, so one line is added to `lib/index.js`: the provider settings are read from
+  `ROO_PROVIDER_SETTINGS`. Nothing else in the program changes (`setup_agents.py`).
+- **Task suites** (`--suite`): `default` (12 tasks), `simple` (8 short everyday jobs: `s_*`), `web` (5 web tasks:
+  `w_*`), `full` (`default` + `web`). The answers of the web tasks are checked against the live source when the run is
+  scored (PyPI, peps.python.org, the GitHub API). Whether an agent used a web tool shows in the report; it is not scored.
+
 ## Files
 
 | Path | Content |
 |---|---|
-| `bench_tasks.py` | The tasks: prompts in both languages, levels; `SUITE` = the 12 tasks run by default |
+| `bench_tasks.py` | The tasks: prompts in both languages, levels; `SUITE` = the 12 tasks run by default; `SUITES` = named suites |
+| `more_agents.py` | The OpenCode, Roo Code and Continue agents |
+| `setup_agents.py` | Checks the agents, installs the missing ones |
 | `tasks/level-N/<task>/seed/` | The starting folder of each task |
 | `fixtures/hidden/`, `fixtures/solutions/` | Hidden tests and reference solutions |
 | `validators/` | The checks, one module per level |

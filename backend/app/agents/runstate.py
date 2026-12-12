@@ -19,7 +19,7 @@ from ..tools.browser_tools import BROWSER_TOOLS
 from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 
 
 
@@ -111,6 +111,9 @@ class Run:
     partial_saved_at: float = 0.0  # last time the streaming call was written to disk (power-cut safety)
     live_ctx: object = None  # the task's ToolContext: a file streaming in is kept in a side copy (never the real path)
     sent_workmem: str | None = None
+    task_ctx: str = ""  # KV plan 1.1: the task context sent in front of the request (split prompt)
+    cache_checked: bool = False  # KV plan 1.5: the prefix of this task was compared with the previous task's
+    cache_diag: dict | None = None  # ... and the result, written into the first turn of the trace
     live_at: float = 0.0  # last live write of the streaming file
     silent_writer: bool = False  # the provider sends tool calls only at the end (no live progress)
     tps: float | None = None  # output speed of the last model turn (tokens per second)
@@ -171,6 +174,11 @@ def _timing(run: "Run") -> dict:
             # H1: prompt tokens served from the cache vs read again, over the whole task
             "cached_tokens": sum(int(t.get("cached_tokens") or 0) for t in p["turns"]) or None,
             "fresh_tokens": sum(int(t.get("fresh_tokens") or 0) for t in p["turns"]) or None,
+            # KV plan 1.5: the task's first request - how much of the previous task's prompt the server reused
+            **({"first_turn_cache": {"why": p["turns"][0].get("cache", {}).get("reason"),
+                                     "cached": p["turns"][0].get("cached_tokens"),
+                                     "fresh": p["turns"][0].get("fresh_tokens"),
+                                     "prefill_ms": p["turns"][0].get("prefill_ms")}} if p["turns"] else {}),
             "overhead_ms": r(max(0.0, total - model - tools_ms - p["side_ms"] - p.get("retry_ms", 0.0)
                                  - (p.get("approval_ms") or 0.0)))}
 

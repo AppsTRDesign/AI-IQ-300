@@ -64,6 +64,8 @@ async def lifespan(app: FastAPI):
     if bool(_a) != bool(_b) and "cloudflare" in _s.get("providers", {}):
         save_settings({"providers": {"cloudflare": {"account_id": _a or _b}}, "media": {"cloudflare_account": _a or _b}})
     await asyncio.to_thread(_stop_orphans)
+    from .llm import llamacpp as _llamacpp
+    await asyncio.to_thread(_llamacpp.stop_orphan)  # a llama-server left by a hard exit gives its RAM back
     db.execute("UPDATE processes SET state='orphaned' WHERE state IN ('queued','running','cancelling')")
     # Tasks that were running when the app stopped (power cut, crash): shown as interrupted, resumable.
     await asyncio.to_thread(orchestrator.recover_interrupted)
@@ -100,6 +102,8 @@ async def lifespan(app: FastAPI):
     keepawake.release_all()  # Linux / macOS: the inhibitor child process ends with the app
     from .llm import colibri
     colibri.stop()  # a Colibri server this app started ends with it (by PID; one the user started is left alone)
+    from .llm import llamacpp
+    await llamacpp.shutdown()  # the open chat's KV cache goes to disk, then llama-server (our child) stops
     warm.cancel()
     guard.cancel()
     health.cancel()
@@ -738,6 +742,7 @@ def get_messages(sid: str, limit: int = 0, before: int | None = None):
         rows, more = db.query("SELECT * FROM messages WHERE session_id=? ORDER BY id", (sid,)), False
     for r in rows:
         r["meta"] = json.loads(r["meta"] or "{}")
+        r["meta"].pop("sent", None)  # the request as the local model read it (B12): for the model only
         if limit > 0:
             _light_steps(r)
     if sid and limit > 0:
@@ -1095,6 +1100,8 @@ async def delete_session(sid: str, cancelled: bool = False):
     own_root = bool(rows and not rows[0]["project_id"])
 
     def remove_files() -> None:
+        from .llm import llamacpp
+        llamacpp.forget_chat(sid)  # its saved KV caches (llama.cpp) go with it
         if own_root:
             workspace.remove_chat_root(sid)
         try:
@@ -2965,6 +2972,10 @@ async def _health_now() -> dict:
     async def ping(pid: str, cfg: dict) -> tuple[bool, str]:
         """(up, fingerprint of the model list): the list call itself is the ping, so a model pulled in Ollama or
         loaded in LM Studio shows up too, not only a server that starts."""
+        if cfg.get("kind") == "llamacpp":
+            # The app starts llama-server itself at the first request: ready = installed (its models are Ollama's)
+            from .llm import llamacpp
+            return bool(llamacpp.server_exe()), "llamacpp"
         base = (cfg.get("base_url") or "").rstrip("/")
         ollama = cfg.get("kind", pid) == "ollama"
         url = f"{base}/api/tags" if ollama else f"{base}/models"
@@ -2985,7 +2996,8 @@ async def _health_now() -> dict:
     # turned on by itself, unless the user switched it off.
     local = {pid: cfg for pid, cfg in settings["providers"].items() if cfg.get("local")}
     res = dict(zip(local, await asyncio.gather(*(ping(p, c) for p, c in local.items()))))
-    woke = [p for p, (up, _) in res.items() if up and not local[p].get("enabled") and not local[p].get("user_disabled")]
+    woke = [p for p, (up, _) in res.items() if up and not local[p].get("enabled") and not local[p].get("user_disabled")
+            and local[p].get("kind") != "llamacpp"]  # installed is not running: the user turns llama.cpp on
     if woke:
         save_settings({"providers": {p: {"enabled": True} for p in woke}})
         for p in woke:
@@ -3089,13 +3101,37 @@ async def local_runtime_prefetch(pid: str, body: dict):
     model = str(body.get("model") or "")
     if not model:
         raise fail(400, "no_model", "No model given")
-    out = await asyncio.to_thread(local_runtime.prefetch, model)
+    out = await asyncio.to_thread(local_runtime.prefetch, model, 120.0, cfg.get("base_url"))
     try:
         await router.get_provider(pid).load(model, None)
         out["loaded"] = True
     except Exception as e:  # noqa: BLE001
         out["loaded"], out["error"] = False, str(e)[:200]
     return out
+
+
+@app.get("/api/llamacpp")
+async def llamacpp_status():
+    """llama.cpp (KV plan layer 3): install, server, the chat its slot holds and the saved KV caches."""
+    from .llm import llamacpp
+    return await asyncio.to_thread(llamacpp.status)
+
+
+@app.post("/api/llamacpp/install")
+async def llamacpp_install():
+    """Downloads llama.cpp's official build into data/bin/llama.cpp (backend/llamacpp_setup.py, as install.bat)."""
+    from .llm import llamacpp
+    if llamacpp.running():
+        await llamacpp.release()  # its files are in use on Windows while it runs
+    script = Path(__file__).resolve().parents[1] / "llamacpp_setup.py"
+    proc = await asyncio.create_subprocess_exec(sys.executable, str(script), stdout=asyncio.subprocess.PIPE,
+                                                stderr=asyncio.subprocess.STDOUT)
+    out, _ = await proc.communicate()
+    tail = (out or b"").decode("utf-8", "replace").strip().splitlines()[-1:] or [""]
+    if proc.returncode != 0:
+        raise fail(500, "llamacpp_install_failed", tail[0][:300])
+    router._MODEL_CACHE.pop("llamacpp", None)
+    return await asyncio.to_thread(llamacpp.status)
 
 
 @app.get("/api/colibri")

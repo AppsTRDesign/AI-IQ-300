@@ -200,7 +200,10 @@ def _last_statement(command: str) -> str:
 DEV_NULL = re.compile(r"(?<![\w/])(&>|\d?>>?)\s*/dev/null\b")
 # python -c "..." written with bash quoting: code over several lines and \" inside. PowerShell has no \" escape -
 # the quote ends the string and the rest is a parse error (two tasks, benchmark 2026-12-10).
-PY_C = re.compile(r"(?<![\w.-])((?:python3?|py)(?:\.exe)?)\s+-c\s+\"")
+# E3b (FINDINGS3): php -r "..." and node -e "..." too - in PowerShell double quotes `$var` is expanded and `\$` is not
+# an escape, so `php -r "echo \$x;"` reached PHP without its variable and failed (2 quoting failures, r3 rerun).
+PY_C = re.compile(r"(?<![\w.-])((?:python3?|py|php|node)(?:\.exe)?)\s+(-c|-r|-e)\s+\"")
+INLINE_FLAG = {"php": "-r", "node": "-e"}  # every other program of PY_C: python's -c
 
 
 def _logical_lines(command: str) -> list[str]:
@@ -220,11 +223,13 @@ def _logical_lines(command: str) -> list[str]:
 
 
 def _py_inline(command: str) -> tuple[str, str]:
-    """(here-string definitions, command): each bash-quoted python -c "code" that PowerShell cannot parse becomes
-    `$__pyN | python -X utf8 -` with the code, bash escapes undone, in a literal here-string."""
+    """(here-string definitions, command): each bash-quoted python -c / php -r / node -e "code" that PowerShell cannot
+    parse (escaped quotes, several lines, or a `$` PowerShell would expand) becomes `$__pyN | python -X utf8 -`
+    (`php --`, `node -`) with the code, bash escapes undone, in a literal here-string."""
     pre, out, pos, n = "", "", 0, 0
     for m in PY_C.finditer(command):
-        if m.start() < pos:
+        prog = m.group(1).lower().removesuffix(".exe")
+        if m.start() < pos or m.group(2) != INLINE_FLAG.get(prog, "-c"):
             continue
         i, code, raw = m.end(), "", False
         while i < len(command) and command[i] != '"':
@@ -235,11 +240,13 @@ def _py_inline(command: str) -> tuple[str, str]:
                 continue
             code += command[i]
             i += 1
-        if i >= len(command) or not (raw or "\n" in code) or re.search(r"(?m)^'@", code):
+        if i >= len(command) or not (raw or "\n" in code or "$" in code) or re.search(r"(?m)^'@", code):
             continue  # unclosed, simple enough for PowerShell as it is, or the code would close the here-string
         n += 1
-        pre += f"$__py{n} = @'\n{code}\n'@\n"
-        out += command[pos:m.start()] + f"$__py{n} | {m.group(1)} -X utf8 -"
+        head = "<?php\n" if prog == "php" else ""  # PHP reads a script (with its tag) from standard input
+        pre += f"$__py{n} = @'\n{head}{code}\n'@\n"
+        run_it = {"php": f"{m.group(1)} --", "node": f"{m.group(1)} -"}.get(prog, f"{m.group(1)} -X utf8 -")
+        out += command[pos:m.start()] + f"$__py{n} | {run_it}"
         pos = i + 1
     return pre, out + command[pos:]
 
@@ -308,6 +315,12 @@ PIP_CALL = re.compile(r"(?P<pre>^|[;&|(]\s*|\n\s*)(?:(?:python3?|py)(?:\.exe)?\s
                       r"(?=\s)", re.I)
 
 
+# A command line that starts with a Python call (python -c / -m / x.py): never the first line of Python source
+PY_CMDLINE = re.compile(r"(?:python3?|py)(?:\.exe)?\s+(?:-[a-zA-Z]\b|[\w./\\:-]+\.py\b)", re.I)
+# python / python3 / py as a command at the start of a line or after ; && || | ( - not "-m pip" (venv_pip does that)
+PY_CALL = re.compile(r"(?P<pre>^|[;&|(]\s*|\n\s*)(?:python3?|py)(?:\.exe)?(?=\s+(?!-m\s+pip))", re.I)
+
+
 def venv_pip(command: str, shell: str) -> str:
     """Every pip call goes into the app's own Python environment (.venv): scripts run with shell="python" use that
     interpreter, so a package a model installed with a bare `pip` (the system Python's, a Store alias, another
@@ -349,6 +362,16 @@ def build_argv(ctx: ToolContext, shell: str, command: str) -> list[str]:
             return [PYTHON, *shlex.split(m.group(1))]  # posix: quotes around -c code are removed
         if m := re.fullmatch(r"pip3?\s+(.+)", line, re.I):
             return [PYTHON, "-m", "pip", *shlex.split(m.group(1), posix=sys.platform != "win32")]
+    if shell == "python" and "\n" in command.strip() and PY_CMDLINE.match(command.lstrip()):
+        # FINDINGS2 P3 (p1r2 local, 2026-12-11): shell="python" with a command line of several lines -
+        # `python migrate.py a b && python -c "<code over 4 lines>"` - was written into a .py file and failed as
+        # Python source ("unterminated string literal") twice; the model gave up on checking its database. Python
+        # source never starts with `python -c` / `python x.py`: it is a command line and runs in the system shell,
+        # each python call with the app's interpreter.
+        shell = DEFAULT_SHELL
+        exe = PYTHON.replace("\\", "/") if shell == "bash" else PYTHON
+        call = f'& "{exe}"' if shell in POWERSHELLS else f'"{exe}"'
+        command = PY_CALL.sub(lambda m: m.group("pre") + call, command)
     if shell in POWERSHELLS + ("cmd", "bash") and looks_python(command):
         shell = "python"  # Python source sent without shell="python" (it failed as PowerShell before)
     if shell in POWERSHELLS + ("cmd", "bash"):
@@ -686,6 +709,25 @@ async def _run_body(ctx, args, body):
         return ToolResult(res.ok, "[This is a server, so it was started in the background with start.]\n" + res.output,
                           res.data)
     t0 = time.time()
+    # FINDINGS #35 / FINDINGS2 9b (2026-12-11): a model checked its work with `python -c "Storage('library.db')
+    # .add(...)"` and the delivered database kept the test book (local and 550B). An inline check or a test / check
+    # script that changes a data file which was already there gets a note naming the file.
+    line = body or " ".join(map(str, args.get("argv") or []))
+    # D1 (2026-12-11): what counts as a check is the command, not the shell. Code given inline (python -c, node -e,
+    # source sent to shell="python"), a test / check / verify / demo script and a test runner are checks; running a
+    # project program (`python migrate.py books.json library.db`, with shell="python" too) is the work itself.
+    from ..agents.evidence import runner_of
+    program_run = bool(re.fullmatch(r"(?:(?:python3?|py)(?:\.exe)?\s+)?[\w./\\:-]+\.py(?:\s+.*)?", line.strip(), re.I)
+                       ) or bool(PY_CMDLINE.match(line.lstrip()))
+    checking = (script_shell and not program_run) or bool(runner_of(line)) or bool(re.search(
+        r"(?:^|[\s&;|])(?:python3?|py|node|php|ruby|deno)(?:\.exe)?\s+-[ce]\b"
+        r"|\b\w*(?:test|check|verify|demo)\w*\.(?:py|js|mjs|php|rb)\b", line, re.I))
+    data_before, data_copies = {}, {}
+    guard_dir = (ctx.session_dir or ctx.root / ".aiiq") / "data_guard"
+    if checking:
+        from .verify import data_snapshot, guard_copy
+        data_before = await asyncio.to_thread(data_snapshot, ctx.root)
+        data_copies = await asyncio.to_thread(guard_copy, guard_dir, data_before)
     info, denied = await _spawn(ctx, args, body, background=False)
     if denied:
         return denied
@@ -714,7 +756,8 @@ async def _run_body(ctx, args, body):
                             + (f" and serves HTTP on port {serving}" if serving else f" with no output for {int(idle)} s")
                             + f"; it was moved to the background as process_id={info.id} so the task is not blocked. "
                             "Check it with process id=" + info.id + ", stop it with stop id=" + info.id
-                            + (f". It is a server: use it now (web_screenshot / fetch_url http://127.0.0.1:{serving}).]"
+                            + (f". It is a server: use it now (web_screenshot / fetch_url http://127.0.0.1:{serving})."
+                               + _ipv4_only_note(serving).replace("\n", " ") + "]"
                                if serving else ". Read its output later with process id=" + info.id
                                + " before running it again.]"))
                 break
@@ -740,6 +783,20 @@ async def _run_body(ctx, args, body):
     # exit code 0 alone does not mean the output is real.
     from .verify import check_outputs
     broken = "" if ctx.cancel.is_set() else await check_outputs(ctx.root, t0)
+    data_note = ""  # a note, not a failure: the check itself may have worked
+    if data_before and not ctx.cancel.is_set():
+        from .verify import data_changed, guard_record
+        guard = ctx.__dict__.setdefault("data_guard", {})
+        await asyncio.to_thread(guard_record, guard, data_before, data_copies)
+        noted = ctx.__dict__.setdefault("data_noted", set())
+        if touched := [f for f in await asyncio.to_thread(data_changed, ctx.root, data_before) if f not in noted]:
+            noted.update(touched)
+            data_note = ("\n[App note: this check changed " + ", ".join(touched) + ", which was already there - it "
+                       "wrote into the real data. Unless something other than a check writes it again, the app puts "
+                       "it back as it was before this check when the task ends. Test against a temporary copy.]")
+    elif data_copies:
+        from .verify import guard_record
+        await asyncio.to_thread(guard_record, ctx.__dict__.setdefault("data_guard", {}), {}, data_copies)
     where = _real_places(ctx, out) if info.exit_code not in (0, None) else ""
     if info.exit_code not in (0, None):
         where += error_context(ctx, out)
@@ -755,7 +812,7 @@ async def _run_body(ctx, args, body):
                       "server is in WSL: run the same command with wsl_env action=run (cwd=<project folder>), SQL with "
                       "wsl_env action=sql db=<name>, a new database with wsl_env action=db name=<name>.]")
     return ToolResult(info.state == "exited" and not broken,
-                      f"exit_code={info.exit_code} state={info.state}\n{clip(out)}{broken}{where}",
+                      f"exit_code={info.exit_code} state={info.state}\n{clip(out)}{broken}{data_note}{where}",
                       {"process_id": info.id, "exit_code": info.exit_code, "cwd": info.cwd})
 
 
@@ -873,11 +930,18 @@ def _real_places(ctx, out: str) -> str:
         for n in names:
             if n in files and len(found.setdefault(n, [])) < 4:
                 found[n].append(_rel(ctx, Path(dirpath) / n))
-    lines = [f"{n}: " + (", ".join(found[n]) if found.get(n) else "no file with this name is in the project now "
-                                                                    "(check the name, or create it first)") for n in names]
-    cwd = _rel(ctx, _path(ctx, ctx.shell_cwd or "."))
-    return (f"\n[App note: commands run in {cwd}. Where these files really are (paths from the task folder): "
-            + "; ".join(lines) + "]")
+    # 2026-12-11 (user: notes that steer the model wrong): only a file that really is somewhere else is named. "No file
+    # with this name is in the project" was said 19 times over `open('out/users.csv', 'w')` - a file the program was
+    # creating in a folder that did not exist - and pointed the model at the wrong cause; the error itself is clear.
+    lines = [f"{n}: " + ", ".join(found[n]) for n in names if found.get(n)]
+    if not lines:
+        return ""
+    try:
+        cwd = _rel(ctx, _path(ctx, ctx.shell_cwd or "."))
+    except Exception:  # noqa: BLE001
+        cwd = ""
+    where = f"commands run in {cwd}. " if cwd and not cwd.startswith("..") else ""
+    return f"\n[App note: {where}Files with this name in the project (paths from the task folder): " + "; ".join(lines) + "]"
 
 
 RUN_IDLE_DETACH = 120  # seconds without any output before a still-running run goes to the background
@@ -1098,6 +1162,8 @@ async def start(ctx, args, body):
         # A server is ready when its port answers, not when it printed a line or went quiet ("quiet" was taken as
         # up and the next browser call met a refused connection). Waits longer for a chain that installs first.
         why, port_note = await wait_port(info, _port_of(command), 120.0 if INSTALL_FIRST.search(command) else 30.0, why)
+        if info.state == "running":
+            port_note += await asyncio.to_thread(_ipv4_only_note, _port_of(command))
     ok = info.state == "running" or (info.state == "exited" and not server)
     if server and info.state != "running":
         # A server that ended right after starting did not start (even with exit code 0: "php -S" on a taken port,
@@ -1114,6 +1180,27 @@ async def start(ctx, args, body):
     return ToolResult(ok, f"{restarted}process_id={info.id} state={info.state} ({why}) cwd={_rel(ctx, Path(info.cwd))}\n"
                           f"{clip(chr(10).join(info.tail), 3000)}{port_note}{note}",
                       {"process_id": info.id, "ready": why, "listening": why.startswith("ready: port") if server else None})
+
+
+def _ipv4_only_note(port: int | None) -> str:
+    """R6 (FINDINGS2 §A, 2026-12-11): on Windows `localhost` tries ::1 first; a server listening on IPv4 only refuses
+    it and every request waits ~2 s before 127.0.0.1 is tried (measured: 2.04 s vs 0.02 s a request; step 7 EVREN spent
+    194 of 220 s that way). Said only when it is so: 127.0.0.1 answers and ::1 refuses at this moment."""
+    if os.name != "nt" or not port:
+        return ""
+    import socket
+
+    def opens(family, host) -> bool:
+        try:
+            with socket.socket(family, socket.SOCK_STREAM) as s:
+                s.settimeout(0.5)
+                return s.connect_ex((host, port)) == 0
+        except OSError:
+            return False
+    if opens(socket.AF_INET, "127.0.0.1") and not opens(socket.AF_INET6, "::1"):
+        return (f"\nUse http://127.0.0.1:{port} (also in test scripts), not localhost: this server answers on IPv4 "
+                "only, and on Windows each localhost request first waits about 2 s for ::1.")
+    return ""
 
 
 def _script_text(p) -> str:

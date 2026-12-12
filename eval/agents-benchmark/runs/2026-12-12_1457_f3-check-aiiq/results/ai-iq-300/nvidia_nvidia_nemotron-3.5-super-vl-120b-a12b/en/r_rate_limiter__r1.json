@@ -1,0 +1,393 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "lang": "en",
+ "task": "r_rate_limiter",
+ "level": 2,
+ "rep": 1,
+ "timeout_s": 900,
+ "tags": [],
+ "started": "first",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "ratelimit.py exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_starts_full_and_drains",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_refill_capped",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_failed_allow_changes_nothing",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_retry_after",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_config[0-1]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_config[-1-1]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_config[1-0]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_config[1--2]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_cost[0]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_cost[-1]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_cost[6]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_keyed_separate_buckets",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "own tests written",
+   "ok": true,
+   "info": "test_ratelimit.py"
+  },
+  {
+   "cat": "R",
+   "name": "own tests pass",
+   "ok": true,
+   "info": "17 passed in 0.01s"
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 14:59:26",
+ "status": "ok",
+ "wall_s": 34.8,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "list_dir",
+   "args": {
+    "path": "."
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "ratelimit.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "test_ratelimit.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "workdir": "."
+   },
+   "ok": false,
+   "web": false,
+   "command": "python -m unittest test_ratelimit.py -v",
+   "out_head": "exit_code=1 state=failed\n[stderr] test_invalid_capacity_and_refill (test_ratelimit.TestKeyedLimiter.test_invalid_capacity_and_refill) ... ok\n[stderr] test_per_key_retry_after (test_ratelimit.TestKeyedLimiter.test_per_key_retry_after) ... FAIL\n[stderr] test_separate_buckets (test_ratelimit.TestKeyedL",
+   "out_tail": "ns, 10.0)\n    31 | \n    32 |     def test_refill_over_time(self):\n    33 |         clock = FakeClock(100.0)\n[App: ratelimit.py lines 51-60 as they are on disk now (> = the reported line; the cause is often a line or two before it)]\n    51 |         otherwise returns False and changes nothing.\n    52",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ 31 | ⏎ 32 |     def test_refill_over_time(self): ⏎ 33 |         clock = FakeClock(100.0) ⏎ [App: ratelimit.py lines 51-60 as they are on disk now (> = the reported line; the cause is often a line or two before it)] ⏎ 51 |         otherwise returns False and changes nothing. ⏎ 52"
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "test_ratelimit.py",
+    "old": "    def test_allow_insufficient_changes_nothing(self):\n        clock = FakeClock(100.0)\n        b = TokenBucket(10, 5, clock=clock)\n        self.assertFalse(b.allow(11))\n        self.assertEqual(b.tokens, 10.0)",
+    "new": "    def test_allow_insufficient_changes_nothing(self):\n        clock = FakeClock(100.0)\n        b = TokenBucket(10, 5, clock=clock)\n        b.allow(9)  # 1 token left\n        self.assertFalse(b.allow(2))  # not enough, changes nothing\n        self.assertEqual(b.tokens, 1.0)\n\n    def test_allow_cost_…(+220)"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "test_ratelimit.py",
+    "old": "        lim.allow(\"a\", 5)\n        self.assertEqual(lim.retry_after(\"a\", 1), 1.0)\n        self.assertEqual(lim.retry_after(\"b\", 1), 0.0)",
+    "new": "        lim.allow(\"a\", 5)\n        self.assertEqual(lim.retry_after(\"a\", 1), 0.2)\n        self.assertEqual(lim.retry_after(\"b\", 1), 0.0)"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "workdir": "."
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -m unittest test_ratelimit.py -v",
+   "out_head": "exit_code=0 state=exited\n[stderr] test_invalid_capacity_and_refill (test_ratelimit.TestKeyedLimiter.test_invalid_capacity_and_refill) ... ok\n[stderr] test_per_key_retry_after (test_ratelimit.TestKeyedLimiter.test_per_key_retry_after) ... ok\n[stderr] test_separate_buckets (test_ratelimit.TestKeyedLim",
+   "out_tail": "_after_wait (test_ratelimit.TestTokenBucket.test_retry_after_wait) ... ok\n[stderr] test_starts_full (test_ratelimit.TestTokenBucket.test_starts_full) ... ok\n[stderr] \n[stderr] ----------------------------------------------------------------------\n[stderr] Ran 17 tests in 0.000s\n[stderr] \n[stderr] OK"
+  }
+ ],
+ "answer": "Done. All 17 tests pass.\n\n**Files created:**\n\n- `ratelimit.py` — `TokenBucket(capacity, refill_per_sec, clock=time.monotonic)` and `KeyedLimiter(capacity, refill_per_sec, clock=time.monotonic)`:\n  - Bucket starts full; refills `refill_per_sec` tokens per second via `clock()`, capped at `capacity`.\n  - `allow(cost=1)` deducts and returns `True` when enough tokens; returns `False` and changes nothing otherwise.\n  - `tokens` property returns current float tokens (refilling first).\n  - `retry_after(cost=1)` returns seconds until that cost passes (0 if now).\n  - `ValueError` for non-positive capacity/refill/cost, and for cost > capacity.\n  - `KeyedLimiter.allow(key, cost=1)` keeps an independent `TokenBucket` per key.\n\n- `test_ratelimit.py` — 17 tests using a deterministic fake clock covering start-full, deduction, insufficient-funds no-op, refill over time, capacity cap, retry_after (now/wait/partial), default cost, invalid inputs, per-key isolation, and per-key retry_after.\n\nRun the tests again anytime with: `python -m unittest test_ratelimit.py -v`",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "assistant",
+  "assistant",
+  "debugger"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 9,
+  "prompt_tokens": 96748,
+  "completion_tokens": 3563,
+  "cached_tokens": 73712,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 8.4,
+  "models": [
+   "nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797076729.7672713,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797076730.9866276,
+   "end": 1797076731.8977065,
+   "bytes": 6812,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 23,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 9109,
+   "completion_tokens": 90,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797076732.2743099,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797076733.126139,
+   "end": 1797076739.0639691,
+   "bytes": 7819,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 12,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 9165,
+   "completion_tokens": 919,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797076739.2013943,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797076740.0228255,
+   "end": 1797076748.760385,
+   "bytes": 9281,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 16,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 10241,
+   "completion_tokens": 1311,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797076748.9021194,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797076750.0314152,
+   "end": 1797076750.3048372,
+   "bytes": 1666,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 4,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 11720,
+   "completion_tokens": 53,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797076750.696403,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797076751.847605,
+   "end": 1797076755.101069,
+   "bytes": 25616,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 89,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 13394,
+   "completion_tokens": 570,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797076755.248218,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797076756.4461977,
+   "end": 1797076758.261456,
+   "bytes": 11295,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 38,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 13918,
+   "completion_tokens": 257,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797076758.3957853,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797076759.2233791,
+   "end": 1797076759.5033975,
+   "bytes": 1901,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 5,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 14098,
+   "completion_tokens": 51,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797076759.8429348,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797076760.658178,
+   "end": 1797076763.4834704,
+   "bytes": 25718,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 95,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 14727,
+   "completion_tokens": 307,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797076764.1127954,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797076764.5235727,
+   "end": 1797076764.5642464,
+   "bytes": 1173,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 3,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 376,
+   "completion_tokens": 5,
+   "cached_tokens": 0
+  }
+ ]
+}

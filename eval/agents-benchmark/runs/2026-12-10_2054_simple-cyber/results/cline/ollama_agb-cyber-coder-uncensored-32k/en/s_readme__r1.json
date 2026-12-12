@@ -1,0 +1,316 @@
+{
+ "agent": "cline",
+ "agent_version": "3.0.76",
+ "model": "ollama:agb-cyber-coder-uncensored-32k",
+ "lang": "en",
+ "task": "s_readme",
+ "level": 1,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [],
+ "started": "second",
+ "api_key": "local",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "README.md exists with a title",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "## Usage section",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "the example command is shown",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "its exact output is in a code block",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "tool.py unchanged",
+   "ok": true,
+   "info": ""
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-10 21:38:02",
+ "status": "ok",
+ "wall_s": 99.6,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "search_codebase",
+   "args": {
+    "queries": [
+     ":{"
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[{\"query\": \":{\", \"result\": \"No results found for pattern: :{\\nSearched 1 files.\", \"success\": true}]",
+   "error": ""
+  },
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "Get-ChildItem -Path . -Filter tool.py -Recurse -ErrorAction SilentlyContinue | Select-Object FullName"
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[{\"query\": \"Get-ChildItem -Path . -Filter tool.py -Recurse -ErrorAction SilentlyContinue | Select-Object FullName\", \"result\": \"\\r\\nFullName                                                       \\r\\n--------                                                       \\r\\nC:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Lo",
+   "out_tail": "ion SilentlyContinue | Select-Object FullName\", \"result\": \"\\r\\nFullName                                                       \\r\\n--------                                                       \\r\\nC:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-hmo6j69e\\\\ws\\\\tool.py\\r\\n\\r\\n\\r\\n\", \"success\": true}]",
+   "error": ""
+  },
+  {
+   "tool": "read_files",
+   "args": {
+    "files": [
+     {
+      "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-hmo6j69e\\ws\\tool.py"
+     }
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[{\"query\": \"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-hmo6j69e\\\\ws\\\\tool.py\", \"result\": \" 1 | \\\"\\\"\\\"Greets someone a number of times.\\\"\\\"\\\"\\n 2 | import argparse\\n 3 | \\n 4 | \\n 5 | def main() -> None:\\n 6 |     ap = argparse.ArgumentParser(description=\\\"Greets someone a number of times.\\\")\\",
+   "out_tail": "et\\\")\\n 8 |     ap.add_argument(\\\"--times\\\", type=int, default=1, help=\\\"how many greetings\\\")\\n 9 |     a = ap.parse_args()\\n10 |     for i in range(1, a.times + 1):\\n11 |         print(f\\\"{i}. Hello, {a.name}!\\\")\\n12 | \\n13 | \\n14 | if __name__ == \\\"__main__\\\":\\n15 |     main()\", \"success\": true}]",
+   "error": ""
+  },
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "python tool.py --name Ada --times 2"
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[{\"query\": \"python tool.py --name Ada --times 2\", \"result\": \"1. Hello, Ada!\\r\\n2. Hello, Ada!\\r\\n\", \"success\": true}]",
+   "error": ""
+  },
+  {
+   "tool": "editor",
+   "args": {
+    "path": "C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-hmo6j69e\\\\ws\\\\README.md",
+    "new_text": "# tool.py\n\nGreets a named person a specified number of times.\n\n## Usage\n\n```\npython tool.py --name Ada --times 2\n```\n\n```\n1. Hello, Ada!\n2. Hello, Ada!\n```\n",
+    "old_text": ""
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "{\"query\": \"edit:C:\\\\\\\\Users\\\\\\\\Onur GamePC\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\agb-hmo6j69e\\\\\\\\ws\\\\\\\\README.md\", \"result\": \"File created successfully at: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-hmo6j69e\\\\ws\\\\README.md\", \"success\": true}",
+   "error": ""
+  },
+  {
+   "tool": "read_files",
+   "args": {
+    "files": [
+     {
+      "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-hmo6j69e\\ws\\README.md"
+     }
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[{\"query\": \"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-hmo6j69e\\\\ws\\\\README.md\", \"result\": \" 1 | # tool.py\\n 2 | \\n 3 | Greets a named person a specified number of times.\\n 4 | \\n 5 | ## Usage\\n 6 | \\n 7 | ```\\n 8 | python tool.py --name Ada --times 2\\n 9 | ```\\n10 | \\n11 | ```\\n12 | 1. Hello",
+   "out_tail": "\\agb-hmo6j69e\\\\ws\\\\README.md\", \"result\": \" 1 | # tool.py\\n 2 | \\n 3 | Greets a named person a specified number of times.\\n 4 | \\n 5 | ## Usage\\n 6 | \\n 7 | ```\\n 8 | python tool.py --name Ada --times 2\\n 9 | ```\\n10 | \\n11 | ```\\n12 | 1. Hello, Ada!\\n13 | 2. Hello, Ada!\\n14 | ```\", \"success\": true}]",
+   "error": ""
+  }
+ ],
+ "answer": "Created `README.md` at `C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-hmo6j69e\\ws\\README.md`.\n\nIt contains:\n- **Title:** `# tool.py`\n- **Short description:** \"Greets a named person a specified number of times.\"\n- **`## Usage` section** with the command example and the exact output captured by running `python tool.py --name Ada --times 2`:\n  ```\n  1. Hello, Ada!\n  2. Hello, Ada!\n  ```\n\nThe output block reflects the program's real behavior (numbered greetings, 1-indexed), verified by executing the command rather than guessing.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "cline_usage": {
+  "inputTokens": 47057,
+  "outputTokens": 686,
+  "cacheReadTokens": 44902,
+  "cacheWriteTokens": 0,
+  "totalCost": 0
+ },
+ "raw_tool_events": [
+  "{\"ts\":\"2026-12-10T18:36:50.096Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"search_codebase\",\"toolCallId\":\"A7x9hXETR6qMouDkQRakEtbQQ1zEZXok\",\"input\":{\"queries\":[\":{\"]},\"agentId\":\"agent_a30436f9-870d-4c66-a240-578fb97750c2\",\"conversationId\":\"conv_1796927782248_ksylh10\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-10T18:36:50.103Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"search_codebase\",\"toolCallId\":\"A7x9hXETR6qMouDkQRakEtbQQ1zEZXok\",\"output\":[{\"query\":\":{\",\"result\":\"No results found for pattern: :{\\nSearched 1 files.\",\"success\":true}],\"durationMs\":6,\"agentId\":\"agent_a30436f9-870d-4c66-a240-578fb97750c2\",\"conversationId\":\"conv_1796927782248_ksylh10\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-10T18:36:56.487Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"ZASyhxeqzf28qjrrrGa3wO9WndtWGE4Y\",\"input\":{\"commands\":[\"Get-ChildItem -Path . -Filter tool.py -Recurse -ErrorAction SilentlyContinue | Select-Object FullName\"]},\"agentId\":\"agent_a30436f9-870d-4c66-a240-578fb97750c2\",\"conversationId\":\"conv_1796927782248_ksylh10\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-10T18:36:56.498Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"ZASyhxeqzf28qjrrrGa3wO9WndtWGE4Y\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"44e72399-f0bd-47e0-86a4-4c0f0f58bb5b\",\"detachable\":false,\"commandIndex\":0,\"query\":\"Get-ChildItem -Path . -Filter tool.py -Recurse -ErrorAction SilentlyContinue | Select-Object FullName\"},\"agentId\":\"agent_a30436f9-870d-4c66-a240-578fb97750c2\",\"conversationId\":\"conv_1796927782248_ksylh10\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-10T18:36:56.668Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"ZASyhxeqzf28qjrrrGa3wO9WndtWGE4Y\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"44e72399-f0bd-47e0-86a4-4c0f0f58bb5b\",\"detachable\":true,\"commandIndex\":0,\"query\":\"Get-ChildItem -Path . -Filter tool.py -Recurse -ErrorAction SilentlyContinue | Select-Object FullName\"},\"agentId\":\"agent_a30436f9-870d-4c66-a240-578fb97750c2\",\"conversationId\":\"conv_1796927782248_ksylh10\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-10T18:36:56.703Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"ZASyhxeqzf28qjrrrGa3wO9WndtWGE4Y\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\\r\\nFullName                                                       \\r\\n--------                                                       \\r\\nC:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-hmo6j69e\\\\ws\\\\tool.py\\r\\n\\r\\n\\r\\n\",\"executionId\":\"44e72399-f0bd-47e0-86a4-4c0f0f58bb5b\",\"detachable\":true,\"commandIndex\":0,\"query\":\"Get-ChildItem -Path . -Filter tool.py -Recurse -ErrorAction SilentlyContinue | Select-Object FullName\"},\"agentId\":\"agent_a30436f9-870d-4c66-a240-578fb97750c2\",\"conversationId\":\"conv_1796927782248_ksylh10\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-10T18:36:56.704Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"ZASyhxeqzf28qjrrrGa3wO9WndtWGE4Y\",\"output\":[{\"query\":\"Get-ChildItem -Path . -Filter tool.py -Recurse -ErrorAction SilentlyContinue | Select-Object FullName\",\"result\":\"\\r\\nFullName                                                       \\r\\n--------                                                       \\r\\nC:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-hmo6j69e\\\\ws\\\\tool.py\\r\\n\\r\\n\\r\\n\",\"success\":true}],\"durationMs\":217,\"agentId\":\"agent_a30436f9-870d-4c66-a240-578fb97750c2\",\"conversationId\":\"conv_1796927782248_ksylh10\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-10T18:37:05.575Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"read_files\",\"toolCallId\":\"iAnIafNIemSEcvaKzcUje10fNiKXb01N\",\"input\":{\"files\":[{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-hmo6j69e\\\\ws\\\\tool.py\"}]},\"agentId\":\"agent_a30436f9-870d-4c66-a240-578fb97750c2\",\"conversationId\":\"conv_1796927782248_ksylh10\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-10T18:37:05.580Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"read_files\",\"toolCallId\":\"iAnIafNIemSEcvaKzcUje10fNiKXb01N\",\"output\":[{\"query\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-hmo6j69e\\\\ws\\\\tool.py\",\"result\":\" 1 | \\\"\\\"\\\"Greets someone a number of times.\\\"\\\"\\\"\\n 2 | import argparse\\n 3 | \\n 4 | \\n 5 | def main() -> None:\\n 6 |     ap = argparse.ArgumentParser(description=\\\"Greets someone a number of times.\\\")\\n 7 |     ap.add_argument(\\\"--name\\\", default=\\\"World\\\", help=\\\"who to greet\\\")\\n 8 |     ap.add_argument(\\\"--times\\\", type=int, default=1, help=\\\"how many greetings\\\")\\n 9 |     a = ap.parse_args()\\n10 |     for i in range(1, a.times + 1):\\n11 |         print(f\\\"{i}. Hello, {a.name}!\\\")\\n12 | \\n13 | \\n14 | if __name__ == \\\"__main__\\\":\\n15 |     main()\",\"success\":true}],\"durationMs\":5,\"agentId\":\"agent_a30436f9-870d-4c66-a240-578fb97750c2\",\"conversationId\":\"conv_1796927782248_ksylh10\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-10T18:37:18.082Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"F9kyRCCrVQDWOeBOXNKjxpYjy22w9sQN\",\"input\":{\"commands\":[\"python tool.py --name Ada --times 2\"]},\"agentId\":\"agent_a30436f9-870d-4c66-a240-578fb97750c2\",\"conversationId\":\"conv_1796927782248_ksylh10\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-10T18:37:18.085Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"F9kyRCCrVQDWOeBOXNKjxpYjy22w9sQN\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"5148a0cc-ac26-4d9b-b8ef-623335369ae9\",\"detachable\":false,\"commandIndex\":0,\"query\":\"python tool.py --name Ada --times 2\"},\"agentId\":\"agent_a30436f9-870d-4c66-a240-578fb97750c2\",\"conversationId\":\"conv_1796927782248_ksylh10\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-10T18:37:18.261Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"F9kyRCCrVQDWOeBOXNKjxpYjy22w9sQN\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"5148a0cc-ac26-4d9b-b8ef-623335369ae9\",\"detachable\":true,\"commandIndex\":0,\"query\":\"python tool.py --name Ada --times 2\"},\"agentId\":\"agent_a30436f9-870d-4c66-a240-578fb97750c2\",\"conversationId\":\"conv_1796927782248_ksylh10\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-10T18:37:18.300Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"F9kyRCCrVQDWOeBOXNKjxpYjy22w9sQN\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"1. Hello, Ada!\\r\\n2. Hello, Ada!\\r\\n\",\"executionId\":\"5148a0cc-ac26-4d9b-b8ef-623335369ae9\",\"detachable\":true,\"commandIndex\":0,\"query\":\"python tool.py --name Ada --times 2\"},\"agentId\":\"agent_a30436f9-870d-4c66-a240-578fb97750c2\",\"conversationId\":\"conv_1796927782248_ksylh10\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-10T18:37:18.300Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"F9kyRCCrVQDWOeBOXNKjxpYjy22w9sQN\",\"output\":[{\"query\":\"python tool.py --name Ada --times 2\",\"result\":\"1. Hello, Ada!\\r\\n2. Hello, Ada!\\r\\n\",\"success\":true}],\"durationMs\":218,\"agentId\":\"agent_a30436f9-870d-4c66-a240-578fb97750c2\",\"conversationId\":\"conv_1796927782248_ksylh10\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-10T18:37:31.683Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"CjNdomJBVZpBUNOjsUxvq6N93BMFcUjr\",\"input\":{\"path\":\"C:\\\\\\\\Users\\\\\\\\Onur GamePC\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\agb-hmo6j69e\\\\\\\\ws\\\\\\\\README.md\",\"new_text\":\"# tool.py\\n\\nGreets a named person a specified number of times.\\n\\n## Usage\\n\\n```\\npython tool.py --name Ada --times 2\\n```\\n\\n```\\n1. Hello, Ada!\\n2. Hello, Ada!\\n```\\n\",\"old_text\":\"\"},\"agentId\":\"agent_a30436f9-870d-4c66-a240-578fb97750c2\",\"conversationId\":\"conv_1796927782248_ksylh10\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-10T18:37:31.685Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"CjNdomJBVZpBUNOjsUxvq6N93BMFcUjr\",\"output\":{\"query\":\"edit:C:\\\\\\\\Users\\\\\\\\Onur GamePC\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\agb-hmo6j69e\\\\\\\\ws\\\\\\\\README.md\",\"result\":\"File created successfully at: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-hmo6j69e\\\\ws\\\\README.md\",\"success\":true},\"durationMs\":2,\"agentId\":\"agent_a30436f9-870d-4c66-a240-578fb97750c2\",\"conversationId\":\"conv_1796927782248_ksylh10\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-10T18:37:42.573Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"read_files\",\"toolCallId\":\"MNR53VTgVHj2M6w5DEdpInKFZWXE1o1y\",\"input\":{\"files\":[{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-hmo6j69e\\\\ws\\\\README.md\"}]},\"agentId\":\"agent_a30436f9-870d-4c66-a240-578fb97750c2\",\"conversationId\":\"conv_1796927782248_ksylh10\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-10T18:37:42.574Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"read_files\",\"toolCallId\":\"MNR53VTgVHj2M6w5DEdpInKFZWXE1o1y\",\"output\":[{\"query\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-hmo6j69e\\\\ws\\\\README.md\",\"result\":\" 1 | # tool.py\\n 2 | \\n 3 | Greets a named person a specified number of times.\\n 4 | \\n 5 | ## Usage\\n 6 | \\n 7 | ```\\n 8 | python tool.py --name Ada --times 2\\n 9 | ```\\n10 | \\n11 | ```\\n12 | 1. Hello, Ada!\\n13 | 2. Hello, Ada!\\n14 | ```\",\"success\":true}],\"durationMs\":1,\"agentId\":\"agent_a30436f9-870d-4c66-a240-578fb97750c2\",\"conversationId\":\"conv_1796927782248_ksylh10\",\"parentAgentId\":null}}\n"
+ ],
+ "net": {
+  "requests": 7,
+  "prompt_tokens": 47057,
+  "completion_tokens": 686,
+  "cached_tokens": 44902,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 53.8,
+  "models": [
+   "agb-cyber-coder-uncensored-32k"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "agb-cyber-coder-uncensored-32k"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1796927782.3166342,
+   "pid": "cline-ollama",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796927806.0502732,
+   "end": 1796927810.0870485,
+   "bytes": 7120,
+   "stream": true,
+   "requested_model": "agb-cyber-coder-uncensored-32k",
+   "cut": false,
+   "chunks": 24,
+   "answered_model": "agb-cyber-coder-uncensored-32k",
+   "prompt_tokens": 6222,
+   "completion_tokens": 60,
+   "cached_tokens": 5198
+  },
+  {
+   "start": 1796927810.09699,
+   "pid": "cline-ollama",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796927812.3125942,
+   "end": 1796927816.483988,
+   "bytes": 3211,
+   "stream": true,
+   "requested_model": "agb-cyber-coder-uncensored-32k",
+   "cut": false,
+   "chunks": 9,
+   "answered_model": "agb-cyber-coder-uncensored-32k",
+   "prompt_tokens": 6298,
+   "completion_tokens": 65,
+   "cached_tokens": 6218
+  },
+  {
+   "start": 1796927816.702458,
+   "pid": "cline-ollama",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796927820.735031,
+   "end": 1796927825.5732512,
+   "bytes": 4275,
+   "stream": true,
+   "requested_model": "agb-cyber-coder-uncensored-32k",
+   "cut": false,
+   "chunks": 13,
+   "answered_model": "agb-cyber-coder-uncensored-32k",
+   "prompt_tokens": 6456,
+   "completion_tokens": 76,
+   "cached_tokens": 6294
+  },
+  {
+   "start": 1796927825.5827658,
+   "pid": "cline-ollama",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796927833.7631145,
+   "end": 1796927838.0795624,
+   "bytes": 8255,
+   "stream": true,
+   "requested_model": "agb-cyber-coder-uncensored-32k",
+   "cut": false,
+   "chunks": 29,
+   "answered_model": "agb-cyber-coder-uncensored-32k",
+   "prompt_tokens": 6770,
+   "completion_tokens": 69,
+   "cached_tokens": 6452
+  },
+  {
+   "start": 1796927838.3059032,
+   "pid": "cline-ollama",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796927841.4645646,
+   "end": 1796927851.681113,
+   "bytes": 8767,
+   "stream": true,
+   "requested_model": "agb-cyber-coder-uncensored-32k",
+   "cut": false,
+   "chunks": 29,
+   "answered_model": "agb-cyber-coder-uncensored-32k",
+   "prompt_tokens": 6880,
+   "completion_tokens": 161,
+   "cached_tokens": 6766
+  },
+  {
+   "start": 1796927851.6904612,
+   "pid": "cline-ollama",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796927857.845475,
+   "end": 1796927862.5708575,
+   "bytes": 3749,
+   "stream": true,
+   "requested_model": "agb-cyber-coder-uncensored-32k",
+   "cut": false,
+   "chunks": 11,
+   "answered_model": "agb-cyber-coder-uncensored-32k",
+   "prompt_tokens": 7102,
+   "completion_tokens": 74,
+   "cached_tokens": 6876
+  },
+  {
+   "start": 1796927862.5807307,
+   "pid": "cline-ollama",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796927868.9214616,
+   "end": 1796927880.6405303,
+   "bytes": 43497,
+   "stream": true,
+   "requested_model": "agb-cyber-coder-uncensored-32k",
+   "cut": false,
+   "chunks": 169,
+   "answered_model": "agb-cyber-coder-uncensored-32k",
+   "prompt_tokens": 7329,
+   "completion_tokens": 181,
+   "cached_tokens": 7098
+  }
+ ]
+}

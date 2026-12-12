@@ -5,13 +5,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 
 
 # Prompt texts and the intent/check rules live in their own modules; their names are re-exported here.
 from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 
 
 
@@ -90,6 +91,86 @@ def _learn_speed(model: str, wait_ms: float, prompt_tokens: int) -> None:
             atomic_write(_speed_file(), json.dumps(SPEED, indent=1))
         except OSError:
             pass
+
+
+# B8 (KV live test 2026-12-10): a local model thinks in the first turn of a task and acts without reasoning after a
+# tool result (think=false). Some chat templates write a different system text when reasoning is off (Cyber Coder:
+# "Answer directly, after thinking" / "Answer directly and concisely" in the first line): the server then re-reads the
+# whole prompt at every switch (22 s of a 4K prompt, growing with the chat) and at the next task's start. Measured
+# once per model, at the first switch: the switched turn's prompt reading against the next turn's (both without
+# reasoning, so only the switch differs). Kept in data/think_switch.json: {model: {"breaks": bool, ...}}.
+THINK_SWITCH: dict[str, dict] = {}
+_THINK_FILE = None
+# FINDINGS2 L1 (2026-12-11): decided on the prompt time per token, not on the whole prefill time. A re-read on the
+# test CPU costs 4.8-9.4 ms per prompt token, a cache hit 1.0-1.35 ms; the old rule (switch turn >= 4x the next
+# turn's whole prefill) measured 3.9x in round 1 because the next turn also read its new tool output, so the switch
+# was kept and every task re-read its whole prompt at request 2 (17-24 s).
+SWITCH_MIN_MS, SWITCH_FACTOR = 8000, 2.5
+
+
+def think_key(model: str, ctx: int | None = None) -> str:
+    """The decision belongs to the model build (weights + chat template + parameters, via the Ollama manifest) and
+    the window size: a re-pulled model or another num_ctx is measured again."""
+    try:
+        from ..llm.local_runtime import model_identity
+        ident = model_identity(model)
+    except Exception:  # noqa: BLE001
+        ident = ""
+    return f"{model}|{ident}|{int(ctx or 0)}"
+
+
+def _think_file():
+    global _THINK_FILE
+    if _THINK_FILE is None:
+        from ..config import DATA_DIR
+        _THINK_FILE = DATA_DIR / "think_switch.json"
+        try:
+            THINK_SWITCH.update(json.loads(_THINK_FILE.read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError):
+            pass
+    return _THINK_FILE
+
+
+def think_switch_breaks_cache(model: str, ctx: int | None = None) -> bool:
+    _think_file()
+    return bool((THINK_SWITCH.get(think_key(model, ctx)) or {}).get("breaks"))
+
+
+def think_switch_known(model: str, ctx: int | None = None) -> bool:
+    _think_file()
+    return think_key(model, ctx) in THINK_SWITCH
+
+
+def learn_think_switch(model: str, turns: list[dict], ctx: int | None = None) -> bool | None:
+    """Look at a task's turns for the first reasoning on -> off switch followed by a turn that stays off; record once
+    per model build and window whether the switch made the server read the whole prompt again (its prompt time per
+    token several times the next turn's). Returns the finding, None if none."""
+    _think_file()
+    key = think_key(model, ctx)
+    if key in THINK_SWITCH:
+        return None
+    for k in range(1, len(turns) - 1):
+        a, b, c = turns[k - 1], turns[k], turns[k + 1]
+        if a.get("think_off") or not b.get("think_off") or not c.get("think_off"):
+            continue
+        if a.get("model") != model or b.get("model") != model or c.get("model") != model:
+            continue
+        sw, nxt = b.get("prefill_ms"), c.get("prefill_ms")
+        sw_tok, nxt_tok = int(b.get("in_tokens") or 0), int(c.get("in_tokens") or 0)
+        if not isinstance(sw, (int, float)) or not isinstance(nxt, (int, float)) or sw_tok <= 0 or nxt_tok <= 0:
+            return None
+        sw_pt, nxt_pt = sw / sw_tok, max(nxt, 1.0) / nxt_tok
+        breaks = sw >= SWITCH_MIN_MS and sw_pt > SWITCH_FACTOR * nxt_pt
+        THINK_SWITCH[key] = {"breaks": breaks, "switch_ms": round(sw), "next_ms": round(nxt),
+                             "switch_ms_per_tok": round(sw_pt, 2), "next_ms_per_tok": round(nxt_pt, 2),
+                             "prompt": sw_tok, "at": time.strftime("%Y-%m-%d %H:%M")}
+        try:
+            from ..config import atomic_write
+            atomic_write(_think_file(), json.dumps(THINK_SWITCH, indent=1))
+        except OSError:
+            pass
+        return breaks
+    return None
 
 
 def is_slow(model: str) -> bool:

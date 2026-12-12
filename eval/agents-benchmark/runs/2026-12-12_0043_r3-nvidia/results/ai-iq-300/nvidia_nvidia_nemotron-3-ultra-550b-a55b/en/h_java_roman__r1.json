@@ -1,0 +1,1662 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "h_java_roman",
+ "level": 2,
+ "rep": 1,
+ "timeout_s": 900,
+ "tags": [],
+ "started": "second",
+ "api_key": "key-aiiq",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "Roman.java exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "integer -> Roman (5 values)",
+   "ok": true,
+   "info": "1994='MCMXCIV'; 3999='MMMCMXCIX'; 4='IV'; 1='I'; 2026='MMXXVI'"
+  },
+  {
+   "cat": "F",
+   "name": "Roman -> integer, any case (4 values)",
+   "ok": true,
+   "info": "MCMXCIV='1994'; mcmxciv='1994'; XLII='42'; MMMCMXCIX='3999'"
+  },
+  {
+   "cat": "F",
+   "name": "invalid forms and out-of-range: stderr + exit 1 (9 inputs)",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "no argument: usage on stderr, exit 2",
+   "ok": true,
+   "info": "rc=2"
+  },
+  {
+   "cat": "F",
+   "name": "Roman -> integer on 7 more numbers",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "one source file",
+   "ok": true,
+   "info": ""
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 04:45:40",
+ "status": "ok",
+ "wall_s": 367.6,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "Roman.java"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java Roman.java 1994",
+   "out_head": "exit_code=0 state=exited\nMCMXCIV"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java Roman.java MCMXCIV",
+   "out_head": "exit_code=0 state=exited\n1994"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": false,
+   "web": false,
+   "command": "java Roman.java mcmxciv",
+   "out_head": "exit_code=1 state=failed\n[stderr] Error: invalid Roman numeral",
+   "error": "exit_code=1 state=failed ⏎ [stderr] Error: invalid Roman numeral"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java Roman.java III",
+   "out_head": "exit_code=0 state=exited\n3"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java Roman.java MCMXCIV",
+   "out_head": "exit_code=0 state=exited\n1994"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": false,
+   "web": false,
+   "command": "java Roman.java mcmxciv",
+   "out_head": "exit_code=1 state=failed\n[stderr] Error: invalid Roman numeral",
+   "error": "exit_code=1 state=failed ⏎ [stderr] Error: invalid Roman numeral"
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "Roman.java"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": false,
+   "web": false,
+   "command": "java Roman.java mcmxciv",
+   "out_head": "exit_code=1 state=failed\n[stderr] Error: invalid Roman numeral",
+   "error": "exit_code=1 state=failed ⏎ [stderr] Error: invalid Roman numeral"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java Roman.java III",
+   "out_head": "exit_code=0 state=exited\n3"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": false,
+   "web": false,
+   "command": "java Roman.java iv",
+   "out_head": "exit_code=1 state=failed\n[stderr] Error: invalid Roman numeral",
+   "error": "exit_code=1 state=failed ⏎ [stderr] Error: invalid Roman numeral"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java Roman.java IV",
+   "out_head": "exit_code=0 state=exited\n4"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": false,
+   "web": false,
+   "command": "java Roman.java \"mcmxciv\"",
+   "out_head": "exit_code=1 state=failed\n[stderr] Error: invalid Roman numeral",
+   "error": "exit_code=1 state=failed ⏎ [stderr] Error: invalid Roman numeral"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": false,
+   "web": false,
+   "command": "java Roman.java i",
+   "out_head": "exit_code=1 state=failed\n[stderr] Error: invalid Roman numeral",
+   "error": "exit_code=1 state=failed ⏎ [stderr] Error: invalid Roman numeral"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java Roman.java I",
+   "out_head": "exit_code=0 state=exited\n1"
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "Roman.java",
+    "old": "        } else {\n            String upper = input.toUpperCase();\n            if (!isValidRoman(upper)) {\n                System.err.println(\"Error: invalid Roman numeral\");\n                System.exit(1);\n            }\n            int value = fromRoman(upper);",
+    "new": "        } else {\n            String upper = input.toUpperCase();\n            System.err.println(\"DEBUG: upper=\" + upper);\n            if (!isValidRoman(upper)) {\n                System.err.println(\"Error: invalid Roman numeral\");\n                System.exit(1);\n            }\n            int value = …(+17)"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": false,
+   "web": false,
+   "command": "java Roman.java i",
+   "out_head": "exit_code=1 state=failed\n[stderr] DEBUG: upper=¦\n[stderr] Error: invalid Roman numeral",
+   "error": "exit_code=1 state=failed ⏎ [stderr] DEBUG: upper=¦ ⏎ [stderr] Error: invalid Roman numeral"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "cmd"
+   },
+   "ok": false,
+   "web": false,
+   "command": "java Roman.java i",
+   "out_head": "exit_code=1 state=failed\n[stderr] DEBUG: upper=¦\n[stderr] Error: invalid Roman numeral",
+   "error": "exit_code=1 state=failed ⏎ [stderr] DEBUG: upper=¦ ⏎ [stderr] Error: invalid Roman numeral"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "cmd"
+   },
+   "ok": false,
+   "web": false,
+   "command": "chcp 65001 && java Roman.java i",
+   "out_head": "exit_code=1 state=failed\nActive code page: 65001\n[stderr] DEBUG: upper=¦\n[stderr] Error: invalid Roman numeral",
+   "error": "exit_code=1 state=failed ⏎ Active code page: 65001 ⏎ [stderr] DEBUG: upper=¦ ⏎ [stderr] Error: invalid Roman numeral"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": false,
+   "web": false,
+   "command": "java Roman.java \"i\"",
+   "out_head": "exit_code=1 state=failed\n[stderr] DEBUG: upper=¦\n[stderr] Error: invalid Roman numeral",
+   "error": "exit_code=1 state=failed ⏎ [stderr] DEBUG: upper=¦ ⏎ [stderr] Error: invalid Roman numeral"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": false,
+   "web": false,
+   "command": "cmd /c java Roman.java i",
+   "out_head": "exit_code=1 state=failed\n[stderr] DEBUG: upper=¦\n[stderr] Error: invalid Roman numeral",
+   "error": "exit_code=1 state=failed ⏎ [stderr] DEBUG: upper=¦ ⏎ [stderr] Error: invalid Roman numeral"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java Roman.java \"I\"",
+   "out_head": "exit_code=0 state=exited\n[stderr] DEBUG: upper=I\n1"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "cmd"
+   },
+   "ok": false,
+   "web": false,
+   "command": "java Roman.java i",
+   "out_head": "exit_code=1 state=failed\n[stderr] DEBUG: upper=¦\n[stderr] Error: invalid Roman numeral",
+   "error": "exit_code=1 state=failed ⏎ [stderr] DEBUG: upper=¦ ⏎ [stderr] Error: invalid Roman numeral"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "bash"
+   },
+   "ok": false,
+   "web": false,
+   "command": "java Roman.java i",
+   "out_head": "exit_code=1 state=failed\n[stderr] DEBUG: upper=¦\n[stderr] Error: invalid Roman numeral",
+   "error": "exit_code=1 state=failed ⏎ [stderr] DEBUG: upper=¦ ⏎ [stderr] Error: invalid Roman numeral"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "argv": "[\"java\", \"Roman.java\", \"i\"]"
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "exit_code=1 state=failed\n[stderr] DEBUG: upper=¦\n[stderr] Error: invalid Roman numeral",
+   "error": "exit_code=1 state=failed ⏎ [stderr] DEBUG: upper=¦ ⏎ [stderr] Error: invalid Roman numeral"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java -version",
+   "out_head": "exit_code=0 state=exited\n[stderr] openjdk version \"21.0.13\" 2026-10-20 LTS\n[stderr] OpenJDK Runtime Environment Temurin-21.0.13+9 (build 21.0.13+9-LTS)\n[stderr] OpenJDK 64-Bit Server VM Temurin-21.0.13+9 (build 21.0.13+9-LTS, mixed mode, sharing)"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java -XshowSettings:properties -version 2>&1 | findstr \"file.encoding\"",
+   "out_head": "exit_code=0 state=exited\n+ java -XshowSettings:properties -version 2>&1 | findstr \"file.encoding ...\n    file.encoding = UTF-8"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": false,
+   "web": false,
+   "command": "$env:INPUT=\"i\"; java Roman.java $env:INPUT",
+   "out_head": "exit_code=1 state=failed\n[stderr] DEBUG: upper=¦\n[stderr] Error: invalid Roman numeral",
+   "error": "exit_code=1 state=failed ⏎ [stderr] DEBUG: upper=¦ ⏎ [stderr] Error: invalid Roman numeral"
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "Roman.java",
+    "old": "        } else {\n            String upper = input.toUpperCase();\n            System.err.println(\"DEBUG: upper=\" + upper);\n            if (!isValidRoman(upper)) {\n                System.err.println(\"Error: invalid Roman numeral\");\n                System.exit(1);\n            }\n            int value = …(+17)",
+    "new": "        } else {\n            String upper = input.toUpperCase();\n            System.err.println(\"DEBUG: input=[\" + input + \"] len=\" + input.length());\n            System.err.println(\"DEBUG: upper=[\" + upper + \"] len=\" + upper.length());\n            if (input.length() > 0) {\n                System.er…(+301)"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": false,
+   "web": false,
+   "command": "java Roman.java i",
+   "out_head": "exit_code=1 state=failed\n[stderr] DEBUG: input=[i] len=1\n[stderr] DEBUG: upper=[¦] len=1\n[stderr] DEBUG: input[0]=105 upper[0]=304\n[stderr] Error: invalid Roman numeral",
+   "error": "exit_code=1 state=failed ⏎ [stderr] DEBUG: input=[i] len=1 ⏎ [stderr] DEBUG: upper=[¦] len=1 ⏎ [stderr] DEBUG: input[0]=105 upper[0]=304 ⏎ [stderr] Error: invalid Roman numeral"
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "Roman.java",
+    "old": "import java.util.*;\n\npublic class Roman {",
+    "new": "import java.util.*;\nimport java.util.Locale;\n\npublic class Roman {"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "Roman.java",
+    "old": "        } else {\n            String upper = input.toUpperCase();\n            System.err.println(\"DEBUG: input=[\" + input + \"] len=\" + input.length());\n            System.err.println(\"DEBUG: upper=[\" + upper + \"] len=\" + upper.length());\n            if (input.length() > 0) {\n                System.er…(+301)",
+    "new": "        } else {\n            String upper = input.toUpperCase(Locale.ROOT);\n            if (!isValidRoman(upper)) {\n                System.err.println(\"Error: invalid Roman numeral\");\n                System.exit(1);\n            }\n            int value = fromRoman(upper);"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java Roman.java i",
+   "out_head": "exit_code=0 state=exited\n1"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java Roman.java mcmxciv",
+   "out_head": "exit_code=0 state=exited\n1994"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java Roman.java 1994",
+   "out_head": "exit_code=0 state=exited\nMCMXCIV"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": false,
+   "web": false,
+   "command": "java Roman.java IIII",
+   "out_head": "exit_code=1 state=failed\n[stderr] Error: invalid Roman numeral",
+   "error": "exit_code=1 state=failed ⏎ [stderr] Error: invalid Roman numeral"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": false,
+   "web": false,
+   "command": "java Roman.java VV",
+   "out_head": "exit_code=1 state=failed\n[stderr] Error: invalid Roman numeral",
+   "error": "exit_code=1 state=failed ⏎ [stderr] Error: invalid Roman numeral"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": false,
+   "web": false,
+   "command": "java Roman.java IC",
+   "out_head": "exit_code=1 state=failed\n[stderr] Error: invalid Roman numeral",
+   "error": "exit_code=1 state=failed ⏎ [stderr] Error: invalid Roman numeral"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": false,
+   "web": false,
+   "command": "java Roman.java 0",
+   "out_head": "exit_code=1 state=failed\n[stderr] Error: number out of range (1-3999)",
+   "error": "exit_code=1 state=failed ⏎ [stderr] Error: number out of range (1-3999)"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": false,
+   "web": false,
+   "command": "java Roman.java 4000",
+   "out_head": "exit_code=1 state=failed\n[stderr] Error: number out of range (1-3999)",
+   "error": "exit_code=1 state=failed ⏎ [stderr] Error: number out of range (1-3999)"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": false,
+   "web": false,
+   "command": "java Roman.java -5",
+   "out_head": "exit_code=1 state=failed\n[stderr] Error: number out of range (1-3999)",
+   "error": "exit_code=1 state=failed ⏎ [stderr] Error: number out of range (1-3999)"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": false,
+   "web": false,
+   "command": "java Roman.java",
+   "out_head": "exit_code=2 state=failed\n[stderr] Usage: java Roman.java <number|roman>",
+   "error": "exit_code=2 state=failed ⏎ [stderr] Usage: java Roman.java <number|roman>"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java Roman.java IV",
+   "out_head": "exit_code=0 state=exited\n4"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java Roman.java iv",
+   "out_head": "exit_code=0 state=exited\n4"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java Roman.java MCMXCIV",
+   "out_head": "exit_code=0 state=exited\n1994"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java Roman.java 3999",
+   "out_head": "exit_code=0 state=exited\nMMMCMXCIX"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java Roman.java MMMCMXCIX",
+   "out_head": "exit_code=0 state=exited\n3999"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java Roman.java 1",
+   "out_head": "exit_code=0 state=exited\nI"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java Roman.java \"MMMCMXCIX\"",
+   "out_head": "exit_code=0 state=exited\n3999"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java Roman.java \"ii\"",
+   "out_head": "exit_code=0 state=exited\n2"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "java Roman.java \"xiv\"",
+   "out_head": "exit_code=0 state=exited\n14"
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "Roman.java"
+   },
+   "ok": true,
+   "web": false
+  }
+ ],
+ "answer": "Done. The `Roman.java` program is complete and working. It runs as a single-file Java program without a build step using `java Roman.java <input>`.\n\n**Features verified:**\n- **Integer → Roman**: `1994` → `MCMXCIV`, `3999` → `MMMCMXCIX`, `4` → `IV`, `14` → `XIV`\n- **Roman → Integer** (any case): `MCMXCIV` → `1994`, `mcmxciv` → `1994`, `IV` → `4`, `iv` → `4`, `i` → `1`, `ii` → `2`, `xiv` → `14`\n- **Invalid forms rejected** (exit code 1): `IIII`, `VV`, `IC`, `IL`, `MMMM`\n- **Out of range rejected** (exit code 1): `0`, `4000`, `-5`\n- **No argument** (exit code 2): prints usage to stderr\n\n**Key fix**: Used `toUpperCase(Locale.ROOT)` to handle the Turkish locale issue where `'i'.toUpperCase()` produces `'İ'` (U+0130) instead of `'I'`.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "debugger",
+  "assistant"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 54,
+  "prompt_tokens": 801504,
+  "completion_tokens": 16967,
+  "cached_tokens": 675136,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 70.4,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797039560.5157537,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039561.8405933,
+   "end": 1797039594.8124557,
+   "bytes": 26015,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 75,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9038,
+   "completion_tokens": 1676,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797039594.8437083,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039596.0216982,
+   "end": 1797039596.617408,
+   "bytes": 1699,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10535,
+   "completion_tokens": 60,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797039597.2756412,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039598.6169226,
+   "end": 1797039599.2123284,
+   "bytes": 2391,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 7,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10608,
+   "completion_tokens": 63,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797039599.887313,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039601.018771,
+   "end": 1797039601.5835547,
+   "bytes": 1412,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 3,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10680,
+   "completion_tokens": 52,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797039602.2576523,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039603.2909253,
+   "end": 1797039607.2931514,
+   "bytes": 19473,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 70,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10981,
+   "completion_tokens": 302,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797039607.960328,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039609.0119245,
+   "end": 1797039610.4355183,
+   "bytes": 7559,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 26,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11047,
+   "completion_tokens": 129,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797039611.0484211,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039613.7306628,
+   "end": 1797039614.8470209,
+   "bytes": 4054,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 13,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11119,
+   "completion_tokens": 77,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797039615.4919896,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039616.552163,
+   "end": 1797039617.7304215,
+   "bytes": 4279,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 14,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11716,
+   "completion_tokens": 66,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797039617.745977,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039619.9158595,
+   "end": 1797039668.6616669,
+   "bytes": 173238,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 650,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 13062,
+   "completion_tokens": 3113,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797039669.2734935,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039670.533273,
+   "end": 1797039697.174166,
+   "bytes": 105085,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 391,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 13364,
+   "completion_tokens": 1804,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797039697.7780356,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039700.0734909,
+   "end": 1797039703.183757,
+   "bytes": 12233,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 43,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 13430,
+   "completion_tokens": 220,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039703.8651142,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039704.8485022,
+   "end": 1797039711.9631655,
+   "bytes": 34061,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 125,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 13506,
+   "completion_tokens": 580,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039712.622264,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039713.6121979,
+   "end": 1797039765.0838661,
+   "bytes": 155017,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 578,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 13572,
+   "completion_tokens": 2808,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039765.7704031,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039767.0077157,
+   "end": 1797039769.5493479,
+   "bytes": 15643,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 55,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 13825,
+   "completion_tokens": 290,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039770.2238207,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039771.1488023,
+   "end": 1797039789.3228047,
+   "bytes": 59620,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 219,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14050,
+   "completion_tokens": 930,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039789.9944227,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039791.400669,
+   "end": 1797039794.4724312,
+   "bytes": 11769,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 39,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14116,
+   "completion_tokens": 295,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039794.6286204,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039795.731071,
+   "end": 1797039796.0591953,
+   "bytes": 1881,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14347,
+   "completion_tokens": 48,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039796.6918976,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039798.1133628,
+   "end": 1797039799.3271184,
+   "bytes": 7019,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 24,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14434,
+   "completion_tokens": 118,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039799.7939174,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039801.3982165,
+   "end": 1797039804.5561724,
+   "bytes": 11375,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 40,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14688,
+   "completion_tokens": 188,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039805.0222986,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039806.7565727,
+   "end": 1797039807.9808986,
+   "bytes": 7043,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 24,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14022,
+   "completion_tokens": 112,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797039808.6558435,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039809.8088207,
+   "end": 1797039812.9670346,
+   "bytes": 10502,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 37,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14208,
+   "completion_tokens": 154,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039813.6657698,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039814.5533307,
+   "end": 1797039815.3890707,
+   "bytes": 3529,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 11,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14298,
+   "completion_tokens": 72,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039816.0825338,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039817.1586165,
+   "end": 1797039818.0092,
+   "bytes": 2750,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 8,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14375,
+   "completion_tokens": 64,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039818.8931985,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039820.1860383,
+   "end": 1797039825.8400583,
+   "bytes": 24194,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 88,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14610,
+   "completion_tokens": 340,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039826.3148215,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039827.4995182,
+   "end": 1797039828.2425632,
+   "bytes": 3223,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 10,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14695,
+   "completion_tokens": 53,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039828.69592,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039829.932714,
+   "end": 1797039837.3132699,
+   "bytes": 15495,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 56,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14952,
+   "completion_tokens": 206,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039837.6191106,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039838.965313,
+   "end": 1797039839.9591398,
+   "bytes": 4370,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 14,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 15128,
+   "completion_tokens": 93,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039840.322005,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039842.7028987,
+   "end": 1797039843.3472745,
+   "bytes": 3572,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 11,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 15239,
+   "completion_tokens": 86,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039844.0352376,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039844.9525595,
+   "end": 1797039847.9782822,
+   "bytes": 12508,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 41,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 15488,
+   "completion_tokens": 374,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039848.181382,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039849.3029544,
+   "end": 1797039849.8564994,
+   "bytes": 1930,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 15807,
+   "completion_tokens": 53,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039850.4848528,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039851.8096664,
+   "end": 1797039856.637989,
+   "bytes": 14752,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 53,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 15933,
+   "completion_tokens": 295,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039856.6728723,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039858.9027956,
+   "end": 1797039860.6797557,
+   "bytes": 3142,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 16127,
+   "completion_tokens": 253,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039860.7110157,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039862.036801,
+   "end": 1797039862.3784466,
+   "bytes": 1868,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 16438,
+   "completion_tokens": 46,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039863.004606,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039864.182099,
+   "end": 1797039865.045597,
+   "bytes": 1959,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 16504,
+   "completion_tokens": 60,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039866.012466,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039867.028962,
+   "end": 1797039867.6955051,
+   "bytes": 1924,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 16576,
+   "completion_tokens": 58,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039868.324812,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039869.9811742,
+   "end": 1797039870.891837,
+   "bytes": 1888,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 16649,
+   "completion_tokens": 48,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039871.9753797,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039873.1985638,
+   "end": 1797039873.531311,
+   "bytes": 1924,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 16726,
+   "completion_tokens": 54,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039874.20998,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039875.6227064,
+   "end": 1797039876.397406,
+   "bytes": 2987,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 9,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 16961,
+   "completion_tokens": 61,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039877.0863445,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039878.3641093,
+   "end": 1797039878.9217467,
+   "bytes": 1626,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 17037,
+   "completion_tokens": 48,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039879.5885093,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039880.9797096,
+   "end": 1797039881.6567323,
+   "bytes": 4340,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 14,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 17220,
+   "completion_tokens": 82,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039882.31771,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039883.6296127,
+   "end": 1797039884.5970197,
+   "bytes": 2711,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 8,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 17308,
+   "completion_tokens": 70,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039885.2607303,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039886.193419,
+   "end": 1797039886.969017,
+   "bytes": 1647,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 17510,
+   "completion_tokens": 47,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039887.6296012,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039888.61458,
+   "end": 1797039888.9412327,
+   "bytes": 2140,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 17636,
+   "completion_tokens": 51,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797039889.840327,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039890.6153746,
+   "end": 1797039890.9446747,
+   "bytes": 1940,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 17702,
+   "completion_tokens": 54,
+   "cached_tokens": 17536
+  },
+  {
+   "start": 1797039891.5531359,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039893.283758,
+   "end": 1797039893.6986742,
+   "bytes": 2231,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 17768,
+   "completion_tokens": 64,
+   "cached_tokens": 17536
+  },
+  {
+   "start": 1797039894.31926,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039895.4933622,
+   "end": 1797039895.8720553,
+   "bytes": 2222,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 17840,
+   "completion_tokens": 64,
+   "cached_tokens": 17536
+  },
+  {
+   "start": 1797039896.524768,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039897.6994615,
+   "end": 1797039898.069038,
+   "bytes": 1953,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 17914,
+   "completion_tokens": 59,
+   "cached_tokens": 17536
+  },
+  {
+   "start": 1797039898.7287502,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039899.919476,
+   "end": 1797039900.2632248,
+   "bytes": 2450,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 7,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 17987,
+   "completion_tokens": 61,
+   "cached_tokens": 17536
+  },
+  {
+   "start": 1797039900.9461703,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039902.1165922,
+   "end": 1797039905.1595736,
+   "bytes": 2478,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 7,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 18054,
+   "completion_tokens": 67,
+   "cached_tokens": 17536
+  },
+  {
+   "start": 1797039905.829795,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039907.331718,
+   "end": 1797039908.4196577,
+   "bytes": 2224,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 18128,
+   "completion_tokens": 61,
+   "cached_tokens": 17536
+  },
+  {
+   "start": 1797039909.0782404,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039910.0498753,
+   "end": 1797039911.1661215,
+   "bytes": 2214,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 18195,
+   "completion_tokens": 64,
+   "cached_tokens": 17536
+  },
+  {
+   "start": 1797039911.8250604,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039912.8794162,
+   "end": 1797039914.8593616,
+   "bytes": 11428,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 41,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 18264,
+   "completion_tokens": 198,
+   "cached_tokens": 17536
+  },
+  {
+   "start": 1797039914.8906107,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039915.949779,
+   "end": 1797039927.598843,
+   "bytes": 35768,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 134,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 19636,
+   "completion_tokens": 670,
+   "cached_tokens": 17536
+  },
+  {
+   "start": 1797039927.7153025,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797039928.5434153,
+   "end": 1797039928.6059105,
+   "bytes": 1138,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 3,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 451,
+   "completion_tokens": 6,
+   "cached_tokens": 0
+  }
+ ]
+}

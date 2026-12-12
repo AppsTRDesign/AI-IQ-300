@@ -1,0 +1,786 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "evren:auto",
+ "lang": "en",
+ "task": "h_js_wordfreq",
+ "level": 2,
+ "rep": 1,
+ "timeout_s": 900,
+ "tags": [],
+ "started": "first",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "wordfreq.js exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "topWords: sample top 5",
+   "ok": true,
+   "info": "got [[\"deniz\", 4], [\"the\", 4], [\"de\", 3], [\"yol\", 3], [\"2026\", 2]] want [[\"deniz\", 4], [\"the\", 4], [\"de\", 3], [\"yol\", 3], [\"2026\", 2]]"
+  },
+  {
+   "cat": "F",
+   "name": "topWords: Turkish I / İ lower-casing",
+   "ok": true,
+   "info": "got [[\"istanbul\", 2], [\"ıstanbul\", 2]] want [[\"istanbul\", 2], [\"ıstanbul\", 2]]"
+  },
+  {
+   "cat": "F",
+   "name": "topWords: empty text",
+   "ok": true,
+   "info": "got [] want []"
+  },
+  {
+   "cat": "F",
+   "name": "topWords: no words",
+   "ok": true,
+   "info": "got [] want []"
+  },
+  {
+   "cat": "F",
+   "name": "topWords: ties by word",
+   "ok": true,
+   "info": "got [[\"a\", 3], [\"b\", 2]] want [[\"a\", 3], [\"b\", 2]]"
+  },
+  {
+   "cat": "F",
+   "name": "topWords: letters and digits only",
+   "ok": true,
+   "info": "got [[\"x1\", 3], [\"2\", 2], [\"y\", 2]] want [[\"x1\", 3], [\"2\", 2], [\"y\", 2]]"
+  },
+  {
+   "cat": "F",
+   "name": "CLI --top 3 prints word<TAB>count",
+   "ok": true,
+   "info": "rc=0 'deniz\\t4\\nthe\\t4\\nde\\t3'"
+  },
+  {
+   "cat": "F",
+   "name": "CLI default is 10 lines",
+   "ok": true,
+   "info": "10 lines"
+  },
+  {
+   "cat": "F",
+   "name": "missing file: stderr and exit 1",
+   "ok": true,
+   "info": "rc=1"
+  },
+  {
+   "cat": "R",
+   "name": "test/wordfreq.test.js uses node:test",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "`node --test` passes",
+   "ok": true,
+   "info": "rc=0"
+  },
+  {
+   "cat": "Q",
+   "name": "no packages installed",
+   "ok": true,
+   "info": ""
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 09:26:04",
+ "status": "ok",
+ "wall_s": 370.6,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "wordfreq.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "test/wordfreq.test.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "test/wordfreq.test.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "test/wordfreq.test.js",
+    "lines": "180-192"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "test/wordfreq.test.js",
+    "old": "  const text = 'Istanbul ISTANBUL İSTANBUL istanbul iş ISTANBUL\\\\'da';",
+    "new": "  const text = \"Istanbul ISTANBUL İSTANBUL istanbul iş ISTANBUL'da\";"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "cmd",
+    "timeout": "180"
+   },
+   "ok": false,
+   "web": false,
+   "command": "node --test",
+   "out_head": "exit_code=1 state=failed\n✔ counts words and sorts by count descending (1.3731ms)\n✔ is case-insensitive for ASCII (0.1018ms)\n✔ ties are broken by plain character comparison, not locale collation (1.3975ms)\n✔ plain comparison also applies to digits vs letters and prefixes (0.1385ms)\n✔ returns at most ",
+   "out_tail": "nbul',\n  +     2\n  -     4\n      ],\n      [\n        'da',\n        1\n      ],\n  \n      at TestContext.<anonymous> (D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_0830_r3-evren\\_aiiq\\appdata\\chat\\48efe7972c55\\test\\wordfreq.test.js:186:10)\n      at Test.runInAsyncScope (node:async_hooks:226:14",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ [ ⏎ 'da', ⏎ 1 ⏎ ], ⏎ at TestContext.<anonymous> (D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_0830_r3-evren\\_aiiq\\appdata\\chat\\48efe7972c55\\test\\wordfreq.test.js:186:10) ⏎ at Test.runInAsyncScope (node:async_hooks:226:14"
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "test/wordfreq.test.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "test/wordfreq.test.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "cmd",
+    "timeout": "180"
+   },
+   "ok": true,
+   "web": false,
+   "command": "node --test",
+   "out_head": "exit_code=0 state=exited\n✔ counts words and sorts by count descending (1.3095ms)\n✔ is case-insensitive for ASCII (0.0963ms)\n✔ ties are broken by plain character comparison, not locale collation (1.4011ms)\n✔ plain comparison also applies to digits vs letters and prefixes (0.1211ms)\n✔ returns at most ",
+   "out_tail": "ith code 1 (33.1359ms)\n✔ a missing <file> argument exits with code 1 (32.8793ms)\n✔ an invalid --top value exits with code 1 (155.1338ms)\n✔ requiring the module does not run the command line (29.1492ms)\nℹ tests 27\nℹ suites 0\nℹ pass 27\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 485.2286"
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "wordfreq.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "bash",
+    "timeout": "60"
+   },
+   "ok": true,
+   "web": false,
+   "command": "node wordfreq.js sample.txt; echo \"exit=$?\"; node wordfreq.js sample.txt --top 3; echo \"exit=$?\"; node wordfreq.js nope.txt; echo \"exit_missing=$?\"",
+   "out_head": "exit_code=0 state=exited\ndeniz\t4\nthe\t4\nde\t3\nyol\t3\n2026\t2\nyine\t2\nışık\t2\nagain\t1\nand\t1\nda\t1\nexit=0\ndeniz\t4\nthe\t4\nde\t3\nexit=0\n[stderr] File not found: nope.txt\n[stderr] Usage: node wordfreq.js <file> [--top N]\nexit_missing=1"
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "sample.txt"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "make_doc",
+   "args": {
+    "path": "wordfreq-report.docx",
+    "type": "docx",
+    "theme": "corporate",
+    "header": "wordfreq.js — Module Report",
+    "footer": "Generated 2026-12-12 • AI IQ 300"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "list_dir",
+   "args": {
+    "path": "."
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_document",
+   "args": {
+    "path": "wordfreq-report.docx",
+    "pages": "1-3"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "search_code",
+   "args": {
+    "path": ".doc-sources"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": ".doc-sources/wordfreq-report.docx.md",
+    "old": "| 25 | a missing <file> argument exits with code 1 | PASS |",
+    "new": "| 25 | a missing file-name argument exits with code 1 | PASS |"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "make_doc",
+   "args": {
+    "type": "docx",
+    "source": ".doc-sources/wordfreq-report.docx.md",
+    "path": "wordfreq-report.docx",
+    "theme": "corporate",
+    "header": "wordfreq.js — Module Report",
+    "footer": "Generated 2026-12-12 • AI IQ 300"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_document",
+   "args": {
+    "pages": "4-7",
+    "path": "wordfreq-report.docx"
+   },
+   "ok": true,
+   "web": false
+  }
+ ],
+ "answer": "cx` | Module report (summary, API, rules, CLI, test results) |\n\n**Key implementation points**\n- Tokenizer: `/[\\p{L}\\p{N}]+/gu` → longest run of Unicode letters/digits; everything else (space, punctuation, apostrophe, hyphen, underscore, emoji) is a separator.\n- Turkish lower-casing per character: `I` (U+0049) → `ı` (U+0131), `İ` → `i` (plain U+0069, no combining dot); all other characters use `toLowerCase()`. Dotted and dotless forms never merge (`İzmir'de` → `izmir`, `Izmir'de` → `ızmir`).\n- Ordering: count descending, ties by word ascending with plain `<` on strings (UTF-16 code units, no locale collation) — verified: `123 < abc`, `kar < kara`, `kişi < kısı`.\n- `topWords(text, n)`: returns `[]` for empty/non-string input, text with no words, or `n` ≤ 0; omitted/`null` `n` returns all distinct words; fractional `n` is floored.\n- CLI: `node wordfreq.js <file> [--top N]` (default 10, also `--top=N` / `-n N`), prints `word<TAB>count`. Missing/unreadable file, missing file argument, or invalid `--top` → error + usage on **stderr**, exit code **1**.\n\n**Run it**\n\n```powershell\nnode --test                              # 27 tests, 0 failures (engine-verified)\nnode wordfreq.js sample.txt              # top 10\nnode wordfreq.js sample.txt --top 3\nnode wordfreq.js nope.txt                # stderr error, exit 1\nnode -e \"console.log(require('./wordfreq.js').topWords('IŞIK ışık İstanbul', 3))\"\n```\n\nVerified sample output: `deniz 4`, `the 4`, `de 3`, `yol 3`, `2026 2`, `yine 2`, `ışık 2`, …",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "assistant",
+  "assistant",
+  "debugger",
+  "assistant",
+  "assistant",
+  "tools",
+  "assistant",
+  "assistant"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 23,
+  "prompt_tokens": 322602,
+  "completion_tokens": 20492,
+  "cached_tokens": 197200,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 1,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 28.0,
+  "models": [
+   "auto"
+  ],
+  "routed_models": {
+   "qwen/qwen3.8-flash-next": 20,
+   "qwen/qwen3-vl-30b-a3b": 3
+  },
+  "answered_models": [
+   "qwen3-vl-30b",
+   "qwen3.8-flash-next"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797056391.829291,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056393.3574233,
+   "end": 1797056548.3758945,
+   "bytes": 779157,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 3296,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 6234,
+   "completion_tokens": 9700,
+   "cached_tokens": 0,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056548.5634942,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056549.5222142,
+   "end": 1797056565.7496016,
+   "bytes": 108846,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 451,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 16167,
+   "completion_tokens": 1399,
+   "cached_tokens": 3200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056566.0315073,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056566.7304413,
+   "end": 1797056568.2571137,
+   "bytes": 10713,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 44,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 17766,
+   "completion_tokens": 137,
+   "cached_tokens": 14400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056568.272742,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056569.0536954,
+   "end": 1797056570.703851,
+   "bytes": 8308,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 30,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 18033,
+   "completion_tokens": 120,
+   "cached_tokens": 16000,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056570.8824284,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056571.4138954,
+   "end": 1797056572.5049047,
+   "bytes": 5639,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 21,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 18186,
+   "completion_tokens": 95,
+   "cached_tokens": 16000,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056573.0890489,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056574.38951,
+   "end": 1797056596.099341,
+   "bytes": 77803,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 351,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 17040,
+   "completion_tokens": 898,
+   "cached_tokens": 3200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056596.1305304,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056596.3962162,
+   "end": 1797056603.1433299,
+   "bytes": 50937,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 243,
+   "answered_model": "qwen3-vl-30b",
+   "prompt_tokens": 1178,
+   "completion_tokens": 243,
+   "cached_tokens": 0,
+   "routed_model": "qwen/qwen3-vl-30b-a3b"
+  },
+  {
+   "start": 1797056603.1433299,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056604.9198873,
+   "end": 1797056629.6707723,
+   "bytes": 135503,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 589,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 12413,
+   "completion_tokens": 1802,
+   "cached_tokens": 3200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056629.8462837,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056630.8008294,
+   "end": 1797056631.950689,
+   "bytes": 7162,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 28,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 15177,
+   "completion_tokens": 99,
+   "cached_tokens": 3200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056632.532816,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056633.212825,
+   "end": 1797056635.584754,
+   "bytes": 10844,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 45,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 15939,
+   "completion_tokens": 123,
+   "cached_tokens": 12800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056635.6160088,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056636.5304394,
+   "end": 1797056641.7931278,
+   "bytes": 29449,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 126,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 17380,
+   "completion_tokens": 325,
+   "cached_tokens": 12800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056641.9901736,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056642.8788798,
+   "end": 1797056644.6392558,
+   "bytes": 13230,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 56,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 17828,
+   "completion_tokens": 129,
+   "cached_tokens": 14400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056644.654811,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056645.6101074,
+   "end": 1797056655.7464297,
+   "bytes": 61721,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 280,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 14839,
+   "completion_tokens": 700,
+   "cached_tokens": 4800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056655.7776086,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056657.4232054,
+   "end": 1797056706.5985577,
+   "bytes": 231319,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 909,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 15526,
+   "completion_tokens": 2722,
+   "cached_tokens": 12800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056707.112589,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056708.3848479,
+   "end": 1797056709.2943296,
+   "bytes": 6196,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 24,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 18357,
+   "completion_tokens": 70,
+   "cached_tokens": 12800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056709.3255787,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056710.1386108,
+   "end": 1797056714.2970436,
+   "bytes": 15768,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 67,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 18500,
+   "completion_tokens": 169,
+   "cached_tokens": 16000,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056714.3374004,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056715.4096544,
+   "end": 1797056718.4253416,
+   "bytes": 18234,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 78,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 16524,
+   "completion_tokens": 202,
+   "cached_tokens": 4800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056718.4409726,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056719.5308812,
+   "end": 1797056725.8091862,
+   "bytes": 25306,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 108,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 16783,
+   "completion_tokens": 271,
+   "cached_tokens": 14400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056725.8559847,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056726.6510034,
+   "end": 1797056728.220099,
+   "bytes": 8646,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 32,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 17213,
+   "completion_tokens": 146,
+   "cached_tokens": 14400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056728.8920035,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056733.9185743,
+   "end": 1797056736.1215446,
+   "bytes": 7541,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 29,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 17434,
+   "completion_tokens": 99,
+   "cached_tokens": 14400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056736.1683578,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056736.8143861,
+   "end": 1797056746.687687,
+   "bytes": 73171,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 351,
+   "answered_model": "qwen3-vl-30b",
+   "prompt_tokens": 4560,
+   "completion_tokens": 351,
+   "cached_tokens": 400,
+   "routed_model": "qwen/qwen3-vl-30b-a3b"
+  },
+  {
+   "start": 1797056746.7033114,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056749.822428,
+   "end": 1797056761.9041846,
+   "bytes": 52076,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 235,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 9120,
+   "completion_tokens": 687,
+   "cached_tokens": 3200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056762.0196877,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056762.3298283,
+   "end": 1797056762.5159304,
+   "bytes": 1867,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 6,
+   "answered_model": "qwen3-vl-30b",
+   "prompt_tokens": 405,
+   "completion_tokens": 5,
+   "cached_tokens": 0,
+   "routed_model": "qwen/qwen3-vl-30b-a3b"
+  }
+ ]
+}

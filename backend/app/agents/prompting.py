@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:  # annotations only (runstate imports this module's neighbours)
     from .runstate import Run  # noqa: F401
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 from .continuity import _short_desc  # noqa: F401
 
 
@@ -33,6 +33,82 @@ ABILITIES = "abilities.json"
 
 
 ABILITY_TASKS = 6  # a group not used for this many tasks closes again (its definitions cost tokens every turn)
+
+
+# KV plan 1.1 (2026-12-10): the line between the chat-wide part of the system prompt and the task context. A local
+# server reuses its KV cache only for the prompt's unchanged START; the history comes after the system message, so a
+# task context inside it (clock, file tree, ledger, memory, plan...) made the CPU read the whole history again at
+# every new task. split_prompt cuts here: the chat-wide part stays the system message, the task context travels with
+# the task's own request (see with_task_context).
+TASK_SPLIT_MARK = "\x1e[task context]\x1e"
+TASK_CONTEXT_HEAD = "[Context for this request - from the app, not from the user]"
+# B3 (2026-12-10): sections after the split mark that stay the same for the whole chat (this computer, the user's
+# rules, the environment without its clock). Split, they move to the end of the system message, so a new task re-reads
+# ~420 fewer tokens; not split, the mark is dropped and the prompt is byte for byte as before. Memory notes stay in the
+# task context: the app adds task events to them as they happen.
+STABLE_MARK = "\x1d"
+_STABLE_SPAN = re.compile("\x1d(.*?)\x1d(?:\n\n)?", re.S)
+_CLOCK_SPAN = re.compile("\x1c(.*?)\x1c", re.S)
+
+
+def stable(section: str) -> str:
+    return STABLE_MARK + section + STABLE_MARK
+
+
+def clocked(date: str) -> str:
+    """The clock inside a stable section: kept in place when not split, moved to the task context when split."""
+    return "\x1c" + date + "\x1c"
+
+
+def _plain(text: str) -> str:
+    return _CLOCK_SPAN.sub(r"\1", text.replace(STABLE_MARK, ""))
+
+
+def split_prompt(text: str, split: bool) -> tuple[str, str]:
+    """(chat-wide system text, task context). Not split: the whole prompt as before, the marks removed."""
+    static, mark, task = text.partition("\n\n" + TASK_SPLIT_MARK)
+    if not mark:
+        return _plain(text), ""
+    task = task.lstrip("\n")
+    if not split:
+        return _plain(static + ("\n\n" + task if task else "")), ""
+    moved = _STABLE_SPAN.findall(task)
+    clock = [c for sec in moved for c in _CLOCK_SPAN.findall(sec)]
+    moved = [_CLOCK_SPAN.sub("given in the request's context", sec) for sec in moved]
+    rest = _STABLE_SPAN.sub("", task).strip("\n")
+    if clock:
+        rest = "# Date\n" + clock[0] + ("\n\n" + rest if rest else "")
+    return "\n\n".join([static] + moved), rest
+
+
+def split_mode(local: bool) -> bool:
+    """Settings > context.task_context: "local" (default: local servers, where a re-read prompt costs minutes of
+    CPU), "all" (cloud prompt caches too) or "off" (the whole prompt in the system message, as before)."""
+    mode = str((load_settings().get("context") or {}).get("task_context") or "local")
+    return mode == "all" or (mode == "local" and local)
+
+
+def with_task_context(messages: list[dict], user_msg: dict | None, at: int, task: str) -> list[dict]:
+    """The outgoing messages with the task context put in front of the task's own request (a copy: the stored
+    conversation is untouched). Placed there, it never moves for the rest of the task, and everything before it - the
+    chat-wide system text and the earlier conversation - is the same prefix as in the previous task."""
+    if not task:
+        return messages
+    i = next((k for k, m in enumerate(messages) if m is user_msg), -1) if user_msg is not None else -1
+    if i < 0 and 0 <= at - 1 < len(messages) and messages[at - 1].get("role") == "user":
+        i = at - 1
+    if i < 0:
+        return messages
+    m = messages[i]
+    c = m.get("content")
+    block = f"{TASK_CONTEXT_HEAD}\n{task}\n[End of context]\n\n"
+    if isinstance(c, str):
+        new = {**m, "content": block + c}
+    elif isinstance(c, list):
+        new = {**m, "content": [{"type": "text", "text": block}] + list(c)}
+    else:
+        return messages
+    return messages[:i] + [new] + messages[i + 1:]
 
 
 def _abilities_load(session_id: str) -> dict:
@@ -237,7 +313,7 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
         extra_tools = set() if tools is None else tools - core
         parts.append(TAG_PROTOCOL.format(tools=tools_prompt(core, compact or lean, lean)))
         from ..llm import families as _families
-        if (fam := _families.resolve(model))["dialect"] not in ("", "tag"):
+        if (fam := _families.resolve_id(model))["dialect"] not in ("", "tag"):
             # 25c: a family trained on its own call format (here on the text protocol: a local server, or native
             # calls switched off) mixed it into ours and its markup landed in files (FINDINGS item 1). One line,
             # naming the format it must not mix in.
@@ -246,10 +322,13 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
         sizes["tools"] = tokens.count(parts[-1])
     else:
         sizes["tools"] = 0  # native tool definitions travel beside the prompt: counted once per turn
+    # KV plan 1.1 (2026-12-10): what depends on THIS request goes after TASK_SPLIT (the task context), so the part
+    # before it stays byte for byte the same for the whole chat and a local server reuses the chat's KV cache.
+    late: list[str] = []
     if tools is None or "mcp" in tools:
         from .. import mcp_client
-        if section := mcp_client.prompt_section(request):
-            parts.append(section)
+        if section := mcp_client.prompt_section(request):  # the request names servers / tools: per request
+            late.append(section)
             sizes["tools"] = sizes.get("tools", 0) + tokens.count(section)
     from .. import connections as _conn
     if (tools is None or "google" in tools) and _conn.google_connected():
@@ -292,8 +371,14 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
         parts.append(choose + "Skills: " + ", ".join(available))
         sizes["skills"] = tokens.count(parts[-1])
     elif available and not lean and (tools is None or "use_skill" in tools or not tools):
-        parts.append(choose + "\n".join(f"- {k}: {_short_desc(v, 160)}" for k, v in available.items()))
+        # F11 (FINDINGS3): 100 characters per purpose, not 160 - the first request of every task is read fresh
+        # (982 -> ~720 tokens for 30 skills); the purpose stays in the first sentence, use_skill gives the rest.
+        parts.append(choose + "\n".join(f"- {k}: {_short_desc(v, 100)}" for k, v in available.items()))
         sizes["skills"] = tokens.count(parts[-1])
+    # Everything above is the same for every task of this chat (same model, role, protocol and core tools); from here
+    # on it changes per request (opened tool groups, rules picked by the request, clock, files, ledger, plan...).
+    parts.append(TASK_SPLIT_MARK)
+    parts += late
     parts += tail
     if request_rules:
         parts += request_rules
@@ -307,10 +392,10 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
                         if mem.get("skills") else ""))
         sizes["system"] += tokens.count(parts[-1])
     # Per chat / per day from here on.
-    parts.append(ENV_SECTION.format(os_line=hostinfo.os_line(), root=root, date=hostinfo.clean_text(_task_clock(session_id)) + f", time zone {hostinfo.tz_name()} - this is the real current date and time of this computer; never guess another year",
-                                    project=f"\nProject: {project['name']}" if project else ""))
+    parts.append(stable(ENV_SECTION.format(os_line=hostinfo.os_line(), root=root, date=clocked(hostinfo.clean_text(_task_clock(session_id)) + f", time zone {hostinfo.tz_name()} - this is the real current date and time of this computer; never guess another year"),
+                                           project=f"\nProject: {project['name']}" if project else "")))
     if tools is None or tools & {"run", "start"}:  # the real OS build, shells and tool versions
-        parts.append(hostinfo.prompt_section(short=lean))
+        parts.append(stable(hostinfo.prompt_section(short=lean)))
     sizes["system"] += sum(map(tokens.count, parts[-2:])) if tools is None or tools & {"run", "start"} else tokens.count(parts[-1])
     # The user's lasting rules: global ones (Settings) and the project's AIIQ.md. Read once per task (stable prompt).
     # Headings inside the rule texts are flattened, so they cannot break the prompt's own sections.
@@ -320,15 +405,17 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
     # the Environment panel's Instructions.
     project_rules = flat(workspace.read_rules(project) if project else workspace.read_folder_rules(root))
     if global_rules or project_rules:
-        parts.append("# Rules from the user (always follow them; they override the defaults above)"
+        parts.append(stable("# Rules from the user (always follow them; they override the defaults above)"
                      + (f"\n## For every chat\n{global_rules[:workspace.RULES_MAX]}" if global_rules else "")
                      + (f"\n## For this {'project' if project else 'folder'} ({workspace.RULES_FILE})\n{project_rules}"
-                        if project_rules else ""))
+                        if project_rules else "")))
         sizes["project" if project_rules else "system"] = sizes.get("project" if project_rules else "system", 0) + tokens.count(parts[-1])
     from .. import environment as _env, memory as _memory
     if _env.auto_memory() or _memory.all_notes():
         if mem_block := _memory.prompt_block(project["id"] if project else None, lean,
                                              None if project else session_id):
+            # not stable(): the app writes task events into memory as they happen, so it changes at almost every task
+            # (live 2026-12-10) and would break the chat-wide prefix
             parts.append(mem_block)
             sizes["system"] += tokens.count(parts[-1])
     if project:

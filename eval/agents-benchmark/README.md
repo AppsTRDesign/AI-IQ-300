@@ -1,14 +1,18 @@
-# Agent benchmark: AI IQ 300 vs Cline
+# Agent benchmark: AI IQ 300, Cline, OpenCode, Roo Code and Continue
 
 [Türkçe](README.tr.md)
 
-The same 12 coding tasks in six levels, easy to hard; both agents on each task at the same time; the same models one
-after another. How often does each agent really finish the job, and at what cost?
+Coding agents on the same tasks with the same model, through the same measuring proxy. The first attempt is the
+result: nothing is retried or corrected. How often does each agent really finish the job, and at what cost?
+Rounds 1 and 2 (2026-12-09 / 10) compared AI IQ 300 with Cline on 12 tasks in six levels. Since 2026-12-11 five agents
+run one after another on each task; round 3 (`r3`, 2026-12-12) has 20 tasks no fix was tuned on.
 
 - **Rules:** [METHODOLOGY.md](METHODOLOGY.md) (fixed before any result was seen)
 - **Results:** one folder per run, listed in [runs/INDEX.md](runs/INDEX.md); each has `report/report.html` and
   `report/REPORT.md`
-- **Findings:** `FINDINGS.md` (errors and findings of the runs; English only)
+- **Findings:** what each round found and how it was fixed, in English and Turkish:
+  [FINDINGS.md](FINDINGS.md) (rounds 1-2, items 1-35), [FINDINGS2.md](FINDINGS2.md) (round 2 with five agents),
+  [FINDINGS3.md](FINDINGS3.md) (round 3 and the final checks)
 
 ## Run it
 
@@ -40,6 +44,25 @@ $env:AGB_KEY_1 = "<first API key>"; $env:AGB_KEY_2 = "<second API key>"
 - More agents: `--agents aiiq,cline,...` takes any agent in `AGENT_TYPES` (benchmark_runner.py). A new agent
   (opencode, ...) is one class with Cline's interface (`name`, `version`, `proxy_id`, `run`, `stop`) and one
   line there; its results go to `results/<its name>/` and the report adds it with the next palette colour.
+
+## A local model, five agents
+
+```
+..\..\.venv\Scripts\python.exe setup_agents.py
+..\..\.venv\Scripts\agbpy.exe benchmark_runner.py --models ollama:cyber-coder-uncensored:latest --ollama-ctx 32768 --agents aiiq,cline --suite simple --timeout-scale 2 --label simple-cyber
+..\..\.venv\Scripts\agbpy.exe benchmark_runner.py --models ollama:cyber-coder-uncensored:latest --ollama-ctx 32768 --agents aiiq,cline,opencode,roo,continue --suite full --timeout-scale 2 --label full-5-agents
+```
+
+- `setup_agents.py` checks Cline, OpenCode, Roo Code and Continue; installs the missing ones.
+- On a local model no key is needed and the agents run one after another; `--ollama-ctx` gives all of them the same
+  context window. Details: [METHODOLOGY.md](METHODOLOGY.md).
+- `--suite`: `default`, `simple`, `web`, `full`, `hidden`, `r3`.
+- `r3` (round 3, 2026-12-12): 20 tasks no fix was tuned on. 12 new ones (`tasks/round3/`, checks in
+  `validators/round3.py`): unit converter, INI to typed JSON, rate limiter, splitting a script into a package, a race
+  condition, flaky tests, a static site generator, upgrading legacy code to Python 3.12, a cron parser, end-of-life
+  dates from the web, a PDF report from web research, and Word + Excel documents from data. Plus the 8 hidden H7 tasks
+  (`tasks/hidden/`: Node.js, TypeScript, PHP, Java, CSV to SQLite, a Markdown report, a bug in an unknown project, a
+  long booking package). Every task's reference solution scores full marks in `selftest.py`.
 
 ## Layout
 

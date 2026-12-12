@@ -467,6 +467,40 @@ function RtRow({ label, desc, children }) {
 }
 
 // Colibri: its `coli serve` OpenAI-compatible server started / stopped from here, with health, models and log.
+// llama.cpp (KV plan layer 3): install state, the running server and the chats' KV caches saved on disk
+function LlamaCppRuntime({ id }) {
+  const t = useT();
+  const st = useStore.getState();
+  const [s, setS] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => api.get("/api/llamacpp").then(setS).catch(() => setS({ error: true }));
+  useEffect(() => { load(); const i = setInterval(load, 5000); return () => clearInterval(i); }, []);
+  if (!s) return <div className="flex items-center gap-2 text-xs text-muted"><Loader2 size={13} className="animate-spin" />{t("loading")}</div>;
+  if (s.error) return null;
+  const install = async () => {
+    setBusy(true);
+    st.notify(t("llamacpp_installing"), "ok");
+    try { setS(await api.post("/api/llamacpp/install")); st.loadProviderModels(id, true); }
+    catch (e) { st.notify(t("llamacpp_install_failed"), "error", e.message); }
+    setBusy(false);
+  };
+  return (
+    <div className="rounded-xl border border-line p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="flex items-center gap-2 text-[13px] font-semibold"><HardDrive size={14} className="text-accent" />{t("llamacpp_title")}</span>
+        {s.installed && <span className="rounded-md bg-hover px-1.5 py-px font-mono text-[10px] text-muted">{t("llamacpp_build", { b: s.build || "?" })}</span>}
+        <Button onClick={install} disabled={busy} className="ml-auto !px-2.5 !py-1">
+          {busy ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}{t(s.installed ? "llamacpp_update" : "llamacpp_install")}</Button>
+      </div>
+      <div className="mt-2 grid gap-1 text-[11.5px] text-muted">
+        {!s.installed ? <span className="text-warn">{t("llamacpp_not_installed")}</span>
+          : <span>{s.running ? t("llamacpp_running", { m: s.model, ctx: s.ctx }) : t("llamacpp_stopped")}</span>}
+        <span className="break-all">{t("llamacpp_kv", { n: s.kv_files, gb: s.kv_gb, dir: s.kv_dir })}</span>
+      </div>
+    </div>
+  );
+}
+
 function ColibriRuntime({ id }) {
   const t = useT();
   const st = useStore.getState();
@@ -878,7 +912,7 @@ function ProviderCard({ id, cfg, hasKey }) {
       {terms && <TermsModal id={id} onClose={() => setTerms(false)} onAccepted={() => { runTest(); st.refreshProvider(id); }} />}
       {open && (
         <div className="fade-in mt-3 grid gap-3 pl-5">
-          <label className="text-xs text-muted">{t(field === "account_id" ? "cf_account_id" : "base_url")}
+          {cfg.kind !== "llamacpp" /* the app starts llama-server itself on a free port: no address to type */ && <label className="text-xs text-muted">{t(field === "account_id" ? "cf_account_id" : "base_url")}
             <div className="mt-1 flex gap-2">
               <input className={`${inputCls} font-mono ${urlDirty ? "!border-warn" : ""}`} value={url} onChange={(e) => setUrl(e.target.value)}
                 placeholder={field === "account_id" ? "0123456789abcdef0123456789abcdef" : undefined}
@@ -887,7 +921,7 @@ function ProviderCard({ id, cfg, hasKey }) {
             </div>
             {urlDirty ? <span className="mt-1 block text-[11px] text-warn">{t("unsaved_change")}</span>
               : field === "account_id" && <span className="mt-1 block text-[11px] text-subtle">{t("cf_account_hint")}</span>}
-          </label>
+          </label>}
           {!cfg.local && (
             <label className="text-xs text-muted">{t("api_key")}
               <div className="mt-1 flex gap-2">
@@ -918,10 +952,11 @@ function ProviderCard({ id, cfg, hasKey }) {
           )}
           {cfg.experimental && (
             <div className="flex items-start gap-1.5 rounded-lg bg-warn/10 px-2.5 py-1.5 text-[11.5px] text-warn">
-              <AlertTriangle size={12} className="mt-px shrink-0" /><span>{t("provider_experimental_colibri")}</span>
+              <AlertTriangle size={12} className="mt-px shrink-0" /><span>{t(cfg.kind === "llamacpp" ? "provider_experimental_llamacpp" : "provider_experimental_colibri")}</span>
             </div>
           )}
           {cfg.colibri && <ColibriRuntime id={id} />}
+          {cfg.kind === "llamacpp" && <LlamaCppRuntime id={id} />}
           {cfg.local && !cfg.experimental && <LocalRuntime id={id} cfg={cfg} />}
           {cfg.local && !cfg.colibri && <MemoryGuard />}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">

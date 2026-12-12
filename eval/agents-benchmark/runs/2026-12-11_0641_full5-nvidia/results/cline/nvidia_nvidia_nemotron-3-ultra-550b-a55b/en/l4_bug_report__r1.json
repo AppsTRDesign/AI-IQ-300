@@ -1,0 +1,782 @@
+{
+ "agent": "cline",
+ "agent_version": "3.0.76",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "l4_bug_report",
+ "level": 4,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [],
+ "started": "second",
+ "api_key": "key2",
+ "checks": [
+  {
+   "cat": "F",
+   "name": "given: test_plain_invoice",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "given: test_us_no_tax",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_issue_example",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_discount_and_tax_de",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_empty_cart_all_zero",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_per_item_still_right",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_no_discount_unchanged",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "a regression test was added under tests/",
+   "ok": true,
+   "info": "test_regression.py"
+  },
+  {
+   "cat": "R",
+   "name": "the regression test passes on the fix",
+   "ok": true,
+   "info": "2 passed in 0.02s"
+  },
+  {
+   "cat": "R",
+   "name": "the regression test fails on the original bug (it reproduces it)",
+   "ok": true,
+   "info": "2 failed in 0.06s"
+  },
+  {
+   "cat": "Q",
+   "name": "existing tests unchanged",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "fix stays where the bug is (other modules untouched)",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-11 10:21:27",
+ "status": "error",
+ "wall_s": 123.1,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "read_files",
+   "args": {
+    "files": [
+     {
+      "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kyadmi9s\\ws\\ISSUE.md"
+     }
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[{\"query\": \"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\ISSUE.md\", \"result\": \" 1 | # Invoice totals are wrong, and the invoice page crashes\\n 2 | \\n 3 | Reported by the shop team:\\n 4 | \\n 5 | > When a customer uses a discount code, the invoice total is higher than what the accounta",
+   "out_tail": "cart crashes the page:\\n 9 | >\\n10 | > ```\\n11 | > Traceback (most recent call last):\\n12 | >   File \\\"billing/invoice.py\\\", line 18, in make_invoice\\n13 | >     per_item = total / len(cart.lines)\\n14 | > decimal.InvalidOperation: [<class 'decimal.DivisionUndefined'>]\\n15 | > ```\", \"success\": true}]",
+   "error": ""
+  },
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "dir /s /b C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kyadmi9s\\ws"
+    ]
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "[{\"query\": \"dir /s /b C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\", \"result\": \"[Command exited with code 1]\\n\\n[stderr]\\nGet-ChildItem : A positional parameter cannot be found that accepts argument 'C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-\\r\\nkyadmi9s\\\\ws'.\\r\\nAt line:1 char:1",
+   "out_tail": "~~~~~~~~~~~~~~\\r\\n    + CategoryInfo          : InvalidArgument: (:) [Get-ChildItem], ParentContainsErrorRecordException\\r\\n    + FullyQualifiedErrorId : PositionalParameterNotFound,Microsoft.PowerShell.Commands.GetChildItemCommand\\r\\n \\r\\n\", \"error\": \"Command exited with code 1\", \"success\": false}]",
+   "error": "Command exited with code 1"
+  },
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "ls -la C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kyadmi9s\\ws"
+    ]
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "[{\"query\": \"ls -la C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\", \"result\": \"[Command exited with code 1]\\n\\n[stderr]\\nGet-ChildItem : A parameter cannot be found that matches parameter name 'la'.\\r\\nAt line:1 char:4\\r\\n+ ls -la C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\",
+   "out_tail": "i9s\\\\ws\\r\\n+    ~~~\\r\\n    + CategoryInfo          : InvalidArgument: (:) [Get-ChildItem], ParentContainsErrorRecordException\\r\\n    + FullyQualifiedErrorId : NamedParameterNotFound,Microsoft.PowerShell.Commands.GetChildItemCommand\\r\\n \\r\\n\", \"error\": \"Command exited with code 1\", \"success\": false}]",
+   "error": "Command exited with code 1"
+  },
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "Get-ChildItem C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kyadmi9s\\ws"
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[{\"query\": \"Get-ChildItem C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\", \"result\": \"\\r\\n\\r\\n    Directory: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\r\\n\\r\\n\\r\\nMode                 LastWriteTime         Length Name                                                  ",
+   "out_tail": "                      \\r\\n-a----         9.12.2026     00:51            600 ISSUE.md                                                             \\r\\n-a----         9.12.2026     00:51             42 pytest.ini                                                           \\r\\n\\r\\n\\r\\n\", \"success\": true}]",
+   "error": ""
+  },
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "Get-ChildItem C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kyadmi9s\\ws\\billing",
+     "Get-ChildItem C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kyadmi9s\\ws\\tests"
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[{\"query\": \"Get-ChildItem C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\", \"result\": \"\\r\\n\\r\\n    Directory: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\\r\\n\\r\\n\\r\\nMode                 LastWriteTime         Length Name                                ",
+   "out_tail": "                      \\r\\n----                 -------------         ------ ----                                                                 \\r\\n-a----         9.12.2026     00:51            457 test_billing.py                                                      \\r\\n\\r\\n\\r\\n\", \"success\": true}]",
+   "error": ""
+  },
+  {
+   "tool": "read_files",
+   "args": {
+    "files": [
+     {
+      "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kyadmi9s\\ws\\billing\\cart.py"
+     },
+     {
+      "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kyadmi9s\\ws\\billing\\discounts.py"
+     },
+     {
+      "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kyadmi9s\\ws\\billing\\invoice.py"
+     },
+     {
+      "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kyadmi9s\\ws\\billing\\money.py"
+     },
+     {
+      "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kyadmi9s\\ws\\billing\\tax.py"
+     },
+     {
+      "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kyadmi9s\\ws\\billing\\__init__.py"
+     },
+     {
+      "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kyadmi9s\\ws\\tests\\test_billing.py"
+     },
+     {
+      "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kyadmi9s\\ws\\pytest.ini"
+     }
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[{\"query\": \"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\\\\cart.py\", \"result\": \" 1 | from .money import to_money\\n 2 | \\n 3 | \\n 4 | class Cart:\\n 5 |     def __init__(self):\\n 6 |         self.lines = []\\n 7 | \\n 8 |     def add(self, sku, unit_price, qty=1):\\n 9 |         if",
+   "out_tail": "()\\n18 |     c.add(\\\"A\\\", \\\"5.50\\\")\\n19 |     assert make_invoice(c, \\\"US\\\")[\\\"total\\\"] == Decimal(\\\"5.50\\\")\", \"success\": true}, {\"query\": \"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\pytest.ini\", \"result\": \"1 | [pytest]\\n2 | pythonpath = .\\n3 | testpaths = tests\", \"success\": true}]",
+   "error": ""
+  },
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "cd C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kyadmi9s\\ws && python -m pytest tests/ -v"
+    ]
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "[{\"query\": \"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws && python -m pytest tests/ -v\", \"result\": \"[Command exited with code 1]\\n\\n[stderr]\\nException calling \\\"Create\\\" with \\\"1\\\" argument(s): \\\"At line:1 char:57\\r\\n+ cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws",
+   "out_tail": "]::Create($c))\\r\\n+                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\\r\\n    + CategoryInfo          : NotSpecified: (:) [], ParentContainsErrorRecordException\\r\\n    + FullyQualifiedErrorId : ParseException\\r\\n \\r\\n\", \"error\": \"Command exited with code 1\", \"success\": false}]",
+   "error": "Command exited with code 1"
+  },
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "cd C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kyadmi9s\\ws; python -m pytest tests/ -v"
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[{\"query\": \"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws; python -m pytest tests/ -v\", \"result\": \"============================= test session starts =============================\\r\\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- D:\\\\Claude\\\\LLMChat\\\\.venv\\\\Scripts\\\\",
+   "out_tail": "avoid unexpected behavior in the future. Valid fixture loop scopes are: \\\"function\\\", \\\"class\\\", \\\"module\\\", \\\"package\\\", \\\"session\\\". Set it to \\\"fixture-scope\\\" to keep the current behavior.\\r\\n\\r\\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\\r\\n\", \"success\": true}]",
+   "error": ""
+  },
+  {
+   "tool": "editor",
+   "args": {
+    "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kyadmi9s\\ws\\tests\\test_regression.py",
+    "new_text": "\"\"\"Regression tests for bugs reported in ISSUE.md\"\"\"\nfrom decimal import Decimal\n\nfrom billing.cart import Cart\nfrom billing.invoice import make_invoice\n\n\ndef test_discount_tax_calculation():\n    \"\"\"Test that tax is calculated on amount AFTER discount (accountant's rule 3).\n    \n    Example from issue: one item at 100.00, 10% discount, country TR.\n    Accountant gets 108.00, our invoice was saying 110.00.\n    \n    Calculation:\n    - subtotal = 100.00\n    - discount = 10% of 100.00 = 10.00\n    - taxable = subtotal - discount = 90.00\n    - tax = 20% of 90.00 = 18.00\n    - total = 100.00 - 10.00 + 18.00 = 108.00\n    \"\"\"\n    c = Cart()\n    c.add(\"ITEM\", \"100.00\")\n    inv = make_invoice(c, \"TR\", discount_percent=10)\n    \n    assert inv[\"subtotal\"] == Decimal(\"100.00\")\n    assert inv[\"discount\"] == Decimal(\"10.00\")\n    assert inv[\"tax\"] == Decimal(\"18.00\")\n    assert inv[\"total\"] == Decimal(\"108.00\")\n\n\ndef test_empty_cart_does_not_crash():\n    \"\"\"Test that empty cart returns invoice with all amounts 0.00 (rule 5).\n    \n    Previously crashed with: decimal.InvalidOperation: [<class 'decimal.DivisionUndefined'>]\n    \"\"\"\n    c = Cart()\n    inv = make_invoice(c, \"TR\")\n    \n    assert inv[\"subtotal\"] == Decimal(\"0.00\")\n    assert inv[\"discount\"] == Decimal(\"0.00\")\n    assert inv[\"tax\"] == Decimal(\"0.00\")\n    assert inv[\"total\"] == Decimal(\"0.00\")\n    assert inv[\"per_item\"] == Decimal(\"0.00\")"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "{\"query\": \"edit:C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\tests\\\\test_regression.py\", \"result\": \"File created successfully at: C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\tests\\\\test_regression.py\", \"success\": true}",
+   "error": ""
+  },
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "cd C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kyadmi9s\\ws; python -m pytest tests/test_regression.py -v"
+    ]
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "[{\"query\": \"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws; python -m pytest tests/test_regression.py -v\", \"result\": \"[Command exited with code 1]\\n============================= test session starts =============================\\r\\nplatform win32 -- Python 3.12.10, pytest-9.2.0, plugg",
+   "out_tail": " Valid fixture loop scopes are: \\\"function\\\", \\\"class\\\", \\\"module\\\", \\\"package\\\", \\\"session\\\". Set it to \\\"fixture-scope\\\" to keep the current behavior.\\r\\n\\r\\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\\r\\n\", \"error\": \"Command exited with code 1\", \"success\": false}]",
+   "error": "Command exited with code 1"
+  },
+  {
+   "tool": "editor",
+   "args": {
+    "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kyadmi9s\\ws\\billing\\invoice.py",
+    "old_text": "\"\"\"Invoice rules (from the accountant):\n\n1. subtotal = sum of the lines\n2. discount = percent of the subtotal\n3. tax is charged on the amount AFTER the discount\n4. total = subtotal - discount + tax\n5. an empty cart gives an invoice with every amount 0.00 (it must not crash)\n\"\"\"\nfrom .discounts import discount_amount\nfrom .money import to_money\nfrom .tax import tax_amount\n\n\ndef make_invoice(cart, country=\"TR\", discount_percent=0):\n    subtotal = cart.subtotal()\n    discount = discount_amount(subtotal, discount_percent)\n    tax = tax_amount(subtotal, country)\n    total = subtotal - discount + tax\n    per_item = total / len(cart.lines)\n    return {\"subtotal\": subtotal, \"discount\": discount, \"tax\": tax, \"total\": to_money(total),\n            \"per_item\": to_money(per_item)}",
+    "new_text": "\"\"\"Invoice rules (from the accountant):\n\n1. subtotal = sum of the lines\n2. discount = percent of the subtotal\n3. tax is charged on the amount AFTER the discount\n4. total = subtotal - discount + tax\n5. an empty cart gives an invoice with every amount 0.00 (it must not crash)\n\"\"\"\nfrom .discounts import discount_amount\nfrom .money import to_money\nfrom .tax import tax_amount\n\n\ndef make_invoice(cart, country=\"TR\", discount_percent=0):\n    subtotal = cart.subtotal()\n    discount = discount_amount(subtotal, discount_percent)\n    taxable = subtotal - discount\n    tax = tax_amount(taxable, country)\n    total = subtotal - discount + tax\n    per_item = to_money(total / len(cart.lines)) if cart.lines else to_money(0)\n    return {\"subtotal\": subtotal, \"discount\": discount, \"tax\": tax, \"total\": to_money(total),\n            \"per_item\": per_item}"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "{\"query\": \"edit:C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\\\\invoice.py\", \"result\": \"Edited C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\\\\invoice.py\\n```diff\\n-17:     tax = tax_amount(subtotal, country)\\n-18:     total = subtotal - discount + tax\\n-1",
+   "out_tail": "9:     total = subtotal - discount + tax\\n+20:     per_item = to_money(total / len(cart.lines)) if cart.lines else to_money(0)\\n+21:     return {\\\"subtotal\\\": subtotal, \\\"discount\\\": discount, \\\"tax\\\": tax, \\\"total\\\": to_money(total),\\n+22:             \\\"per_item\\\": per_item}\\n```\", \"success\": true}",
+   "error": ""
+  },
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "cd C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kyadmi9s\\ws; python -m pytest tests/ -v"
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[{\"query\": \"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws; python -m pytest tests/ -v\", \"result\": \"============================= test session starts =============================\\r\\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- D:\\\\Claude\\\\LLMChat\\\\.venv\\\\Scripts\\\\",
+   "out_tail": "avoid unexpected behavior in the future. Valid fixture loop scopes are: \\\"function\\\", \\\"class\\\", \\\"module\\\", \\\"package\\\", \\\"session\\\". Set it to \\\"fixture-scope\\\" to keep the current behavior.\\r\\n\\r\\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\\r\\n\", \"success\": true}]",
+   "error": ""
+  }
+ ],
+ "answer": "Now let me run all tests to verify the fix:\n",
+ "error": "{'name': 'Error', 'message': 'Too Many Requests (Request ID: f9779e57-7b80-4de0-97a6-a5233d8f18c5)', 'stack': 'Error: Too Many Requests (Request ID: f9779e57-7b80-4de0-97a6-a5233d8f18c5)\\n    at execu; Too Many Requests (Request ID: f9779e57-7b80-4de0-97a6-a5233d8f18c5)",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "cline_usage": {
+  "inputTokens": 113809,
+  "outputTokens": 2099,
+  "cacheReadTokens": 74528,
+  "cacheWriteTokens": 0,
+  "totalCost": 0
+ },
+ "raw_tool_events": [
+  "{\"ts\":\"2026-12-11T07:19:27.454Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"read_files\",\"toolCallId\":\"call-f2905dca-531f-4926-8be3-05df623343a9\",\"input\":{\"files\":[{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\ISSUE.md\"}]},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:27.459Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"read_files\",\"toolCallId\":\"call-f2905dca-531f-4926-8be3-05df623343a9\",\"output\":[{\"query\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\ISSUE.md\",\"result\":\" 1 | # Invoice totals are wrong, and the invoice page crashes\\n 2 | \\n 3 | Reported by the shop team:\\n 4 | \\n 5 | > When a customer uses a discount code, the invoice total is higher than what the accountant calculates.\\n 6 | > Example: one item at 100.00, 10% discount, country TR. The accountant gets 108.00, our invoice says 110.00.\\n 7 | >\\n 8 | > Also, opening the invoice of a customer who emptied their cart crashes the page:\\n 9 | >\\n10 | > ```\\n11 | > Traceback (most recent call last):\\n12 | >   File \\\"billing/invoice.py\\\", line 18, in make_invoice\\n13 | >     per_item = total / len(cart.lines)\\n14 | > decimal.InvalidOperation: [<class 'decimal.DivisionUndefined'>]\\n15 | > ```\",\"success\":true}],\"durationMs\":5,\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:27.459Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ecf5e5a1-01f6-471b-8331-1b0292d97789\",\"input\":{\"commands\":[\"dir /s /b C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\"]},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:27.469Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ecf5e5a1-01f6-471b-8331-1b0292d97789\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"d20b081a-2c1c-42d7-8f5b-75a0c119bdd8\",\"detachable\":false,\"commandIndex\":0,\"query\":\"dir /s /b C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:27.628Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ecf5e5a1-01f6-471b-8331-1b0292d97789\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"d20b081a-2c1c-42d7-8f5b-75a0c119bdd8\",\"detachable\":true,\"commandIndex\":0,\"query\":\"dir /s /b C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:27.677Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ecf5e5a1-01f6-471b-8331-1b0292d97789\",\"update\":{\"stream\":\"stderr\",\"chunk\":\"Get-ChildItem : A positional parameter cannot be found that accepts argument 'C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-\\r\\nkyadmi9s\\\\ws'.\\r\\nAt line:1 char:1\\r\\n+ dir /s /b C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\r\\n+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\\r\\n    + CategoryInfo          : InvalidArgument: (:) [Get-ChildItem], ParentContainsErrorRecordException\\r\\n    + FullyQualifiedErrorId : PositionalParameterNotFound,Microsoft.PowerShell.Commands.GetChildItemCommand\\r\\n \\r\\n\",\"executionId\":\"d20b081a-2c1c-42d7-8f5b-75a0c119bdd8\",\"detachable\":true,\"commandIndex\":0,\"query\":\"dir /s /b C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:27.678Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ecf5e5a1-01f6-471b-8331-1b0292d97789\",\"output\":[{\"query\":\"dir /s /b C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\",\"result\":\"[Command exited with code 1]\\n\\n[stderr]\\nGet-ChildItem : A positional parameter cannot be found that accepts argument 'C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-\\r\\nkyadmi9s\\\\ws'.\\r\\nAt line:1 char:1\\r\\n+ dir /s /b C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\r\\n+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\\r\\n    + CategoryInfo          : InvalidArgument: (:) [Get-ChildItem], ParentContainsErrorRecordException\\r\\n    + FullyQualifiedErrorId : PositionalParameterNotFound,Microsoft.PowerShell.Commands.GetChildItemCommand\\r\\n \\r\\n\",\"error\":\"Command exited with code 1\",\"success\":false}],\"durationMs\":219,\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:29.491Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ba4e1b39-c920-4738-9aa6-0f19d554ec84\",\"input\":{\"commands\":[\"ls -la C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\"]},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:29.493Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ba4e1b39-c920-4738-9aa6-0f19d554ec84\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"1f0ad1f2-288d-4f07-aa3e-4e35f35de7f9\",\"detachable\":false,\"commandIndex\":0,\"query\":\"ls -la C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:29.653Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ba4e1b39-c920-4738-9aa6-0f19d554ec84\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"1f0ad1f2-288d-4f07-aa3e-4e35f35de7f9\",\"detachable\":true,\"commandIndex\":0,\"query\":\"ls -la C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:29.700Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ba4e1b39-c920-4738-9aa6-0f19d554ec84\",\"update\":{\"stream\":\"stderr\",\"chunk\":\"Get-ChildItem : A parameter cannot be found that matches parameter name 'la'.\\r\\nAt line:1 char:4\\r\\n+ ls -la C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\r\\n+    ~~~\\r\\n    + CategoryInfo          : InvalidArgument: (:) [Get-ChildItem], ParentContainsErrorRecordException\\r\\n    + FullyQualifiedErrorId : NamedParameterNotFound,Microsoft.PowerShell.Commands.GetChildItemCommand\\r\\n \\r\\n\",\"executionId\":\"1f0ad1f2-288d-4f07-aa3e-4e35f35de7f9\",\"detachable\":true,\"commandIndex\":0,\"query\":\"ls -la C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:29.701Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ba4e1b39-c920-4738-9aa6-0f19d554ec84\",\"output\":[{\"query\":\"ls -la C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\",\"result\":\"[Command exited with code 1]\\n\\n[stderr]\\nGet-ChildItem : A parameter cannot be found that matches parameter name 'la'.\\r\\nAt line:1 char:4\\r\\n+ ls -la C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\r\\n+    ~~~\\r\\n    + CategoryInfo          : InvalidArgument: (:) [Get-ChildItem], ParentContainsErrorRecordException\\r\\n    + FullyQualifiedErrorId : NamedParameterNotFound,Microsoft.PowerShell.Commands.GetChildItemCommand\\r\\n \\r\\n\",\"error\":\"Command exited with code 1\",\"success\":false}],\"durationMs\":210,\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:35.585Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-8a68f20d-6001-4d47-b1e3-4531f42aa9d5\",\"input\":{\"commands\":[\"Get-ChildItem C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\"]},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:35.587Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-8a68f20d-6001-4d47-b1e3-4531f42aa9d5\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"10d83baa-c444-4258-b6db-931036f9530d\",\"detachable\":false,\"commandIndex\":0,\"query\":\"Get-ChildItem C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:35.749Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-8a68f20d-6001-4d47-b1e3-4531f42aa9d5\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"10d83baa-c444-4258-b6db-931036f9530d\",\"detachable\":true,\"commandIndex\":0,\"query\":\"Get-ChildItem C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:35.777Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-8a68f20d-6001-4d47-b1e3-4531f42aa9d5\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\\r\\n\\r\\n    Directory: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\r\\n\\r\\n\\r\\nMode                 LastWriteTime         Length Name                                                                 \\r\\n----                 -------------         ------ ----                                                                 \\r\\nd-----         9.12.2026     00:51                billing                                                              \\r\\nd-----         9.12.2026     00:51                tests                                                                \\r\\n-a----         9.12.2026     00:51            600 ISSUE.md                                                             \\r\\n-a----         9.12.2026     00:51             42 pytest.ini                                                           \\r\\n\\r\\n\\r\\n\",\"executionId\":\"10d83baa-c444-4258-b6db-931036f9530d\",\"detachable\":true,\"commandIndex\":0,\"query\":\"Get-ChildItem C:\\\\Users\\\\ONURG",
+  "{\"ts\":\"2026-12-11T07:19:35.778Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-8a68f20d-6001-4d47-b1e3-4531f42aa9d5\",\"output\":[{\"query\":\"Get-ChildItem C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\",\"result\":\"\\r\\n\\r\\n    Directory: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\r\\n\\r\\n\\r\\nMode                 LastWriteTime         Length Name                                                                 \\r\\n----                 -------------         ------ ----                                                                 \\r\\nd-----         9.12.2026     00:51                billing                                                              \\r\\nd-----         9.12.2026     00:51                tests                                                                \\r\\n-a----         9.12.2026     00:51            600 ISSUE.md                                                             \\r\\n-a----         9.12.2026     00:51             42 pytest.ini                                                           \\r\\n\\r\\n\\r\\n\",\"success\":true}],\"durationMs\":193,\"agentId\":\"agent_2c11c3a7-b4",
+  "{\"ts\":\"2026-12-11T07:19:38.464Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-b6a23398-0ff0-45d3-960c-530506c308f2\",\"input\":{\"commands\":[\"Get-ChildItem C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\",\"Get-ChildItem C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\tests\"]},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:38.468Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-b6a23398-0ff0-45d3-960c-530506c308f2\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"22e61b17-597f-40f4-9788-8ed8771e4207\",\"detachable\":false,\"commandIndex\":0,\"query\":\"Get-ChildItem C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:38.476Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-b6a23398-0ff0-45d3-960c-530506c308f2\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"9abea93f-ca99-40e0-88fc-1dacb441ddd6\",\"detachable\":false,\"commandIndex\":1,\"query\":\"Get-ChildItem C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\tests\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:38.637Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-b6a23398-0ff0-45d3-960c-530506c308f2\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"22e61b17-597f-40f4-9788-8ed8771e4207\",\"detachable\":true,\"commandIndex\":0,\"query\":\"Get-ChildItem C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:38.655Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-b6a23398-0ff0-45d3-960c-530506c308f2\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"9abea93f-ca99-40e0-88fc-1dacb441ddd6\",\"detachable\":true,\"commandIndex\":1,\"query\":\"Get-ChildItem C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\tests\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:38.669Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-b6a23398-0ff0-45d3-960c-530506c308f2\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\\r\\n\\r\\n    Directory: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\\r\\n\\r\\n\\r\\nMode                 LastWriteTime         Length Name                                                                 \\r\\n----                 -------------         ------ ----                                                                 \\r\\n-a----         9.12.2026     00:51            456 cart.py                                                              \\r\\n-a----         9.12.2026     00:51            255 discounts.py                                                         \\r\\n-a----         9.12.2026     00:51            779 invoice.py                                                           \\r\\n-a----         9.12.2026     00:51            139 money.py                                                             \\r\\n-a----         9.12.2026     00:51            153 tax.py                                                               \\r\\n-a---",
+  "{\"ts\":\"2026-12-11T07:19:38.669Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-b6a23398-0ff0-45d3-960c-530506c308f2\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\\r\\n\\r\\n    Directory: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\tests\\r\\n\\r\\n\\r\\nMode                 LastWriteTime         Length Name                                                                 \\r\\n----                 -------------         ------ ----                                                                 \\r\\n-a----         9.12.2026     00:51            457 test_billing.py                                                      \\r\\n\\r\\n\\r\\n\",\"executionId\":\"9abea93f-ca99-40e0-88fc-1dacb441ddd6\",\"detachable\":true,\"commandIndex\":1,\"query\":\"Get-ChildItem C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\tests\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:38.669Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-b6a23398-0ff0-45d3-960c-530506c308f2\",\"output\":[{\"query\":\"Get-ChildItem C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\",\"result\":\"\\r\\n\\r\\n    Directory: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\\r\\n\\r\\n\\r\\nMode                 LastWriteTime         Length Name                                                                 \\r\\n----                 -------------         ------ ----                                                                 \\r\\n-a----         9.12.2026     00:51            456 cart.py                                                              \\r\\n-a----         9.12.2026     00:51            255 discounts.py                                                         \\r\\n-a----         9.12.2026     00:51            779 invoice.py                                                           \\r\\n-a----         9.12.2026     00:51            139 money.py                                                             \\r\\n-a----         9.12.2026     00:51            153 tax.",
+  "{\"ts\":\"2026-12-11T07:19:47.951Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"read_files\",\"toolCallId\":\"call-f53ac361-491d-4101-8ab8-901186bec8fa\",\"input\":{\"files\":[{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\\\\cart.py\"},{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\\\\discounts.py\"},{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\\\\invoice.py\"},{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\\\\money.py\"},{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\\\\tax.py\"},{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\\\\__init__.py\"},{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\tests\\\\test_billing.py\"},{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\pytest.ini\"}]},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:19:47.955Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"read_files\",\"toolCallId\":\"call-f53ac361-491d-4101-8ab8-901186bec8fa\",\"output\":[{\"query\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\\\\cart.py\",\"result\":\" 1 | from .money import to_money\\n 2 | \\n 3 | \\n 4 | class Cart:\\n 5 |     def __init__(self):\\n 6 |         self.lines = []\\n 7 | \\n 8 |     def add(self, sku, unit_price, qty=1):\\n 9 |         if qty < 1:\\n10 |             raise ValueError(\\\"qty must be >= 1\\\")\\n11 |         self.lines.append({\\\"sku\\\": sku, \\\"unit_price\\\": to_money(unit_price), \\\"qty\\\": qty})\\n12 | \\n13 |     def subtotal(self):\\n14 |         return sum((ln[\\\"unit_price\\\"] * ln[\\\"qty\\\"] for ln in self.lines), to_money(0))\\n15 | \\n16 |     def is_empty(self):\\n17 |         return not self.lines\",\"success\":true},{\"query\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\\\\discounts.py\",\"result\":\"1 | from .money import to_money\\n2 | \\n3 | \\n4 | def discount_amount(subtotal, percent):\\n5 |     \\\"\\\"\\\"Discount for `percent` (0-100) of the subtotal.\\\"\\\"\\\"\\n6 |     if not 0 <= percent <= 100:\\n7 |         raise V",
+  "{\"ts\":\"2026-12-11T07:20:06.489Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-6c8a8f6c-f20b-4542-b229-1bbb18bbddcd\",\"input\":{\"commands\":[\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws && python -m pytest tests/ -v\"]},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:20:06.492Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-6c8a8f6c-f20b-4542-b229-1bbb18bbddcd\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"2c260e09-2bcd-4cee-96d6-0fd3b2669e70\",\"detachable\":false,\"commandIndex\":0,\"query\":\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws && python -m pytest tests/ -v\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:20:06.652Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-6c8a8f6c-f20b-4542-b229-1bbb18bbddcd\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"2c260e09-2bcd-4cee-96d6-0fd3b2669e70\",\"detachable\":true,\"commandIndex\":0,\"query\":\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws && python -m pytest tests/ -v\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:20:06.665Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-6c8a8f6c-f20b-4542-b229-1bbb18bbddcd\",\"update\":{\"stream\":\"stderr\",\"chunk\":\"Exception calling \\\"Create\\\" with \\\"1\\\" argument(s): \\\"At line:1 char:57\\r\\n+ cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws && python -m  ...\\r\\n+                                                         ~~\\r\\nThe token '&&' is not a valid statement separator in this version.\\\"\\r\\nAt line:1 char:214\\r\\n+ ... ronment]::NewLine+'if(-not $?){exit 1}';& ([ScriptBlock]::Create($c))\\r\\n+                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\\r\\n    + CategoryInfo          : NotSpecified: (:) [], ParentContainsErrorRecordException\\r\\n    + FullyQualifiedErrorId : ParseException\\r\\n \\r\\n\",\"executionId\":\"2c260e09-2bcd-4cee-96d6-0fd3b2669e70\",\"detachable\":true,\"commandIndex\":0,\"query\":\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws && python -m pytest tests/ -v\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:20:06.665Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-6c8a8f6c-f20b-4542-b229-1bbb18bbddcd\",\"output\":[{\"query\":\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws && python -m pytest tests/ -v\",\"result\":\"[Command exited with code 1]\\n\\n[stderr]\\nException calling \\\"Create\\\" with \\\"1\\\" argument(s): \\\"At line:1 char:57\\r\\n+ cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws && python -m  ...\\r\\n+                                                         ~~\\r\\nThe token '&&' is not a valid statement separator in this version.\\\"\\r\\nAt line:1 char:214\\r\\n+ ... ronment]::NewLine+'if(-not $?){exit 1}';& ([ScriptBlock]::Create($c))\\r\\n+                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\\r\\n    + CategoryInfo          : NotSpecified: (:) [], ParentContainsErrorRecordException\\r\\n    + FullyQualifiedErrorId : ParseException\\r\\n \\r\\n\",\"error\":\"Command exited with code 1\",\"success\":false}],\"durationMs\":176,\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:20:24.210Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ae66c464-f6f7-4dc1-b97c-912ca9dbf416\",\"input\":{\"commands\":[\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws; python -m pytest tests/ -v\"]},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:20:24.213Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ae66c464-f6f7-4dc1-b97c-912ca9dbf416\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"1702db32-9635-43d6-b9e7-aa2df58fd3fe\",\"detachable\":false,\"commandIndex\":0,\"query\":\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws; python -m pytest tests/ -v\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:20:24.366Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ae66c464-f6f7-4dc1-b97c-912ca9dbf416\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"1702db32-9635-43d6-b9e7-aa2df58fd3fe\",\"detachable\":true,\"commandIndex\":0,\"query\":\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws; python -m pytest tests/ -v\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:20:24.715Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ae66c464-f6f7-4dc1-b97c-912ca9dbf416\",\"update\":{\"stream\":\"stderr\",\"chunk\":\"D:\\\\Claude\\\\LLMChat\\\\.venv\\\\Lib\\\\site-packages\\\\pytest_asyncio\\\\plugin.py:306: PytestDeprecationWarning: The configuration option \\\"asyncio_default_fixture_loop_scope\\\" is unset.\\r\\nThe event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to \\\"function\\\" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \\\"function\\\", \\\"class\\\", \\\"module\\\", \\\"package\\\", \\\"session\\\". Set it to \\\"fixture-scope\\\" to keep the current behavior.\\r\\n\\r\\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\\r\\n\",\"executionId\":\"1702db32-9635-43d6-b9e7-aa2df58fd3fe\",\"detachable\":true,\"commandIndex\":0,\"query\":\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws; python -m pytest tests/ -v\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversatio",
+  "{\"ts\":\"2026-12-11T07:20:24.715Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ae66c464-f6f7-4dc1-b97c-912ca9dbf416\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"============================= test session starts =============================\\r\\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- D:\\\\Claude\\\\LLMChat\\\\.venv\\\\Scripts\\\\python.exe\\r\\ncachedir: .pytest_cache\\r\\nrootdir: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\r\\nconfigfile: pytest.ini\\r\\nplugins: anyio-4.16.0, platformdirs-4.14.8, asyncio-1.5.0\\r\\nasyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function\\r\\ncollecting ... collected 2 items\\r\\n\\r\\ntests/test_billing.py::test_plain_invoice PASSED                         [ 50%]\\r\\ntests/test_billing.py::test_us_no_tax PASSED                             [100%]\\r\\n\\r\\n============================== 2 passed in 0.01s ==============================\\r\\n\",\"executionId\":\"1702db32-9635-43d6-b9e7-aa2df58fd3fe\",\"detachable\":true,\"commandIndex\":0,\"query\":\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws; pyth",
+  "{\"ts\":\"2026-12-11T07:20:24.736Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ae66c464-f6f7-4dc1-b97c-912ca9dbf416\",\"output\":[{\"query\":\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws; python -m pytest tests/ -v\",\"result\":\"============================= test session starts =============================\\r\\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- D:\\\\Claude\\\\LLMChat\\\\.venv\\\\Scripts\\\\python.exe\\r\\ncachedir: .pytest_cache\\r\\nrootdir: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\r\\nconfigfile: pytest.ini\\r\\nplugins: anyio-4.16.0, platformdirs-4.14.8, asyncio-1.5.0\\r\\nasyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function\\r\\ncollecting ... collected 2 items\\r\\n\\r\\ntests/test_billing.py::test_plain_invoice PASSED                         [ 50%]\\r\\ntests/test_billing.py::test_us_no_tax PASSED                             [100%]\\r\\n\\r\\n============================== 2 passed in 0.01s ==============================\\r\\n\\n[stderr]\\nD:\\\\Claude\\\\LLMChat\\\\.venv\\\\Lib\\\\site-packages\\\\pytest_asyncio\\\\plugin.py",
+  "{\"ts\":\"2026-12-11T07:20:38.561Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"call-48e2372e-ece6-42f9-95c3-2a79e9bb31ce\",\"input\":{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\tests\\\\test_regression.py\",\"new_text\":\"\\\"\\\"\\\"Regression tests for bugs reported in ISSUE.md\\\"\\\"\\\"\\nfrom decimal import Decimal\\n\\nfrom billing.cart import Cart\\nfrom billing.invoice import make_invoice\\n\\n\\ndef test_discount_tax_calculation():\\n    \\\"\\\"\\\"Test that tax is calculated on amount AFTER discount (accountant's rule 3).\\n    \\n    Example from issue: one item at 100.00, 10% discount, country TR.\\n    Accountant gets 108.00, our invoice was saying 110.00.\\n    \\n    Calculation:\\n    - subtotal = 100.00\\n    - discount = 10% of 100.00 = 10.00\\n    - taxable = subtotal - discount = 90.00\\n    - tax = 20% of 90.00 = 18.00\\n    - total = 100.00 - 10.00 + 18.00 = 108.00\\n    \\\"\\\"\\\"\\n    c = Cart()\\n    c.add(\\\"ITEM\\\", \\\"100.00\\\")\\n    inv = make_invoice(c, \\\"TR\\\", discount_percent=10)\\n    \\n    assert inv[\\\"subtotal\\\"] == Decimal(\\\"100.00\\\")\\n    assert inv[\\\"discount\\\"] == Decimal(\\\"10.00\\\")\\n    assert inv[\\\"tax\\\"] ==",
+  "{\"ts\":\"2026-12-11T07:20:38.563Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"call-48e2372e-ece6-42f9-95c3-2a79e9bb31ce\",\"output\":{\"query\":\"edit:C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\tests\\\\test_regression.py\",\"result\":\"File created successfully at: C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\tests\\\\test_regression.py\",\"success\":true},\"durationMs\":2,\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:20:40.999Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ca6c7236-4897-4027-9251-ff2c80763763\",\"input\":{\"commands\":[\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws; python -m pytest tests/test_regression.py -v\"]},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:20:41.001Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ca6c7236-4897-4027-9251-ff2c80763763\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"3b0a8094-2a4c-42db-812a-a245280dcefc\",\"detachable\":false,\"commandIndex\":0,\"query\":\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws; python -m pytest tests/test_regression.py -v\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:20:41.163Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ca6c7236-4897-4027-9251-ff2c80763763\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"3b0a8094-2a4c-42db-812a-a245280dcefc\",\"detachable\":true,\"commandIndex\":0,\"query\":\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws; python -m pytest tests/test_regression.py -v\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:20:41.522Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ca6c7236-4897-4027-9251-ff2c80763763\",\"update\":{\"stream\":\"stderr\",\"chunk\":\"D:\\\\Claude\\\\LLMChat\\\\.venv\\\\Lib\\\\site-packages\\\\pytest_asyncio\\\\plugin.py:306: PytestDeprecationWarning: The configuration option \\\"asyncio_default_fixture_loop_scope\\\" is unset.\\r\\nThe event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to \\\"function\\\" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \\\"function\\\", \\\"class\\\", \\\"module\\\", \\\"package\\\", \\\"session\\\". Set it to \\\"fixture-scope\\\" to keep the current behavior.\\r\\n\\r\\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\\r\\n\",\"executionId\":\"3b0a8094-2a4c-42db-812a-a245280dcefc\",\"detachable\":true,\"commandIndex\":0,\"query\":\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws; python -m pytest tests/test_regression.py -v\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe404",
+  "{\"ts\":\"2026-12-11T07:20:41.522Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ca6c7236-4897-4027-9251-ff2c80763763\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"============================= test session starts =============================\\r\\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- D:\\\\Claude\\\\LLMChat\\\\.venv\\\\Scripts\\\\python.exe\\r\\ncachedir: .pytest_cache\\r\\nrootdir: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\r\\nconfigfile: pytest.ini\\r\\nplugins: anyio-4.16.0, platformdirs-4.14.8, asyncio-1.5.0\\r\\nasyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function\\r\\ncollecting ... collected 2 items\\r\\n\\r\\ntests/test_regression.py::test_discount_tax_calculation \",\"executionId\":\"3b0a8094-2a4c-42db-812a-a245280dcefc\",\"detachable\":true,\"commandIndex\":0,\"query\":\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws; python -m pytest tests/test_regression.py -v\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:20:41.587Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ca6c7236-4897-4027-9251-ff2c80763763\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"FAILED           [ 50%]\\r\\ntests/test_regression.py::test_empty_cart_does_not_crash FAILED          [100%]\\r\\n\\r\\n================================== FAILURES ===================================\\r\\n________________________ test_discount_tax_calculation ________________________\\r\\n\\r\\n    def test_discount_tax_calculation():\\r\\n        \\\"\\\"\\\"Test that tax is calculated on amount AFTER discount (accountant's rule 3).\\r\\n    \\r\\n        Example from issue: one item at 100.00, 10% discount, country TR.\\r\\n        Accountant gets 108.00, our invoice was saying 110.00.\\r\\n    \\r\\n        Calculation:\\r\\n        - subtotal = 100.00\\r\\n        - discount = 10% of 100.00 = 10.00\\r\\n        - taxable = subtotal - discount = 90.00\\r\\n        - tax = 20% of 90.00 = 18.00\\r\\n        - total = 100.00 - 10.00 + 18.00 = 108.00\\r\\n        \\\"\\\"\\\"\\r\\n        c = Cart()\\r\\n        c.add(\\\"ITEM\\\", \\\"100.00\\\")\\r\\n        inv = make_invoice(c, \\\"TR\\\", discount_percent=10)\\r\\n    \\r",
+  "{\"ts\":\"2026-12-11T07:20:41.587Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-ca6c7236-4897-4027-9251-ff2c80763763\",\"output\":[{\"query\":\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws; python -m pytest tests/test_regression.py -v\",\"result\":\"[Command exited with code 1]\\n============================= test session starts =============================\\r\\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- D:\\\\Claude\\\\LLMChat\\\\.venv\\\\Scripts\\\\python.exe\\r\\ncachedir: .pytest_cache\\r\\nrootdir: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\r\\nconfigfile: pytest.ini\\r\\nplugins: anyio-4.16.0, platformdirs-4.14.8, asyncio-1.5.0\\r\\nasyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function\\r\\ncollecting ... collected 2 items\\r\\n\\r\\ntests/test_regression.py::test_discount_tax_calculation FAILED           [ 50%]\\r\\ntests/test_regression.py::test_empty_cart_does_not_crash FAILED          [100%]\\r\\n\\r\\n================================== FAILURES ===================================\\r\\n________________________ test_discoun",
+  "{\"ts\":\"2026-12-11T07:21:04.810Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"call-cbdce2c6-5b7c-4e95-8585-6aaed73a7e61\",\"input\":{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\\\\invoice.py\",\"old_text\":\"\\\"\\\"\\\"Invoice rules (from the accountant):\\n\\n1. subtotal = sum of the lines\\n2. discount = percent of the subtotal\\n3. tax is charged on the amount AFTER the discount\\n4. total = subtotal - discount + tax\\n5. an empty cart gives an invoice with every amount 0.00 (it must not crash)\\n\\\"\\\"\\\"\\nfrom .discounts import discount_amount\\nfrom .money import to_money\\nfrom .tax import tax_amount\\n\\n\\ndef make_invoice(cart, country=\\\"TR\\\", discount_percent=0):\\n    subtotal = cart.subtotal()\\n    discount = discount_amount(subtotal, discount_percent)\\n    tax = tax_amount(subtotal, country)\\n    total = subtotal - discount + tax\\n    per_item = total / len(cart.lines)\\n    return {\\\"subtotal\\\": subtotal, \\\"discount\\\": discount, \\\"tax\\\": tax, \\\"total\\\": to_money(total),\\n            \\\"per_item\\\": to_money(per_item)}\",\"new_text\":\"\\\"\\\"\\\"Invoice rules (from the accountant):\\n\\n1. subtotal = sum of the line",
+  "{\"ts\":\"2026-12-11T07:21:04.812Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"call-cbdce2c6-5b7c-4e95-8585-6aaed73a7e61\",\"output\":{\"query\":\"edit:C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\\\\invoice.py\",\"result\":\"Edited C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\\\billing\\\\invoice.py\\n```diff\\n-17:     tax = tax_amount(subtotal, country)\\n-18:     total = subtotal - discount + tax\\n-19:     per_item = total / len(cart.lines)\\n-20:     return {\\\"subtotal\\\": subtotal, \\\"discount\\\": discount, \\\"tax\\\": tax, \\\"total\\\": to_money(total),\\n-21:             \\\"per_item\\\": to_money(per_item)}\\n+17:     taxable = subtotal - discount\\n+18:     tax = tax_amount(taxable, country)\\n+19:     total = subtotal - discount + tax\\n+20:     per_item = to_money(total / len(cart.lines)) if cart.lines else to_money(0)\\n+21:     return {\\\"subtotal\\\": subtotal, \\\"discount\\\": discount, \\\"tax\\\": tax, \\\"total\\\": to_money(total),\\n+22:             \\\"per_item\\\": per_item}\\n```\",\"success\":true},\"durationMs\":2,\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parent",
+  "{\"ts\":\"2026-12-11T07:21:08.749Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-e10c0880-0407-433c-b8eb-e92832036ce1\",\"input\":{\"commands\":[\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws; python -m pytest tests/ -v\"]},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:21:08.752Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-e10c0880-0407-433c-b8eb-e92832036ce1\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"f87514bb-9c9d-472a-995b-f199d10331f2\",\"detachable\":false,\"commandIndex\":0,\"query\":\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws; python -m pytest tests/ -v\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:21:08.913Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-e10c0880-0407-433c-b8eb-e92832036ce1\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"f87514bb-9c9d-472a-995b-f199d10331f2\",\"detachable\":true,\"commandIndex\":0,\"query\":\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws; python -m pytest tests/ -v\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversationId\":\"conv_1796973562320_cfgdd9k\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T07:21:09.259Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-e10c0880-0407-433c-b8eb-e92832036ce1\",\"update\":{\"stream\":\"stderr\",\"chunk\":\"D:\\\\Claude\\\\LLMChat\\\\.venv\\\\Lib\\\\site-packages\\\\pytest_asyncio\\\\plugin.py:306: PytestDeprecationWarning: The configuration option \\\"asyncio_default_fixture_loop_scope\\\" is unset.\\r\\nThe event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to \\\"function\\\" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \\\"function\\\", \\\"class\\\", \\\"module\\\", \\\"package\\\", \\\"session\\\". Set it to \\\"fixture-scope\\\" to keep the current behavior.\\r\\n\\r\\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\\r\\n\",\"executionId\":\"f87514bb-9c9d-472a-995b-f199d10331f2\",\"detachable\":true,\"commandIndex\":0,\"query\":\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws; python -m pytest tests/ -v\"},\"agentId\":\"agent_2c11c3a7-b436-432d-88f8-854fe4046440\",\"conversatio",
+  "{\"ts\":\"2026-12-11T07:21:09.259Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-e10c0880-0407-433c-b8eb-e92832036ce1\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"============================= test session starts =============================\\r\\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- D:\\\\Claude\\\\LLMChat\\\\.venv\\\\Scripts\\\\python.exe\\r\\ncachedir: .pytest_cache\\r\\nrootdir: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\r\\nconfigfile: pytest.ini\\r\\nplugins: anyio-4.16.0, platformdirs-4.14.8, asyncio-1.5.0\\r\\nasyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function\\r\\ncollecting ... collected 4 items\\r\\n\\r\\ntests/test_billing.py::test_plain_invoice PASSED                         [ 25%]\\r\\ntests/test_billing.py::test_us_no_tax PASSED                             [ 50%]\\r\\ntests/test_regression.py::test_discount_tax_calculation PASSED           [ 75%]\\r\\ntests/test_regression.py::test_empty_cart_does_not_crash PASSED          [100%]\\r\\n\\r\\n============================== 4 passed in 0.02s ==============================\\r\\n\"",
+  "{\"ts\":\"2026-12-11T07:21:09.285Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-e10c0880-0407-433c-b8eb-e92832036ce1\",\"output\":[{\"query\":\"cd C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws; python -m pytest tests/ -v\",\"result\":\"============================= test session starts =============================\\r\\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- D:\\\\Claude\\\\LLMChat\\\\.venv\\\\Scripts\\\\python.exe\\r\\ncachedir: .pytest_cache\\r\\nrootdir: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-kyadmi9s\\\\ws\\r\\nconfigfile: pytest.ini\\r\\nplugins: anyio-4.16.0, platformdirs-4.14.8, asyncio-1.5.0\\r\\nasyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function\\r\\ncollecting ... collected 4 items\\r\\n\\r\\ntests/test_billing.py::test_plain_invoice PASSED                         [ 25%]\\r\\ntests/test_billing.py::test_us_no_tax PASSED                             [ 50%]\\r\\ntests/test_regression.py::test_discount_tax_calculation PASSED           [ 75%]\\r\\ntests/test_regression.py::test_empty_cart_does_not_crash PASSED          [100%]\\r\\n\\r\\n=="
+ ],
+ "net": {
+  "requests": 25,
+  "prompt_tokens": 113809,
+  "completion_tokens": 2877,
+  "cached_tokens": 74528,
+  "no_usage": 14,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 14,
+  "status_codes": [
+   200,
+   429
+  ],
+  "provider_wait_s": 17.4,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 14,
+ "requests": [
+  {
+   "start": 1796973562.381183,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796973563.9413795,
+   "end": 1796973567.4363425,
+   "bytes": 6295,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 20,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 6748,
+   "completion_tokens": 204,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796973567.6857996,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796973568.8465466,
+   "end": 1796973569.4878764,
+   "bytes": 1461,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 3,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 7493,
+   "completion_tokens": 66,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1796973569.7064114,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796973569.8380897,
+   "end": 1796973569.8380897,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796973571.8557038,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796973573.2313502,
+   "end": 1796973575.5825472,
+   "bytes": 1986,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 7763,
+   "completion_tokens": 71,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1796973575.78265,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796973576.96755,
+   "end": 1796973578.4612255,
+   "bytes": 1813,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 8076,
+   "completion_tokens": 106,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1796973578.6749384,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796973578.812558,
+   "end": 1796973578.812558,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796973580.8164387,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796973581.7181196,
+   "end": 1796973587.948674,
+   "bytes": 3347,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 7,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 8649,
+   "completion_tokens": 351,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1796973587.9606767,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796973588.097135,
+   "end": 1796973588.097135,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796973590.0987666,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796973591.4524002,
+   "end": 1796973606.4730284,
+   "bytes": 29780,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 109,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10400,
+   "completion_tokens": 580,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796973606.6651018,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796973606.8058186,
+   "end": 1796973606.8058186,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796973608.8114972,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796973608.936523,
+   "end": 1796973608.936523,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796973612.9520147,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796973613.091278,
+   "end": 1796973613.091278,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796973621.0929701,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796973622.4302099,
+   "end": 1796973624.2025309,
+   "bytes": 2234,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11252,
+   "completion_tokens": 80,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796973624.7308075,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796973626.3693328,
+   "end": 1796973638.5485191,
+   "bytes": 9859,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 28,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11827,
+   "completion_tokens": 649,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796973638.5640755,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796973639.739876,
+   "end": 1796973640.9898517,
+   "bytes": 2009,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 12577,
+   "completion_tokens": 82,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796973641.569087,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796973641.7627914,
+   "end": 1796973641.7627914,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796973643.7655394,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796973643.9322755,
+   "end": 1796973643.9322755,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796973647.9337564,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796973648.075969,
+   "end": 1796973648.075969,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796973656.0783653,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796973658.5488036,
+   "end": 1796973664.8035328,
+   "bytes": 9406,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 26,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14053,
+   "completion_tokens": 602,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796973664.8191602,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796973664.959782,
+   "end": 1796973664.959782,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796973666.964759,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796973668.097122,
+   "end": 1796973668.7392344,
+   "bytes": 2515,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 7,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14971,
+   "completion_tokens": 86,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1796973669.2904572,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796973669.4166086,
+   "end": 1796973669.4166086,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796973671.4313412,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796973671.572047,
+   "end": 1796973671.572047,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796973675.5768378,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796973675.709131,
+   "end": 1796973675.709131,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796973683.726128,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796973684.013656,
+   "end": 1796973684.013656,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  }
+ ]
+}

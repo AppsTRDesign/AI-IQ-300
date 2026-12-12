@@ -205,7 +205,9 @@ def test_starting_the_file_over_drops_the_stage(tmp_path):
     (tmp_path / "app.py").write_text(WORKING, encoding="utf-8")
     _cut(tmp_path, "".join(f"def h{i}():\n    return {i}\n\n" for i in range(20)), append=True)
     fresh = WORKING + "def extra():\n    return 9\n"
-    res = asyncio.run(TOOLS["write_file"].fn(ctx(tmp_path), {"path": "app.py"}, fresh))
+    c = ctx(tmp_path)
+    asyncio.run(TOOLS["write_file"].fn(c, {"path": "app.py"}, fresh))  # R3: refused once (given file, not read)
+    res = asyncio.run(TOOLS["write_file"].fn(c, {"path": "app.py"}, fresh))
     assert res.ok and (tmp_path / "app.py").read_text(encoding="utf-8") == fresh and staging.pending(tmp_path) == []
 
 

@@ -21,7 +21,7 @@ from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
 from .checks import groups_of  # noqa: F401
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 from .runstate import RUNS, Run, TOOL_TITLES, _emit, _step  # noqa: F401
 from .guards import PAGE_TOOLS  # noqa: F401
 from .continuity import EVIDENCE_TOOLS, todo_line  # noqa: F401
@@ -1225,7 +1225,14 @@ async def _exec(run: Run, ctx: ToolContext, name: str, args: dict, body: str,
     # Counted per model turn: ten write_file calls of one turn refused for the same mistake (photos written as text)
     # are one wrong idea, and pausing every tool for it left the model unable to use the right tool.
     ckey = f"{name}:{json.dumps(args, sort_keys=True, ensure_ascii=False, default=str)}:{(body or '').strip()}"
-    if changes_state(name, args, body):
+    # FINDINGS2 E3a (2026-12-11): every `run` that is not a plain read counts as a state change, and a state change
+    # set every other command's repeat count back to 0. A batch of nine curl calls, run 13 times byte for byte, reset
+    # one another each time, so "Not run again" never fired. What changes nothing does not reset the others: a call
+    # that failed, or one that gave exactly the result it gave before (the same GET, the same restart output).
+    _prev_own = run.outcomes.get(ckey)
+    _same_again = name in ("run", "start") and bool(_prev_own) and _prev_own[0] == hashlib.sha1(
+        re.sub(r"\d{2}:\d{2}:\d{2}|\b\d{9,}\b|process_id=\w+", "", res.output).encode()).hexdigest()
+    if changes_state(name, args, body) and res.ok and not _same_again:
         # Something was changed since (a daemon restarted, a config edited): the same status poll giving the same
         # answer afterwards is news ("still not running"), not a loop - counted again from 1. A run polled `ruflo
         # task status` between restarts and `daemon stop` itself got "same result 4 times" and a debug turn.

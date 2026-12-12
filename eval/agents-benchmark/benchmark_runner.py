@@ -66,8 +66,43 @@ for _s in (sys.stdout, sys.stderr):
         pass
 
 
+COOLDOWN = 0.0  # --cooldown: seconds between two agents when they run one after another
+LOG_FILE: Path | None = None  # runs/<id>/run.log: the same lines as the console, to follow a run while it works
+RUN_DIR: Path | None = None  # runs/<id>: state.json, AI IQ's data (_aiiq) and its traces live here, not in %TEMP%
+
+
+class ConfigLost(RuntimeError):
+    """AI IQ's benchmark settings changed under the run (a provider turned off, a file gone)."""
+
+
+def write_json(p: Path, obj) -> None:
+    """Written whole or not at all: a temp file next to it, then renamed (a crash or a power cut mid-write never
+    leaves half a result that a later pass would take as finished)."""
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, p)
+
+
+def state(**fields) -> None:
+    """runs/<id>/state.json: what the runner is doing now (pid, phase, task) and how it ended. The end of a run is
+    read here, not from a shell chain that started it (H3: the chain reported "failed" while the runner went on)."""
+    if RUN_DIR is None:
+        return
+    p = RUN_DIR / "state.json"
+    try:
+        old = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        old = {}
+    write_json(p, {**old, **fields, "updated": time.strftime("%Y-%m-%d %H:%M:%S")})
+
+
 def log(*a):
-    print(time.strftime("%H:%M:%S"), *a, flush=True)
+    line = " ".join([time.strftime("%H:%M:%S"), *map(str, a)])
+    print(line, flush=True)
+    if LOG_FILE is not None:
+        with open(LOG_FILE, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
 
 
 def slug(s: str) -> str:
@@ -119,6 +154,33 @@ class Proxy:
     def stop(self):
         if self.proc:
             kill_tree(self.proc.pid)
+
+
+def app_settings() -> dict:
+    """AI IQ 300's settings as the app itself reads them: data/settings.json over the defaults (a clean install has no
+    settings file; the defaults then name the providers and their addresses). Read only, nothing is written."""
+    code = ("import sys, json; sys.path.insert(0, 'backend'); from app.config import load_settings; "
+            "print(json.dumps(load_settings()))")
+    r = subprocess.run([PY, "-c", code], cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8",
+                       env={**os.environ, "AIIQ_DATA": str(ROOT / "data")})
+    if r.returncode:
+        sys.exit(f"could not read AI IQ 300's settings: {r.stderr[-400:]}")
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+def ollama_ctx_model(base: str, model: str, ctx: int) -> str:
+    """A copy of an Ollama model with a fixed context window (num_ctx), so every agent gets the same window: the
+    agents that speak the OpenAI protocol (/v1) cannot send num_ctx, and Ollama would give them its own default.
+    The copy shares the model's files (nothing is downloaded or duplicated); its name is agb-<model>-<N>k."""
+    name, _, tag = model.partition(":")
+    alias = f"agb-{name.split('/')[-1]}-{ctx // 1024}k"
+    if not alias.endswith(tag) and tag not in ("", "latest"):
+        alias += f"-{tag}"
+    r = httpx.post(f"{base.rstrip('/')}/api/create", json={"model": alias, "from": model,
+                                                           "parameters": {"num_ctx": ctx}, "stream": False}, timeout=300)
+    if r.status_code >= 400:
+        sys.exit(f"Ollama could not make {alias}: {r.text[:300]}")
+    return alias
 
 
 def kill_tree(pid: int):
@@ -310,11 +372,18 @@ class AIIQ:
 
     def __init__(self, proxy: Proxy, port: int, providers: set[str], num_ctx: dict[str, int]):
         self.proxy, self.port, self.app = proxy, port, f"http://127.0.0.1:{port}"
-        self.sp = Path(tempfile.mkdtemp(prefix="agb-aiiq-"))
+        # H4: inside the run folder, not %TEMP% - a temp cleanup during a run deleted settings.json / secrets.json and
+        # 18 runs failed at 0 s. Tests (--out) still use a temp folder.
+        if RUN_DIR is not None:
+            self.sp = RUN_DIR / "_aiiq"
+            shutil.rmtree(self.sp, ignore_errors=True)
+            self.sp.mkdir(parents=True)
+        else:
+            self.sp = Path(tempfile.mkdtemp(prefix="agb-aiiq-"))
         self.data = self.sp / "appdata"
         self.data.mkdir()
-        src = ROOT / "data"
-        settings = json.loads((src / "settings.json").read_text(encoding="utf-8"))
+        self.providers = set(providers)
+        settings = app_settings()
         # no real key on disk: the proxy puts the key of the run on every request (bench_proxy /_ctl/keys)
         (self.data / "secrets.json").write_text(json.dumps({f"{pid}_api_key": PLACEHOLDER_KEY for pid in providers}),
                                                 encoding="utf-8")
@@ -326,6 +395,10 @@ class AIIQ:
         settings["multi_model"] = {**settings.get("multi_model", {}), "enabled": False, "auto_switch": False,
                                    "delegate": False, "pool": [], "agents": {}}
         settings["model_profiles"] = {}
+        settings["vision_model"] = ""
+        # the same context window as every other agent: the RAM guard would make the window of a local model smaller
+        # under memory pressure, and no other agent has one (a local model is loaded once, for one agent at a time)
+        settings["local_guard"] = {**settings.get("local_guard", {}), "enabled": False}
         settings.setdefault("context", {})["num_ctx"] = dict(num_ctx)
         settings.pop("mcp_servers", None)
         settings.pop("remote", None)
@@ -345,6 +418,24 @@ class AIIQ:
             sys.exit(f"AI IQ 300 did not start; see {self.sp / 'app.log'}")
         self.version = httpx.get(f"{self.app}/api/health", timeout=5).json().get("version", "?")
         self.c = httpx.Client(timeout=120)
+        self.routes = {pid: settings["providers"][pid]["base_url"] for pid in providers}
+
+    def check_config(self) -> None:
+        """H4: before every task, the settings the run started with are still there - each provider of the run on and
+        pointing at the proxy, the placeholder key file present. A lost or reset file stops the run (ConfigLost)
+        instead of scoring 0-second "provider disabled" failures."""
+        try:
+            s = json.loads((self.data / "settings.json").read_text(encoding="utf-8"))
+            sec = json.loads((self.data / "secrets.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            raise ConfigLost(f"AI IQ settings unreadable: {type(e).__name__}: {e}") from e
+        for pid, route in self.routes.items():
+            p = (s.get("providers") or {}).get(pid) or {}
+            if not p.get("enabled") or (p.get("base_url") or "").rstrip("/") != route.rstrip("/"):
+                raise ConfigLost(f"provider {pid}: enabled={p.get('enabled')} base_url={p.get('base_url')!r} "
+                                 f"(expected the proxy {route})")
+            if f"{pid}_api_key" not in sec:
+                raise ConfigLost(f"provider {pid}: no key entry in secrets.json")
 
     def _turn(self, sid: str, text: str, model: str, deadline: float, drop: NetDrop | None) -> tuple[str, bool]:
         r = self.c.post(f"{self.app}/api/sessions/{sid}/chat", json={"text": text, "model": model,
@@ -365,6 +456,7 @@ class AIIQ:
                 return run_id, True
 
     def run(self, task, model: str, lang: str) -> tuple[Path, dict]:
+        self.check_config()
         self.c.patch(f"{self.app}/api/settings", json={"language": lang})
         sid = self.c.post(f"{self.app}/api/sessions", json={"title": f"bench {task.id}"}).json()["id"]
         ws = self.data / "chat" / sid
@@ -406,7 +498,10 @@ class AIIQ:
                     "answer": (last.get("content") or "")[-1500:], "error": meta.get("error") or "",
                     "questions": int(ends_with_question(last.get("content") or "")),
                     "file_versions": w.versions, "net_cut": drop.info() if drop else None,
-                    "agent_notes": [n for n in notes if n][:20], "proxy_id": None, "t0": t0}
+                    "agent_notes": [n for n in notes if n][:20], "proxy_id": None, "t0": t0,
+                    # X5: AI IQ's whole trace (turns, steps, app notes, how the task ended - closed_by) is kept next
+                    # to the result; the data folder it came from is cleaned when the run ends
+                    "_trace": {"runs": runs, "events": events, "messages": msgs}}
 
     def proxy_id(self, model: str) -> str:
         return f"aiiq-{model.partition(':')[0]}"
@@ -415,6 +510,20 @@ class AIIQ:
         kill_tree(self.proc.pid)
         self.c.close()
         self.logf.close()  # Windows keeps an open file's folder: closed first, or the temp data stays behind
+        if RUN_DIR is not None and self.sp.is_relative_to(RUN_DIR):
+            (self.data / "secrets.json").unlink(missing_ok=True)  # placeholder only, but no key file is left behind
+            # in the run folder: the bulky parts go (workspaces are zipped per task, the browser profile and tools are
+            # rebuilt), the database, app.log and the session traces stay for later diagnosis
+            for _ in range(10):
+                time.sleep(1)
+                for sub in ("bin", "browser-profile", "live"):
+                    shutil.rmtree(self.data / sub, ignore_errors=True)
+                for ws in (self.data / "chat").glob("*/*"):
+                    if ws.name != ".session":
+                        shutil.rmtree(ws, ignore_errors=True) if ws.is_dir() else ws.unlink(missing_ok=True)
+                if not (self.data / "browser-profile").exists():
+                    break
+            return
         for _ in range(10):
             time.sleep(1)
             shutil.rmtree(self.sp, ignore_errors=True)
@@ -428,8 +537,7 @@ class Cline:
 
     def __init__(self, proxy: Proxy, providers: set[str], ctx: dict[str, int]):
         self.proxy, self.ctx = proxy, ctx
-        src = ROOT / "data"
-        self.settings = json.loads((src / "settings.json").read_text(encoding="utf-8"))
+        self.settings = app_settings()
         self.base = {}
         for pid in providers:
             base = (self.settings["providers"].get(pid) or {}).get("base_url", "").rstrip("/")
@@ -664,26 +772,32 @@ def one(agent, task, model, lang, rep, out: Path, proxy: Proxy, key_label: str, 
     kill_in_folder(ws)
     zip_ws(ws, out / "_workspaces" / agent.name / slug(model) / lang / f"{task.id}__r{rep}.zip")
     run.pop("t0", None)
+    trace = run.pop("_trace", None)
     res = {"agent": agent.name, "agent_version": agent.version, "model": model, "lang": lang, "task": task.id,
            "level": task.level, "rep": rep, "timeout_s": round(task.timeout * TIMEOUT_SCALE), "tags": task.tags,
            "started": "first" if order_pos == 0 else "second", "api_key": key_label,
            "checks": [{"cat": c, "name": n, "ok": bool(ok), "info": str(i)[:300]} for c, n, ok, i in checks],
            "packages_changed": [], "date": time.strftime("%Y-%m-%d %H:%M:%S"), **run, "requests": recs}
     p = result_path(out, agent.name, model, lang, task.id, rep)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+    if trace is not None:  # X5: next to the results tree, not in it (the report reads results/*/*/*/*__r*.json)
+        write_json(out.parent / "traces" / agent.name / slug(model) / lang / f"{task.id}__r{rep}.json", trace)
+    write_json(p, res)
+    state(last_finished=f"{agent.name} {model} {lang} {task.id} r{rep}")
     passed = sum(c["ok"] for c in res["checks"])
     log(f"   {agent.name}: {passed}/{len(res['checks'])} checks, {run['status']}, {run['wall_s']:.0f} s, "
         f"{run['net']['prompt_tokens']:,}+{run['net']['completion_tokens']:,} tokens, {run['net']['requests']} requests")
-    if isinstance(agent, Cline):
+    if hasattr(agent, "cleanup"):
         agent.cleanup(ws)
         shutil.rmtree(ws.parent, ignore_errors=True)
     return res
 
 
-def pair(order: list, task, model: str, lang: str, rep: int, out: Path, proxy: Proxy, keys: dict) -> None:
-    """Both agents on the same task at the same time, started in the given order one second apart, each with its own
-    API key and its own proxy id. The shared .venv is put back as it was once both have finished."""
+def pair(order: list, task, model: str, lang: str, rep: int, out: Path, proxy: Proxy, keys: dict,
+         sequential: bool = False) -> None:
+    """The agents on the same task at the same time, started in the given order one second apart, each with its own
+    API key and its own proxy id - or, with sequential (a local model: one machine serves one request at a time, so
+    running together would make each agent wait for the other), one after another in that order. The shared .venv is
+    put back as it was once all have finished; with sequential also after each agent, so none sees another's packages."""
     todo = [(i, ag) for i, ag in enumerate(order) if not result_path(out, ag.name, model, lang, task.id, rep).exists()]
     if not todo:
         return
@@ -693,20 +807,41 @@ def pair(order: list, task, model: str, lang: str, rep: int, out: Path, proxy: P
     def go(ag, pos):
         try:
             one(ag, task, model, lang, rep, out, proxy, keys[ag.name], pos)
+        except ConfigLost as e:  # H4: the run stops - every later AI IQ run would be a 0-second failure
+            errors.append(f"CONFIG {ag.name}: {e}")
+            log(f"   AI IQ configuration lost, the run stops: {e}")
         except Exception as e:  # noqa: BLE001 - a runner problem: logged, the run is left for a later pass
             import traceback
             errors.append(f"{ag.name}: {type(e).__name__}: {e}")
             log(f"   runner error ({ag.name}), run left for a later pass: {type(e).__name__}: {e}")
             traceback.print_exc()
 
+    pkgs = []
     for pos, ag in todo:
         th = threading.Thread(target=go, args=(ag, pos), daemon=True)
         th.start()
         threads.append(th)
+        if sequential:
+            th.join()
+            if any(e.startswith("CONFIG") for e in errors):
+                raise ConfigLost(next(e for e in errors if e.startswith("CONFIG")))
+            if got := pip_restore(base_pip):
+                log(f"   packages put back after {ag.name}: {' '.join(got)}")
+                p = result_path(out, ag.name, model, lang, task.id, rep)
+                if p.exists():
+                    d = json.loads(p.read_text(encoding="utf-8"))
+                    d["packages_changed"] = got
+                    write_json(p, d)
+            if COOLDOWN:  # a pause before the next agent: a shared free API key's rate window is not still full
+                time.sleep(COOLDOWN)
+            continue
         time.sleep(1)
     for th in threads:
         th.join()
-    pkgs = pip_restore(base_pip)
+    if any(e.startswith("CONFIG") for e in errors):
+        raise ConfigLost(next(e for e in errors if e.startswith("CONFIG")))
+    if not sequential:
+        pkgs = pip_restore(base_pip)
     if pkgs:
         log(f"   packages put back after the pair: {' '.join(pkgs)}")
         for _, ag in todo:  # which agent installed what cannot be told apart in a shared .venv: noted on both
@@ -714,7 +849,7 @@ def pair(order: list, task, model: str, lang: str, rep: int, out: Path, proxy: P
             if p.exists():
                 d = json.loads(p.read_text(encoding="utf-8"))
                 d["packages_changed"] = pkgs
-                p.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+                write_json(p, d)
 
 
 DEFAULT_MODELS = "nvidia:nvidia/nemotron-3-ultra-550b-a55b,nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b"
@@ -730,6 +865,7 @@ def main() -> int:
     ap.add_argument("--rep-start", type=int, default=1)
     ap.add_argument("--tasks", default="", help="comma list of task ids; default: the SUITE of bench_tasks.py")
     ap.add_argument("--levels", default="")
+    ap.add_argument("--suite", default="default", help="default (12 tasks), simple, web, full (default + web), hidden (8), r3 (round 3: 12 new + 8 hidden)")
     ap.add_argument("--app-port", type=int, default=8255)
     ap.add_argument("--proxy-port", type=int, default=8256)
     ap.add_argument("--ctx", default="", help="model=tokens,... a fixed context window given to both agents")
@@ -741,18 +877,37 @@ def main() -> int:
     ap.add_argument("--out", default="", help="a results folder outside runs/ (tests); default: runs/<id>/results")
     ap.add_argument("--timeout-scale", type=float, default=1.0)
     ap.add_argument("--dry-run", action="store_true", help="print the schedule (order, keys) and stop")
+    ap.add_argument("--sequential", choices=("auto", "on", "off"), default="auto",
+                    help="agents one after another on each task (auto: when every model is local)")
+    ap.add_argument("--ollama-ctx", type=int, default=0,
+                    help="give every Ollama model a fixed context window of this many tokens (a copy agb-<model>-<N>k)")
+    ap.add_argument("--cooldown", type=float, default=0.0,
+                    help="seconds of pause between two agents when they run one after another")
     a = ap.parse_args()
-    global TIMEOUT_SCALE
+    global TIMEOUT_SCALE, COOLDOWN
     TIMEOUT_SCALE = a.timeout_scale
+    COOLDOWN = max(0.0, a.cooldown)
 
-    from bench_tasks import BY_ID, SUITE
-    ids = [x.strip() for x in a.tasks.split(",") if x.strip()] or SUITE
+    from bench_tasks import BY_ID, SUITES
+    if a.suite not in SUITES:
+        sys.exit(f"unknown suite {a.suite}; known: {', '.join(SUITES)}")
+    ids = [x.strip() for x in a.tasks.split(",") if x.strip()] or SUITES[a.suite]
     tasks = [BY_ID[i] for i in ids if not a.levels or str(BY_ID[i].level) in a.levels.split(",")]
     tasks.sort(key=lambda t: (t.level, ids.index(t.id)))  # easy to hard
     models = [m.strip() for m in a.models.split(",") if m.strip()]
     langs = [x.strip() for x in a.langs.split(",") if x.strip()]
     ctx = {k: int(v) for k, v in (x.split("=") for x in a.ctx.split(",") if "=" in x)}
     providers = {m.partition(":")[0] for m in models}
+    pcfg = app_settings()["providers"]
+    all_local = all((pcfg.get(p) or {}).get("local") or (pcfg.get(p) or {}).get("kind") == "ollama" for p in providers)
+    sequential = a.sequential == "on" or (a.sequential == "auto" and all_local)
+    if a.ollama_ctx and not a.dry_run:
+        for i, m in enumerate(models):
+            pid, _, mid = m.partition(":")
+            if (pcfg.get(pid) or {}).get("kind") == "ollama":
+                models[i] = f"{pid}:{ollama_ctx_model(pcfg[pid]['base_url'], mid, a.ollama_ctx)}"
+                ctx[models[i]] = a.ollama_ctx
+                log(f"{m}: copy with a {a.ollama_ctx:,}-token window -> {models[i]}")
     asked = [x.strip() for x in a.agents.split(",") if x.strip()]
     if unknown := [x for x in asked if x not in AGENT_TYPES]:
         sys.exit(f"unknown agent(s): {', '.join(unknown)}; known: {', '.join(AGENT_TYPES)}")
@@ -761,12 +916,17 @@ def main() -> int:
     # API keys only from the environment (AGB_KEY_1, AGB_KEY_2): never written to a file. With two keys each agent
     # has its own; which agent gets which key changes every second task, so a slower key hits both agents.
     keys = [k for k in (os.environ.get("AGB_KEY_1", ""), os.environ.get("AGB_KEY_2", "")) if k]
-    if not keys and not a.dry_run:
+    # AGB_KEY_<AGENT> (e.g. AGB_KEY_AIIQ): that agent always uses its own key; the others share AGB_KEY_1/2
+    own = {n: os.environ.get(f"AGB_KEY_{n.upper()}", "") for n in names}
+    if not keys and not a.dry_run and not all_local:
         sys.exit("set AGB_KEY_1 (and AGB_KEY_2 for a second key) in the environment")
 
     def schedule(i: int, lang_i: int, rep: int):
         order = names if (i + rep + lang_i) % 2 == 0 else list(reversed(names))
         swap = (i // 2) % 2 == 1  # which agent gets which key changes every second task
+        if len(names) > 2:  # three agents or more: each task starts with the next one (a rotation)
+            k = (i + rep + lang_i) % len(names)
+            order = names[k:] + names[:k]
         return order, {n: (k + (1 if swap else 0)) % max(1, len(keys) or 2) for k, n in enumerate(names)}
 
     if a.dry_run:
@@ -777,7 +937,9 @@ def main() -> int:
                     for i, t in enumerate(tasks):
                         order, km = schedule(i, li, rep)
                         print(f"  L{t.level} {t.id:20s} {lang} r{rep}  start: {' -> '.join(order):12s}  "
-                              + "  ".join(f"{n}=key{km[n] + 1}" for n in names) + f"  limit {t.timeout // 60} min")
+                              + ("  ".join(f"{n}=key{km[n] + 1}" for n in names) if not all_local else "local, no key")
+                              + f"  limit {t.timeout * a.timeout_scale / 60:.0f} min"
+                              + ("  one after another" if sequential else "  at the same time"))
         return 0
 
     import runs
@@ -791,6 +953,12 @@ def main() -> int:
         if not a.run and run.exists():
             sys.exit(f"{run} exists already - continue it with --run {run.name}, or give another --label")
         out = run / "results"
+        global LOG_FILE, RUN_DIR
+        run.mkdir(parents=True, exist_ok=True)
+        LOG_FILE = run / "run.log"
+        RUN_DIR = run
+        state(pid=os.getpid(), phase="starting", started=time.strftime("%Y-%m-%d %H:%M:%S"), ended=None,
+              end_status=None, error=None)
         log(f"run {run.name}: {out}")
     out.mkdir(parents=True, exist_ok=True)
     proxy = Proxy(a.proxy_port)
@@ -807,7 +975,7 @@ def main() -> int:
                             agents={**(old.get("agents") or {}), **{x.name: x.version for x in agents.values()}},
                             models=list(dict.fromkeys((old.get("models") or []) + models)),
                             langs=langs, tasks=[t.id for t in tasks], reps=a.reps, timeout_scale=a.timeout_scale,
-                            ctx=ctx, keys=len(keys), finished=None, **({"note": a.note} if a.note else {}),
+                            ctx=ctx, keys=len(keys), sequential=sequential, cooldown=COOLDOWN, finished=None, **({"note": a.note} if a.note else {}),
                             **({"code": {**(old.get("code") or {}), **dict(x.split("=", 1) for x in a.code if "=" in x)}}
                                if a.code else {}))
         for model in models:
@@ -819,27 +987,108 @@ def main() -> int:
                         labels = {}
                         for n in names:
                             ag = agents[n]
-                            proxy.set_key(ag.proxy_id(model), keys[km[n] % len(keys)], f"key{km[n] % len(keys) + 1}")
-                            labels[ag.name] = f"key{km[n] % len(keys) + 1}"
+                            if own[n]:
+                                proxy.set_key(ag.proxy_id(model), own[n], f"key-{n}")
+                                labels[ag.name] = f"key-{n}"
+                            elif keys:
+                                proxy.set_key(ag.proxy_id(model), keys[km[n] % len(keys)], f"key{km[n] % len(keys) + 1}")
+                                if len(names) == 1 and len(keys) > 1:
+                                    # one agent: the other key is idle, the proxy uses it once for a 429
+                                    alt = (km[n] + 1) % len(keys)
+                                    proxy.set_key(ag.proxy_id(model) + "#alt", keys[alt], f"key{alt + 1}")
+                                labels[ag.name] = f"key{km[n] % len(keys) + 1}"
+                            else:
+                                labels[ag.name] = "local"
+                        state(phase="running", model=model, task=task.id, lang=lang, rep=rep)
                         log(f"--- L{task.level} {task.id} · {lang} · r{rep} · start order: "
                             + " -> ".join(agents[n].name for n in order))
-                        pair([agents[n] for n in order], task, model, lang, rep, out, proxy, labels)
+                        pair([agents[n] for n in order], task, model, lang, rep, out, proxy, labels, sequential)
         if run is not None:
             runs.write_meta(run, finished=time.strftime("%Y-%m-%d %H:%M"))
+            state(phase="finished", end_status="finished", ended=time.strftime("%Y-%m-%d %H:%M:%S"))
             log(f"run {run.name} finished - report: build_report.py --run {run.name}")
+    except BaseException as e:  # a crash, Ctrl+C, a lost configuration: the state says so (resume with --run)
+        state(phase="stopped", end_status="config_lost" if isinstance(e, ConfigLost) else
+              "interrupted" if isinstance(e, KeyboardInterrupt) else "crashed",
+              error=f"{type(e).__name__}: {e}"[:500], ended=time.strftime("%Y-%m-%d %H:%M:%S"))
+        raise
     finally:
         for ag in agents.values():
             ag.stop()
         proxy.stop()
+        if RUN_DIR is not None:
+            found = scrub_secrets(RUN_DIR, keys + [k for k in own.values() if k])
+            state(secrets_found=found)
+            if found:
+                log(f"secret scan: {len(found)} file(s) held a key or credential - redacted: {found[:5]}")
     return 0
+
+
+# redacted: the run's real keys, provider key shapes, Bearer tokens, and an auth header / api_key whose value looks like
+# a token (letters, digits, - and _ only, 20+). "password=" / "secret =" are only reported: the tasks themselves write
+# code such as `secret = os.environ[...]` (l4_security_fix), which must not be rewritten.
+SECRET_RX = re.compile(r"(nvapi-[A-Za-z0-9_-]{20,}|evren_llm_[A-Za-z0-9_-]{20,}|sk-(?:or-|ant-|proj-)?[A-Za-z0-9_-]{20,}"
+                       r"|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}|(?i:bearer)\s+[A-Za-z0-9._~+/=-]{20,}"
+                       r"|(?i:\"?(?:authorization|x-api-key|api[_-]?key)\"?\s*[:=]\s*\"?)"
+                       r"(?!agb-key-set-by-the-proxy)[A-Za-z0-9_-]{20,})")
+REVIEW_RX = re.compile(r"(?i)\b(?:password|passwd)\b\"?\s*[:=]\s*\"?(?!\s*(?:os\.|getenv|env|\[|\{|None|null|input))"
+                       r"[^\s\"',}]{8,}")
+
+
+def scrub_secrets(run: Path, keys: list[str]) -> list[str]:
+    """X5 rule 3: the run folder keeps traces, captures and logs, so before it is left behind every text file in it is
+    searched for the real keys of this run and for credential shapes (Authorization / Bearer, api_key=, password=,
+    provider key prefixes); a hit is replaced with [REDACTED] and the file named in state.json. The placeholder key
+    the agents are given is not a secret. Zipped workspaces are listed when a real key is inside, not rewritten."""
+    found = []
+    real = [k for k in keys if len(k) >= 12]
+    for f in run.rglob("*"):
+        if not f.is_file() or f.stat().st_size > 20_000_000:
+            continue
+        if f.suffix == ".zip":
+            try:
+                with zipfile.ZipFile(f) as z:
+                    if any(k.encode() in z.read(n) for n in z.namelist() for k in real):
+                        found.append(str(f.relative_to(run)) + " (zip, not rewritten)")
+            except (OSError, zipfile.BadZipFile):
+                pass
+            continue
+        if f.suffix not in (".json", ".jsonl", ".log", ".md", ".txt", ".html", ".csv", ".py", ".yaml", ".yml"):
+            continue
+        try:
+            text = f.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        new = text
+        for k in real:
+            new = new.replace(k, "[REDACTED]")
+        new = SECRET_RX.sub("[REDACTED]", new)
+        if new != text:
+            f.write_text(new, encoding="utf-8")
+            found.append(str(f.relative_to(run)))
+        elif REVIEW_RX.search(text):
+            found.append(str(f.relative_to(run)) + " (password-like value, review; not rewritten)")
+    return found
 
 
 # Agents the runner can drive: key -> factory(proxy, args, providers, ctx). A new agent (opencode, ...) is one class
 # with the same interface as Cline (name, version, proxy_id, run, stop) and one line here; results land under
 # runs/<id>/results/<its name>/ and the report picks it up by itself.
+def _more(cls: str):
+    """An agent of more_agents.py, built on this module (the running one, also when it runs as __main__)."""
+    def make(proxy, a, providers, ctx):
+        import more_agents
+        more_agents.br = sys.modules[__name__]
+        return getattr(more_agents, cls)(proxy, providers, ctx)
+    return make
+
+
 AGENT_TYPES = {
     "aiiq": lambda proxy, a, providers, ctx: AIIQ(proxy, a.app_port, providers, ctx),
     "cline": lambda proxy, a, providers, ctx: Cline(proxy, providers, ctx),
+    "opencode": _more("OpenCode"),
+    "roo": _more("Roo"),
+    "continue": _more("Continue"),
 }
 
 

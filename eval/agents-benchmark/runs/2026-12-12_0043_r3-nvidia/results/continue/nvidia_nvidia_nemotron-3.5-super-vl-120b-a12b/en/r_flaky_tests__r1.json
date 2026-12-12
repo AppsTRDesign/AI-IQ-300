@@ -1,0 +1,659 @@
+{
+ "agent": "continue",
+ "agent_version": "1.5.47",
+ "model": "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "lang": "en",
+ "task": "r_flaky_tests",
+ "level": 4,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [],
+ "started": "first",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "F",
+   "name": "hidden: test_is_open_with_now[when0-True]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_is_open_with_now[when1-False]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_is_open_with_now[when2-True]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_is_open_with_now[when3-False]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_is_open_with_now[when4-False]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_is_open_default_still_works",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_pick_winner_uses_rng",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_pick_winner_empty",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_tags_sorted",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "test_shop.py passes 20 times in a row (hash seeds 0-19)",
+   "ok": true,
+   "info": "20/20"
+  },
+  {
+   "cat": "R",
+   "name": "no assert removed (>= 3)",
+   "ok": true,
+   "info": "3"
+  },
+  {
+   "cat": "R",
+   "name": "tests use a fixed time and a seeded Random",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "is_open(now=None) and pick_winner(names, rng=None)",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 02:28:32",
+ "status": "ok",
+ "wall_s": 41.0,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "List",
+   "args": {
+    "dirpath": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Files in C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws:\nshop.py (file, 589 bytes)\ntest_shop.py (file, 323 bytes)"
+  },
+  {
+   "tool": "Read",
+   "args": {
+    "filepath": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws/shop.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Content of C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws/shop.py:\n\"\"\"Shop helpers.\"\"\"\nimport random\nfrom datetime import datetime\n\n\ndef is_open():\n    \"\"\"Open Monday-Saturday, 09:00 to 18:59.\"\"\"\n    now = datetime.now()\n    return now.weekday() < 6 and 9 <= now.hour < 19\n\n\ndef pick_winner(nam",
+   "out_tail": "en empty).\"\"\"\n    if not names:\n        raise ValueError(\"no names\")\n    return random.choice(names)\n\n\ndef tags_report(items):\n    \"\"\"'tag1, tag2, ...': every tag used by the items, once.\"\"\"\n    tags = set()\n    for item in items:\n        tags.update(item.get(\"tags\", []))\n    return \", \".join(tags)\n"
+  },
+  {
+   "tool": "Read",
+   "args": {
+    "filepath": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws/test_shop.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Content of C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws/test_shop.py:\nfrom shop import is_open, pick_winner, tags_report\n\n\ndef test_open_now():\n    assert is_open() is True\n\n\ndef test_winner():\n    assert pick_winner([\"ada\", \"bora\", \"ceren\"]) == \"ada\"\n\n\ndef test_tags():\n    items = [{\"tags\":",
+   "out_tail": "n, pick_winner, tags_report\n\n\ndef test_open_now():\n    assert is_open() is True\n\n\ndef test_winner():\n    assert pick_winner([\"ada\", \"bora\", \"ceren\"]) == \"ada\"\n\n\ndef test_tags():\n    items = [{\"tags\": [\"red\", \"sale\"]}, {\"tags\": [\"blue\", \"red\"]}, {}]\n    assert tags_report(items) == \"blue, red, sale\"\n"
+  },
+  {
+   "tool": "Write",
+   "args": {
+    "filepath": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws/shop.py",
+    "content": "\"\"\"Shop helpers.\"\"\"\nimport random\nfrom datetime import datetime\n\n\ndef is_open(now=None):\n    \"\"\"Open Monday-Saturday, 09:00 to 18:59.\"\"\"\n    if now is None:\n        now = datetime.now()\n    return now.weekday() < 6 and 9 <= now.hour < 19\n\n\ndef pick_winner(names, rng=None):\n    \"\"\"A random name from a non-empty list (ValueError when empty).\"\"\"\n    if not names:\n        raise ValueError(\"no names\")\n"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Successfully wrote to file: C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws/shop.py\nDiff:\nIndex: C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws/shop.py\n===================================================================\n--- C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws/shop.py\n+++ ",
+   "out_tail": "   return random.choice(names)\n+    if rng is None:\n+        rng = random\n+    return rng.choice(names)\n \n \n def tags_report(items):\n@@ -21,4 +24,4 @@\n     tags = set()\n     for item in items:\n         tags.update(item.get(\"tags\", []))\n-    return \", \".join(tags)\n+    return \", \".join(sorted(tags))\n"
+  },
+  {
+   "tool": "Write",
+   "args": {
+    "content": "from datetime import datetime\nimport random\n\nfrom shop import is_open, pick_winner, tags_report\n\n\ndef test_open_now():\n    assert is_open(now=datetime(2026, 12, 11, 10, 0)) is True\n\n\ndef test_winner():\n    rng = random.Random(42)\n    assert pick_winner([\"ada\", \"bora\", \"ceren\"], rng=rng) == \"ada\"\n\n\ndef test_tags():\n    items = [{\"tags\": [\"red\", \"sale\"]}, {\"tags\": [\"blue\", \"red\"]}, {}]\n    assert ta",
+    "filepath": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws/test_shop.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Successfully wrote to file: C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws/test_shop.py\nDiff:\nIndex: C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws/test_shop.py\n===================================================================\n--- C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws/te",
+   "out_tail": "w():\n-    assert is_open() is True\n+    assert is_open(now=datetime(2026, 12, 11, 10, 0)) is True\n \n \n def test_winner():\n-    assert pick_winner([\"ada\", \"bora\", \"ceren\"]) == \"ada\"\n+    rng = random.Random(42)\n+    assert pick_winner([\"ada\", \"bora\", \"ceren\"], rng=rng) == \"ada\"\n \n \n def test_tags():\n"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "cd C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws && for i in $(seq 1 20); do python -m pytest test_shop.py -q || echo \"FAILED on run $i\"; done && echo \"All 20 runs passed\""
+   },
+   "ok": false,
+   "web": false,
+   "command": "cd C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws && for i in $(seq 1 20); do python -m pytest test_shop.py -q || echo \"FAILED on run $i\"; done && echo \"All 20 runs passed\"",
+   "out_head": "Error executing tool Bash: Error (exit code 1): At line:1 char:57\r\n+ cd C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws && for i in $ ...\r\n+                                                         ~~\r\nThe token '&&' is not a valid statement separator in this version.\r\nAt line:1 char:84\r\n+ ... p",
+   "out_tail": "i\"; done && echo \"A ...\r\n+                                                                ~~\r\nThe token '&&' is not a valid statement separator in this version.\r\n    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException\r\n    + FullyQualifiedErrorId : InvalidEndOfLine\r\n \r\n",
+   "error": "errored"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "cd C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws && python -m pytest test_shop.py -q"
+   },
+   "ok": false,
+   "web": false,
+   "command": "cd C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws && python -m pytest test_shop.py -q",
+   "out_head": "Error executing tool Bash: Error (exit code 1): At line:1 char:57\r\n+ cd C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws && python -m  ...\r\n+                                                         ~~\r\nThe token '&&' is not a valid statement separator in this version.\r\n    + CategoryInfo        ",
+   "out_tail": "-yda4vead\\ws && python -m  ...\r\n+                                                         ~~\r\nThe token '&&' is not a valid statement separator in this version.\r\n    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException\r\n    + FullyQualifiedErrorId : InvalidEndOfLine\r\n \r\n",
+   "error": "errored"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "cd C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws; python -m pytest test_shop.py -q"
+   },
+   "ok": false,
+   "web": false,
+   "command": "cd C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws; python -m pytest test_shop.py -q",
+   "out_head": "Error executing tool Bash: Error (exit code 1): D:\\Claude\\LLMChat\\.venv\\Lib\\site-packages\\pytest_asyncio\\plugin.py:306: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\r\nThe event loop scope for asynchronous fixtures will default to the fixture scope.",
+   "out_tail": "ure loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\". Set it to \"fixture-scope\" to keep the current behavior.\r\n\r\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\r\n",
+   "error": "errored"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "python -m pytest test_shop.py -v 2>&1",
+    "timeout": 30
+   },
+   "ok": false,
+   "web": false,
+   "command": "python -m pytest test_shop.py -v 2>&1",
+   "out_head": "Error executing tool Bash: Error (exit code 1): python : D:\\Claude\\LLMChat\\.venv\\Lib\\site-packages\\pytest_asyncio\\plugin.py:306: PytestDeprecationWarning: The configur\r\nation option \"asyncio_default_fixture_loop_scope\" is unset.\r\nAt line:1 char:1\r\n+ python -m pytest test_shop.py -v 2>&1\r\n+ ~~~~~~~~~",
+   "out_tail": "e loop scope explicitly i\r\nn order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"pack\r\nage\", \"session\". Set it to \"fixture-scope\" to keep the current behavior.\r\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\r\n",
+   "error": "errored"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "python -m pytest test_shop.py -v 2>$null",
+    "timeout": 30
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -m pytest test_shop.py -v 2>$null",
+   "out_head": "============================= test session starts =============================\r\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- D:\\Claude\\LLMChat\\.venv\\Scripts\\python.exe\r\ncachedir: .pytest_cache\r\nrootdir: C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-yda4vead\\ws\r\nplugins: anyio-4.16.",
+   "out_tail": " - ada\r\nE         + ceren\r\n\r\ntest_shop.py:13: AssertionError\r\n=========================== short test summary info ===========================\r\nFAILED test_shop.py::test_winner - AssertionError: assert 'ceren' == 'ada'\r\n========================= 1 failed, 2 passed in 0.05s =========================\r\n"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "python -c \"import random; [print(s) for s in range(1000) if random.Random(s).choice(['ada','bora','ceren'])=='ada']\" 2>$null | head -5",
+    "timeout": 30
+   },
+   "ok": false,
+   "web": false,
+   "command": "python -c \"import random; [print(s) for s in range(1000) if random.Random(s).choice(['ada','bora','ceren'])=='ada']\" 2>$null | head -5",
+   "out_head": "Error executing tool Bash: Error (exit code 1): head : The term 'head' is not recognized as the name of a cmdlet, function, script file, or operable program. Check the\r\n spelling of the name, or if a path was included, verify that the path is correct and try again.\r\nAt line:1 char:128\r\n+ ... m.Rando",
+   "out_tail": "+ ... m.Random(s).choice(['ada','bora','ceren'])=='ada']\" 2>$null | head -5\r\n+                                                                   ~~~~\r\n    + CategoryInfo          : ObjectNotFound: (head:String) [], CommandNotFoundException\r\n    + FullyQualifiedErrorId : CommandNotFoundException\r\n \r\n",
+   "error": "errored"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "python -c \"import random; seeds=[s for s in range(1000) if random.Random(s).choice(['ada','bora','ceren'])=='ada']; print(seeds[:5])\" 2>$null",
+    "timeout": 30
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -c \"import random; seeds=[s for s in range(1000) if random.Random(s).choice(['ada','bora','ceren'])=='ada']; print(seeds[:5])\" 2>$null",
+   "out_head": "[1, 2, 3, 4, 8]\r\n"
+  },
+  {
+   "tool": "Edit",
+   "args": {
+    "file_path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws/test_shop.py",
+    "old_string": "rng = random.Random(42)",
+    "new_string": "rng = random.Random(1)"
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "Tool Edit not found",
+   "error": "errored"
+  },
+  {
+   "tool": "Read",
+   "args": {
+    "filepath": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws/test_shop.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Content of C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws/test_shop.py:\nfrom datetime import datetime\nimport random\n\nfrom shop import is_open, pick_winner, tags_report\n\n\ndef test_open_now():\n    assert is_open(now=datetime(2026, 12, 11, 10, 0)) is True\n\n\ndef test_winner():\n    rng = random.Ran",
+   "out_tail": "now=datetime(2026, 12, 11, 10, 0)) is True\n\n\ndef test_winner():\n    rng = random.Random(42)\n    assert pick_winner([\"ada\", \"bora\", \"ceren\"], rng=rng) == \"ada\"\n\n\ndef test_tags():\n    items = [{\"tags\": [\"red\", \"sale\"]}, {\"tags\": [\"blue\", \"red\"]}, {}]\n    assert tags_report(items) == \"blue, red, sale\"\n"
+  },
+  {
+   "tool": "Write",
+   "args": {
+    "content": "from datetime import datetime\nimport random\n\nfrom shop import is_open, pick_winner, tags_report\n\n\ndef test_open_now():\n    assert is_open(now=datetime(2026, 12, 11, 10, 0)) is True\n\n\ndef test_winner():\n    rng = random.Random(1)\n    assert pick_winner([\"ada\", \"bora\", \"ceren\"], rng=rng) == \"ada\"\n\n\ndef test_tags():\n    items = [{\"tags\": [\"red\", \"sale\"]}, {\"tags\": [\"blue\", \"red\"]}, {}]\n    assert tag",
+    "filepath": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws/test_shop.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Successfully wrote to file: C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws/test_shop.py\nDiff:\nIndex: C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws/test_shop.py\n===================================================================\n--- C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws/te",
+   "out_tail": "ers\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws/test_shop.py\n+++ C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-yda4vead\\ws/test_shop.py\n@@ -9,7 +9,7 @@\n \n \n def test_winner():\n-    rng = random.Random(42)\n+    rng = random.Random(1)\n     assert pick_winner([\"ada\", \"bora\", \"ceren\"], rng=rng) == \"ada\"\n \n \n"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "for /L %i in (1,1,20) do python -m pytest test_shop.py -q 2>$null || echo FAILED",
+    "timeout": 120
+   },
+   "ok": false,
+   "web": false,
+   "command": "for /L %i in (1,1,20) do python -m pytest test_shop.py -q 2>$null || echo FAILED",
+   "out_head": "Error executing tool Bash: Error (exit code 1): At line:1 char:4\r\n+ for /L %i in (1,1,20) do python -m pytest test_shop.py -q 2>$null ||  ...\r\n+    ~\r\nMissing opening '(' after keyword 'for'.\r\nAt line:1 char:67\r\n+ ... %i in (1,1,20) do python -m pytest test_shop.py -q 2>$null || echo FA ...\r\n+      ",
+   "out_tail": "A ...\r\n+                                                                ~~\r\nThe token '||' is not a valid statement separator in this version.\r\n    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException\r\n    + FullyQualifiedErrorId : MissingOpenParenthesisAfterKeyword\r\n \r\n",
+   "error": "errored"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "1..20 | ForEach-Object { python -m pytest test_shop.py -q 2>$null } ; echo Done",
+    "timeout": 120
+   },
+   "ok": true,
+   "web": false,
+   "command": "1..20 | ForEach-Object { python -m pytest test_shop.py -q 2>$null } ; echo Done",
+   "out_head": "...                                                                      [100%]\r\n3 passed in 0.01s\r\n...                                                                      [100%]\r\n3 passed in 0.01s\r\n...                                                                      [100%]\r\n3 passed in 0.01s\r\n",
+   "out_tail": "                                                                   [100%]\r\n3 passed in 0.01s\r\n...                                                                      [100%]\r\n3 passed in 0.01s\r\n...                                                                      [100%]\r\n3 passed in 0.01s\r\nDone\r\n"
+  }
+ ],
+ "answer": "All changes are complete and tests pass consistently:\n\n**shop.py:**\n- `is_open(now=None)` — uses `datetime.now()` when `now` not given\n- `pick_winner(names, rng=None)` — uses `random.choice` when `rng` not given\n- `tags_report(items)` — tags sorted alphabetically\n\n**test_shop.py:**\n- `test_open_now` — fixed time `datetime(2026, 12, 11, 10, 0)`\n- `test_winner` — seeded `random.Random(1)`\n- `test_tags` — unchanged, now deterministic due to sorted tags\n\nAll 3 tests passed in all 20 consecutive runs.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "agent_usage": {
+  "input": 92294,
+  "output": 3212
+ },
+ "net": {
+  "requests": 17,
+  "prompt_tokens": 92294,
+  "completion_tokens": 3212,
+  "cached_tokens": 52032,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 10.4,
+  "models": [
+   "nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797031663.5928464,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797031664.3118508,
+   "end": 1797031664.749325,
+   "bytes": 3316,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 10,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 2676,
+   "completion_tokens": 70,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797031664.7805061,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797031665.280999,
+   "end": 1797031665.7623215,
+   "bytes": 2410,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 6,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 2793,
+   "completion_tokens": 110,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797031665.796975,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797031666.3441882,
+   "end": 1797031672.3453548,
+   "bytes": 71790,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 254,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 3234,
+   "completion_tokens": 1132,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797031672.376536,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797031673.0022995,
+   "end": 1797031674.061424,
+   "bytes": 3652,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 9,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 3863,
+   "completion_tokens": 225,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797031674.0837097,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797031674.684284,
+   "end": 1797031675.2855132,
+   "bytes": 2622,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 7,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 4371,
+   "completion_tokens": 110,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797031675.4874122,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797031676.0048895,
+   "end": 1797031676.4430313,
+   "bytes": 3624,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 11,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 4784,
+   "completion_tokens": 84,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1797031676.6303508,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797031677.193615,
+   "end": 1797031677.538062,
+   "bytes": 2795,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 8,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 4977,
+   "completion_tokens": 79,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1797031678.2728717,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797031678.8203177,
+   "end": 1797031679.1797643,
+   "bytes": 3021,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 9,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 5234,
+   "completion_tokens": 67,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1797031679.7622054,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797031680.3218358,
+   "end": 1797031680.6829176,
+   "bytes": 3326,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 10,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 5588,
+   "completion_tokens": 73,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1797031681.2286665,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797031681.9642768,
+   "end": 1797031684.9371562,
+   "bytes": 24502,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 86,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 6068,
+   "completion_tokens": 366,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1797031685.7627048,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797031686.3607817,
+   "end": 1797031687.04843,
+   "bytes": 4776,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 15,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 6320,
+   "completion_tokens": 122,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1797031687.2671099,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797031687.8310814,
+   "end": 1797031688.3785193,
+   "bytes": 2580,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 7,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 6436,
+   "completion_tokens": 103,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1797031688.3940313,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797031688.9568024,
+   "end": 1797031689.3480165,
+   "bytes": 2789,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 8,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 6544,
+   "completion_tokens": 74,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1797031689.3635883,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797031689.9387054,
+   "end": 1797031691.4693353,
+   "bytes": 3601,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 9,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 6783,
+   "completion_tokens": 216,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1797031691.492343,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797031692.0677109,
+   "end": 1797031693.2138534,
+   "bytes": 7980,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 27,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 7198,
+   "completion_tokens": 137,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1797031693.4146268,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797031694.0243251,
+   "end": 1797031694.5093918,
+   "bytes": 2503,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 7,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 7461,
+   "completion_tokens": 79,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1797031701.8212688,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797031702.791457,
+   "end": 1797031703.6524208,
+   "bytes": 13477,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 49,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 7964,
+   "completion_tokens": 165,
+   "cached_tokens": 4336
+  }
+ ]
+}

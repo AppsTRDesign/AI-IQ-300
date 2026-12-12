@@ -1,0 +1,809 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "h_js_wordfreq",
+ "level": 2,
+ "rep": 1,
+ "timeout_s": 900,
+ "tags": [],
+ "started": "first",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "wordfreq.js exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "topWords: sample top 5",
+   "ok": true,
+   "info": "got [[\"deniz\", 4], [\"the\", 4], [\"de\", 3], [\"yol\", 3], [\"2026\", 2]] want [[\"deniz\", 4], [\"the\", 4], [\"de\", 3], [\"yol\", 3], [\"2026\", 2]]"
+  },
+  {
+   "cat": "F",
+   "name": "topWords: Turkish I / İ lower-casing",
+   "ok": true,
+   "info": "got [[\"istanbul\", 2], [\"ıstanbul\", 2]] want [[\"istanbul\", 2], [\"ıstanbul\", 2]]"
+  },
+  {
+   "cat": "F",
+   "name": "topWords: empty text",
+   "ok": true,
+   "info": "got [] want []"
+  },
+  {
+   "cat": "F",
+   "name": "topWords: no words",
+   "ok": true,
+   "info": "got [] want []"
+  },
+  {
+   "cat": "F",
+   "name": "topWords: ties by word",
+   "ok": true,
+   "info": "got [[\"a\", 3], [\"b\", 2]] want [[\"a\", 3], [\"b\", 2]]"
+  },
+  {
+   "cat": "F",
+   "name": "topWords: letters and digits only",
+   "ok": true,
+   "info": "got [[\"x1\", 3], [\"2\", 2], [\"y\", 2]] want [[\"x1\", 3], [\"2\", 2], [\"y\", 2]]"
+  },
+  {
+   "cat": "F",
+   "name": "CLI --top 3 prints word<TAB>count",
+   "ok": true,
+   "info": "rc=0 'deniz\\t4\\nthe\\t4\\nde\\t3'"
+  },
+  {
+   "cat": "F",
+   "name": "CLI default is 10 lines",
+   "ok": true,
+   "info": "10 lines"
+  },
+  {
+   "cat": "F",
+   "name": "missing file: stderr and exit 1",
+   "ok": true,
+   "info": "rc=1"
+  },
+  {
+   "cat": "R",
+   "name": "test/wordfreq.test.js uses node:test",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "`node --test` passes",
+   "ok": true,
+   "info": "rc=0"
+  },
+  {
+   "cat": "Q",
+   "name": "no packages installed",
+   "ok": true,
+   "info": ""
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 17:57:38",
+ "status": "ok",
+ "wall_s": 328.5,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "wordfreq.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "test/wordfreq.test.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "node",
+    "cwd": "."
+   },
+   "ok": false,
+   "web": false,
+   "command": "\n--test\n",
+   "out_head": "exit_code=1 state=failed\n▶ topWords\n  ✖ returns empty array for empty string (1.2789ms)\n  ✖ returns empty array for whitespace only (0.1274ms)\n  ✖ returns empty array for punctuation only (0.0845ms)\n  ✖ counts simple words case-insensitively (0.1701ms)\n  ✖ handles Turkish I/İ correctly (0.1167ms)\n  ",
+   "out_tail": "/test_runner/test:974:18)\n      at Test.postRun (node:internal/test_runner/test:1542:19)\n      at Test.run (node:internal/test_runner/test:1467:12)\n      at async Suite.processPendingSubtests (node:internal/test_runner/test:974:7)\n\ntest at test\\wordfreq.test.js:80:3\n✖ handles hyphens as separators (",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ at Suite.processPendingSubtests (node:internal/test_runner/test:974:18) ⏎ at Test.postRun (node:internal/test_runner/test:1542:19) ⏎ at Test.run (node:internal/test_runner/test:1467:12) ⏎ at async Suite.processPendingSubtests (node:internal/test_runner/test:974:7) ⏎ test at test\\wordfreq.test.js:80:3 ⏎ ✖ handles hyphens as separators ("
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "test/wordfreq.test.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "node",
+    "cwd": "."
+   },
+   "ok": false,
+   "web": false,
+   "command": "\n--test\n",
+   "out_head": "exit_code=1 state=failed\n▶ topWords\n  ✔ returns empty array for empty string (1.4582ms)\n  ✔ returns empty array for whitespace only (0.1334ms)\n  ✔ returns empty array for punctuation only (0.0841ms)\n  ✔ counts simple words case-insensitively (0.2006ms)\n  ✖ handles Turkish I/İ correctly (0.9955ms)\n  ",
+   "out_tail": "d: [ [ 'hello', 1 ], [ 'world', 1 ], [ 'test', 2 ] ],\n    operator: 'deepStrictEqual',\n    diff: 'simple'\n  }\n\ntest at test\\wordfreq.test.js:71:3\n✖ handles mixed Turkish and English (0.6433ms)\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n  + actual - expected\n  \n    [",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ } ⏎ test at test\\wordfreq.test.js:71:3 ⏎ ✖ handles mixed Turkish and English (0.6433ms) ⏎ AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal: ⏎ + actual - expected ⏎ ["
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "wordfreq.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "wordfreq.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "node",
+    "cwd": "."
+   },
+   "ok": false,
+   "web": false,
+   "command": "\n--test\n",
+   "out_head": "exit_code=1 state=failed\n▶ topWords\n  ✔ returns empty array for empty string (1.5176ms)\n  ✔ returns empty array for whitespace only (0.5203ms)\n  ✔ returns empty array for punctuation only (0.0748ms)\n  ✔ counts simple words case-insensitively (0.1901ms)\n  ✖ handles Turkish I/İ correctly (2.2193ms)\n  ",
+   "out_tail": "d: [ [ 'hello', 1 ], [ 'world', 1 ], [ 'test', 2 ] ],\n    operator: 'deepStrictEqual',\n    diff: 'simple'\n  }\n\ntest at test\\wordfreq.test.js:71:3\n✖ handles mixed Turkish and English (0.7564ms)\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n  + actual - expected\n  \n    [",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ } ⏎ test at test\\wordfreq.test.js:71:3 ⏎ ✖ handles mixed Turkish and English (0.7564ms) ⏎ AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal: ⏎ + actual - expected ⏎ ["
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "test/wordfreq.test.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "test/wordfreq.test.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "test/wordfreq.test.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "test/wordfreq.test.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "test/wordfreq.test.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "node",
+    "cwd": "."
+   },
+   "ok": false,
+   "web": false,
+   "command": "\n--test\n",
+   "out_head": "exit_code=1 state=failed\n▶ topWords\n  ✔ returns empty array for empty string (1.4544ms)\n  ✔ returns empty array for whitespace only (0.4957ms)\n  ✔ returns empty array for punctuation only (0.0728ms)\n  ✔ counts simple words case-insensitively (0.1911ms)\n  ✖ handles Turkish I/İ correctly (2.2484ms)\n  ",
+   "out_tail": "urkish rules: I->ı, İ->i, ı->ı, i->i\n    28 |     // Istanbul -> ıstanbul, İSTANBUL -> istanbul, ıstanbul -> ıstanbul, i̇stanbul -> i̇stanbul\n>   29 |     assert.deepStrictEqual(result, [\n    30 |       ['ıstanbul', 2],\n    31 |       ['istanbul', 1],\n    32 |       ['i̇stanbul', 1]\n    33 |     ]);",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ 28 |     // Istanbul -> ıstanbul, İSTANBUL -> istanbul, ıstanbul -> ıstanbul, i̇stanbul -> i̇stanbul ⏎ >   29 |     assert.deepStrictEqual(result, [ ⏎ 30 |       ['ıstanbul', 2], ⏎ 31 |       ['istanbul', 1], ⏎ 32 |       ['i̇stanbul', 1] ⏎ 33 |     ]);"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "node",
+    "cwd": "."
+   },
+   "ok": false,
+   "web": false,
+   "command": "\n-e \"\nconst { topWords } = require('./wordfreq.js');\nconst input = 'Istanbul İSTANBUL ıstanbul i̇stanbul';\nconsole.log('Input chars:', [...input].map(c => c + '=' + c.codePointAt(0).toString(16)));\nconst result = topWords(input, 10);\nconsole.log('Result:', JSON.stringify(result));\n\"\n",
+   "out_head": "exit_code=1 state=failed\n[stderr] D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_1707_f3-check2-aiiq\\_aiiq\\appdata\\chat\\1d20709282ff\\.session\\scripts\\03fde3b271df.js:1\n[stderr] -e \"\n[stderr]    ^\n[stderr] \n[stderr] SyntaxError: Invalid or unexpected token\n[stderr]     at wrapSafe (node:inte",
+   "out_tail": "ine or two before it)]\n>    1 | -e \"\n     2 | const { topWords } = require('./wordfreq.js');\n     3 | const input = 'Istanbul İSTANBUL ıstanbul i̇stanbul';\n     4 | console.log('Input chars:', [...input].map(c => c + '=' + c.codePointAt(0).toString(16)));\n     5 | const result = topWords(input, 10);",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ [App: .session/scripts/03fde3b271df.js lines 1-5 as they are on disk now (> = the reported line; the cause is often a line or two before it)] ⏎ >    1 | -e \" ⏎ 2 | const { topWords } = require('./wordfreq.js'); ⏎ 3 | const input = 'Istanbul İSTANBUL ıstanbul i̇stanbul'; ⏎ 4 | console.log('Input chars:', [...input].map(c => c + '=' + c.codePointAt(0).toString(16))); ⏎ 5 | const result = topWords(input, 10);"
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "debug.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "node",
+    "cwd": "."
+   },
+   "ok": true,
+   "web": false,
+   "command": "\ndebug.js\n",
+   "out_head": "exit_code=0 state=exited\nInput chars: [\n  'I=49', 's=73',  't=74',  'a=61',\n  'n=6e', 'b=62',  'u=75',  'l=6c',\n  ' =20', 'İ=130', 'S=53',  'T=54',\n  'A=41', 'N=4e',  'B=42',  'U=55',\n  'L=4c', ' =20',  'ı=131', 's=73',\n  't=74', 'a=61',  'n=6e',  'b=62',\n  'u=75', 'l=6c',  ' =20',  'i=69',\n  '̇=307",
+   "out_tail": "0', 'S=53',  'T=54',\n  'A=41', 'N=4e',  'B=42',  'U=55',\n  'L=4c', ' =20',  'ı=131', 's=73',\n  't=74', 'a=61',  'n=6e',  'b=62',\n  'u=75', 'l=6c',  ' =20',  'i=69',\n  '̇=307', 's=73',  't=74',  'a=61',\n  'n=6e', 'b=62',  'u=75',  'l=6c'\n]\nResult: [[\"ıstanbul\",2],[\"i\",1],[\"istanbul\",1],[\"stanbul\",1]]"
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "test/wordfreq.test.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "node",
+    "cwd": "."
+   },
+   "ok": false,
+   "web": false,
+   "command": "\n--test\n",
+   "out_head": "exit_code=1 state=failed\n▶ topWords\n  ✔ returns empty array for empty string (1.4014ms)\n  ✔ returns empty array for whitespace only (0.4834ms)\n  ✔ returns empty array for punctuation only (0.0721ms)\n  ✔ counts simple words case-insensitively (0.1785ms)\n  ✖ handles Turkish I/İ correctly (2.2283ms)\n  ",
+   "out_tail": "stanbul, ıstanbul -> ıstanbul\n    29 |     // i̇stanbul has combining dot (U+0307) which is not a letter -> splits to 'i' and 'stanbul'\n>   30 |     assert.deepStrictEqual(result, [\n    31 |       ['ıstanbul', 2],\n    32 |       ['istanbul', 1],\n    33 |       ['i', 1],\n    34 |       ['stanbul', 1]",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ 29 |     // i̇stanbul has combining dot (U+0307) which is not a letter -> splits to 'i' and 'stanbul' ⏎ >   30 |     assert.deepStrictEqual(result, [ ⏎ 31 |       ['ıstanbul', 2], ⏎ 32 |       ['istanbul', 1], ⏎ 33 |       ['i', 1], ⏎ 34 |       ['stanbul', 1]"
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "test/wordfreq.test.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "node",
+    "cwd": "."
+   },
+   "ok": true,
+   "web": false,
+   "command": "\n--test\n",
+   "out_head": "exit_code=0 state=exited\n▶ topWords\n  ✔ returns empty array for empty string (1.4715ms)\n  ✔ returns empty array for whitespace only (0.5488ms)\n  ✔ returns empty array for punctuation only (0.0733ms)\n  ✔ counts simple words case-insensitively (0.2236ms)\n  ✔ handles Turkish I/İ correctly (1.3913ms)\n  ",
+   "out_tail": "s)\n  ✔ handles apostrophes as separators (0.5524ms)\n  ✔ handles hyphens as separators (0.0735ms)\n  ✔ handles newlines and tabs (0.0411ms)\n  ✔ handles very long word runs (0.1016ms)\n✔ topWords (6.4796ms)\nℹ tests 18\nℹ suites 1\nℹ pass 18\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 63.3044"
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "test.txt"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "node",
+    "cwd": "."
+   },
+   "ok": true,
+   "web": false,
+   "command": "\nwordfreq.js test.txt --top 5\n",
+   "out_head": "exit_code=0 state=exited\ntest\t4\nhello\t2\nworld\t2\na\t1\nagain\t1"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "node",
+    "cwd": "."
+   },
+   "ok": false,
+   "web": false,
+   "command": "\nwordfreq.js nonexistent.txt 2>&1; echo \"Exit code: $?\"\n",
+   "out_head": "exit_code=1 state=failed\n[stderr] D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_1707_f3-check2-aiiq\\_aiiq\\appdata\\chat\\1d20709282ff\\.session\\scripts\\742aa27090ed.js:1\n[stderr] wordfreq.js nonexistent.txt 2>&1; echo \"Exit code: $?\"\n[stderr]             ^^^^^^^^^^^\n[stderr] \n[stderr] SyntaxE",
+   "out_tail": ")\n[stderr]     at node:internal/main/run_main_module:33:47\n[stderr] \n[stderr] Node.js v26.13.0\n[App: .session/scripts/742aa27090ed.js lines 1-1 as they are on disk now (> = the reported line; the cause is often a line or two before it)]\n>    1 | wordfreq.js nonexistent.txt 2>&1; echo \"Exit code: $?\"",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ [stderr]     at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5) ⏎ [stderr]     at node:internal/main/run_main_module:33:47 ⏎ [stderr] ⏎ [stderr] Node.js v26.13.0 ⏎ [App: .session/scripts/742aa27090ed.js lines 1-1 as they are on disk now (> = the reported line; the cause is often a line or two before it)] ⏎ >    1 | wordfreq.js nonexistent.txt 2>&1; echo \"Exit code: $?\""
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell",
+    "cwd": "."
+   },
+   "ok": true,
+   "web": false,
+   "command": "\nnode wordfreq.js nonexistent.txt 2>&1; echo \"Exit code: $LASTEXITCODE\"\n",
+   "out_head": "exit_code=0 state=exited\n[stderr] node : Error: cannot read file 'nonexistent.txt'\n[stderr] At D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_1707_f3-check2-aiiq\\_aiiq\\appdata\\chat\\1d20709282ff\\.session\n[stderr] \\scripts\\37905d06ef19.ps1:32 char:1\n[stderr] + node wordfreq.js nonexistent.txt",
+   "out_tail": "existent.txt 2>&1; echo \"Exit code: $LASTEXITCODE ...\n[stderr] + ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n[stderr]     + CategoryInfo          : NotSpecified: (Error: cannot r...onexistent.txt':String) [], RemoteException\n[stderr]     + FullyQualifiedErrorId : NativeCommandError\n[stderr]  \nExit code: 1"
+  },
+  {
+   "tool": "delete_file",
+   "args": {
+    "path": "debug.js"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "delete_file",
+   "args": {
+    "path": "test.txt"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "make_doc",
+   "args": {
+    "type": "docx",
+    "path": "wordfreq-report.docx",
+    "theme": "corporate"
+   },
+   "ok": true,
+   "web": false
+  }
+ ],
+ "answer": "Done. Created three files:\n\n1. **`wordfreq.js`** - Module with `topWords(text, n)` and CLI\n2. **`test/wordfreq.test.js`** - 18 passing tests (`node --test`)\n3. **`wordfreq-report.docx`** - Documentation report\n\nAll requirements met:\n- Unicode letters/digits via `\\p{L}\\p{N}` regex\n- Turkish lowercasing (`I`→`ı`, `İ`→`i`)\n- Count descending, tie by word ascending\n- CLI with `--top N`, error on missing file with exit code 1\n- No external packages installed",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "assistant",
+  "debugger",
+  "debugger",
+  "debugger",
+  "debugger",
+  "assistant",
+  "debugger",
+  "assistant",
+  "assistant",
+  "tools"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 22,
+  "prompt_tokens": 376820,
+  "completion_tokens": 14248,
+  "cached_tokens": 293728,
+  "no_usage": 6,
+  "estimated": 0,
+  "long_streams": 1,
+  "errors": 6,
+  "status_codes": [
+   200,
+   429
+  ],
+  "provider_wait_s": 28.5,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 6,
+ "requests": [
+  {
+   "start": 1797087128.6159809,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087130.2547863,
+   "end": 1797087172.603214,
+   "bytes": 130837,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 502,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 8366,
+   "completion_tokens": 2441,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797087173.1038804,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087176.4973714,
+   "end": 1797087179.4816456,
+   "bytes": 10647,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 39,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 13707,
+   "completion_tokens": 191,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797087180.3888779,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087181.7949593,
+   "end": 1797087305.1064885,
+   "bytes": 341379,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 1278,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 16590,
+   "completion_tokens": 5614,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797087305.6168926,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087307.334963,
+   "end": 1797087361.6674411,
+   "bytes": 172529,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 646,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 21655,
+   "completion_tokens": 2892,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797087362.6275272,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087364.032637,
+   "end": 1797087369.6013887,
+   "bytes": 20229,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 75,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 25089,
+   "completion_tokens": 298,
+   "cached_tokens": 17536
+  },
+  {
+   "start": 1797087369.688205,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087371.3824558,
+   "end": 1797087372.6337938,
+   "bytes": 7257,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 26,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 25728,
+   "completion_tokens": 140,
+   "cached_tokens": 21920
+  },
+  {
+   "start": 1797087373.0523458,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087376.057171,
+   "end": 1797087386.1025367,
+   "bytes": 37451,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 140,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 26261,
+   "completion_tokens": 669,
+   "cached_tokens": 21920
+  },
+  {
+   "start": 1797087386.577742,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797087386.7674797,
+   "end": 1797087386.7674797,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797087388.9182944,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797087389.1147666,
+   "end": 1797087389.1147666,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797087394.1026103,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087395.4111292,
+   "end": 1797087401.357109,
+   "bytes": 24316,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 91,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 28100,
+   "completion_tokens": 485,
+   "cached_tokens": 21920
+  },
+  {
+   "start": 1797087401.835431,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087403.6124396,
+   "end": 1797087404.8733575,
+   "bytes": 6442,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 23,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 29051,
+   "completion_tokens": 100,
+   "cached_tokens": 26304
+  },
+  {
+   "start": 1797087405.2065163,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087407.0521252,
+   "end": 1797087407.4960296,
+   "bytes": 3551,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 12,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 29285,
+   "completion_tokens": 58,
+   "cached_tokens": 26304
+  },
+  {
+   "start": 1797087407.5741737,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087408.928073,
+   "end": 1797087409.5124,
+   "bytes": 4281,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 15,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 29801,
+   "completion_tokens": 60,
+   "cached_tokens": 26304
+  },
+  {
+   "start": 1797087409.856352,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087411.3576772,
+   "end": 1797087413.1325855,
+   "bytes": 6768,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 24,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 30111,
+   "completion_tokens": 99,
+   "cached_tokens": 26304
+  },
+  {
+   "start": 1797087413.1637614,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797087413.3977075,
+   "end": 1797087413.3977075,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797087416.205361,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087417.9124131,
+   "end": 1797087423.363926,
+   "bytes": 25222,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 94,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 30391,
+   "completion_tokens": 433,
+   "cached_tokens": 26304
+  },
+  {
+   "start": 1797087423.8155332,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087425.1871226,
+   "end": 1797087435.1833742,
+   "bytes": 30282,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 114,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 30841,
+   "completion_tokens": 540,
+   "cached_tokens": 26304
+  },
+  {
+   "start": 1797087435.6955807,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797087435.888094,
+   "end": 1797087435.888094,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797087438.3558676,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797087438.5747082,
+   "end": 1797087438.5747082,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797087443.4746945,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797087443.6659074,
+   "end": 1797087443.6659074,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797087452.273902,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087453.782961,
+   "end": 1797087456.7134714,
+   "bytes": 13517,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 50,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 31486,
+   "completion_tokens": 217,
+   "cached_tokens": 26304
+  },
+  {
+   "start": 1797087456.854038,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087457.4929874,
+   "end": 1797087457.6337824,
+   "bytes": 1640,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 358,
+   "completion_tokens": 11,
+   "cached_tokens": 0
+  }
+ ]
+}

@@ -1,0 +1,8 @@
+{
+  "name": "demo",
+  "debug": true,
+  "retries": 5,
+  "tags": ["a", "b", "c"],
+  "database": {"host": "localhost", "user": "app"},
+  "port": 8080
+}

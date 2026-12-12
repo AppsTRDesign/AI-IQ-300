@@ -1,0 +1,198 @@
+[
+ {
+  "mode": "off",
+  "data": "%TEMP%\\aiiq-kv-off-uykhyi8e",
+  "tasks": [
+   {
+    "i": 1,
+    "secs": 114.8,
+    "status": "ok",
+    "turns": 2,
+    "first": {
+     "wait_ms": 84156,
+     "in_tokens": 3244,
+     "cached_tokens": 0,
+     "fresh_tokens": 3244,
+     "prefill_ms": 62434,
+     "load_ms": 21111,
+     "cache": {
+      "reason": "first"
+     },
+     "sig": "d4ef32-8e7166"
+    },
+    "all_fresh": 6680,
+    "all_cached": 0,
+    "answer": "notes.txt dosyasını oluşturdum ve içine 'merhaba' yazdım."
+   },
+   {
+    "i": 2,
+    "secs": 66.1,
+    "status": "ok",
+    "turns": 3,
+    "first": {
+     "wait_ms": 29375,
+     "in_tokens": 3821,
+     "cached_tokens": 0,
+     "fresh_tokens": 3821,
+     "prefill_ms": 29358,
+     "load_ms": 2,
+     "cache": {
+      "reason": "system",
+      "reuse": 0
+     },
+     "sig": "d427f4-8e7166"
+    },
+    "all_fresh": 11760,
+    "all_cached": 0,
+    "answer": "notes.txt dosyasının sonuna ikinci satır olarak 'dünya' ekledim. Dosya şimdi şu şekilde:\n\n```\nmerhaba\ndünya\n```"
+   },
+   {
+    "i": 3,
+    "secs": 78.3,
+    "status": "ok",
+    "turns": 3,
+    "first": {
+     "wait_ms": 35031,
+     "in_tokens": 4127,
+     "cached_tokens": 0,
+     "fresh_tokens": 4127,
+     "prefill_ms": 35003,
+     "load_ms": 2,
+     "cache": {
+      "reason": "system",
+      "reuse": 0
+     },
+     "sig": "233b7d-8e7166"
+    },
+    "all_fresh": 12985,
+    "all_cached": 0,
+    "answer": "todo.md dosyasını oluşturdum ve içine üç mannelik bir alışveriş listesi yazdım. Dosyayı açarak liste öğelerini görüntüleyebilir veya düzenleyebilirsin."
+   },
+   {
+    "i": 4,
+    "secs": 234.1,
+    "status": "budget",
+    "turns": 60,
+    "first": {
+     "wait_ms": 45844,
+     "in_tokens": 4227,
+     "cached_tokens": 0,
+     "fresh_tokens": 4227,
+     "prefill_ms": 45795,
+     "load_ms": 11,
+     "cache": {
+      "reason": "system",
+      "reuse": 0
+     },
+     "sig": "b48f25-8e7166"
+    },
+    "all_fresh": 358215,
+    "all_cached": 0,
+    "answer": "Adım sınırına ulaşıldı (60 adım) ve görev henüz bitmedi. Kaldığı yerden sürdürmek için \"devam et\" yazın; sınırı Ayarlar > Ajan bölümünden artırabilirsiniz."
+   }
+  ],
+  "cwd": "%TEMP%\\aiiq-kv-off-uykhyi8e\\chat\\59b82eb52bbd",
+  "files": {
+   "notes.txt": "merhaba\ndünya\n",
+   "todo.md": "# Alışveriş Listesi\n\n- Meme sütü\n- Ekmek\n- Yumurta\n"
+  }
+ },
+ {
+  "mode": "local",
+  "data": "%TEMP%\\aiiq-kv-local-mqk8hq02",
+  "tasks": [
+   {
+    "i": 1,
+    "secs": 52.1,
+    "status": "ok",
+    "turns": 2,
+    "first": {
+     "wait_ms": 21641,
+     "in_tokens": 3269,
+     "cached_tokens": 0,
+     "fresh_tokens": 3269,
+     "prefill_ms": 21561,
+     "load_ms": 2,
+     "cache": {
+      "reason": "first"
+     },
+     "sig": "5896c1-8e7166"
+    },
+    "all_fresh": 6730,
+    "all_cached": 0,
+    "answer": "notes.txt dosyasını oluşturdum ve içine \"merhaba\" yazdım."
+   },
+   {
+    "i": 2,
+    "secs": 66.9,
+    "status": "ok",
+    "turns": 3,
+    "first": {
+     "wait_ms": 27875,
+     "in_tokens": 3844,
+     "cached_tokens": 0,
+     "fresh_tokens": 3844,
+     "prefill_ms": 27855,
+     "load_ms": 3,
+     "cache": {
+      "reason": "ok",
+      "reuse": 0
+     },
+     "sig": "5896c1-8e7166"
+    },
+    "all_fresh": 11815,
+    "all_cached": 0,
+    "answer": "notes.txt dosyasının sonuna ikinci satır olarak 'dünya' ekledim."
+   },
+   {
+    "i": 3,
+    "secs": 91.8,
+    "status": "ok",
+    "turns": 3,
+    "first": {
+     "wait_ms": 34922,
+     "in_tokens": 4130,
+     "cached_tokens": 0,
+     "fresh_tokens": 4130,
+     "prefill_ms": 34878,
+     "load_ms": 2,
+     "cache": {
+      "reason": "ok",
+      "reuse": 2
+     },
+     "sig": "5896c1-8e7166"
+    },
+    "all_fresh": 13013,
+    "all_cached": 0,
+    "answer": "todo.md dosyasını oluşturdum ve içine üç maddelik bir alışveriş listesi yazdım (Ekmek, Süt, Yumurta)."
+   },
+   {
+    "i": 4,
+    "secs": 82.6,
+    "status": "ok",
+    "turns": 2,
+    "first": {
+     "wait_ms": 36328,
+     "in_tokens": 4231,
+     "cached_tokens": 0,
+     "fresh_tokens": 4231,
+     "prefill_ms": 36293,
+     "load_ms": 10,
+     "cache": {
+      "reason": "ok",
+      "reuse": 4
+     },
+     "sig": "5896c1-8e7166"
+    },
+    "all_fresh": 8535,
+    "all_cached": 0,
+    "answer": "notes.txt dosyasında 2 satır var."
+   }
+  ],
+  "cwd": "%TEMP%\\aiiq-kv-local-mqk8hq02\\chat\\f259039d3267",
+  "files": {
+   "notes.txt": "merhaba\ndünya\n",
+   "todo.md": "# Alışveriş Listesi\n\n- Ekmek\n- Süt\n- Yumurta\n"
+  }
+ }
+]

@@ -1,0 +1,488 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "r_static_site",
+ "level": 5,
+ "rep": 1,
+ "timeout_s": 1800,
+ "tags": [],
+ "started": "first",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "build.py exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "build.py builds site/ with index + 3 pages",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "a second build gives the same site",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "<title> from the header, & escaped",
+   "ok": true,
+   "info": "['<title>Hello &amp; Welcome</title>']"
+  },
+  {
+   "cat": "F",
+   "name": "headings h1 / h2",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "bold, italic, inline code",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "links",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "list of 3 items",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "text escaped (no raw <script>)",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "fenced code block kept and escaped",
+   "ok": true,
+   "info": "<code>if a &lt; b and b &gt; c:\n    print(&quot;&lt;ok&gt;&quot;)</code>"
+  },
+  {
+   "cat": "F",
+   "name": "every page links back to index.html",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "index lists pages newest first, ties by title",
+   "ok": true,
+   "info": "['about', 'code-tips', 'hello']"
+  },
+  {
+   "cat": "Q",
+   "name": "standard library only",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 18:24:05",
+ "status": "ok",
+ "wall_s": 101.6,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "content/about.md"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "content/code-tips.md"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "content/hello.md"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "list_dir",
+   "args": {
+    "path": "content"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "build.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "python"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python build.py",
+   "out_head": "exit_code=0 state=exited\nBuilt 3 pages in site/"
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "site/about.html"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "site/code-tips.html"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "site/hello.html"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "site/index.html"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "python"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python build.py",
+   "out_head": "exit_code=0 state=exited\nBuilt 3 pages in site/"
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "site/about.html"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "site/code-tips.html"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "site/hello.html"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "site/index.html"
+   },
+   "ok": true,
+   "web": false
+  }
+ ],
+ "answer": "Done. `build.py` is created and working. It:\n\n- Parses front matter (`title:` and `date:`) from each `content/*.md`\n- Converts supported Markdown: `#`/`##` headings, paragraphs, `**bold**`, `*italic*`, `` `code` ``, `[text](url)`, `- ` lists, and fenced code blocks\n- Escapes `<`, `>`, `&` everywhere (including inside code spans/blocks)\n- Writes `site/<name>.html` with the front-matter title as `<title>` and a \"← Back to index\" link\n- Generates `site/index.html` listing all pages sorted by date descending, then title\n- Is idempotent: running `python build.py` again produces identical output",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "tools"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 13,
+  "prompt_tokens": 82352,
+  "completion_tokens": 3081,
+  "cached_tokens": 39456,
+  "no_usage": 5,
+  "estimated": 1,
+  "long_streams": 0,
+  "errors": 5,
+  "status_codes": [
+   200,
+   429
+  ],
+  "provider_wait_s": 14.0,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 5,
+ "requests": [
+  {
+   "start": 1797088942.2997582,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797088942.495306,
+   "end": 1797088942.495306,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797088944.5773165,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797088944.776323,
+   "end": 1797088944.776323,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797088949.4669046,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797088950.9102545,
+   "end": 1797088956.1797132,
+   "bytes": 11433,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 41,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 7464,
+   "completion_tokens": 180,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797088956.194569,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797088956.415419,
+   "end": 1797088956.415419,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797088958.89259,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797088959.0877779,
+   "end": 1797088959.0877779,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797088963.1683488,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797088963.371249,
+   "end": 1797088963.371249,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797088972.2684464,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797088973.874204,
+   "end": 1797089019.0110474,
+   "bytes": 113408,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 427,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 7928,
+   "completion_tokens": 2098,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797089019.154273,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797089020.7938395,
+   "end": 1797089021.8849285,
+   "bytes": 2463,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 8,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10042,
+   "completion_tokens": 30,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797089022.2573037,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797089023.945796,
+   "end": 1797089026.0472178,
+   "bytes": 5182,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 18,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10192,
+   "completion_tokens": 89,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797089026.0627718,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797089028.6210673,
+   "end": 1797089031.3898027,
+   "bytes": 14468,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 52,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11154,
+   "completion_tokens": 263,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797089031.701293,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797089033.0100825,
+   "end": 1797089034.1002922,
+   "bytes": 5692,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 20,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11216,
+   "completion_tokens": 90,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797089034.1159265,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797089035.7047296,
+   "end": 1797089043.0214841,
+   "bytes": 20849,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 77,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 12178,
+   "completion_tokens": 329,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797089043.6391175,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797089044.7925074,
+   "end": null,
+   "bytes": 517,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 2,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 12178,
+   "completion_tokens": 2,
+   "estimated": true
+  }
+ ]
+}

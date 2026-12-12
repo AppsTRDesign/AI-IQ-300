@@ -1,0 +1,426 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "h_csv_sqlite",
+ "level": 3,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [],
+ "started": "second",
+ "api_key": "key-aiiq",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "load.py and report.py exist",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "orders table has the 5 columns",
+   "ok": true,
+   "info": "['order_id', 'customer', 'date', 'amount', 'status']"
+  },
+  {
+   "cat": "F",
+   "name": "valid rows loaded (11), invalid skipped",
+   "ok": true,
+   "info": "[1, 2, 3, 4, 7, 8, 10, 11, 12, 14, 15]"
+  },
+  {
+   "cat": "F",
+   "name": "duplicate order_id: last valid row wins (2 -> 100.5; 3 keeps 12.50)",
+   "ok": true,
+   "info": "{'customer': 'Bora', 'date': '2026-01-13', 'amount': 100.5, 'status': 'paid'} {'customer': 'Ceren', 'date': '2026-01-05', 'amount': 12.5, 'status': 'paid'}"
+  },
+  {
+   "cat": "F",
+   "name": "customer and status trimmed, status lower-case",
+   "ok": true,
+   "info": "[(1, {'customer': 'Ada', 'date': '2026-01-03', 'amount': 120.0, 'status': 'paid'}), (7, {'customer': 'Ceren', 'date': '2026-01-10', 'amount': 30.25, 'status': 'paid'}), (14, {'customer': 'Fatma', 'dat"
+  },
+  {
+   "cat": "F",
+   "name": "comma decimals read as numbers (12 -> 1.75)",
+   "ok": true,
+   "info": "{'customer': 'Ceren', 'date': '2026-01-16', 'amount': 1.75, 'status': 'paid'}"
+  },
+  {
+   "cat": "F",
+   "name": "running load.py twice gives the same rows",
+   "ok": true,
+   "info": "11 rows"
+  },
+  {
+   "cat": "F",
+   "name": "report.txt: paid totals per customer, sorted, with TOTAL",
+   "ok": true,
+   "info": "Emre: 200.00 | Fatma: 200.00 | Ada: 120.00 | Bora: 100.50 | Deniz: 99.99 | Ceren: 44.50 | TOTAL: 764.99"
+  },
+  {
+   "cat": "Q",
+   "name": "orders.csv unchanged",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 05:25:53",
+ "status": "ok",
+ "wall_s": 71.2,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "data/orders.csv"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "load.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "report.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "python load.py",
+   "out_head": "exit_code=0 state=exited\nSkipped rows: 5"
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "python report.py",
+   "out_head": "exit_code=0 state=exited"
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "report.txt"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "python load.py",
+   "out_head": "exit_code=0 state=exited\nSkipped rows: 5"
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "python report.py",
+   "out_head": "exit_code=0 state=exited"
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "report.txt"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "python -c \"import sqlite3; conn=sqlite3.connect('shop.db'); c=conn.cursor(); c.execute('SELECT * FROM orders ORDER BY order_id'); [print(r) for r in c.fetchall()]\"",
+   "out_head": "exit_code=0 state=exited\n(1, 'Ada', '2026-01-03', 120.0, 'paid')\n(2, 'Bora', '2026-01-13', 100.5, 'paid')\n(3, 'Ceren', '2026-01-05', 12.5, 'paid')\n(4, 'Ada', '2026-01-07', 40.0, 'refunded')\n(7, 'Ceren', '2026-01-10', 30.25, 'paid')\n(8, 'Emre', '2026-01-11', 15.0, 'pending')\n(10, 'Deniz', '2026-01-14",
+   "out_tail": "d')\n(7, 'Ceren', '2026-01-10', 30.25, 'paid')\n(8, 'Emre', '2026-01-11', 15.0, 'pending')\n(10, 'Deniz', '2026-01-14', 99.99, 'paid')\n(11, 'Emre', '2026-01-15', 200.0, 'paid')\n(12, 'Ceren', '2026-01-16', 1.75, 'paid')\n(14, 'Fatma', '2026-01-19', 57.5, 'paid')\n(15, 'Fatma', '2026-01-20', 142.5, 'paid')"
+  }
+ ],
+ "answer": "Done. Both scripts work correctly:\n\n**load.py** - Loads `data/orders.csv` into `shop.db`:\n- Validates date (YYYY-MM-DD), amount (supports comma decimals), trims customer/status, lowercases status\n- Skips 5 invalid rows (bad dates, non-numeric amounts, empty amounts, invalid date format)\n- Uses `INSERT OR REPLACE` so last valid row per `order_id` wins\n- Idempotent: running twice gives \"Skipped rows: 5\" and same database\n\n**report.py** - Generates `report.txt` from paid orders:\n```\nEmre: 200.00\nFatma: 200.00\nAda: 120.00\nBora: 100.50\nDeniz: 99.99\nCeren: 44.50\nTOTAL: 764.99\n```\n\nSorted by total descending, ties by customer ascending. Verified: running both scripts a second time produces identical output.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "tools"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 12,
+  "prompt_tokens": 119026,
+  "completion_tokens": 3588,
+  "cached_tokens": 87680,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 16.7,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797042280.288647,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797042281.3263357,
+   "end": 1797042282.8461215,
+   "bytes": 5464,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 18,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9464,
+   "completion_tokens": 101,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797042282.861687,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797042284.0703976,
+   "end": 1797042308.2162764,
+   "bytes": 66322,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 238,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9899,
+   "completion_tokens": 1793,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797042308.3529787,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797042309.7466404,
+   "end": 1797042312.2382555,
+   "bytes": 2876,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10578,
+   "completion_tokens": 224,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797042312.3678954,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797042313.3989468,
+   "end": 1797042313.6828613,
+   "bytes": 1876,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10894,
+   "completion_tokens": 42,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797042314.0361729,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797042316.3691669,
+   "end": 1797042317.262309,
+   "bytes": 2190,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11025,
+   "completion_tokens": 48,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797042317.819651,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797042321.0401185,
+   "end": 1797042322.0404844,
+   "bytes": 2108,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11152,
+   "completion_tokens": 40,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797042322.051139,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797042323.0935948,
+   "end": 1797042323.4685922,
+   "bytes": 2422,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 7,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11269,
+   "completion_tokens": 50,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797042323.7776673,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797042325.0306723,
+   "end": 1797042326.2722998,
+   "bytes": 3201,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 10,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10880,
+   "completion_tokens": 52,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797042326.5715199,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797042327.8571618,
+   "end": 1797042328.1259477,
+   "bytes": 1904,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10931,
+   "completion_tokens": 41,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797042328.1415036,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797042329.4120674,
+   "end": 1797042330.2341723,
+   "bytes": 2854,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 8,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11048,
+   "completion_tokens": 94,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797042330.5805311,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797042331.5874655,
+   "end": 1797042350.5826259,
+   "bytes": 58746,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 221,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11462,
+   "completion_tokens": 1097,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797042351.3653097,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797042352.0267992,
+   "end": 1797042352.1048198,
+   "bytes": 1377,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 424,
+   "completion_tokens": 6,
+   "cached_tokens": 0
+  }
+ ]
+}

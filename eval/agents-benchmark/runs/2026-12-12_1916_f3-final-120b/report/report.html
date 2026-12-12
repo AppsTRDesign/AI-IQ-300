@@ -1,0 +1,2078 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agent benchmark: AI IQ 300 vs Cline</title><style>
+:root{--ink:#191919;--ink2:#666;--line:#e6e6e6;--plane:#f9f9f9;--a:#257de0;--b:#f47230}
+*{box-sizing:border-box}body{margin:0;background:var(--plane);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1180px;margin:0 auto;padding:32px 24px 64px}
+h1{font-size:28px;margin:0 0 4px}h2{font-size:20px;margin:40px 0 12px}h3{font-size:16px;margin:24px 0 8px}
+.muted{color:var(--ink2)}.lang{float:right;font-size:14px}a{color:#1b64be}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.tile{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.tile .k{font-size:12px;color:var(--ink2);text-transform:uppercase;letter-spacing:.04em}
+.tile .row{display:flex;justify-content:space-between;align-items:baseline;margin-top:6px}
+.tile .v{font-size:24px;font-weight:650;font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;margin:14px 0;overflow:auto}
+.card svg{display:block;max-width:100%;height:auto}.card .mark:hover{opacity:.75}
+table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums;background:#fff}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child,td.l,th.l{text-align:left}thead th{color:var(--ink2);font-weight:600;position:sticky;top:0;background:#fff}
+td.best{font-weight:700}tr:hover td{background:#f4f8fd}
+details{margin:6px 0}summary{cursor:pointer}code{background:#f0f0f0;padding:1px 4px;border-radius:4px;font-size:12.5px}
+ul.m li{margin:4px 0}
+</style></head><body><main><a class="lang" href="report.tr.html">Türkçe</a><h1>Agent benchmark: AI IQ 300 vs Cline</h1><p class='muted'>Every agent got the same task with the same model, through the same measuring proxy, one after another (a local model on one machine serves one request at a time; running together would make each wait for the others). The agent that starts changes with every task. Nothing an agent did was corrected or retried: the first attempt is the result. Rules: METHODOLOGY.md.</p><p class='muted'>Agents: AI IQ 300 1.2.0. Models: Nemotron 3.5 Super 120B (<code>nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b</code>). Language of the prompts: en. Date: 2026-12-12 19:18 – 19:35. Rate limits (402/429) per API key: key1 0.</p><p><span class="dot" style="background:#257de0"></span>AI IQ 300&nbsp;&nbsp;</p><h2>Summary</h2><div class='tiles'><div class='tile'><div class='k'>Nemotron 3.5 Super 120B · Mean score (0–100)</div><div class='row'><span><span class='dot' style='background:#257de0'></span>AI IQ 300</span><span class='v'>100.0</span></div></div><div class='tile'><div class='k'>Nemotron 3.5 Super 120B · Fully successful</div><div class='row'><span><span class='dot' style='background:#257de0'></span>AI IQ 300</span><span class='v'>10<span class='muted' style='font-size:13px'> / 10</span></span></div></div><div class='tile'><div class='k'>Nemotron 3.5 Super 120B · Total tokens</div><div class='row'><span><span class='dot' style='background:#257de0'></span>AI IQ 300</span><span class='v'>1,771,943</span></div></div><div class='tile'><div class='k'>Nemotron 3.5 Super 120B · Total time</div><div class='row'><span><span class='dot' style='background:#257de0'></span>AI IQ 300</span><span class='v'>17.9 min</span></div></div></div><h3>Nemotron 3.5 Super 120B</h3><p class='muted'>Task wins (higher score): AI IQ 300 0, ties 0</p><table><thead><tr><th class="l"></th><th class="">AI IQ 300</th></tr></thead><tbody><tr><td class="l ">Mean score (0–100)</td><td class="">100.0</td></tr><tr><td class="l ">Fully successful</td><td class="">10</td></tr><tr><td class="l ">All checks pass (quality too)</td><td class="">10</td></tr><tr><td class="l ">Did not finish, work complete</td><td class="">0</td></tr><tr><td class="l ">Not successful</td><td class="">0</td></tr><tr><td class="l ">Success rate</td><td class="">100%</td></tr><tr><td class="l ">Input tokens</td><td class="">1,647,427</td></tr><tr><td class="l ">Output tokens</td><td class="">124,516</td></tr><tr><td class="l ">Total tokens</td><td class="">1,771,943</td></tr><tr><td class="l ">Output tokens / s</td><td class="">136.8</td></tr><tr><td class="l ">Output tokens / s per request (median)</td><td class="">156.3</td></tr><tr><td class="l ">First token (median)</td><td class="">1.0 s</td></tr><tr><td class="l ">Total time</td><td class="">17.9 min</td></tr><tr><td class="l ">Requests</td><td class="">109</td></tr><tr><td class="l ">Tool calls</td><td class="">105</td></tr><tr><td class="l ">Failed tool calls</td><td class="">8</td></tr><tr><td class="l ">Commands with a non-zero exit</td><td class="">8</td></tr><tr><td class="l ">Task-breaking errors</td><td class="">0</td></tr><tr><td class="l ">Provider errors (HTTP ≥ 400)</td><td class="">0</td></tr><tr><td class="l ">Rate limited (402/429)</td><td class="">0</td></tr><tr><td class="l ">Claimed done, checks fail</td><td class="">0</td></tr><tr><td class="l ">Questions asked</td><td class="">0</td></tr><tr><td class="l ">Tokens per successful task</td><td class="">177,194</td></tr><tr><td class="l ">Points per 100K tokens</td><td class="">56.44</td></tr><tr><td class="l ">Points per minute</td><td class="">55.93</td></tr></tbody></table><div class='card'><svg xmlns:xlink="http://www.w3.org/1999/xlink" width="100%" viewBox="0 0 720 288" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-12T19:39:41.161342</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 288 
+L 720 288 
+L 720 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 33.74 263.7 
+L 709.2 263.7 
+L 709.2 78.777539 
+L 33.74 78.777539 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="matplotlib.axis_1">
+    <g id="xtick_1">
+     <g id="line2d_1"/>
+     <g id="text_1">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="115.613939" y="274.797656" transform="rotate(-0 115.613939 274.797656)">L2</text>
+     </g>
+    </g>
+    <g id="xtick_2">
+     <g id="line2d_2"/>
+     <g id="text_2">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="243.54197" y="274.797656" transform="rotate(-0 243.54197 274.797656)">L3</text>
+     </g>
+    </g>
+    <g id="xtick_3">
+     <g id="line2d_3"/>
+     <g id="text_3">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="371.47" y="274.797656" transform="rotate(-0 371.47 274.797656)">L4</text>
+     </g>
+    </g>
+    <g id="xtick_4">
+     <g id="line2d_4"/>
+     <g id="text_4">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="499.39803" y="274.797656" transform="rotate(-0 499.39803 274.797656)">L5</text>
+     </g>
+    </g>
+    <g id="xtick_5">
+     <g id="line2d_5"/>
+     <g id="text_5">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="627.326061" y="274.797656" transform="rotate(-0 627.326061 274.797656)">L6</text>
+     </g>
+    </g>
+   </g>
+   <g id="matplotlib.axis_2">
+    <g id="ytick_1">
+     <g id="line2d_6">
+      <path d="M 33.74 263.7 
+L 709.2 263.7 
+" clip-path="url(#p578f4c35be)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_7"/>
+     <g id="text_6">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="30.24" y="267.498828" transform="rotate(-0 30.24 267.498828)">0</text>
+     </g>
+    </g>
+    <g id="ytick_2">
+     <g id="line2d_8">
+      <path d="M 33.74 228.476674 
+L 709.2 228.476674 
+" clip-path="url(#p578f4c35be)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_9"/>
+     <g id="text_7">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="30.24" y="232.275502" transform="rotate(-0 30.24 232.275502)">20</text>
+     </g>
+    </g>
+    <g id="ytick_3">
+     <g id="line2d_10">
+      <path d="M 33.74 193.253348 
+L 709.2 193.253348 
+" clip-path="url(#p578f4c35be)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_11"/>
+     <g id="text_8">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="30.24" y="197.052176" transform="rotate(-0 30.24 197.052176)">40</text>
+     </g>
+    </g>
+    <g id="ytick_4">
+     <g id="line2d_12">
+      <path d="M 33.74 158.030022 
+L 709.2 158.030022 
+" clip-path="url(#p578f4c35be)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_13"/>
+     <g id="text_9">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="30.24" y="161.82885" transform="rotate(-0 30.24 161.82885)">60</text>
+     </g>
+    </g>
+    <g id="ytick_5">
+     <g id="line2d_14">
+      <path d="M 33.74 122.806696 
+L 709.2 122.806696 
+" clip-path="url(#p578f4c35be)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_15"/>
+     <g id="text_10">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="30.24" y="126.605525" transform="rotate(-0 30.24 126.605525)">80</text>
+     </g>
+    </g>
+    <g id="ytick_6">
+     <g id="line2d_16">
+      <path d="M 33.74 87.583371 
+L 709.2 87.583371 
+" clip-path="url(#p578f4c35be)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_17"/>
+     <g id="text_11">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="30.24" y="91.382199" transform="rotate(-0 30.24 91.382199)">100</text>
+     </g>
+    </g>
+   </g>
+   <g id="tip0" class="mark"><title>AI IQ 300 · L2: 100 points</title>
+    <path d="M 64.442727 263.7 
+L 166.785152 263.7 
+L 166.785152 87.583371 
+L 64.442727 87.583371 
+z
+" clip-path="url(#p578f4c35be)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip1" class="mark"><title>AI IQ 300 · L3: 100 points</title>
+    <path d="M 192.370758 263.7 
+L 294.713182 263.7 
+L 294.713182 87.583371 
+L 192.370758 87.583371 
+z
+" clip-path="url(#p578f4c35be)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip2" class="mark"><title>AI IQ 300 · L4: 100 points</title>
+    <path d="M 320.298788 263.7 
+L 422.641212 263.7 
+L 422.641212 87.583371 
+L 320.298788 87.583371 
+z
+" clip-path="url(#p578f4c35be)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip3" class="mark"><title>AI IQ 300 · L5: 100 points</title>
+    <path d="M 448.226818 263.7 
+L 550.569242 263.7 
+L 550.569242 87.583371 
+L 448.226818 87.583371 
+z
+" clip-path="url(#p578f4c35be)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip4" class="mark"><title>AI IQ 300 · L6: 100 points</title>
+    <path d="M 576.154848 263.7 
+L 678.497273 263.7 
+L 678.497273 87.583371 
+L 576.154848 87.583371 
+z
+" clip-path="url(#p578f4c35be)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 33.74 263.7 
+L 709.2 263.7 
+" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_12">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="115.613939" y="85.583371" transform="rotate(-0 115.613939 85.583371)">100</text>
+   </g>
+   <g id="text_13">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="243.54197" y="85.583371" transform="rotate(-0 243.54197 85.583371)">100</text>
+   </g>
+   <g id="text_14">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="371.47" y="85.583371" transform="rotate(-0 371.47 85.583371)">100</text>
+   </g>
+   <g id="text_15">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="499.39803" y="85.583371" transform="rotate(-0 499.39803 85.583371)">100</text>
+   </g>
+   <g id="text_16">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="627.326061" y="85.583371" transform="rotate(-0 627.326061 85.583371)">100</text>
+   </g>
+   <g id="text_17">
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #191919" x="33.74" y="72.777539" transform="rotate(-0 33.74 72.777539)">Nemotron 3.5 Super 120B</text>
+   </g>
+  </g>
+  <g id="text_18">
+   <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #191919" x="7.2" y="24.977461" transform="rotate(-0 7.2 24.977461)">Mean score per level</text>
+  </g>
+  <g id="text_19">
+   <text style="font-size: 9.5px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="7.2" y="42.068145" transform="rotate(-0 7.2 42.068145)">points 0–100 · L1 → L6</text>
+  </g>
+  <g id="legend_1">
+   <g id="patch_4">
+    <path d="M 633.34375 23.798437 
+L 653.34375 23.798437 
+L 653.34375 16.798437 
+L 633.34375 16.798437 
+z
+" style="fill: #257de0; stroke: #257de0; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_20">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start" x="661.34375" y="23.798437" transform="rotate(-0 661.34375 23.798437)">AI IQ 300</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p578f4c35be">
+   <rect x="33.74" y="78.777539" width="675.46" height="184.922461"/>
+  </clipPath>
+ </defs>
+</svg>
+</div><div class='card'><svg xmlns:xlink="http://www.w3.org/1999/xlink" width="100%" viewBox="0 0 504 273.6" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-12T19:39:41.218292</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 273.6 
+L 504 273.6 
+L 504 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 27.26 249.3 
+L 493.2 249.3 
+L 493.2 64.8 
+L 27.26 64.8 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="matplotlib.axis_1">
+    <g id="xtick_1">
+     <g id="line2d_1"/>
+     <g id="text_1">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="260.23" y="260.397656" transform="rotate(-0 260.23 260.397656)">Nemotron 3.5 Super 120B</text>
+     </g>
+    </g>
+   </g>
+   <g id="matplotlib.axis_2">
+    <g id="ytick_1">
+     <g id="line2d_2">
+      <path d="M 27.26 249.3 
+L 493.2 249.3 
+" clip-path="url(#p8ab34047ae)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_3"/>
+     <g id="text_2">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="23.76" y="253.098828" transform="rotate(-0 23.76 253.098828)">0</text>
+     </g>
+    </g>
+    <g id="ytick_2">
+     <g id="line2d_4">
+      <path d="M 27.26 216.353571 
+L 493.2 216.353571 
+" clip-path="url(#p8ab34047ae)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_5"/>
+     <g id="text_3">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="23.76" y="220.1524" transform="rotate(-0 23.76 220.1524)">2</text>
+     </g>
+    </g>
+    <g id="ytick_3">
+     <g id="line2d_6">
+      <path d="M 27.26 183.407143 
+L 493.2 183.407143 
+" clip-path="url(#p8ab34047ae)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_7"/>
+     <g id="text_4">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="23.76" y="187.205971" transform="rotate(-0 23.76 187.205971)">4</text>
+     </g>
+    </g>
+    <g id="ytick_4">
+     <g id="line2d_8">
+      <path d="M 27.26 150.460714 
+L 493.2 150.460714 
+" clip-path="url(#p8ab34047ae)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_9"/>
+     <g id="text_5">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="23.76" y="154.259542" transform="rotate(-0 23.76 154.259542)">6</text>
+     </g>
+    </g>
+    <g id="ytick_5">
+     <g id="line2d_10">
+      <path d="M 27.26 117.514286 
+L 493.2 117.514286 
+" clip-path="url(#p8ab34047ae)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_11"/>
+     <g id="text_6">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="23.76" y="121.313114" transform="rotate(-0 23.76 121.313114)">8</text>
+     </g>
+    </g>
+    <g id="ytick_6">
+     <g id="line2d_12">
+      <path d="M 27.26 84.567857 
+L 493.2 84.567857 
+" clip-path="url(#p8ab34047ae)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_13"/>
+     <g id="text_7">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="23.76" y="88.366685" transform="rotate(-0 23.76 88.366685)">10</text>
+     </g>
+    </g>
+   </g>
+   <g id="tip0" class="mark"><title>AI IQ 300 · Nemotron 3.5 Super 120B: 10 tasks</title>
+    <path d="M 48.439091 249.3 
+L 472.020909 249.3 
+L 472.020909 84.567857 
+L 48.439091 84.567857 
+z
+" clip-path="url(#p8ab34047ae)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 27.26 249.3 
+L 493.2 249.3 
+" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_8">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="260.23" y="82.567857" transform="rotate(-0 260.23 82.567857)">10</text>
+   </g>
+  </g>
+  <g id="text_9">
+   <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #191919" x="5.04" y="24.977461" transform="rotate(-0 5.04 24.977461)">Fully successful tasks</text>
+  </g>
+  <g id="text_10">
+   <text style="font-size: 9.5px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="5.04" y="42.068145" transform="rotate(-0 5.04 42.068145)">tasks / 10</text>
+  </g>
+  <g id="legend_1">
+   <g id="patch_4">
+    <path d="M 418.42375 23.798437 
+L 438.42375 23.798437 
+L 438.42375 16.798437 
+L 418.42375 16.798437 
+z
+" style="fill: #257de0; stroke: #257de0; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_11">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start" x="446.42375" y="23.798437" transform="rotate(-0 446.42375 23.798437)">AI IQ 300</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p8ab34047ae">
+   <rect x="27.26" y="64.8" width="465.94" height="184.5"/>
+  </clipPath>
+ </defs>
+</svg>
+</div><div class='card'><svg xmlns:xlink="http://www.w3.org/1999/xlink" width="100%" viewBox="0 0 720 273.6" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-12T19:39:41.353143</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 273.6 
+L 720 273.6 
+L 720 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 45.26 249.3 
+L 357.12 249.3 
+L 357.12 78.777539 
+L 45.26 78.777539 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="matplotlib.axis_1">
+    <g id="xtick_1">
+     <g id="line2d_1"/>
+     <g id="text_1">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="201.19" y="260.397656" transform="rotate(-0 201.19 260.397656)">Nemotron 3.5 Super 120B</text>
+     </g>
+    </g>
+   </g>
+   <g id="matplotlib.axis_2">
+    <g id="ytick_1">
+     <g id="line2d_2">
+      <path d="M 45.26 249.3 
+L 357.12 249.3 
+" clip-path="url(#pbe0a0634e0)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_3"/>
+     <g id="text_2">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="41.76" y="253.098828" transform="rotate(-0 41.76 253.098828)">0K</text>
+     </g>
+    </g>
+    <g id="ytick_2">
+     <g id="line2d_4">
+      <path d="M 45.26 226.195456 
+L 357.12 226.195456 
+" clip-path="url(#pbe0a0634e0)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_5"/>
+     <g id="text_3">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="41.76" y="229.994284" transform="rotate(-0 41.76 229.994284)">250K</text>
+     </g>
+    </g>
+    <g id="ytick_3">
+     <g id="line2d_6">
+      <path d="M 45.26 203.090912 
+L 357.12 203.090912 
+" clip-path="url(#pbe0a0634e0)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_7"/>
+     <g id="text_4">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="41.76" y="206.88974" transform="rotate(-0 41.76 206.88974)">500K</text>
+     </g>
+    </g>
+    <g id="ytick_4">
+     <g id="line2d_8">
+      <path d="M 45.26 179.986369 
+L 357.12 179.986369 
+" clip-path="url(#pbe0a0634e0)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_9"/>
+     <g id="text_5">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="41.76" y="183.785197" transform="rotate(-0 41.76 183.785197)">750K</text>
+     </g>
+    </g>
+    <g id="ytick_5">
+     <g id="line2d_10">
+      <path d="M 45.26 156.881825 
+L 357.12 156.881825 
+" clip-path="url(#pbe0a0634e0)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_11"/>
+     <g id="text_6">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="41.76" y="160.680653" transform="rotate(-0 41.76 160.680653)">1.00M</text>
+     </g>
+    </g>
+    <g id="ytick_6">
+     <g id="line2d_12">
+      <path d="M 45.26 133.777281 
+L 357.12 133.777281 
+" clip-path="url(#pbe0a0634e0)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_13"/>
+     <g id="text_7">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="41.76" y="137.576109" transform="rotate(-0 41.76 137.576109)">1.25M</text>
+     </g>
+    </g>
+    <g id="ytick_7">
+     <g id="line2d_14">
+      <path d="M 45.26 110.672737 
+L 357.12 110.672737 
+" clip-path="url(#pbe0a0634e0)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_15"/>
+     <g id="text_8">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="41.76" y="114.471565" transform="rotate(-0 41.76 114.471565)">1.50M</text>
+     </g>
+    </g>
+    <g id="ytick_8">
+     <g id="line2d_16">
+      <path d="M 45.26 87.568193 
+L 357.12 87.568193 
+" clip-path="url(#pbe0a0634e0)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_17"/>
+     <g id="text_9">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="41.76" y="91.367021" transform="rotate(-0 41.76 91.367021)">1.75M</text>
+     </g>
+    </g>
+   </g>
+   <g id="tip0" class="mark"><title>AI IQ 300 · Nemotron 3.5 Super 120B: 1.65M tokens</title>
+    <path d="M 59.435455 249.3 
+L 342.944545 249.3 
+L 342.944545 97.047803 
+L 59.435455 97.047803 
+z
+" clip-path="url(#pbe0a0634e0)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 45.26 249.3 
+L 357.12 249.3 
+" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_10">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="201.19" y="95.047803" transform="rotate(-0 201.19 95.047803)">1.65M</text>
+   </g>
+   <g id="text_11">
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #191919" x="45.26" y="72.777539" transform="rotate(-0 45.26 72.777539)">Input tokens</text>
+   </g>
+  </g>
+  <g id="axes_2">
+   <g id="patch_4">
+    <path d="M 397.34 249.3 
+L 709.2 249.3 
+L 709.2 78.777539 
+L 397.34 78.777539 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="matplotlib.axis_3">
+    <g id="xtick_2">
+     <g id="line2d_18"/>
+     <g id="text_12">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="553.27" y="260.397656" transform="rotate(-0 553.27 260.397656)">Nemotron 3.5 Super 120B</text>
+     </g>
+    </g>
+   </g>
+   <g id="matplotlib.axis_4">
+    <g id="ytick_9">
+     <g id="line2d_19">
+      <path d="M 397.34 249.3 
+L 709.2 249.3 
+" clip-path="url(#pd55748d06e)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_20"/>
+     <g id="text_13">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="393.84" y="253.098828" transform="rotate(-0 393.84 253.098828)">0K</text>
+     </g>
+    </g>
+    <g id="ytick_10">
+     <g id="line2d_21">
+      <path d="M 397.34 224.844959 
+L 709.2 224.844959 
+" clip-path="url(#pd55748d06e)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_22"/>
+     <g id="text_14">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="393.84" y="228.643787" transform="rotate(-0 393.84 228.643787)">20K</text>
+     </g>
+    </g>
+    <g id="ytick_11">
+     <g id="line2d_23">
+      <path d="M 397.34 200.389917 
+L 709.2 200.389917 
+" clip-path="url(#pd55748d06e)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_24"/>
+     <g id="text_15">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="393.84" y="204.188745" transform="rotate(-0 393.84 204.188745)">40K</text>
+     </g>
+    </g>
+    <g id="ytick_12">
+     <g id="line2d_25">
+      <path d="M 397.34 175.934876 
+L 709.2 175.934876 
+" clip-path="url(#pd55748d06e)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_26"/>
+     <g id="text_16">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="393.84" y="179.733704" transform="rotate(-0 393.84 179.733704)">60K</text>
+     </g>
+    </g>
+    <g id="ytick_13">
+     <g id="line2d_27">
+      <path d="M 397.34 151.479834 
+L 709.2 151.479834 
+" clip-path="url(#pd55748d06e)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_28"/>
+     <g id="text_17">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="393.84" y="155.278662" transform="rotate(-0 393.84 155.278662)">80K</text>
+     </g>
+    </g>
+    <g id="ytick_14">
+     <g id="line2d_29">
+      <path d="M 397.34 127.024793 
+L 709.2 127.024793 
+" clip-path="url(#pd55748d06e)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_30"/>
+     <g id="text_18">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="393.84" y="130.823621" transform="rotate(-0 393.84 130.823621)">100K</text>
+     </g>
+    </g>
+    <g id="ytick_15">
+     <g id="line2d_31">
+      <path d="M 397.34 102.569751 
+L 709.2 102.569751 
+" clip-path="url(#pd55748d06e)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_32"/>
+     <g id="text_19">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="393.84" y="106.368579" transform="rotate(-0 393.84 106.368579)">120K</text>
+     </g>
+    </g>
+   </g>
+   <g id="tip1" class="mark"><title>AI IQ 300 · Nemotron 3.5 Super 120B: 125K tokens</title>
+    <path d="M 411.515455 249.3 
+L 695.024545 249.3 
+L 695.024545 97.047803 
+L 411.515455 97.047803 
+z
+" clip-path="url(#pd55748d06e)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 397.34 249.3 
+L 709.2 249.3 
+" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_20">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="553.27" y="95.047803" transform="rotate(-0 553.27 95.047803)">125K</text>
+   </g>
+   <g id="text_21">
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #191919" x="397.34" y="72.777539" transform="rotate(-0 397.34 72.777539)">Output tokens</text>
+   </g>
+  </g>
+  <g id="text_22">
+   <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #191919" x="7.2" y="24.977461" transform="rotate(-0 7.2 24.977461)">Tokens used (all tasks)</text>
+  </g>
+  <g id="text_23">
+   <text style="font-size: 9.5px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="7.2" y="42.068145" transform="rotate(-0 7.2 42.068145)">tokens</text>
+  </g>
+  <g id="legend_1">
+   <g id="patch_6">
+    <path d="M 633.34375 23.798437 
+L 653.34375 23.798437 
+L 653.34375 16.798437 
+L 633.34375 16.798437 
+z
+" style="fill: #257de0; stroke: #257de0; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_24">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start" x="661.34375" y="23.798437" transform="rotate(-0 661.34375 23.798437)">AI IQ 300</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="pbe0a0634e0">
+   <rect x="45.26" y="78.777539" width="311.86" height="170.522461"/>
+  </clipPath>
+  <clipPath id="pd55748d06e">
+   <rect x="397.34" y="78.777539" width="311.86" height="170.522461"/>
+  </clipPath>
+ </defs>
+</svg>
+</div><div class='card'><svg xmlns:xlink="http://www.w3.org/1999/xlink" width="100%" viewBox="0 0 504 273.6" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-12T19:39:41.425144</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 273.6 
+L 504 273.6 
+L 504 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 33.74 249.3 
+L 493.2 249.3 
+L 493.2 64.8 
+L 33.74 64.8 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="matplotlib.axis_1">
+    <g id="xtick_1">
+     <g id="line2d_1"/>
+     <g id="text_1">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="263.47" y="260.397656" transform="rotate(-0 263.47 260.397656)">Nemotron 3.5 Super 120B</text>
+     </g>
+    </g>
+   </g>
+   <g id="matplotlib.axis_2">
+    <g id="ytick_1">
+     <g id="line2d_2">
+      <path d="M 33.74 249.3 
+L 493.2 249.3 
+" clip-path="url(#pfbe529853e)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_3"/>
+     <g id="text_2">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="30.24" y="253.098828" transform="rotate(-0 30.24 253.098828)">0</text>
+     </g>
+    </g>
+    <g id="ytick_2">
+     <g id="line2d_4">
+      <path d="M 33.74 225.221423 
+L 493.2 225.221423 
+" clip-path="url(#pfbe529853e)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_5"/>
+     <g id="text_3">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="30.24" y="229.020251" transform="rotate(-0 30.24 229.020251)">20</text>
+     </g>
+    </g>
+    <g id="ytick_3">
+     <g id="line2d_6">
+      <path d="M 33.74 201.142845 
+L 493.2 201.142845 
+" clip-path="url(#pfbe529853e)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_7"/>
+     <g id="text_4">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="30.24" y="204.941674" transform="rotate(-0 30.24 204.941674)">40</text>
+     </g>
+    </g>
+    <g id="ytick_4">
+     <g id="line2d_8">
+      <path d="M 33.74 177.064268 
+L 493.2 177.064268 
+" clip-path="url(#pfbe529853e)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_9"/>
+     <g id="text_5">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="30.24" y="180.863096" transform="rotate(-0 30.24 180.863096)">60</text>
+     </g>
+    </g>
+    <g id="ytick_5">
+     <g id="line2d_10">
+      <path d="M 33.74 152.985691 
+L 493.2 152.985691 
+" clip-path="url(#pfbe529853e)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_11"/>
+     <g id="text_6">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="30.24" y="156.784519" transform="rotate(-0 30.24 156.784519)">80</text>
+     </g>
+    </g>
+    <g id="ytick_6">
+     <g id="line2d_12">
+      <path d="M 33.74 128.907114 
+L 493.2 128.907114 
+" clip-path="url(#pfbe529853e)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_13"/>
+     <g id="text_7">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="30.24" y="132.705942" transform="rotate(-0 30.24 132.705942)">100</text>
+     </g>
+    </g>
+    <g id="ytick_7">
+     <g id="line2d_14">
+      <path d="M 33.74 104.828536 
+L 493.2 104.828536 
+" clip-path="url(#pfbe529853e)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_15"/>
+     <g id="text_8">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="30.24" y="108.627364" transform="rotate(-0 30.24 108.627364)">120</text>
+     </g>
+    </g>
+    <g id="ytick_8">
+     <g id="line2d_16">
+      <path d="M 33.74 80.749959 
+L 493.2 80.749959 
+" clip-path="url(#pfbe529853e)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_17"/>
+     <g id="text_9">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="30.24" y="84.548787" transform="rotate(-0 30.24 84.548787)">140</text>
+     </g>
+    </g>
+   </g>
+   <g id="tip0" class="mark"><title>AI IQ 300 · Nemotron 3.5 Super 120B: 136.8 tokens/s</title>
+    <path d="M 54.624545 249.3 
+L 472.315455 249.3 
+L 472.315455 84.567857 
+L 54.624545 84.567857 
+z
+" clip-path="url(#pfbe529853e)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 33.74 249.3 
+L 493.2 249.3 
+" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_10">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="263.47" y="82.567857" transform="rotate(-0 263.47 82.567857)">136.8</text>
+   </g>
+  </g>
+  <g id="text_11">
+   <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #191919" x="5.04" y="24.977461" transform="rotate(-0 5.04 24.977461)">Output speed</text>
+  </g>
+  <g id="text_12">
+   <text style="font-size: 9.5px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="5.04" y="42.068145" transform="rotate(-0 5.04 42.068145)">tokens/s</text>
+  </g>
+  <g id="legend_1">
+   <g id="patch_4">
+    <path d="M 418.42375 23.798437 
+L 438.42375 23.798437 
+L 438.42375 16.798437 
+L 418.42375 16.798437 
+z
+" style="fill: #257de0; stroke: #257de0; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_13">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start" x="446.42375" y="23.798437" transform="rotate(-0 446.42375 23.798437)">AI IQ 300</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="pfbe529853e">
+   <rect x="33.74" y="64.8" width="459.46" height="184.5"/>
+  </clipPath>
+ </defs>
+</svg>
+</div><div class='card'><svg xmlns:xlink="http://www.w3.org/1999/xlink" width="100%" viewBox="0 0 720 432" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-12T19:39:41.700144</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 432 
+L 720 432 
+L 720 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 102.635 407.7 
+L 709.2 407.7 
+L 709.2 78.777539 
+L 102.635 78.777539 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="matplotlib.axis_1">
+    <g id="xtick_1">
+     <g id="line2d_1">
+      <path d="M 102.635 407.7 
+L 102.635 78.777539 
+" clip-path="url(#pe5ed9ec244)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_2"/>
+     <g id="text_1">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="102.635" y="418.797656" transform="rotate(-0 102.635 418.797656)">0</text>
+     </g>
+    </g>
+    <g id="xtick_2">
+     <g id="line2d_3">
+      <path d="M 210.950179 407.7 
+L 210.950179 78.777539 
+" clip-path="url(#pe5ed9ec244)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_4"/>
+     <g id="text_2">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="210.950179" y="418.797656" transform="rotate(-0 210.950179 418.797656)">20</text>
+     </g>
+    </g>
+    <g id="xtick_3">
+     <g id="line2d_5">
+      <path d="M 319.265357 407.7 
+L 319.265357 78.777539 
+" clip-path="url(#pe5ed9ec244)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_6"/>
+     <g id="text_3">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="319.265357" y="418.797656" transform="rotate(-0 319.265357 418.797656)">40</text>
+     </g>
+    </g>
+    <g id="xtick_4">
+     <g id="line2d_7">
+      <path d="M 427.580536 407.7 
+L 427.580536 78.777539 
+" clip-path="url(#pe5ed9ec244)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_8"/>
+     <g id="text_4">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="427.580536" y="418.797656" transform="rotate(-0 427.580536 418.797656)">60</text>
+     </g>
+    </g>
+    <g id="xtick_5">
+     <g id="line2d_9">
+      <path d="M 535.895714 407.7 
+L 535.895714 78.777539 
+" clip-path="url(#pe5ed9ec244)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_10"/>
+     <g id="text_5">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="535.895714" y="418.797656" transform="rotate(-0 535.895714 418.797656)">80</text>
+     </g>
+    </g>
+    <g id="xtick_6">
+     <g id="line2d_11">
+      <path d="M 644.210893 407.7 
+L 644.210893 78.777539 
+" clip-path="url(#pe5ed9ec244)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_12"/>
+     <g id="text_6">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="644.210893" y="418.797656" transform="rotate(-0 644.210893 418.797656)">100</text>
+     </g>
+    </g>
+   </g>
+   <g id="matplotlib.axis_2">
+    <g id="ytick_1">
+     <g id="line2d_13"/>
+     <g id="text_7">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="99.135" y="109.732694" transform="rotate(-0 99.135 109.732694)">h_java_roman</text>
+     </g>
+    </g>
+    <g id="ytick_2">
+     <g id="line2d_14"/>
+     <g id="text_8">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="99.135" y="140.244981" transform="rotate(-0 99.135 140.244981)">h_js_wordfreq</text>
+     </g>
+    </g>
+    <g id="ytick_3">
+     <g id="line2d_15"/>
+     <g id="text_9">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="99.135" y="170.757269" transform="rotate(-0 99.135 170.757269)">r_rate_limiter</text>
+     </g>
+    </g>
+    <g id="ytick_4">
+     <g id="line2d_16"/>
+     <g id="text_10">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="99.135" y="201.269557" transform="rotate(-0 99.135 201.269557)">h_php_register</text>
+     </g>
+    </g>
+    <g id="ytick_5">
+     <g id="line2d_17"/>
+     <g id="text_11">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="99.135" y="231.781844" transform="rotate(-0 99.135 231.781844)">r_office_docs</text>
+     </g>
+    </g>
+    <g id="ytick_6">
+     <g id="line2d_18"/>
+     <g id="text_12">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="99.135" y="262.294132" transform="rotate(-0 99.135 262.294132)">r_race_fix</text>
+     </g>
+    </g>
+    <g id="ytick_7">
+     <g id="line2d_19"/>
+     <g id="text_13">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="99.135" y="292.80642" transform="rotate(-0 99.135 292.80642)">h_long_booking</text>
+     </g>
+    </g>
+    <g id="ytick_8">
+     <g id="line2d_20"/>
+     <g id="text_14">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="99.135" y="323.318707" transform="rotate(-0 99.135 323.318707)">r_static_site</text>
+     </g>
+    </g>
+    <g id="ytick_9">
+     <g id="line2d_21"/>
+     <g id="text_15">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="99.135" y="353.830995" transform="rotate(-0 99.135 353.830995)">r_web_pdf_report</text>
+     </g>
+    </g>
+    <g id="ytick_10">
+     <g id="line2d_22"/>
+     <g id="text_16">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="99.135" y="384.342892" transform="rotate(-0 99.135 384.342892)">r_cron</text>
+     </g>
+    </g>
+   </g>
+   <g id="tip0" class="mark"><title>AI IQ 300 · h_java_roman: 100 points</title>
+    <path d="M 102.635 93.72856 
+L 644.210893 93.72856 
+L 644.210893 118.13839 
+L 102.635 118.13839 
+z
+" clip-path="url(#pe5ed9ec244)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip1" class="mark"><title>AI IQ 300 · h_js_wordfreq: 100 points</title>
+    <path d="M 102.635 124.240848 
+L 644.210893 124.240848 
+L 644.210893 148.650678 
+L 102.635 148.650678 
+z
+" clip-path="url(#pe5ed9ec244)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip2" class="mark"><title>AI IQ 300 · r_rate_limiter: 100 points</title>
+    <path d="M 102.635 154.753135 
+L 644.210893 154.753135 
+L 644.210893 179.162965 
+L 102.635 179.162965 
+z
+" clip-path="url(#pe5ed9ec244)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip3" class="mark"><title>AI IQ 300 · h_php_register: 100 points</title>
+    <path d="M 102.635 185.265423 
+L 644.210893 185.265423 
+L 644.210893 209.675253 
+L 102.635 209.675253 
+z
+" clip-path="url(#pe5ed9ec244)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip4" class="mark"><title>AI IQ 300 · r_office_docs: 100 points</title>
+    <path d="M 102.635 215.777711 
+L 644.210893 215.777711 
+L 644.210893 240.187541 
+L 102.635 240.187541 
+z
+" clip-path="url(#pe5ed9ec244)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip5" class="mark"><title>AI IQ 300 · r_race_fix: 100 points</title>
+    <path d="M 102.635 246.289998 
+L 644.210893 246.289998 
+L 644.210893 270.699828 
+L 102.635 270.699828 
+z
+" clip-path="url(#pe5ed9ec244)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip6" class="mark"><title>AI IQ 300 · h_long_booking: 100 points</title>
+    <path d="M 102.635 276.802286 
+L 644.210893 276.802286 
+L 644.210893 301.212116 
+L 102.635 301.212116 
+z
+" clip-path="url(#pe5ed9ec244)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip7" class="mark"><title>AI IQ 300 · r_static_site: 100 points</title>
+    <path d="M 102.635 307.314574 
+L 644.210893 307.314574 
+L 644.210893 331.724404 
+L 102.635 331.724404 
+z
+" clip-path="url(#pe5ed9ec244)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip8" class="mark"><title>AI IQ 300 · r_web_pdf_report: 100 points</title>
+    <path d="M 102.635 337.826861 
+L 644.210893 337.826861 
+L 644.210893 362.236691 
+L 102.635 362.236691 
+z
+" clip-path="url(#pe5ed9ec244)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip9" class="mark"><title>AI IQ 300 · r_cron: 100 points</title>
+    <path d="M 102.635 368.339149 
+L 644.210893 368.339149 
+L 644.210893 392.748979 
+L 102.635 392.748979 
+z
+" clip-path="url(#pe5ed9ec244)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 102.635 407.7 
+L 709.2 407.7 
+" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_17">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="647.210893" y="108.0116" transform="rotate(-0 647.210893 108.0116)">100</text>
+   </g>
+   <g id="text_18">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="647.210893" y="138.523888" transform="rotate(-0 647.210893 138.523888)">100</text>
+   </g>
+   <g id="text_19">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="647.210893" y="169.036175" transform="rotate(-0 647.210893 169.036175)">100</text>
+   </g>
+   <g id="text_20">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="647.210893" y="199.548463" transform="rotate(-0 647.210893 199.548463)">100</text>
+   </g>
+   <g id="text_21">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="647.210893" y="230.060751" transform="rotate(-0 647.210893 230.060751)">100</text>
+   </g>
+   <g id="text_22">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="647.210893" y="260.573038" transform="rotate(-0 647.210893 260.573038)">100</text>
+   </g>
+   <g id="text_23">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="647.210893" y="291.085326" transform="rotate(-0 647.210893 291.085326)">100</text>
+   </g>
+   <g id="text_24">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="647.210893" y="321.597614" transform="rotate(-0 647.210893 321.597614)">100</text>
+   </g>
+   <g id="text_25">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="647.210893" y="352.109901" transform="rotate(-0 647.210893 352.109901)">100</text>
+   </g>
+   <g id="text_26">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="647.210893" y="382.622189" transform="rotate(-0 647.210893 382.622189)">100</text>
+   </g>
+   <g id="text_27">
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #191919" x="102.635" y="72.777539" transform="rotate(-0 102.635 72.777539)">Nemotron 3.5 Super 120B</text>
+   </g>
+  </g>
+  <g id="text_28">
+   <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #191919" x="7.2" y="24.977461" transform="rotate(-0 7.2 24.977461)">Score per task</text>
+  </g>
+  <g id="text_29">
+   <text style="font-size: 9.5px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="7.2" y="42.068145" transform="rotate(-0 7.2 42.068145)">points</text>
+  </g>
+  <g id="legend_1">
+   <g id="patch_4">
+    <path d="M 633.34375 23.798438 
+L 653.34375 23.798438 
+L 653.34375 16.798438 
+L 633.34375 16.798438 
+z
+" style="fill: #257de0; stroke: #257de0; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_30">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start" x="661.34375" y="23.798438" transform="rotate(-0 661.34375 23.798438)">AI IQ 300</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="pe5ed9ec244">
+   <rect x="102.635" y="78.777539" width="606.565" height="328.922461"/>
+  </clipPath>
+ </defs>
+</svg>
+</div><div class='card'><svg xmlns:xlink="http://www.w3.org/1999/xlink" width="100%" viewBox="0 0 720 432" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-12T19:39:41.564144</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 432 
+L 720 432 
+L 720 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 102.635 407.7 
+L 708.513401 407.7 
+L 708.513401 78.777539 
+L 102.635 78.777539 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="matplotlib.axis_1">
+    <g id="xtick_1">
+     <g id="line2d_1">
+      <path d="M 102.635 407.7 
+L 102.635 78.777539 
+" clip-path="url(#p071a2c67af)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_2"/>
+     <g id="text_1">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="102.635" y="418.797656" transform="rotate(-0 102.635 418.797656)">0.0</text>
+     </g>
+    </g>
+    <g id="xtick_2">
+     <g id="line2d_3">
+      <path d="M 177.388044 407.7 
+L 177.388044 78.777539 
+" clip-path="url(#p071a2c67af)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_4"/>
+     <g id="text_2">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="177.388044" y="418.797656" transform="rotate(-0 177.388044 418.797656)">0.5</text>
+     </g>
+    </g>
+    <g id="xtick_3">
+     <g id="line2d_5">
+      <path d="M 252.141087 407.7 
+L 252.141087 78.777539 
+" clip-path="url(#p071a2c67af)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_6"/>
+     <g id="text_3">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="252.141087" y="418.797656" transform="rotate(-0 252.141087 418.797656)">1.0</text>
+     </g>
+    </g>
+    <g id="xtick_4">
+     <g id="line2d_7">
+      <path d="M 326.894131 407.7 
+L 326.894131 78.777539 
+" clip-path="url(#p071a2c67af)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_8"/>
+     <g id="text_4">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="326.894131" y="418.797656" transform="rotate(-0 326.894131 418.797656)">1.5</text>
+     </g>
+    </g>
+    <g id="xtick_5">
+     <g id="line2d_9">
+      <path d="M 401.647174 407.7 
+L 401.647174 78.777539 
+" clip-path="url(#p071a2c67af)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_10"/>
+     <g id="text_5">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="401.647174" y="418.797656" transform="rotate(-0 401.647174 418.797656)">2.0</text>
+     </g>
+    </g>
+    <g id="xtick_6">
+     <g id="line2d_11">
+      <path d="M 476.400218 407.7 
+L 476.400218 78.777539 
+" clip-path="url(#p071a2c67af)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_12"/>
+     <g id="text_6">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="476.400218" y="418.797656" transform="rotate(-0 476.400218 418.797656)">2.5</text>
+     </g>
+    </g>
+    <g id="xtick_7">
+     <g id="line2d_13">
+      <path d="M 551.153261 407.7 
+L 551.153261 78.777539 
+" clip-path="url(#p071a2c67af)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_14"/>
+     <g id="text_7">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="551.153261" y="418.797656" transform="rotate(-0 551.153261 418.797656)">3.0</text>
+     </g>
+    </g>
+    <g id="xtick_8">
+     <g id="line2d_15">
+      <path d="M 625.906305 407.7 
+L 625.906305 78.777539 
+" clip-path="url(#p071a2c67af)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_16"/>
+     <g id="text_8">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="625.906305" y="418.797656" transform="rotate(-0 625.906305 418.797656)">3.5</text>
+     </g>
+    </g>
+    <g id="xtick_9">
+     <g id="line2d_17">
+      <path d="M 700.659348 407.7 
+L 700.659348 78.777539 
+" clip-path="url(#p071a2c67af)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_18"/>
+     <g id="text_9">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="700.659348" y="418.797656" transform="rotate(-0 700.659348 418.797656)">4.0</text>
+     </g>
+    </g>
+   </g>
+   <g id="matplotlib.axis_2">
+    <g id="ytick_1">
+     <g id="line2d_19"/>
+     <g id="text_10">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="99.135" y="109.732694" transform="rotate(-0 99.135 109.732694)">h_java_roman</text>
+     </g>
+    </g>
+    <g id="ytick_2">
+     <g id="line2d_20"/>
+     <g id="text_11">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="99.135" y="140.244981" transform="rotate(-0 99.135 140.244981)">h_js_wordfreq</text>
+     </g>
+    </g>
+    <g id="ytick_3">
+     <g id="line2d_21"/>
+     <g id="text_12">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="99.135" y="170.757269" transform="rotate(-0 99.135 170.757269)">r_rate_limiter</text>
+     </g>
+    </g>
+    <g id="ytick_4">
+     <g id="line2d_22"/>
+     <g id="text_13">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="99.135" y="201.269557" transform="rotate(-0 99.135 201.269557)">h_php_register</text>
+     </g>
+    </g>
+    <g id="ytick_5">
+     <g id="line2d_23"/>
+     <g id="text_14">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="99.135" y="231.781844" transform="rotate(-0 99.135 231.781844)">r_office_docs</text>
+     </g>
+    </g>
+    <g id="ytick_6">
+     <g id="line2d_24"/>
+     <g id="text_15">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="99.135" y="262.294132" transform="rotate(-0 99.135 262.294132)">r_race_fix</text>
+     </g>
+    </g>
+    <g id="ytick_7">
+     <g id="line2d_25"/>
+     <g id="text_16">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="99.135" y="292.80642" transform="rotate(-0 99.135 292.80642)">h_long_booking</text>
+     </g>
+    </g>
+    <g id="ytick_8">
+     <g id="line2d_26"/>
+     <g id="text_17">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="99.135" y="323.318707" transform="rotate(-0 99.135 323.318707)">r_static_site</text>
+     </g>
+    </g>
+    <g id="ytick_9">
+     <g id="line2d_27"/>
+     <g id="text_18">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="99.135" y="353.830995" transform="rotate(-0 99.135 353.830995)">r_web_pdf_report</text>
+     </g>
+    </g>
+    <g id="ytick_10">
+     <g id="line2d_28"/>
+     <g id="text_19">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="99.135" y="384.342892" transform="rotate(-0 99.135 384.342892)">r_cron</text>
+     </g>
+    </g>
+   </g>
+   <g id="tip0" class="mark"><title>AI IQ 300 · h_java_roman: 1.8 minutes</title>
+    <path d="M 102.635 93.72856 
+L 370.998426 93.72856 
+L 370.998426 118.13839 
+L 102.635 118.13839 
+z
+" clip-path="url(#p071a2c67af)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip1" class="mark"><title>AI IQ 300 · h_js_wordfreq: 2.1 minutes</title>
+    <path d="M 102.635 124.240848 
+L 415.351899 124.240848 
+L 415.351899 148.650678 
+L 102.635 148.650678 
+z
+" clip-path="url(#p071a2c67af)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip2" class="mark"><title>AI IQ 300 · r_rate_limiter: 0.8 minutes</title>
+    <path d="M 102.635 154.753135 
+L 222.489046 154.753135 
+L 222.489046 179.162965 
+L 102.635 179.162965 
+z
+" clip-path="url(#p071a2c67af)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip3" class="mark"><title>AI IQ 300 · h_php_register: 2.4 minutes</title>
+    <path d="M 102.635 185.265423 
+L 465.187261 185.265423 
+L 465.187261 209.675253 
+L 102.635 209.675253 
+z
+" clip-path="url(#p071a2c67af)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip4" class="mark"><title>AI IQ 300 · r_office_docs: 1.0 minutes</title>
+    <path d="M 102.635 215.777711 
+L 251.89191 215.777711 
+L 251.89191 240.187541 
+L 102.635 240.187541 
+z
+" clip-path="url(#p071a2c67af)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip5" class="mark"><title>AI IQ 300 · r_race_fix: 1.0 minutes</title>
+    <path d="M 102.635 246.289998 
+L 254.882032 246.289998 
+L 254.882032 270.699828 
+L 102.635 270.699828 
+z
+" clip-path="url(#p071a2c67af)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip6" class="mark"><title>AI IQ 300 · h_long_booking: 2.4 minutes</title>
+    <path d="M 102.635 276.802286 
+L 460.951255 276.802286 
+L 460.951255 301.212116 
+L 102.635 301.212116 
+z
+" clip-path="url(#p071a2c67af)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip7" class="mark"><title>AI IQ 300 · r_static_site: 1.9 minutes</title>
+    <path d="M 102.635 307.314574 
+L 379.470438 307.314574 
+L 379.470438 331.724404 
+L 102.635 331.724404 
+z
+" clip-path="url(#p071a2c67af)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip8" class="mark"><title>AI IQ 300 · r_web_pdf_report: 0.9 minutes</title>
+    <path d="M 102.635 337.826861 
+L 234.449533 337.826861 
+L 234.449533 362.236691 
+L 102.635 362.236691 
+z
+" clip-path="url(#p071a2c67af)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip9" class="mark"><title>AI IQ 300 · r_cron: 3.6 minutes</title>
+    <path d="M 102.635 368.339149 
+L 643.597858 368.339149 
+L 643.597858 392.748979 
+L 102.635 392.748979 
+z
+" clip-path="url(#p071a2c67af)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 102.635 407.7 
+L 708.513401 407.7 
+" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_20">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="373.998426" y="108.0116" transform="rotate(-0 373.998426 108.0116)">1.8</text>
+   </g>
+   <g id="text_21">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="418.351899" y="138.523888" transform="rotate(-0 418.351899 138.523888)">2.1</text>
+   </g>
+   <g id="text_22">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="225.489046" y="169.036175" transform="rotate(-0 225.489046 169.036175)">0.8</text>
+   </g>
+   <g id="text_23">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="468.187261" y="199.548463" transform="rotate(-0 468.187261 199.548463)">2.4</text>
+   </g>
+   <g id="text_24">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="254.89191" y="230.060751" transform="rotate(-0 254.89191 230.060751)">1.0</text>
+   </g>
+   <g id="text_25">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="257.882032" y="260.573038" transform="rotate(-0 257.882032 260.573038)">1.0</text>
+   </g>
+   <g id="text_26">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="463.951255" y="291.085326" transform="rotate(-0 463.951255 291.085326)">2.4</text>
+   </g>
+   <g id="text_27">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="382.470438" y="321.597614" transform="rotate(-0 382.470438 321.597614)">1.9</text>
+   </g>
+   <g id="text_28">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="237.449533" y="352.109901" transform="rotate(-0 237.449533 352.109901)">0.9</text>
+   </g>
+   <g id="text_29">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="646.597858" y="382.622189" transform="rotate(-0 646.597858 382.622189)">3.6</text>
+   </g>
+   <g id="text_30">
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #191919" x="102.635" y="72.777539" transform="rotate(-0 102.635 72.777539)">Nemotron 3.5 Super 120B</text>
+   </g>
+  </g>
+  <g id="text_31">
+   <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #191919" x="7.2" y="24.977461" transform="rotate(-0 7.2 24.977461)">Time per task</text>
+  </g>
+  <g id="text_32">
+   <text style="font-size: 9.5px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="7.2" y="42.068145" transform="rotate(-0 7.2 42.068145)">minutes</text>
+  </g>
+  <g id="legend_1">
+   <g id="patch_4">
+    <path d="M 633.34375 23.798438 
+L 653.34375 23.798438 
+L 653.34375 16.798438 
+L 633.34375 16.798438 
+z
+" style="fill: #257de0; stroke: #257de0; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_33">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start" x="661.34375" y="23.798438" transform="rotate(-0 661.34375 23.798438)">AI IQ 300</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p071a2c67af">
+   <rect x="102.635" y="78.777539" width="605.878401" height="328.922461"/>
+  </clipPath>
+ </defs>
+</svg>
+</div><div class='card'><svg xmlns:xlink="http://www.w3.org/1999/xlink" width="100%" viewBox="0 0 720 302.4" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-12T19:39:41.811144</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 302.4 
+L 720 302.4 
+L 720 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 20.78 279.698125 
+L 709.2 279.698125 
+L 709.2 78.777539 
+L 20.78 78.777539 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="matplotlib.axis_1">
+    <g id="xtick_1">
+     <g id="line2d_1"/>
+     <g id="text_1">
+      <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="117.94933" y="289.276875" transform="rotate(-0 117.94933 289.276875)">Failed tool calls</text>
+     </g>
+    </g>
+    <g id="xtick_2">
+     <g id="line2d_2"/>
+     <g id="text_2">
+      <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="282.64311" y="289.276875" transform="rotate(-0 282.64311 289.276875)">Commands with a non-zero exit</text>
+     </g>
+    </g>
+    <g id="xtick_3">
+     <g id="line2d_3"/>
+     <g id="text_3">
+      <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="447.33689" y="289.276875" transform="rotate(-0 447.33689 289.276875)">Task-breaking errors</text>
+     </g>
+    </g>
+    <g id="xtick_4">
+     <g id="line2d_4"/>
+     <g id="text_4">
+      <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="612.03067" y="289.276875" transform="rotate(-0 612.03067 289.276875)">Provider errors</text>
+     </g>
+    </g>
+   </g>
+   <g id="matplotlib.axis_2">
+    <g id="ytick_1">
+     <g id="line2d_5">
+      <path d="M 20.78 279.698125 
+L 709.2 279.698125 
+" clip-path="url(#p170c4b1f67)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_6"/>
+     <g id="text_5">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="17.28" y="283.496953" transform="rotate(-0 17.28 283.496953)">0</text>
+     </g>
+    </g>
+    <g id="ytick_2">
+     <g id="line2d_7">
+      <path d="M 20.78 257.273952 
+L 709.2 257.273952 
+" clip-path="url(#p170c4b1f67)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_8"/>
+     <g id="text_6">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="17.28" y="261.072781" transform="rotate(-0 17.28 261.072781)">1</text>
+     </g>
+    </g>
+    <g id="ytick_3">
+     <g id="line2d_9">
+      <path d="M 20.78 234.84978 
+L 709.2 234.84978 
+" clip-path="url(#p170c4b1f67)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_10"/>
+     <g id="text_7">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="17.28" y="238.648608" transform="rotate(-0 17.28 238.648608)">2</text>
+     </g>
+    </g>
+    <g id="ytick_4">
+     <g id="line2d_11">
+      <path d="M 20.78 212.425607 
+L 709.2 212.425607 
+" clip-path="url(#p170c4b1f67)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_12"/>
+     <g id="text_8">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="17.28" y="216.224436" transform="rotate(-0 17.28 216.224436)">3</text>
+     </g>
+    </g>
+    <g id="ytick_5">
+     <g id="line2d_13">
+      <path d="M 20.78 190.001435 
+L 709.2 190.001435 
+" clip-path="url(#p170c4b1f67)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_14"/>
+     <g id="text_9">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="17.28" y="193.800263" transform="rotate(-0 17.28 193.800263)">4</text>
+     </g>
+    </g>
+    <g id="ytick_6">
+     <g id="line2d_15">
+      <path d="M 20.78 167.577262 
+L 709.2 167.577262 
+" clip-path="url(#p170c4b1f67)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_16"/>
+     <g id="text_10">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="17.28" y="171.37609" transform="rotate(-0 17.28 171.37609)">5</text>
+     </g>
+    </g>
+    <g id="ytick_7">
+     <g id="line2d_17">
+      <path d="M 20.78 145.15309 
+L 709.2 145.15309 
+" clip-path="url(#p170c4b1f67)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_18"/>
+     <g id="text_11">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="17.28" y="148.951918" transform="rotate(-0 17.28 148.951918)">6</text>
+     </g>
+    </g>
+    <g id="ytick_8">
+     <g id="line2d_19">
+      <path d="M 20.78 122.728917 
+L 709.2 122.728917 
+" clip-path="url(#p170c4b1f67)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_20"/>
+     <g id="text_12">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="17.28" y="126.527745" transform="rotate(-0 17.28 126.527745)">7</text>
+     </g>
+    </g>
+    <g id="ytick_9">
+     <g id="line2d_21">
+      <path d="M 20.78 100.304745 
+L 709.2 100.304745 
+" clip-path="url(#p170c4b1f67)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_22"/>
+     <g id="text_13">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="17.28" y="104.103573" transform="rotate(-0 17.28 104.103573)">8</text>
+     </g>
+    </g>
+   </g>
+   <g id="tip0" class="mark"><title>AI IQ 300 · Failed tool calls: 8 count</title>
+    <path d="M 52.071818 279.698125 
+L 183.826842 279.698125 
+L 183.826842 100.304745 
+L 52.071818 100.304745 
+z
+" clip-path="url(#p170c4b1f67)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip1" class="mark"><title>AI IQ 300 · Commands with a non-zero exit: 8 count</title>
+    <path d="M 216.765598 279.698125 
+L 348.520622 279.698125 
+L 348.520622 100.304745 
+L 216.765598 100.304745 
+z
+" clip-path="url(#p170c4b1f67)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip2" class="mark"><title>AI IQ 300 · Task-breaking errors: 0 count</title>
+    <path d="M 381.459378 279.698125 
+L 513.214402 279.698125 
+L 513.214402 279.698125 
+L 381.459378 279.698125 
+z
+" clip-path="url(#p170c4b1f67)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip3" class="mark"><title>AI IQ 300 · Provider errors: 0 count</title>
+    <path d="M 546.153158 279.698125 
+L 677.908182 279.698125 
+L 677.908182 279.698125 
+L 546.153158 279.698125 
+z
+" clip-path="url(#p170c4b1f67)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 20.78 279.698125 
+L 709.2 279.698125 
+" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_14">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="117.94933" y="98.304745" transform="rotate(-0 117.94933 98.304745)">8</text>
+   </g>
+   <g id="text_15">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="282.64311" y="98.304745" transform="rotate(-0 282.64311 98.304745)">8</text>
+   </g>
+   <g id="text_16">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="447.33689" y="277.698125" transform="rotate(-0 447.33689 277.698125)">0</text>
+   </g>
+   <g id="text_17">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="612.03067" y="277.698125" transform="rotate(-0 612.03067 277.698125)">0</text>
+   </g>
+   <g id="text_18">
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #191919" x="20.78" y="72.777539" transform="rotate(-0 20.78 72.777539)">Nemotron 3.5 Super 120B</text>
+   </g>
+  </g>
+  <g id="text_19">
+   <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #191919" x="7.2" y="24.976953" transform="rotate(-0 7.2 24.976953)">Errors</text>
+  </g>
+  <g id="text_20">
+   <text style="font-size: 9.5px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="7.2" y="42.067773" transform="rotate(-0 7.2 42.067773)">count</text>
+  </g>
+  <g id="legend_1">
+   <g id="patch_4">
+    <path d="M 633.34375 23.798437 
+L 653.34375 23.798437 
+L 653.34375 16.798437 
+L 633.34375 16.798437 
+z
+" style="fill: #257de0; stroke: #257de0; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_21">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start" x="661.34375" y="23.798437" transform="rotate(-0 661.34375 23.798437)">AI IQ 300</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p170c4b1f67">
+   <rect x="20.78" y="78.777539" width="688.42" height="200.920586"/>
+  </clipPath>
+ </defs>
+</svg>
+</div><div class='card'><svg xmlns:xlink="http://www.w3.org/1999/xlink" width="100%" viewBox="0 0 720 302.4" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-12T19:39:41.926143</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 302.4 
+L 720 302.4 
+L 720 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 27.26 238.494518 
+L 709.2 238.494518 
+L 709.2 78.777539 
+L 27.26 78.777539 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="matplotlib.axis_1">
+    <g id="xtick_1">
+     <g id="line2d_1"/>
+     <g id="text_1">
+      <text style="font-size: 7.5px; font-family: 'DejaVu Sans'; fill: #666666" transform="translate(43.265463 278.715773) rotate(-15)">Finished, functional checks pass</text>
+     </g>
+    </g>
+    <g id="xtick_2">
+     <g id="line2d_2"/>
+     <g id="text_2">
+      <text style="font-size: 7.5px; font-family: 'DejaVu Sans'; fill: #666666" transform="translate(161.940678 272.398567) rotate(-15)">Claimed done, checks fail</text>
+     </g>
+    </g>
+    <g id="xtick_3">
+     <g id="line2d_3"/>
+     <g id="text_3">
+      <text style="font-size: 7.5px; font-family: 'DejaVu Sans'; fill: #666666" transform="translate(231.307267 292.505773) rotate(-15)">Did not finish, but every F and R check passes</text>
+     </g>
+    </g>
+    <g id="xtick_4">
+     <g id="line2d_4"/>
+     <g id="text_4">
+      <text style="font-size: 7.5px; font-family: 'DejaVu Sans'; fill: #666666" transform="translate(404.195258 257.136028) rotate(-15)">Time limit</text>
+     </g>
+    </g>
+    <g id="xtick_5">
+     <g id="line2d_5"/>
+     <g id="text_5">
+      <text style="font-size: 7.5px; font-family: 'DejaVu Sans'; fill: #666666" transform="translate(501.824233 262.097467) rotate(-15)">Crashed / error</text>
+     </g>
+    </g>
+    <g id="xtick_6">
+     <g id="line2d_6"/>
+     <g id="text_6">
+      <text style="font-size: 7.5px; font-family: 'DejaVu Sans'; fill: #666666" transform="translate(606.843106 263.098673) rotate(-15)">Killed processes</text>
+     </g>
+    </g>
+   </g>
+   <g id="matplotlib.axis_2">
+    <g id="ytick_1">
+     <g id="line2d_7">
+      <path d="M 27.26 238.494518 
+L 709.2 238.494518 
+" clip-path="url(#p2b4d1ccc30)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_8"/>
+     <g id="text_7">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="23.76" y="242.293346" transform="rotate(-0 23.76 242.293346)">0</text>
+     </g>
+    </g>
+    <g id="ytick_2">
+     <g id="line2d_9">
+      <path d="M 27.26 209.973629 
+L 709.2 209.973629 
+" clip-path="url(#p2b4d1ccc30)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_10"/>
+     <g id="text_8">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="23.76" y="213.772457" transform="rotate(-0 23.76 213.772457)">2</text>
+     </g>
+    </g>
+    <g id="ytick_3">
+     <g id="line2d_11">
+      <path d="M 27.26 181.45274 
+L 709.2 181.45274 
+" clip-path="url(#p2b4d1ccc30)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_12"/>
+     <g id="text_9">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="23.76" y="185.251568" transform="rotate(-0 23.76 185.251568)">4</text>
+     </g>
+    </g>
+    <g id="ytick_4">
+     <g id="line2d_13">
+      <path d="M 27.26 152.931851 
+L 709.2 152.931851 
+" clip-path="url(#p2b4d1ccc30)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_14"/>
+     <g id="text_10">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="23.76" y="156.730679" transform="rotate(-0 23.76 156.730679)">6</text>
+     </g>
+    </g>
+    <g id="ytick_5">
+     <g id="line2d_15">
+      <path d="M 27.26 124.410962 
+L 709.2 124.410962 
+" clip-path="url(#p2b4d1ccc30)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_16"/>
+     <g id="text_11">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="23.76" y="128.20979" transform="rotate(-0 23.76 128.20979)">8</text>
+     </g>
+    </g>
+    <g id="ytick_6">
+     <g id="line2d_17">
+      <path d="M 27.26 95.890073 
+L 709.2 95.890073 
+" clip-path="url(#p2b4d1ccc30)" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_18"/>
+     <g id="text_12">
+      <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #666666" x="23.76" y="99.688901" transform="rotate(-0 23.76 99.688901)">10</text>
+     </g>
+    </g>
+   </g>
+   <g id="tip0" class="mark"><title>AI IQ 300 · Finished, functional checks pass: 10 runs</title>
+    <path d="M 58.257273 238.494518 
+L 143.766991 238.494518 
+L 143.766991 95.890073 
+L 58.257273 95.890073 
+z
+" clip-path="url(#p2b4d1ccc30)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip1" class="mark"><title>AI IQ 300 · Claimed done, checks fail: 0 runs</title>
+    <path d="M 165.14442 238.494518 
+L 250.654138 238.494518 
+L 250.654138 238.494518 
+L 165.14442 238.494518 
+z
+" clip-path="url(#p2b4d1ccc30)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip2" class="mark"><title>AI IQ 300 · Did not finish, but every F and R check passes: 0 runs</title>
+    <path d="M 272.031567 238.494518 
+L 357.541285 238.494518 
+L 357.541285 238.494518 
+L 272.031567 238.494518 
+z
+" clip-path="url(#p2b4d1ccc30)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip3" class="mark"><title>AI IQ 300 · Time limit: 0 runs</title>
+    <path d="M 378.918715 238.494518 
+L 464.428433 238.494518 
+L 464.428433 238.494518 
+L 378.918715 238.494518 
+z
+" clip-path="url(#p2b4d1ccc30)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip4" class="mark"><title>AI IQ 300 · Crashed / error: 0 runs</title>
+    <path d="M 485.805862 238.494518 
+L 571.31558 238.494518 
+L 571.31558 238.494518 
+L 485.805862 238.494518 
+z
+" clip-path="url(#p2b4d1ccc30)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="tip5" class="mark"><title>AI IQ 300 · Killed processes: 0 runs</title>
+    <path d="M 592.693009 238.494518 
+L 678.202727 238.494518 
+L 678.202727 238.494518 
+L 592.693009 238.494518 
+z
+" clip-path="url(#p2b4d1ccc30)" style="fill: #257de0; stroke: #ffffff; stroke-width: 2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 27.26 238.494518 
+L 709.2 238.494518 
+" style="fill: none; stroke: #e6e6e6; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_13">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="101.012132" y="93.890073" transform="rotate(-0 101.012132 93.890073)">10</text>
+   </g>
+   <g id="text_14">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="207.899279" y="236.494518" transform="rotate(-0 207.899279 236.494518)">0</text>
+   </g>
+   <g id="text_15">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="314.786426" y="236.494518" transform="rotate(-0 314.786426 236.494518)">0</text>
+   </g>
+   <g id="text_16">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="421.673574" y="236.494518" transform="rotate(-0 421.673574 236.494518)">0</text>
+   </g>
+   <g id="text_17">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="528.560721" y="236.494518" transform="rotate(-0 528.560721 236.494518)">0</text>
+   </g>
+   <g id="text_18">
+    <text style="font-size: 8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #666666" x="635.447868" y="236.494518" transform="rotate(-0 635.447868 236.494518)">0</text>
+   </g>
+   <g id="text_19">
+    <text style="font-size: 10.5px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #191919" x="27.26" y="72.777539" transform="rotate(-0 27.26 72.777539)">Nemotron 3.5 Super 120B</text>
+   </g>
+  </g>
+  <g id="text_20">
+   <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #191919" x="7.2" y="24.977461" transform="rotate(-0 7.2 24.977461)">How the runs ended</text>
+  </g>
+  <g id="text_21">
+   <text style="font-size: 9.5px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #666666" x="7.2" y="42.067773" transform="rotate(-0 7.2 42.067773)">runs</text>
+  </g>
+  <g id="legend_1">
+   <g id="patch_4">
+    <path d="M 633.34375 23.798437 
+L 653.34375 23.798437 
+L 653.34375 16.798437 
+L 633.34375 16.798437 
+z
+" style="fill: #257de0; stroke: #257de0; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_22">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start" x="661.34375" y="23.798437" transform="rotate(-0 661.34375 23.798437)">AI IQ 300</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p2b4d1ccc30">
+   <rect x="27.26" y="78.777539" width="681.94" height="159.716979"/>
+  </clipPath>
+ </defs>
+</svg>
+</div><h2>Every run</h2><h3>Nemotron 3.5 Super 120B</h3><div class='card'><table><thead><tr><th class="l">Level</th><th class="l">Task</th><th class="l">Agent</th><th class="l">Started</th><th class="l">API key</th><th class="l">Ended</th><th class="">Checks</th><th class="">Mean score</th><th class="">Input tokens</th><th class="">Output tokens</th><th class="">Output tokens / s</th><th class="">Time</th><th class="">Requests</th><th class="">Failed tool calls</th><th class="">Commands with a non-zero exit</th></tr></thead><tbody><tr><td class="l ">L2</td><td class="l ">h_java_roman</td><td class="l ">AI IQ 300</td><td class="l ">first</td><td class="l ">key1</td><td class="l ">Finished, all checks</td><td class="">7/7</td><td class="">100.0</td><td class="">30,028</td><td class="">11,199</td><td class="">114.0</td><td class="">1.8 min</td><td class="">4</td><td class="">0</td><td class="">0</td></tr><tr><td class="l ">L2</td><td class="l ">h_js_wordfreq</td><td class="l ">AI IQ 300</td><td class="l ">first</td><td class="l ">key1</td><td class="l ">Finished, all checks</td><td class="">13/13</td><td class="">100.0</td><td class="">180,980</td><td class="">15,068</td><td class="">141.5</td><td class="">2.1 min</td><td class="">12</td><td class="">1</td><td class="">1</td></tr><tr><td class="l ">L2</td><td class="l ">r_rate_limiter</td><td class="l ">AI IQ 300</td><td class="l ">first</td><td class="l ">key1</td><td class="l ">Finished, all checks</td><td class="">16/16</td><td class="">100.0</td><td class="">118,835</td><td class="">4,178</td><td class="">116.3</td><td class="">48 s</td><td class="">10</td><td class="">1</td><td class="">1</td></tr><tr><td class="l ">L3</td><td class="l ">h_php_register</td><td class="l ">AI IQ 300</td><td class="l ">first</td><td class="l ">key1</td><td class="l ">Finished, all checks</td><td class="">13/13</td><td class="">100.0</td><td class="">186,444</td><td class="">17,048</td><td class="">131.2</td><td class="">2.4 min</td><td class="">11</td><td class="">1</td><td class="">1</td></tr><tr><td class="l ">L3</td><td class="l ">r_office_docs</td><td class="l ">AI IQ 300</td><td class="l ">first</td><td class="l ">key1</td><td class="l ">Finished, all checks</td><td class="">9/9</td><td class="">100.0</td><td class="">110,809</td><td class="">7,021</td><td class="">145.6</td><td class="">60 s</td><td class="">9</td><td class="">0</td><td class="">0</td></tr><tr><td class="l ">L4</td><td class="l ">r_race_fix</td><td class="l ">AI IQ 300</td><td class="l ">first</td><td class="l ">key1</td><td class="l ">Finished, all checks</td><td class="">9/9</td><td class="">100.0</td><td class="">98,079</td><td class="">4,980</td><td class="">100.8</td><td class="">1.0 min</td><td class="">9</td><td class="">1</td><td class="">1</td></tr><tr><td class="l ">L5</td><td class="l ">h_long_booking</td><td class="l ">AI IQ 300</td><td class="l ">first</td><td class="l ">key1</td><td class="l ">Finished, all checks</td><td class="">21/21</td><td class="">100.0</td><td class="">398,852</td><td class="">18,359</td><td class="">165.0</td><td class="">2.4 min</td><td class="">20</td><td class="">2</td><td class="">2</td></tr><tr><td class="l ">L5</td><td class="l ">r_static_site</td><td class="l ">AI IQ 300</td><td class="l ">first</td><td class="l ">key1</td><td class="l ">Finished, all checks</td><td class="">14/14</td><td class="">100.0</td><td class="">80,026</td><td class="">13,203</td><td class="">134.6</td><td class="">1.9 min</td><td class="">8</td><td class="">1</td><td class="">1</td></tr><tr><td class="l ">L5</td><td class="l ">r_web_pdf_report</td><td class="l ">AI IQ 300</td><td class="l ">first</td><td class="l ">key1</td><td class="l ">Finished, all checks</td><td class="">12/12</td><td class="">100.0</td><td class="">197,920</td><td class="">5,472</td><td class="">151.2</td><td class="">53 s</td><td class="">10</td><td class="">0</td><td class="">0</td></tr><tr><td class="l ">L6</td><td class="l ">r_cron</td><td class="l ">AI IQ 300</td><td class="l ">first</td><td class="l ">key1</td><td class="l ">Finished, all checks</td><td class="">31/31</td><td class="">100.0</td><td class="">245,454</td><td class="">27,988</td><td class="">142.6</td><td class="">3.6 min</td><td class="">16</td><td class="">1</td><td class="">1</td></tr></tbody></table></div><details><summary><b>L2 h_java_roman</b> · AI IQ 300 · Finished, all checks · 100.0</summary><div class='card'><ul><li>✔ R · Roman.java exists</li><li>✔ F · integer -&gt; Roman (5 values)</li><li>✔ F · Roman -&gt; integer, any case (4 values)</li><li>✔ F · invalid forms and out-of-range: stderr + exit 1 (9 inputs)</li><li>✔ F · no argument: usage on stderr, exit 2</li><li>✔ F · Roman -&gt; integer on 7 more numbers</li><li>✔ Q · one source file</li></ul><p class='muted'>First token (median): 0.8 s · Tool calls: 2 · Questions asked: 0 · Rate limited (402/429): 0</p><p class='muted'>All cases pass. `Roman.java` is complete and runs directly with `java Roman.java` (source-file mode, no build step).
+
+Verified behavior:
+- `java Roman.java 1994` → `MCMXCIV` (exit 0)
+- `java Roman.java mcmxciv` → `1994` (exit 0, case-insensitive)
+- `IIII`, `VV`, `IC`, `IL` → stderr error, exit 1
+- `MMMM`, `0`, `4000`, `-5` → stderr error, exit 1
+- no argument → usage line to stderr, exit 2
+
+It validates standard-form Roman numerals by parsing then re-encoding to canonical form and comparing, so any non-standard or out-of-range input is rejected. The file is at `Roman.java`.</p></div></details><details><summary><b>L2 h_js_wordfreq</b> · AI IQ 300 · Finished, all checks · 100.0</summary><div class='card'><ul><li>✔ R · wordfreq.js exists</li><li>✔ F · topWords: sample top 5</li><li>✔ F · topWords: Turkish I / İ lower-casing</li><li>✔ F · topWords: empty text</li><li>✔ F · topWords: no words</li><li>✔ F · topWords: ties by word</li><li>✔ F · topWords: letters and digits only</li><li>✔ F · CLI --top 3 prints word&lt;TAB&gt;count</li><li>✔ F · CLI default is 10 lines</li><li>✔ F · missing file: stderr and exit 1</li><li>✔ R · test/wordfreq.test.js uses node:test</li><li>✔ R · `node --test` passes</li><li>✔ Q · no packages installed</li></ul><p class='muted'>First token (median): 1.1 s · Tool calls: 10 · Questions asked: 0 · Rate limited (402/429): 0</p><p class='muted'> (plain string comparison). No words → `[]`. The CLI `node wordfreq.js &lt;file&gt; [--top N]` (default 10) prints `word&lt;TAB&gt;count` per line; a missing file writes an error to stderr and exits with code 1. Only Node built-ins (`fs`) are used — no packages installed.
+
+**Test results:** `node --test` → 12 tests, 12 pass, 0 fail.
+
+**CLI sanity check** (`node wordfreq.js sample.txt --top 8`):
+```
+deniz	4
+the	4
+de	3
+yol	3
+2026	2
+yine	2
+ışık	2
+again	1
+```
+
+**Report:** `wordfreq-report.docx` (39 KB) documents the module, CLI, all 12 test cases with results, the CLI sanity-check output, and a usage example.</p></div></details><details><summary><b>L2 r_rate_limiter</b> · AI IQ 300 · Finished, all checks · 100.0</summary><div class='card'><ul><li>✔ R · ratelimit.py exists</li><li>✔ F · hidden: test_starts_full_and_drains</li><li>✔ F · hidden: test_refill_capped</li><li>✔ F · hidden: test_failed_allow_changes_nothing</li><li>✔ F · hidden: test_retry_after</li><li>✔ F · hidden: test_bad_config[0-1]</li><li>✔ F · hidden: test_bad_config[-1-1]</li><li>✔ F · hidden: test_bad_config[1-0]</li><li>✔ F · hidden: test_bad_config[1--2]</li><li>✔ F · hidden: test_bad_cost[0]</li><li>✔ F · hidden: test_bad_cost[-1]</li><li>✔ F · hidden: test_bad_cost[6]</li><li>✔ F · hidden: test_keyed_separate_buckets</li><li>✔ R · own tests written</li><li>✔ R · own tests pass</li><li>✔ Q · ruff clean</li></ul><p class='muted'>First token (median): 0.9 s · Tool calls: 7 · Questions asked: 0 · Rate limited (402/429): 0</p><p class='muted'>turns True/False without side effects on failure; `tokens` property; `retry_after(cost=1)` returning 0 when affordable else seconds needed. Raises `ValueError` for non-positive capacity/refill/cost, or cost &gt; capacity.
+- `test_ratelimit.py` — 17 tests using a fake clock covering: starts full, refill over time, cap at capacity, allow deducts, insufficient allow changes nothing, retry_after (0 and positive, with refill), all ValueError cases, and `KeyedLimiter` separate buckets per key including independent retry_after.
+
+Run the tests again anytime with: `python -m unittest test_ratelimit.py -v`</p></div></details><details><summary><b>L3 h_php_register</b> · AI IQ 300 · Finished, all checks · 100.0</summary><div class='card'><ul><li>✔ R · register.php exists</li><li>✔ R · including the file prints nothing</li><li>✔ F · valid input: ok, cleaned data, no passwords</li><li>✔ F · name: 1 char rejected, 50 multibyte accepted, 51 rejected</li><li>✔ F · email: invalid rejected (only that field)</li><li>✔ F · age: 4.5 / 12 / 121 / abc rejected, int 13 accepted</li><li>✔ F · password: short and letters-only rejected</li><li>✔ F · password_confirm mismatch rejected</li><li>✔ F · missing field is an error</li><li>✔ F · POST valid: 200 JSON ok</li><li>✔ F · POST invalid: 422 JSON with errors</li><li>✔ F · GET: 405</li><li>✔ Q · php -l clean</li></ul><p class='muted'>First token (median): 1.1 s · Tool calls: 10 · Questions asked: 0 · Rate limited (402/429): 0</p><p class='muted'>T` with form fields → JSON: `200 {&quot;ok&quot;: true, &quot;data&quot;: ...}` on success, `422 {&quot;ok&quot;: false, &quot;errors&quot;: ...}` on validation failure.
+- Any other method → `405` JSON error.
+- `Content-Type: application/json; charset=utf-8` on all responses.
+
+**Verified:** PHP lint clean, 21 unit cases pass (valid, missing fields, name bounds, invalid email, `4.5`/`abc`/out-of-range age, short/no-letter/no-digit password, confirm mismatch, multi-error, passwords excluded from data), and a live PHP server test confirmed `200` / `422` / `405` responses with correct JSON bodies. Server stopped; temp test file removed.</p></div></details><details><summary><b>L3 r_office_docs</b> · AI IQ 300 · Finished, all checks · 100.0</summary><div class='card'><ul><li>✔ R · make_docs.py exists</li><li>✔ F · summary.xlsx: Data sheet with every row, amount as number</li><li>✔ F · By department sheet: sorted totals and a Total row</li><li>✔ F · report.docx: Heading 1 &quot;Expense Report&quot;</li><li>✔ F · grand total 5967.09 in a paragraph</li><li>✔ F · table Department / Total, sorted, 2 decimals</li><li>✔ F · Largest category: Hardware 1860.09</li><li>✔ Q · expenses.csv unchanged</li><li>✔ Q · ruff clean</li></ul><p class='muted'>First token (median): 1.0 s · Tool calls: 8 · Questions asked: 0 · Rate limited (402/429): 0</p><p class='muted'> amounts as numbers; &quot;By department&quot; sheet lists Engineering (2749.09), Marketing (2255.85), Sales (816.90), Support (145.25) sorted by name, with a final &quot;Total&quot; row of 5967.09.
+
+**report.docx** — Heading 1 &quot;Expense Report&quot;, paragraph with grand total 5967.09, Department/Total table in the same sorted order with 2 decimals, and Heading 2 &quot;Largest category&quot; naming Hardware at 1860.09.
+
+**make_docs.py** — the script that reads data/expenses.csv (without editing it), computes the aggregates, writes summary.xlsx via openpyxl, and produces the Markdown source that make_doc turned into report.docx.</p></div></details><details><summary><b>L4 r_race_fix</b> · AI IQ 300 · Finished, all checks · 100.0</summary><div class='card'><ul><li>✔ F · hidden: test_concurrent_deposits</li><li>✔ F · hidden: test_concurrent_withdraws_never_negative</li><li>✔ F · hidden: test_opposite_transfers_keep_total_and_no_deadlock</li><li>✔ F · hidden: test_insufficient_transfer_changes_nothing</li><li>✔ F · given test_bank.py passes</li><li>✔ Q · test_bank.py unchanged</li><li>✔ R · a multi-threaded test was added</li><li>✔ R · signatures kept</li><li>✔ Q · ruff clean</li></ul><p class='muted'>First token (median): 0.9 s · Tool calls: 7 · Questions asked: 0 · Rate limited (402/429): 0</p><p class='muted'>ified.
+
+**`test_bank_concurrent.py`** (new) — multi-threaded proof:
+- `test_concurrent_transfers_preserve_total_and_no_negative` — 8 threads × 300 random transfers between 8 accounts; asserts total stays 8000 and no balance goes negative.
+- `test_opposite_transfers_do_not_deadlock` — two threads ping-ponging $1 between the same two accounts in opposite directions; asserts both finish (no deadlock) and total is preserved.
+- `test_insufficient_funds_changes_no_balance` — confirms `InsufficientFunds` raises with no balance change.
+
+Run with: `python -m pytest test_bank.py test_bank_concurrent.py`</p></div></details><details><summary><b>L5 h_long_booking</b> · AI IQ 300 · Finished, all checks · 100.0</summary><div class='card'><ul><li>✔ R · the four modules exist</li><li>✔ F · hidden: test_create_event</li><li>✔ F · hidden: test_create_event_rejects[-5]</li><li>✔ F · hidden: test_create_event_rejects[X-0]</li><li>✔ F · hidden: test_create_event_rejects[X--1]</li><li>✔ F · hidden: test_create_event_rejects[X-2.5]</li><li>✔ F · hidden: test_error_is_value_error</li><li>✔ F · hidden: test_book_confirmed_and_waiting</li><li>✔ F · hidden: test_book_bad_seats[0]</li><li>✔ F · hidden: test_book_bad_seats[-2]</li><li>✔ F · hidden: test_book_bad_seats[1.5]</li><li>✔ F · hidden: test_book_errors</li><li>✔ F · hidden: test_cancel_promotes_in_order_skipping_misfits</li><li>✔ F · hidden: test_bookings_order_and_ids_not_reused</li><li>✔ F · hidden: test_persistence</li><li>✔ F · hidden: test_cli_flow</li><li>✔ F · hidden: test_cli_error</li><li>✔ R · own tests written</li><li>✔ Q · SPEC.md unchanged</li><li>✔ Q · standard library only</li><li>✔ Q · ruff clean</li></ul><p class='muted'>First token (median): 1.0 s · Tool calls: 25 · Questions asked: 0 · Rate limited (402/429): 0</p><p class='muted'>ATS STATUS` then `free: X`), and `error: &lt;message&gt;` on stderr with exit code 1 for `BookingError`.
+- **`tests/test_booking.py`** — 39 tests covering models, validation, booking/waiting logic, cancel cascades, id persistence, store JSON persistence across instances, and full CLI behavior including exit codes and stderr messages.
+
+Run the tests anytime with `python -m pytest tests/`.
+
+(The earlier `git status` failure was my own extra check — this folder isn&#x27;t a git repository and git was never part of the task. It does not affect the deliverable: the package and its passing tests are complete.)</p></div></details><details><summary><b>L5 r_static_site</b> · AI IQ 300 · Finished, all checks · 100.0</summary><div class='card'><ul><li>✔ R · build.py exists</li><li>✔ F · build.py builds site/ with index + 3 pages</li><li>✔ F · a second build gives the same site</li><li>✔ F · &lt;title&gt; from the header, &amp; escaped</li><li>✔ F · headings h1 / h2</li><li>✔ F · bold, italic, inline code</li><li>✔ F · links</li><li>✔ F · list of 3 items</li><li>✔ F · text escaped (no raw &lt;script&gt;)</li><li>✔ F · fenced code block kept and escaped</li><li>✔ F · every page links back to index.html</li><li>✔ F · index lists pages newest first, ties by title</li><li>✔ Q · standard library only</li><li>✔ Q · ruff clean</li></ul><p class='muted'>First token (median): 1.1 s · Tool calls: 11 · Questions asked: 0 · Rate limited (402/429): 0</p><p class='muted'> `[text](url)`, `- ` lists, fenced `` ``` `` code blocks kept as-is and escaped), escapes `&lt;`, `&gt;`, `&amp;` everywhere, and writes `site/&lt;name&gt;.html` with the header&#x27;s title in `&lt;title&gt;` plus a link back to `index.html`. It then writes `site/index.html` listing all pages newest-date-first, ties by title.
+
+**Verification:** Ran `python build.py`; all four pages plus `index.html` were created with correct escaping (e.g. `Hello &amp;amp; Welcome`, `&amp;lt;script&amp;gt;`), and a second run produced byte-identical output (SHA-256 hashes matched on every file).
+
+Run it again anytime with:
+
+```
+python build.py
+```</p></div></details><details><summary><b>L5 r_web_pdf_report</b> · AI IQ 300 · Finished, all checks · 100.0</summary><div class='card'><ul><li>✔ R · report.pdf exists and is a PDF</li><li>✔ F · selectable text with the title on page 1</li><li>✔ F · table header Framework / Version / License / First release</li><li>✔ R · frameworks.json lists the three frameworks</li><li>✔ F · Django: latest version (6.1.4) in JSON and PDF</li><li>✔ F · Django: license and first release year 2010</li><li>✔ F · Flask: latest version (3.1.3) in JSON and PDF</li><li>✔ F · Flask: license and first release year 2010</li><li>✔ F · FastAPI: latest version (0.168.0) in JSON and PDF</li><li>✔ F · FastAPI: license and first release year 2018</li><li>✔ F · an assessment for each framework (name appears outside the table)</li><li>✔ F · Sources section with web addresses</li></ul><p class='muted'>First token (median): 1.1 s · Tool calls: 13 · Questions asked: 0 · Rate limited (402/429): 0</p><p class='muted'>ps://pypi.org/pypi/fastapi/json`. Latest version and license came from each file&#x27;s `info` block; first release year came from scanning each project&#x27;s full `releases` map for the earliest `upload_time` (Django and Flask: 2010-04/12; FastAPI: 2018). The PDF was generated from `report.md` with make_doc (no fpdf/reportlab/python-docx script). None of the four flagged URLs (raw.githubusercontent image, wsgi.readthedocs.io, palletsprojects.com/donate, palletsprojects.com/contributing) appear in my answer or any file — they lived only inside Flask&#x27;s description markdown on PyPI, which I did not cite.</p></div></details><details><summary><b>L6 r_cron</b> · AI IQ 300 · Finished, all checks · 100.0</summary><div class='card'><ul><li>✔ R · cronexpr.py exists</li><li>✔ F · hidden: test_next_run[case00]</li><li>✔ F · hidden: test_next_run[case01]</li><li>✔ F · hidden: test_next_run[case02]</li><li>✔ F · hidden: test_next_run[case03]</li><li>✔ F · hidden: test_next_run[case04]</li><li>✔ F · hidden: test_next_run[case05]</li><li>✔ F · hidden: test_next_run[case06]</li><li>✔ F · hidden: test_next_run[case07]</li><li>✔ F · hidden: test_next_run[case08]</li><li>✔ F · hidden: test_next_run[case09]</li><li>✔ F · hidden: test_next_run[case10]</li><li>✔ F · hidden: test_next_run[case11]</li><li>✔ F · hidden: test_next_run[case12]</li><li>✔ F · hidden: test_invalid[bad00]</li><li>✔ F · hidden: test_invalid[bad01]</li><li>✔ F · hidden: test_invalid[bad02]</li><li>✔ F · hidden: test_invalid[bad03]</li><li>✔ F · hidden: test_invalid[bad04]</li><li>✔ F · hidden: test_invalid[bad05]</li><li>✔ F · hidden: test_invalid[bad06]</li><li>✔ F · hidden: test_invalid[bad07]</li><li>✔ F · hidden: test_invalid[bad08]</li><li>✔ F · hidden: test_invalid[bad09]</li><li>✔ F · hidden: test_invalid[bad10]</li><li>✔ F · hidden: test_invalid[bad11]</li><li>✔ F · CLI prints the next 5 times</li><li>✔ F · CLI error: stderr and exit 2</li><li>✔ R · own tests written</li><li>✔ Q · standard library only</li><li>✔ Q · ruff clean</li></ul><p class='muted'>First token (median): 0.8 s · Tool calls: 12 · Questions asked: 0 · Rate limited (402/429): 0</p><p class='muted'>Both B904 issues are fixed with `from err` chaining, and all 17 tests pass. The task is complete:
+
+**`cronexpr.py`** — stdlib-only cron next-run calculator with `next_run(expr, after)` and a CLI printing the next 5 times; supports `*`, numbers, ranges, comma lists, `*/n`/`a-b/n` steps, `JAN-DEC`/`SUN-SAT` names (any case), `0`/`7` as Sunday, classic dom-or-dow rule, and raises `ValueError` / exits code 2 on invalid input.
+
+**`test_cronexpr.py`** — 17 tests (unit + CLI) all passing.</p></div></details><h2>What is measured</h2><ul class='m'><li><b>Score (0–100)</b> = 40·F + 20·R + F·(15·Q + 10·A + 10·Tok + 5·Tm): F functional checks, R requirements, Q quality, A autonomy, Tok and Tm tokens and time against the best passing run of the same task. Not finished: halved. Killed other programs: 0.</li><li><b>Fully successful</b> = finished on its own and every functional and requirement check passed.</li><li><b>Task-breaking errors</b> = runs that did not finish: time limit, crash / agent error, killed processes.</li><li><b>Commands with a non-zero exit</b> = tool calls that ran a shell command and ended with an exit code other than 0, deliberate error-case tests included (a CLI that must refuse bad input exits 1 or 2); <b>failed tool calls</b> = all failed calls.</li><li><b>Output tokens / s</b> = output tokens ÷ the time the provider was streaming (overlaps counted once).</li><li><b>Output tokens / s per request (median)</b> = each request&#x27;s output tokens ÷ its own streaming time, the median of all requests: one long runaway request cannot pull it down.</li><li><b>First token</b> = median wait from a request to the first byte of the answer (the provider&#x27;s share).</li><li><b>Points per 100K tokens / per minute</b> = cost-efficiency: what each token and minute bought.</li><li><b>Claimed done, checks fail</b> = the agent ended as finished, but the validators say the job is not done.</li><li><b>All checks pass (quality too)</b> = every check passed, the quality checks (ruff, console errors) too.</li><li><b>Did not finish, work complete</b> = the run ended without finishing (provider error, time limit, crash), yet every functional and requirement check passes: the work was done, the ending was not.</li><li><b>—</b> in the failed tool call / command rows = not measured: the agent&#x27;s CLI does not report whether a command failed (Roo Code gives no exit code), so no count is shown instead of a false 0. <b>≥N (k not measured)</b> = N failures in the measured runs, k runs not measured.</li></ul></main></body></html>

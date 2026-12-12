@@ -119,6 +119,33 @@ def _scan(buf: str, rec: dict) -> str:
     return rest
 
 
+ROO_RESULT =re.compile(r"^Command (?:executed in|is still running in)")
+ROO_EXIT = re.compile(r"Exit code: (-?\d+)")
+
+
+def _exit_codes(data: dict) -> list[list]:
+    """X3 (FINDINGS3): Roo Code's CLI stream gives a command's output but never its exit code; the result it sends to
+    the model does ("Command executed in ... Exit code: 1"). The codes of the newest tool results (after the request's
+    last assistant message), in order, as [tool_call_id, code]; code None = still running or not reported. Only
+    Roo's own wording is read, so no other agent's request gives a value here."""
+    msgs = data.get("messages") if isinstance(data.get("messages"), list) else []
+    last = max((i for i, m in enumerate(msgs) if isinstance(m, dict) and m.get("role") == "assistant"), default=-1)
+    out = []
+    for at, m in enumerate(msgs[last + 1:], last + 1):
+        if not isinstance(m, dict):
+            continue
+        content = m.get("content")
+        texts = [content] if isinstance(content, str) else [p.get("text") for p in content
+                                                              if isinstance(p, dict) and isinstance(p.get("text"), str)] \
+            if isinstance(content, list) else []
+        for t in texts:
+            if ROO_RESULT.match(t.lstrip()):
+                code = ROO_EXIT.search(t)
+                # the message's place in the conversation names it when there is no id: a retried request repeats it
+                out.append([m.get("tool_call_id") or f"#{at}", int(code.group(1)) if code else None])
+    return out
+
+
 @app.api_route("/p/{pid}/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
 async def forward(pid: str, path: str, req: Request):
     if pid not in TARGETS:
@@ -138,6 +165,8 @@ async def forward(pid: str, path: str, req: Request):
             data = json.loads(body)
             rec["requested_model"] = data.get("model")
             rec["stream"] = bool(data.get("stream"))
+            if codes := _exit_codes(data):
+                rec["exit_codes"] = codes
             if rec["stream"] and "chat/completions" in path and "stream_options" not in data:
                 data["stream_options"] = {"include_usage": True}
                 body = json.dumps(data).encode()
@@ -157,6 +186,17 @@ async def forward(pid: str, path: str, req: Request):
     except httpx.HTTPError as e:
         rec.update(status=599, end=time.time(), error=f"{type(e).__name__}")
         return JSONResponse({"error": f"proxy: {type(e).__name__}"}, status_code=502)
+    if upstream.status_code == 429 and KEYS.get(f"{pid}#alt"):
+        # A single-agent run leaves the other key idle (2026-12-11: every 429 of 120B/550B was on key1 right after a
+        # 96-request 550B task, key2 unused): the same request goes once to the idle key. Recorded, never hidden.
+        await upstream.aclose()
+        headers["Authorization"] = f"Bearer {KEYS[f'{pid}#alt']}"
+        rec["key"], rec["first_429"] = KEYS.get(f"{pid}#alt#label", "alt"), True
+        try:
+            upstream = await client.send(client.build_request(req.method, url, headers=headers, content=body), stream=True)
+        except httpx.HTTPError as e:
+            rec.update(status=599, end=time.time(), error=f"{type(e).__name__}")
+            return JSONResponse({"error": f"proxy: {type(e).__name__}"}, status_code=502)
     rec["status"] = upstream.status_code
     # bodies are passed on decoded (aiter_bytes), so content-encoding must not be passed on
     resp_headers = {k: v for k, v in upstream.headers.items() if k.lower() not in HOP | {"content-encoding"}}
@@ -205,7 +245,7 @@ async def forward(pid: str, path: str, req: Request):
                 from pathlib import Path
                 d = Path(CAPTURE)
                 d.mkdir(parents=True, exist_ok=True)
-                stem = f"{int(rec['start'])}_{pid}"
+                stem = f"{rec['start']:.3f}_{pid}".replace(".", "-", 1)
                 (d / f"{stem}.req.json").write_bytes(body)
                 (d / f"{stem}.stream.txt").write_bytes(b"".join(cap))
 

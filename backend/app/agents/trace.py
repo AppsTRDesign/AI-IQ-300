@@ -5,6 +5,7 @@ chat/<id>/.session/traces/<run_id>.jsonl
   then     {"type": "turn", i, wait_ms, total_ms, in_tokens, out_tokens, tps} one per model request
            {"type": "step", t, ms, kind, tool, title, status, path, error}    one per step, in time order
            {"type": "todo", t, args, body, ok, out}                           one per todo call (the live list)
+           {"type": "step", t, kind: "app_note", turn, title}                  one per app note the model read
 
 Written by the app from the task's own records (steps, per-turn timing), never by the model. Long values are cut,
 secrets in commands are already redacted in the steps. Writing a trace never fails a task. The last KEEP traces of
@@ -61,7 +62,9 @@ def events(steps: list[dict], perf: dict | None) -> list[dict]:
     out: list[dict] = []
     for i, t in enumerate((perf or {}).get("turns") or []):
         out.append({"type": "turn", "i": i + 1, **{k: (round(t[k]) if isinstance(t.get(k), float) else t.get(k))
-                                                   for k in ("wait_ms", "total_ms", "in_tokens", "out_tokens", "tps", "provider_gen_ms", "prefill_ms", "load_ms", "sig")
+                                                   for k in ("wait_ms", "total_ms", "in_tokens", "out_tokens", "tps", "provider_gen_ms", "prefill_ms", "load_ms", "sig",
+                                                             "cached_tokens", "fresh_tokens", "cache", "think_off",
+                                                             "routed")
                                                    if k in t}})
     for s in sorted(steps or [], key=lambda s: s.get("t0") or s.get("ts") or 0):
         d = s.get("data") or {}
@@ -111,7 +114,7 @@ def _split_files(files: list[str] | None, steps: list[dict]) -> dict:
 def record(session_id: str, run_id: str, *, model: str, status: str, request: str, started: float,
            timing: dict, steps: list[dict], perf: dict | None, files: list[str] | None = None,
            commands: list | None = None, error: str = "", end: dict | None = None,
-           todo_log: list | None = None) -> Path | None:
+           todo_log: list | None = None, note_log: list | None = None) -> Path | None:
     """Writes the task's trace; returns its path (None when it could not be written)."""
     try:
         folder = _dir(session_id, create=True)
@@ -123,7 +126,12 @@ def record(session_id: str, run_id: str, *, model: str, status: str, request: st
                 **({"error": error[:500]} if error else {}),
                 **({"end": {k: (v[-1500:] if k == "stream_tail" else _short(v)) if isinstance(v, str) else v
                             for k, v in end.items()}} if end else {})}
-        lines = [head, *events(steps, perf), *({"type": "todo", **x} for x in (todo_log or []))]
+        notes = [{"type": "step", "t": x.get("t"), "kind": "app_note", "turn": x.get("turn"), "status": "done",
+                  "title": _short(str(x.get("text") or ""))} for x in (note_log or [])]
+        evs = events(steps, perf)
+        turns = [x for x in evs if x["type"] == "turn"]
+        steps_all = sorted([x for x in evs if x["type"] != "turn"] + notes, key=lambda x: x.get("t") or 0)
+        lines = [head, *turns, *steps_all, *({"type": "todo", **x} for x in (todo_log or []))]
         path = folder / f"{run_id}.jsonl"
         tmp = path.with_suffix(".tmp")
         tmp.write_text("\n".join(json.dumps(x, ensure_ascii=False, default=str) for x in lines) + "\n", encoding="utf-8")

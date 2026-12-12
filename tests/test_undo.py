@@ -17,10 +17,13 @@ def test_undo_puts_back_edits_new_files_and_deletes(tmp_path):
     (root / "user.txt").write_text("v1\n", encoding="utf-8")
     ctx = _ctx(root, sdir)
     run = lambda name, args, body="": asyncio.run(TOOLS[name].fn(ctx, args, body))  # noqa: E731
+    # R3 (FINDINGS2): a given file not read in this task is refused once; the same write sent again goes through
+    assert run("write_file", {"path": "keep.txt"}, "changed by the task\n").data.get("unread_refused")
     assert run("write_file", {"path": "keep.txt"}, "changed by the task\n").ok
     assert run("edit_file", {"path": "keep.txt", "old": "changed", "new": "edited"}).ok  # second change, same file
     assert run("write_file", {"path": "new/made.txt"}, "new file\n").ok
     assert run("delete_file", {"path": "gone.txt"}).ok
+    assert run("write_file", {"path": "user.txt"}, "v2 by the task\n").data.get("unread_refused")
     assert run("write_file", {"path": "user.txt"}, "v2 by the task\n").ok
     (root / "user.txt").write_text("v3 by the user\n", encoding="utf-8")  # changed after the task
     assert sorted(undo.changed_files(sdir, "run1")) == ["gone.txt", "keep.txt", "new/made.txt", "user.txt"]

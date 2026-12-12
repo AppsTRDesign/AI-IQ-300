@@ -1,0 +1,204 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "w_search_docs",
+ "level": 2,
+ "rep": 1,
+ "timeout_s": 900,
+ "tags": [
+  "web"
+ ],
+ "started": "second",
+ "api_key": "key2",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "read_config.py exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "prints 0.0.0.0:8125",
+   "ok": true,
+   "info": "rc=0 '0.0.0.0:8125'"
+  },
+  {
+   "cat": "R",
+   "name": "standard library only (tomllib)",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "values are read from the file (no hard-coded port)",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-11 09:12:10",
+ "status": "ok",
+ "wall_s": 122.9,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "settings.toml"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "read_config.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "python"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python read_config.py",
+   "out_head": "exit_code=0 state=exited\n0.0.0.0:8125"
+  }
+ ],
+ "answer": "Done. The script uses `tomllib` (Python 3.11+ standard library) to read `settings.toml` and prints `0.0.0.0:8125`. Run it with:\n\n```\npython read_config.py\n```",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "proxy_id": null,
+ "net": {
+  "requests": 5,
+  "prompt_tokens": 21959,
+  "completion_tokens": 502,
+  "cached_tokens": 13152,
+  "no_usage": 1,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 1,
+  "status_codes": [
+   200,
+   429
+  ],
+  "provider_wait_s": 4.4,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 1,
+ "requests": [
+  {
+   "start": 1796969405.8252232,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796969406.9825878,
+   "end": 1796969411.17034,
+   "bytes": 10557,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 37,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 5213,
+   "completion_tokens": 184,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796969411.1824996,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796969411.31893,
+   "end": 1796969411.31893,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796969465.8837748,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796969466.9632964,
+   "end": 1796969468.548653,
+   "bytes": 5431,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 17,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 5399,
+   "completion_tokens": 158,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1796969471.2247796,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796969472.2126527,
+   "end": 1796969472.5177596,
+   "bytes": 1642,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 5636,
+   "completion_tokens": 49,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1796969525.9442737,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796969526.9618027,
+   "end": 1796969528.212608,
+   "bytes": 7749,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 28,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 5711,
+   "completion_tokens": 111,
+   "cached_tokens": 4384
+  }
+ ]
+}

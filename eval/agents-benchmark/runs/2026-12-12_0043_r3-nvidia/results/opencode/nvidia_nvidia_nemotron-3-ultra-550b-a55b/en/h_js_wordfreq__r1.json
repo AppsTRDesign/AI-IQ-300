@@ -1,0 +1,892 @@
+{
+ "agent": "opencode",
+ "agent_version": "2.4.5",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "h_js_wordfreq",
+ "level": 2,
+ "rep": 1,
+ "timeout_s": 900,
+ "tags": [],
+ "started": "second",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "wordfreq.js exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "topWords: sample top 5",
+   "ok": true,
+   "info": "got [[\"deniz\", 4], [\"the\", 4], [\"de\", 3], [\"yol\", 3], [\"2026\", 2]] want [[\"deniz\", 4], [\"the\", 4], [\"de\", 3], [\"yol\", 3], [\"2026\", 2]]"
+  },
+  {
+   "cat": "F",
+   "name": "topWords: Turkish I / İ lower-casing",
+   "ok": false,
+   "info": "got [[\"ıstanbul\", 2], [\"istanbul\", 2]] want [[\"istanbul\", 2], [\"ıstanbul\", 2]]"
+  },
+  {
+   "cat": "F",
+   "name": "topWords: empty text",
+   "ok": true,
+   "info": "got [] want []"
+  },
+  {
+   "cat": "F",
+   "name": "topWords: no words",
+   "ok": true,
+   "info": "got [] want []"
+  },
+  {
+   "cat": "F",
+   "name": "topWords: ties by word",
+   "ok": true,
+   "info": "got [[\"a\", 3], [\"b\", 2]] want [[\"a\", 3], [\"b\", 2]]"
+  },
+  {
+   "cat": "F",
+   "name": "topWords: letters and digits only",
+   "ok": true,
+   "info": "got [[\"x1\", 3], [\"2\", 2], [\"y\", 2]] want [[\"x1\", 3], [\"2\", 2], [\"y\", 2]]"
+  },
+  {
+   "cat": "F",
+   "name": "CLI --top 3 prints word<TAB>count",
+   "ok": true,
+   "info": "rc=0 'deniz\\t4\\nthe\\t4\\nde\\t3'"
+  },
+  {
+   "cat": "F",
+   "name": "CLI default is 10 lines",
+   "ok": true,
+   "info": "10 lines"
+  },
+  {
+   "cat": "F",
+   "name": "missing file: stderr and exit 1",
+   "ok": true,
+   "info": "rc=1"
+  },
+  {
+   "cat": "R",
+   "name": "test/wordfreq.test.js uses node:test",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "`node --test` passes",
+   "ok": true,
+   "info": "rc=0"
+  },
+  {
+   "cat": "Q",
+   "name": "no packages installed",
+   "ok": true,
+   "info": ""
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 04:08:29",
+ "status": "ok",
+ "wall_s": 129.6,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "write",
+   "args": {
+    "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-w97891ll\\ws\\wordfreq.js",
+    "content": "const fs = require('fs');\n\n// Turkish locale lowercasing\nfunction turkishToLower(str) {\n  return str\n    .replace(/I/g, 'ı')\n    .replace(/İ/g, 'i')\n    .toLowerCase();\n}\n\n// Extract words: longest run of letters or digits (Unicode)\nfunction extractWords(text) {\n  // \\p{L} = Unicode letter, \\p{N} = Unicode number\n  const regex = /[\\p{L}\\p{N}]+/gu;\n  const matches = text.match(regex);\n  return matches ? matches.map(turkishToLower) : [];\n}\n\nfunction topWords(text, n) {\n  const words = extractWords(text);\n  if (words.length === 0) return [];\n\n  const counts = new Map();\n  for (const word of words) {\n    counts.set(word, (counts.get(word) || 0) + 1);\n  }\n\n  const entries = Array.from(counts.entries());\n  entries.sort((a, b) => {\n    // count descending\n    if (b[1] !== a[1]) return b[1] - a[1];\n    // word ascending (plain character comparison)\n    return a[0].localeCompare(b[0]);\n  });\n\n  return entries.slice(0, n);\n}\n\nmodule.exports = { topWords, extractWords, turkishToLower };\n\n// CLI\nif (require.main === module) {\n  const args = process.argv.slice(2);\n  if (args.length === 0) {\n    console.error('Usage: node wordfreq.js <file> [--top N]');\n    process.exit(1);\n  }\n\n  let filePath = args[0];\n  let topN = 10;\n\n  for (let i = 1; i < args.length; i++) {\n    if (args[i] === '--top' && i + 1 < args.length) {\n      topN = parseInt(args[i + 1], 10);\n      if (isNaN(topN) || topN < 1) {\n        console.error('Invalid --top value');\n        process.exit(1);\n      }\n      i++;\n    }\n  }\n\n  try {\n    const text = fs.readFileSync(filePath, 'utf-8');\n    const results = topWords(text, topN);\n    for (const [word, count] of results) {\n      console.log(`${word}\\t${count}`);\n    }\n  } catch (err) {\n    console.error(`Error reading file: ${err.message}`);\n    process.exit(1);\n  }\n}"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Created file successfully: wordfreq.js"
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "mkdir -p test"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "\r\n\r\n    Directory: C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-w97891ll\\ws\r\n\r\n\r\nMode                 LastWriteTime         Length Name                                                                 \r\n----                 -------------         ------ ----                                             ",
+   "out_tail": "                                                    \r\n----                 -------------         ------ ----                                                                 \r\nd-----        12.12.2026     04:06                test                                                                 \r\n\r\n\r\n",
+   "command": "mkdir -p test",
+   "exit_code": 0
+  },
+  {
+   "tool": "write",
+   "args": {
+    "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-w97891ll\\ws\\test\\wordfreq.test.js",
+    "content": "const { test, describe, beforeEach } = require('node:test');\nconst assert = require('node:assert');\nconst { topWords, extractWords, turkishToLower } = require('../wordfreq.js');\n\ndescribe('turkishToLower', () => {\n  test('converts I to ı', () => {\n    assert.strictEqual(turkishToLower('I'), 'ı');\n  });\n\n  test('converts İ to i', () => {\n    assert.strictEqual(turkishToLower('İ'), 'i');\n  });\n\n  test('handles regular lowercase', () => {\n    assert.strictEqual(turkishToLower('HELLO'), 'hello');\n  });\n\n  test('handles mixed case with Turkish chars', () => {\n    assert.strictEqual(turkishToLower('İSTANBUL'), 'istanbul');\n    assert.strictEqual(turkishToLower('ANKARA'), 'ankara');\n  });\n});\n\ndescribe('extractWords', () => {\n  test('extracts simple words', () => {\n    const words = extractWords('hello world');\n    assert.deepStrictEqual(words, ['hello', 'world']);\n  });\n\n  test('extracts words with numbers', () => {\n    const words = extractWords('test123 abc456');\n    assert.deepStrictEqual(words, ['test123', 'abc456']);\n  });\n\n  test('handles punctuation', () => {\n    const words = extractWords('hello, world! test.');\n    assert.deepStrictEqual(words, ['hello', 'world', 'test']);\n  });\n\n  test('handles Turkish letters', () => {\n    const words = extractWords('İstanbul Ankara');\n    assert.deepStrictEqual(words, ['istanbul', 'ankara']);\n  });\n\n  test('handles Turkish I and İ', () => {\n    const words = extractWords('I İ');\n    assert.deepStrictEqual(words, ['ı', 'i']);\n  });\n\n  test('returns empty array for no words', () => {\n    const words = extractWords('!!! ???');\n    assert.deepStrictEqual(words, []);\n  });\n\n  test('handles empty string', () => {\n    const words = extractWords('');\n    assert.deepStrictEqual(words, []);\n  });\n\n  test('handles unicode letters', () => {\n    const words = extractWords('café naïve résumé');\n    assert.deepStrictEqual(words, ['café', 'naïve', 'résumé']);\n  });\n});\n\ndescribe('topWords', () => {\n  test('returns top N words by frequency', () => {\n    const result = topWords('a a a b b c', 2);\n    assert.deepStrictEqual(result, [['a', 3], ['b', 2]]);\n  });\n\n  test('returns all words when n > unique words', () => {\n    const result = topWords('a b c', 10);\n    assert.deepStrictEqual(result, [['a', 1], ['b', 1], ['c', 1]]);\n  });\n\n  test('returns empty array for no words', () => {\n    const result = topWords('!!!', 5);\n    assert.deepStrictEqual(result, []);\n  });\n\n  test('handles ties by word ascending', () => {\n    const result = topWords('b a c', 3);\n    assert.deepStrictEqual(result, [['a', 1], ['b', 1], ['c', 1]]);\n  });\n\n  test('handles Turkish case insensitivity', () => {\n    const result = topWords('İstanbul iStanbul ISTANBUL', 1);\n    assert.deepStrictEqual(result, [['istanbul', 3]]);\n  });\n\n  test('handles Turkish I/İ correctly', () => {\n    const result = topWords('I İ I İ', 2);\n    assert.deepStrictEqual(result, [['ı', 2], ['i', 2]]);\n  });\n\n  test('handles n=0', () => {\n    const result = topWords('a b c', 0);\n    assert.deepStrictEqual(result, []);\n  });\n\n  test('handles complex text with punctuation', () => {\n    const text = 'The quick brown fox jumps over the lazy dog. The dog was not lazy.';\n    const result = topWords(text, 3);\n    assert.deepStrictEqual(result, [['the', 3], ['dog', 2], ['lazy', 2]]);\n  });\n\n  test('handles words with digits', () => {\n    const result = topWords('test1 test1 test2', 2);\n    assert.deepStrictEqual(result, [['test1', 2], ['test2', 1]]);\n  });\n});"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Created file successfully: test/wordfreq.test.js"
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "node --test"
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "▶ turkishToLower\n  ✔ converts I to ı (0.4836ms)\n  ✔ converts İ to i (0.0955ms)\n  ✔ handles regular lowercase (0.0733ms)\n  ✔ handles mixed case with Turkish chars (0.0708ms)\n✔ turkishToLower (1.9296ms)\n▶ extractWords\n  ✔ extracts simple words (0.976ms)\n  ✔ extracts words with numbers (0.1125ms)\n  ✔ h",
+   "out_tail": "ernal/test_runner/test:1467:12)\n      at async Suite.processPendingSubtests (node:internal/test_runner/test:974:7) {\n    generatedMessage: true,\n    code: 'ERR_ASSERTION',\n    actual: [ [ 'istanbul', 2 ] ],\n    expected: [ [ 'istanbul', 3 ] ],\n    operator: 'deepStrictEqual',\n    diff: 'simple'\n  }\n",
+   "command": "node --test",
+   "exit_code": 1
+  },
+  {
+   "tool": "edit",
+   "args": {
+    "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-w97891ll\\ws\\test\\wordfreq.test.js",
+    "oldString": "  test('handles Turkish case insensitivity', () => {\n    const result = topWords('İstanbul iStanbul ISTANBUL', 1);\n    assert.deepStrictEqual(result, [['istanbul', 3]]);\n  });",
+    "newString": "  test('handles Turkish case insensitivity', () => {\n    const result = topWords('İstanbul iStanbul ıstanbul', 1);\n    assert.deepStrictEqual(result, [['istanbul', 3]]);\n  });"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Edited test/wordfreq.test.js (1 replacement)"
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "node --test"
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "▶ turkishToLower\n  ✔ converts I to ı (0.4933ms)\n  ✔ converts İ to i (0.1004ms)\n  ✔ handles regular lowercase (0.0762ms)\n  ✔ handles mixed case with Turkish chars (0.0719ms)\n✔ turkishToLower (1.9368ms)\n▶ extractWords\n  ✔ extracts simple words (0.9892ms)\n  ✔ extracts words with numbers (0.0985ms)\n  ✔ ",
+   "out_tail": "ernal/test_runner/test:1467:12)\n      at async Suite.processPendingSubtests (node:internal/test_runner/test:974:7) {\n    generatedMessage: true,\n    code: 'ERR_ASSERTION',\n    actual: [ [ 'istanbul', 2 ] ],\n    expected: [ [ 'istanbul', 3 ] ],\n    operator: 'deepStrictEqual',\n    diff: 'simple'\n  }\n",
+   "command": "node --test",
+   "exit_code": 1
+  },
+  {
+   "tool": "edit",
+   "args": {
+    "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-w97891ll\\ws\\test\\wordfreq.test.js",
+    "oldString": "  test('handles Turkish case insensitivity', () => {\n    const result = topWords('İstanbul iStanbul ıstanbul', 1);\n    assert.deepStrictEqual(result, [['istanbul', 3]]);\n  });",
+    "newString": "  test('handles Turkish case insensitivity', () => {\n    const result = topWords('İstanbul iStanbul İstanbul', 1);\n    assert.deepStrictEqual(result, [['istanbul', 3]]);\n  });"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Edited test/wordfreq.test.js (1 replacement)"
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "node --test"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "▶ turkishToLower\n  ✔ converts I to ı (0.4755ms)\n  ✔ converts İ to i (0.091ms)\n  ✔ handles regular lowercase (0.073ms)\n  ✔ handles mixed case with Turkish chars (0.0779ms)\n✔ turkishToLower (1.9218ms)\n▶ extractWords\n  ✔ extracts simple words (0.9843ms)\n  ✔ extracts words with numbers (0.1063ms)\n  ✔ ha",
+   "out_tail": "ity (0.0399ms)\n  ✔ handles Turkish I/İ correctly (0.0547ms)\n  ✔ handles n=0 (0.0284ms)\n  ✔ handles complex text with punctuation (0.0401ms)\n  ✔ handles words with digits (0.0274ms)\n✔ topWords (7.1142ms)\nℹ tests 21\nℹ suites 3\nℹ pass 21\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 70.035\n",
+   "command": "node --test",
+   "exit_code": 0
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "echo \"hello world hello test test test\" > testfile.txt && node wordfreq.js testfile.txt --top 3"
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "At line:1 char:56\r\n+ echo \"hello world hello test test test\" > testfile.txt && node wordfr ...\r\n+                                                        ~~\r\nThe token '&&' is not a valid statement separator in this version.\r\n    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecor",
+   "out_tail": "testfile.txt && node wordfr ...\r\n+                                                        ~~\r\nThe token '&&' is not a valid statement separator in this version.\r\n    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException\r\n    + FullyQualifiedErrorId : InvalidEndOfLine\r\n \r\n",
+   "command": "echo \"hello world hello test test test\" > testfile.txt && node wordfreq.js testfile.txt --top 3",
+   "exit_code": 1
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "echo \"hello world hello test test test\" > testfile.txt"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "(no output, exit code 0)",
+   "command": "echo \"hello world hello test test test\" > testfile.txt",
+   "exit_code": 0
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "node wordfreq.js testfile.txt --top 3"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "t\t6\ne\t5\nl\t5\n",
+   "command": "node wordfreq.js testfile.txt --top 3",
+   "exit_code": 0
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "node -e \"console.log('hello world hello test test test'.match(/[\\p{L}\\p{N}]+/gu))\""
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[ 'hello', 'world', 'hello', 'test', 'test', 'test' ]\n",
+   "command": "node -e \"console.log('hello world hello test test test'.match(/[\\p{L}\\p{N}]+/gu))\"",
+   "exit_code": 0
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "cat testfile.txt"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "hello world hello test test test\r\n",
+   "command": "cat testfile.txt",
+   "exit_code": 0
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "node -e \"const {topWords} = require('./wordfreq.js'); console.log(topWords('hello world hello test test test', 3))\""
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[ [ 'test', 3 ], [ 'hello', 2 ], [ 'world', 1 ] ]\n",
+   "command": "node -e \"const {topWords} = require('./wordfreq.js'); console.log(topWords('hello world hello test test test', 3))\"",
+   "exit_code": 0
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "node -e \"const fs = require('fs'); console.log(JSON.stringify(fs.readFileSync('testfile.txt', 'utf-8')))\""
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "\"��h\\u0000e\\u0000l\\u0000l\\u0000o\\u0000 \\u0000w\\u0000o\\u0000r\\u0000l\\u0000d\\u0000 \\u0000h\\u0000e\\u0000l\\u0000l\\u0000o\\u0000 \\u0000t\\u0000e\\u0000s\\u0000t\\u0000 \\u0000t\\u0000e\\u0000s\\u0000t\\u0000 \\u0000t\\u0000e\\u0000s\\u0000t\\u0000\\r\\u0000\\n\\u0000\"\n",
+   "command": "node -e \"const fs = require('fs'); console.log(JSON.stringify(fs.readFileSync('testfile.txt', 'utf-8')))\"",
+   "exit_code": 0
+  },
+  {
+   "tool": "write",
+   "args": {
+    "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-w97891ll\\ws\\testfile.txt",
+    "content": "hello world hello test test test"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Wrote file successfully: testfile.txt"
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "node wordfreq.js testfile.txt --top 3"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "test\t3\nhello\t2\nworld\t1\n",
+   "command": "node wordfreq.js testfile.txt --top 3",
+   "exit_code": 0
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "node wordfreq.js nonexistent.txt"
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "Error reading file: ENOENT: no such file or directory, open 'C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-w97891ll\\ws\\nonexistent.txt'\n",
+   "command": "node wordfreq.js nonexistent.txt",
+   "exit_code": 1
+  },
+  {
+   "tool": "write",
+   "args": {
+    "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-w97891ll\\ws\\testfile2.txt",
+    "content": "İstanbul Ankara İstanbul İzmir Ankara İstanbul"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Created file successfully: testfile2.txt"
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "node wordfreq.js testfile2.txt --top 5"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "istanbul\t3\nankara\t2\nizmir\t1\n",
+   "command": "node wordfreq.js testfile2.txt --top 5",
+   "exit_code": 0
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "node --test"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "▶ turkishToLower\n  ✔ converts I to ı (0.5139ms)\n  ✔ converts İ to i (0.0961ms)\n  ✔ handles regular lowercase (0.0724ms)\n  ✔ handles mixed case with Turkish chars (0.0721ms)\n✔ turkishToLower (1.9421ms)\n▶ extractWords\n  ✔ extracts simple words (0.9851ms)\n  ✔ extracts words with numbers (0.1104ms)\n  ✔ ",
+   "out_tail": "vity (0.0454ms)\n  ✔ handles Turkish I/İ correctly (0.0502ms)\n  ✔ handles n=0 (0.0296ms)\n  ✔ handles complex text with punctuation (0.047ms)\n  ✔ handles words with digits (0.027ms)\n✔ topWords (7.4251ms)\nℹ tests 21\nℹ suites 3\nℹ pass 21\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 70.9187\n",
+   "command": "node --test",
+   "exit_code": 0
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "rm testfile.txt testfile2.txt"
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "Remove-Item : A positional parameter cannot be found that accepts argument 'testfile2.txt'.\r\nAt line:1 char:1\r\n+ rm testfile.txt testfile2.txt\r\n+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : InvalidArgument: (:) [Remove-Item], ParameterBindingException\r\n    + FullyQualifiedErrorId : ",
+   "out_tail": "file2.txt'.\r\nAt line:1 char:1\r\n+ rm testfile.txt testfile2.txt\r\n+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : InvalidArgument: (:) [Remove-Item], ParameterBindingException\r\n    + FullyQualifiedErrorId : PositionalParameterNotFound,Microsoft.PowerShell.Commands.RemoveItemCommand\r\n \r\n",
+   "command": "rm testfile.txt testfile2.txt",
+   "exit_code": 1
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "rm testfile.txt; rm testfile2.txt"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "(no output, exit code 0)",
+   "command": "rm testfile.txt; rm testfile2.txt",
+   "exit_code": 0
+  }
+ ],
+ "answer": "Done! I've created:\n\n1. **`wordfreq.js`** - Main module with:\n   - `topWords(text, n)` - returns top n words as `[[word, count], ...]`\n   - `extractWords(text)` - extracts words (Unicode letters/digits, Turkish-aware)\n   - `turkishToLower(str)` - Turkish locale lowercasing (I→ı, İ→i)\n   - CLI: `node wordfreq.js <file> [--top N]` (default 10), prints `word<TAB>count`, exits 1 on missing file\n\n2. **`test/wordfreq.test.js`** - 21 tests covering all requirements\n\nAll tests pass with `node --test`.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "agent_usage": {
+  "input": 249751,
+  "output": 2982
+ },
+ "raw_tool_events": [
+  "{\"type\":\"tool_use\",\"timestamp\":1797037592026,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267c98dcf001HJpe5xx1pi3xoL\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267c95c3c0016z25zBlfmxF8CW\",\"type\":\"tool\",\"id\":\"call-8d83a31d-cb30-44e0-b291-b29abbd72ed5\",\"tool\":\"write\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-w97891ll\\\\ws\\\\wordfreq.js\",\"content\":\"const fs = require('fs');\\n\\n// Turkish locale lowercasing\\nfunction turkishToLower(str) {\\n  return str\\n    .replace(/I/g, 'ı')\\n    .replace(/İ/g, 'i')\\n    .toLowerCase();\\n}\\n\\n// Extract words: longest run of letters or digits (Unicode)\\nfunction extractWords(text) {\\n  // \\\\p{L} = Unicode letter, \\\\p{N} = Unicode number\\n  const regex = /[\\\\p{L}\\\\p{N}]+/gu;\\n  const matches = text.match(regex);\\n  return matches ? matches.map(turkishToLower) : [];\\n}\\n\\nfunction topWords(text, n) {\\n  const words = extractWords(text);\\n  if (words.length === 0) return [];\\n\\n  const counts = new Map();\\n  for (const word of words) {\\n    counts.set(word, (counts.get(word) || 0) + 1);\\n  }\\n\\n  const entries = Array.from(counts.entries());\\n  entries.sort((a, b",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037612739,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267c9dc81001wlLZS7qlsWWRPN\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267c98de3001LEQUyv73vlf7t5\",\"type\":\"tool\",\"id\":\"call-8c6f035c-3a7f-4756-979d-67d70744876f\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"mkdir -p test\"},\"output\":\"\\r\\n\\r\\n    Directory: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-w97891ll\\\\ws\\r\\n\\r\\n\\r\\nMode                 LastWriteTime         Length Name                                                                 \\r\\n----                 -------------         ------ ----                                                                 \\r\\nd-----        12.12.2026     04:06                test                                                                 \\r\\n\\r\\n\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"\\r\\n\\r\\n    Directory: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-w97891ll\\\\ws\\r\\n\\r\\n\\r\\nMode                 LastWriteTime         Length Name                                                                 \\",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037636434,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267ca3b49002Qa8Lajd6FHj6p4\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267c9decc001PzHJrqs0Z2Impt\",\"type\":\"tool\",\"id\":\"call-c63478a4-f301-4c04-929f-93286275ca64\",\"tool\":\"write\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-w97891ll\\\\ws\\\\test\\\\wordfreq.test.js\",\"content\":\"const { test, describe, beforeEach } = require('node:test');\\nconst assert = require('node:assert');\\nconst { topWords, extractWords, turkishToLower } = require('../wordfreq.js');\\n\\ndescribe('turkishToLower', () => {\\n  test('converts I to ı', () => {\\n    assert.strictEqual(turkishToLower('I'), 'ı');\\n  });\\n\\n  test('converts İ to i', () => {\\n    assert.strictEqual(turkishToLower('İ'), 'i');\\n  });\\n\\n  test('handles regular lowercase', () => {\\n    assert.strictEqual(turkishToLower('HELLO'), 'hello');\\n  });\\n\\n  test('handles mixed case with Turkish chars', () => {\\n    assert.strictEqual(turkishToLower('İSTANBUL'), 'istanbul');\\n    assert.strictEqual(turkishToLower('ANKARA'), 'ankara');\\n  });\\n});\\n\\ndescribe('extractWords', () =>",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037638544,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267ca42a40020phIYCEoahKeyW\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267ca3b5b001WlG5vevWPdeIrC\",\"type\":\"tool\",\"id\":\"call-f94eb418-043f-4623-9074-2f971decfb25\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"node --test\"},\"output\":\"▶ turkishToLower\\n  ✔ converts I to ı (0.4836ms)\\n  ✔ converts İ to i (0.0955ms)\\n  ✔ handles regular lowercase (0.0733ms)\\n  ✔ handles mixed case with Turkish chars (0.0708ms)\\n✔ turkishToLower (1.9296ms)\\n▶ extractWords\\n  ✔ extracts simple words (0.976ms)\\n  ✔ extracts words with numbers (0.1125ms)\\n  ✔ handles punctuation (0.0855ms)\\n  ✔ handles Turkish letters (1.316ms)\\n  ✔ handles Turkish I and İ (0.116ms)\\n  ✔ returns empty array for no words (0.1012ms)\\n  ✔ handles empty string (0.0746ms)\\n  ✔ handles unicode letters (0.0708ms)\\n✔ extractWords (3.153ms)\\n▶ topWords\\n  ✔ returns top N words by frequency (0.6741ms)\\n  ✔ returns all words when n > unique words (6.2305ms)\\n  ✔ returns empty array for no words (0.0572ms)\\n  ✔ handles ties by word ascending (0.0582ms)\\n  ✖ handles Turkish case insensitiv",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037647789,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267ca677a0025KCYf8GrHyOk9b\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267ca4399001ZGYDw7DOUPsKJS\",\"type\":\"tool\",\"id\":\"call-cc129ffe-7523-47cf-8c85-d3b05625d69e\",\"tool\":\"edit\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-w97891ll\\\\ws\\\\test\\\\wordfreq.test.js\",\"oldString\":\"  test('handles Turkish case insensitivity', () => {\\n    const result = topWords('İstanbul iStanbul ISTANBUL', 1);\\n    assert.deepStrictEqual(result, [['istanbul', 3]]);\\n  });\",\"newString\":\"  test('handles Turkish case insensitivity', () => {\\n    const result = topWords('İstanbul iStanbul ıstanbul', 1);\\n    assert.deepStrictEqual(result, [['istanbul', 3]]);\\n  });\"},\"output\":\"Edited test/wordfreq.test.js (1 replacement)\",\"title\":\"edit\",\"metadata\":{\"metadata\":{\"files\":[{\"file\":\"test/wordfreq.test.js\",\"patch\":\"Index: test/wordfreq.test.js\\n===================================================================\\n--- test/wordfreq.test.js\\n+++ test/wordfreq.test.js\\n@@ -84,9 +84,9 @@\\n     assert.deepStrictEqual(result, [['a', 1], ['b', 1], ",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037651354,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267ca74a8002xPM0KWRWfsp1Kq\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267ca67b60011QO6Wqprz2eNtf\",\"type\":\"tool\",\"id\":\"call-0c3553e3-993d-4a4e-acec-a1d2f72be752\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"node --test\"},\"output\":\"▶ turkishToLower\\n  ✔ converts I to ı (0.4933ms)\\n  ✔ converts İ to i (0.1004ms)\\n  ✔ handles regular lowercase (0.0762ms)\\n  ✔ handles mixed case with Turkish chars (0.0719ms)\\n✔ turkishToLower (1.9368ms)\\n▶ extractWords\\n  ✔ extracts simple words (0.9892ms)\\n  ✔ extracts words with numbers (0.0985ms)\\n  ✔ handles punctuation (0.0875ms)\\n  ✔ handles Turkish letters (1.3181ms)\\n  ✔ handles Turkish I and İ (0.1138ms)\\n  ✔ returns empty array for no words (0.1012ms)\\n  ✔ handles empty string (0.0731ms)\\n  ✔ handles unicode letters (0.0622ms)\\n✔ extractWords (3.1657ms)\\n▶ topWords\\n  ✔ returns top N words by frequency (0.6423ms)\\n  ✔ returns all words when n > unique words (6.2073ms)\\n  ✔ returns empty array for no words (0.0534ms)\\n  ✔ handles ties by word ascending (0.0533ms)\\n  ✖ handles Turkish case insens",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037656347,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267ca88e80013yN21g4iqeeSFi\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267ca75a3001LvTaMRjNqfqgwV\",\"type\":\"tool\",\"id\":\"call-0acfb22d-6f36-4ccc-abc8-9bd0e9ab99da\",\"tool\":\"edit\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-w97891ll\\\\ws\\\\test\\\\wordfreq.test.js\",\"oldString\":\"  test('handles Turkish case insensitivity', () => {\\n    const result = topWords('İstanbul iStanbul ıstanbul', 1);\\n    assert.deepStrictEqual(result, [['istanbul', 3]]);\\n  });\",\"newString\":\"  test('handles Turkish case insensitivity', () => {\\n    const result = topWords('İstanbul iStanbul İstanbul', 1);\\n    assert.deepStrictEqual(result, [['istanbul', 3]]);\\n  });\"},\"output\":\"Edited test/wordfreq.test.js (1 replacement)\",\"title\":\"edit\",\"metadata\":{\"metadata\":{\"files\":[{\"file\":\"test/wordfreq.test.js\",\"patch\":\"Index: test/wordfreq.test.js\\n===================================================================\\n--- test/wordfreq.test.js\\n+++ test/wordfreq.test.js\\n@@ -84,9 +84,9 @@\\n     assert.deepStrictEqual(result, [['a', 1], ['b', 1], ",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037659065,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267ca92c3002A1vGXJdvKvE3qQ\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267ca8923001179ZEDB2xmEEVJ\",\"type\":\"tool\",\"id\":\"call-0f908312-3dbe-4e0d-862e-43506f926930\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"node --test\"},\"output\":\"▶ turkishToLower\\n  ✔ converts I to ı (0.4755ms)\\n  ✔ converts İ to i (0.091ms)\\n  ✔ handles regular lowercase (0.073ms)\\n  ✔ handles mixed case with Turkish chars (0.0779ms)\\n✔ turkishToLower (1.9218ms)\\n▶ extractWords\\n  ✔ extracts simple words (0.9843ms)\\n  ✔ extracts words with numbers (0.1063ms)\\n  ✔ handles punctuation (0.0825ms)\\n  ✔ handles Turkish letters (1.3016ms)\\n  ✔ handles Turkish I and İ (0.1152ms)\\n  ✔ returns empty array for no words (0.1102ms)\\n  ✔ handles empty string (0.062ms)\\n  ✔ handles unicode letters (0.0585ms)\\n✔ extractWords (3.0986ms)\\n▶ topWords\\n  ✔ returns top N words by frequency (0.6372ms)\\n  ✔ returns all words when n > unique words (6.0255ms)\\n  ✔ returns empty array for no words (0.0501ms)\\n  ✔ handles ties by word ascending (0.0494ms)\\n  ✔ handles Turkish case insensiti",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037662614,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267caa0e6001D1PzVcwafjTe4U\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267ca93c1001MORkzH72PcHlWz\",\"type\":\"tool\",\"id\":\"call-a525e74d-207a-4eff-9cea-66bf9e59b8a4\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"echo \\\"hello world hello test test test\\\" > testfile.txt && node wordfreq.js testfile.txt --top 3\"},\"output\":\"At line:1 char:56\\r\\n+ echo \\\"hello world hello test test test\\\" > testfile.txt && node wordfr ...\\r\\n+                                                        ~~\\r\\nThe token '&&' is not a valid statement separator in this version.\\r\\n    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException\\r\\n    + FullyQualifiedErrorId : InvalidEndOfLine\\r\\n \\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":1},\"content\":[{\"type\":\"text\",\"text\":\"At line:1 char:56\\r\\n+ echo \\\"hello world hello test test test\\\" > testfile.txt && node wordfr ...\\r\\n+                                                        ~~\\r\\nThe token '&&' is not a valid statement separator in this versi",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037665015,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267caa9ca002pPcloEWT7667cv\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267caa19e001bcwMscxAC6Istw\",\"type\":\"tool\",\"id\":\"call-4a35963f-5e48-4c45-950c-837447517d4f\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"echo \\\"hello world hello test test test\\\" > testfile.txt\"},\"output\":\"(no output, exit code 0)\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"(no output, exit code 0)\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\": \\\"echo \\\\\\\"hello world hello test test test\\\\\\\" > testfile.txt\\\"}\"},\"time\":{\"start\":1797037664714,\"end\":1797037665015}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037667176,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267cab2b4001ayBHv24NuMeYPw\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267caaaff001FW6yUuyBJoznbg\",\"type\":\"tool\",\"id\":\"call-70fb8ce3-b181-4f77-a195-141af45bbb81\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"node wordfreq.js testfile.txt --top 3\"},\"output\":\"t\\t6\\ne\\t5\\nl\\t5\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"t\\t6\\ne\\t5\\nl\\t5\\n\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\": \\\"node wordfreq.js testfile.txt --top 3\\\"}\"},\"time\":{\"start\":1797037666996,\"end\":1797037667176}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037671097,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267cac215002p4ei8mDhHXyUct\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267cab370001EwrKuqlpQfOgqs\",\"type\":\"tool\",\"id\":\"call-a278c60e-eaef-4d44-9ab5-cd75be3acd47\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"node -e \\\"console.log('hello world hello test test test'.match(/[\\\\p{L}\\\\p{N}]+/gu))\\\"\"},\"output\":\"[ 'hello', 'world', 'hello', 'test', 'test', 'test' ]\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"[ 'hello', 'world', 'hello', 'test', 'test', 'test' ]\\n\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\": \\\"node -e \\\\\\\"console.log('hello world hello test test test'.match(/[\\\\\\\\p{L}\\\\\\\\p{N}]+/gu))\\\\\\\"\\\"}\"},\"time\":{\"start\":1797037670933,\"end\":1797037671097}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037674131,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267cacd690012sFPtt4fKHhQPf\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267cac2c10015p5vJXSluxRwTB\",\"type\":\"tool\",\"id\":\"call-0a1bf2d3-ec90-487b-afcd-f38499a5c7e6\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"cat testfile.txt\"},\"output\":\"hello world hello test test test\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"hello world hello test test test\\r\\n\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\": \\\"cat testfile.txt\\\"}\"},\"time\":{\"start\":1797037673833,\"end\":1797037674131}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037676725,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267cad80f001lwfiu6y2y2X3uG\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267cace9b001D8naaAMklHrO9t\",\"type\":\"tool\",\"id\":\"call-e66cf227-8e73-4941-9fd7-5e95758b01fa\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"node -e \\\"const {topWords} = require('./wordfreq.js'); console.log(topWords('hello world hello test test test', 3))\\\"\"},\"output\":\"[ [ 'test', 3 ], [ 'hello', 2 ], [ 'world', 1 ] ]\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"[ [ 'test', 3 ], [ 'hello', 2 ], [ 'world', 1 ] ]\\n\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\": \\\"node -e \\\\\\\"const {topWords} = require('./wordfreq.js'); console.log(topWords('hello world hello test test test', 3))\\\\\\\"\\\"}\"},\"time\":{\"start\":1797037676559,\"end\":1797037676725}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037681235,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267cae974001Sb1G4HR5r44pWp\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267cad8bd001Dn4wMAzUtmJses\",\"type\":\"tool\",\"id\":\"call-8f9e77b7-6628-4c36-a2ea-29358550b7ad\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"node -e \\\"const fs = require('fs'); console.log(JSON.stringify(fs.readFileSync('testfile.txt', 'utf-8')))\\\"\"},\"output\":\"\\\"��h\\\\u0000e\\\\u0000l\\\\u0000l\\\\u0000o\\\\u0000 \\\\u0000w\\\\u0000o\\\\u0000r\\\\u0000l\\\\u0000d\\\\u0000 \\\\u0000h\\\\u0000e\\\\u0000l\\\\u0000l\\\\u0000o\\\\u0000 \\\\u0000t\\\\u0000e\\\\u0000s\\\\u0000t\\\\u0000 \\\\u0000t\\\\u0000e\\\\u0000s\\\\u0000t\\\\u0000 \\\\u0000t\\\\u0000e\\\\u0000s\\\\u0000t\\\\u0000\\\\r\\\\u0000\\\\n\\\\u0000\\\"\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"\\\"��h\\\\u0000e\\\\u0000l\\\\u0000l\\\\u0000o\\\\u0000 \\\\u0000w\\\\u0000o\\\\u0000r\\\\u0000l\\\\u0000d\\\\u0000 \\\\u0000h\\\\u0000e\\\\u0000l\\\\u0000l\\\\u0000o\\\\u0000 \\\\u0000t\\\\u0000e\\\\u0000s\\\\u0000t\\\\u0000 \\\\u0000t\\\\u0000e\\\\u0000s\\\\u0000t\\\\u0000 \\\\u0000t\\\\u0000e\\\\u0000s\\\\u0000t\\\\u0000\\\\r\\\\u0000\\\\n\\\\u0000\\\"\\n\"}],\"providerCall\":{\"executed",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037684785,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267caf828001X6bXTyiDQ14jtF\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267caea5b001EnRHmg1BgCSbXc\",\"type\":\"tool\",\"id\":\"call-f40c390c-30d8-4035-a9ce-60fa2ea7e611\",\"tool\":\"write\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-w97891ll\\\\ws\\\\testfile.txt\",\"content\":\"hello world hello test test test\"},\"output\":\"Wrote file successfully: testfile.txt\",\"title\":\"write\",\"metadata\":{\"metadata\":{\"truncated\":false},\"content\":[{\"type\":\"text\",\"text\":\"Wrote file successfully: testfile.txt\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"path\\\": \\\"C:\\\\\\\\Users\\\\\\\\ONURGA~1\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\agb-w97891ll\\\\\\\\ws\\\\\\\\testfile.txt\\\", \\\"content\\\": \\\"hello world hello test test test\\\"}\"},\"time\":{\"start\":1797037684776,\"end\":1797037684785}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037687089,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267cb008c001oJKThHB8f23TSO\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267caf839001lfB1bDnX0fSwBM\",\"type\":\"tool\",\"id\":\"call-8af08fe4-aedb-491f-b9b3-bec0cfe8964c\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"node wordfreq.js testfile.txt --top 3\"},\"output\":\"test\\t3\\nhello\\t2\\nworld\\t1\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"test\\t3\\nhello\\t2\\nworld\\t1\\n\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\": \\\"node wordfreq.js testfile.txt --top 3\\\"}\"},\"time\":{\"start\":1797037686924,\"end\":1797037687089}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037689678,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267cb0aa4002Z286Y4RqP6VNOb\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267cb013a0014bs71bfPowPxNu\",\"type\":\"tool\",\"id\":\"call-c2fe750e-27f1-4aef-98e1-8b163fabbb03\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"node wordfreq.js nonexistent.txt\"},\"output\":\"Error reading file: ENOENT: no such file or directory, open 'C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-w97891ll\\\\ws\\\\nonexistent.txt'\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":1},\"content\":[{\"type\":\"text\",\"text\":\"Error reading file: ENOENT: no such file or directory, open 'C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-w97891ll\\\\ws\\\\nonexistent.txt'\\n\"},{\"type\":\"text\",\"text\":\"Exit code: 1\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\": \\\"node wordfreq.js nonexistent.txt\\\"}\"},\"time\":{\"start\":1797037689508,\"end\":1797037689678}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037692078,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267cb14a7002S713uiijiHuf24\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267cb0b56001XqcujMTJVM1wgE\",\"type\":\"tool\",\"id\":\"call-7c574890-ff92-4e65-aa8c-a15b131d339d\",\"tool\":\"write\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-w97891ll\\\\ws\\\\testfile2.txt\",\"content\":\"İstanbul Ankara İstanbul İzmir Ankara İstanbul\"},\"output\":\"Created file successfully: testfile2.txt\",\"title\":\"write\",\"metadata\":{\"metadata\":{\"truncated\":false},\"content\":[{\"type\":\"text\",\"text\":\"Created file successfully: testfile2.txt\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"path\\\": \\\"C:\\\\\\\\Users\\\\\\\\ONURGA~1\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\agb-w97891ll\\\\\\\\ws\\\\\\\\testfile2.txt\\\", \\\"content\\\": \\\"İstanbul Ankara İstanbul İzmir Ankara İstanbul\\\"}\"},\"time\":{\"start\":1797037692071,\"end\":1797037692078}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037693954,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267cb1b55002tJW40q4XwbgFeP\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267cb14b50018eyDNEtA1G46UO\",\"type\":\"tool\",\"id\":\"call-d73b1c93-f214-4a16-b5f5-b307c0e70502\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"node wordfreq.js testfile2.txt --top 5\"},\"output\":\"istanbul\\t3\\nankara\\t2\\nizmir\\t1\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"istanbul\\t3\\nankara\\t2\\nizmir\\t1\\n\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\": \\\"node wordfreq.js testfile2.txt --top 5\\\"}\"},\"time\":{\"start\":1797037693781,\"end\":1797037693954}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037696393,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267cb247900129u8Zwt28gPaeT\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267cb1c0a001YsghpUd5mmVTuz\",\"type\":\"tool\",\"id\":\"call-e853bd08-3818-48c5-b7ab-fac7d207c7a1\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"node --test\"},\"output\":\"▶ turkishToLower\\n  ✔ converts I to ı (0.5139ms)\\n  ✔ converts İ to i (0.0961ms)\\n  ✔ handles regular lowercase (0.0724ms)\\n  ✔ handles mixed case with Turkish chars (0.0721ms)\\n✔ turkishToLower (1.9421ms)\\n▶ extractWords\\n  ✔ extracts simple words (0.9851ms)\\n  ✔ extracts words with numbers (0.1104ms)\\n  ✔ handles punctuation (0.0814ms)\\n  ✔ handles Turkish letters (1.3282ms)\\n  ✔ handles Turkish I and İ (0.1308ms)\\n  ✔ returns empty array for no words (0.1164ms)\\n  ✔ handles empty string (0.0638ms)\\n  ✔ handles unicode letters (0.0609ms)\\n✔ extractWords (3.1636ms)\\n▶ topWords\\n  ✔ returns top N words by frequency (0.6388ms)\\n  ✔ returns all words when n > unique words (6.2682ms)\\n  ✔ returns empty array for no words (0.0567ms)\\n  ✔ handles ties by word ascending (0.0542ms)\\n  ✔ handles Turkish case insens",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037699003,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267cb2e46001w3IYZYX8WcjaYY\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267cb2591001np7b1BAqqYSrGK\",\"type\":\"tool\",\"id\":\"call-26bb6a59-3908-4aae-b2a9-6a636bc812e6\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"rm testfile.txt testfile2.txt\"},\"output\":\"Remove-Item : A positional parameter cannot be found that accepts argument 'testfile2.txt'.\\r\\nAt line:1 char:1\\r\\n+ rm testfile.txt testfile2.txt\\r\\n+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\\r\\n    + CategoryInfo          : InvalidArgument: (:) [Remove-Item], ParameterBindingException\\r\\n    + FullyQualifiedErrorId : PositionalParameterNotFound,Microsoft.PowerShell.Commands.RemoveItemCommand\\r\\n \\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":1},\"content\":[{\"type\":\"text\",\"text\":\"Remove-Item : A positional parameter cannot be found that accepts argument 'testfile2.txt'.\\r\\nAt line:1 char:1\\r\\n+ rm testfile.txt testfile2.txt\\r\\n+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\\r\\n    + CategoryInfo          : InvalidArgument: (:) [Remove-Item], ParameterBindingException\\r\\n ",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037701266,\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"part\":{\"partID\":\"prt_267cb376a002edRptDwDvBigEL\",\"sessionID\":\"ses_d9836a70cffekr3gz25DVS9gyn\",\"messageID\":\"msg_267cb2fc3001Syrs6LJpIn03eL\",\"type\":\"tool\",\"id\":\"call-51cc1782-77c3-4860-927b-3b075e2079af\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"rm testfile.txt; rm testfile2.txt\"},\"output\":\"(no output, exit code 0)\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"(no output, exit code 0)\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\": \\\"rm testfile.txt; rm testfile2.txt\\\"}\"},\"time\":{\"start\":1797037700970,\"end\":1797037701266}}}}\n"
+ ],
+ "net": {
+  "requests": 25,
+  "prompt_tokens": 250375,
+  "completion_tokens": 4128,
+  "cached_tokens": 184128,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 50.4,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797037579.3212793,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037580.7521398,
+   "end": 1797037583.9518285,
+   "bytes": 14890,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 53,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 624,
+   "completion_tokens": 232,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797037579.3212793,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037580.9982262,
+   "end": 1797037592.0106707,
+   "bytes": 15352,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 47,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 5563,
+   "completion_tokens": 816,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797037592.0263076,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037607.5585685,
+   "end": 1797037612.1628811,
+   "bytes": 2690,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 8,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 6404,
+   "completion_tokens": 56,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797037612.7493017,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037613.9232047,
+   "end": 1797037636.4202814,
+   "bytes": 5196,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 3,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 6569,
+   "completion_tokens": 1077,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797037636.4459279,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037637.9659936,
+   "end": 1797037638.295334,
+   "bytes": 1902,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 7674,
+   "completion_tokens": 40,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797037638.5485744,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037639.4601097,
+   "end": 1797037647.7588847,
+   "bytes": 12807,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 44,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 8527,
+   "completion_tokens": 336,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797037647.800215,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037649.2077222,
+   "end": 1797037651.1134934,
+   "bytes": 1641,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 8891,
+   "completion_tokens": 41,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797037651.3677888,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037653.239356,
+   "end": 1797037656.3311949,
+   "bytes": 11424,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 39,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9749,
+   "completion_tokens": 305,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797037656.3568645,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037658.1669402,
+   "end": 1797037658.8213902,
+   "bytes": 1361,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 3,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10082,
+   "completion_tokens": 35,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797037659.0781553,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037660.326034,
+   "end": 1797037662.4462245,
+   "bytes": 4076,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 13,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10599,
+   "completion_tokens": 82,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797037662.6205268,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037663.8984036,
+   "end": 1797037664.7089002,
+   "bytes": 2198,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10793,
+   "completion_tokens": 50,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797037665.028237,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037666.7265863,
+   "end": 1797037666.9899101,
+   "bytes": 1356,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 3,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10867,
+   "completion_tokens": 43,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797037667.1828434,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037668.6631918,
+   "end": 1797037670.9334562,
+   "bytes": 5472,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 18,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10938,
+   "completion_tokens": 111,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797037671.0950115,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037673.045123,
+   "end": 1797037673.8357122,
+   "bytes": 2137,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11085,
+   "completion_tokens": 44,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797037674.1391237,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037675.9015963,
+   "end": 1797037676.549571,
+   "bytes": 2485,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 7,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11153,
+   "completion_tokens": 67,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797037676.735826,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037678.4269292,
+   "end": 1797037681.0504832,
+   "bytes": 4637,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 15,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11259,
+   "completion_tokens": 96,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797037681.2401335,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037682.7752798,
+   "end": 1797037684.7650015,
+   "bytes": 5954,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 20,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11578,
+   "completion_tokens": 130,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797037684.790311,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037686.2336047,
+   "end": 1797037686.9182189,
+   "bytes": 1617,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11733,
+   "completion_tokens": 44,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797037687.0944192,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037688.665898,
+   "end": 1797037689.5010738,
+   "bytes": 1669,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11805,
+   "completion_tokens": 48,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797037689.6779635,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037691.316788,
+   "end": 1797037692.0719557,
+   "bytes": 2052,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11923,
+   "completion_tokens": 88,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797037692.0876534,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037693.5169296,
+   "end": 1797037693.7709398,
+   "bytes": 1388,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 3,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 12036,
+   "completion_tokens": 44,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797037693.963428,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037695.1281822,
+   "end": 1797037696.15207,
+   "bytes": 3480,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 11,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 12111,
+   "completion_tokens": 62,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797037696.4046538,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037698.2805715,
+   "end": 1797037698.6621644,
+   "bytes": 2650,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 8,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 12657,
+   "completion_tokens": 49,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797037699.016046,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037700.156209,
+   "end": 1797037700.967388,
+   "bytes": 2469,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 7,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 12837,
+   "completion_tokens": 57,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797037701.2707949,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037702.8569875,
+   "end": 1797037707.3907251,
+   "bytes": 10263,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 38,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 12918,
+   "completion_tokens": 175,
+   "cached_tokens": 8768
+  }
+ ]
+}

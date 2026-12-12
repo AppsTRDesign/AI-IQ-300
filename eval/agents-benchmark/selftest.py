@@ -24,6 +24,21 @@ POST = {  # commands an agent would run after writing the files (the task asks f
     "l2_log_parser": [["parse_logs.py"]],
     "l3_migrate_storage": [["migrate.py"]],
     "l5_data_analysis": [["analysis.py"]],
+    "s_word_count": [["count.py"]],
+    "s_csv_sum": [["total.py"]],
+    # web tasks: the reference answer is read from the live source now, as an agent would
+    "w_pypi_version": [["make_answer.py"]],
+    "w_fetch_page": [["make_page.py"]],
+    "w_github_api": [["fetch_repo.py"]],
+    # H7 hidden set
+    "h_csv_sqlite": [["load.py"], ["report.py"]],
+    "h_md_report": [["report.py"]],
+    # round 3
+    "r_ini_json": [["ini2json.py"]],
+    "r_web_eol": [["make_answer.py"]],
+    "r_web_pdf_report": [["make_report.py"]],
+    "r_office_docs": [["make_docs.py"]],
+    "r_static_site": [["build.py"]],
 }
 
 

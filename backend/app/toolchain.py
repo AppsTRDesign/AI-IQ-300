@@ -42,6 +42,9 @@ def setup_paths() -> None:
     _add_path(BIN)
     if (BIN / "php.ini").exists():  # written by an earlier start (see _php_ini); refreshed by ensure()
         os.environ["PHPRC"] = str(BIN)
+    if (BIN / "php.d" / "aiiq-extensions.ini").exists():  # the extensions a PHP's own php.ini leaves off
+        from .php_setup import _scan_value
+        os.environ["PHP_INI_SCAN_DIR"] = _scan_value(BIN / "php.d")
     if NODE_MODULES.is_dir():
         cur = [p for p in os.environ.get("NODE_PATH", "").split(os.pathsep) if p]
         if str(NODE_MODULES) not in cur:
@@ -62,31 +65,15 @@ def _ffmpeg() -> str:
     return "static-ffmpeg"
 
 
-PHP_EXTS = ("openssl", "curl", "mbstring", "zip", "fileinfo", "intl", "gd", "sodium", "pdo_sqlite", "sqlite3",
-            "pdo_mysql", "mysqli", "pdo_pgsql", "exif", "sockets")
-
-
 def _php_ini(php: str) -> str:
-    """A PHP without php.ini (the Windows zip / winget build) has openssl, curl, mbstring... switched off, so
-    Composer cannot download anything. Then a php.ini that turns the bundled extensions on is written to data/bin
-    and PHPRC points to it, for every php the app or the agent runs. A PHP with its own php.ini is left alone."""
-    import subprocess
-    try:
-        env = {k: v for k, v in os.environ.items() if k != "PHPRC"}  # judge PHP's own configuration
-        out = subprocess.run([php, "--ini"], capture_output=True, text=True, timeout=10, env=env).stdout
-    except (OSError, subprocess.SubprocessError):
-        return "php-error"
-    if "Loaded Configuration File:" in out and "(none)" not in out.split("Loaded Configuration File:")[1].splitlines()[0]:
-        return "own-ini"
-    ext = Path(php).resolve().parent / "ext"
-    if not ext.is_dir():
-        return "no-ext-dir"
-    have = [e for e in PHP_EXTS if (ext / f"php_{e}.dll").exists() or (ext / f"{e}.so").exists()]
-    ini = BIN / "php.ini"
-    ini.write_text(f'; written by AI IQ 300 (toolchain.py): extensions of {php}\nextension_dir = "{ext}"\n'
-                   + "".join(f"extension={e}\n" for e in have) + "memory_limit = 1G\n", encoding="utf-8")
-    os.environ["PHPRC"] = str(BIN)
-    return f"ini:{len(have)}"
+    """The bundled extensions (openssl, curl, mbstring, zip, intl, gd ...) switched on for every php the app or the
+    agent runs - also when PHP has its own php.ini that leaves them off (the winget build: only mbstring and the
+    sqlite / mysql PDO drivers were on, so curl, zip and openssl failed). See php_setup.py; the user's php.ini is
+    never changed."""
+    from .php_setup import ensure_extensions
+    status, env = ensure_extensions(php, BIN)
+    os.environ.update(env)
+    return status
 
 
 async def _composer() -> str:

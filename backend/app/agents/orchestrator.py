@@ -6,13 +6,13 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import itertools
 import hashlib
 import json
 import logging
 import re
 import time
 import uuid
+from collections import Counter
 from pathlib import Path
 
 from .. import approvals, db, netwatch, sessions, tokens, workspace
@@ -27,25 +27,27 @@ from ..llm.providers import ProviderError
 from ..tools.registry import figures as registry_figures
 from ..tools.registry import READ_ONLY, TOOLS, ToolContext, ToolResult, split_args, tool_schemas
 from . import catalog
-from .stream_parser import LEAK, extract_inline_calls, parse_tool
+from .stream_parser import LEAK, extract_inline_calls, leak_hint, parse_tool, scrub_calls
 
 # Prompt texts and the intent/check rules live in their own modules; their names are re-exported here.
 from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
 from .checks import translation_request, RESUME_MESSAGES
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, VISUAL_STYLE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, fix_claimed_names, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, VISUAL_STYLE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, fix_claimed_names, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 # Parts split into their own modules (round 2026-11-20); the names stay available here.
-from .learning import CTX_RATIO, LAST_REAL, FIXED_EST, _RATIO_FILE, _ratio_file, _learn_ratio, _BACKGROUND, SPEED, SLOW_MS_PER_1K, _SPEED_FILE, _speed_file, _learn_speed, is_slow, lean_for, _shown_tokens  # noqa: F401
+from .learning import CTX_RATIO, LAST_REAL, FIXED_EST, _RATIO_FILE, _ratio_file, _learn_ratio, _BACKGROUND, SPEED, SLOW_MS_PER_1K, _SPEED_FILE, _speed_file, _learn_speed, is_slow, lean_for, _shown_tokens, think_switch_breaks_cache, think_switch_known, learn_think_switch, THINK_SWITCH  # noqa: F401
 from .runstate import Run, PERF, _timing, RUNS, _emit, _step, TOOL_TITLES, ACTION_KINDS  # noqa: F401
 from .guards import PAGE_TOOLS, PAGE_ERR, page_state, output_checked, failed_outputs, failure_signature, _UNIT, _loop_cut, _babble_cut, _SALAD_WORD, _salad_cut  # noqa: F401
-from .history import LOOKUP_TOOLS, OLD_STEP_MARK, KEEP_RECENT, _short, _gone_body, READ_TOOLS, CHANGE_TOOLS, _RESULT_BLOCK, _READ_HEAD, _TAG_CALL, _pkey, _kept_reads, shrink_old_steps, _tag_call, _for_model, estimate_tokens, SHRUNK, shrink_messages, COMPRESS_PROMPT, compress, context_breakdown, OVERFLOW_DIGEST, DIGEST_TAG, _overflow, _history, _action, _action_log  # noqa: F401
+from .history import save_sent_request, LOOKUP_TOOLS, OLD_STEP_MARK, KEEP_RECENT, _short, _gone_body, READ_TOOLS, CHANGE_TOOLS, _RESULT_BLOCK, _READ_HEAD, _TAG_CALL, _pkey, _kept_reads, shrink_old_steps, _tag_call, _for_model, estimate_tokens, SHRUNK, shrink_messages, COMPRESS_PROMPT, compress, context_breakdown, OVERFLOW_DIGEST, DIGEST_TAG, _overflow, _history, _action, _action_log  # noqa: F401
+from .checks import input_files, content_lines, shows_content  # E2: content exposure of input files
 from .continuity import without_todo_line  # noqa: E402
 from . import workmem as _workmem  # noqa: E402
 from .checks import OWN_DATA, GOOGLE_ACT, ASKS_TESTS, ASKS_CALC, asks_for, printed_code, admits_failure, method_gap, fact_mismatch, normalize_app_notes, user_approves, _unsourced_numbers  # noqa: E402,F401  (not in checks' star export)
 from ..verification.engine import open_checks  # noqa: E402
 from .continuity import cap_chars, RUN_STATE, RESUME_TAG, _calls_done, _team_board, _checkpoint, _results_kept, PARTIAL, WRITERS, _file_loop_check, _partial_call, _persist_partial, save_partial, _salvage, _drop_partial_file, RECORD_TAG, CONTINUE_TAG, LOOP_TAG, CUT_TAGS, THINK_CARRY, CARRY_MAX, _carry_thinking, LOOK_TOOLS, _ledger, _load_checkpoint, _drop_checkpoint, resume_note, recover_interrupted, HANDOVER, _handover, SPLIT_HINT_HEAD, _split_rule, split_hint, todo_board, todo_line, _short_desc, EVIDENCE_TOOLS  # noqa: F401
-from .prompting import BROWSER_GUIDE, TEAM_GUIDE, ABILITIES, ABILITY_TASKS, _abilities_load, _abilities_open, _abilities_save, _system_prompt, _parse_mentions  # noqa: F401
+from .prompting import BROWSER_GUIDE, TEAM_GUIDE, ABILITIES, ABILITY_TASKS, _abilities_load, _abilities_open, _abilities_save, _system_prompt, _parse_mentions, split_prompt, split_mode, with_task_context  # noqa: F401
+from . import cachediag
 from .streaming import TOOL_NAMES, PREP_NAME, _stream_turn, TRANSIENT, SILENT_TOOL_LIMIT, THINK_CAP, MIDCALL_STALL, PATH_IN_ARGS, _partial_target, _call_open  # noqa: F401
 from .progress import state_fingerprint, failure_key, state_block  # noqa: E402
 from .evidence import is_check, failure_count  # noqa: E402
@@ -55,6 +57,22 @@ from .tooling import runnable_changed, evidence_todo, todo_states, deliverables_
 
 
 RETRY_WAITS = (5, 15, 30, 60, 90, 120)
+
+
+async def _tidy_left(root: Path, files: list) -> list[str]:
+    """ruff F841 / B904 lines in the Python files a task changed ("path:line CODE message"), at most 30 files."""
+    from ..tools.registry import TIDY_CODES, _ruff
+    py = [p for p in (Path(f) if Path(f).is_absolute() else root / f
+                      for f in dict.fromkeys(files) if str(f).endswith(".py")) if p.exists()]
+    out = []
+    for p in py[:30]:
+        rel = p.relative_to(root).as_posix() if p.is_relative_to(root) else p.name
+        try:
+            out += [f"`{rel}:{ln}` {code} {msg}" for ln, code, msg in await asyncio.to_thread(_ruff, p)
+                    if code in TIDY_CODES]
+        except Exception:  # noqa: BLE001 - a check never breaks the task
+            continue
+    return out
 
 
 async def _dead_sources(answer: str, ctx) -> list[tuple[str, str]]:
@@ -80,6 +98,10 @@ BUDGET_NOTE = {"tr": "Adım sınırına ulaşıldı ({n} adım) ve görev henüz
 NOTES = {
     "no_native": {"tr": "Model yerel araç çağrısını desteklemiyor; metin protokolüne geçildi: {e}",
                   "en": "Native tool calling not supported; switched to the text protocol: {e}"},
+    "unrun_end": {"tr": "Görev bitmeden durdu: modelin son cevabı, uygulamanın okuyamadığı bir araç çağrısıydı ve "
+                        "çalıştırılmadı. Kaldığı yerden sürdürmek için \"devam et\" yazın.",
+                  "en": "The task stopped before it finished: the model's last reply was a tool call the app could not "
+                        "read, and it did not run. Type \"continue\" to resume where it stopped."},
     "leak": {"tr": "Çalıştırılmamış araç sözdizimi gizlendi; modelden çağrıyı doğru biçimde yinelemesi istendi.",
              "en": "Unparsed tool syntax was hidden; the model was asked to retry the call."},
     "unresolved": {"tr": "Son komut başarısız oldu ama model bitti diyordu; önce düzeltmesi isteniyor.",
@@ -282,6 +304,15 @@ async def _fix_language(run: Run, model: str, text: str, lang: str) -> str | Non
     return out if good else None
 
 
+# G1 (FINDINGS3): the program file a command runs, and output that means it crashed rather than refused bad input.
+PROG_FILE = re.compile(r"[\w./\\-]+\.(?:py|js|mjs|cjs|ts|java|php|rb|pl|sh|ps1|go|jar)\b", re.I)
+CRASH_OUT = re.compile(r"Traceback \(most recent|Exception in thread|^\s+at [\w$.<>]+\(|Uncaught |Fatal error|"
+                       r"panicked at|Segmentation fault|\b(?:Syntax|Name|Type|Attribute|Reference|Import)Error\b|"
+                       r"ModuleNotFoundError|NullPointerException", re.M)
+# checkers, test runners and compilers: their exit 1 is a finding, never a designed refusal
+CHECKER_CMD = re.compile(r"\b(?:ruff|flake8|pylint|mypy|pyright|black|isort|eslint|tsc|prettier|pytest|unittest|jest|"
+                         r"vitest|mocha|phpunit|php\s+-l|javac|gcc|g\+\+|clang|cargo|go\s+(?:test|vet|build)|mvn|"
+                         r"gradle|dotnet|node\s+--check|py_compile|compileall)\b", re.I)
 OVERFLOW_SIZES = re.compile(r"\((\d+) tokens\) exceeds the available context size \((\d+) tokens\)|"
                             r"requested (\d+) tokens.*?context (?:length|window) (?:is|of) (\d+)", re.I | re.S)
 # A 400 that really is about function calling (not a context overflow or another bad request).
@@ -378,6 +409,8 @@ def _similar_files(root: Path, missing: list[str]) -> str:
 
 
 BG_COMPRESS: dict[str, asyncio.Task] = {}  # chat id -> the summary started when its last task ended over the threshold
+# KV plan 1.7: chat id -> (local model, tools offered, their order) of its last task (native calls only)
+LOCAL_OFFER: dict[str, tuple[str, set, dict]] = {}
 
 
 async def _bg_compress(session_id: str, model: str, target: float) -> None:
@@ -564,9 +597,10 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 with _side(run):
                     res = await compress(session["id"], model, run.cancel, keep_recent=window, before_id=run.user_msg_id)
                 _step(run, "compress", "context", "done", json.dumps(res), step_id=sid)
+                LOCAL_OFFER.pop(session["id"], None)  # the history is rewritten: unused tool groups may go now
             except ProviderError as e:
                 _step(run, "compress", "context", "error", str(e)[:400], step_id=sid)
-        history = [] if translate and source.strip() else _history(session["id"], run.user_msg_id, window)
+        history = [] if translate and source.strip() else _history(session["id"], run.user_msg_id, window, stepped=bool(ctx_info["local"]), sent=bool(ctx_info.get("rewind")))
         # The same rule as inside the task (_budget): the threshold share minus the room for the reply.
         limit = max(ctx_info["current"] * ctx_info["threshold"] / 100 - min(8192, ctx_info["current"] // 5),
                     ctx_info["current"] * 0.3)
@@ -580,11 +614,12 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 with _side(run):
                     res = await compress(session["id"], model, run.cancel, before_id=run.user_msg_id, target=limit * 0.4)
                 _step(run, "compress", "context", "done", json.dumps(res), step_id=sid)
+                LOCAL_OFFER.pop(session["id"], None)
             except ProviderError as e:
                 # A summary that failed (busy provider, a model that returned nothing) no longer ends the task
                 # before it starts: the in-task trimming below keeps the request inside the window.
                 _step(run, "compress", "context", "error", str(e)[:400], step_id=sid)
-            history = _history(session["id"], run.user_msg_id, window)
+            history = _history(session["id"], run.user_msg_id, window, stepped=bool(ctx_info["local"]), sent=bool(ctx_info.get("rewind")))
 
         plan = None
         if forced_role == "planner" or opts.get("plan_mode"):
@@ -802,11 +837,16 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         facts_nudged = False  # counts the system tools contradict (disks, MCP servers...) were told once
         edit_nudged = False  # an answer over edits that failed and were never applied was sent back once
         syntax_nudged = False  # F10: an answer over a changed Python/JSON file that does not parse was sent back once
+        tidy_nudged = False  # R2b: ruff F841/B904 left in this task's Python files - named once before the answer
         truncations = 0
         force_compact = False  # short tool definitions after a "request too large for the per-minute cap" error
         tpm_cap = 10 ** 9  # that cap (tokens per request), once a provider named it
         printed_retry = False  # code printed instead of run: asked once to really do it
         unresolved = ""  # output of the last failed command not followed by a successful one
+        # 2026-12-11 (user, x1-evren l6): the "last command failed" hold fired when the last command had exit 0 - an
+        # older, deliberate failure (a CLI run without arguments, exit 2) was still open in the evidence. The hold and
+        # its banner now need the newest command itself to have failed (or a written file that does not parse).
+        last_cmd_failed = ""
         unresolved_asked = False  # the model was told once not to report a failed step as done
         code_nudges = 0  # "you wrote a command instead of running it" reminders (bounded: no endless loop)
         promise_retries = 0  # "I'll do it / it is being created" with no tool call
@@ -844,13 +884,78 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 cur = f"{p}: {err}"
             return cur
 
+        # G1 (FINDINGS3): an error-case run of a program that already ran clean since its last write (exit 1/2, a short
+        # message, no crash) is the program refusing bad input as designed, not an open failure. 550B r_cron ended on
+        # `cronexpr.py "invalid"` (exit 2, the spec): the engine took it as unresolved, spent the task's soft note on
+        # it, warned "still fails" and the ruff hold could not fire.
+        seq = [0]  # tool results so far
+        last_write: dict[str, int] = {}  # file name -> seq of its last write
+        prog_ok: dict[str, int] = {}  # program file -> seq of its last exit-0 run
+        ruff_fixable = [0]  # G3: ruff results that listed [*] findings without --fix
+        tr_case = [False]  # F02: the dotted / dotless i note, said once per task
+
+        def program_of(cmd: str) -> str:
+            m = PROG_FILE.search(cmd or "")
+            return Path(m.group(0).replace("\\", "/")).name.lower() if m else ""
+
+        def controlled_exit(cmd: str, data: dict, output: str) -> bool:
+            if data.get("exit_code") not in (1, 2) or CHECKER_CMD.search(cmd or ""):
+                return False
+            prog = program_of(cmd)
+            if not prog or prog_ok.get(prog, -1) <= last_write.get(prog, -1):
+                return False
+            lines = [ln for ln in (output or "").splitlines() if ln.strip() and not ln.startswith("exit_code=")]
+            text = "\n".join(lines)
+            return 0 < len(text) <= 400 and len(lines) <= 4 and not CRASH_OUT.search(text)
+
+        inputs: dict | None = None  # E2: input files the request names -> {"lines", "seen", "told"}
+
+        def input_note(name: str, args: dict | None, res) -> str:
+            """FINDINGS2 E2 (2026-12-11): a parser was written for logs/app.log without one look at the file, and the
+            answer said the log was empty (it has 353 lines). Tracks content exposure - the file's text in a tool
+            result or a message the model received - apart from file access (a command or a write that only names
+            it). At the first program written while a named input is unseen, one note names it; nothing is blocked."""
+            nonlocal inputs
+            if inputs is None:
+                inputs = {}
+                said = "\n".join(m.get("content") or "" for m in messages if isinstance(m.get("content"), str))
+                for nm, f in input_files(clean_text, root, run.started).items():
+                    lines = content_lines(f)
+                    if lines:
+                        inputs[nm] = {"lines": lines, "path": f, "seen": shows_content(said, lines), "told": False}
+            if not inputs:
+                return ""
+            if res.ok and name in READ_TOOLS and (p := (args or {}).get("path") or (res.data or {}).get("path")):
+                try:
+                    target = (root / str(p)).resolve()
+                except OSError:
+                    target = None
+                for st in inputs.values():
+                    if st["path"] == target:
+                        st["seen"] = True
+            out = res.output or ""
+            for st in inputs.values():
+                if not st["seen"] and shows_content(out, st["lines"]):
+                    st["seen"] = True
+            wrote = (res.data or {}).get("path") if res.ok and name in ("write_file", "edit_file") else None
+            if not wrote or Path(str(wrote)).suffix.lower() not in _workmem.CODE_EXT:
+                return ""
+            unseen = [nm for nm, st in inputs.items() if not st["seen"] and not st["told"]]
+            for nm in unseen:
+                inputs[nm]["told"] = True
+            if not unseen:
+                return ""
+            return (f"\n[App note: {', '.join(unseen)} - named in the request and already on disk - has not been read "
+                    "in this task: no tool result has shown its content. Read it (read_file, or part of it) before "
+                    "the code relies on its format or says it is empty.]")
+
         def note_result(name: str, args: dict | None, body: str, res) -> str:
             """The engine's view after one tool result: 'unresolved' (what still fails), the check evidence and the
             failure for the debug hints. A failed check (test / type check / linter) stays open until a later passing
             run that covers it; an unrelated successful command or a clean read of a file no longer clears it.
             Returns a short app note to add to the result ("" when none)."""
-            nonlocal unresolved, ran_ok, failure
-            extra = ""
+            nonlocal unresolved, ran_ok, failure, last_cmd_failed
+            extra = input_note(name, args, res)
             if name == "make_doc" and (doc := (res.data or {}).get("path")) and \
                     ((res.data or {}).get("verification") or {}).get("committed") is False:
                 # a build that was not written (it failed its check over a good file, or was broken): what it lacks
@@ -859,7 +964,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             elif name == "make_doc" and res.ok and (doc := (res.data or {}).get("path")):
                 doc_issues.pop(str(doc), None)
             path = (res.data or {}).get("path") if res.ok and name in ("write_file", "edit_file") else None
+            seq[0] += 1
             if path:
+                last_write[Path(str(path).replace("\\", "/")).name.lower()] = seq[0]
                 try:
                     verdict = run.file_hist.note(str(path), (root / str(path)).read_bytes())
                 except OSError:
@@ -880,9 +987,37 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 detached = data.get("process_id") and "exit_code" in data and data["exit_code"] is None
                 if not detached and not data.get("probe_miss"):
                     ok = bool(res.ok or data.get("repeat_ok")) and data.get("exit_code", 0) == 0
+                    if ok and (prog := program_of(cmd)):
+                        prog_ok[prog] = seq[0]
+                    # G1: a designed error exit counts as a passing run of that case
+                    designed = not ok and controlled_exit(cmd, data, without_todo_line(res.output or ""))
                     run.evidence.changed = ctx.files_changed  # which later changes can make this check STALE
-                    check = run.evidence.record(cmd, ok, without_todo_line(res.output or ""), len(ctx.files_changed),
-                                                cwd=data.get("cwd"))
+                    from .evidence import command_as_run  # E1: the interpreter shell joined to its command
+                    cmd = command_as_run(command_args.get("shell"), cmd)
+                    check = run.evidence.record(cmd, ok or designed, without_todo_line(res.output or ""),
+                                                len(ctx.files_changed), cwd=data.get("cwd"))
+                    if designed and not (check is not None and (check.state == "FAILED" or check.note)):
+                        ok = True  # no debug round, no "still fails" hold or warning
+                    # G3 (FINDINGS3): ruff listed auto-fixable findings ([*]) a second time - 550B h_long_booking edited
+                    # the import order by hand 4 times before `--fix` solved it in one call. Said once.
+                    if (not ok and re.search(r"\bruff\b", cmd) and "--fix" not in cmd
+                            and "fixable with the `--fix` option" in (res.output or "")):
+                        ruff_fixable[0] += 1
+                        if ruff_fixable[0] == 2:
+                            extra += ("\n[App note: the lines marked [*] are fixed by ruff itself: run the same "
+                                      "`ruff check` with `--fix`, then check again.]")
+                    # F02 (FINDINGS3): on a Turkish locale a case conversion without an explicit locale turns i into
+                    # İ and I into ı; the prompt says so, but models still wrote toUpperCase() and looked for the bug
+                    # for many rounds. A failing output that shows these letters is that bug: said once, with the fix.
+                    from .. import hostinfo
+                    if (not ok and not tr_case[0] and re.search("[İı]", res.output or "")
+                            and not re.search("[İı]", cmd) and "tr-" in hostinfo.locale_line()):
+                        tr_case[0] = True
+                        extra += ("\n[App note: 'İ' / 'ı' in this output comes from the computer's Turkish locale: a "
+                                  "case conversion without an explicit locale (Java toUpperCase() / toLowerCase(), "
+                                  "String.format, JS toLocaleUpperCase(), C# ToUpper()) maps i -> İ and I -> ı here. Pass "
+                                  "the root / invariant locale (Locale.ROOT, CultureInfo.InvariantCulture) or use "
+                                  "toUpperCase() in JS.]")
                     evidence_todo(run, check, len(ctx.files_changed), root=ctx.root)
                     if check is not None and check.state == "FAILED":
                         ok = False
@@ -891,8 +1026,14 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                         extra += f"\n[App note: this is NOT a passing test run - {check.note}.]"
                     unresolved = "" if ok else (check.note if check is not None and check.note
                                                 else without_todo_line(res.output)[-700:])
+                    last_cmd_failed = unresolved
                     ran_ok = ran_ok or ok
-                    if not ok:
+                    # A debug round ("Hata incelendi #n" + the debugging guidance) only for a real failure: an exit code
+                    # other than 0, or a runner whose own summary reports failures. An exit-0 command the evidence only
+                    # questions (no test result shown) keeps its one-line note, nothing more (2026-12-11, user: a debug
+                    # round was shown over `pip show pytest`, exit 0).
+                    if not ok and (data.get("exit_code", 0) != 0 or not res.ok
+                                   or (check is not None and check.state == "FAILED")):
                         failure = res.output
             unresolved = output_checked(unresolved, name, args, body, res.ok, root, run.started)
             unresolved = page_state(name, res, unresolved, args)
@@ -969,8 +1110,12 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             # Every other tool's last verification (verification/engine.py): a git commit that made no commit, an
             # edit that is not in the file, a picture that does not open... Commands are counted by the test
             # evidence and documents above; a file that does not parse is already its own row.
+            # A tool that could not reach a page (the server was not running then: ERR_CONNECTION_REFUSED) measured
+            # nothing about the work: it marked a finished REST API "not finished" after its tests passed (step 9 EVREN).
             for p, r in [(p, r) for p, r in open_checks(ctx, skip=set(broken_syntax)).items()
-                         if r["status"] == "FAILED"][:4]:
+                         if r["status"] == "FAILED" and not re.search(
+                             r"ERR_CONNECTION_REFUSED|ECONNREFUSED|ERR_CONNECTION_RESET|ERR_EMPTY_RESPONSE|"
+                             r"connection refused|Timeout \d+ms exceeded", "; ".join(r.get("problems") or []), re.I)][:4]:
                 key, en = ("ai_status_verify", "check failed: {target} ({why})")
                 rows.append(ui_text(ul, key, en, target=f"`{p}`", why="; ".join(r.get("problems") or [])[:200]))
             # Sorun 14 (2026-12-09): only measured facts above - a failing command, a missing promised file, an
@@ -1015,7 +1160,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 _emit(run, "delta", text=visible[0])
                 return
             if (unresolved and unresolved_asked and used_tools and "".join(visible).strip()
-                    and not admits_failure("".join(visible))):
+                    and (last_cmd_failed or ": SYNTAX ERROR -" in unresolved) and not admits_failure("".join(visible))):
                 warning = ui_text(_ui(lang), "ai_note_unresolved_final", NOTES["unresolved_final"]["en"])
                 run.end = {**run.end, "open_warning": "unresolved"}
                 _step(run, "note", "tools", "done", warning)
@@ -1123,7 +1268,18 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 ctx_info, native = await model_info(model)
                 base_opts, budget = {}, _budget(ctx_info)
         # Unlimited steps (Settings > Agent): the task runs until it finishes, the user stops it or it repeats itself.
-        for iteration in (itertools.count() if limits.get("unlimited_iterations") else range(limits["max_iterations"])):
+        # R1 (FINDINGS2 §A): a step is a model answer. A provider retry (429, 503, a dropped stream, offline) adds a
+        # free pass (`free_steps`): 550B ended a task on "60 steps" after 27 answers and 34 rate-limit retries. The
+        # retries keep their own budget (max_retries per run of errors), so this cannot run forever.
+        run.free_steps = 0
+        noted_counts: Counter = Counter()  # G4: app notes already written to the trace
+
+        def _steps():
+            n = 0
+            while limits.get("unlimited_iterations") or n < limits["max_iterations"] + run.free_steps:
+                yield n
+                n += 1
+        for iteration in _steps():
             if run.cancel.is_set():
                 raise asyncio.CancelledError
             if not run.tools_off and (used_up := task_budget_left(run, limits)):
@@ -1137,6 +1293,30 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 messages.append({"role": "user", "content": f"[App note] This task's budget set by the user is used "
                                  f"up ({used_up}). Tools are closed: answer now - what is done, what is not done yet, "
                                  "and what is left to do."})
+            elif (not run.tools_off and not limits.get("unlimited_iterations")
+                  and iteration >= limits["max_iterations"] + run.free_steps - 2):
+                # F01 (FINDINGS3): the step limit was a hard stop with no answer (550B h_long_booking: 21/21 checks,
+                # no answer, score halved). Two steps before it the task ends the way a used-up task budget does:
+                # tools closed, the model says what is done and what is left. The limit itself is not raised.
+                run.tools_off = True
+                run.end = {**run.end, "closed_by": "step_limit", "used": f"{iteration} steps"}
+                _step(run, "note", "budget", "done", ui_text(_ui(lang), "ai_note_step_limit",
+                      "The step limit is near ({n}); the model is asked to finish with what is done.",
+                      n=limits["max_iterations"]))
+                messages.append({"role": "user", "content": f"[App note] This task is near its step limit "
+                                 f"({limits['max_iterations']} steps). Tools are closed: answer now - what is done, "
+                                 "what is not done yet, and what is left to do."})
+            # G4 (FINDINGS3): every app note the model is about to read goes into the trace too (kind "app_note"), so a
+            # run shows which hold or loop note really fired instead of leaving it to guesswork.
+            note_log = run.__dict__.setdefault("note_log", [])
+            now_notes = Counter(m["content"] for m in messages if m.get("role") == "user"
+                                and isinstance(m.get("content"), str) and "[App note" in m["content"][:200]
+                                # L2 (FINDINGS3): text-protocol tool results come back as a user message too
+                                and not m["content"].lstrip().startswith("Tool results:"))
+            for text, k in now_notes.items():
+                for _ in range(k - noted_counts.get(text, 0)):
+                    note_log.append({"t": round(time.time(), 3), "turn": iteration + 1, "text": text[:300]})
+            noted_counts = now_notes
             run.role = role
             _emit(run, "agent", role=role, iteration=iteration)
             visible.clear()
@@ -1249,8 +1429,20 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 if t_info["local"]:
                     # A local server renders the tool definitions at the start of the prompt: a group that comes and
                     # goes between turns makes the CPU read the whole prompt again. Within a task the offer only grows.
+                    if getattr(run, "local_offer", None) is None and t_native:
+                        # KV plan 1.7 (2026-12-10): native definitions sit BEFORE the history in the prompt, so a
+                        # task that offered other groups than the previous one made the CPU read the whole chat
+                        # again. The next task of the chat starts with the previous task's tools, in the same order;
+                        # a chat summary (the history is rewritten then anyway) lets unused groups go.
+                        prev = LOCAL_OFFER.get(session["id"])
+                        if prev and prev[0] == turn_model:
+                            run.local_offer = set(prev[1]) & registered
+                            run.tool_order = dict(prev[2])
                     run.local_offer = (getattr(run, "local_offer", None) or set()) | offer
                     offer = set(run.local_offer)
+                    if t_native:
+                        LOCAL_OFFER[session["id"]] = (turn_model, run.local_offer,
+                                                      run.__dict__.setdefault("tool_order", {}))
             if run.todo_closed:  # looped on the list: not offered any more (the app keeps it)
                 offer = (set(TOOLS) if offer is None else set(offer)) - {"todo"}
             if run.tools_off:  # stuck: no tools at all any more, only the answer (what was done, what blocks it)
@@ -1278,7 +1470,13 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             # whole task, so the provider's prompt cache is reused every turn. New files reach the model through the
             # working-memory block at the END of the request (the part that changes goes last).
             tree_v = 0 if not chat_only else len(set(ctx.files_changed))
-            key = (role, t_native, turn_model, frozenset(offer) if offer is not None else None, topics, lean, tree_v)
+            # FINDINGS2 L3 (2026-12-11): a failed command no longer changes the system prompt. Its debugging guidance
+            # was put in the middle of the system message for one turn and taken out on the next: each failure cost
+            # two full re-reads locally (4,584 tokens, 83 s) and two cache misses on the cloud. The guidance now goes
+            # with the failing result (below, where the role switches); only a role the user chose (@debugger) is
+            # the system prompt's role.
+            p_role = (forced_role or DEFAULT_ROLE) if role == "debugger" and forced_role != "debugger" else role
+            key = (p_role, t_native, turn_model, frozenset(offer) if offer is not None else None, topics, lean, tree_v)
             for old in [k for k in prompts if k[:-1] == key[:-1] and k != key]:
                 del prompts[old]  # an older tree of the same prompt is never used again
             if key not in prompts and (offer is None or "mcp" in offer):
@@ -1294,10 +1492,12 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             if key not in prompts:
                 # Built in a worker thread: the project tree, code map and token counts of a large project would
                 # otherwise hold up every other chat's stream for that time.
-                prompts[key] = await asyncio.to_thread(_system_prompt, role, root, session["id"], project, skill_names,
+                prompts[key] = await asyncio.to_thread(_system_prompt, p_role, root, session["id"], project, skill_names,
                                                        plan, t_native, turn_model.partition(":")[2], lang, offer, compact,
                                                        extra_agents, topics, lean, clean_text, chat_memory)
             sys_text, sys_sizes = prompts[key]
+            # KV plan 1.1: the chat-wide part is the system message; the task context goes in front of the request
+            sys_text, task_ctx = split_prompt(sys_text, split_mode(bool(t_info["local"])))
             # The speed of the first turn sizes the parts for the whole task: with each turn's own speed the numbers
             # in this note (and so the system prompt) changed every turn, and no prompt cache could be reused (I7).
             caps = run.__dict__.setdefault("cap_sizes", {})
@@ -1307,12 +1507,18 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             if (offer is None or "write_file" in offer) and (cc := caps[cap_key]):
                 # Measured: this provider ends every request after ~N s. A file longer than fits is written in parts
                 # from the start, instead of being cut at the limit and started over (5 minutes lost each time).
-                sys_text += (f"\n\n# Request time limit of this provider\nIt ends every request after about {cc[0]} s "
+                # Split prompt: it is measured per task, so it belongs to the task context, not the chat-wide part.
+                cap_note = (f"\n\n# Request time limit of this provider\nIt ends every request after about {cc[0]} s "
                              f"(measured), about {cc[1]:,} characters at this model's speed. Write a file longer than "
                              f"that in parts: the first write_file plain, then write_file append=true for each next "
                              f"part of up to ~{cc[1]:,} characters, every part ending at a line end. Never restart a "
                              "file you are writing in parts.")
+                if task_ctx:
+                    task_ctx += cap_note
+                else:
+                    sys_text += cap_note
             system = {"role": "system", "content": sys_text}
+            run.task_ctx = task_ctx
             # Live context accounting before every model turn; relieve it inside long tasks. Native tool definitions
             # are part of the prompt the provider counts, so they are counted here too.
             schemas = tool_schemas(offer, compact, lean) if t_native and offer != set() else None
@@ -1332,16 +1538,28 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     order.setdefault(sc["name"], len(order))
                 schemas = sorted(schemas, key=lambda sc: order[sc["name"]])
             tool_tok = tokens.count(json.dumps(schemas, ensure_ascii=False)) if schemas else 0
+            if task_ctx:  # sent in front of the request: part of the fixed size like the tool definitions
+                tool_tok += tokens.count(task_ctx)
             import hashlib as _hl
             run.prompt_sig = (_hl.sha1(sys_text.encode("utf-8", "replace")).hexdigest()[:6] + "-" +
                               _hl.sha1(",".join(sorted(offer or [])).encode()).hexdigest()[:6])
+            if not getattr(run, "cache_checked", False):
+                # KV plan 1.5: on the task's first request, what of the previous task's prompt can still be reused
+                # and, if not all of it, what broke it (shown in the trace next to the cached / fresh token counts).
+                run.cache_checked = True
+                run.cache_diag = cachediag.compare(
+                    session["id"], turn_model, sys_text, [sc.get("name") for sc in schemas or []],
+                    messages[:max(0, first_run_msg - 1)])
             # The working-memory block rides along with every request: it is part of the fixed size (it was left out of
             # the estimate, so requests were bigger than the limits they were checked against).
             normalize_app_notes(messages)  # one ending for every app note, no "your answer is false" (checks.py)
             work_note = await asyncio.to_thread(_workmem.view, run, root, session["id"], lean) if not chat_only else ""
             run.sent_workmem = work_note
-            if t_info["local"] and work_note and messages and messages[-1].get("role") in ("user", "tool"):
-                # Locally the note is written INTO the history (only its new lines) instead of riding on a copy of the
+            if work_note and messages and messages[-1].get("role") in ("user", "tool"):
+                # FINDINGS2 X2 (2026-12-11): the same for every provider. On the cloud the block still rode on a copy
+                # of the latest message and was taken off it on the next turn: the previous tool message changed in
+                # every request (639 -> 45 characters on 120B), so the provider's prompt cache stopped right there.
+                # The note is written INTO the history (only its new lines) instead of riding on a copy of the
                 # last message: removed again on the next turn, it broke the prompt cache right before the model's
                 # previous reply, and the CPU read that whole reply again (283 s of prefill for a 6K-token answer,
                 # 2026-12-09). What stays in the history keeps its bytes, so the next turn reads only its new part.
@@ -1368,7 +1586,17 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             # second full prefill (12K tokens 283 s, then a trim and 117 s more, 2026-12-09).
             broken = bool(t_info["local"] and run.prefix_broken)
             run.prefix_broken = False
-            if (not t_info["local"] or pre_est > budget * (0.6 if broken else 0.85)) and shrink_old_steps(messages, first_run_msg, read_room):
+            # F05 (FINDINGS3): on the cloud this ran every turn, whatever the fill - at 4% of a 1M window AI IQ was
+            # the only agent whose prompt got shorter between turns (27 / 34 times), and each rewrite dropped the
+            # provider's cached blocks after it. The cloud now shortens old steps only past 30% of what one request
+            # may carry (window and request cap; ~29K with the default 96K cap), in one batch, then lets the prompt
+            # grow again on a fresh cache. L4: at 50% (~48K) long tasks carried 40K prompts for many turns (120B
+            # r_cron 265K -> 720K input twice); every turn not shortened keeps the cache, every batch costs one miss.
+            # The hard trim below still keeps every request under its cap.
+            pressed = (pre_est > budget * (0.6 if broken else 0.85) if t_info["local"]
+                       else pre_est > min(budget, win) * 0.3)
+            if pressed and shrink_old_steps(
+                    messages, first_run_msg, read_room, None if t_info["local"] else run.__dict__.setdefault("shrink_memo", {})):
                 run.ctx_epoch += 1  # shortened reads/pages may be asked for again (not a loop)
             est = estimate_tokens([system] + messages) + tool_tok
             # Only the conversation can shrink; the fixed part (system prompt + tool definitions) cannot. When the fixed
@@ -1502,7 +1730,13 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             if translate and chat_only and t_info["local"]:
                 t_opts.update(think=False, effort="off", temperature=0.2)
             if (t_info["local"] and tool_turns >= 1 and t_opts.get("think") is not False
-                    and not (load_settings().get("agent") or {}).get("local_think_every_turn")):
+                    and not (load_settings().get("agent") or {}).get("local_think_every_turn")
+                    # B8: a model whose template rewrites the prompt when reasoning goes off keeps it on (re-reading
+                    # the whole prompt every task costs more than its short reasoning)
+                    and (not think_switch_breaks_cache(turn_model, t_info["current"])
+                         # learned in this task after the switch: going back to reasoning now would be a second full
+                         # re-read (request 4 of the step 3 capture, 43 s); the next task starts with reasoning on
+                         or getattr(run, "think_learned_now", False))):
                 # A CPU model thinks once, in the first turn (the plan); after a tool result it acts. Thinking on every
                 # turn cost 127 s + 72 s + 33 s of reasoning in one PDF task, the first of them cut as a loop
                 # (2026-12-09). Settings > Agent "local_think_every_turn" keeps it on.
@@ -1514,13 +1748,45 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 _workmem.note_events(run, session["id"], project, lang, root)
             try:
                 run.session["usage_input"] = None
-                raw, tag_blocks, calls = await _stream_turn(run, turn_model, _workmem.attach([system] + _for_model(messages, turn_model, t_native), work_note),
+                raw, tag_blocks, calls = await _stream_turn(run, turn_model, _workmem.attach([system] + _for_model(with_task_context(messages, user_msg, first_run_msg, run.task_ctx), turn_model, t_native), work_note),
                                                             # every turn of a task counts, also one whose tool set is
                                                             # still empty: Cyber Coder reasoned 900 s in such a first
                                                             # turn and the local cut never fired (big test 2026-12-08)
                                                             visible, turn_opts, work_tools=work_mode)
                 resume_text = ""  # the turn came through: the answer is whole again
                 run.no_think = False  # the carried plan was acted on; later turns reason normally again
+                if t_info["local"] and not think_switch_known(turn_model, t_info["current"]):
+                    if learn_think_switch(turn_model, run.perf.get("turns") or [], t_info["current"]) is not None:
+                        run.think_learned_now = True
+                if t_info["local"] and run.task_ctx and not getattr(run, "sent_saved", False):
+                    # B12 (live 2026-12-10): the next task's history must start with this request exactly as it was
+                    # sent now (context block, reminders, working-memory note). Stored bare, the prompt changed inside
+                    # the previous one; a hybrid model (Cyber Coder) can only rewind to where an earlier prompt ended,
+                    # so the server read the whole chat again at every task (20-28 s for 4K tokens).
+                    run.sent_saved = True
+                    save_sent_request(run.user_msg_id, with_task_context(messages, user_msg, first_run_msg,
+                                                                         run.task_ctx), first_run_msg)
+                # B9 (KV live test 2026-12-10): Cyber Coder wrote the same 23 tokens 60 turns in a row, no tool ran and
+                # no step was recorded, until the step budget ended the task (234 s, 358K tokens read). Whatever branch
+                # sends it back, the same whole reply again and again is a loop: at 3 the tools close so the model must
+                # answer; at 6 the task ends.
+                # A reply that carries tool calls is left to the round guard below (state-aware: a note at 3, tools
+                # closed at 6). Counted here too, three identical text-protocol calls (read_file of one file) closed
+                # the tools at once on EVREN (step 7 check, 2026-12-11), while the same calls sent natively leave
+                # `raw` empty and were never counted: the guard depended on the protocol, not on the loop.
+                sig = "" if (calls or tag_blocks) else (raw or "").strip()
+                if sig and sig == getattr(run, "last_raw", None):
+                    run.same_raw = getattr(run, "same_raw", 1) + 1
+                else:
+                    run.last_raw, run.same_raw = sig, 1
+                if run.same_raw >= 6:
+                    _step(run, "note", "loop", "done", ui_text(_ui(lang), "ai_note_same_output",
+                          "The model wrote the same reply {n} times in a row; the task was stopped.", n=run.same_raw))
+                    run.end = {**run.end, "why": "same_output_loop", "tail": raw[-600:]}
+                    break
+                if run.same_raw == 3 and not run.tools_off:
+                    run.tools_off = True
+                    run.end = {**run.end, "closed_by": "same_reply_3x"}  # the trace says which guard closed them
                 if run.whole_calls and t_native and not families.prefers_native(turn_model):
                     # (F9: a native-preferring family gets whole calls by design - its text dialect is the problem)
                     # This turn's calls run as they are; from the next turn on the model writes with the text
@@ -1726,6 +1992,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                         retries = 0
                         _step(run, "note", "online", "done", ui_text(_ui(lang), "ai_note_back_online",
                               "The internet connection is back after {s} s; the task continues where it stopped.", s=gone))
+                        run.free_steps += 1  # R1: a wait for the network is no step of the task
                         continue
                     raise
                 if e.code in ("timeout", "unavailable", "server", "bad_gateway") and big_call and not run.split_hint:
@@ -1737,7 +2004,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 out_of_quota = e.code in ("quota", "payment", "auth", "plan_required") or (e.code in TRANSIENT and e.code != "looping" and retries >= 2)
                 # A rate limit that needs a long wait (a per-minute token cap): with the pool on, a free model
                 # continues at once instead of the task sitting out the window again and again.
-                if e.code == "rate_limit" and multi.get("enabled") and multi.get("auto_switch", True)                         and (e.retry_at or 0) - time.time() > 8:
+                if e.code == "rate_limit" and multi.get("enabled") and multi.get("auto_switch", True)                         and not getattr(e, "guessed", False) and (e.retry_at or 0) - time.time() > 8:
                     out_of_quota = True
                 if out_of_quota and turn_model != model:
                     # The agent's own model is out: this role continues on the main model.
@@ -1792,7 +2059,8 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 # and the written part carried over, a retry costs seconds, while another model starts cold.
                 if (e.code in BUSY_CODES and not unreachable and switches < 3 and not router.is_local(turn_model)
                         and turn_model == model and (retries >= 2 if mid_write or e.code in ("timeout", "stalled") else
-                                                     (retries >= 1 or run.stalls >= 2 or (e.retry_at or 0) - time.time() > 10))):
+                                                     (retries >= 1 or run.stalls >= 2 or (not getattr(e, "guessed", False)
+                                                                         and (e.retry_at or 0) - time.time() > 10)))):
                     # Busy twice in a row (or told to wait long): continue at once on another model instead of
                     # sitting out 15-30 s waits on the same overloaded one. The busy model rests a little
                     # (usage cooldown), so the next tasks start elsewhere too.
@@ -1821,7 +2089,8 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                             run.end = {**run.end, "why": "provider_silent_answer_kept"}
                             break
                         raise
-                if e.code in TRANSIENT and retries < max_retries:
+                # a 429 costs about 0.1 s: under a busy provider it gets twice the retries, each short (below)
+                if e.code in TRANSIENT and retries < (max_retries * 2 if e.code == "rate_limit" else max_retries):
                     wait = RETRY_WAITS[min(retries, len(RETRY_WAITS) - 1)]
                     if e.code in BUSY_CODES and retries == 0:
                         wait = min(wait, 5)  # one short retry first: a momentary 503 often passes in seconds
@@ -1829,8 +2098,19 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                         wait = 1  # a dropped stream (ReadError) is a network blip, not a busy server: resume at once
                     if e.code == "looping" or (e.code == "stalled" and "connection check" in str(e)):
                         wait = 1  # the app itself ended a repetition / a lost stream of a healthy provider
-                    if e.retry_at:  # the provider said when: wait that long (at most 2 minutes), not less
-                        wait = int(min(120, max(wait, e.retry_at - time.time() + 1)))
+                    if e.code == "rate_limit" and not e.retry_at:
+                        # N1: a 429 that says nothing about when is retried soon - 2, 4, 8, then 10 s, with jitter
+                        # (OpenCode waited 2-12 s, Cline 2/4/8 on 550B). The pace already slows down when we were the
+                        # ones sending too fast; 16 and 32 s waits made most of the time outside the model.
+                        import random
+                        wait = min(10, 2 ** (retries + 1)) + random.uniform(0, 1)
+                    if e.retry_at:
+                        # The provider said when (Retry-After, a reset header), or the per-minute window has room
+                        # then (router: usage.window_free_at): one countdown of exactly that long (at most 2 minutes),
+                        # then the same request goes on where it stopped. It used to be at least the growing backoff
+                        # as well, and without a time 2-10 s retries that mostly got a 429 again (final check
+                        # 2026-12-12: 42 of 76 requests).
+                        wait = int(min(120, max(1, e.retry_at - time.time() + 1)))
                     retries += 1
                     broke(e.code)  # a half-written reply is kept and continued; the app's record goes with the retry
                     sid = _step(run, "retry", e.code, "running", str(e), data={"seconds": wait, "attempt": retries})
@@ -1841,6 +2121,8 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                         pass
                     run.perf["retry_ms"] = run.perf.get("retry_ms", 0.0) + (time.monotonic() - t_wait) * 1000
                     _step(run, "retry", e.code, "done", str(e), data={"seconds": wait, "attempt": retries}, step_id=sid)
+                    if e.code != "looping":  # R1: the provider's retry is no step; a loop the app cut off is one
+                        run.free_steps += 1
                     continue
                 if unreachable and re.search(r"getaddrinfo|Name or service|nodename|No address|network is unreachable|"
                                              r"10051|10065|11001|11002|ConnectError|ConnectTimeout", str(e), re.I):
@@ -1870,6 +2152,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     if back:
                         broke()  # a half-written reply is kept and continued
                         retries = 0
+                        run.free_steps += 1  # R1: an unreachable provider is no step of the task
                         continue
                 raise
             retries = 0
@@ -1884,7 +2167,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 kept = "".join(visible)
                 run.truncated = None
                 try:
-                    raw2, tag_blocks, calls = await _stream_turn(run, turn_model, _workmem.attach([system] + _for_model(messages, turn_model, t_native), work_note),
+                    raw2, tag_blocks, calls = await _stream_turn(run, turn_model, _workmem.attach([system] + _for_model(with_task_context(messages, user_msg, first_run_msg, run.task_ctx), turn_model, t_native), work_note),
                                                                  visible, turn_opts)
                 except ProviderError:
                     raw2 = ""  # the first part stands; the answer is simply shorter
@@ -1980,13 +2263,24 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                         # Plan 40 (2026-12-09): the work is on disk and nothing measured fails - a loop on a status
                         # poll after the work was done does not make it unfinished
                         settle_open_todos(run)
-                    elif open_todos or run.end.get("closed_by") in ("same_calls_6x", "bookkeeping_only", "task_budget"):
+                    elif open_todos or run.end.get("closed_by") in ("same_calls_6x", "bookkeeping_only", "task_budget",
+                                                                       "step_limit"):
                         # a task closed for a loop or its budget did not finish, whatever the answer says (evren's
                         # e-shop ended "ok" with "Uncaught TypeError" in its own answer; big test 2026-12-08, B15)
                         status = "budget"
                     # Tools are closed (a real loop of identical calls on unchanged code): no check below may ask for
                     # tool calls now - they were refused and the model was pushed to paste code into the chat. The
                     # answer stands, with the engine's own status of what is still open.
+                    if LEAK.search(text_now):
+                        # P2: closed by a guard while the reply was a call that never ran: the user gets what the reply
+                        # said besides it and that the task did not finish - never the call syntax (local step 9)
+                        left = scrub_calls(text_now, TOOL_NAMES)
+                        text_now = (left + "\n\n" if left else "") + ui_text(_ui(lang), "ai_note_unrun_end",
+                                                                             NOTES["unrun_end"]["en"])
+                        visible[:] = [text_now]
+                        _emit(run, "reset_text")
+                        _emit(run, "delta", text=text_now)
+                        status = "budget"
                     keep_held(text_now)
                     await fix_language("".join(visible).strip())
                     flag_unresolved()
@@ -1998,11 +2292,23 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     leak_retries += 1
                     _emit(run, "reset_text")
                     _step(run, "note", "tools", "done", ui_text(_ui(lang), "ai_note_leak", NOTES["leak"]["en"]))
+                    # P2: the note names the tool and shows the same call in the form that works (a general "call it
+                    # correctly" got the same broken call back three times, local step 9)
                     messages += [{"role": "assistant", "content": raw},
-                                 {"role": "user", "content": "[App note] Your last reply contained raw tool-call syntax that was NOT "
-                                  "executed. Call the tool correctly using the available tools, or answer in plain text "
-                                  "without any tool syntax. Do not claim actions that did not run."}]
+                                 {"role": "user", "content": leak_hint(text_now, t_native)
+                                  + " Or answer in plain text without any tool syntax."}]
                     continue
+                elif LEAK.search(text_now):
+                    # P2: the call still could not be read after two notes - the answer is never raw call syntax: what
+                    # the reply said besides it, and that the task stopped before it finished
+                    left = scrub_calls(text_now, TOOL_NAMES)
+                    note = ui_text(_ui(lang), "ai_note_unrun_end", NOTES["unrun_end"]["en"])
+                    visible[:] = [(left + "\n\n" if left else "") + note]
+                    _emit(run, "reset_text")
+                    _emit(run, "delta", text=visible[0])
+                    status = "budget"
+                    run.end = {**run.end, "why": "unreadable_call", "tail": raw[-600:]}
+                    break
                 elif nudge_ok("essential") and not used_tools and work_mode and not printed_retry and printed_code(text_now) and (
                         asks_for(RUN_ASK, clean_text) or (FILE_NAME.search(clean_text) and asks_for(WORK, clean_text))):
                     # The user asked to run it (or for a named file) and the reply only prints code: do it for real.
@@ -2149,7 +2455,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                   "with this file included."}]
                     continue
                 elif (nudge_ok("essential") and used_tools and unresolved and not unresolved_asked and text_now and work_mode
-                      and not admits_failure(text_now)):
+                      and (last_cmd_failed or ": SYNTAX ERROR -" in unresolved) and not admits_failure(text_now)):
                     # The last command failed and nothing fixed it, yet the model is writing its final answer
                     # (often "done, the video has subtitles"): make it fix the step or say plainly that it failed.
                     unresolved_asked = True
@@ -2228,6 +2534,28 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                  {"role": "user", "content": "[App note] These Python files of this task do not compile (the "
                                   f"app compiled them):\n{rows}\nread_file each around that line, fix it, run the check "
                                   "again, then give the final answer. (This note is from the app, not the user.)"}]
+                    continue
+                elif (nudge_ok("essential") and not tidy_nudged and used_tools and work_mode and not run.tools_off
+                      and ctx.files_changed and len(text_now) >= 40 and not is_announcement(text_now)
+                      and (tidy_now := await _tidy_left(root, ctx.files_changed))):
+                    # R2b (FINDINGS2 §A, 2026-12-11): 550B delivered l6 with two B904 lines in step 9 and again after
+                    # R2 - the per-write "tidy-up" line was not acted on and the list under the answer came after the
+                    # work. Certain (ruff found them in this task's own files) and actionable (file and line): sent
+                    # back once with the answer held, the same way as a file that does not compile.
+                    # G1 (FINDINGS3): an "essential" note now - as a soft one it was blocked by any earlier note
+                    # (550B r_cron delivered three B904 after the unresolved note used the soft budget).
+                    tidy_nudged = True
+                    nudges_sent += 1
+                    held_answer, held_turn = text_now, tool_turns
+                    run.hold = True
+                    _emit(run, "reset_text")
+                    rows = "\n".join(f"- {t}" for t in tidy_now[:8])
+                    messages += [{"role": "assistant", "content": raw or text_now},
+                                 {"role": "user", "content": "[App note] The code check (ruff) still finds these in the "
+                                  f"Python files of this task:\n{rows}\nFix each with edit_file (B904: `except E as err:` "
+                                  "... `raise X(...) from err`; F841: remove the unused variable, keep any call it "
+                                  "made), run the tests again, then give the complete final answer. (This note is "
+                                  "from the app, not the user.)"}]
                     continue
                 elif (nudge_ok("essential") and not edit_nudged and used_tools and work_mode and not run.tools_off
                       and (failed_now := dict(getattr(run, "failed_edits", None) or {}))
@@ -2348,11 +2676,17 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                      "content": res.output if res.ok else "Tool failed.\n" + res.output})
                     if extra := note_result(c["name"], job[1], job[2], res):
                         messages[-1]["content"] += extra
+                if LEAK.search(answer_now) and messages and messages[-1].get("role") == "tool":
+                    # P2b: a call written as text next to real function calls never ran - said with the results
+                    messages[-1]["content"] += "\n" + leak_hint(answer_now, True)
                 _checkpoint(run, messages, first_run_msg, clean_text)
                 _ledger_turn(run, ctx, clean_text)
             else:
                 results = []
                 from .stream_parser import join_split_edits
+                # P2: each call the parser could not read gets a result that names it and shows the working form
+                # (join_split_edits only merges readable calls, so the unreadable ones keep their order)
+                hints = [leak_hint(b) for b, p in zip(tag_blocks, parsed) if p is None]
                 parsed = join_split_edits(parsed)  # F4: one SEARCH/REPLACE block sent as two edit_file calls
                 for call in parsed:
                     if call and call.arguments is not None and call.name in TOOLS:
@@ -2365,8 +2699,17 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 outs = cap_results(outs, min(t_info["current"] or 32768, request_cap(t_info, run)))
                 for call, res in zip(parsed, outs):
                     name = call.name if call else "?"
+                    if call is None and hints:
+                        res = ToolResult(False, hints.pop(0).removeprefix("[App note] "))
                     extra = note_result(name, call.args if call else {}, call.body if call else "", res)
                     results.append(f'<result tool="{name}" ok="{str(res.ok).lower()}">\n{res.output}{extra}\n</result>')
+                if LEAK.search(answer_now):
+                    # P2b (p1r2 local, 2026-12-11): a call the parser could not read sat in the visible text of a reply
+                    # whose other calls ran; nothing said so, the storage.py rewrite never happened and the model
+                    # reported it done. The lost call gets a failed result of its own, naming it.
+                    _step(run, "note", "tools", "done", ui_text(_ui(lang), "ai_note_leak", NOTES["leak"]["en"]))
+                    results.append(f'<result tool="?" ok="false">\n{leak_hint(answer_now).removeprefix("[App note] ")}'
+                                   "\n</result>")
                 # Blank runs are not sent back: a turn of thousands of empty lines made the next prompt 131K tokens.
                 messages += [{"role": "assistant", "content": re.sub(r"[ \t]{200,}", " ", re.sub(r"(?:[ \t]*\n){6,}", "\n\n\n", raw))},
                              {"role": "user", "content": "Tool results:\n" + "\n".join(results)}]
@@ -2574,6 +2917,13 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 # web tools opened mid-task: most errors are fixed from their own text (a typo, a path), the note sent
                 # models to the web for them, and a tool set changed mid-task broke the local prompt cache. The web is
                 # suggested only when the SAME error comes back (above).
+                if role != "debugger" and not getattr(run, "debug_guided", False) and forced_role != "debugger":
+                    # once per task, with the failing result: the history keeps its bytes (see p_role above)
+                    guide = (catalog.agents().get("debugger") or {}).get("prompt") or ""
+                    if guide and messages and messages[-1].get("role") in ("user", "tool"):
+                        run.debug_guided = True
+                        messages[-1] = {**messages[-1], "content": (messages[-1].get("content") or "")
+                                        + "\n\n[Debugging guidance (a command just failed)]\n" + guide.strip()}
                 last_failure, role = signature, "debugger"
                 # The shown number counts every debug round of the task (#1, #2, #3...); debug_attempts above restarts per
                 # problem and is only the internal limit - shown, it went #1 #2 #1 #1 and read as a bug (P1-8).
@@ -2749,18 +3099,52 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                       tps=timing.get("tps"))
                 except Exception:  # noqa: BLE001 - statistics never break a task
                     pass
-            if status == "ok":
-                _drop_checkpoint(session["id"])  # finished: nothing to resume
-                if ctx.files_changed and work_mode:
-                    # F11: unused imports in the Python files this task wrote are removed by the app (safe fix), not
-                    # left to a model that ignored the note in every benchmark run.
+            if ctx.files_changed and work_mode:
+                # F11: unused imports in the Python files this task wrote are removed by the app (safe fix), not left
+                # to a model that ignored the note in every benchmark run. R2 (FINDINGS2 §A): at every end that leaves
+                # changed files - finished, step limit, error, stopped - not only "ok" (550B delivered two F401
+                # imports from a task that ended on the step limit). Code smells ruff does not fix safely (F841,
+                # B904) are named under the answer, never left silently.
+                try:
                     from ..tools.registry import drop_unused_imports
-                    py = [Path(f) if Path(f).is_absolute() else root / f for f in dict.fromkeys(ctx.files_changed)
-                          if str(f).endswith(".py")]
+                    py = [p for p in (Path(f) if Path(f).is_absolute() else root / f
+                                      for f in dict.fromkeys(ctx.files_changed) if str(f).endswith(".py")) if p.exists()]
                     if py and (n_unused := await drop_unused_imports(py)):
                         _step(run, "note", "tools", "done", ui_text(_ui(lang), "ai_note_unused_imports",
                               "Removed {n} unused import(s) from the Python files this task changed (ruff F401 safe "
                               "fix).", n=n_unused))
+                    tidy = await _tidy_left(root, ctx.files_changed)
+                    if tidy and answer:
+                        answer += "\n\n" + ui_text(_ui(lang), "ai_note_tidy_left",
+                                                   "Tidy-up left in the code (not errors): {list}",
+                                                   list="; ".join(tidy[:6]) + (" …" if len(tidy) > 6 else ""))
+                except Exception:  # noqa: BLE001 - a cleanup never breaks the task's end
+                    pass
+            if getattr(ctx, "data_guard", None) and status != "cancelled":
+                # D1 (FINDINGS2 §A, 2026-12-11): a check that wrote into a real data file (550B added "New Book" to
+                # library.db and delivered it, 5 rows instead of 4, in 3 of 7 runs; the note alone never made it put
+                # the file back). Each data file whose last change was made by a check goes back to its content from
+                # before that check; the changed version is kept, and the answer says so.
+                try:
+                    from ..tools.verify import guard_restore
+                    gdir = (ctx.session_dir or root / ".aiiq") / "data_guard"
+                    if back := await asyncio.to_thread(guard_restore, ctx.data_guard, root, gdir):
+                        msg = ui_text(_ui(lang), "ai_note_data_restored",
+                                      "Put back as it was before a check wrote into it: {list} (the version the check "
+                                      "changed is kept in {dir}).", list=", ".join(back), dir=str(gdir / "after_check"))
+                        _step(run, "note", "tools", "done", msg)
+                        if answer:
+                            answer += "\n\n" + msg
+                except Exception:  # noqa: BLE001 - a restore never breaks the task's end
+                    pass
+            if (given_tests := getattr(ctx, "given_tests_changed", None)) and answer and work_mode:
+                # R4: the given test files this task changed are named under the answer (a pass after changing them
+                # is the model's claim about its own tests, not about the code)
+                answer += "\n\n" + ui_text(_ui(lang), "ai_note_given_tests",
+                                           "Test files that came with the project and were changed in this task: "
+                                           "{list}.", list=", ".join(f"`{t}`" for t in given_tests[:8]))
+            if status == "ok":
+                _drop_checkpoint(session["id"])  # finished: nothing to resume
                 if ctx.files_changed or ctx.commands:
                     try:  # important events stay in memory (Environment > Memory > Project / Chat history)
                         from .. import environment as _envmod, memory as _memory
@@ -2815,6 +3199,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                  started=run.started, timing=timing, steps=run.steps, perf=run.perf,
                                  files=ctx.files_changed, commands=ctx.commands, end=run.end,
                                  todo_log=run.__dict__.get("todo_log"),
+                                 note_log=run.__dict__.get("note_log"),
                                  error=str(failed.get("error") or "") if status == "error" else "")
                 title = db.query("SELECT title FROM sessions WHERE id=?", (session["id"],))
                 sessions.write_meta({**session, "title": title[0]["title"] if title else ""}, model=model,
@@ -2973,7 +3358,14 @@ def start_run(session: dict, text: str, opts: dict) -> Run:
         run.user_msg_id = db.add_message(session["id"], "user", opts.get("display_text") or text,
                                          {"attachments": opts.get("attachments", []),
                                           **({"chips": opts["chips"][:6]} if opts.get("chips") else {})})
-    run.task = asyncio.create_task(execute(run, text, opts))
+    # llama.cpp (KV plan layer 3): every request of this task carries the chat whose KV the server must hold; the
+    # task copies the context at creation, so the value is set only around it
+    from ..llm import llamacpp
+    tok = llamacpp.CURRENT_CHAT.set(session["id"])
+    try:
+        run.task = asyncio.create_task(execute(run, text, opts))
+    finally:
+        llamacpp.CURRENT_CHAT.reset(tok)
     return run
 
 

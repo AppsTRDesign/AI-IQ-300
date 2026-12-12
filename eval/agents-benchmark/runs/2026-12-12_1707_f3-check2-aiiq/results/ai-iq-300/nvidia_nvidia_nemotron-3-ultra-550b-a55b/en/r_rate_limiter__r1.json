@@ -1,0 +1,400 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "r_rate_limiter",
+ "level": 2,
+ "rep": 1,
+ "timeout_s": 900,
+ "tags": [],
+ "started": "first",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "ratelimit.py exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_starts_full_and_drains",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_refill_capped",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_failed_allow_changes_nothing",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_retry_after",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_config[0-1]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_config[-1-1]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_config[1-0]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_config[1--2]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_cost[0]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_cost[-1]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_cost[6]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_keyed_separate_buckets",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "own tests written",
+   "ok": false,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "own tests pass",
+   "ok": false,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 17:51:14",
+ "status": "ok",
+ "wall_s": 115.1,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "ratelimit.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "python",
+    "cwd": "D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_1707_f3-check2-aiiq\\_aiiq\\appdata\\chat\\7287c20f0e6d"
+   },
+   "ok": false,
+   "web": false,
+   "command": "ratelimit.py",
+   "out_head": "exit_code=1 state=failed\n[stderr] Traceback (most recent call last):\n[stderr]   File \"D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_1707_f3-check2-aiiq\\_aiiq\\appdata\\chat\\7287c20f0e6d\\ratelimit.py\", line 426, in <module>\n[stderr]     run_tests()\n[stderr]   File \"D:\\Claude\\LLMChat\\eval\\agen",
+   "out_tail": "al_time passed\")\n   411 | \n   412 | \n   413 | def run_tests():\n   414 |     \"\"\"Run all tests.\"\"\"\n>  415 |     _test_token_bucket_basic()\n   416 |     _test_token_bucket_retry_after()\n   417 |     _test_token_bucket_cap()\n   418 |     _test_token_bucket_validation()\n   419 |     _test_keyed_limiter()",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ 414 |     \"\"\"Run all tests.\"\"\" ⏎ >  415 |     _test_token_bucket_basic() ⏎ 416 |     _test_token_bucket_retry_after() ⏎ 417 |     _test_token_bucket_cap() ⏎ 418 |     _test_token_bucket_validation() ⏎ 419 |     _test_keyed_limiter()"
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "ratelimit.py",
+    "lines": "180-220"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "ratelimit.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "python",
+    "cwd": "D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_1707_f3-check2-aiiq\\_aiiq\\appdata\\chat\\7287c20f0e6d"
+   },
+   "ok": true,
+   "web": false,
+   "command": "ratelimit.py",
+   "out_head": "exit_code=0 state=exited\n✓ test_token_bucket_basic passed\n✓ test_token_bucket_retry_after passed\n✓ test_token_bucket_cap passed\n✓ test_token_bucket_validation passed\n✓ test_keyed_limiter passed\n✓ test_keyed_limiter_validation passed\n✓ test_real_time passed\n\n✅ All tests passed!"
+  }
+ ],
+ "answer": "All tests pass. The `ratelimit.py` file is complete with:\n\n- **`TokenBucket`** class: starts full, refills at `refill_per_sec` tokens/second (capped at capacity), with `allow(cost)`, `retry_after(cost)`, and `tokens` property. Validates positive capacity, refill rate, and cost.\n- **`KeyedLimiter`** class: maintains separate `TokenBucket` instances per key, exposing `allow(key, cost)`, `tokens(key)`, and `retry_after(key, cost)`.\n- **Comprehensive tests** covering basic operation, refill timing, capacity capping, validation errors, keyed limiter independence, and real-time sanity check.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "assistant",
+  "tools",
+  "debugger",
+  "assistant"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 11,
+  "prompt_tokens": 76975,
+  "completion_tokens": 4870,
+  "cached_tokens": 39456,
+  "no_usage": 3,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 3,
+  "status_codes": [
+   200,
+   429
+  ],
+  "provider_wait_s": 14.0,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 3,
+ "requests": [
+  {
+   "start": 1797086957.6451643,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797086958.598205,
+   "end": 1797087010.568578,
+   "bytes": 29554,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 58,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9108,
+   "completion_tokens": 3335,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797086994.4908488,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797086995.1102242,
+   "end": 1797086995.1132178,
+   "bytes": 619,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 1,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 17,
+   "completion_tokens": 1,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797087010.713988,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797087010.8985147,
+   "end": 1797087010.8985147,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797087013.2375493,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797087013.3803797,
+   "end": 1797087013.3803797,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797087018.250408,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087023.7603202,
+   "end": 1797087025.0871925,
+   "bytes": 6339,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 23,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10665,
+   "completion_tokens": 104,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797087025.4744,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087027.217805,
+   "end": 1797087042.5304658,
+   "bytes": 27320,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 101,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11625,
+   "completion_tokens": 479,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797087042.936137,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087044.428221,
+   "end": 1797087056.313651,
+   "bytes": 30524,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 114,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14790,
+   "completion_tokens": 577,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797087056.448844,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797087056.5975463,
+   "end": 1797087056.5975463,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797087058.902523,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087059.976368,
+   "end": 1797087063.467519,
+   "bytes": 5586,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 20,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 15109,
+   "completion_tokens": 105,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797087063.784597,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087065.436069,
+   "end": 1797087071.6777039,
+   "bytes": 15850,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 58,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 15305,
+   "completion_tokens": 262,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797087072.1128767,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797087072.5655184,
+   "end": 1797087072.6695127,
+   "bytes": 1389,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 356,
+   "completion_tokens": 7,
+   "cached_tokens": 0
+  }
+ ]
+}

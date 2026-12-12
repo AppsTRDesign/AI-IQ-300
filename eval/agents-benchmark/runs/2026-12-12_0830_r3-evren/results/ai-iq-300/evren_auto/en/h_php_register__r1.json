@@ -1,0 +1,1264 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "evren:auto",
+ "lang": "en",
+ "task": "h_php_register",
+ "level": 3,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [],
+ "started": "second",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "register.php exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "including the file prints nothing",
+   "ok": true,
+   "info": "''"
+  },
+  {
+   "cat": "F",
+   "name": "valid input: ok, cleaned data, no passwords",
+   "ok": true,
+   "info": "{\"ok\": true, \"errors\": [], \"data\": {\"name\": \"Ayşe Yılmaz\", \"email\": \"ayse@example.com\", \"age\": 42}}"
+  },
+  {
+   "cat": "F",
+   "name": "name: 1 char rejected, 50 multibyte accepted, 51 rejected",
+   "ok": true,
+   "info": "[{\"ok\": false, \"errors\": {\"name\": \"Name must be between 2 and 50 characters long.\"}, \"data\": []}, {\"ok\": true, \"errors\": [], \"data\": {\"name\": \"şşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşş\", \"ema"
+  },
+  {
+   "cat": "F",
+   "name": "email: invalid rejected (only that field)",
+   "ok": true,
+   "info": "{\"ok\": false, \"errors\": {\"email\": \"Email address is not valid.\"}, \"data\": []}"
+  },
+  {
+   "cat": "F",
+   "name": "age: 4.5 / 12 / 121 / abc rejected, int 13 accepted",
+   "ok": true,
+   "info": "[{\"ok\": false, \"errors\": {\"age\": \"Age must be a whole number.\"}, \"data\": []}, {\"ok\": false, \"errors\": {\"age\": \"Age must be between 13 and 120.\"}, \"data\": []}, {\"ok\": false, \"errors\": {\"age\": \"Age must"
+  },
+  {
+   "cat": "F",
+   "name": "password: short and letters-only rejected",
+   "ok": true,
+   "info": "[{\"ok\": false, \"errors\": {\"password\": \"Password must be at least 8 characters long.\"}, \"data\": []}, {\"ok\": false, \"errors\": {\"password\": \"Password must contain at least one digit.\"}, \"data\": []}]"
+  },
+  {
+   "cat": "F",
+   "name": "password_confirm mismatch rejected",
+   "ok": true,
+   "info": "{\"ok\": false, \"errors\": {\"password_confirm\": \"Password confirmation does not match the password.\"}, \"data\": []}"
+  },
+  {
+   "cat": "F",
+   "name": "missing field is an error",
+   "ok": true,
+   "info": "{\"ok\": false, \"errors\": {\"email\": \"Email address is required.\"}, \"data\": []}"
+  },
+  {
+   "cat": "F",
+   "name": "POST valid: 200 JSON ok",
+   "ok": true,
+   "info": "200 {'ok': True, 'data': {'name': 'Ayşe Yılmaz', 'email': 'ayse@example.com', 'age': 42}}"
+  },
+  {
+   "cat": "F",
+   "name": "POST invalid: 422 JSON with errors",
+   "ok": true,
+   "info": "422 {'ok': False, 'errors': {'email': 'Email address is not valid.'}}"
+  },
+  {
+   "cat": "F",
+   "name": "GET: 405",
+   "ok": true,
+   "info": "405"
+  },
+  {
+   "cat": "Q",
+   "name": "php -l clean",
+   "ok": true,
+   "info": "No syntax errors detected in register.php"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 13:03:38",
+ "status": "timeout",
+ "wall_s": 1200.6,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "form.html"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "php -v",
+   "out_head": "exit_code=0 state=exited\nPHP 8.4.27 (cli) (built: Oct 20 2026 04:19:51) (ZTS Visual C++ 2022 x64)\nCopyright (c) The PHP Group\nBuilt by The PHP Group\nZend Engine v4.4.27, Copyright (c) Zend Technologies"
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "register.php"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "_test_register.php"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "_test_register.php",
+    "old": "$r = validate_registration(['name' => 'İ' === '' ? '' : str_repeat('é', 30)] + $valid);",
+    "new": "$r = validate_registration(['name' => str_repeat('é', 30)] + $valid);"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": false,
+   "web": false,
+   "command": "php -l register.php; php -d error_reporting=E_ALL -d display_errors=1 _test_register.php",
+   "out_head": "exit_code=255 state=failed\nNo syntax errors detected in register.php\nok  : including the file prints nothing\n\nFatal error: Uncaught Error: Call to undefined function mb_strlen() in D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_0830_r3-evren\\_aiiq\\appdata\\chat\\fc1142bd1c66\\register.php:55\nS",
+   "out_tail": "  33 | check('valid input -> ok', $r['ok'] === true);\n    34 | check('valid input -> no errors', $r['errors'] === []);\n    35 | check('data.name trimmed', ($r['data']['name'] ?? null) === 'Evren Yılmaz');\n    36 | check('data.email lower-case', ($r['data']['email'] ?? null) === 'evren@example.com');",
+   "error": "exit_code=255 state=failed ⏎ … ⏎ 31 | ⏎ >   32 | $r = validate_registration($valid); ⏎ 33 | check('valid input -> ok', $r['ok'] === true); ⏎ 34 | check('valid input -> no errors', $r['errors'] === []); ⏎ 35 | check('data.name trimmed', ($r['data']['name'] ?? null) === 'Evren Yılmaz'); ⏎ 36 | check('data.email lower-case', ($r['data']['email'] ?? null) === 'evren@example.com');"
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "register.php",
+    "old": "        // mb_strlen: one multibyte letter (é, ı, 中, …) counts as exactly one character.\n        $name = trim((string) $in['name']);\n        $len  = mb_strlen($name, 'UTF-8');",
+    "new": "        // One multibyte letter (é, ı, 中, …) counts as exactly one character.\n        $name = trim((string) $in['name']);\n        $len  = registration_strlen($name);"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "new": "        $password = $in['password'];\n        if (registration_strlen($password) < REGISTRATION_PASS_MIN) {",
+    "old": "        $password = $in['password'];\n        if (mb_strlen($password, 'UTF-8') < REGISTRATION_PASS_MIN) {",
+    "path": "register.php"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "new": "/**\n * Length of a UTF-8 string in characters (not bytes). Uses mbstring when the\n * extension is loaded and falls back to a plain UTF-8 byte scanner otherwise,\n * so the rules behave the same on a PHP without mbstring.\n */\nfunction registration_strlen(string $text): int\n{\n    if (function_exists('m…(+700)",
+    "old": "/**\n * Age: 13-120. The numeric text \"42\" is an integer, \"4.5\" and \"abc\" are not.\n *\n * @return array{0: ?int, 1: ?string} [value, error message]\n */\nfunction registration_read_age(mixed $raw): array",
+    "path": "register.php"
+   },
+   "ok": false,
+   "web": false,
+   "error": "The snippet was not found in the file. Most similar text (lines 121-126), copy it exactly if this is the place: ⏎ * Integer values and integer-looking text (\"42\", \" 42 \", \"+42\") are accepted; ⏎ * \"4.5\", \"abc\", \"1e3\", \"\" and any other type are not. ⏎ * ⏎ * @param array<string,mixed>     $in ⏎ * @param array<string,string>    $errors Failing-field bag to write into ⏎ */ ⏎ (Nothing of this edit was saved. Copy the SEARCH text from the file as it is now: read_file register.php lines=... for the part"
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "register.php"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "new": "/**\n * Length of a UTF-8 string in characters (not bytes). Uses mbstring when the\n * extension is loaded and falls back to a plain UTF-8 byte scanner otherwise,\n * so the rules behave the same on a PHP built without mbstring.\n */\nfunction registration_strlen(string $text): int\n{\n    if (function_exi…(+603)",
+    "old": "/**\n * Read \"age\": a whole number within REGISTRATION_AGE_MIN..REGISTRATION_AGE_MAX.",
+    "path": "register.php"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": false,
+   "web": false,
+   "command": "php -l register.php; php -d error_reporting=E_ALL -d display_errors=1 _test_register.php",
+   "out_head": "exit_code=1 state=failed\nNo syntax errors detected in register.php\nok  : including the file prints nothing\nok  : valid input -> ok\nok  : valid input -> no errors\nok  : data.name trimmed\nok  : data.email lower-case\nok  : data.age is int 42\nok  : data has exactly 3 keys\nok  : no password in data\nFAIL:",
+   "out_tail": "igit ok\nok  : short multibyte rejected\nok  : mismatch rejected\nok  : password change w/o matching confirm\nok  : empty input not ok\nok  : empty input -> all 5 fields\nok  : failure -> data empty\nok  : all-good errors empty\nok  : only failing fields in errors\nok  : array password rejected\n\n1 FAILURE(S)",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ ok  : empty input -> all 5 fields ⏎ ok  : failure -> data empty ⏎ ok  : all-good errors empty ⏎ ok  : only failing fields in errors ⏎ ok  : array password rejected ⏎ 1 FAILURE(S)"
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "new": "$success = json_encode(['ok' => true, 'data' => ['name' => 'A B', 'email' => 'a@b.com', 'age' => 42]], JSON_UNESCAPED_UNICODE);\ncheck('json shape of success',\n    json_decode($success, true) === ['ok' => true, 'data' => ['name' => 'A B', 'email' => 'a@b.com', 'age' => 42]]\n    && str_contains($succe…(+57)",
+    "old": "check('json shape of success',\n    json_encode(['ok' => true, 'data' => ['name' => 'A B', 'email' => 'a@b.com', 'age' => 42]])\n    === '{\"ok\":true,\"data\":{\"name\":\"A B\",\"email\":\"a@b.com\",\"age\":42}}');",
+    "path": "_test_register.php"
+   },
+   "ok": false,
+   "web": false,
+   "error": "The snippet was not found in the file. Most similar text (lines 40-42), copy it exactly if this is the place: ⏎ check('json shape of success', json_encode($r['data']) === '{\"name\":\"Evren Yılmaz\",\"email\":\"evren@example.com\",\"age\":42}'); ⏎ // multibyte: 30 accented letters must pass, 51 must not ⏎ Current content of _test_register.php (copy SEARCH text exactly from here): ⏎ <?php ⏎ declare(strict_types=1); ⏎ ob_start(); ⏎ require __DIR__ . DIRECTORY_SEPARATOR . 'register.php'; ⏎ $includedOutput = "
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "register.php",
+    "lines": "40-150"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "new": "check('json of data: int age, no password', str_contains(json_encode($r['data']), '\"age\":42') && !str_contains(json_encode($r['data']), 'password'));",
+    "old": "check('json shape of success', json_encode($r['data']) === '{\"name\":\"Evren Yılmaz\",\"email\":\"evren@example.com\",\"age\":42}');",
+    "path": "_test_register.php"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "lines": "150-297",
+    "path": "register.php"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "php -l register.php; php -d error_reporting=E_ALL -d display_errors=1 _test_register.php",
+   "out_head": "exit_code=0 state=exited\nNo syntax errors detected in register.php\nok  : including the file prints nothing\nok  : valid input -> ok\nok  : valid input -> no errors\nok  : data.name trimmed\nok  : data.email lower-case\nok  : data.age is int 42\nok  : data has exactly 3 keys\nok  : no password in data\nok  :",
+   "out_tail": " + digit ok\nok  : short multibyte rejected\nok  : mismatch rejected\nok  : password change w/o matching confirm\nok  : empty input not ok\nok  : empty input -> all 5 fields\nok  : failure -> data empty\nok  : all-good errors empty\nok  : only failing fields in errors\nok  : array password rejected\n\nALL PASS"
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "form.html"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "_include_check.php"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "(Get-NetTCPConnection -State Listen -LocalPort 8123 -ErrorAction SilentlyContinue | Measure-Object).Count",
+   "out_head": "exit_code=0 state=exited\n0"
+  },
+  {
+   "tool": "start",
+   "args": {
+    "lifetime": "task"
+   },
+   "ok": true,
+   "web": false,
+   "command": "php -S 127.0.0.1:8123 -t . router.php",
+   "out_head": "process_id=00a5e594ab4a state=running (ready: port 8123 answers) cwd=.\n[stderr] [Sat Dec 12 12:52:04 2026] PHP 8.4.27 Development Server (http://127.0.0.1:8123) started\n[stderr] [Sat Dec 12 12:52:04 2026] 127.0.0.1:29789 Accepted\n[stderr] [Sat Dec 12 12:52:04 2026] 127.0.0.1:29789 Closed without sen",
+   "out_tail": "12:52:04 2026] 127.0.0.1:29790 Closing\nThe server answers on port 8123.\nUse http://127.0.0.1:8123 (also in test scripts), not localhost: this server answers on IPv4 only, and on Windows each localhost request first waits about 2 s for ::1.\nThe app will stop this temporary process when the task ends."
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": false,
+   "web": false,
+   "command": "$B='http://127.0.0.1:8123'\n$ok = @{name='Evren Yılmaz';email='EVREN@Example.COM';age='42';password='sifre123';password_confirm='sifre123'}\n$bad = @{name='E';email='not-an-email';age='4.5';password='abcdefgh';password_confirm='abcdefg1'}\n\n$r = curl.exe -s -o body.txt -w '%{http_code}' \"$B/register.ph…(+1855)",
+   "out_head": "exit_code=1 state=failed\n[stderr] At D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_0830_r3-evren\\_aiiq\\appdata\\chat\\fc1142bd1c66\\.session\\scrip\n[stderr] ts\\bb188a74f44c.ps1:43 char:51\n[stderr] + \"  content-type: $((Get-Content h.txt -Raw) -split \\\"`r`n\\\" | Select- ...\n[stderr] +           ",
+   "out_tail": "tderr] +                                                    ~~~~~~~~\n[stderr] Unexpected token '\\\"`r`n\\\"' in expression or statement.\n[stderr]     + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException\n[stderr]     + FullyQualifiedErrorId : ExpectedValueExpression\n[stderr]",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ [stderr] + \"  content-type: $((Get-Content h.txt -Raw) -split \\\"`r`n\\\" | Select- ... ⏎ [stderr] +                                                    ~~~~~~~~ ⏎ [stderr] Unexpected token '\\\"`r`n\\\"' in expression or statement. ⏎ [stderr]     + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException ⏎ [stderr]     + FullyQualifiedErrorId : ExpectedValueExpression ⏎ [stderr]"
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "$B='http://127.0.0.1:8123'\nfunction Show($label, $out, $code) { Write-Output ($label + ' status=' + $code + ' body=' + $out) }\n\n$c = curl.exe -s -D h1.txt -o b.txt -w '%{http_code}' \"$B/register.php\"\nShow 'GET ' (Get-Content b.txt -Raw) $c\nWrite-Output ('  headers: ' + ((Get-Content h1.txt) -join ' …(+1567)",
+   "out_head": "exit_code=0 state=exited\nGET  status=200 body=<br />\n<b>Warning</b>:  Unknown: Failed to open stream: No such file or directory in <b>Unknown</b> on line <b>0</b><br />\n<br />\n<b>Fatal error</b>:  Failed opening required 'router.php' (include_path='.;C:\\php\\pear') in <b>Unknown</b> on line <b>0</b><",
+   "out_tail": "b><br />\n\nINCLUDE post   status=200 body=<br />\n<b>Warning</b>:  Unknown: Failed to open stream: No such file or directory in <b>Unknown</b> on line <b>0</b><br />\n<br />\n<b>Fatal error</b>:  Failed opening required 'router.php' (include_path='.;C:\\php\\pear') in <b>Unknown</b> on line <b>0</b><br />"
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "router.php"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "$B='http://127.0.0.1:8123'\nfunction Show($label, $out, $code) { Write-Output ($label + ' status=' + $code + ' body=' + $out) }\n\n$c = curl.exe -s -D h1.txt -o b.txt -w '%{http_code}' \"$B/register.php\"\nShow 'GET         ' (Get-Content b.txt -Raw) $c\nWrite-Output ('  headers: ' + ((Get-Content h1.txt |…(+1542)",
+   "out_head": "exit_code=0 state=exited\nGET          status=405 body={\"ok\":false,\"errors\":{\"_method\":\"Only POST is allowed.\"}}\n  headers: HTTP/1.1 405 Method Not Allowed | Content-Type: application/json; charset=utf-8 | Allow: POST\nPUT          status=405 body={\"ok\":false,\"errors\":{\"_method\":\"Only POST is allowed.",
+   "out_tail": "Only POST is allowed.\"}}\nINCLUDE post status=422 body={\"ok\":false,\"errors\":{\"email\":\"Email address is required.\",\"age\":\"Age is required.\",\"password\":\"Password is required.\",\"password_confirm\":\"Password confirmation is required.\"}}\nFORM page    status=405 body={\"ok\":false,\"errors\":{\"_method\":\"Only PO"
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "router.php"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "$B='http://127.0.0.1:8123'\nfunction Show($label, $out, $code) { Write-Output ($label + ' status=' + $code + ' body=' + $out) }\n$c = curl.exe -s -o b.txt -w '%{http_code}' \"$B/_include_check.php\"\nShow 'INCLUDE GET ' (Get-Content b.txt -Raw) $c\n$c = curl.exe -s -o b.txt -w '%{http_code}' -X POST \"$B/_…(+1523)",
+   "out_head": "exit_code=0 state=exited\nINCLUDE GET  status=200 body=INCLUDED_OK|function_defined\nINCLUDE POST status=200 body=INCLUDED_OK|function_defined\nFORM GET     status=200 body=<!doctype html>\n<html lang=\"en\nROOT GET     status=405 body={\"ok\":false,\"errors\":{\"_method\":\"Only POST is allowed.\"}}\nREG GET     ",
+   "out_tail": "  status=200 body={\"ok\":true,\"data\":{\"name\":\"Ada Lovelace\",\"email\":\"ada@example.com\",\"age\":13}}\nREG POST bad status=422 body={\"ok\":false,\"errors\":{\"name\":\"Name must be between 2 and 50 characters long.\",\"age\":\"Age must be between 13 and 120.\",\"password\":\"Password must contain at least one letter.\"}}"
+  },
+  {
+   "tool": "browser_navigate",
+   "args": {
+    "url": "http://127.0.0.1:8123/form.html"
+   },
+   "ok": true,
+   "web": true
+  },
+  {
+   "tool": "browser_form",
+   "args": {
+    "snapshot": "false",
+    "fields": "[{\"ref\": \"e1\", \"value\": \"Evren Yılmaz\"}, {\"ref\": \"e2\", \"value\": \"EVREN@Example.COM\"}, {\"ref\": \"e3\", \"value\": \"42\"}, {\"ref\": \"e4\", \"value\": \"sifre1234\"}, {\"ref\": \"e5\", \"value\": \"sifre1234\"}]"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "browser_click",
+   "args": {
+    "ref": "e6"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "browser_inspect",
+   "args": {
+    "what": "console",
+    "only_errors": "true"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "browser_navigate",
+   "args": {
+    "snapshot": "false",
+    "url": "http://127.0.0.1:8123/form.html"
+   },
+   "ok": true,
+   "web": true
+  },
+  {
+   "tool": "browser_form",
+   "args": {
+    "snapshot": "false",
+    "fields": "[{\"ref\": \"e1\", \"value\": \"A\"}, {\"ref\": \"e2\", \"value\": \"a@b.co\"}, {\"ref\": \"e3\", \"value\": \"7\"}, {\"ref\": \"e4\", \"value\": \"abc\"}, {\"ref\": \"e5\", \"value\": \"abcd\"}]"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "browser_click",
+   "args": {
+    "ref": "e6"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "stop",
+   "args": {
+    "id": "00a5e594ab4a"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "$ErrorActionPreference = 'Continue'\nphp -l register.php\nphp -l include_check.php\nphp -d error_reporting=E_ALL -d display_errors=1 _test_register.php 2>&1 | Select-String -Pattern 'FAIL|TOTAL|passed' | ForEach-Object { $_.Line }\n$p = Start-Process php -ArgumentList '-S','127.0.0.1:8124','-t','.' -Pas…(+1807)",
+   "out_head": "exit_code=0 state=exited\nNo syntax errors detected in register.php\n[stderr] Could not open input file: include_check.php\nINCLUDE-GET  status=404 body=[<!doctype html><html><head><title>404 Not Found</title><style>\nbody { background-color: #fcfcfc; color: #333333; margin: 0; padding:0; }\nh1 { font-si",
+   "out_tail": "name\":\"Name must be between 2 and 50 characters long.\",\"email\":\"Email address is not valid.\",\"age\":\"Age must be a whole number.\",\"password\":\"Password must contain at least one digit.\"}}\nPOST-missing status=422 body={\"ok\":false,\"errors\":{\"email\":\"Email address is required.\",\"age\":\"Age is required.\"}}"
+  },
+  {
+   "tool": "list_dir",
+   "args": {
+    "path": "."
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "php -d error_reporting=E_ALL -d display_errors=1 _test_register.php | Select-Object -Last 4",
+   "out_head": "exit_code=0 state=exited\nok  : only failing fields in errors\nok  : array password rejected\n\nALL PASS"
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "$p = Start-Process php -ArgumentList '-S','127.0.0.1:8124','-t','.' -PassThru -WindowStyle Hidden\nStart-Sleep -Seconds 2\ntry {\n  $s = curl.exe -s -o b.txt -w '%{http_code}' 'http://127.0.0.1:8124/_include_check.php'\n  Write-Output (\"INCLUDE-GET  status=$s body=[\" + (Get-Content b.txt -Raw) + \"]\")\n  …(+1258)",
+   "out_head": "exit_code=0 state=exited\nINCLUDE-GET  status=200 body=[INCLUDED_OK|function_defined]\nINCLUDE-POST status=200 body=[INCLUDED_OK|function_defined]\nFORM-GET     status=200 starts=<!doctype html>\nREG-GET      status=405 body={\"ok\":false,\"errors\":{\"_method\":\"Only POST is allowed.\"}}\nREG-POST-TR  status=4",
+   "out_tail": "G-GET      status=405 body={\"ok\":false,\"errors\":{\"_method\":\"Only POST is allowed.\"}}\nREG-POST-TR  status=422 body={\"ok\":false,\"errors\":{\"email\":\"Email address is not valid.\"}}\nREG-POST-MIS status=422 body={\"ok\":false,\"errors\":{\"password_confirm\":\"Password confirmation does not match the password.\"}}"
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "register.php"
+   },
+   "ok": true,
+   "web": false
+  }
+ ],
+ "answer": "",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "assistant",
+  "assistant",
+  "assistant",
+  "debugger",
+  "assistant",
+  "assistant",
+  "debugger",
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 38,
+  "prompt_tokens": 575994,
+  "completion_tokens": 38655,
+  "cached_tokens": 380800,
+  "no_usage": 0,
+  "estimated": 1,
+  "long_streams": 4,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 78.3,
+  "models": [
+   "auto"
+  ],
+  "routed_models": {
+   "qwen/qwen3.8-flash-next": 37
+  },
+  "answered_models": [
+   "qwen3.8-flash-next"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797068615.500406,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797068619.9243953,
+   "end": 1797068751.8719318,
+   "bytes": 369243,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 1668,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 5531,
+   "completion_tokens": 4258,
+   "cached_tokens": 0,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797068752.1688128,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797068752.775916,
+   "end": 1797068806.5999377,
+   "bytes": 204046,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 771,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 10049,
+   "completion_tokens": 2657,
+   "cached_tokens": 3200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797068806.6688807,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797068812.033689,
+   "end": 1797068853.8769612,
+   "bytes": 152030,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 578,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 15536,
+   "completion_tokens": 2071,
+   "cached_tokens": 0,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797068853.9332237,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797068855.4573877,
+   "end": 1797068857.8587315,
+   "bytes": 11442,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 45,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 17716,
+   "completion_tokens": 157,
+   "cached_tokens": 12800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797068857.9055476,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797068859.2635796,
+   "end": 1797068860.065475,
+   "bytes": 6471,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 24,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 17904,
+   "completion_tokens": 85,
+   "cached_tokens": 16000,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797068860.4013176,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797068862.1063774,
+   "end": 1797068881.5129464,
+   "bytes": 82808,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 365,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 19233,
+   "completion_tokens": 1014,
+   "cached_tokens": 16000,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797068881.5660608,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797068883.358368,
+   "end": 1797068887.4055352,
+   "bytes": 11440,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 44,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 20276,
+   "completion_tokens": 163,
+   "cached_tokens": 17600,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797068887.4556673,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797068890.4326446,
+   "end": 1797068896.9164674,
+   "bytes": 38120,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 145,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 15946,
+   "completion_tokens": 475,
+   "cached_tokens": 0,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797068896.9788954,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797068899.3788302,
+   "end": 1797068905.2192078,
+   "bytes": 15186,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 65,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 16738,
+   "completion_tokens": 166,
+   "cached_tokens": 12800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797068905.2397108,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797068906.2625227,
+   "end": 1797068924.991787,
+   "bytes": 35020,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 138,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 18595,
+   "completion_tokens": 460,
+   "cached_tokens": 9600,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797068925.0464265,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797068932.4328814,
+   "end": 1797068936.3284216,
+   "bytes": 10721,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 43,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 19172,
+   "completion_tokens": 119,
+   "cached_tokens": 16000,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797068936.613364,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797068938.5167098,
+   "end": 1797068952.8487575,
+   "bytes": 41841,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 173,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 17561,
+   "completion_tokens": 525,
+   "cached_tokens": 12800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797068952.8799362,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797068953.5998123,
+   "end": 1797069071.3351593,
+   "bytes": 429225,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 1936,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 2808,
+   "completion_tokens": 5075,
+   "cached_tokens": 0,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069071.340237,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069077.2042148,
+   "end": 1797069084.0560482,
+   "bytes": 32206,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 135,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 13082,
+   "completion_tokens": 414,
+   "cached_tokens": 0,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069084.2003684,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069084.9938784,
+   "end": 1797069088.917522,
+   "bytes": 16944,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 71,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 14830,
+   "completion_tokens": 201,
+   "cached_tokens": 11200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069089.2018178,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069090.2709942,
+   "end": 1797069120.8633866,
+   "bytes": 70293,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 307,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 15681,
+   "completion_tokens": 765,
+   "cached_tokens": 12800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069121.73889,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069122.4828982,
+   "end": 1797069123.7313168,
+   "bytes": 5784,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 21,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 16566,
+   "completion_tokens": 82,
+   "cached_tokens": 12800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069125.7753253,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069127.1549861,
+   "end": 1797069138.115771,
+   "bytes": 61600,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 234,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 15083,
+   "completion_tokens": 751,
+   "cached_tokens": 6400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069138.3581622,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069140.1817572,
+   "end": 1797069155.193744,
+   "bytes": 53256,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 203,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 16195,
+   "completion_tokens": 707,
+   "cached_tokens": 12800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069155.883281,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069156.7729216,
+   "end": 1797069162.624559,
+   "bytes": 24577,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 101,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 17829,
+   "completion_tokens": 265,
+   "cached_tokens": 14400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069162.682573,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069164.1909206,
+   "end": 1797069177.0347774,
+   "bytes": 52623,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 202,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 18195,
+   "completion_tokens": 740,
+   "cached_tokens": 16000,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069177.5033894,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069179.7320986,
+   "end": 1797069193.3270006,
+   "bytes": 35980,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 149,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 19300,
+   "completion_tokens": 399,
+   "cached_tokens": 16000,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069193.3738177,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069194.3864012,
+   "end": 1797069209.135684,
+   "bytes": 64681,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 256,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 19795,
+   "completion_tokens": 839,
+   "cached_tokens": 17600,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069209.5972316,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069210.225523,
+   "end": 1797069489.7764556,
+   "bytes": 808704,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 3660,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 4920,
+   "completion_tokens": 8880,
+   "cached_tokens": 0,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069489.7814646,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069491.8086069,
+   "end": 1797069514.075559,
+   "bytes": 89063,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 398,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 11753,
+   "completion_tokens": 966,
+   "cached_tokens": 0,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069516.3870966,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069517.3175466,
+   "end": 1797069518.695649,
+   "bytes": 4258,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 14,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 12892,
+   "completion_tokens": 142,
+   "cached_tokens": 9600,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069518.7971067,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069519.383445,
+   "end": 1797069521.5118563,
+   "bytes": 7672,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 31,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 13082,
+   "completion_tokens": 97,
+   "cached_tokens": 11200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069522.0800514,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069525.6952229,
+   "end": 1797069527.2374973,
+   "bytes": 6068,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 23,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 13277,
+   "completion_tokens": 84,
+   "cached_tokens": 11200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069527.253146,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069527.7952235,
+   "end": 1797069529.3910773,
+   "bytes": 9297,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 37,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 13379,
+   "completion_tokens": 111,
+   "cached_tokens": 11200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069530.225706,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069535.8666372,
+   "end": 1797069542.8197794,
+   "bytes": 19356,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 83,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 13524,
+   "completion_tokens": 276,
+   "cached_tokens": 11200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069542.9492095,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069545.1128602,
+   "end": 1797069546.714102,
+   "bytes": 7249,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 29,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 13841,
+   "completion_tokens": 77,
+   "cached_tokens": 11200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069547.4973521,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069549.3189034,
+   "end": 1797069559.3766642,
+   "bytes": 30952,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 136,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 14158,
+   "completion_tokens": 327,
+   "cached_tokens": 11200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069559.4355597,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069561.578643,
+   "end": 1797069592.242619,
+   "bytes": 105645,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 438,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 14513,
+   "completion_tokens": 1339,
+   "cached_tokens": 11200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069595.0428727,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069596.718349,
+   "end": 1797069624.48017,
+   "bytes": 43308,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 193,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 16482,
+   "completion_tokens": 427,
+   "cached_tokens": 12800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069624.7971764,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069626.4154577,
+   "end": 1797069635.4691274,
+   "bytes": 28329,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 124,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 16956,
+   "completion_tokens": 278,
+   "cached_tokens": 14400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069635.8110695,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069636.9047163,
+   "end": 1797069648.8572643,
+   "bytes": 56779,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 221,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 17276,
+   "completion_tokens": 723,
+   "cached_tokens": 14400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069651.32256,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069653.4279366,
+   "end": 1797069666.0309923,
+   "bytes": 46869,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 209,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 18160,
+   "completion_tokens": 506,
+   "cached_tokens": 14400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797069666.3739936,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797069667.59819,
+   "end": 1797069815.3334584,
+   "bytes": 448122,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 2034,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 18160,
+   "completion_tokens": 2034,
+   "estimated": true
+  }
+ ]
+}

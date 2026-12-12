@@ -1,0 +1,33 @@
+{
+ "id": "2026-12-10_2054_simple-cyber",
+ "started": "2026-12-10 20:54",
+ "agents": {
+  "ai-iq-300": "1.2.0",
+  "cline": "3.0.76"
+ },
+ "models": [
+  "ollama:agb-cyber-coder-uncensored-32k"
+ ],
+ "langs": [
+  "en"
+ ],
+ "tasks": [
+  "s_hello",
+  "s_add_function",
+  "s_fix_syntax",
+  "s_word_count",
+  "s_json_config",
+  "s_rename",
+  "s_csv_sum",
+  "s_readme"
+ ],
+ "reps": 1,
+ "timeout_scale": 2.0,
+ "ctx": {
+  "ollama:agb-cyber-coder-uncensored-32k": 32768
+ },
+ "keys": 0,
+ "sequential": true,
+ "finished": "2026-12-10 21:38",
+ "note": "Round 1: simple tasks, AI IQ 300 vs Cline, Cyber Coder (CPU, 32K window, one after another)"
+}

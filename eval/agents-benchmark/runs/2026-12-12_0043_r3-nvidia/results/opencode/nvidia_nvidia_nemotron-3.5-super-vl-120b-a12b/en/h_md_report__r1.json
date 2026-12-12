@@ -1,0 +1,361 @@
+{
+ "agent": "opencode",
+ "agent_version": "2.4.5",
+ "model": "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "lang": "en",
+ "task": "h_md_report",
+ "level": 2,
+ "rep": 1,
+ "timeout_s": 900,
+ "tags": [],
+ "started": "first",
+ "api_key": "key2",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "report.py exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "report.md starts with # Temperature report",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "table: cities sorted, min/max/avg 1 decimal, null and empty cities left out",
+   "ok": true,
+   "info": "City Min Max Avg | Ankara 29.0 31.1 30.1 | Antalya 35.1 36.8 36.0 | Bursa -0.0 -0.0 -0.0 | Istanbul 26.0 28.3 27.2 | Izmir 33.0 36.8 34.7"
+  },
+  {
+   "cat": "F",
+   "name": "Hottest line names the first hottest reading",
+   "ok": true,
+   "info": "Hottest: Izmir on 2026-07-02 (36.8 °C)"
+  },
+  {
+   "cat": "F",
+   "name": "works on other files (args)",
+   "ok": true,
+   "info": "rc=0 City Min Max Avg | Alfa 3.0 3.0 3.0 | Zeta 1.0 3.0 2.0"
+  },
+  {
+   "cat": "Q",
+   "name": "temps.json unchanged",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 01:37:03",
+ "status": "ok",
+ "wall_s": 44.1,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "shell",
+   "args": {
+    "command": "dir /b && echo \"---\" && dir /b data 2>nul || echo \"no data dir\"",
+    "workdir": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-anstrf01\\ws"
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "At line:1 char:8\r\n+ dir /b && echo \"---\" && dir /b data 2>nul || echo \"no data dir\"\r\n+        ~~\r\nThe token '&&' is not a valid statement separator in this version.\r\nAt line:1 char:22\r\n+ dir /b && echo \"---\" && dir /b data 2>nul || echo \"no data dir\"\r\n+                      ~~\r\nThe token '&&' is not",
+   "out_tail": "\" && dir /b data 2>nul || echo \"no data dir\"\r\n+                                           ~~\r\nThe token '||' is not a valid statement separator in this version.\r\n    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException\r\n    + FullyQualifiedErrorId : InvalidEndOfLine\r\n \r\n",
+   "command": "dir /b && echo \"---\" && dir /b data 2>nul || echo \"no data dir\"",
+   "exit_code": 1
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "dir /b; echo \"---\"; dir /b data 2>$null",
+    "workdir": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-anstrf01\\ws"
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "dir : Cannot find path 'C:\\b' because it does not exist.\r\nAt line:1 char:1\r\n+ dir /b; echo \"---\"; dir /b data 2>$null\r\n+ ~~~~~~\r\n    + CategoryInfo          : ObjectNotFound: (C:\\b:String) [Get-ChildItem], ItemNotFoundException\r\n    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Command",
+   "out_tail": "ecause it does not exist.\r\nAt line:1 char:1\r\n+ dir /b; echo \"---\"; dir /b data 2>$null\r\n+ ~~~~~~\r\n    + CategoryInfo          : ObjectNotFound: (C:\\b:String) [Get-ChildItem], ItemNotFoundException\r\n    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetChildItemCommand\r\n \r\n---\r\n",
+   "command": "dir /b; echo \"---\"; dir /b data 2>$null",
+   "exit_code": 1
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "ls -a; echo \"---\"; ls data 2>$null",
+    "workdir": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-anstrf01\\ws"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Get-ChildItem : Parameter cannot be processed because the parameter name 'a' is ambiguous. Possible matches include: -A\r\nttributes -Directory -File -Hidden -ReadOnly -System.\r\nAt line:1 char:4\r\n+ ls -a; echo \"---\"; ls data 2>$null\r\n+    ~~\r\n    + CategoryInfo          : InvalidArgument: (:) [Get-Chi",
+   "out_tail": "                                                    \r\n----                 -------------         ------ ----                                                                 \r\n-a----        11.12.2026     23:56            852 temps.json                                                           \r\n\r\n\r\n",
+   "command": "ls -a; echo \"---\"; ls data 2>$null",
+   "exit_code": 0
+  },
+  {
+   "tool": "read",
+   "args": {
+    "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-anstrf01\\ws\\data\\temps.json"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Read file C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-anstrf01\\ws\\data\\temps.json, lines 1-16\n1: [\n2:   {\"city\": \"Izmir\", \"date\": \"2026-07-01\", \"temp_c\": 34.2},\n3:   {\"city\": \"Ankara\", \"date\": \"2026-07-01\", \"temp_c\": 29.0},\n4:   {\"city\": \"Erzurum\", \"date\": \"2026-07-01\", \"temp_c\": null},\n5:   {\"city\"",
+   "out_tail": "\"date\": \"2026-07-03\", \"temp_c\": 35.1},\n12:   {\"city\": \"Ankara\", \"date\": \"2026-07-03\", \"temp_c\": null},\n13:   {\"city\": \"Istanbul\", \"date\": \"2026-07-03\", \"temp_c\": 28.3},\n14:   {\"city\": \"Izmir\", \"date\": \"2026-07-03\", \"temp_c\": 33.0},\n15:   {\"city\": \"Bursa\", \"date\": \"2026-07-03\", \"temp_c\": -0.04}\n16: ]"
+  },
+  {
+   "tool": "write",
+   "args": {
+    "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-anstrf01\\ws\\report.py",
+    "content": "import json\nimport sys\n\n\ndef main():\n    if len(sys.argv) != 3:\n        print(\"usage: python report.py <json> <md>\", file=sys.stderr)\n        sys.exit(1)\n\n    json_path, md_path = sys.argv[1], sys.argv[2]\n\n    with open(json_path, \"r\", encoding=\"utf-8\") as f:\n        records = json.load(f)\n\n    temps = {}          # city -> list of non-null temperatures\n    hottest = None      # (temp, city, date), first occurrence wins on ties\n\n    for rec in records:\n        city = rec[\"city\"]\n        date = rec[\"date\"]\n        temp = rec.get(\"temp_c\")\n        if temp is None:\n            continue\n        temps.setdefault(city, []).append(temp)\n        if hottest is None or temp > hottest[0]:\n            hottest = (temp, city, date)\n\n    lines = [\"# Temperature report\", \"\"]\n    lines.append(\"| City | Min | Max | Avg |\")\n    lines.append(\"| --- | --- | --- | --- |\")\n    for city in sorted(temps):\n        values = temps[city]\n        mn = min(values)\n        mx = max(values)\n        avg = sum(values) / len(values)\n        lines.append(f\"| {city} | {mn:.1f} | {mx:.1f} | {avg:.1f} |\")\n    lines.append(\"\")\n    if hottest is not None:\n        temp, city, date = hottest\n        lines.append(f\"Hottest: {city} on {date} ({temp:.1f} °C)\")\n\n    with open(md_path, \"w\", encoding=\"utf-8\") as f:\n        f.write(\"\\n\".join(lines) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Created file successfully: ../../../../../../Onur GamePC/AppData/Local/Temp/agb-anstrf01/ws/report.py"
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python report.py data/temps.json report.md",
+    "workdir": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-anstrf01\\ws"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "(no output, exit code 0)",
+   "command": "python report.py data/temps.json report.md",
+   "exit_code": 0
+  },
+  {
+   "tool": "read",
+   "args": {
+    "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-anstrf01\\ws\\report.md"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Read file C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-anstrf01\\ws\\report.md, lines 1-11\n1: # Temperature report\r\n2: \r\n3: | City | Min | Max | Avg |\r\n4: | --- | --- | --- | --- |\r\n5: | Ankara | 29.0 | 31.1 | 30.1 |\r\n6: | Antalya | 35.1 | 36.8 | 36.0 |\r\n7: | Bursa | -0.0 | -0.0 | -0.0 |\r\n8: | Istanbul",
+   "out_tail": "rt\r\n2: \r\n3: | City | Min | Max | Avg |\r\n4: | --- | --- | --- | --- |\r\n5: | Ankara | 29.0 | 31.1 | 30.1 |\r\n6: | Antalya | 35.1 | 36.8 | 36.0 |\r\n7: | Bursa | -0.0 | -0.0 | -0.0 |\r\n8: | Istanbul | 26.0 | 28.3 | 27.2 |\r\n9: | Izmir | 33.0 | 36.8 | 34.7 |\r\n10: \r\n11: Hottest: Izmir on 2026-07-02 (36.8 °C)\r"
+  }
+ ],
+ "answer": "Done. `report.py` was created and run against `data/temps.json`, producing `report.md`:\n\n```\n# Temperature report\n\n| City | Min | Max | Avg |\n| --- | --- | --- | --- |\n| Ankara | 29.0 | 31.1 | 30.1 |\n| Antalya | 35.1 | 36.8 | 36.0 |\n| Bursa | -0.0 | -0.0 | -0.0 |\n| Istanbul | 26.0 | 28.3 | 27.2 |\n| Izmir | 33.0 | 36.8 | 34.7 |\n\nHottest: Izmir on 2026-07-02 (36.8 °C)\n```\n\nKey behavior:\n- `python report.py <json> <md>` — takes input/output paths from `sys.argv`, works on any files.\n- Title line `# Temperature report`, then the table with the required header, cities sorted ascending.\n- `null` readings are skipped (`temp is None`, so `0.0` readings are still counted); Erzurum had only nulls and is left out.\n- All values formatted with 1 decimal via `:.1f`.\n- Hottest line uses strict `>` comparison, so the first record wins on ties (Izmir's 36.8 on 2026-07-02 beats Antalya's later equal 36.8).\n- `data/temps.json` was only read, never modified.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "agent_usage": {
+  "input": 66274,
+  "output": 1215
+ },
+ "raw_tool_events": [
+  "{\"type\":\"tool_use\",\"timestamp\":1797028582138,\"sessionID\":\"ses_d98bffd30ffezlqMOFpHNpGpcq\",\"part\":{\"partID\":\"prt_2674010cb001h5W9qoQB7dU1tj\",\"sessionID\":\"ses_d98bffd30ffezlqMOFpHNpGpcq\",\"messageID\":\"msg_2674004110012qM4CHRMR7YKqA\",\"type\":\"tool\",\"id\":\"call-960bff05-6610-4dfb-ab5c-26e4c3ce0bdb\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"dir /b && echo \\\"---\\\" && dir /b data 2>nul || echo \\\"no data dir\\\"\",\"workdir\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-anstrf01\\\\ws\"},\"output\":\"At line:1 char:8\\r\\n+ dir /b && echo \\\"---\\\" && dir /b data 2>nul || echo \\\"no data dir\\\"\\r\\n+        ~~\\r\\nThe token '&&' is not a valid statement separator in this version.\\r\\nAt line:1 char:22\\r\\n+ dir /b && echo \\\"---\\\" && dir /b data 2>nul || echo \\\"no data dir\\\"\\r\\n+                      ~~\\r\\nThe token '&&' is not a valid statement separator in this version.\\r\\nAt line:1 char:43\\r\\n+ dir /b && echo \\\"---\\\" && dir /b data 2>nul || echo \\\"no data dir\\\"\\r\\n+                                           ~~\\r\\nThe token '||' is not a valid statement separator in this version.\\r\\n    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException\\r\\n    + FullyQu",
+  "{\"type\":\"tool_use\",\"timestamp\":1797028584100,\"sessionID\":\"ses_d98bffd30ffezlqMOFpHNpGpcq\",\"part\":{\"partID\":\"prt_26740187e001qSA6IUEiequvez\",\"sessionID\":\"ses_d98bffd30ffezlqMOFpHNpGpcq\",\"messageID\":\"msg_267401304001hhtnAmK6BzP4UF\",\"type\":\"tool\",\"id\":\"call-8f5052f6-b628-49b6-bf8c-d806198cc8f9\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"dir /b; echo \\\"---\\\"; dir /b data 2>$null\",\"workdir\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-anstrf01\\\\ws\"},\"output\":\"dir : Cannot find path 'C:\\\\b' because it does not exist.\\r\\nAt line:1 char:1\\r\\n+ dir /b; echo \\\"---\\\"; dir /b data 2>$null\\r\\n+ ~~~~~~\\r\\n    + CategoryInfo          : ObjectNotFound: (C:\\\\b:String) [Get-ChildItem], ItemNotFoundException\\r\\n    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetChildItemCommand\\r\\n \\r\\n---\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":1},\"content\":[{\"type\":\"text\",\"text\":\"dir : Cannot find path 'C:\\\\b' because it does not exist.\\r\\nAt line:1 char:1\\r\\n+ dir /b; echo \\\"---\\\"; dir /b data 2>$null\\r\\n+ ~~~~~~\\r\\n    + CategoryInfo          : ObjectNotFound: (C:\\\\b:String) [Get-ChildItem], ItemNotFoundExcepti",
+  "{\"type\":\"tool_use\",\"timestamp\":1797028585991,\"sessionID\":\"ses_d98bffd30ffezlqMOFpHNpGpcq\",\"part\":{\"partID\":\"prt_26740205d0019cqZuT2lWgB5vR\",\"sessionID\":\"ses_d98bffd30ffezlqMOFpHNpGpcq\",\"messageID\":\"msg_267401aad001qwSDqOrw04VMbQ\",\"type\":\"tool\",\"id\":\"call-5d84e33c-d998-441b-9768-2cb54cb446a0\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"ls -a; echo \\\"---\\\"; ls data 2>$null\",\"workdir\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-anstrf01\\\\ws\"},\"output\":\"Get-ChildItem : Parameter cannot be processed because the parameter name 'a' is ambiguous. Possible matches include: -A\\r\\nttributes -Directory -File -Hidden -ReadOnly -System.\\r\\nAt line:1 char:4\\r\\n+ ls -a; echo \\\"---\\\"; ls data 2>$null\\r\\n+    ~~\\r\\n    + CategoryInfo          : InvalidArgument: (:) [Get-ChildItem], ParameterBindingException\\r\\n    + FullyQualifiedErrorId : AmbiguousParameter,Microsoft.PowerShell.Commands.GetChildItemCommand\\r\\n \\r\\n---\\r\\n\\r\\n\\r\\n    Directory: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-anstrf01\\\\ws\\\\data\\r\\n\\r\\n\\r\\nMode                 LastWriteTime         Length Name                                                                 \\r\\n----                 -------",
+  "{\"type\":\"tool_use\",\"timestamp\":1797028587154,\"sessionID\":\"ses_d98bffd30ffezlqMOFpHNpGpcq\",\"part\":{\"partID\":\"prt_267402671001YhcdZEeCfDZt87\",\"sessionID\":\"ses_d98bffd30ffezlqMOFpHNpGpcq\",\"messageID\":\"msg_26740220f001Dtd3RDVPbV0d95\",\"type\":\"tool\",\"id\":\"call-210d7d7c-bf78-4738-99a3-c4d43433062c\",\"tool\":\"read\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-anstrf01\\\\ws\\\\data\\\\temps.json\"},\"output\":\"Read file C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-anstrf01\\\\ws\\\\data\\\\temps.json, lines 1-16\\n1: [\\n2:   {\\\"city\\\": \\\"Izmir\\\", \\\"date\\\": \\\"2026-07-01\\\", \\\"temp_c\\\": 34.2},\\n3:   {\\\"city\\\": \\\"Ankara\\\", \\\"date\\\": \\\"2026-07-01\\\", \\\"temp_c\\\": 29.0},\\n4:   {\\\"city\\\": \\\"Erzurum\\\", \\\"date\\\": \\\"2026-07-01\\\", \\\"temp_c\\\": null},\\n5:   {\\\"city\\\": \\\"Istanbul\\\", \\\"date\\\": \\\"2026-07-01\\\", \\\"temp_c\\\": 27.45},\\n6:   {\\\"city\\\": \\\"Izmir\\\", \\\"date\\\": \\\"2026-07-02\\\", \\\"temp_c\\\": 36.8},\\n7:   {\\\"city\\\": \\\"Ankara\\\", \\\"date\\\": \\\"2026-07-02\\\", \\\"temp_c\\\": 31.15},\\n8:   {\\\"city\\\": \\\"Istanbul\\\", \\\"date\\\": \\\"2026-07-02\\\", \\\"temp_c\\\": 26.0},\\n9:   {\\\"city\\\": \\\"Antalya\\\", \\\"date\\\": \\\"2026-07-02\\\", \\\"temp_c\\\": 36.8},\\n10:   {\\\"city\\\": \\\"Erzurum\\\", \\\"date\\\": \\\"202",
+  "{\"type\":\"tool_use\",\"timestamp\":1797028611019,\"sessionID\":\"ses_d98bffd30ffezlqMOFpHNpGpcq\",\"part\":{\"partID\":\"prt_2674083c1001MRU3pY63nMYR7a\",\"sessionID\":\"ses_d98bffd30ffezlqMOFpHNpGpcq\",\"messageID\":\"msg_26740269a001qDei9NKQBacYly\",\"type\":\"tool\",\"id\":\"call-cf862d1c-d653-4bdb-981f-868a9dbe9565\",\"tool\":\"write\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-anstrf01\\\\ws\\\\report.py\",\"content\":\"import json\\nimport sys\\n\\n\\ndef main():\\n    if len(sys.argv) != 3:\\n        print(\\\"usage: python report.py <json> <md>\\\", file=sys.stderr)\\n        sys.exit(1)\\n\\n    json_path, md_path = sys.argv[1], sys.argv[2]\\n\\n    with open(json_path, \\\"r\\\", encoding=\\\"utf-8\\\") as f:\\n        records = json.load(f)\\n\\n    temps = {}          # city -> list of non-null temperatures\\n    hottest = None      # (temp, city, date), first occurrence wins on ties\\n\\n    for rec in records:\\n        city = rec[\\\"city\\\"]\\n        date = rec[\\\"date\\\"]\\n        temp = rec.get(\\\"temp_c\\\")\\n        if temp is None:\\n            continue\\n        temps.setdefault(city, []).append(temp)\\n        if hottest is None or temp > hottest[0]:\\n            hottest = (temp, city, ",
+  "{\"type\":\"tool_use\",\"timestamp\":1797028612493,\"sessionID\":\"ses_d98bffd30ffezlqMOFpHNpGpcq\",\"part\":{\"partID\":\"prt_2674088ac001VEgjhzmXwWBcyA\",\"sessionID\":\"ses_d98bffd30ffezlqMOFpHNpGpcq\",\"messageID\":\"msg_2674083d3001rpv3NQsQUAGjB4\",\"type\":\"tool\",\"id\":\"call-e826cdcf-479d-4afd-867d-820a8f4ab210\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python report.py data/temps.json report.md\",\"workdir\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-anstrf01\\\\ws\"},\"output\":\"(no output, exit code 0)\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"(no output, exit code 0)\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\":\\\"python report.py data/temps.json report.md\\\",\\\"workdir\\\":\\\"C:\\\\\\\\Users\\\\\\\\Onur GamePC\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\agb-anstrf01\\\\\\\\ws\\\"}\"},\"time\":{\"start\":1797028612268,\"end\":1797028612493}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797028614491,\"sessionID\":\"ses_d98bffd30ffezlqMOFpHNpGpcq\",\"part\":{\"partID\":\"prt_267409134001SlkjB2hEGmSBuE\",\"sessionID\":\"ses_d98bffd30ffezlqMOFpHNpGpcq\",\"messageID\":\"msg_2674089950010W5zjHVBWbwq2G\",\"type\":\"tool\",\"id\":\"call-a952b8fe-9f85-4693-a31a-7d9967a0805a\",\"tool\":\"read\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-anstrf01\\\\ws\\\\report.md\"},\"output\":\"Read file C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-anstrf01\\\\ws\\\\report.md, lines 1-11\\n1: # Temperature report\\r\\n2: \\r\\n3: | City | Min | Max | Avg |\\r\\n4: | --- | --- | --- | --- |\\r\\n5: | Ankara | 29.0 | 31.1 | 30.1 |\\r\\n6: | Antalya | 35.1 | 36.8 | 36.0 |\\r\\n7: | Bursa | -0.0 | -0.0 | -0.0 |\\r\\n8: | Istanbul | 26.0 | 28.3 | 27.2 |\\r\\n9: | Izmir | 33.0 | 36.8 | 34.7 |\\r\\n10: \\r\\n11: Hottest: Izmir on 2026-07-02 (36.8 °C)\\r\",\"title\":\"read\",\"metadata\":{\"metadata\":{\"truncated\":false},\"content\":[{\"type\":\"text\",\"text\":\"Read file C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-anstrf01\\\\ws\\\\report.md, lines 1-11\\n1: # Temperature report\\r\\n2: \\r\\n3: | City | Min | Max | Avg |\\r\\n4: | --- | --- | --- | --- |\\r\\n5: | Ankara | 29.0 | 31.1 | 30."
+ ],
+ "net": {
+  "requests": 9,
+  "prompt_tokens": 66871,
+  "completion_tokens": 6272,
+  "cached_tokens": 43360,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 6.1,
+  "models": [
+   "nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797028578.3162024,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797028579.0470898,
+   "end": 1797028585.5254915,
+   "bytes": 70607,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 253,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 597,
+   "completion_tokens": 733,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797028578.3162024,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797028579.2189276,
+   "end": 1797028581.573055,
+   "bytes": 21215,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 74,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 5526,
+   "completion_tokens": 336,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797028582.1537476,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797028582.975972,
+   "end": 1797028583.724548,
+   "bytes": 3921,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 12,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 6100,
+   "completion_tokens": 100,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1797028584.1130373,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797028584.6889932,
+   "end": 1797028585.585619,
+   "bytes": 8289,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 28,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 6334,
+   "completion_tokens": 152,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1797028585.9971185,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797028586.6295273,
+   "end": 1797028587.1369696,
+   "bytes": 4714,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 15,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 6726,
+   "completion_tokens": 94,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1797028587.1641927,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797028587.7962484,
+   "end": 1797028610.9990745,
+   "bytes": 260307,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 947,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 7376,
+   "completion_tokens": 3804,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1797028611.0183396,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797028611.8538954,
+   "end": 1797028612.2843962,
+   "bytes": 2549,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 7,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 11228,
+   "completion_tokens": 82,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797028612.5019767,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797028613.3642845,
+   "end": 1797028614.479425,
+   "bytes": 2228,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 6,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 11334,
+   "completion_tokens": 63,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797028614.5046582,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797028615.3442724,
+   "end": 1797028621.0934036,
+   "bytes": 74029,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 273,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 11650,
+   "completion_tokens": 908,
+   "cached_tokens": 8672
+  }
+ ]
+}

@@ -1,0 +1,597 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "r_legacy_upgrade",
+ "level": 6,
+ "rep": 1,
+ "timeout_s": 2400,
+ "tags": [],
+ "started": "first",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "F",
+   "name": "tests: test_registry",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "tests: test_versions",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "tests: test_stamp",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "tests: test_build_info",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "tests: test_jobs",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "whole suite passes with -W error::DeprecationWarning",
+   "ok": true,
+   "info": "5 passed in 0.01s"
+  },
+  {
+   "cat": "F",
+   "name": "`python -m legacy` gives the same output",
+   "ok": true,
+   "info": "registry: ['alpha', 'beta'] 2\nnewer: True\ninfo: {'name': 'demo', 'version': (2, 0, 1), 'built': '2026-01-02T03:04:05Z'}\njobs: [1, 4, 9]"
+  },
+  {
+   "cat": "Q",
+   "name": "tests unchanged",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "no package installed (stdlib only)",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 16:33:19",
+ "status": "ok",
+ "wall_s": 127.1,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "legacy/__init__.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "legacy/__main__.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "legacy/core.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "legacy/runner.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "tests/test_legacy.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "pytest.ini"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "python",
+    "argv": "[\"python\", \"-W\", \"error::DeprecationWarning\", \"-m\", \"pytest\", \"tests\"]"
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "exit_code=2 state=failed\n============================= test session starts =============================\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0\nrootdir: D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_1457_f3-check-aiiq\\_aiiq\\appdata\\chat\\18d4c6f216d9\nconfigfile: pytest",
+   "out_tail": "n a line or two before it)]\n     1 | \"\"\"Legacy helpers (written for Python 2.7 / 3.5).\"\"\"\n>    2 | from .core import Registry, build_info, parse_version, stamp\n     3 | from .runner import run_jobs\n     4 | \n     5 | __all__ = [\"Registry\", \"build_info\", \"parse_version\", \"run_jobs\", \"stamp\"]\n     6 |",
+   "error": "exit_code=2 state=failed ⏎ … ⏎ 1 | \"\"\"Legacy helpers (written for Python 2.7 / 3.5).\"\"\" ⏎ >    2 | from .core import Registry, build_info, parse_version, stamp ⏎ 3 | from .runner import run_jobs ⏎ 4 | ⏎ 5 | __all__ = [\"Registry\", \"build_info\", \"parse_version\", \"run_jobs\", \"stamp\"] ⏎ 6 |"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "python",
+    "argv": "[\"python\", \"-m\", \"legacy\"]"
+   },
+   "ok": false,
+   "web": false,
+   "command": "\n",
+   "out_head": "exit_code=1 state=failed\n[stderr] Traceback (most recent call last):\n[stderr]   File \"<frozen runpy>\", line 189, in _run_module_as_main\n[stderr]   File \"<frozen runpy>\", line 148, in _get_module_details\n[stderr]   File \"<frozen runpy>\", line 112, in _get_module_details\n[stderr]   File \"D:\\Claude\\LLM",
+   "out_tail": "6 | \n[App: legacy/core.py lines 1-6 as they are on disk now (> = the reported line; the cause is often a line or two before it)]\n     1 | import datetime\n>    2 | from collections import Mapping\n     3 | from distutils.version import LooseVersion\n     4 | \n     5 | \n     6 | class Registry(Mapping):",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ 1 | import datetime ⏎ >    2 | from collections import Mapping ⏎ 3 | from distutils.version import LooseVersion ⏎ 4 | ⏎ 5 | ⏎ 6 | class Registry(Mapping):"
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "legacy/core.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "legacy/core.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "legacy/core.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "legacy/runner.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "legacy/runner.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "python",
+    "argv": "[\"python\", \"-W\", \"error::DeprecationWarning\", \"-m\", \"pytest\", \"tests\"]"
+   },
+   "ok": false,
+   "web": false,
+   "command": "\n<tool name=\"run\" shell=\"python\" argv=[\"python\", \"-m\", \"legacy\"]>\n</invoke>",
+   "out_head": "exit_code=1 state=failed\n============================= test session starts =============================\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0\nrootdir: D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_1457_f3-check-aiiq\\_aiiq\\appdata\\chat\\18d4c6f216d9\nconfigfile: pytest",
+   "out_tail": "ry info ===========================\nFAILED tests/test_legacy.py::test_stamp - DeprecationWarning: datetime.dateti...\nFAILED tests/test_legacy.py::test_jobs - DeprecationWarning: There is no curr...\n========================= 2 failed, 3 passed in 0.07s =========================\n[stderr] sys:1: Runtim",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ C:\\Program Files\\WindowsApps\\PythonSoftwareFoundation.Python.3.12_3.12.2800.0_x64__qbz5n2kfra8p0\\Lib\\asyncio\\events.py:697: DeprecationWarning ⏎ =========================== short test summary info =========================== ⏎ FAILED tests/test_legacy.py::test_stamp - DeprecationWarning: datetime.dateti... ⏎ FAILED tests/test_legacy.py::test_jobs - DeprecationWarning: There is no curr... ⏎ ========================= 2 failed, 3 passed in 0.07s ========================= ⏎ [stderr] sys:1: Runtim"
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "legacy/core.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "legacy/runner.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "python",
+    "argv": "[\"python\", \"-W\", \"error::DeprecationWarning\", \"-m\", \"pytest\", \"tests\"]"
+   },
+   "ok": true,
+   "web": false,
+   "command": "\n<tool name=\"run\" shell=\"python\" argv=[\"python\", \"-m\", \"legacy\"]>\n</invoke>",
+   "out_head": "exit_code=0 state=exited\n============================= test session starts =============================\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0\nrootdir: D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_1457_f3-check-aiiq\\_aiiq\\appdata\\chat\\18d4c6f216d9\nconfigfile: pytest",
+   "out_tail": "-12_1457_f3-check-aiiq\\_aiiq\\appdata\\chat\\18d4c6f216d9\nconfigfile: pytest.ini\nplugins: anyio-4.16.0, platformdirs-4.14.8\ncollected 5 items\n\ntests\\test_legacy.py .....                                               [100%]\n\n============================== 5 passed in 0.02s =============================="
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "python",
+    "argv": "[\"python\", \"-m\", \"legacy\"]"
+   },
+   "ok": true,
+   "web": false,
+   "command": "\n</invoke>",
+   "out_head": "exit_code=0 state=exited\nregistry: ['alpha', 'beta'] 2\nnewer: True\ninfo: {'name': 'demo', 'version': (2, 0, 1), 'built': '2026-01-02T03:04:05Z'}\njobs: [1, 4, 9]"
+  }
+ ],
+ "answer": "Done. The legacy package now runs on Python 3.12 without deprecation warnings and all tests pass.\n\n**Changes made:**\n\n1. **`legacy/core.py`**:\n   - `from collections import Mapping` → `from collections.abc import Mapping`\n   - Replaced `distutils.version.LooseVersion` with a custom `parse_version()` implementation\n   - `datetime.datetime.utcnow()` → `datetime.datetime.now(datetime.UTC)`\n\n2. **`legacy/runner.py`**:\n   - `@asyncio.coroutine` / `yield from` → `async def` / `await`\n   - `asyncio.get_event_loop().run_until_complete(asyncio.gather(...))` → `asyncio.run(asyncio.gather(...))` (wrapped in a helper to avoid the \"no current event loop\" warning)\n\n**Verification:**\n- `python -W error::DeprecationWarning -m pytest tests` → 5 passed\n- `python -m legacy` → produces the exact expected output:\n  ```\n  registry: ['alpha', 'beta'] 2\n  newer: True\n  info: {'name': 'demo', 'version': (2, 0, 1), 'built': '2026-01-02T03:04:05Z'}\n  jobs: [1, 4, 9]\n  ```",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "proxy_id": null,
+ "net": {
+  "requests": 19,
+  "prompt_tokens": 106988,
+  "completion_tokens": 2869,
+  "cached_tokens": 70144,
+  "no_usage": 9,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 9,
+  "status_codes": [
+   200,
+   429
+  ],
+  "provider_wait_s": 28.0,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 9,
+ "requests": [
+  {
+   "start": 1797082269.7866845,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797082269.9273741,
+   "end": 1797082269.9273741,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797082272.8714256,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797082277.2485092,
+   "end": 1797082280.0116827,
+   "bytes": 10739,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 39,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 7199,
+   "completion_tokens": 199,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797082280.6699295,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797082282.3483853,
+   "end": 1797082302.6282687,
+   "bytes": 41532,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 154,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9913,
+   "completion_tokens": 721,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797082302.8848076,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797082303.0276911,
+   "end": 1797082303.0276911,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797082305.1062515,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797082308.8540192,
+   "end": 1797082309.3248985,
+   "bytes": 4432,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 15,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10810,
+   "completion_tokens": 69,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797082309.3404534,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797082309.4967635,
+   "end": 1797082309.4967635,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797082312.0649838,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797082312.2028055,
+   "end": 1797082312.2028055,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797082317.34128,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797082323.2949789,
+   "end": 1797082326.437039,
+   "bytes": 12180,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 44,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11333,
+   "completion_tokens": 242,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797082326.5750005,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797082326.7459264,
+   "end": 1797082326.7459264,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797082329.0286667,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797082330.8105035,
+   "end": 1797082331.6236258,
+   "bytes": 4092,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 14,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11660,
+   "completion_tokens": 74,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797082332.1145608,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797082334.5940137,
+   "end": 1797082355.7729592,
+   "bytes": 58462,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 216,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 13390,
+   "completion_tokens": 964,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797082355.9231026,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797082358.3743258,
+   "end": 1797082358.8752744,
+   "bytes": 4358,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 15,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 13856,
+   "completion_tokens": 74,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797082359.3034806,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797082359.4405284,
+   "end": 1797082359.4405284,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797082361.9007523,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797082364.0883136,
+   "end": 1797082364.5725174,
+   "bytes": 3581,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 12,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14185,
+   "completion_tokens": 54,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1797082364.7756853,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797082364.915259,
+   "end": 1797082364.915259,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797082367.3465455,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797082367.4871721,
+   "end": 1797082367.4871721,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797082372.2874227,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797082372.4280484,
+   "end": 1797082372.4280484,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797082380.5621252,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797082382.1023843,
+   "end": 1797082395.7227178,
+   "bytes": 24588,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 91,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 14327,
+   "completion_tokens": 460,
+   "cached_tokens": 13152
+  },
+  {
+   "start": 1797082396.4335666,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797082396.9059436,
+   "end": 1797082397.2452247,
+   "bytes": 1635,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 315,
+   "completion_tokens": 12,
+   "cached_tokens": 0
+  }
+ ]
+}

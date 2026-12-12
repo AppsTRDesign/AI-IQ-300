@@ -155,11 +155,40 @@ def tz_name() -> str:
     return name or time.strftime("%z")
 
 
+_LOCALE: str | None = None
+
+
+def locale_line() -> str:
+    """'locale tr-TR, code page 1254' - F02 (FINDINGS3): Java's toUpperCase() without a locale turned 'i' into 'İ' on
+    this Turkish Windows and cost every agent hundreds of thousands of tokens. Read once; '' when unknown."""
+    global _LOCALE
+    if _LOCALE is None:
+        name, page = "", ""
+        try:
+            if sys.platform == "win32":
+                import ctypes
+                buf = ctypes.create_unicode_buffer(85)
+                if ctypes.windll.kernel32.GetUserDefaultLocaleName(buf, 85):
+                    name = buf.value
+                page = str(ctypes.windll.kernel32.GetACP() or "")
+            else:
+                import locale
+                lang, enc = locale.getlocale()
+                name, page = (lang or "").replace("_", "-"), enc or ""
+        except (OSError, AttributeError, ValueError):
+            pass
+        _LOCALE = ", ".join(x for x in (f"locale {name}" if name else "", f"code page {page}" if page else "") if x)
+    return _LOCALE
+
+
 def os_line() -> str:
-    """'Windows 10 Pro (build 19045), AMD64': one short line for every prompt (also small talk)."""
+    """'Windows 10 Pro (build 19045), AMD64, locale tr-TR, code page 1254': one short line for every prompt (also
+    small talk). Case conversion and sorting without an explicit locale follow the locale."""
     o = info()["os"]
+    loc = locale_line()
     return f"{o['name']}" + (f" {o['release']}" if o["release"] and o["release"] not in o["name"] else "") \
-        + (f" (build {o['build']})" if o["build"] else "") + f", {o['arch']}"
+        + (f" (build {o['build']})" if o["build"] else "") + f", {o['arch']}" \
+        + (f", {loc} (case conversion and sorting without an explicit locale follow it)" if loc else "")
 
 
 PY_READY = ("python-docx, python-pptx, openpyxl, reportlab, Pillow, numpy, matplotlib, httpx, playwright, "

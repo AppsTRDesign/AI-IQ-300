@@ -23,6 +23,15 @@
     "colibri": true,
     "concurrency": 1
   },
+  "llamacpp": {
+    "name": "llama.cpp",
+    "kind": "llamacpp",
+    "base_url": "",
+    "enabled": false,
+    "local": true,
+    "experimental": true,
+    "concurrency": 1
+  },
   "xai": {
     "name": "xAI / Grok",
     "kind": "openai",

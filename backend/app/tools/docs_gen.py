@@ -1022,42 +1022,40 @@ def _docx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
                     plain_cover(ch)
                     p = doc.paragraphs[-1]
                 elif lvl == 1 and first_h1[0] and not doc.paragraphs:
-                    # Cover block: one full-width cell on the theme's dark colour with real padding - the title,
-                    # the lead paragraph under it (if the document starts with one) and the date - then an accent rule.
-                    cover = doc.add_table(rows=1, cols=1)
-                    cover.alignment = WD_TABLE_ALIGNMENT.CENTER
-                    cell = cover.rows[0].cells[0]
-                    shade(cell._tc, dark)
-                    mar = OxmlElement("w:tcMar")
-                    for side, v in (("top", 420), ("bottom", 380), ("left", 420), ("right", 420)):
-                        e = OxmlElement(f"w:{side}")
-                        e.set(qn("w:w"), str(v))
-                        e.set(qn("w:type"), "dxa")
-                        mar.append(e)
-                    put(cell._tc.get_or_add_tcPr(), mar, TCPR_ORDER)
-                    noborder = OxmlElement("w:tblBorders")
-                    for side in ("top", "left", "bottom", "right", "insideH", "insideV"):
-                        e = OxmlElement(f"w:{side}")
-                        e.set(qn("w:val"), "nil")
-                        noborder.append(e)
-                    put(cover._tbl.tblPr, noborder, TBLPR_ORDER)
-                    p = cell.paragraphs[0]
-                    p.style = doc.styles["Title"]
+                    # Cover block on the theme's dark colour - the title, the lead paragraph under it (if the document
+                    # starts with one) and the date - then an accent rule. L5 (FINDINGS3): these were cells of a
+                    # one-cell table, the title in the "Title" style: the document had no Heading 1 and its first
+                    # paragraph was not a body paragraph (Word's navigation pane, readers and checks saw neither).
+                    # Now they are body paragraphs - the title a real "Heading 1" - with the same shading; Word joins
+                    # neighbouring paragraphs with the same shading and side borders into one block.
+                    def band(par, top: int = 0, bottom: int = 0):
+                        shade(par._p, dark)
+                        for side in ("left", "right"):
+                            border(par, side, dark, 48)
+                        par.paragraph_format.space_before, par.paragraph_format.space_after = Pt(top), Pt(bottom)
+                        par.paragraph_format.keep_with_next = True
+                    pad = doc.add_paragraph()  # the block's top padding
+                    band(pad, 0, 0)
+                    pad.add_run(" ").font.size = Pt(10)
+                    p = doc.add_paragraph(style="Heading 1")
+                    band(p, 0, 4)
                     inline(p, ch, {"color": "FFFFFF"})
                     for r in p.runs:
-                        r.font.color.rgb = rgb("FFFFFF")
+                        r.font.color.rgb, r.font.size, r.font.bold = rgb("FFFFFF"), Pt(26), True
                     nxt = ch.find_next_sibling()
                     if nxt is not None and nxt.name == "p" and not nxt.find("img") and len(nxt.get_text(strip=True)) < 400:
-                        lead = cell.add_paragraph()
-                        lead.paragraph_format.space_before = Pt(6)
+                        lead = doc.add_paragraph()
+                        band(lead, 4, 0)
                         inline(lead, nxt, {"color": "D9E2EC"})
                         for r in lead.runs:
                             r.font.size, r.font.color.rgb = Pt(11.5), rgb("D9E2EC")
                         skip.add(id(nxt))
-                    meta = cell.add_paragraph()
-                    meta.paragraph_format.space_before = Pt(10)
+                    meta = doc.add_paragraph()
+                    band(meta, 8, 0)
+                    meta.paragraph_format.keep_with_next = False
                     mr = meta.add_run(time.strftime("%d.%m.%Y").upper())
                     mr.font.size, mr.font.color.rgb, mr.font.bold = Pt(8.5), rgb("9FB3C8"), True
+                    meta.add_run("\n").font.size = Pt(10)  # the block's bottom padding
                     rule = doc.add_paragraph()
                     rule.paragraph_format.space_after = Pt(10)
                     border(rule, "top", accent, 24)

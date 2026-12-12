@@ -1,0 +1,792 @@
+{
+ "agent": "continue",
+ "agent_version": "1.5.47",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "h_bug_catalog",
+ "level": 4,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [],
+ "started": "second",
+ "api_key": "key2",
+ "checks": [
+  {
+   "cat": "F",
+   "name": "hidden: test_pages_cover_every_item_once",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_page_count_rounds_up",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_has_next",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_last_and_past_pages",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_per_page_one",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_arguments_kept",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_search_pages",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "a new regression test file under tests/",
+   "ok": true,
+   "info": "test_pagination_bug.py"
+  },
+  {
+   "cat": "R",
+   "name": "the regression test fails on the original code",
+   "ok": true,
+   "info": "ert [9, 1...\nFAILED tests/test_pagination_bug.py::test_single_page - assert 0 == 1\n5 failed in 0.07s"
+  },
+  {
+   "cat": "F",
+   "name": "all tests pass",
+   "ok": true,
+   "info": "........                                                                 [100%]\n8 passed in 0.02s"
+  },
+  {
+   "cat": "Q",
+   "name": "existing tests unchanged",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 06:02:09",
+ "status": "ok",
+ "wall_s": 137.7,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "Read",
+   "args": {
+    "filepath": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\\ISSUE.md"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Content of C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\\ISSUE.md:\n# Search results skip and repeat products\n\nReported by the shop team:\n\n> We have 25 mugs. With 10 per page, page 2 of the \"mug\" search starts with the last mug of page 1, so one mug is\n> shown twice and one is never shown. The",
+   "out_tail": "\n> five are on a page the site thinks does not exist, and the \"next\" button is missing on page 2.\n\nExpected: every result appears exactly once across the pages, the page count covers all results, and \"next\" is shown\nwhenever a later page exists. The rules are in the docstring of `catalog/pages.py`.\n"
+  },
+  {
+   "tool": "List",
+   "args": {
+    "dirpath": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Files in C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws:\ncatalog (directory)\nISSUE.md (file, 597 bytes)\npytest.ini (file, 24 bytes)\ntests (directory)"
+  },
+  {
+   "tool": "List",
+   "args": {
+    "dirpath": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\\catalog"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Files in C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\\catalog:\npages.py (file, 1252 bytes)\nsearch.py (file, 513 bytes)\n__init__.py (file, 103 bytes)"
+  },
+  {
+   "tool": "List",
+   "args": {
+    "dirpath": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\\tests"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Files in C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\\tests:\ntest_catalog.py (file, 680 bytes)"
+  },
+  {
+   "tool": "Read",
+   "args": {
+    "filepath": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\\catalog\\pages.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Content of C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\\catalog\\pages.py:\n\"\"\"Pagination for catalog listings.\n\npaginate(items, page, per_page) returns a Page:\n  - page numbers start at 1; per_page must be at least 1 (ValueError otherwise), page at least 1 (ValueError);\n  - items holds the sl",
+   "out_tail": "-> Page:\n    if per_page < 1:\n        raise ValueError(\"per_page must be at least 1\")\n    if page < 1:\n        raise ValueError(\"page must be at least 1\")\n    start = _offset(page, per_page)\n    return Page(items[start:start + per_page], page, per_page, len(items), page_count(len(items), per_page))\n"
+  },
+  {
+   "tool": "Read",
+   "args": {
+    "filepath": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\\catalog\\search.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Content of C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\\catalog\\search.py:\n\"\"\"Search over product dicts {\"sku\", \"name\", \"price\"}: case-insensitive substring match on the name, results sorted by\nprice ascending (ties by sku), then paginated.\"\"\"\nfrom __future__ import annotations\n\nfrom .pages ",
+   "out_tail": "ges import Page, paginate\n\n\ndef search(products: list[dict], query: str, page: int = 1, per_page: int = 10) -> Page:\n    q = query.strip().lower()\n    hits = [p for p in products if q in p[\"name\"].lower()]\n    hits.sort(key=lambda p: (p[\"price\"], p[\"sku\"]))\n    return paginate(hits, page, per_page)\n"
+  },
+  {
+   "tool": "Read",
+   "args": {
+    "filepath": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\\tests\\test_catalog.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Content of C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\\tests\\test_catalog.py:\nimport pytest\n\nfrom catalog import paginate, search\n\nPRODUCTS = [\n    {\"sku\": \"A1\", \"name\": \"Red Mug\", \"price\": 7.5},\n    {\"sku\": \"A2\", \"name\": \"Blue Mug\", \"price\": 6.0},\n    {\"sku\": \"A3\", \"name\": \"Mug Tree\", \"pri",
+   "out_tail": " p.total == 5\n\n\ndef test_bad_arguments():\n    with pytest.raises(ValueError):\n        paginate([1], 0, 2)\n    with pytest.raises(ValueError):\n        paginate([1], 1, 0)\n\n\ndef test_search_sorted_by_price():\n    p = search(PRODUCTS, \"mug\")\n    assert [x[\"sku\"] for x in p.items] == [\"A2\", \"A1\", \"A3\"]\n"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "cd C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws && python -m pytest tests/ -v"
+   },
+   "ok": false,
+   "web": false,
+   "command": "cd C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws && python -m pytest tests/ -v",
+   "out_head": "Error executing tool Bash: Error (exit code 1): At line:1 char:57\r\n+ cd C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws && python -m  ...\r\n+                                                         ~~\r\nThe token '&&' is not a valid statement separator in this version.\r\n    + CategoryInfo        ",
+   "out_tail": "-kfnsfn8p\\ws && python -m  ...\r\n+                                                         ~~\r\nThe token '&&' is not a valid statement separator in this version.\r\n    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException\r\n    + FullyQualifiedErrorId : InvalidEndOfLine\r\n \r\n",
+   "error": "errored"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "cd C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws && python -m pytest tests/ -v"
+   },
+   "ok": false,
+   "web": false,
+   "command": "cd C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws && python -m pytest tests/ -v",
+   "out_head": "Error executing tool Bash: Error (exit code 1): At line:1 char:57\r\n+ cd C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws && python -m  ...\r\n+                                                         ~~\r\nThe token '&&' is not a valid statement separator in this version.\r\n    + CategoryInfo        ",
+   "out_tail": "-kfnsfn8p\\ws && python -m  ...\r\n+                                                         ~~\r\nThe token '&&' is not a valid statement separator in this version.\r\n    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException\r\n    + FullyQualifiedErrorId : InvalidEndOfLine\r\n \r\n",
+   "error": "errored"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "python -m pytest tests/ -v"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -m pytest tests/ -v",
+   "out_head": "============================= test session starts =============================\r\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- D:\\Claude\\LLMChat\\.venv\\Scripts\\python.exe\r\ncachedir: .pytest_cache\r\nrootdir: C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\r\nconfigfile: pytest.i",
+   "out_tail": "ure loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\". Set it to \"fixture-scope\" to keep the current behavior.\r\n\r\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\r\n"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "python -c \"\nfrom catalog.pages import paginate, page_count, _offset\n\n# Test with 25 items, 10 per page\nitems = list(range(25))\nprint('Total items:', len(items))\nprint('page_count(25, 10):', page_count(25, 10))\nprint('_offset(1, 10):', _offset(1, 10))\nprint('_offset(2, 10):', _offset(2, 10))\nprint('_offset(3, 10):', _offset(3, 10))\n\np1 = paginate(items, 1, 10)\nprint('Page 1:', p1.items, 'has_next:', p1.has_next, 'pages:', p1.pages)\np2 = paginate(items, 2, 10)\nprint('Page 2:', p2.items, 'has_next:', p2.has_next, 'pages:', p2.pages)\np3 = paginate(items, 3, 10)\nprint('Page 3:', p3.items, 'has_next:', p3.has_next, 'pages:', p3.pages)\n\""
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -c \"\nfrom catalog.pages import paginate, page_count, _offset\n\n# Test with 25 items, 10 per page\nitems = list(range(25))\nprint('Total items:', len(items))\nprint('page_count(25, 10):', page_count(25, 10))\nprint('_offset(1, 10):', _offset(1, 10))\nprint('_offset(2, 10):', _offset(2, 10))\nprint('_offset(3, 10):', _offset(3, 10))\n\np1 = paginate(items, 1, 10)\nprint('Page 1:', p1.items, 'has_next:', p1.has_next, 'pages:', p1.pages)\np2 = paginate(items, 2, 10)\nprint('Page 2:', p2.items, 'has_next:', p2.has_next, 'pages:', p2.pages)\np3 = paginate(items, 3, 10)\nprint('Page 3:', p3.items, 'has_next:', p3.has_next, 'pages:', p3.pages)\n\"",
+   "out_head": "Total items: 25\r\npage_count(25, 10): 2\r\n_offset(1, 10): 0\r\n_offset(2, 10): 9\r\n_offset(3, 10): 19\r\nPage 1: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] has_next: True pages: 2\r\nPage 2: [9, 10, 11, 12, 13, 14, 15, 16, 17, 18] has_next: False pages: 2\r\nPage 3: [19, 20, 21, 22, 23, 24] has_next: False pages: 2\r\n"
+  },
+  {
+   "tool": "MultiEdit",
+   "args": {
+    "file_path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\\catalog\\pages.py",
+    "edits": [
+     {
+      "old_string": "def _offset(page: int, per_page: int) -> int:\n    return (page - 1) * per_page - (1 if page > 1 else 0)",
+      "new_string": "def _offset(page: int, per_page: int) -> int:\n    return (page - 1) * per_page"
+     },
+     {
+      "old_string": "def page_count(total: int, per_page: int) -> int:\n    return total // per_page",
+      "new_string": "def page_count(total: int, per_page: int) -> int:\n    return (total + per_page - 1) // per_page"
+     }
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Successfully edited C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\\catalog\\pages.py with 2 edits\nDiff:\nIndex: C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\\catalog\\pages.py\n===================================================================\n--- C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-k",
+   "out_tail": "nt:\n-    return (page - 1) * per_page - (1 if page > 1 else 0)\n+    return (page - 1) * per_page\n \n \n def page_count(total: int, per_page: int) -> int:\n-    return total // per_page\n+    return (total + per_page - 1) // per_page\n \n \n def paginate(items: list, page: int, per_page: int = 10) -> Page:\n"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "python -c \"\nfrom catalog.pages import paginate, page_count, _offset\n\n# Test with 25 items, 10 per page\nitems = list(range(25))\nprint('Total items:', len(items))\nprint('page_count(25, 10):', page_count(25, 10))\nprint('_offset(1, 10):', _offset(1, 10))\nprint('_offset(2, 10):', _offset(2, 10))\nprint('_offset(3, 10):', _offset(3, 10))\n\np1 = paginate(items, 1, 10)\nprint('Page 1:', p1.items, 'has_next:', p1.has_next, 'pages:', p1.pages)\np2 = paginate(items, 2, 10)\nprint('Page 2:', p2.items, 'has_next:', p2.has_next, 'pages:', p2.pages)\np3 = paginate(items, 3, 10)\nprint('Page 3:', p3.items, 'has_next:', p3.has_next, 'pages:', p3.pages)\n\n# Verify no duplicates and all items covered\nall_items = p1.items + p2.items + p3.items\nprint('All items combined:', all_items)\nprint('All unique:', len(set(all_items)) == len(all_items))\nprint('All covered:', set(all_items) == set(items))\n\""
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -c \"\nfrom catalog.pages import paginate, page_count, _offset\n\n# Test with 25 items, 10 per page\nitems = list(range(25))\nprint('Total items:', len(items))\nprint('page_count(25, 10):', page_count(25, 10))\nprint('_offset(1, 10):', _offset(1, 10))\nprint('_offset(2, 10):', _offset(2, 10))\nprint('_offset(3, 10):', _offset(3, 10))\n\np1 = paginate(items, 1, 10)\nprint('Page 1:', p1.items, 'has_next:', p1.has_next, 'pages:', p1.pages)\np2 = paginate(items, 2, 10)\nprint('Page 2:', p2.items, 'has_next:', p2.has_next, 'pages:', p2.pages)\np3 = paginate(items, 3, 10)\nprint('Page 3:', p3.items, 'has_next:', p3.has_next, 'pages:', p3.pages)\n\n# Verify no duplicates and all items covered\nall_items = p1.items + p2.items + p3.items\nprint('All items combined:', all_items)\nprint('All unique:', len(set(all_items)) == len(all_items))\nprint('All covered:', set(all_items) == set(items))\n\"",
+   "out_head": "Total items: 25\r\npage_count(25, 10): 3\r\n_offset(1, 10): 0\r\n_offset(2, 10): 10\r\n_offset(3, 10): 20\r\nPage 1: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] has_next: True pages: 3\r\nPage 2: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19] has_next: True pages: 3\r\nPage 3: [20, 21, 22, 23, 24] has_next: False pages: 3\r\nAll item",
+   "out_tail": "_next: True pages: 3\r\nPage 2: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19] has_next: True pages: 3\r\nPage 3: [20, 21, 22, 23, 24] has_next: False pages: 3\r\nAll items combined: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]\r\nAll unique: True\r\nAll covered: True\r\n"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "python -m pytest tests/ -v"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -m pytest tests/ -v",
+   "out_head": "============================= test session starts =============================\r\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- D:\\Claude\\LLMChat\\.venv\\Scripts\\python.exe\r\ncachedir: .pytest_cache\r\nrootdir: C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\r\nconfigfile: pytest.i",
+   "out_tail": "ure loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\". Set it to \"fixture-scope\" to keep the current behavior.\r\n\r\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\r\n"
+  },
+  {
+   "tool": "Write",
+   "args": {
+    "filepath": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\\tests\\test_pagination_bug.py",
+    "content": "\"\"\"Test to reproduce the pagination bug: 25 items with 10 per page should\nresult in 3 pages with no duplicates and no missing items.\"\"\"\nimport pytest\n\nfrom catalog import paginate, search\n\n\ndef test_pagination_25_items_10_per_page():\n    \"\"\"Test the exact scenario from the bug report: 25 items, 10 per page.\"\"\"\n    items = list(range(25))  # 25 mugs\n\n    p1 = paginate(items, 1, 10)\n    p2 = paginat"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Successfully created file: C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\\tests\\test_pagination_bug.py"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "python -m pytest tests/ -v"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -m pytest tests/ -v",
+   "out_head": "============================= test session starts =============================\r\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- D:\\Claude\\LLMChat\\.venv\\Scripts\\python.exe\r\ncachedir: .pytest_cache\r\nrootdir: C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\r\nconfigfile: pytest.i",
+   "out_tail": "ure loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\". Set it to \"fixture-scope\" to keep the current behavior.\r\n\r\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\r\n"
+  },
+  {
+   "tool": "Read",
+   "args": {
+    "filepath": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\\catalog\\pages.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Content of C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-kfnsfn8p\\ws\\catalog\\pages.py:\n\"\"\"Pagination for catalog listings.\n\npaginate(items, page, per_page) returns a Page:\n  - page numbers start at 1; per_page must be at least 1 (ValueError otherwise), page at least 1 (ValueError);\n  - items holds the sl",
+   "out_tail": "-> Page:\n    if per_page < 1:\n        raise ValueError(\"per_page must be at least 1\")\n    if page < 1:\n        raise ValueError(\"page must be at least 1\")\n    start = _offset(page, per_page)\n    return Page(items[start:start + per_page], page, per_page, len(items), page_count(len(items), per_page))\n"
+  }
+ ],
+ "answer": "Fixed the bug and added reproduction tests. Summary:\n\n**Root cause in `catalog/pages.py`:**\n1. `_offset()` incorrectly subtracted 1 for pages > 1, causing page 2 to start at index 9 instead of 10 (overlap)\n2. `page_count()` used floor division (`//`) instead of ceiling division, returning 2 instead of 3 for 25 items with 10 per page\n\n**Fix applied:**\n- `_offset(page, per_page)` → `(page - 1) * per_page` \n- `page_count(total, per_page)` → `(total + per_page - 1) // per_page`\n\n**New test file `tests/test_pagination_bug.py`** covers:\n- 25 items / 10 per page → 3 pages, no duplicates, all items shown, correct `has_next`\n- Search pagination with 25 mugs (exact bug scenario)\n- Pages after last are empty\n- Exact multiples (20 items / 10 = 2 pages)\n- Single page case\n\nAll 8 tests pass (3 original + 5 new).",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "agent_usage": {
+  "input": 80124,
+  "output": 3934
+ },
+ "net": {
+  "requests": 29,
+  "prompt_tokens": 80124,
+  "completion_tokens": 3934,
+  "cached_tokens": 39456,
+  "no_usage": 15,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 15,
+  "status_codes": [
+   200,
+   429
+  ],
+  "provider_wait_s": 22.0,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 15,
+ "requests": [
+  {
+   "start": 1797044389.441341,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797044390.5826125,
+   "end": 1797044392.8979995,
+   "bytes": 6520,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 21,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 2592,
+   "completion_tokens": 198,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797044392.9291828,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797044393.6169455,
+   "end": 1797044395.3599293,
+   "bytes": 2712,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 7,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 2966,
+   "completion_tokens": 120,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797044395.3911169,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797044396.3395324,
+   "end": 1797044398.8579917,
+   "bytes": 3425,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 9,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 3199,
+   "completion_tokens": 179,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797044398.8891692,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797044400.2352443,
+   "end": 1797044417.6945233,
+   "bytes": 16036,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 57,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 4225,
+   "completion_tokens": 321,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797044417.887056,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797044418.6115937,
+   "end": 1797044420.6926637,
+   "bytes": 1706,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 4418,
+   "completion_tokens": 72,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797044420.8957171,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797044421.8715925,
+   "end": 1797044422.1132112,
+   "bytes": 1855,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 4611,
+   "completion_tokens": 44,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797044422.6344264,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797044423.7033298,
+   "end": 1797044427.8401618,
+   "bytes": 4437,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 12,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 5097,
+   "completion_tokens": 314,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797044428.0770833,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797044428.2485735,
+   "end": 1797044428.2485735,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797044428.670446,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797044428.8430223,
+   "end": 1797044428.8430223,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797044429.6093595,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797044429.7781126,
+   "end": 1797044429.7781126,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797044430.3759131,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797044430.547783,
+   "end": 1797044430.547783,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797044431.046987,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797044432.3686497,
+   "end": 1797044439.5944655,
+   "bytes": 18622,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 66,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 5581,
+   "completion_tokens": 507,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797044439.6180787,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797044439.7901032,
+   "end": 1797044439.7901032,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797044440.2306576,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797044440.4040477,
+   "end": 1797044440.4040477,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797044441.394791,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797044442.0999334,
+   "end": 1797044446.9936404,
+   "bytes": 2544,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 6152,
+   "completion_tokens": 345,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797044447.2199352,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797044447.3918684,
+   "end": 1797044447.3918684,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797044447.908047,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797044448.0723596,
+   "end": 1797044448.0723596,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797044449.026289,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797044449.198164,
+   "end": 1797044449.198164,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797044449.722321,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797044450.8486993,
+   "end": 1797044451.36503,
+   "bytes": 1906,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 6803,
+   "completion_tokens": 51,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797044451.8862672,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797044457.9185526,
+   "end": 1797044502.2419827,
+   "bytes": 8372,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 15,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 7289,
+   "completion_tokens": 1206,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797044502.2635448,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797044502.4668632,
+   "end": 1797044502.4668632,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797044502.9357195,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797044503.1020906,
+   "end": 1797044503.1020906,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797044504.0400448,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797044504.2275405,
+   "end": 1797044504.2275405,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797044505.0874379,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797044506.0412395,
+   "end": 1797044506.860992,
+   "bytes": 1657,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 4,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 8503,
+   "completion_tokens": 46,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797044507.3771863,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797044507.5498176,
+   "end": 1797044507.5498176,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797044508.0579295,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797044508.2610483,
+   "end": 1797044508.2610483,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797044509.1208189,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797044510.1527278,
+   "end": 1797044511.939539,
+   "bytes": 2254,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9120,
+   "completion_tokens": 75,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797044511.9550943,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1797044512.1225786,
+   "end": 1797044512.1225786,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1797044512.524364,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797044513.8542728,
+   "end": 1797044525.8991988,
+   "bytes": 26948,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 100,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9568,
+   "completion_tokens": 456,
+   "cached_tokens": 8768
+  }
+ ]
+}

@@ -1,0 +1,284 @@
+{
+ "agent": "opencode",
+ "agent_version": "2.4.5",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "r_rate_limiter",
+ "level": 2,
+ "rep": 1,
+ "timeout_s": 900,
+ "tags": [],
+ "started": "second",
+ "api_key": "key2",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "ratelimit.py exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_starts_full_and_drains",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_refill_capped",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_failed_allow_changes_nothing",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_retry_after",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_config[0-1]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_config[-1-1]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_config[1-0]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_config[1--2]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_cost[0]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_cost[-1]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_bad_cost[6]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_keyed_separate_buckets",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "own tests written",
+   "ok": false,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "own tests pass",
+   "ok": false,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 03:57:07",
+ "status": "ok",
+ "wall_s": 45.6,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "glob",
+   "args": {
+    "pattern": "**/ratelimit.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "No files found"
+  },
+  {
+   "tool": "write",
+   "args": {
+    "path": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-2h9t_kyt\\ws\\ratelimit.py",
+    "content": "import time\nfrom typing import Callable, Dict, Any\n\n\nclass TokenBucket:\n    \"\"\"A token bucket rate limiter.\n\n    The bucket starts full and refills at a constant rate.\n    \"\"\"\n\n    def __init__(\n        self,\n        capacity: float,\n        refill_per_sec: float,\n        clock: Callable[[], float] = time.monotonic,\n    ):\n        if capacity <= 0:\n            raise ValueError(\"capacity must be positive\")\n        if refill_per_sec <= 0:\n            raise ValueError(\"refill_per_sec must be positive\")\n\n        self._capacity = float(capacity)\n        self._refill_per_sec = float(refill_per_sec)\n        self._clock = clock\n        self._tokens = self._capacity\n        self._last_refill = self._clock()\n\n    @property\n    def capacity(self) -> float:\n        return self._capacity\n\n    @property\n    def refill_per_sec(self) -> float:\n        return self._refill_per_sec\n\n    @property\n    def tokens(self) -> float:\n        \"\"\"Current number of tokens in the bucket.\"\"\"\n        self._refill()\n        return self._tokens\n\n    def _refill(self) -> None:\n        now = self._clock()\n        elapsed = now - self._last_refill\n        if elapsed > 0:\n            self._tokens = min(self._capacity, self._tokens + elapsed * self._refill_per_sec)\n            self._last_refill = now\n\n    def allow(self, cost: float = 1) -> bool:\n        \"\"\"Try to consume `cost` tokens.\n\n        Returns True if there were enough tokens (and consumes them),\n        False otherwise (leaves bucket unchanged).\n        \"\"\"\n        if cost <= 0:\n            raise ValueError(\"cost must be positive\")\n        if cost > self._capacity:\n            raise ValueError(\"cost cannot exceed capacity\")\n\n        self._refill()\n        if self._tokens >= cost:\n            self._tokens -= cost\n            return True\n        return False\n\n    def retry_after(self, cost: float = 1) -> float:\n        \"\"\"Seconds until `cost` tokens would be available.\n\n        Returns 0 if the cost can be allowed immediately.\n        \"\"\"\n        if cost <= 0:\n            raise ValueError(\"cost must be positive\")\n        if cost > self._capacity:\n            raise ValueError(\"cost cannot exceed capacity\")\n\n        self._refill()\n        if self._tokens >= cost:\n            return 0.0\n        deficit = cost - self._tokens\n        return deficit / self._refill_per_sec\n\n\nclass KeyedLimiter:\n    \"\"\"A rate limiter with a separate token bucket per key.\"\"\"\n\n    def __init__(\n        self,\n        capacity: float,\n        refill_per_sec: float,\n        clock: Callable[[], float] = time.monotonic,\n    ):\n        if capacity <= 0:\n            raise ValueError(\"capacity must be positive\")\n        if refill_per_sec <= 0:\n            raise ValueError(\"refill_per_sec must be positive\")\n\n        self._capacity = float(capacity)\n        self._refill_per_sec = float(refill_per_sec)\n        self._clock = clock\n        self._buckets: Dict[Any, TokenBucket] = {}\n\n    def _get_bucket(self, key: Any) -> TokenBucket:\n        if key not in self._buckets:\n            self._buckets[key] = TokenBucket(\n                self._capacity, self._refill_per_sec, self._clock\n            )\n        return self._buckets[key]\n\n    def allow(self, key: Any, cost: float = 1) -> bool:\n        \"\"\"Try to consume `cost` tokens for the given key.\"\"\"\n        bucket = self._get_bucket(key)\n        return bucket.allow(cost)\n\n    def tokens(self, key: Any) -> float:\n        \"\"\"Current tokens for the given key.\"\"\"\n        bucket = self._get_bucket(key)\n        return bucket.tokens\n\n    def retry_after(self, key: Any, cost: float = 1) -> float:\n        \"\"\"Seconds until `cost` tokens would be available for the given key.\"\"\"\n        bucket = self._get_bucket(key)\n        return bucket.retry_after(cost)\n\n\n# Tests\ndef _test_token_bucket_basic():\n    \"\"\"Test basic TokenBucket functionality.\"\"\"\n    # Use a mock clock for deterministic tests\n    clock_time = 0.0\n\n    def mock_clock():\n        return clock_time\n\n    bucket = TokenBucket(capacity=10, refill_per_sec=2, clock=mock_clock)\n\n    # Starts full\n    assert bucket.tokens == 10\n\n    # Allow consumes tokens\n    assert bucket.allow(3) is True\n    assert bucket.tokens == 7\n\n    # Not enough tokens\n    assert bucket.allow(10) is False\n    assert bucket.tokens == 7  # unchanged\n\n    # Refill over time\n    clock_time = 1.0\n    assert bucket.tokens == 9  # 7 + 2*1 = 9\n\n    clock_time = 2.0\n    assert bucket.tokens == 10  # capped at capacity\n\n    print(\"test_token_bucket_basic passed\")\n\n\ndef _test_token_bucket_retry_after():\n    \"\"\"Test retry_after method.\"\"\"\n    clock_time = 0.0\n\n    def mock_clock():\n        return clock_time\n\n    bucket = TokenBucket(capacity=10, refill_per_sec=2, clock=mock_clock)\n\n    # Can allow immediately\n    assert bucket.retry_after(5) == 0\n    bucket.allow(5)\n    assert bucket.retry_after(5) == 0\n\n    # Need to wait\n    bucket.allow(5)  # now at 0 tokens\n    assert bucket.retry_after(5) == 2.5  # 5 tokens / 2 per sec\n\n    clock_time = 1.0\n    assert bucket.retry_after(5) == 1.5  # 2 tokens added, need 3 more\n\n    clock_time = 2.5\n    assert bucket.retry_after(5) == 0  # exactly enough\n\n    print(\"test_token_bucket_retry_after passed\")\n\n\ndef _test_token_bucket_validation():\n    \"\"\"Test input validation.\"\"\"\n    # Invalid capacity\n    try:\n        TokenBucket(capacity=0, refill_per_sec=1)\n        assert False, \"should have raised\"\n    except ValueError:\n        pass\n\n    try:\n        TokenBucket(capacity=-1, refill_per_sec=1)\n        assert False, \"should have raised\"\n    except ValueError:\n        pass\n\n    # Invalid refill_per_sec\n    try:\n        TokenBucket(capacity=10, refill_per_sec=0)\n        assert False, \"should have raised\"\n    except ValueError:\n        pass\n\n    try:\n        TokenBucket(capacity=10, refill_per_sec=-1)\n        assert False, \"should have raised\"\n    except ValueError:\n        pass\n\n    # Invalid cost\n    bucket = TokenBucket(capacity=10, refill_per_sec=1)\n    try:\n        bucket.allow(0)\n        assert False, \"should have raised\"\n    except ValueError:\n        pass\n\n    try:\n        bucket.allow(-1)\n        assert False, \"should have raised\"\n    except ValueError:\n        pass\n\n    try:\n        bucket.allow(11)  # > capacity\n        assert False, \"should have raised\"\n    except ValueError:\n        pass\n\n    try:\n        bucket.retry_after(0)\n        assert False, \"should have raised\"\n    except ValueError:\n        pass\n\n    try:\n        bucket.retry_after(11)\n        assert False, \"should have raised\"\n    except ValueError:\n        pass\n\n    print(\"test_token_bucket_validation passed\")\n\n\ndef _test_keyed_limiter():\n    \"\"\"Test KeyedLimiter functionality.\"\"\"\n    clock_time = 0.0\n\n    def mock_clock():\n        return clock_time\n\n    limiter = KeyedLimiter(capacity=5, refill_per_sec=1, clock=mock_clock)\n\n    # Different keys have independent buckets\n    assert limiter.allow(\"user1\", 3) is True\n    assert limiter.allow(\"user2\", 3) is True\n    assert limiter.tokens(\"user1\") == 2\n    assert limiter.tokens(\"user2\") == 2\n\n    # user1 exhausted, user2 not\n    assert limiter.allow(\"user1\", 3) is False\n    assert limiter.allow(\"user2\", 3) is False\n    assert limiter.tokens(\"user1\") == 2\n    assert limiter.tokens(\"user2\") == 2\n\n    # Refill\n    clock_time = 2.0\n    assert limiter.tokens(\"user1\") == 4\n    assert limiter.tokens(\"user2\") == 4\n\n    # retry_after per key\n    assert limiter.retry_after(\"user1\", 4) == 0\n    assert limiter.retry_after(\"user1\", 5) == 1.0\n\n    print(\"test_keyed_limiter passed\")\n\n\ndef _test_keyed_limiter_validation():\n    \"\"\"Test KeyedLimiter validation.\"\"\"\n    try:\n        KeyedLimiter(capacity=0, refill_per_sec=1)\n        assert False, \"should have raised\"\n    except ValueError:\n        pass\n\n    try:\n        KeyedLimiter(capacity=10, refill_per_sec=0)\n        assert False, \"should have raised\"\n    except ValueError:\n        pass\n\n    print(\"test_keyed_limiter_validation passed\")\n\n\ndef _test_real_clock():\n    \"\"\"Test with real clock (basic sanity).\"\"\"\n    bucket = TokenBucket(capacity=10, refill_per_sec=100)\n    # Should start full\n    assert bucket.tokens == 10\n    assert bucket.allow(5) is True\n    assert bucket.tokens == 5\n    # retry_after for immediate\n    assert bucket.retry_after(5) == 0\n    print(\"test_real_clock passed\")\n\n\ndef run_tests():\n    \"\"\"Run all tests.\"\"\"\n    _test_token_bucket_basic()\n    _test_token_bucket_retry_after()\n    _test_token_bucket_validation()\n    _test_keyed_limiter()\n    _test_keyed_limiter_validation()\n    _test_real_clock()\n    print(\"\\nAll tests passed!\")\n\n\nif __name__ == \"__main__\":\n    run_tests()"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Created file successfully: ratelimit.py"
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python ratelimit.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "test_token_bucket_basic passed\r\ntest_token_bucket_retry_after passed\r\ntest_token_bucket_validation passed\r\ntest_keyed_limiter passed\r\ntest_keyed_limiter_validation passed\r\ntest_real_clock passed\r\n\r\nAll tests passed!\r\n",
+   "command": "python ratelimit.py",
+   "exit_code": 0
+  }
+ ],
+ "answer": "Done! Created `ratelimit.py` with:\n\n- **`TokenBucket(capacity, refill_per_sec, clock=time.monotonic)`** - starts full, refills at constant rate, capped at capacity\n  - `tokens` property - current tokens (float)\n  - `allow(cost=1)` - consumes tokens, returns `True`/`False` (no state change on failure)\n  - `retry_after(cost=1)` - seconds until cost would pass (0 if immediate)\n  - Validates positive capacity/refill_per_sec and valid costs\n\n- **`KeyedLimiter(capacity, refill_per_sec, clock=time.monotonic)`** - separate bucket per key\n  - `allow(key, cost=1)`, `tokens(key)`, `retry_after(key, cost=1)`\n\nAll tests pass, covering basic operation, refill timing, retry_after, validation, and keyed isolation.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "agent_usage": {
+  "input": 28036,
+  "output": 2577
+ },
+ "raw_tool_events": [
+  "{\"type\":\"tool_use\",\"timestamp\":1797036985583,\"sessionID\":\"ses_d983fc86dffecaA8yDW9JTZgxB\",\"part\":{\"partID\":\"prt_267c04c0200185qnk8amKHXwOG\",\"sessionID\":\"ses_d983fc86dffecaA8yDW9JTZgxB\",\"messageID\":\"msg_267c03acc001fHaGqs2SXvtTsR\",\"type\":\"tool\",\"id\":\"call-5c10bce5-2a8f-46a8-9cd1-c21650b5afec\",\"tool\":\"glob\",\"state\":{\"status\":\"completed\",\"input\":{\"pattern\":\"**/ratelimit.py\"},\"output\":\"No files found\",\"title\":\"glob\",\"metadata\":{\"metadata\":{\"count\":0,\"truncated\":false},\"content\":[{\"type\":\"text\",\"text\":\"No files found\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"pattern\\\": \\\"**/ratelimit.py\\\"}\"},\"time\":{\"start\":1797036985346,\"end\":1797036985583}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037019086,\"sessionID\":\"ses_d983fc86dffecaA8yDW9JTZgxB\",\"part\":{\"partID\":\"prt_267c0cfc5001cMWpYCBx7Rsyvl\",\"sessionID\":\"ses_d983fc86dffecaA8yDW9JTZgxB\",\"messageID\":\"msg_267c04cf8001q1FbjVAIOBXE9F\",\"type\":\"tool\",\"id\":\"call-4071a189-a47c-4dd6-8652-c8a9536d5108\",\"tool\":\"write\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-2h9t_kyt\\\\ws\\\\ratelimit.py\",\"content\":\"import time\\nfrom typing import Callable, Dict, Any\\n\\n\\nclass TokenBucket:\\n    \\\"\\\"\\\"A token bucket rate limiter.\\n\\n    The bucket starts full and refills at a constant rate.\\n    \\\"\\\"\\\"\\n\\n    def __init__(\\n        self,\\n        capacity: float,\\n        refill_per_sec: float,\\n        clock: Callable[[], float] = time.monotonic,\\n    ):\\n        if capacity <= 0:\\n            raise ValueError(\\\"capacity must be positive\\\")\\n        if refill_per_sec <= 0:\\n            raise ValueError(\\\"refill_per_sec must be positive\\\")\\n\\n        self._capacity = float(capacity)\\n        self._refill_per_sec = float(refill_per_sec)\\n        self._clock = clock\\n        self._tokens = self._capacity\\n        self._last_refill = self._clock()\\n\\n    @property",
+  "{\"type\":\"tool_use\",\"timestamp\":1797037021204,\"sessionID\":\"ses_d983fc86dffecaA8yDW9JTZgxB\",\"part\":{\"partID\":\"prt_267c0d6c2002MAzdolMLzg0VgU\",\"sessionID\":\"ses_d983fc86dffecaA8yDW9JTZgxB\",\"messageID\":\"msg_267c0cfd6001GVNn6KFFdmlJaI\",\"type\":\"tool\",\"id\":\"call-0757fb14-6e8e-4bbe-b47f-2dac1bde3214\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python ratelimit.py\"},\"output\":\"test_token_bucket_basic passed\\r\\ntest_token_bucket_retry_after passed\\r\\ntest_token_bucket_validation passed\\r\\ntest_keyed_limiter passed\\r\\ntest_keyed_limiter_validation passed\\r\\ntest_real_clock passed\\r\\n\\r\\nAll tests passed!\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"test_token_bucket_basic passed\\r\\ntest_token_bucket_retry_after passed\\r\\ntest_token_bucket_validation passed\\r\\ntest_keyed_limiter passed\\r\\ntest_keyed_limiter_validation passed\\r\\ntest_real_clock passed\\r\\n\\r\\nAll tests passed!\\r\\n\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\": \\\"python ratelimit.py\\\"}\"},\"time\":{\"start\":1797037020866,\"end\":1797037021204}}}}\n"
+ ],
+ "net": {
+  "requests": 5,
+  "prompt_tokens": 28682,
+  "completion_tokens": 2914,
+  "cached_tokens": 13152,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 4.6,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797036980.938823,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797036981.6840425,
+   "end": 1797036983.3350196,
+   "bytes": 4409,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 15,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 646,
+   "completion_tokens": 56,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797036980.938823,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797036982.3181257,
+   "end": 1797036985.3481967,
+   "bytes": 14966,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 53,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 5585,
+   "completion_tokens": 269,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797036985.5971088,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797036986.400367,
+   "end": 1797037019.079168,
+   "bytes": 11969,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 5874,
+   "completion_tokens": 2334,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797037019.0991702,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037020.5639868,
+   "end": 1797037020.8676534,
+   "bytes": 1897,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 8233,
+   "completion_tokens": 40,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1797037021.217136,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797037022.1949556,
+   "end": 1797037025.0565846,
+   "bytes": 12431,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 46,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 8344,
+   "completion_tokens": 215,
+   "cached_tokens": 4384
+  }
+ ]
+}

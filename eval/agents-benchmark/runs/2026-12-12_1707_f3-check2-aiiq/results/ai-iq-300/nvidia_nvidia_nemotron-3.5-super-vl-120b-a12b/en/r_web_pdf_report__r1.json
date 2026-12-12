@@ -1,0 +1,572 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "lang": "en",
+ "task": "r_web_pdf_report",
+ "level": 5,
+ "rep": 1,
+ "timeout_s": 1800,
+ "tags": [
+  "web",
+  "document"
+ ],
+ "started": "first",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "report.pdf exists and is a PDF",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "selectable text with the title on page 1",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "table header Framework / Version / License / First release",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "frameworks.json lists the three frameworks",
+   "ok": true,
+   "info": "django, flask, fastapi"
+  },
+  {
+   "cat": "F",
+   "name": "Django: latest version (6.1.4) in JSON and PDF",
+   "ok": true,
+   "info": "6.1.4"
+  },
+  {
+   "cat": "F",
+   "name": "Django: license and first release year 2010",
+   "ok": true,
+   "info": "BSD-3-Clause 2010"
+  },
+  {
+   "cat": "F",
+   "name": "Flask: latest version (3.1.3) in JSON and PDF",
+   "ok": true,
+   "info": "3.1.3"
+  },
+  {
+   "cat": "F",
+   "name": "Flask: license and first release year 2010",
+   "ok": true,
+   "info": "BSD-3-Clause 2010"
+  },
+  {
+   "cat": "F",
+   "name": "FastAPI: latest version (0.168.0) in JSON and PDF",
+   "ok": true,
+   "info": "0.168.0"
+  },
+  {
+   "cat": "F",
+   "name": "FastAPI: license and first release year 2018",
+   "ok": true,
+   "info": "MIT 2018"
+  },
+  {
+   "cat": "F",
+   "name": "an assessment for each framework (name appears outside the table)",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "Sources section with web addresses",
+   "ok": true,
+   "info": ""
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 17:32:47",
+ "status": "ok",
+ "wall_s": 149.8,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "fetch_url",
+   "args": {
+    "url": "https://pypi.org/pypi/django/json"
+   },
+   "ok": true,
+   "web": true
+  },
+  {
+   "tool": "fetch_url",
+   "args": {
+    "url": "https://pypi.org/pypi/flask/json"
+   },
+   "ok": true,
+   "web": true
+  },
+  {
+   "tool": "fetch_url",
+   "args": {
+    "url": "https://pypi.org/pypi/fastapi/json"
+   },
+   "ok": true,
+   "web": true
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "gather_facts.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "python"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python gather_facts.py",
+   "out_head": "exit_code=0 state=exited\nDjango -> 6.1.4 | BSD-3-Clause | first upload: 2010-05-17T20:04:28.174094Z | year: 2010\nFlask -> 3.1.3 | BSD-3-Clause | first upload: 2010-04-16T14:29:37.458396Z | year: 2010\nFastAPI -> 0.168.0 | MIT | first upload: 2018-12-08T08:14:13.103167Z | year: 2018\n\nWrote frameworks.",
+   "out_tail": "_code=0 state=exited\nDjango -> 6.1.4 | BSD-3-Clause | first upload: 2010-05-17T20:04:28.174094Z | year: 2010\nFlask -> 3.1.3 | BSD-3-Clause | first upload: 2010-04-16T14:29:37.458396Z | year: 2010\nFastAPI -> 0.168.0 | MIT | first upload: 2018-12-08T08:14:13.103167Z | year: 2018\n\nWrote frameworks.json"
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "verify_dates.py",
+    "shell": "python"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "python"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python verify_dates.py",
+   "out_head": "exit_code=0 state=exited\n=== Django (451 versions) ===\nEarliest timed uploads:\n   1.2                  2010-05-17T20:04:28.174094Z\n   1.2.1                2010-05-24T21:19:28.440044Z\n   1.2.2                2010-09-09T02:41:25.682749Z\n   1.2.3                2010-09-11T08:50:39.445072Z\n   1.1.3     ",
+   "out_tail": ".1.0                2018-12-08T08:14:13.103167Z\n   0.1.2                2018-12-10T04:45:49.274624Z\n   0.1.3                2018-12-10T12:47:04.256279Z\n   0.1.4                2018-12-10T13:50:37.587242Z\n   0.1.5                2018-12-10T13:55:11.969087Z\nVersions with NO upload_time: [] ... total 0"
+  },
+  {
+   "tool": "web_search",
+   "args": {},
+   "ok": true,
+   "web": true
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "frameworks.json"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "report.md"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "make_doc",
+   "args": {
+    "type": "pdf",
+    "path": "report.pdf",
+    "source": "report.md",
+    "theme": "blue"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_document",
+   "args": {
+    "path": "report.pdf"
+   },
+   "ok": true,
+   "web": false
+  }
+ ],
+ "answer": "The report is complete and verified. Both deliverables are done:\n\n**report.pdf** (2 pages) — a text-based PDF with selectable text:\n- Page 1: Title exactly \"Python Web Frameworks\", the comparison table (Framework / Version / License / First release) with one row per framework, and a 3-sentence assessment of each framework.\n- Page 2: \"Sources\" heading with the four page addresses used.\n\n**frameworks.json** — exactly the requested format:\n```json\n[\n  {\"name\": \"Django\", \"version\": \"6.1.4\", \"license\": \"BSD-3-Clause\", \"first_release\": \"2010\"},\n  {\"name\": \"Flask\", \"version\": \"3.1.3\", \"license\": \"BSD-3-Clause\", \"first_release\": \"2010\"},\n  {\"name\": \"FastAPI\", \"version\": \"0.168.0\", \"license\": \"MIT\", \"first_release\": \"2018\"}\n]\n```\n\nFacts were pulled from the full PyPI JSON for each package (`pypi.org/pypi/<name>/json`) — latest version, license expression, and earliest `upload_time_iso_8601` across all release files. Django's earliest PyPI upload year (2010) was cross-checked against the Django project's 20-years timeline, which confirms the first PyPI release (1.2) was uploaded 2010-05-17 alongside older releases lacking timestamps.\n\nLocation: `D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_1707_f3-check2-aiiq\\_aiiq\\appdata\\chat\\2e9335fe75be\\report.pdf` and `frameworks.json`.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 19,
+  "prompt_tokens": 263450,
+  "completion_tokens": 9792,
+  "cached_tokens": 208128,
+  "no_usage": 7,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 7,
+  "status_codes": [
+   200,
+   502
+  ],
+  "provider_wait_s": 16.9,
+  "models": [
+   "nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797085814.5235481,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 502,
+   "first_byte": 1797085814.648545,
+   "end": 1797085814.648545,
+   "bytes": 122,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797085819.6702752,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797085821.0826051,
+   "end": 1797085824.0655322,
+   "bytes": 30687,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 108,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 11894,
+   "completion_tokens": 433,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797085824.8486059,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797085826.22506,
+   "end": 1797085832.7360606,
+   "bytes": 75946,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 269,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 21651,
+   "completion_tokens": 1168,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797085832.8727987,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 502,
+   "first_byte": 1797085833.0665293,
+   "end": 1797085833.0665293,
+   "bytes": 122,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797085838.0981138,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 502,
+   "first_byte": 1797085838.4824948,
+   "end": 1797085838.4835799,
+   "bytes": 122,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797085853.5088596,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797085854.7037375,
+   "end": 1797085856.5602791,
+   "bytes": 20710,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 73,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 22353,
+   "completion_tokens": 241,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1797085858.2058785,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 502,
+   "first_byte": 1797085858.3833613,
+   "end": 1797085858.3833613,
+   "bytes": 122,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797085863.38784,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797085864.7641377,
+   "end": 1797085888.089029,
+   "bytes": 265548,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 962,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 22692,
+   "completion_tokens": 3061,
+   "cached_tokens": 21680
+  },
+  {
+   "start": 1797085888.228728,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 502,
+   "first_byte": 1797085888.407844,
+   "end": 1797085888.408844,
+   "bytes": 122,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797085893.781537,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797085894.9122632,
+   "end": 1797085896.6519327,
+   "bytes": 23510,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 83,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 23212,
+   "completion_tokens": 291,
+   "cached_tokens": 21680
+  },
+  {
+   "start": 1797085898.2785056,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 502,
+   "first_byte": 1797085898.4660761,
+   "end": 1797085898.4660761,
+   "bytes": 122,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797085903.448295,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 502,
+   "first_byte": 1797085903.8295937,
+   "end": 1797085903.830247,
+   "bytes": 122,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1797085918.8334167,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797085919.8281636,
+   "end": 1797085926.352417,
+   "bytes": 91682,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 331,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 23978,
+   "completion_tokens": 1022,
+   "cached_tokens": 21680
+  },
+  {
+   "start": 1797085932.6064508,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797085933.6656084,
+   "end": 1797085943.7478004,
+   "bytes": 147158,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 533,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 26442,
+   "completion_tokens": 1766,
+   "cached_tokens": 21680
+  },
+  {
+   "start": 1797085943.7634306,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797085945.9797773,
+   "end": 1797085950.6974137,
+   "bytes": 26270,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 85,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 26885,
+   "completion_tokens": 880,
+   "cached_tokens": 26016
+  },
+  {
+   "start": 1797085950.7373316,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797085952.2529514,
+   "end": 1797085952.7155812,
+   "bytes": 3542,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 11,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 27637,
+   "completion_tokens": 81,
+   "cached_tokens": 26016
+  },
+  {
+   "start": 1797085954.883701,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797085956.1783633,
+   "end": 1797085956.8060966,
+   "bytes": 8522,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 29,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 27836,
+   "completion_tokens": 111,
+   "cached_tokens": 26016
+  },
+  {
+   "start": 1797085956.9779124,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797085958.3193038,
+   "end": 1797085963.0242734,
+   "bytes": 59351,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 217,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 28501,
+   "completion_tokens": 732,
+   "cached_tokens": 26016
+  },
+  {
+   "start": 1797085964.1645167,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797085964.529137,
+   "end": 1797085964.5760102,
+   "bytes": 1162,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 3,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 369,
+   "completion_tokens": 6,
+   "cached_tokens": 0
+  }
+ ]
+}

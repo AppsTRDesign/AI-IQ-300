@@ -1,14 +1,18 @@
-# Ajan karşılaştırması: AI IQ 300 ve Cline
+# Ajan karşılaştırması: AI IQ 300, Cline, OpenCode, Roo Code ve Continue
 
 [English](README.md)
 
-Kolaydan zora altı seviyede aynı 12 kodlama görevi; her görevde iki ajan aynı anda; aynı modeller sırayla. Hangi ajan
-işi gerçekten ne sıklıkla bitiriyor ve bunun maliyeti ne?
+Kodlama ajanları aynı görevlerde, aynı modelle, aynı ölçüm vekilinden geçerek. Sonuç ilk denemedir: hiçbir şey yeniden
+denenmez ya da düzeltilmez. Hangi ajan işi gerçekten ne sıklıkla bitiriyor ve bunun maliyeti ne? 1. ve 2. tur
+(2026-12-09 / 10) AI IQ 300'ü altı seviyedeki 12 görevde Cline ile karşılaştırdı. 2026-12-11'den beri her görevde beş
+ajan sırayla koşuyor; 3. tur (`r3`, 2026-12-12) hiçbir düzeltmenin göre ayarlanmadığı 20 görevden oluşuyor.
 
 - **Kurallar:** [METHODOLOGY.tr.md](METHODOLOGY.tr.md) (hiçbir sonuç görülmeden önce sabitlendi)
 - **Sonuçlar:** her koşu kendi klasöründe, liste [runs/INDEX.tr.md](runs/INDEX.tr.md); her birinde
   `report/report.tr.html` ve `report/REPORT.tr.md`
-- **Bulgular:** `FINDINGS.md` (koşuların hataları ve bulguları; yalnız İngilizce)
+- **Bulgular:** her turun bulduğu ve nasıl düzeltildiği, İngilizce ve Türkçe:
+  [FINDINGS.tr.md](FINDINGS.tr.md) (1-2. turlar, 1-35. maddeler), [FINDINGS2.tr.md](FINDINGS2.tr.md) (beş ajanlı
+  2. tur), [FINDINGS3.tr.md](FINDINGS3.tr.md) (3. tur ve son denetimler)
 
 ## Çalıştırma
 
@@ -39,6 +43,25 @@ $env:AGB_KEY_1 = "<birinci API anahtarı>"; $env:AGB_KEY_2 = "<ikinci API anahta
 - Başka ajanlar: `--agents aiiq,cline,...` `AGENT_TYPES` (benchmark_runner.py) içindeki her ajanı alır. Yeni bir
   ajan (opencode, ...) Cline'ın arayüzüne (`name`, `version`, `proxy_id`, `run`, `stop`) sahip bir sınıf ve
   oraya bir satırdır; sonuçları `results/<adı>/` altına gider, rapor onu sıradaki palet rengiyle ekler.
+
+## Yerel model, beş ajan
+
+```
+..\..\.venv\Scripts\python.exe setup_agents.py
+..\..\.venv\Scripts\agbpy.exe benchmark_runner.py --models ollama:cyber-coder-uncensored:latest --ollama-ctx 32768 --agents aiiq,cline --suite simple --timeout-scale 2 --label simple-cyber
+..\..\.venv\Scripts\agbpy.exe benchmark_runner.py --models ollama:cyber-coder-uncensored:latest --ollama-ctx 32768 --agents aiiq,cline,opencode,roo,continue --suite full --timeout-scale 2 --label full-5-agents
+```
+
+- `setup_agents.py` Cline, OpenCode, Roo Code ve Continue'yu denetler; eksik olanları kurar.
+- Yerel modelde anahtar gerekmez ve ajanlar sırayla koşar; `--ollama-ctx` hepsine aynı bağlam penceresini verir.
+  Ayrıntı: [METHODOLOGY.tr.md](METHODOLOGY.tr.md).
+- `--suite`: `default`, `simple`, `web`, `full`, `hidden`, `r3`.
+- `r3` (3. tur, 2026-12-12): hiçbir düzeltmenin ayarlanmadığı 20 görev. 12 yeni görev (`tasks/round3/`, denetimler
+  `validators/round3.py`): birim çevirici, INI'den tipli JSON'a, hız sınırlayıcı, bir betiği pakete bölme, yarış
+  durumu, kararsız testler, statik site üreteci, eski kodu Python 3.12'ye güncelleme, cron çözümleyici, web'den destek
+  bitiş tarihleri, web araştırmasından PDF rapor ve veriden Word + Excel belgeleri. Artı H7'nin 8 gizli görevi
+  (`tasks/hidden/`: Node.js, TypeScript, PHP, Java, CSV'den SQLite'a, Markdown raporu, bilinmeyen projede hata, uzun
+  rezervasyon paketi). Her görevin referans çözümü `selftest.py`'de tam puan alıyor.
 
 ## Yapı
 

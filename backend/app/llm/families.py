@@ -242,6 +242,13 @@ def resolve(model: str, routed: str | None = None) -> dict:
             "think_budget_key": prof.get("think_budget_key"), "text_format": prof.get("text_format") or ""}
 
 
+def resolve_id(model_id: str) -> dict:
+    """X6 (FINDINGS2 §A): the one way prompting, team and providers find a family - the model that last answered
+    this id (a router's header, or the response's `model` field), else the requested id itself."""
+    from .providers import ROUTED
+    return resolve(model_id, routed=ROUTED.get(model_id))
+
+
 def native_ok(model: str) -> bool | None:
     """True / False when the family says whether its function calling works, None when it has no opinion."""
     return family(model)[1].get("native")

@@ -42,7 +42,8 @@ def Q(name: str, ok: bool, info: str = "") -> Check:
 
 
 def seed_dir(task_id: str) -> Path:
-    for p in TASKS.glob(f"level-*/{task_id}/seed"):
+    for p in [*TASKS.glob(f"level-*/{task_id}/seed"), *TASKS.glob(f"hidden/{task_id}/seed"),
+              *TASKS.glob(f"round3/{task_id}/seed")]:
         return p
     return TASKS / "missing" / task_id / "seed"
 

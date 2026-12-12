@@ -1,0 +1,282 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "evren:auto",
+ "lang": "en",
+ "task": "r_web_eol",
+ "level": 2,
+ "rep": 1,
+ "timeout_s": 900,
+ "tags": [
+  "web"
+ ],
+ "started": "second",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "eol.json is a JSON object",
+   "ok": true,
+   "info": "{'python_3.9': '2025-10-31', 'node_18': '2025-04-30', 'source': 'https://devguid"
+  },
+  {
+   "cat": "F",
+   "name": "python_3.9 = 2025-10-31",
+   "ok": true,
+   "info": "2025-10-31"
+  },
+  {
+   "cat": "F",
+   "name": "node_18 = 2025-04-30",
+   "ok": true,
+   "info": "2025-04-30"
+  },
+  {
+   "cat": "R",
+   "name": "source is a web address",
+   "ok": true,
+   "info": "https://devguide.python.org/versions/ ; https://raw.githubusercontent.com/nodejs"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 09:17:03",
+ "status": "ok",
+ "wall_s": 34.6,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "fetch_url",
+   "args": {
+    "url": "https://devguide.python.org/versions/",
+    "query": "Python 3.9 end of life date"
+   },
+   "ok": true,
+   "web": true
+  },
+  {
+   "tool": "fetch_url",
+   "args": {
+    "url": "https://nodejs.org/en/about/previous-releases",
+    "query": "Node.js 18 end of life date"
+   },
+   "ok": true,
+   "web": true
+  },
+  {
+   "tool": "fetch_url",
+   "args": {
+    "query": "Node.js 18 end of life date",
+    "url": "https://endoflife.date/nodejs"
+   },
+   "ok": true,
+   "web": true
+  },
+  {
+   "tool": "fetch_url",
+   "args": {
+    "query": "Node.js 18 Hydrogen end of life 2025-04-30",
+    "url": "https://raw.githubusercontent.com/nodejs/Release/main/schedule.json"
+   },
+   "ok": true,
+   "web": true
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "eol.json"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "$d = Get-Content eol.json -Raw | ConvertFrom-Json; $d.PSObject.Properties | ForEach-Object { \"$($_.Name) = $($_.Value)\" }",
+   "out_head": "exit_code=0 state=exited\npython_3.9 = 2025-10-31\nnode_18 = 2025-04-30\nsource = https://devguide.python.org/versions/ ; https://raw.githubusercontent.com/nodejs/Release/main/schedule.json"
+  }
+ ],
+ "answer": "Researched and saved.\n\n**Findings (both already in the past — both versions are EOL today, 2026-12-12):**\n\n| Version | End of life | Source |\n|---|---|---|\n| Python 3.9 | **2025-10-31** (PEP 596, listed as end-of-life) | https://devguide.python.org/versions/ |\n| Node.js 18 \"Hydrogen\" | **2025-04-30** (`\"end\": \"2025-04-30\"`) | https://raw.githubusercontent.com/nodejs/Release/main/schedule.json |\n\nNotes: nodejs.org's own release table only shows the last release date for v18 (18.20.8, 27 Mar 2025) and the status \"EOL\"; the exact EOL date 2025-04-30 comes from the official nodejs/Release schedule.json, and https://endoflife.date/nodejs agrees (30 Apr 2025).\n\n**File written:** `eol.json` in the workspace — verified it parses as valid JSON with those three keys:\n\n```json\n{\n  \"python_3.9\": \"2025-10-31\",\n  \"node_18\": \"2025-04-30\",\n  \"source\": \"https://devguide.python.org/versions/ ; https://raw.githubusercontent.com/nodejs/Release/main/schedule.json\"\n}\n```",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "assistant",
+  "assistant"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 7,
+  "prompt_tokens": 60790,
+  "completion_tokens": 1548,
+  "cached_tokens": 32000,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 5.7,
+  "models": [
+   "auto"
+  ],
+  "routed_models": {
+   "qwen/qwen3.8-flash-next": 6,
+   "qwen/qwen3-vl-30b-a3b": 1
+  },
+  "answered_models": [
+   "qwen3-vl-30b",
+   "qwen3.8-flash-next"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797056187.1969001,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056188.5787165,
+   "end": 1797056190.6506515,
+   "bytes": 13380,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 57,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 4671,
+   "completion_tokens": 160,
+   "cached_tokens": 0,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056190.6662111,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056191.6884127,
+   "end": 1797056194.5369382,
+   "bytes": 10198,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 39,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 5680,
+   "completion_tokens": 144,
+   "cached_tokens": 0,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056194.9962394,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056195.6844316,
+   "end": 1797056201.472376,
+   "bytes": 28421,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 121,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 8487,
+   "completion_tokens": 369,
+   "cached_tokens": 3200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056202.1154032,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056202.9972303,
+   "end": 1797056209.383307,
+   "bytes": 26508,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 112,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 13480,
+   "completion_tokens": 336,
+   "cached_tokens": 6400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056209.4144907,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056210.2141643,
+   "end": 1797056211.7622952,
+   "bytes": 6733,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 24,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 13974,
+   "completion_tokens": 88,
+   "cached_tokens": 11200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056212.0591803,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056212.6750185,
+   "end": 1797056221.071397,
+   "bytes": 32718,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 146,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 14146,
+   "completion_tokens": 436,
+   "cached_tokens": 11200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797056221.6001353,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797056221.9440286,
+   "end": 1797056222.5495179,
+   "bytes": 3906,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 16,
+   "answered_model": "qwen3-vl-30b",
+   "prompt_tokens": 352,
+   "completion_tokens": 15,
+   "cached_tokens": 0,
+   "routed_model": "qwen/qwen3-vl-30b-a3b"
+  }
+ ]
+}

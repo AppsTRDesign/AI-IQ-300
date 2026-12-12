@@ -14,6 +14,14 @@ from ..tools.browser_tools import BROWSER_TOOLS
 from .prompts import *  # noqa: F401,F403
 from .prompts import RULE_TOPICS
 
+# Microsoft Word as a document, not the English word "word". FINAL check 2026-12-12: "word frequency" (h_js_wordfreq)
+# read as "make a Word file": the app told both models "did not find *.docx - make it now" and 120B made an unasked
+# wordfreq-report.docx. Word counts when named as a file or format: docx / doc, MS Word, "Word document / file /
+# format", "as / in / into a Word", "Word olarak / dosyası / belgesi / formatında", "Word'e / Word'de".
+WORD_DOC = (r"\bdocx?\b|\b(?:ms|microsoft)\s+word\b|\bword\s+(?:document|doc|file|format|belge|dosya|[çc][ıi]kt|"
+            r"olarak|format|bi[çc]im|ile\b)|\b(?:as|in|into|to)\s+(?:an?\s+)?word\b(?!\s+(?:count|frequenc|list|order))|"
+            r"\bword['’](?:e|a|de|da|den|dan|ye)\b|\bword\s+ve\s+pdf|\bpdf\s+(?:ve|and|or|veya)\s+word\b")
+
 # Language names for the reply-language rule.
 LANG_NAMES = {"tr": "Turkish (Türkçe)", "en": "English", "de": "German (Deutsch)", "fr": "French (Français)",
               "es": "Spanish (Español)", "it": "Italian (Italiano)", "pt": "Portuguese (Português)",
@@ -256,8 +264,11 @@ GROUP_WORDS = {
     "places": re.compile(
         r"yak[ıi]n|nerede|harita|konum|mekan|restoran|kafe|cafe|otel|eczane|ma[ğg]aza|adres|semt|il[çc]e|mahalle|"
         r"\bnear|\bmap|location|venue|restaurant|hotel|pharmacy|store|address|place|rakip|competitor", re.I),
-    "docs": re.compile(r"pdf|word|docx|excel|xlsx|pptx|powerpoint|sunum|belge|d[öo]k[üu]man|rapor|tablo|slayt|"
-                       r"document|report|spreadsheet|presentation|slide", re.I),
+    # A file name (report.py, bug_report.md, rapor.txt) is not a document request: the group's tools went into every
+    # request of code tasks that only named such a file (final check 2026-12-12).
+    "docs": re.compile(r"pdf|" + WORD_DOC + r"|excel|xlsx|pptx|powerpoint|sunum|belge|d[öo]k[üu]man|"
+                       r"(?<![\w.])(?:rapor|report)(?![\w.]*\.\w)|tablo|slayt|document|spreadsheet|presentation|slide",
+                       re.I),
     "memory": re.compile(r"hat[ıi]rla|unutma|her\s*zaman|bundan\s*sonra|kural|remember|always|from\s*now\s*on|rule|"
                          r"skill|yetenek|ajan|agent|katalog|catalog|"
                          # questions about earlier work of the chat (the ledger's recall tool)
@@ -509,6 +520,12 @@ ERROR_PLAYBOOK = [
     (re.compile(r"certificate verify failed|SSL: |CERT_|self[- ]signed certificate", re.I),
      "A TLS / certificate error: retry with the tool's own trusted source, update the CA bundle (pip install certifi), "
      "or download the file with fetch_url save=... instead."),
+    # FINDINGS2 E3b (2026-12-11): curl -d "{\"title\": ...}" on Windows - the shell breaks the quotes inside the
+    # JSON, curl takes the pieces for URLs (exit code 3 / 6), and a weak model ran the same batch 13 times.
+    (re.compile(r"curl: \((?:3|6)\)|unmatched (?:close )?brace in URL|URL (?:using bad/illegal format|rejected)", re.I),
+     "curl split the JSON body: on Windows the shell drops or breaks the quotes inside -d \"{...}\", so curl read "
+     "parts of it as URLs. Write the body to a file and send it with -d @body.json (and -H \"Content-Type: "
+     "application/json\"), or make the request from a short Python script (urllib.request)."),
     (re.compile(r"timed out|timeout|took too long", re.I),
      "It ran out of time: a server or watcher must use `start`, not `run`; a long install needs a longer timeout or "
      "a smaller step; check the network once."),
@@ -527,18 +544,34 @@ NOT_FOUND = re.compile(r"No such file|can'?t open file|cannot find|could not fin
                        r"bulunam|mevcut de[ğg]il|bulunmuyor|ObjectNotFound|FileNotFoundError|ENOENT", re.I)
 
 
-def _unread_files(text: str, root: Path, messages: list[dict]) -> list[str]:
-    """Existing files the user names in this request whose content is not in the conversation yet."""
-    seen = "\n".join(m.get("content") or "" for m in messages if isinstance(m.get("content"), str))
-    out = []
-    for name in dict.fromkeys(FILE_NAME.findall(text)):
+def input_files(text: str, root: Path, before: float) -> dict[str, Path]:
+    """Files the request names that were already there when the task started (its inputs), name -> path. A file
+    the task creates is not an input: its content is the model's own."""
+    out = {}
+    for name in dict.fromkeys(FILE_NAME.findall(text or "")):
         try:
             f = (root / name).resolve()
-            if f.is_file() and root.resolve() in f.parents and f"[Attached file: {name}" not in seen:
-                out.append(name)
+            if f.is_file() and root.resolve() in f.parents and f.stat().st_mtime < before and f.stat().st_size > 0:
+                out[name] = f
         except OSError:
             continue
-    return out[:3]
+    return dict(list(out.items())[:5])
+
+
+def content_lines(path: Path, n: int = 5) -> list[str]:
+    """A few distinctive lines of a text file: one of them in a tool result or message means its content reached the
+    model (FINDINGS2 E2: file access - a command that only names the file - is not content exposure)."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            head = fh.read(20_000)
+    except OSError:
+        return []
+    lines = [ln.strip() for ln in head.splitlines() if len(ln.strip()) >= 12]
+    return lines[:n]
+
+
+def shows_content(text: str, lines: list[str]) -> bool:
+    return bool(text) and any(ln in text for ln in lines)
 
 
 # Questions whose answer changes over time or that ask for sources: answering them from memory invents facts.
@@ -562,7 +595,10 @@ def is_knowledge_question(text: str) -> bool:
 # A reply that only announces the next step ("Now I'll create the routes.") means the model stopped mid-task.
 ANNOUNCE = re.compile(r"(şimdi|ardından|sonra|sıradaki|devam|now|next|then|let me|i'?ll|i will|i'm going to)\b.{0,160}"
                       r"(\w+(uyorum|üyorum|ıyorum|iyorum|ayım|eyim|acağım|eceğim)\b|let me|i'?ll|i will|going to)|"
-                      r"(oluştur|yaz|ekl|kur|başl|geç|düzenl|devam ed)\w*(uyorum|üyorum|ıyorum|iyorum|ayım|eyim|acağım|"
+                      # oku/incele/bak/çalıştır/test et (2026-12-10: Cyber Coder on llama.cpp ended a task with only
+                      # "`notes.txt` dosyasını okuyorum." and no tool call)
+                      r"(oluştur|yaz|ekl|kur|başl|geç|düzenl|devam ed|ok|incel|bak|kontrol ed|çalıştır|test ed|"
+                      r"güncell|indir|ara)\w*(uyorum|üyorum|ıyorum|iyorum|ayım|eyim|acağım|"
                       r"eceğim)\W*$|:\s*$|(^|[.!]\s+)(now,? |next,? )?(let me|i'?ll|i will|i'm going to)\b[^.!?]*[.!]?\s*$",
                       re.I | re.S)
 
@@ -573,7 +609,7 @@ PROMISE = _extend(re.compile(
     r"olu[şs]turuluyor|haz[ıi]rlan[ıi]yor|ekleniyor|[üu]retiliyor|ba[şs]lat[ıi]yorum|ba[şs]l[ıi]yorum|olu[şs]turuyorum|"
     r"haz[ıi]rl[ıi]yorum|\w+(aca[ğg][ıi]m|ece[ğg]im|ay[ıi]m|eyim)\b|birka[çc]\s+(saniye|dakika)|l[üu]tfen\s+bekle|"
     r"please\s+wait|\b(is|are)\s+being\s+(created|generated|prepared|added)|\bi\s*(am|'m)\s+(now\s+)?(creating|generating|"
-    r"preparing|starting|working)|\bi\s*('ll|\s+will)\b|this\s+(may|might|will)\s+take|working\s+on\s+it", re.I), "announce")
+    r"preparing|starting|working|reading|checking|opening|running|looking\s+at)\b|\bi\s*('ll|\s+will)\b|this\s+(may|might|will)\s+take|working\s+on\s+it", re.I), "announce")
 
 
 # The request asks for a picture in the result (a chart, graph, image, logo...).
@@ -654,7 +690,7 @@ def asked_documents(request: str) -> list[str]:
     return [kind for rx, _exts, kind in DELIVERABLES if rx.search(request)]
 DELIVERABLES = [
     (re.compile(r"\bpdf\b", re.I), (".pdf",), "pdf"),
-    (re.compile(r"\bword\b|\bdocx\b", re.I), (".docx", ".doc", ".odt"), "docx"),
+    (re.compile(WORD_DOC, re.I), (".docx", ".doc", ".odt"), "docx"),
     (re.compile(r"\bexcel\b|\bxlsx\b|elektronik tablo|\bspreadsheet", re.I), (".xlsx", ".xls", ".csv", ".ods"), "xlsx"),
     (re.compile(r"power\s?point|\bpptx\b|slayt|\bslides\b", re.I), (".pptx", ".odp"), "pptx"),
 ]
@@ -824,7 +860,10 @@ def missing_deliverables(request: str, answer: str, root: Path, since: float) ->
     # not a claim: the lines that say so are left out (the model was told "your answer is false" for telling the truth).
     # By clause, not by line: "tests: failed=0; rapor.pdf hazır" dropped the whole line and missed a false claim.
     prose = "\n".join(" ".join(c for c in CLAUSE.split(ln) if not NOT_MADE.search(c)) for ln in prose.splitlines())
-    names = {Path(n.replace("\\", "/")).name: n for n in CLAIMED_FILE.findall(prose)}
+    # A file outside the project (a smoke test's `$env:TEMP/ettest/out.csv`, /tmp/x.json, C:\...) is no deliverable:
+    # 120B was held with "not created: TEMP/ettest/out.csv" over a temp file its own test had removed (2026-12-11).
+    names = {Path(n.replace("\\", "/")).name: n for n in CLAIMED_FILE.findall(prose)
+             if not re.match(r"(?i)(?:\$env:|%)?(?:temp|tmp)%?[\\/]|[a-z]:[\\/]|[\\/]|~[\\/]", n.strip("`'\""))}
     # A file the answer names must exist on disk, also when the request named it (asking for videos/x.mp4 and then
     # claiming it was made, with no such file, was exactly the false claim this check exists for).
     out += [n for n in names.values() if not _on_disk(root, n, strict=False)]
@@ -1321,7 +1360,7 @@ def language_rule(code: str, lean: bool = False) -> str:
             f"The agent, skill and instruction texts above may be written in other languages (English, Chinese, ...); "
             f"follow what they say, but they never change the reply language: always answer in {name}.")
 
-__all__ = ['plan_steps', 'request_steps', 'request_parts', 'error_playbook', 'ERROR_PLAYBOOK', 'NOT_FOUND', 'LANG_NAMES', 'SCRIPTS', 'TR_CHARS', 'TR_WORDS', 'EN_WORDS', '_CJK', '_load_intents', 'INTENTS', 'intent_alt', '_extend', '_lang_rx', 'LANG_WORD_RX', '_lang_counts', 'reply_language', 'SMALL_TALK', 'ACTION', 'WORK', 'QUESTION', 'CORE_TOOLS', 'WEB_WORDS', 'GROUP_TOOLS', 'GROUPED', 'GROUP_WORDS', 'tool_groups', 'STRONG_BROWSER', 'BROWSER_WORDS', 'CODE_NOT_RUN', 'HOWTO', 'SHELL_FENCES', 'FENCE', 'CMD_START', 'fenced_commands', 'is_small_talk', 'FILE_NAME', '_unread_files', 'CURRENT_INFO', 'needs_research', 'is_knowledge_question', 'ANNOUNCE', 'PROMISE', 'is_promise', 'is_announcement', 'FILE_CLAIM', 'ACTION_ECHO', 'CHANGE_REQUEST', 'CHANGE_CLAIM', 'FILE_EDIT_ASK', 'FILE_REF', 'DELIVER_VERB', 'DELIVERABLES', 'CLAIMED_FILE', '_shown_files', 'tool_hint', 'missing_deliverables', 'FOREIGN_SCRIPT', 'TRANSLATE_HINT', 'LATIN_LANGS', 'CONTINUE_WORDS', 'wrong_language', '_LANG_FILES', 'ui_text', 'think_reply_reminder', 'language_rule', 'SKILL_COMPANIONS', 'groups_of', 'DELIVER_FORMAT', 'asked_documents']
+__all__ = ['plan_steps', 'request_steps', 'request_parts', 'error_playbook', 'ERROR_PLAYBOOK', 'NOT_FOUND', 'LANG_NAMES', 'SCRIPTS', 'TR_CHARS', 'TR_WORDS', 'EN_WORDS', '_CJK', '_load_intents', 'INTENTS', 'intent_alt', '_extend', '_lang_rx', 'LANG_WORD_RX', '_lang_counts', 'reply_language', 'SMALL_TALK', 'ACTION', 'WORK', 'QUESTION', 'CORE_TOOLS', 'WEB_WORDS', 'GROUP_TOOLS', 'GROUPED', 'GROUP_WORDS', 'tool_groups', 'STRONG_BROWSER', 'BROWSER_WORDS', 'CODE_NOT_RUN', 'HOWTO', 'SHELL_FENCES', 'FENCE', 'CMD_START', 'fenced_commands', 'is_small_talk', 'FILE_NAME', 'CURRENT_INFO', 'needs_research', 'is_knowledge_question', 'ANNOUNCE', 'PROMISE', 'is_promise', 'is_announcement', 'FILE_CLAIM', 'ACTION_ECHO', 'CHANGE_REQUEST', 'CHANGE_CLAIM', 'FILE_EDIT_ASK', 'FILE_REF', 'DELIVER_VERB', 'DELIVERABLES', 'CLAIMED_FILE', '_shown_files', 'tool_hint', 'missing_deliverables', 'FOREIGN_SCRIPT', 'TRANSLATE_HINT', 'LATIN_LANGS', 'CONTINUE_WORDS', 'wrong_language', '_LANG_FILES', 'ui_text', 'think_reply_reminder', 'language_rule', 'SKILL_COMPANIONS', 'groups_of', 'DELIVER_FORMAT', 'asked_documents']
 
 # The request asks to run the tests / show they pass ("then run the tests and show they pass", "testleri çalıştır").
 ASKS_TESTS = re.compile(r"\b(?:run|execute|show)\b[^.\n]{0,40}\btests?\b|\btests?\b[^.\n]{0,30}\bpass|"

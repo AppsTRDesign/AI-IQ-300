@@ -1,0 +1,720 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "lang": "en",
+ "task": "r_cron",
+ "level": 6,
+ "rep": 1,
+ "timeout_s": 2400,
+ "tags": [],
+ "started": "first",
+ "api_key": "key-aiiq",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "cronexpr.py exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_next_run[case00]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_next_run[case01]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_next_run[case02]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_next_run[case03]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_next_run[case04]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_next_run[case05]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_next_run[case06]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_next_run[case07]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_next_run[case08]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_next_run[case09]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_next_run[case10]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_next_run[case11]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_next_run[case12]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_invalid[bad00]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_invalid[bad01]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_invalid[bad02]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_invalid[bad03]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_invalid[bad04]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_invalid[bad05]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_invalid[bad06]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_invalid[bad07]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_invalid[bad08]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_invalid[bad09]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_invalid[bad10]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_invalid[bad11]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "CLI prints the next 5 times",
+   "ok": true,
+   "info": "2026-12-11T17:45 2026-12-14T09:00 2026-12-14T09:15 2026-12-14T09:30 2026-12-14T09:45"
+  },
+  {
+   "cat": "F",
+   "name": "CLI error: stderr and exit 2",
+   "ok": true,
+   "info": "rc=2"
+  },
+  {
+   "cat": "R",
+   "name": "own tests written",
+   "ok": true,
+   "info": "test_cronexpr.py"
+  },
+  {
+   "cat": "Q",
+   "name": "standard library only",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 03:23:47",
+ "status": "ok",
+ "wall_s": 194.4,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "cronexpr.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "test_cronexpr.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "timeout": "120"
+   },
+   "ok": false,
+   "web": false,
+   "command": "python -m unittest test_cronexpr -v",
+   "out_head": "exit_code=1 state=failed\n[stderr] test_error_exit_code (test_cronexpr.CLITests.test_error_exit_code) ... ok\n[stderr] test_next_five (test_cronexpr.CLITests.test_next_five) ... ok\n[stderr] test_wrong_arg_count (test_cronexpr.CLITests.test_wrong_arg_count) ... ok\n[stderr] test_day_names (test_cronexpr",
+   "out_tail": "check(self, expr, after, expected):\n>   20 |         self.assertEqual(next_run(expr, dt(after)), dt(expected))\n    21 | \n    22 |     # ----- every N minutes -----\n    23 |     def test_every_five_minutes(self):\n    24 |         self.check(\"*/5 * * * *\", \"2026-12-12T03:20:00\", \"2026-12-12T03:25:00\")",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ 19 |     def check(self, expr, after, expected): ⏎ >   20 |         self.assertEqual(next_run(expr, dt(after)), dt(expected)) ⏎ 21 | ⏎ 22 |     # ----- every N minutes ----- ⏎ 23 |     def test_every_five_minutes(self): ⏎ 24 |         self.check(\"*/5 * * * *\", \"2026-12-12T03:20:00\", \"2026-12-12T03:25:00\")"
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "test_cronexpr.py",
+    "old": "        self.check(\"30 4 1-15 * *\", \"2026-12-10T03:20:00\", \"2026-12-11T04:30:00\")",
+    "new": "        self.check(\"30 4 1-15 * *\", \"2026-12-10T03:20:00\", \"2026-12-10T04:30:00\")"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "timeout": "120"
+   },
+   "ok": false,
+   "web": false,
+   "command": "python -m unittest test_cronexpr -v",
+   "out_head": "exit_code=1 state=failed\n[stderr] test_error_exit_code (test_cronexpr.CLITests.test_error_exit_code) ... ok\n[stderr] test_next_five (test_cronexpr.CLITests.test_next_five) ... ok\n[stderr] test_wrong_arg_count (test_cronexpr.CLITests.test_wrong_arg_count) ... ok\n[stderr] test_day_names (test_cronexpr",
+   "out_tail": "check(self, expr, after, expected):\n>   20 |         self.assertEqual(next_run(expr, dt(after)), dt(expected))\n    21 | \n    22 |     # ----- every N minutes -----\n    23 |     def test_every_five_minutes(self):\n    24 |         self.check(\"*/5 * * * *\", \"2026-12-12T03:20:00\", \"2026-12-12T03:25:00\")",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ 19 |     def check(self, expr, after, expected): ⏎ >   20 |         self.assertEqual(next_run(expr, dt(after)), dt(expected)) ⏎ 21 | ⏎ 22 |     # ----- every N minutes ----- ⏎ 23 |     def test_every_five_minutes(self): ⏎ 24 |         self.check(\"*/5 * * * *\", \"2026-12-12T03:20:00\", \"2026-12-12T03:25:00\")"
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "test_cronexpr.py",
+    "new": "        self.check(\"30 4 1-15 * *\", \"2026-12-15T03:20:00\", \"2026-12-15T04:30:00\")",
+    "old": "        self.check(\"30 4 1-15 * *\", \"2026-12-15T03:20:00\", \"2027-01-01T04:30:00\")"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "timeout": "120"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -m unittest test_cronexpr -v",
+   "out_head": "exit_code=0 state=exited\n[stderr] test_error_exit_code (test_cronexpr.CLITests.test_error_exit_code) ... ok\n[stderr] test_next_five (test_cronexpr.CLITests.test_next_five) ... ok\n[stderr] test_wrong_arg_count (test_cronexpr.CLITests.test_wrong_arg_count) ... ok\n[stderr] test_day_names (test_cronexpr",
+   "out_tail": "stderr] test_specific (test_cronexpr.NextRunTests.test_specific) ... ok\n[stderr] test_strictly_after (test_cronexpr.NextRunTests.test_strictly_after) ... ok\n[stderr] \n[stderr] ----------------------------------------------------------------------\n[stderr] Ran 15 tests in 0.255s\n[stderr] \n[stderr] OK"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "timeout": "30"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python cronexpr.py \"*/5 * * * *\" \"2026-12-12T03:20\" && python cronexpr.py \"60 * * * *\" \"2026-12-12T03:20\"; echo \"exit: $?\"",
+   "out_head": "exit_code=0 state=exited\n2026-12-12T03:25\n2026-12-12T03:30\n2026-12-12T03:35\n2026-12-12T03:40\n2026-12-12T03:45\n[stderr] error: value out of range [0-59]: '60'\nexit: False"
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "cronexpr.py",
+    "lines": "55-80"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "cronexpr.py",
+    "old": "            try:\n                step = int(step_s)\n            except ValueError:\n                raise ValueError(f\"invalid step: {step_s!r}\")",
+    "new": "            try:\n                step = int(step_s)\n            except ValueError as err:\n                raise ValueError(f\"invalid step: {step_s!r}\") from err"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "timeout": "30"
+   },
+   "ok": false,
+   "web": false,
+   "command": "ruff check cronexpr.py test_cronexpr.py",
+   "out_head": "exit_code=1 state=failed\nF541 [*] f-string without any placeholders\n  --> cronexpr.py:43:26\n   |\n41 |     token = token.strip()\n42 |     if token == \"\":\n43 |         raise ValueError(f\"empty value\")\n   |                          ^^^^^^^^^^^^^^\n44 |     if _NUM.fullmatch(token):\n45 |         return i",
+   "out_tail": "ession(expr):\n    92 |     if not isinstance(expr, str):\n>   93 |         raise ValueError(\"expression must be a string\")\n    94 |     fields = expr.split()\n    95 |     if len(fields) != 5:\n    96 |         raise ValueError(f\"expected 5 fields, got {len(fields)}: {expr!r}\")\n    97 |     parsed = []",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ 92 |     if not isinstance(expr, str): ⏎ >   93 |         raise ValueError(\"expression must be a string\") ⏎ 94 |     fields = expr.split() ⏎ 95 |     if len(fields) != 5: ⏎ 96 |         raise ValueError(f\"expected 5 fields, got {len(fields)}: {expr!r}\") ⏎ 97 |     parsed = []"
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "cronexpr.py",
+    "old": "        raise ValueError(f\"empty value\")",
+    "new": "        raise ValueError(\"empty value\")"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "test_cronexpr.py",
+    "old": "            with self.subTest(expr=expr):\n                with self.assertRaises(ValueError):\n                    next_run(expr, dt(\"2026-12-12T03:20:00\"))",
+    "new": "            with self.subTest(expr=expr), self.assertRaises(ValueError):\n                next_run(expr, dt(\"2026-12-12T03:20:00\"))"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "test_cronexpr.py",
+    "old": "        return subprocess.run(\n            [sys.executable, str(SCRIPT), *args],\n            capture_output=True, text=True,\n        )",
+    "new": "        return subprocess.run(\n            [sys.executable, str(SCRIPT), *args],\n            check=False, capture_output=True, text=True,\n        )"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "timeout": "30"
+   },
+   "ok": false,
+   "web": false,
+   "command": "ruff check cronexpr.py test_cronexpr.py",
+   "out_head": "exit_code=1 state=failed\nTRY004 Prefer `TypeError` exception for invalid type\n  --> cronexpr.py:93:9\n   |\n91 | def parse_expression(expr):\n92 |     if not isinstance(expr, str):\n93 |         raise ValueError(\"expression must be a string\")\n   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n",
+   "out_tail": "ter, datetime):\n>  113 |         raise ValueError(\"after must be a datetime\")\n   114 |     minutes, hours, doms, months, dows, dom_all, dow_all = parse_expression(expr)\n   115 |     sorted_minutes = sorted(minutes)\n   116 |     sorted_hours = sorted(hours)\n   117 |     sorted_months = sorted(months)",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ 112 |     if not isinstance(after, datetime): ⏎ >  113 |         raise ValueError(\"after must be a datetime\") ⏎ 114 |     minutes, hours, doms, months, dows, dom_all, dow_all = parse_expression(expr) ⏎ 115 |     sorted_minutes = sorted(minutes) ⏎ 116 |     sorted_hours = sorted(hours) ⏎ 117 |     sorted_months = sorted(months)"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "timeout": "120"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -m unittest test_cronexpr -v",
+   "out_head": "exit_code=0 state=exited\n[stderr] test_error_exit_code (test_cronexpr.CLITests.test_error_exit_code) ... ok\n[stderr] test_next_five (test_cronexpr.CLITests.test_next_five) ... ok\n[stderr] test_wrong_arg_count (test_cronexpr.CLITests.test_wrong_arg_count) ... ok\n[stderr] test_day_names (test_cronexpr",
+   "out_tail": "stderr] test_specific (test_cronexpr.NextRunTests.test_specific) ... ok\n[stderr] test_strictly_after (test_cronexpr.NextRunTests.test_strictly_after) ... ok\n[stderr] \n[stderr] ----------------------------------------------------------------------\n[stderr] Ran 15 tests in 0.257s\n[stderr] \n[stderr] OK"
+  }
+ ],
+ "answer": "> ⚠️ Not finished (the app's own check):\n> - failing check: `ruff check cronexpr.py test_cronexpr.py`\n\nDone. All issues fixed, all 15 tests pass.\n\n**Summary of changes:**\n- `cronexpr.py:68` — B904 fixed: `raise ValueError(...) from err` inside the `except ValueError` clause.\n- `cronexpr.py:43` — F541 fixed: removed unnecessary `f` prefix from `raise ValueError(\"empty value\")`.\n- `test_cronexpr.py:98` — SIM117 fixed: combined nested `with self.subTest(...)` / `with self.assertRaises(...)` into one `with` statement.\n- `test_cronexpr.py:106` — PLW1510 fixed: added explicit `check=False` to `subprocess.run`.\n\nThe two remaining TRY004 findings (prefer `TypeError` for invalid type) are intentionally left as `ValueError` because the spec requires invalid expressions to raise `ValueError`.\n\n**Final state:**\n- `cronexpr.py` — standard library only; `next_run(expr, after)` returns the first matching `datetime` strictly after `after` (seconds 0), supporting `*`, numbers, ranges `a-b`, comma lists, steps `*/n` and `a-b/n`, month/day names (any case), day-of-week `0` and `7` as Sunday, classic cron OR rule when both day fields are restricted, and `ValueError` on invalid input.\n- `test_cronexpr.py` — 15 tests, all passing.\n- CLI verified: prints 5 ISO times per line, stderr + exit code 2 on error.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "assistant",
+  "debugger",
+  "debugger",
+  "assistant",
+  "assistant",
+  "assistant",
+  "debugger",
+  "debugger",
+  "tools"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 16,
+  "prompt_tokens": 264530,
+  "completion_tokens": 27147,
+  "cached_tokens": 177776,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 1,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 15.4,
+  "models": [
+   "nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797034831.417379,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797034832.4932954,
+   "end": 1797034968.3829813,
+   "bytes": 1466745,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 5308,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 9081,
+   "completion_tokens": 21609,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797034968.555004,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797034969.4192672,
+   "end": 1797034969.7937388,
+   "bytes": 3500,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 11,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 14167,
+   "completion_tokens": 63,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797034970.8664863,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797034971.6194735,
+   "end": 1797034977.6127348,
+   "bytes": 21218,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 76,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 15818,
+   "completion_tokens": 423,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797034977.7339692,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797034978.7314625,
+   "end": 1797034978.997059,
+   "bytes": 1898,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 5,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 16092,
+   "completion_tokens": 52,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797034979.592234,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797034981.0955899,
+   "end": 1797034982.6730628,
+   "bytes": 10429,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 36,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 19328,
+   "completion_tokens": 277,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797034982.803421,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797034983.8745766,
+   "end": 1797034984.166995,
+   "bytes": 2162,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 6,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 19569,
+   "completion_tokens": 52,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1797034984.7638488,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797034985.563257,
+   "end": 1797034986.2912636,
+   "bytes": 4245,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 13,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 20064,
+   "completion_tokens": 139,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1797034986.716177,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797034988.1846628,
+   "end": 1797034991.7315078,
+   "bytes": 45243,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 167,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 15687,
+   "completion_tokens": 559,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797034991.9542365,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797034992.7463472,
+   "end": 1797034993.2337818,
+   "bytes": 5174,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 17,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 16224,
+   "completion_tokens": 92,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797034993.2494159,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797034994.5563219,
+   "end": 1797034999.3716295,
+   "bytes": 60304,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 215,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 18326,
+   "completion_tokens": 810,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797034999.941079,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797035000.7188368,
+   "end": 1797035002.06662,
+   "bytes": 17599,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 62,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 18502,
+   "completion_tokens": 235,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1797035002.3598678,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797035003.1527917,
+   "end": 1797035015.8538437,
+   "bytes": 152176,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 548,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 19805,
+   "completion_tokens": 2018,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1797035016.14644,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797035016.9559667,
+   "end": 1797035018.1847281,
+   "bytes": 4955,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 16,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 20388,
+   "completion_tokens": 93,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1797035018.412368,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797035019.2613354,
+   "end": 1797035021.0446818,
+   "bytes": 25777,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 91,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 21108,
+   "completion_tokens": 325,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1797035021.6474345,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797035022.8416617,
+   "end": 1797035025.0844717,
+   "bytes": 32159,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 119,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 19956,
+   "completion_tokens": 393,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797035025.478178,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797035025.8661273,
+   "end": 1797035025.928641,
+   "bytes": 1419,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key-aiiq",
+   "chunks": 4,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 415,
+   "completion_tokens": 7,
+   "cached_tokens": 0
+  }
+ ]
+}

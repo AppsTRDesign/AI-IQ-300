@@ -6,11 +6,27 @@ Every run has its own folder; a new run never changes an earlier one. Newest fir
 
 | Run | Date | Agents | Models | Tasks | Runs | Mean score | Report |
 |---|---|---|---|---|---|---|---|
+| 2026-12-12_1917_f3-final-550b | 2026-12-12 19:17 | AI IQ 300 1.2.0 | nemotron-3-ultra-550b-a55b | 10 | 10 | nemotron-3-ultra-550b-a55b: AI IQ 300 90.5 | [report](2026-12-12_1917_f3-final-550b/report/REPORT.md) |
+| 2026-12-12_1916_f3-final-120b | 2026-12-12 19:16 | AI IQ 300 1.2.0 | nemotron-3.5-super-vl-120b-a12b | 10 | 10 | nemotron-3.5-super-vl-120b-a12b: AI IQ 300 100.0 | [report](2026-12-12_1916_f3-final-120b/report/REPORT.md) |
+| 2026-12-12_1707_f3-check2-aiiq | 2026-12-12 17:07 | AI IQ 300 1.2.0 | nemotron-3.5-super-vl-120b-a12b, nemotron-3-ultra-550b-a55b | 20 | 40 | nemotron-3.5-super-vl-120b-a12b: AI IQ 300 100.0<br>nemotron-3-ultra-550b-a55b: AI IQ 300 90.4 | [report](2026-12-12_1707_f3-check2-aiiq/report/REPORT.md) |
+| 2026-12-12_1457_f3-check-aiiq | 2026-12-12 14:57 | AI IQ 300 1.2.0 | nemotron-3.5-super-vl-120b-a12b, nemotron-3-ultra-550b-a55b | 20 | 40 | nemotron-3.5-super-vl-120b-a12b: AI IQ 300 98.5<br>nemotron-3-ultra-550b-a55b: AI IQ 300 93.0 | [report](2026-12-12_1457_f3-check-aiiq/report/REPORT.md) |
+| 2026-12-12_0830_r3-evren (incomplete) | 2026-12-12 08:30 | AI IQ 300 1.2.0, Cline 3.0.76, OpenCode 2.4.5, Roo Code 0.1.17, Continue 1.5.47 | evren:auto | 20 | 60 | evren:auto: AI IQ 300 89.3, Cline 89.2, OpenCode 92.9, Roo Code 86.3, Continue 88.9 | [report](2026-12-12_0830_r3-evren/report/REPORT.md) |
+| 2026-12-12_0043_r3-nvidia | 2026-12-12 00:43 | AI IQ 300 1.2.0, Cline 3.0.76, OpenCode 2.4.5, Roo Code 0.1.17, Continue 1.5.47 | nemotron-3.5-super-vl-120b-a12b, nemotron-3-ultra-550b-a55b | 20 | 200 | nemotron-3.5-super-vl-120b-a12b: AI IQ 300 95.2, Cline 88.7, OpenCode 76.0, Roo Code 77.5, Continue 81.4<br>nemotron-3-ultra-550b-a55b: AI IQ 300 89.3, Cline 58.5, OpenCode 73.9, Roo Code 87.6, Continue 81.8 | [report](2026-12-12_0043_r3-nvidia/report/REPORT.md) |
+| 2026-12-11_0641_full5-nvidia | 2026-12-11 06:41 | AI IQ 300 1.2.0, Cline 3.0.76, OpenCode 2.4.5, Roo Code 0.1.17, Continue 1.5.47 | nemotron-3.5-super-vl-120b-a12b, nemotron-3-ultra-550b-a55b | 17 | 170 | nemotron-3.5-super-vl-120b-a12b: AI IQ 300 94.0, Cline 88.7, OpenCode 83.1, Roo Code 91.7, Continue 93.6<br>nemotron-3-ultra-550b-a55b: AI IQ 300 92.8, Cline 56.2, OpenCode 88.1, Roo Code 81.8, Continue 91.9 | [report](2026-12-11_0641_full5-nvidia/report/REPORT.md) |
+| 2026-12-10_2054_simple-cyber | 2026-12-10 20:54 | AI IQ 300 1.2.0, Cline 3.0.76 | ollama:agb-cyber-coder-uncensored-32k | 8 | 16 | ollama:agb-cyber-coder-uncensored-32k: AI IQ 300 99.6, Cline 79.4 | [report](2026-12-10_2054_simple-cyber/report/REPORT.md) |
 | 2026-12-10_0420_after-findings-31-35 | 2026-12-10 04:20 | AI IQ 300 1.0.1 (`4107a34`), Cline 3.0.76 | nemotron-3-ultra-550b-a55b, nemotron-3.5-super-vl-120b-a12b | 12 | 48 | nemotron-3-ultra-550b-a55b: AI IQ 300 97.1, Cline 87.9<br>nemotron-3.5-super-vl-120b-a12b: AI IQ 300 99.8, Cline 91.4 | [report](2026-12-10_0420_after-findings-31-35/report/REPORT.md) |
 | 2026-12-10_0242_after-findings-1-30 | 2026-12-10 02:42 | AI IQ 300 1.0.1, Cline 3.0.76 | nemotron-3-ultra-550b-a55b, nemotron-3.5-super-vl-120b-a12b | 12 | 48 | nemotron-3-ultra-550b-a55b: AI IQ 300 96.6, Cline 87.7<br>nemotron-3.5-super-vl-120b-a12b: AI IQ 300 94.3, Cline 93.8 | [report](2026-12-10_0242_after-findings-1-30/report/REPORT.md) |
 
 ## Notes
 
+- **2026-12-12_1917_f3-final-550b:** FINDINGS3 final: AI IQ only, 10 problem tasks, nvidia:nvidia/nemotron-3-ultra-550b-a55b on its own key, run in parallel with the other model
+- **2026-12-12_1916_f3-final-120b:** FINDINGS3 final: AI IQ only, 10 problem tasks, nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b on its own key, run in parallel with the other model
+- **2026-12-12_1707_f3-check2-aiiq:** FINDINGS3 second check after L1, L2: AI IQ only, r3, 120B then 550B, new key
+- **2026-12-12_1457_f3-check-aiiq:** FINDINGS3 fixes (F01, G1, F05, G3, G4, F02, F14) not yet live-tested: AI IQ only, r3, 120B then 550B
+- **2026-12-12_0830_r3-evren:** round 3 (r3, 20 tasks): evren:auto, 5 agents one after another, one shared key
+- **2026-12-12_0043_r3-nvidia:** round 3 (r3, 20 tasks): 120B then 550B, 5 agents one after another; AI IQ own key, others keys 1/2
+- **2026-12-11_0641_full5-nvidia:** Round 2: 5 agents one after another (2 s cooldown), full suite (12 + 5 web), NVIDIA Nemotron 3.5 120B + 3 Ultra 550B
+- **2026-12-10_2054_simple-cyber:** Round 1: simple tasks, AI IQ 300 vs Cline, Cyber Coder (CPU, 32K window, one after another)
 - **2026-12-10_0420_after-findings-31-35:** Run 4: after FINDINGS 31-35 were fixed. AI IQ 300 ran the code of commit 4107a34 (v1.1.0); VERSION still said 1.0.1 during the run, only the About page and docs changed after it.
 - **2026-12-10_0242_after-findings-1-30:** Run 3: after FINDINGS 1-30 were fixed; its own findings are FINDINGS 31-35.
 

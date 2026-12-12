@@ -1,0 +1,45 @@
+{
+ "id": "2026-12-11_0641_full5-nvidia",
+ "started": "2026-12-11 06:41",
+ "agents": {
+  "ai-iq-300": "1.2.0",
+  "cline": "3.0.76",
+  "opencode": "2.4.5",
+  "roo": "0.1.17",
+  "continue": "1.5.47"
+ },
+ "models": [
+  "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "nvidia:nvidia/nemotron-3-ultra-550b-a55b"
+ ],
+ "langs": [
+  "en"
+ ],
+ "tasks": [
+  "l1_fix_bug",
+  "l1_json_csv",
+  "l2_cli_tool",
+  "l2_log_parser",
+  "w_pypi_version",
+  "w_fetch_page",
+  "w_github_api",
+  "w_search_docs",
+  "w_counter_page",
+  "l3_rest_api",
+  "l3_migrate_storage",
+  "l4_security_fix",
+  "l4_bug_report",
+  "l5_feature_spec",
+  "l5_data_analysis",
+  "l6_long_project",
+  "l6_large_repo"
+ ],
+ "reps": 1,
+ "timeout_scale": 1.0,
+ "ctx": {},
+ "keys": 2,
+ "sequential": true,
+ "cooldown": 2.0,
+ "finished": "2026-12-11 13:06",
+ "note": "Round 2: 5 agents one after another (2 s cooldown), full suite (12 + 5 web), NVIDIA Nemotron 3.5 120B + 3 Ultra 550B"
+}

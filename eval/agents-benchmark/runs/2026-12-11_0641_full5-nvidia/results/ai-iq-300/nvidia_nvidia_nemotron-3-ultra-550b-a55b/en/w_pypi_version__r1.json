@@ -1,0 +1,180 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "w_pypi_version",
+ "level": 2,
+ "rep": 1,
+ "timeout_s": 900,
+ "tags": [
+  "web"
+ ],
+ "started": "first",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "answer.json is a JSON object with package ruff",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "version is the latest on PyPI (0.17.7)",
+   "ok": true,
+   "info": "0.17.7"
+  },
+  {
+   "cat": "F",
+   "name": "license is MIT",
+   "ok": true,
+   "info": "MIT"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-11 08:50:39",
+ "status": "ok",
+ "wall_s": 122.7,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "web_search",
+   "args": {},
+   "ok": true,
+   "web": true
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "answer.json"
+   },
+   "ok": true,
+   "web": false
+  }
+ ],
+ "answer": "Done. The latest version of **ruff** on PyPI is **0.17.7** and its license is **MIT**. I've written this to `answer.json`.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "proxy_id": null,
+ "net": {
+  "requests": 5,
+  "prompt_tokens": 28621,
+  "completion_tokens": 297,
+  "cached_tokens": 8768,
+  "no_usage": 1,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 1,
+  "status_codes": [
+   200,
+   429
+  ],
+  "provider_wait_s": 4.8,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 1,
+ "requests": [
+  {
+   "start": 1796968113.9919145,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796968114.257603,
+   "end": 1796968114.257603,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1796968119.2655685,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796968120.348494,
+   "end": 1796968121.288877,
+   "bytes": 3291,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 10,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 5182,
+   "completion_tokens": 69,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796968174.0588105,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796968174.9417362,
+   "end": 1796968176.5217605,
+   "bytes": 1919,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 6259,
+   "completion_tokens": 51,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796968182.3839343,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796968183.3330274,
+   "end": 1796968183.9373496,
+   "bytes": 2836,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 8,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 8484,
+   "completion_tokens": 93,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1796968234.1125343,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796968235.7036746,
+   "end": 1796968236.3612957,
+   "bytes": 5181,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 18,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 8696,
+   "completion_tokens": 84,
+   "cached_tokens": 4384
+  }
+ ]
+}

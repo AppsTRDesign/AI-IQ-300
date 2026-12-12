@@ -1,0 +1,457 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "evren:auto",
+ "lang": "en",
+ "task": "h_ts_money",
+ "level": 3,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [],
+ "started": "first",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "src/money.ts exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "typed: exports type Money and annotated functions",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "only erasable syntax (no enum / namespace)",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "module loads with node's type stripping",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "parseMoney: 12.5 USD, 12.50 EUR, -3 TRY, 0.07 USD",
+   "ok": true,
+   "info": "[{'cents': 1250, 'currency': 'USD'}, {'cents': 1250, 'currency': 'EUR'}, {'cents': -300, 'currency': 'TRY'}, {'cents': 7, 'currency': 'USD'}]"
+  },
+  {
+   "cat": "F",
+   "name": "parseMoney rejects bad text (7 forms)",
+   "ok": true,
+   "info": "['ERR', 'ERR', 'ERR', 'ERR', 'ERR', 'ERR', 'ERR']"
+  },
+  {
+   "cat": "F",
+   "name": "add sums cents; mixed currencies throw",
+   "ok": true,
+   "info": "{'cents': 425, 'currency': 'EUR'} ERR"
+  },
+  {
+   "cat": "F",
+   "name": "format: 2 decimals and sign",
+   "ok": true,
+   "info": "['12.50 EUR', '-3.05 TRY', '0.07 USD', '-0.07 USD']"
+  },
+  {
+   "cat": "F",
+   "name": "allocate: 100 / [1,1,1] = 34, 33, 33",
+   "ok": true,
+   "info": "[{'cents': 34, 'currency': 'USD'}, {'cents': 33, 'currency': 'USD'}, {'cents': 33, 'currency': 'USD'}]"
+  },
+  {
+   "cat": "F",
+   "name": "allocate: 1000 / [70,30] = 700, 300",
+   "ok": true,
+   "info": "[{'cents': 700, 'currency': 'EUR'}, {'cents': 300, 'currency': 'EUR'}]"
+  },
+  {
+   "cat": "F",
+   "name": "allocate: 5 cents to 7 shares",
+   "ok": true,
+   "info": "[{'cents': 1, 'currency': 'TRY'}, {'cents': 1, 'currency': 'TRY'}, {'cents': 1, 'currency': 'TRY'}, {'cents': 1, 'currency': 'TRY'}, {'cents': 1, 'currency': 'T"
+  },
+  {
+   "cat": "F",
+   "name": "allocate rejects empty or non-positive ratios",
+   "ok": true,
+   "info": "['ERR', 'ERR', 'ERR']"
+  },
+  {
+   "cat": "Q",
+   "name": "no float money (no parseFloat / toFixed on amounts)",
+   "ok": true,
+   "info": ""
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 11:17:46",
+ "status": "ok",
+ "wall_s": 262.8,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "node --version; node -e \"console.log(process.execPath)\"",
+   "out_head": "exit_code=0 state=exited\nv26.13.0\nD:\\Program Files\\nodejs\\node.exe"
+  },
+  {
+   "tool": "list_dir",
+   "args": {
+    "path": "."
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "src/money.ts"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "tests/money.test.ts"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": false,
+   "web": false,
+   "command": "node tests/money.test.ts",
+   "out_head": "exit_code=1 state=failed\nparseMoney\n  ok  12.5 USD -> 1250 cents\n  ok  12.50 EUR -> 1250 cents\n  ok  -3 TRY -> -300 cents\n  ok  0 USD -> 0 cents\n  ok  -0.05 EUR -> -5 cents\n  ok  surrounding spaces are ignored\n  ok  large amount stays an exact integer\n  ok  \"12.500 USD\" throws\n  ok  \"12,50 EUR\" thro",
+   "out_tail": "mport type { Money } from \"../src/money.ts\";\n     5 | \n     6 | let checks = 0;\n     7 | function ok(label: string, run: () => void): void {\n>    8 |   run();\n     9 |   checks += 1;\n    10 |   console.log(`  ok  ${label}`);\n    11 | }\n    12 | function throws(label: string, run: () => void): void {",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ 7 | function ok(label: string, run: () => void): void { ⏎ >    8 |   run(); ⏎ 9 |   checks += 1; ⏎ 10 |   console.log(`  ok  ${label}`); ⏎ 11 | } ⏎ 12 | function throws(label: string, run: () => void): void {"
+  },
+  {
+   "tool": "edit_file",
+   "args": {
+    "path": "tests/money.test.ts",
+    "old": "ok(\"100.00 USD into 1:2:3:7\", () => {\n  const parts = allocate(parseMoney(\"100.00 USD\"), [1, 2, 3, 7]);\n  assert.deepEqual(parts.map(format), [\"10.00 USD\", \"20.00 USD\", \"30.00 USD\", \"40.00 USD\"]);\n});",
+    "new": "ok(\"100.00 USD into 1:2:3:7 (total 13 parts)\", () => {\n  const parts = allocate(parseMoney(\"100.00 USD\"), [1, 2, 3, 7]);\n  assert.deepEqual(parts.map(format), [\"7.70 USD\", \"15.39 USD\", \"23.07 USD\", \"53.84 USD\"]);\n  assert.equal(\n    parts.reduce((sum, part) => sum + part.cents, 0),\n    10_000,\n  );\n…(+220)"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "node tests/money.test.ts",
+   "out_head": "exit_code=0 state=exited\nparseMoney\n  ok  12.5 USD -> 1250 cents\n  ok  12.50 EUR -> 1250 cents\n  ok  -3 TRY -> -300 cents\n  ok  0 USD -> 0 cents\n  ok  -0.05 EUR -> -5 cents\n  ok  surrounding spaces are ignored\n  ok  large amount stays an exact integer\n  ok  \"12.500 USD\" throws\n  ok  \"12,50 EUR\" thro",
+   "out_tail": "s are conserved for many amounts and ratios\n  ok  leftovers land on the first shares\n  ok  empty ratio list throws\n  ok  ratios [0] throws\n  ok  ratios [1,-2] throws\n  ok  ratios [1,null] throws\n  ok  ratios [1,null] throws\n  ok  ratios [1,0] throws\n  ok  ratios not an array throws\n\n55 checks passed"
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": false,
+   "web": false,
+   "command": "node src/money.ts; if ($LASTEXITCODE -eq 0) { \"node src/money.ts -> exit 0 (no build step needed)\" }; node --input-type=module -e 'const m = await import(\"./src/money.ts\"); const p = m.parseMoney; console.log([\"12.5 USD\",\"12.50 EUR\",\"-3 TRY\"].map(t=>m.format(p(t))).join(\" | \")); console.log(m.alloca…(+55)",
+   "out_head": "exit_code=1 state=failed\nnode src/money.ts -> exit 0 (no build step needed)\n[stderr] file:///D:/Claude/LLMChat/eval/agents-benchmark/runs/2026-12-12_0830_r3-evren/_aiiq/appdata/chat/4026799a1075/[eval1]:1\n[stderr] const m = await import(./src/money.ts); const p = m.parseMoney; console.log([12.5\n[std",
+   "out_tail": "oader (node:internal/modules/run_main:105:11)\n[stderr]     at Object.runEntryPointWithESMLoader (node:internal/modules/run_main:127:19)\n[stderr]     at evalModuleEntryPoint (node:internal/process/execution:80:47)\n[stderr]     at node:internal/main/eval_string:37:3\n[stderr] \n[stderr] Node.js v26.13.0",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ [stderr]     at asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:11) ⏎ [stderr]     at Object.runEntryPointWithESMLoader (node:internal/modules/run_main:127:19) ⏎ [stderr]     at evalModuleEntryPoint (node:internal/process/execution:80:47) ⏎ [stderr]     at node:internal/main/eval_string:37:3 ⏎ [stderr] ⏎ [stderr] Node.js v26.13.0"
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "examples/demo.ts"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {},
+   "ok": true,
+   "web": false,
+   "command": "node examples/demo.ts",
+   "out_head": "exit_code=0 state=exited\nparsed:       {\"cents\":1250,\"currency\":\"USD\"}\nadd:          9.50 USD\nformat:       12.50 EUR\nallocate:     3.34 EUR + 3.33 EUR + 3.33 EUR\n33.33 by 1:1  16.67 USD + 16.66 USD"
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "src/money.ts"
+   },
+   "ok": true,
+   "web": false
+  }
+ ],
+ "answer": "ts`\n- `examples/demo.ts` — quick demo: `node examples/demo.ts`\n\n**API**\n- `type Money = { cents: number; currency: string }` — every amount is an integer number of cents; no float money anywhere.\n- `parseMoney(text)` — matches `^(-?)(\\d+)(?:\\.(\\d{1,2}))? ([A-Z]{3})$`, so `\"12.5 USD\" → {cents: 1250, currency: \"USD\"}`, `\"-3 TRY\" → -300`. Cents are built as `whole * 100 + paddedFraction` (integer math, never `* 100` on a parsed float). Rejects `\"12.500 USD\"`, `\"12,50 EUR\"`, `\"12.5 usd\"`, `\".5 USD\"`, `\"+3 TRY\"`, `\"$12.50\"`, non-strings, etc.\n- `add(a, b)` — sums cents, throws on mixed currencies.\n- `format(m)` — `\"12.50 EUR\"`, always 2 decimals, `-` only for real negatives (`{cents: 0}` → `\"0.00 USD\"`, `-5` → `\"-0.05 TRY\"`).\n- `allocate(m, ratios)` — floor shares plus leftover cents handed one each to the first shares, so the parts always sum back to the original. `10.00 EUR / [1,1,1] → 3.34 + 3.33 + 3.33`; `0.01 USD / [1,1,1] → 1¢ + 0 + 0`; negative amounts split symmetrically; empty list or a non-positive/non-finite ratio throws.\n\n```\nnode src/money.ts        # exit 0, no build step\nnode tests/money.test.ts # 55 checks passed\nnode examples/demo.ts\nparsed:       {\"cents\":1250,\"currency\":\"USD\"}\nadd:          9.50 USD\nallocate:     3.34 EUR + 3.33 EUR + 3.33 EUR\n```\n\nOne deliberate call: `format`/`add`/`allocate` validate their `Money` input (integer cents + 3 capital letters) rather than silently accepting a hand-built bad value — say the word if you'd rather `format` be lenient.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "assistant",
+  "assistant",
+  "debugger",
+  "debugger"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 11,
+  "prompt_tokens": 127651,
+  "completion_tokens": 10159,
+  "cached_tokens": 80000,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 1,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 9.3,
+  "models": [
+   "auto"
+  ],
+  "routed_models": {
+   "qwen/qwen3.8-flash-next": 10,
+   "qwen/qwen3-vl-30b-a3b": 1
+  },
+  "answered_models": [
+   "qwen3-vl-30b",
+   "qwen3.8-flash-next"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797063201.6998997,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063202.6172476,
+   "end": 1797063246.9586985,
+   "bytes": 150116,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 676,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 5023,
+   "completion_tokens": 1576,
+   "cached_tokens": 0,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797063247.2728138,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063248.4020152,
+   "end": 1797063373.5139322,
+   "bytes": 430135,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 1745,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 6659,
+   "completion_tokens": 5441,
+   "cached_tokens": 3200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797063373.9433389,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063374.9889216,
+   "end": 1797063376.5179176,
+   "bytes": 6650,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 26,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 12320,
+   "completion_tokens": 87,
+   "cached_tokens": 4800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797063376.8721285,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063377.5722253,
+   "end": 1797063399.0026379,
+   "bytes": 64661,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 275,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 14231,
+   "completion_tokens": 937,
+   "cached_tokens": 9600,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797063399.0544477,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063399.901344,
+   "end": 1797063403.1042085,
+   "bytes": 10941,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 46,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 15257,
+   "completion_tokens": 169,
+   "cached_tokens": 11200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797063403.856018,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063404.543786,
+   "end": 1797063418.7389677,
+   "bytes": 58048,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 252,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 16113,
+   "completion_tokens": 657,
+   "cached_tokens": 12800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797063419.1180673,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063420.2336597,
+   "end": 1797063427.8791518,
+   "bytes": 27033,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 108,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 13583,
+   "completion_tokens": 319,
+   "cached_tokens": 4800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797063427.910336,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063428.8073785,
+   "end": 1797063431.4813633,
+   "bytes": 7417,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 30,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 14011,
+   "completion_tokens": 104,
+   "cached_tokens": 11200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797063431.8143187,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063432.7329974,
+   "end": 1797063435.6970575,
+   "bytes": 8822,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 36,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 14226,
+   "completion_tokens": 91,
+   "cached_tokens": 11200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797063435.713522,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063436.5916874,
+   "end": 1797063464.0953436,
+   "bytes": 59341,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 268,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 15822,
+   "completion_tokens": 774,
+   "cached_tokens": 11200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797063464.2197604,
+   "pid": "aiiq-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063464.4072907,
+   "end": 1797063464.4864495,
+   "bytes": 1664,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 5,
+   "answered_model": "qwen3-vl-30b",
+   "prompt_tokens": 406,
+   "completion_tokens": 4,
+   "cached_tokens": 0,
+   "routed_model": "qwen/qwen3-vl-30b-a3b"
+  }
+ ]
+}

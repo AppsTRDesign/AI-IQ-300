@@ -195,8 +195,34 @@ def _xml_function(raw: str) -> ToolCall | None:
     return ToolCall(m.group(1), {}, "", params)
 
 
+# P1 (FINDINGS2 §A, 2026-12-11): the Qwen3-Coder opener written in our tag style - the name quoted and/or attributes
+# in the tag: <function="write_file" path="library/storage.py">...  <function=run shell=python>migrate.py, alone or
+# inside <tool> / <tool_call>, closed by any of </function>, </tool>, </tool_call> in any order. The real XML dialect
+# (<function=NAME> with <parameter=...> children) has neither and stays with _xml_function.
+_FN_HEAD = re.compile(r'^(?:<tool(?:_call)?>\s*)?<function\s*=\s*(?:"([\w.-]+)"|\'([\w.-]+)\'|([\w.-]+))([^>]*)>', re.S)
+_FN_TAIL = re.compile(r'(?:\s*</(?:function|tools?|tool_call)>)+\s*$')
+
+
 def _normalize(raw: str) -> str:
-    """Variants weak models write for our tag: <tools ="x">, <tool="x">, <tools name="x">...</tools>."""
+    """Variants weak models write for our tag: <tools ="x">, <tool="x">, <tools name="x">...</tools>, and the mixed
+    <function="x" key="v">body form (P1)."""
+    if (m := _FN_HEAD.match(raw)) and (m.group(1) or m.group(2) or m.group(4).strip().rstrip("/")):
+        # A local model (Cyber Coder, step 9) wrote its storage.py this way and the parser dropped it without a word:
+        # read exactly like <tool name="x" key="v">body</tool>, so attributes, big attributes and parameter blocks in
+        # the body go the usual way.
+        name = m.group(1) or m.group(2) or m.group(3)
+        head = m.group(4).rstrip()
+        selfclose = head.endswith("/")
+        head = head[:-1].rstrip() if selfclose else head
+        body = _FN_TAIL.sub("", raw[m.end():])
+        return f'<tool name="{name}"{head}>{body}</tool>' if body.strip() or not selfclose else f'<tool name="{name}"{head}/>'
+    if re.match(r"<tool>\s*<function=", raw):
+        # <tool> around the real XML dialect: the inner call is the call
+        raw = re.sub(r"\s*</tool>\s*$", "", raw[len("<tool>"):].lstrip())
+    if re.match(r"<tool>\s*<tools?\s", raw):
+        # A bare <tool> wrapper around our own call (Cyber Coder, p1r2 2026-12-11): <tool>\n<tool name="edit_file" ...>
+        # body</tool>. The wrapper is noise; the call inside is the call.
+        raw = raw[len("<tool>"):].lstrip()
     raw = re.sub(r'^<tools?\s*=\s*["\']?([\w.-]+)["\']?(?=[\s>/])', r'<tool name="\1"', raw)
     raw = re.sub(r"^<tools\b", "<tool", raw)
     return re.sub(r"</tools>\s*$", "</tool>", raw)
@@ -278,7 +304,7 @@ def parse_tool(raw: str, names: set[str] | frozenset[str] = frozenset()) -> Tool
         except json.JSONDecodeError:
             args = None
         return ToolCall(m.group(1), {}, "", args) if m and isinstance(args, dict) else None
-    if "<function=" in raw:
+    if "<function=" in raw and not raw.startswith("<tool "):  # not text inside our own tag's body (a written file)
         return _xml_function(raw)
     if raw.startswith("<tool_call>") and "<arg_key>" in raw or re.fullmatch(r"<tool_call>\s*[\w.-]+\s*</tool_call>", raw):
         # GLM: <tool_call>NAME<arg_key>k</arg_key><arg_value>v</arg_value>...</tool_call>
@@ -504,6 +530,38 @@ LEAK = re.compile(r"<parameter=|<function=|</?tool_call>|\[TOOL_CALLS\]|<\|tool_
                   # path="calc.py"argument...` (nemotron-3.5-super, benchmark 2026-12-09: it ended the task as its answer)
                   r"\bcall\s+tool\s*=\s*\"[\w.-]+\"",
                   re.I)
+_LEAK_NAME = re.compile(r'<function\s*=\s*["\']?([\w.-]+)|<tools?\s*(?:name\s*)?=\s*["\']?([\w.-]+)|"name"\s*:\s*"([\w.-]+)"'
+                        r'|<invoke name="([\w.-]+)"|\bcall\s+tool\s*=\s*"([\w.-]+)"|to=(?:functions\.)?([\w.-]+)')
+_LEAK_ATTRS = re.compile(r'<function\s*=\s*["\']?[\w.-]+["\']?([^>\n]*)>|<tools?\s+name\s*=\s*"[\w.-]+"([^>\n]*)>')
+
+
+def leak_hint(text: str, native: bool = False) -> str:
+    """P2 (FINDINGS2 §A): the note for a reply whose tool call could not be read names the tool and shows the same
+    call in the form that works, so the model can send it again at once. A general "call the tool correctly" was
+    answered three times with the same broken call (local Cyber Coder, step 9) until the tools were closed."""
+    m = _LEAK_NAME.search(text or "")
+    name = next((g for g in (m.groups() if m else ()) if g), "")
+    if native:
+        how = (f"Call `{name}` through function calling (the tools field), not as text." if name
+               else "Call the tool through function calling (the tools field), not as text.")
+    elif name:
+        a = _LEAK_ATTRS.search(text or "")
+        extra = re.sub(r"\s*/\s*$", "", (a.group(1) or a.group(2) or "") if a else "").rstrip()
+        how = f'Write it exactly like this: <tool name="{name}"{extra}>...</tool>'
+    else:
+        how = 'Write a call exactly like this: <tool name="TOOL" key="value">...</tool>'
+    return ("[App note] Your last reply contained a tool call the app could not read, so it was NOT executed"
+            + (f" (tool: {name})" if name else "") + f". {how} Nothing from that call happened: do not assume its result.")
+
+
+def scrub_calls(text: str, names: set[str] | frozenset[str] = frozenset()) -> str:
+    """P2: the reply with every piece of call syntax taken out - what a user may read. Empty when nothing else is left."""
+    sp = StreamSplitter(names)
+    parts = sp.feed(text or "") + sp.flush()
+    vis = "".join(v for k, v in parts if k == "visible")
+    if m := LEAK.search(vis):
+        vis = vis[:m.start()]
+    return vis.strip()
 
 
 def extract_inline_calls(text: str, tool_names: set[str]) -> tuple[list[ToolCall], str]:
@@ -752,6 +810,16 @@ class StreamSplitter:
                 self.buf, self.open = self.buf[idx:], self.tags[i]
                 self._scan = 0
             opener, close = self.open
+            if opener == "<tool>" and re.match(r"\s*<tools?\s", self.buf[len(opener):]):
+                # FINDINGS2 P1b (p1r2 local, 2026-12-11): <tool>\n<tool name="edit_file" path="library/storage.py">...
+                # </tool>. The bare wrapper was read as the opener: its first </tool> closed it, the block was no
+                # call and went to the chat as text - the storage.py rewrite never ran and the model went on as if
+                # it had. While the wrapper is the open block, no call inside it counts as complete, so the
+                # after-call cut cannot act either. The wrapper is dropped; each call inside is read on its own as it
+                # arrives (a stray </tool> at its end is taken out by STRAY).
+                self.buf = self.buf[len(opener):].lstrip()
+                self.open, self._scan = None, 0
+                continue
             if opener == GEMMA_OPEN:
                 # <|tool_call>call:NAME[...]<|tool_call|> / <tool_call|> / <|/tool_call|>, or the next call's opener
                 # with no closer at all (nemotron on NVIDIA wrote three in a row; they reached the chat as text).
@@ -814,6 +882,9 @@ class StreamSplitter:
             return []
         if self.open and self.open[0] in THINK_OPENERS:
             return [("thinking", rest[len(self.open[0]):])]
+        if self.open and self.open[0] == "<tool>" and rest[len("<tool>"):].lstrip().startswith("<function") \
+                and parse_tool(rest.rstrip() + "</tool>", self.names):
+            return [("tool", rest.rstrip() + "</tool>")]  # P1: <tool><function="run" ...>x - the reply's last call, unclosed
         if self.open and self.open[0] == "<tool>" and not rest[len("<tool>"):].lstrip().startswith("{"):
             out: list[tuple[str, str]] = []
             self._visible(out, rest)  # never closed and no JSON body: plain text

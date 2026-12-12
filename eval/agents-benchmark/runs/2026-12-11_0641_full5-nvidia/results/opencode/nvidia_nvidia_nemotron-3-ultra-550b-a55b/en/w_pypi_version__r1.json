@@ -1,0 +1,321 @@
+{
+ "agent": "opencode",
+ "agent_version": "2.4.5",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "w_pypi_version",
+ "level": 2,
+ "rep": 1,
+ "timeout_s": 900,
+ "tags": [
+  "web"
+ ],
+ "started": "second",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "answer.json is a JSON object with package ruff",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "version is the latest on PyPI (0.17.7)",
+   "ok": true,
+   "info": "0.17.7"
+  },
+  {
+   "cat": "F",
+   "name": "license is MIT",
+   "ok": true,
+   "info": "MIT"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-11 08:52:17",
+ "status": "error",
+ "wall_s": 55.6,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "websearch",
+   "args": {
+    "query": "ruff Python package latest version PyPI license"
+   },
+   "ok": false,
+   "web": true,
+   "error": "Web search cancelled"
+  },
+  {
+   "tool": "websearch",
+   "args": {
+    "query": "ruff PyPI latest version"
+   },
+   "ok": false,
+   "web": true,
+   "error": "Web search cancelled"
+  },
+  {
+   "tool": "webfetch",
+   "args": {
+    "url": "https://pypi.org/project/ruff/"
+   },
+   "ok": true,
+   "web": true,
+   "out_head": "[Skip to main content](#content) Switch to mobile version\n\n[ ![PyPI](/static/images/logo-small.0e0855d0.svg)](/)\n\nSearch PyPI Search\n\n- [Blog](https://blog.pypi.org)\n\n- [Docs](https://docs.pypi.org/)\n\n- [Log in](/account/login/?next=https%3A%2F%2Fpypi.org%2Fproject%2Fruff%2F)\n\n- [Register](/account/",
+   "out_tail": "io/en/stable/topics/secure-installs/#hash-checking-mode \"External link\") | ` 04610b494e99e0e3d3dca13470e8e58e0\n[showing lines 1-879 of 3674 (last line cut); full output saved to C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-4pcn00gz\\opencode-home\\data\\opencode\\tool-output\\tool_263a80f4a001uhP3BkIIehZvnG]"
+  },
+  {
+   "tool": "write",
+   "args": {
+    "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-4pcn00gz\\ws\\answer.json",
+    "content": "{\"package\": \"ruff\", \"version\": \"0.17.7\", \"license\": \"MIT\"}"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Created file successfully: ../../../../../../Onur GamePC/AppData/Local/Temp/agb-4pcn00gz/ws/answer.json"
+  }
+ ],
+ "answer": "Done! I've written the information to `answer.json`:\n\n- **Package**: ruff\n- **Latest version**: 0.17.7 (released Dec 10, 2026 on PyPI)\n- **License**: MIT",
+ "error": "{\"type\": \"unknown\", \"message\": \"Cancelled a request for input this run cannot answer: Web Search\"}",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "agent_usage": {
+  "input": 71571,
+  "output": 295
+ },
+ "raw_tool_events": [
+  "{\"type\":\"tool_use\",\"timestamp\":1796968281858,\"sessionID\":\"ses_d9c58119effe1Tp4LtPa1Q4p2w\",\"part\":{\"partID\":\"prt_263a7f6f7001DkGAmzJovLElP3\",\"sessionID\":\"ses_d9c58119effe1Tp4LtPa1Q4p2w\",\"messageID\":\"msg_263a7efb3001XCdhzN4hvAS9ml\",\"type\":\"tool\",\"id\":\"call-2ff40539-99f7-4b08-9871-4679d9f487ac\",\"tool\":\"websearch\",\"state\":{\"status\":\"error\",\"input\":{\"query\":\"ruff Python package latest version PyPI license\"},\"error\":\"Web search cancelled\",\"metadata\":{\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"query\\\": \\\"ruff Python package latest version PyPI license\\\"}\"},\"time\":{\"start\":1796968281847,\"end\":1796968281858}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1796968286453,\"sessionID\":\"ses_d9c58119effe1Tp4LtPa1Q4p2w\",\"part\":{\"partID\":\"prt_263a808c6001H6AjgtCEOwO81r\",\"sessionID\":\"ses_d9c58119effe1Tp4LtPa1Q4p2w\",\"messageID\":\"msg_263a7f70c001Wc3EZcYJ2kSHwT\",\"type\":\"tool\",\"id\":\"call-9898fe43-f9a1-467b-ba24-2c0ce5e12b97\",\"tool\":\"websearch\",\"state\":{\"status\":\"error\",\"input\":{\"query\":\"ruff PyPI latest version\"},\"error\":\"Web search cancelled\",\"metadata\":{\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"query\\\": \\\"ruff PyPI latest version\\\"}\"},\"time\":{\"start\":1796968286406,\"end\":1796968286453}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1796968288075,\"sessionID\":\"ses_d9c58119effe1Tp4LtPa1Q4p2w\",\"part\":{\"partID\":\"prt_263a80e19001pcuhRRO5CZeh4H\",\"sessionID\":\"ses_d9c58119effe1Tp4LtPa1Q4p2w\",\"messageID\":\"msg_263a808fd001RzI1siWwit36tB\",\"type\":\"tool\",\"id\":\"call-8321140c-f2a3-4d96-a1cd-0fab9d70484c\",\"tool\":\"webfetch\",\"state\":{\"status\":\"completed\",\"input\":{\"url\":\"https://pypi.org/project/ruff/\"},\"output\":\"[Skip to main content](#content) Switch to mobile version\\n\\n[ ![PyPI](/static/images/logo-small.0e0855d0.svg)](/)\\n\\nSearch PyPI Search\\n\\n- [Blog](https://blog.pypi.org)\\n\\n- [Docs](https://docs.pypi.org/)\\n\\n- [Log in](/account/login/?next=https%3A%2F%2Fpypi.org%2Fproject%2Fruff%2F)\\n\\n- [Register](/account/register/)\\n\\nSearch PyPI Search\\n\\n# ruff 0\\\\.17.7\\n\\nAn extremely fast Python linter and code formatter, written in Rust.\\n\\npip install ruff Copy PIP instructions\\n\\n- [ Description](#description)\\n\\n- [ Metadata](#metadata)\\n\\n- [ Release files](#files)\\n\\n- [ Security](#security)\\n\\n- [ Release history](#history)\\n\\n# Ruff[](#user-content-ruff)\\n\\n[![Ruff](https://pypi-camo.freetls.fastly.net/7514d28188ac22939b8c251d96f44c9e33c327cc/68747470733a2f2f696d672e736869656c64732e696f2f",
+  "{\"type\":\"tool_use\",\"timestamp\":1796968292802,\"sessionID\":\"ses_d9c58119effe1Tp4LtPa1Q4p2w\",\"part\":{\"partID\":\"prt_263a821b7001NU671940IaXjIK\",\"sessionID\":\"ses_d9c58119effe1Tp4LtPa1Q4p2w\",\"messageID\":\"msg_263a80f5500164GAsrDZLc9E1w\",\"type\":\"tool\",\"id\":\"call-ebedc8b0-64e3-4f1c-94ff-31e3a86bd59b\",\"tool\":\"write\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-4pcn00gz\\\\ws\\\\answer.json\",\"content\":\"{\\\"package\\\": \\\"ruff\\\", \\\"version\\\": \\\"0.17.7\\\", \\\"license\\\": \\\"MIT\\\"}\"},\"output\":\"Created file successfully: ../../../../../../Onur GamePC/AppData/Local/Temp/agb-4pcn00gz/ws/answer.json\",\"title\":\"write\",\"metadata\":{\"metadata\":{\"truncated\":false},\"content\":[{\"type\":\"text\",\"text\":\"Created file successfully: ../../../../../../Onur GamePC/AppData/Local/Temp/agb-4pcn00gz/ws/answer.json\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"path\\\": \\\"C:\\\\\\\\Users\\\\\\\\Onur GamePC\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\agb-4pcn00gz\\\\\\\\ws\\\\\\\\answer.json\\\", \\\"content\\\": \\\"{\\\\\\\"package\\\\\\\": \\\\\\\"ruff\\\\\\\", \\\\\\\"version\\\\\\\": \\\\\\\"0.17.7\\\\\\\", \\\\\\\"license\\\\\\\": \\\\\\\"MIT\\\\\\\"}\\\"}\"},\"time\":{\"start\":1796968292791,\"end\":1796968292802}}}}\n"
+ ],
+ "net": {
+  "requests": 12,
+  "prompt_tokens": 72076,
+  "completion_tokens": 653,
+  "cached_tokens": 35072,
+  "no_usage": 6,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 6,
+  "status_codes": [
+   200,
+   429
+  ],
+  "provider_wait_s": 10.9,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 6,
+ "requests": [
+  {
+   "start": 1796968279.9858634,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796968280.9266331,
+   "end": 1796968285.1592073,
+   "bytes": 13321,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 48,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 505,
+   "completion_tokens": 170,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796968280.0018537,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796968280.9356449,
+   "end": 1796968281.8348095,
+   "bytes": 5204,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 17,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 5444,
+   "completion_tokens": 103,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796968281.865996,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796968282.006619,
+   "end": 1796968282.006619,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1796968284.140855,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796968286.0379834,
+   "end": 1796968286.4327216,
+   "bytes": 1854,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 5581,
+   "completion_tokens": 42,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1796968286.4639742,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796968287.3312428,
+   "end": 1796968287.7720933,
+   "bytes": 2974,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 9,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 5657,
+   "completion_tokens": 67,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1796968288.090605,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796968290.0394807,
+   "end": 1796968292.7886214,
+   "bytes": 6839,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 23,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 27322,
+   "completion_tokens": 195,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796968292.8132706,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796968293.0008507,
+   "end": 1796968293.0008507,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1796968294.8689253,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796968295.0609283,
+   "end": 1796968295.0609283,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1796968298.9743202,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796968299.1669142,
+   "end": 1796968299.1669142,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1796968308.5055847,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796968308.8431695,
+   "end": 1796968308.8431695,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1796968317.9278588,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796968318.2510622,
+   "end": 1796968318.2510622,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1796968329.5275984,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796968333.3817112,
+   "end": 1796968334.3982058,
+   "bytes": 5110,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 18,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 27567,
+   "completion_tokens": 76,
+   "cached_tokens": 26304
+  }
+ ]
+}

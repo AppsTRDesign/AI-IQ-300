@@ -127,6 +127,38 @@ def repair_seam(old: str, new: str) -> str:
     return new
 
 
+GIVEN_TEST = re.compile(r"(^|/)(tests?|spec|__tests__)/|(^|/)test_[^/]+$|_test\.\w+$|\.(test|spec)\.\w+$", re.I)
+
+
+def _given_test_before(ctx, args) -> str:
+    """R4: the path of a test file that was in the project before this task (or "" for anything else)."""
+    try:
+        target = _path(ctx, args["path"])
+    except Exception:  # noqa: BLE001
+        return ""
+    rel = _rel(ctx, target)
+    known = ctx.__dict__.setdefault("given_tests_changed", [])
+    if not GIVEN_TEST.search(rel) or not target.is_file():
+        return ""
+    return rel if rel in known or rel not in ctx.files_changed else ""
+
+
+def _given_test_note(ctx, rel: str, res) -> None:
+    """R4 (FINDINGS2 §A, 2026-12-11): 120B changed the given tests/test_shop.py in l5_feature_spec (twice, one check
+    lost each time) and EVREN the given test_library.py, then said the tests pass. Nothing is blocked - a rename or a
+    requested behaviour change may need it - but the result says the file was given, and the task's end lists it."""
+    if not rel or not res.ok or (res.data or {}).get("changed") is False:
+        return
+    known = ctx.given_tests_changed
+    first = rel not in known
+    if first:
+        known.append(rel)
+        res.output += (f"\nNote: {rel} is a test file that came with the project (it was here before this task). "
+                       "Keep this change only if the request asks for it (a rename across the project, a behaviour "
+                       "the request changes). Otherwise put the test back and fix the code: a pass after changing a "
+                       "given test does not show the code works.")
+
+
 @tool("write_file", '<tool name="write_file" path="REL/PATH">full file content</tool>',
       "Create or overwrite a file (parent folders are created). Always write the COMPLETE file content in ONE call, "
       "however large (a whole web page, a full script): every extra call is a full model round trip. append=true adds "
@@ -135,6 +167,55 @@ def repair_seam(old: str, new: str) -> str:
        "append": {"type": "boolean", "description": "Add content to the end of the existing file (large files in parts)"}},
       main="content", required=("path", "content"))
 async def write_file(ctx, args, body):
+    given = _given_test_before(ctx, args) if str((args or {}).get("path") or "").strip() else ""
+    before = _text_before(ctx, args)
+    res = await _write_file_outer(ctx, args, body)
+    _given_test_note(ctx, given, res)
+    _bool_fields_note(ctx, args, before, res)
+    return res
+
+
+def _text_before(ctx, args) -> str | None:
+    """The text of a Python file before a write/edit (None when it is not an existing .py file)."""
+    try:
+        target = _path(ctx, str((args or {}).get("path") or ""))
+    except Exception:  # noqa: BLE001
+        return None
+    if target.suffix != ".py" or not target.is_file():
+        return None
+    return _text_of(target)
+
+
+_BOOL_KEY = re.compile(r"""["'](\w+)["']\s*:\s*(?:True|False|bool\()""")
+
+
+def _bool_fields_note(ctx, args, before: str | None, res) -> None:
+    """M1 (FINDINGS2 §A, 2026-12-11): 550B moved library/storage.py from JSON to SQLite and returned `dict(row)`:
+    `borrowed` came back as 0/1 instead of True/False in 5 of 7 runs, the API's type changed and a hidden test failed.
+    General, certain rule: SQLite has no boolean type, so fields the old version returned as booleans come back as
+    integers unless converted. Said once per file, only when the new version reads from sqlite3 and no longer
+    converts those fields with bool()."""
+    if not before or not res.ok or (res.data or {}).get("changed") is False:
+        return
+    try:
+        after = _text_of(_path(ctx, str(args.get("path") or ""))) or ""
+    except Exception:  # noqa: BLE001
+        return
+    if "sqlite3" not in after or "sqlite3" in before:
+        return
+    lost = [k for k in dict.fromkeys(_BOOL_KEY.findall(before))
+            if not re.search(rf"""bool\([^)\n]*["']{k}["']|["']{k}["']\s*:\s*(?:bool\(|True|False)""", after)]
+    noted = ctx.__dict__.setdefault("bool_field_notes", set())
+    rel = str(args.get("path") or "")
+    if not lost or rel in noted:
+        return
+    noted.add(rel)
+    res.output += (f"\nNote: SQLite has no boolean type: {', '.join(lost)} came back as True/False from the old "
+                   f"version of {rel}, and read from sqlite3 they are 0/1. Convert them with bool() where the rows "
+                   "become the returned values, so callers get the same types as before.")
+
+
+async def _write_file_outer(ctx, args, body):
     guessed = ""
     if not (body or "").strip():
         # The text came under another name (file_content, code, text, an attribute...): any model, any provider.
@@ -340,6 +421,25 @@ async def _write_file(ctx, args, body):
         return ToolResult(True, f"{rel0} is unchanged: it already holds exactly this content (sent {same[rel0] + 1} "
                                 "times). Do not write it again; go on with the next step or answer.",
                           {"path": rel0, "changed": False, "repeat": same[rel0]})
+    if existed and str(args.get("append", "")).lower() not in ("true", "1", "yes") and rel0 not in ctx.files_changed:
+        # R3 (FINDINGS2 §A, 2026-12-11): EVREN's first step in l3_migrate_storage was write_file library/storage.py
+        # over the given file it never read; it invented another API, the given tests failed and it edited them to
+        # fit. A file that was here before this task and whose content has not been read in it is refused once, with
+        # its outline; the same write sent again goes through (a deliberate replacement is never blocked twice).
+        old_text = _text_of(target) or ""
+        key = str(target.resolve())
+        seen = any(k.split("#")[0] == key for k in (getattr(ctx, "read_seen", None) or {}))
+        tried = ctx.__dict__.setdefault("unread_refused", set())
+        if old_text.strip() and not seen and rel0 not in tried:
+            tried.add(rel0)
+            from .registry import file_outline
+            n = old_text.count("\n") + 1
+            return ToolResult(False, f"Not written: {rel0} already exists ({n} lines) and has not been read in this "
+                              "task, so replacing it could drop what it has (functions, fields, data the rest of "
+                              "the project uses)." + (file_outline(old_text, rel0) or "")
+                              + f"\nRead it first (read_file path={rel0}) and change it with edit_file, or keep the "
+                              "same names and behaviour in the new version. To replace it on purpose, send this same "
+                              "write_file again: it will be written.", {"path": rel0, "unread_refused": True})
     if existed and str(args.get("append", "")).lower() not in ("true", "1", "yes"):
         if msg := safe_io.stale_overwrite(ctx, target):
             # Refused until this agent reads the new version (read_file notes it). Never a dead end: a file too big to
@@ -560,6 +660,15 @@ def half_block(body: str, text: str) -> bool:
        "edits": S("Alternative: one or more <<<<<<< SEARCH / ======= / >>>>>>> REPLACE blocks")},
       main="edits", required=("path",))
 async def edit_file(ctx, args, body):
+    given = _given_test_before(ctx, args)
+    before = _text_before(ctx, args)
+    res = await _edit_file_outer(ctx, args, body)
+    _given_test_note(ctx, given, res)
+    _bool_fields_note(ctx, args, before, res)
+    return res
+
+
+async def _edit_file_outer(ctx, args, body):
     try:
         lock = safe_io.lock_for(_path(ctx, args["path"]))
     except Exception:  # noqa: BLE001

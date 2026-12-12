@@ -33,13 +33,18 @@ def verify(path: Path, pairs: list, before: str | None = None) -> Result:
                                            f"{target} cannot be read back: {e}")], target=target)
     flat, flat_before = _flat(text), _flat(before) if before is not None else None
     findings, checked = [], []
-    for i, (old, new) in enumerate(pairs or [], 1):
-        fo, fn = _flat(old), _flat(new)
+    blocks = [(_flat(o), _flat(n)) for o, n in pairs or []]
+    for i, (fo, fn) in enumerate(blocks, 1):
         label = f"block {i}" if len(pairs) > 1 else "the edit"
-        if fn and fn not in flat:
+        # The blocks of one edit are applied in order: a later block may rewrite what an earlier one wrote, or write
+        # back text an earlier one replaced. Judged alone, such a correct edit was a FAILED call and the model did
+        # the same edit again (a measured fault of the checker, not of the edit).
+        later_old = " ".join(o for o, _ in blocks[i:])
+        any_new = " ".join(n for _, n in blocks)
+        if fn and fn not in flat and not (later_old and (fn in later_old or later_old in fn)):
             findings.append(Finding("PATCH_NEW_MISSING", "error", fn[:120], "not in the file",
                                     f"{target}: the replacement text of {label} is not in the file"))
-        if fo and fo not in fn and fo in flat:
+        if fo and fo not in fn and fo not in any_new and fo in flat:
             gone_down = flat_before is not None and flat.count(fo) < flat_before.count(fo)
             if not gone_down:
                 findings.append(Finding("PATCH_OLD_STILL_THERE", "error", "the replaced text gone", fo[:120],

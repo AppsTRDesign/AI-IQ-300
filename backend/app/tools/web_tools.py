@@ -420,7 +420,8 @@ def local_page_instead(ctx, url: str) -> tuple[str, str]:
                 if int(u) != port and int(u) not in urls and _port_busy(int(u)):
                     urls.append(int(u))
     if len(urls) == 1:
-        new = f"http://localhost:{urls[0]}{m.group(2) or '/'}"
+        # R6: 127.0.0.1, not localhost - on Windows localhost tries ::1 first and an IPv4-only server costs ~2 s a request
+        new = f"http://127.0.0.1:{urls[0]}{m.group(2) or '/'}"
         return new, (f"[Nothing is running on port {port}; this chat's server answers on port {urls[0]}, so {new} "
                      "was opened. Use the address the start output prints.]\n")
     page = (m.group(2) or "/").lstrip("/") or "index.html"

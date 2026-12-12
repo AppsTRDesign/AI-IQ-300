@@ -552,8 +552,12 @@ async def _syntax_note(target: Path) -> str:
 # Pyflakes-level problems that are real bugs at run time (undefined name, name used before it is set, a function
 # defined twice...). Unused imports / variables and plain f-strings are left out: harmless, and a weak model would
 # spend turns on them.
-RUFF_ARGS = ["check", "--select", "F,E9", "--ignore", "F841,F541", "--output-format", "concise", "--no-cache",
+RUFF_ARGS = ["check", "--select", "F,E9,B904", "--ignore", "F541", "--output-format", "concise", "--no-cache",
              "--quiet", "--isolated"]
+# FINDINGS2 E4d (2026-12-11): an unused local variable (F841) and `raise` inside `except` without `from` (B904) stayed
+# in the delivered code of several tasks. Neither breaks a run, and ruff's own fixes for them are not safe (removing an
+# assignment can drop a call with side effects), so they are named in one tidy-up line, never fixed by the app.
+TIDY_CODES = {"F841", "B904"}
 # Unused imports come back in the same run but only as a soft line (no "fix now", never an open problem): both agents
 # left them in about a quarter of the benchmark's code tasks (2026-12-09), and a model already editing the file can drop
 # them at no extra turn. Not in __init__.py, where an import is a re-export.
@@ -586,12 +590,16 @@ async def ruff_note(target: Path) -> str:
     except Exception:  # noqa: BLE001 - a check must never fail the write
         return ""
     soft = [f for f in found if f[1] in SOFT_CODES and target.name != "__init__.py"]
-    found = [f for f in found if f[1] not in SOFT_CODES]
+    tidy = [f for f in found if f[1] in TIDY_CODES]
+    found = [f for f in found if f[1] not in SOFT_CODES | TIDY_CODES]
     note = ""
     if found:
         more = f"\n- ... {len(found) - 8} more" if len(found) > 8 else ""
         note = ("\nCode check (ruff) - these break when the code runs; fix them (a note: the file is saved):\n"
                 + "\n".join(f"- line {ln}: {code} {msg}" for ln, code, msg in found[:8]) + more)
+    if tidy:
+        note += ("\nTidy-up (not an error; fix it while you are in this file): "
+                 + "; ".join(f"line {ln}: {code} {msg}" for ln, code, msg in tidy[:4]))
     # F11 (benchmark 2026-12-10): the soft "unused imports" line was shown and never acted on (`soft` above); it is no
     # model text any more - the app removes them itself at the end of the task (drop_unused_imports).
     del soft

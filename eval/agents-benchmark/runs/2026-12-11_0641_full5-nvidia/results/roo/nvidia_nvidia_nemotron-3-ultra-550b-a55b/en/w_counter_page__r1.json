@@ -1,0 +1,609 @@
+{
+ "agent": "roo",
+ "agent_version": "0.1.17",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "w_counter_page",
+ "level": 2,
+ "rep": 1,
+ "timeout_s": 900,
+ "tags": [
+  "web"
+ ],
+ "started": "second",
+ "api_key": "key2",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "web/index.html and web/app.js exist",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "no external libraries",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "#count starts at 0",
+   "ok": true,
+   "info": "0"
+  },
+  {
+   "cat": "F",
+   "name": "#inc three times -> 3",
+   "ok": true,
+   "info": "3"
+  },
+  {
+   "cat": "F",
+   "name": "#dec never goes below 0",
+   "ok": true,
+   "info": "0"
+  },
+  {
+   "cat": "F",
+   "name": "the value survives a reload (localStorage)",
+   "ok": true,
+   "info": "2"
+  },
+  {
+   "cat": "F",
+   "name": "#reset -> 0",
+   "ok": true,
+   "info": "0"
+  },
+  {
+   "cat": "F",
+   "name": "0 is kept after reset and reload",
+   "ok": true,
+   "info": "0"
+  },
+  {
+   "cat": "Q",
+   "name": "no console errors",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "no failed requests",
+   "ok": true,
+   "info": ""
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-11 09:28:56",
+ "status": "ok",
+ "wall_s": 64.6,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "updateTodoList",
+   "args": {
+    "tool": "updateTodoList",
+    "todos": [
+     {
+      "id": "3b4cc03a61a29d3b81932e095ee479dc",
+      "content": "Create web/ directory",
+      "status": "pending"
+     },
+     {
+      "id": "9d2ea52c10a4d35b81c2d9ed46c2a38d",
+      "content": "Create index.html with counter UI",
+      "status": "pending"
+     },
+     {
+      "id": "dcbddeb5d05ab73898f29d7e11ebe4e9",
+      "content": "Create app.js with counter logic and localStorage persistence",
+      "status": "pending"
+     }
+    ]
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "execute_command",
+   "args": {
+    "command": "mkdir web"
+   },
+   "ok": true,
+   "web": false,
+   "command": "mkdir web",
+   "status_unknown": true
+  },
+  {
+   "tool": "updateTodoList",
+   "args": {
+    "tool": "updateTodoList",
+    "todos": [
+     {
+      "id": "4647c04c4ffc2ae17340e9f6bb24f439",
+      "content": "Create web/ directory",
+      "status": "completed"
+     },
+     {
+      "id": "ff76261450133ef7102f98bad6456f0c",
+      "content": "Create index.html with counter UI",
+      "status": "in_progress"
+     },
+     {
+      "id": "dcbddeb5d05ab73898f29d7e11ebe4e9",
+      "content": "Create app.js with counter logic and localStorage persistence",
+      "status": "pending"
+     }
+    ]
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "newFileCreated",
+   "args": {
+    "tool": "newFileCreated",
+    "path": "web/index.html",
+    "isOutsideWorkspace": false,
+    "isProtected": false,
+    "diffStats": {
+     "added": 42,
+     "removed": 0
+    },
+    "content": "===================================================================\n--- /dev/null\n+++ web/index.html\n@@ -0,0 +1,42 @@\n+<!DOCTYPE html>\n+<html lang=\"en\">\n+<head>\n+  <meta charset=\"UTF-8\">\n+  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n+  <title>Counter</title>\n+  <style>\n+    body {\n+      font-family: system-ui, sans-serif;\n+      display: flex;\n+      flex-direction: co"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "updateTodoList",
+   "args": {
+    "tool": "updateTodoList",
+    "todos": [
+     {
+      "id": "4647c04c4ffc2ae17340e9f6bb24f439",
+      "content": "Create web/ directory",
+      "status": "completed"
+     },
+     {
+      "id": "5937869175c5ee642b192026dd173102",
+      "content": "Create index.html with counter UI",
+      "status": "completed"
+     },
+     {
+      "id": "af5b82b070fe0a6df16ba6ded57be4b5",
+      "content": "Create app.js with counter logic and localStorage persistence",
+      "status": "in_progress"
+     }
+    ]
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "newFileCreated",
+   "args": {
+    "tool": "newFileCreated",
+    "path": "web/app.js",
+    "isOutsideWorkspace": false,
+    "isProtected": false,
+    "diffStats": {
+     "added": 42,
+     "removed": 0
+    },
+    "content": "===================================================================\n--- /dev/null\n+++ web/app.js\n@@ -0,0 +1,42 @@\n+const countEl = document.getElementById('count');\n+const incBtn = document.getElementById('inc');\n+const decBtn = document.getElementById('dec');\n+const resetBtn = document.getElementById('reset');\n+\n+const STORAGE_KEY = 'counter-value';\n+\n+function loadCount() {\n+  const stored = loc"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "updateTodoList",
+   "args": {
+    "tool": "updateTodoList",
+    "todos": [
+     {
+      "id": "4647c04c4ffc2ae17340e9f6bb24f439",
+      "content": "Create web/ directory",
+      "status": "completed"
+     },
+     {
+      "id": "5937869175c5ee642b192026dd173102",
+      "content": "Create index.html with counter UI",
+      "status": "completed"
+     },
+     {
+      "id": "ad64c430d7281220b4c6932509a9d62f",
+      "content": "Create app.js with counter logic and localStorage persistence",
+      "status": "completed"
+     }
+    ]
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "readFile",
+   "args": {
+    "tool": "readFile",
+    "path": "web/index.html",
+    "isOutsideWorkspace": false,
+    "reason": "(up to 2000 lines)",
+    "content": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-irec1w4k\\ws\\web\\index.html"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "readFile",
+   "args": {
+    "tool": "readFile",
+    "path": "web/app.js",
+    "isOutsideWorkspace": false,
+    "reason": "(up to 2000 lines)",
+    "content": "C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-irec1w4k\\ws\\web\\app.js"
+   },
+   "ok": true,
+   "web": false
+  }
+ ],
+ "answer": "Created the counter page in web/ with two files:\n\n1. **web/index.html** - Contains the counter UI with:\n   - `#count` element displaying the value (starts at 0)\n   - `#inc` button (+) to increment\n   - `#dec` button (-) to decrement (never goes below 0)\n   - `#reset` button to reset to 0\n   - Basic styling for a clean centered layout\n\n2. **web/app.js** - Implements the counter logic:\n   - Loads initial value from localStorage (key: 'counter-value') or defaults to 0\n   - `#inc` adds 1 and saves to localStorage\n   - `#dec` subtracts 1 only if count > 0, then saves\n   - `#reset` sets count to 0 and saves\n   - All changes persist across page reloads via localStorage\n   - No external dependencies",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "raw_tool_events": [
+  "{\"type\":\"tool_use\",\"id\":1796970473745,\"subtype\":\"tool\",\"content\":\"{\\\"tool\\\":\\\"updateTodoList\\\",\\\"todos\\\":[]}\",\"tool_use\":{\"name\":\"updateTodoList\"}}\n",
+  "{\"type\":\"tool_use\",\"id\":1796970473745,\"subtype\":\"tool\",\"tool_use\":{\"name\":\"updateTodoList\",\"input\":{\"tool\":\"updateTodoList\",\"todos\":[{\"id\":\"3b4cc03a61a29d3b81932e095ee479dc\",\"content\":\"Create web/ directory\",\"status\":\"pending\"},{\"id\":\"9d2ea52c10a4d35b81c2d9ed46c2a38d\",\"content\":\"Create index.html with counter UI\",\"status\":\"pending\"},{\"id\":\"dcbddeb5d05ab73898f29d7e11ebe4e9\",\"content\":\"Create app.js with counter logic and localStorage persistence\",\"status\":\"pending\"}]}},\"done\":true}\n",
+  "{\"type\":\"tool_use\",\"id\":1796970478568,\"subtype\":\"command\",\"tool_use\":{\"name\":\"execute_command\",\"input\":{\"command\":\"mkdir web\"}},\"done\":true}\n",
+  "{\"type\":\"tool_result\",\"id\":1796970478568,\"subtype\":\"command\",\"tool_result\":{\"name\":\"execute_command\"},\"done\":true}\n",
+  "{\"type\":\"tool_use\",\"id\":1796970480680,\"subtype\":\"tool\",\"content\":\"{\\\"tool\\\":\\\"updateTodoList\\\",\\\"todos\\\":[]}\",\"tool_use\":{\"name\":\"updateTodoList\"}}\n",
+  "{\"type\":\"tool_use\",\"id\":1796970480680,\"subtype\":\"tool\",\"tool_use\":{\"name\":\"updateTodoList\",\"input\":{\"tool\":\"updateTodoList\",\"todos\":[{\"id\":\"4647c04c4ffc2ae17340e9f6bb24f439\",\"content\":\"Create web/ directory\",\"status\":\"completed\"},{\"id\":\"ff76261450133ef7102f98bad6456f0c\",\"content\":\"Create index.html with counter UI\",\"status\":\"in_progress\"},{\"id\":\"dcbddeb5d05ab73898f29d7e11ebe4e9\",\"content\":\"Create app.js with counter logic and localStorage persistence\",\"status\":\"pending\"}]}},\"done\":true}\n",
+  "{\"type\":\"tool_use\",\"id\":1796970486548,\"subtype\":\"tool\",\"content\":\"{\\\"tool\\\":\\\"newFileCreated\\\",\\\"path\\\":\\\"web/index.html\\\",\\\"content\\\":\\\"<!DOCTYPE html>\\\\n<html lang=\\\\\\\"en\\\\\\\">\\\\n<head>\\\\n  <meta charset=\\\\\\\"UTF-8\\\\\\\">\\\\n  <meta name=\\\\\\\"viewport\\\\\\\" content=\\\\\\\"width=device-width, initial-scale=1.0\\\\\\\">\\\\n  <title>Counter</title>\\\\n  <style>\\\\n    body {\\\\n      font-family: system-ui, sans-serif;\\\\n      display: flex;\\\\n      flex-direction: column;\\\\n      align-items: center;\\\\n      justify-content: center;\\\\n      min-height: 100vh;\\\\n      margin: 0;\\\\n      gap: 1rem;\\\\n    }\\\\n    #count {\\\\n      font-size: 4rem;\\\\n      font-weight: bold;\\\\n    }\\\\n    button {\\\\n      font-size: 1.5rem;\\\\n      padding: 0.5rem 1.5rem;\\\\n      cursor: pointer;\\\\n    }\\\\n    .controls {\\\\n      display: flex;\\\\n      gap: 0.5rem;\\\\n    }\\\\n  </style>\\\\n</head>\\\\n<body>\\\\n  <div id=\\\\\\\"count\\\\\\\">0</div>\\\\n  <div class=\\\\\\\"controls\\\\\\\">\\\\n    <button id=\\\\\\\"dec\\\\\\\">-</button>\\\\n    <button id=\\\\\\\"reset\\\\\\\">Reset</button>\\\\n    <button id=\\\\\\\"inc\\\\\\\">+</button>\\\\n  </div>\\\\n  <script src=\\\\\\\"app.js\\\\\\\"></script>\\\\n</body>\\\\n</html>\\\",\\\"isOutsideWorkspace\\\":false,\\\"isProtected\\\":false}\",\"to",
+  "{\"type\":\"tool_use\",\"id\":1796970486548,\"subtype\":\"tool\",\"tool_use\":{\"name\":\"newFileCreated\",\"input\":{\"tool\":\"newFileCreated\",\"path\":\"web/index.html\",\"content\":\"===================================================================\\n--- /dev/null\\n+++ web/index.html\\n@@ -0,0 +1,42 @@\\n+<!DOCTYPE html>\\n+<html lang=\\\"en\\\">\\n+<head>\\n+  <meta charset=\\\"UTF-8\\\">\\n+  <meta name=\\\"viewport\\\" content=\\\"width=device-width, initial-scale=1.0\\\">\\n+  <title>Counter</title>\\n+  <style>\\n+    body {\\n+      font-family: system-ui, sans-serif;\\n+      display: flex;\\n+      flex-direction: column;\\n+      align-items: center;\\n+      justify-content: center;\\n+      min-height: 100vh;\\n+      margin: 0;\\n+      gap: 1rem;\\n+    }\\n+    #count {\\n+      font-size: 4rem;\\n+      font-weight: bold;\\n+    }\\n+    button {\\n+      font-size: 1.5rem;\\n+      padding: 0.5rem 1.5rem;\\n+      cursor: pointer;\\n+    }\\n+    .controls {\\n+      display: flex;\\n+      gap: 0.5rem;\\n+    }\\n+  </style>\\n+</head>\\n+<body>\\n+  <div id=\\\"count\\\">0</div>\\n+  <div class=\\\"controls\\\">\\n+    <button id=\\\"dec\\\">-</button>\\n+    <button id=\\\"reset\\\">Reset</button>\\n+    <button id=\\\"inc\\\">+</button>\\n+  </div>\\n+  <scrip",
+  "{\"type\":\"tool_use\",\"id\":1796970490087,\"subtype\":\"tool\",\"content\":\"{\\\"tool\\\":\\\"updateTodoList\\\",\\\"todos\\\":[]}\",\"tool_use\":{\"name\":\"updateTodoList\"}}\n",
+  "{\"type\":\"tool_use\",\"id\":1796970490087,\"subtype\":\"tool\",\"tool_use\":{\"name\":\"updateTodoList\",\"input\":{\"tool\":\"updateTodoList\",\"todos\":[{\"id\":\"4647c04c4ffc2ae17340e9f6bb24f439\",\"content\":\"Create web/ directory\",\"status\":\"completed\"},{\"id\":\"5937869175c5ee642b192026dd173102\",\"content\":\"Create index.html with counter UI\",\"status\":\"completed\"},{\"id\":\"af5b82b070fe0a6df16ba6ded57be4b5\",\"content\":\"Create app.js with counter logic and localStorage persistence\",\"status\":\"in_progress\"}]}},\"done\":true}\n",
+  "{\"type\":\"tool_use\",\"id\":1796970494690,\"subtype\":\"tool\",\"content\":\"{\\\"tool\\\":\\\"newFileCreated\\\",\\\"path\\\":\\\"web/app.js\\\",\\\"content\\\":\\\"const countEl = document.getElementById('count');\\\\nconst incBtn = document.getElementById('inc');\\\\nconst decBtn = document.getElementById('dec');\\\\nconst resetBtn = document.getElementById('reset');\\\\n\\\\nconst STORAGE_KEY = 'counter-value';\\\\n\\\\nfunction loadCount() {\\\\n  const stored = localStorage.getItem(STORAGE_KEY);\\\\n  return stored ? parseInt(stored, 10) : 0;\\\\n}\\\\n\\\\nfunction saveCount(value) {\\\\n  localStorage.setItem(STORAGE_KEY, value.toString());\\\\n}\\\\n\\\\nfunction updateDisplay(value) {\\\\n  countEl.textContent = value;\\\\n}\\\\n\\\\nlet count = loadCount();\\\\nupdateDisplay(count);\\\\n\\\\nincBtn.addEventListener('click', () => {\\\\n  count += 1;\\\\n  saveCount(count);\\\\n  updateDisplay(count);\\\\n});\\\\n\\\\ndecBtn.addEventListener('click', () => {\\\\n  if (count > 0) {\\\\n    count -= 1;\\\\n    saveCount(count);\\\\n    updateDisplay(count);\\\\n  }\\\\n});\\\\n\\\\nresetBtn.addEventListener('click', () => {\\\\n  count = 0;\\\\n  saveCount(count);\\\\n  updateDisplay(count);\\\\n});\\\",\\\"isOutsideWorkspace\\\":false,\\\"isProtected\\\":false}\",\"tool_use\":{\"name\":\"newFileCreate",
+  "{\"type\":\"tool_use\",\"id\":1796970494690,\"subtype\":\"tool\",\"tool_use\":{\"name\":\"newFileCreated\",\"input\":{\"tool\":\"newFileCreated\",\"path\":\"web/app.js\",\"content\":\"===================================================================\\n--- /dev/null\\n+++ web/app.js\\n@@ -0,0 +1,42 @@\\n+const countEl = document.getElementById('count');\\n+const incBtn = document.getElementById('inc');\\n+const decBtn = document.getElementById('dec');\\n+const resetBtn = document.getElementById('reset');\\n+\\n+const STORAGE_KEY = 'counter-value';\\n+\\n+function loadCount() {\\n+  const stored = localStorage.getItem(STORAGE_KEY);\\n+  return stored ? parseInt(stored, 10) : 0;\\n+}\\n+\\n+function saveCount(value) {\\n+  localStorage.setItem(STORAGE_KEY, value.toString());\\n+}\\n+\\n+function updateDisplay(value) {\\n+  countEl.textContent = value;\\n+}\\n+\\n+let count = loadCount();\\n+updateDisplay(count);\\n+\\n+incBtn.addEventListener('click', () => {\\n+  count += 1;\\n+  saveCount(count);\\n+  updateDisplay(count);\\n+});\\n+\\n+decBtn.addEventListener('click', () => {\\n+  if (count > 0) {\\n+    count -= 1;\\n+    saveCount(count);\\n+    updateDisplay(count);\\n+  }\\n+});\\n+\\n+resetBtn.addEventListener('click', () => {\\n+  count = 0;\\n",
+  "{\"type\":\"tool_use\",\"id\":1796970505482,\"subtype\":\"tool\",\"content\":\"{\\\"tool\\\":\\\"updateTodoList\\\",\\\"todos\\\":[]}\",\"tool_use\":{\"name\":\"updateTodoList\"}}\n",
+  "{\"type\":\"tool_use\",\"id\":1796970505482,\"subtype\":\"tool\",\"content\":\"{\\\"id\\\":\\\"4647c04c4ffc2ae17340e9f6bb24f439\\\",\\\"content\\\":\\\"Create web/ directory\\\",\\\"status\\\":\\\"completed\\\"},{\\\"id\\\":\\\"5937869175c5ee642b192026dd173102\\\",\\\"content\\\":\\\"Create index.html with counter UI\\\",\\\"status\\\":\\\"completed\\\"},{\\\"id\\\":\\\"ad64c430d7281220b4c6932509a9d62f\\\",\\\"content\\\":\\\"Create app.js with counter logic and localStorage persistence\\\",\\\"status\\\":\\\"completed\\\"}\",\"tool_use\":{\"name\":\"updateTodoList\"}}\n",
+  "{\"type\":\"tool_use\",\"id\":1796970505482,\"subtype\":\"tool\",\"tool_use\":{\"name\":\"updateTodoList\",\"input\":{\"tool\":\"updateTodoList\",\"todos\":[{\"id\":\"4647c04c4ffc2ae17340e9f6bb24f439\",\"content\":\"Create web/ directory\",\"status\":\"completed\"},{\"id\":\"5937869175c5ee642b192026dd173102\",\"content\":\"Create index.html with counter UI\",\"status\":\"completed\"},{\"id\":\"ad64c430d7281220b4c6932509a9d62f\",\"content\":\"Create app.js with counter logic and localStorage persistence\",\"status\":\"completed\"}]}},\"done\":true}\n",
+  "{\"type\":\"tool_use\",\"id\":1796970515305,\"subtype\":\"tool\",\"content\":\"{\\\"tool\\\":\\\"readFile\\\",\\\"path\\\":\\\"ws\\\",\\\"isOutsideWorkspace\\\":false}\",\"tool_use\":{\"name\":\"readFile\"}}\n",
+  "{\"type\":\"tool_use\",\"id\":1796970515305,\"subtype\":\"tool\",\"content\":\"{\\\"tool\\\":\\\"readFile\\\",\\\"path\\\":\\\"web/index.html\\\",\\\"isOutsideWorkspace\\\":false}\",\"tool_use\":{\"name\":\"readFile\"}}\n",
+  "{\"type\":\"tool_use\",\"id\":1796970515305,\"subtype\":\"tool\",\"tool_use\":{\"name\":\"readFile\",\"input\":{\"tool\":\"readFile\",\"path\":\"web/index.html\",\"isOutsideWorkspace\":false,\"content\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-irec1w4k\\\\ws\\\\web\\\\index.html\",\"reason\":\"(up to 2000 lines)\"}},\"done\":true}\n",
+  "{\"type\":\"tool_use\",\"id\":1796970515667,\"subtype\":\"tool\",\"tool_use\":{\"name\":\"readFile\",\"input\":{\"tool\":\"readFile\",\"path\":\"web/app.js\",\"isOutsideWorkspace\":false,\"content\":\"C:\\\\Users\\\\ONURGA~1\\\\AppData\\\\Local\\\\Temp\\\\agb-irec1w4k\\\\ws\\\\web\\\\app.js\",\"reason\":\"(up to 2000 lines)\"}},\"done\":true}\n"
+ ],
+ "net": {
+  "requests": 18,
+  "prompt_tokens": 100238,
+  "completion_tokens": 1493,
+  "cached_tokens": 70144,
+  "no_usage": 9,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 9,
+  "status_codes": [
+   200,
+   429
+  ],
+  "provider_wait_s": 23.4,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 9,
+ "requests": [
+  {
+   "start": 1796970469.1442232,
+   "pid": "roo-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796970470.6469247,
+   "end": 1796970473.750543,
+   "bytes": 6309,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 21,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9484,
+   "completion_tokens": 144,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796970474.289617,
+   "pid": "roo-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796970478.1388788,
+   "end": 1796970478.5772843,
+   "bytes": 2714,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 8,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 9807,
+   "completion_tokens": 50,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796970478.7774878,
+   "pid": "roo-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796970480.0906014,
+   "end": 1796970480.6905646,
+   "bytes": 2298,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10141,
+   "completion_tokens": 72,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796970480.8845973,
+   "pid": "roo-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796970481.0230467,
+   "end": 1796970481.0230467,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796970481.5067475,
+   "pid": "roo-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796970482.6675916,
+   "end": 1796970486.5514677,
+   "bytes": 3168,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 10465,
+   "completion_tokens": 318,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796970488.1520753,
+   "pid": "roo-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796970489.6936882,
+   "end": 1796970490.089731,
+   "bytes": 2290,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11084,
+   "completion_tokens": 73,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796970490.2740638,
+   "pid": "roo-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796970491.9356868,
+   "end": 1796970494.685662,
+   "bytes": 3139,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 11416,
+   "completion_tokens": 289,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796970496.294461,
+   "pid": "roo-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796970496.435178,
+   "end": 1796970496.435178,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796970496.8577251,
+   "pid": "roo-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796970496.9827204,
+   "end": 1796970496.9827204,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796970497.8743558,
+   "pid": "roo-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796970498.0151658,
+   "end": 1796970498.0151658,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796970503.120476,
+   "pid": "roo-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796970504.6626363,
+   "end": 1796970505.492093,
+   "bytes": 2549,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 7,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 12012,
+   "completion_tokens": 76,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796970505.679594,
+   "pid": "roo-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796970505.8269942,
+   "end": 1796970505.8269942,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796970506.2255244,
+   "pid": "roo-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796970506.364551,
+   "end": 1796970506.364551,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796970507.2483985,
+   "pid": "roo-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796970507.3889825,
+   "end": 1796970507.3889825,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796970512.4972496,
+   "pid": "roo-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796970513.8693643,
+   "end": 1796970515.3419197,
+   "bytes": 5789,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 19,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 12353,
+   "completion_tokens": 120,
+   "cached_tokens": 8768
+  },
+  {
+   "start": 1796970515.778508,
+   "pid": "roo-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796970515.923241,
+   "end": 1796970515.923241,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796970516.361149,
+   "pid": "roo-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796970516.4947164,
+   "end": 1796970516.4947164,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2"
+  },
+  {
+   "start": 1796970517.393373,
+   "pid": "roo-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796970525.5884535,
+   "end": 1796970532.6486766,
+   "bytes": 9946,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key2",
+   "chunks": 32,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 13476,
+   "completion_tokens": 351,
+   "cached_tokens": 8768
+  }
+ ],
+ "rescored": [
+  {
+   "date": "2026-12-11 13:52",
+   "reason": "H2: disabled #dec at 0 is valid; later checks always run",
+   "before": "10/10",
+   "after": "10/10"
+  }
+ ]
+}

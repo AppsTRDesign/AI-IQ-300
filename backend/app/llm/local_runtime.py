@@ -147,8 +147,54 @@ def disk_kind(path: Path) -> str:
     return kind
 
 
-def model_blob(model: str) -> Path | None:
-    """The GGUF weights file of an Ollama model (manifest -> its 'image.model' layer)."""
+_IDENT: tuple[float, dict[str, str]] = (0.0, {})
+
+
+def model_identity(model: str) -> str:
+    """A short form of an Ollama model's manifest digest (/api/tags): the manifest names the weights, the chat
+    template and the parameters, so it changes when any of them does (a re-pull, a new Modelfile). Asked from Ollama
+    itself: its store is not always where OLLAMA_MODELS says (the app's own setting). "" when Ollama does not answer."""
+    global _IDENT
+    import time
+    if time.monotonic() - _IDENT[0] > 60:
+        out: dict[str, str] = {}
+        try:
+            import httpx
+            from .llamacpp import _ollama_url
+            for m in httpx.get(f"{_ollama_url()}/api/tags", timeout=3).json().get("models", []):
+                out[m["name"]] = str(m.get("digest") or "")[:12]
+        except Exception:  # noqa: BLE001
+            pass
+        _IDENT = (time.monotonic(), out)
+    tags = _IDENT[1]
+    # the app's model ids carry the provider ("ollama:name"); Ollama's own names do not (step 8 check: the key had
+    # an empty identity for every local model)
+    bare = model.split(":", 1)[1] if ":" in model and model.split(":", 1)[1] else model
+    for name in (model, bare):
+        if d := tags.get(name) or tags.get(f"{name}:latest"):
+            return d
+    return ""
+
+
+def model_blob(model: str, base_url: str | None = None) -> Path | None:
+    """The GGUF weights file of an Ollama model. R7 (FINDINGS2 §A, 2026-12-11): first from the running server - its
+    /api/show modelfile names the weights in the first FROM line - because the model folder can be set in the Ollama
+    app only (here D:\\OllamaModels, not in OLLAMA_MODELS) and newer stores use another manifest layout. The manifest
+    under models_dir() stays the fallback when no server answers."""
+    url = (base_url or os.environ.get("OLLAMA_HOST") or "http://127.0.0.1:11434").rstrip("/")
+    if not url.startswith("http"):
+        url = "http://" + url
+    try:
+        import httpx
+        r = httpx.post(f"{url}/api/show", json={"model": model}, timeout=5)
+        for line in (r.json().get("modelfile") or "").splitlines() if r.status_code == 200 else []:
+            if line.startswith("FROM "):
+                p = Path(line[5:].strip().strip('"'))
+                if p.is_file():
+                    return p
+                break  # the first FROM is the weights; a missing file falls back to the manifest below
+    except Exception:  # noqa: BLE001 - no server: read the manifest
+        pass
     name, _, tag = model.partition(":")
     tag = tag or "latest"
     base = models_dir()
@@ -172,11 +218,11 @@ def model_blob(model: str) -> Path | None:
 _PREFETCHED: dict[str, float] = {}
 
 
-def prefetch(model: str, budget_s: float = 120.0) -> dict:
+def prefetch(model: str, budget_s: float = 120.0, base_url: str | None = None) -> dict:
     """H3 (an idea from Colibri): read the model file once, in order, into the OS page cache, so the load that
     follows reads memory instead of seeking on the disk. Only when the file fits in the free RAM (otherwise the
     cache would push out what the system needs); at most once per model per 30 minutes."""
-    blob = model_blob(model)
+    blob = model_blob(model, base_url)
     if blob is None:
         return {"ok": False, "why": "no_blob"}
     size = blob.stat().st_size

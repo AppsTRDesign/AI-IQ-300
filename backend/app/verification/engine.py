@@ -175,7 +175,9 @@ def open_checks(ctx, skip: set | None = None) -> dict:
     syntax rows."""
     out = {}
     for key, r in (getattr(ctx, "verifications", None) or {}).items():
-        if r.get("status") not in ("FAILED", "UNVERIFIED") or r.get("kind") in ("document", "execution"):
+        # Only a measured failure is "not done": UNVERIFIED means the app's own checker could not look (no Pillow, no
+        # ffprobe, a file too large) - the model cannot change that, and listing it every turn sent it to redo work.
+        if r.get("status") != "FAILED" or r.get("kind") in ("document", "execution"):
             continue
         if r.get("kind") == "browser" and r.get("codes") == ["BROWSER_FAILED"] and r.get("tool") in (
                 "browser_handle_dialog", "browser_press_key", "browser_key"):

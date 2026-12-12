@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/sürüm-1.1.0-2563eb" alt="sürüm">
+  <img src="https://img.shields.io/badge/sürüm-1.3.0-2563eb" alt="sürüm">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -39,42 +39,56 @@ Ayrıntılar: [Kurulum](#️-kurulum) · [Kullanım](#-kullanım) · uygulamadak
 
 ## 🆕 Yenilikler
 
-### v1.1.0 · Cline ile karşılaştırıldı: her bulgu onarıldı, başarılı görevler artık bitmedi sayılmıyor
+### v1.3.0 · Dört ajana karşı benchmark, bulguların hepsi onarıldı
 
-**v1.1.0, Cline'a karşı bir ajan benchmark'ı ekliyor; onun ve 9 Aralık denetiminin bulduğu her şeyi onarıyor.** İki ajana aynı 12 görev, aynı model, aynı anda; ilk deneme sayılır. İki NVIDIA Nemotron modelinde de AI IQ 300, 12 görevin 11'ini kazandı ve %44-67 daha az token kullandı ([sonuçlar aşağıda](#-benchmark-ai-iq-300-ile-cline)).
+**3. turda (hiçbir düzeltmenin göre ayarlanmadığı 20 görev, 200 çalıştırma) AI IQ 300, Cline, OpenCode, Roo Code ve Continue'ya karşı iki Nemotron modelinde de en yüksek ortalama puanı aldı: 120B ile 95,2, 550B ile 89,3.** Turların bulduğu her şey onarıldı; onarımlardan sonra 120B sorunlu 10 görevin hepsini öncekiyle aynı tokenle geçti.
 
 | | Öne çıkanlar |
 |---|---|
-| 📊 | **Ajan benchmark'ı:** [eval/agents-benchmark](eval/agents-benchmark/README.tr.md), L1'den L6'ya 12 görev, her koşu raporuyla birlikte kendi klasöründe |
-| ✅ | **Biten görev bitmiş kalır:** tek bir yanlış açık kayıt artık devam düğmesi ve geri al kartı getirmiyor |
-| ✏️ | **Daha güvenli düzenleme:** dosyalara çağrı biçimi sızmıyor, yarım SEARCH/REPLACE blokları silme olmuyor, Python / JSON'u bozan düzenleme kaydedilmiyor |
-| 🧬 | **Her yerde tek aile profili:** Qwen 3.5-4, Gemma 4, GLM, MiMo, GPT-6, Claude, Gemini 3, Kimi, MiniMax, DeepSeek, Devstral; NVIDIA'da yerel araçlar |
-| 🔌 | **Sağlayıcılar ve MCP:** OpenAI için kendiliğinden Responses API geçişi, yetenekler `/models/{id}` adresinden, MCP araçları yerel fonksiyon olarak |
-| 🪟 | **Daha az başarısız çağrı:** dosya ağacında önce kök dosyalar, aynı addaki dosyayı bulma, PowerShell 5.1'de `2>/dev/null` ve `python -c` |
-| 📚 | **Bölüm bölüm beceriler:** uzun beceriler kurallarını ve dizinini yükler; model kalanını `part=` ile ister |
+| 📊 | **Beş ajanlı benchmark:** AI IQ 300 ve Cline'ın yanında OpenCode, Roo Code ve Continue; yeni görev takımları (`r3`, gizli görevler) |
+| 🧰 | **Araç çağrıları kaybolmuyor:** karışık ya da sarılı çağrılar çalışır, atılan çağrı bildirilir, adım sınırındaki koşu yanıtla biter |
+| ✅ | **Daha doğru denetimler:** bilerek yapılan hata testleri, zincirli düzenleme blokları ve uygulamanın çalıştıramadığı denetimler artık başarısızlık sayılmıyor |
+| ⏱️ | **429 beklemeleri sunucuya uyuyor:** sağlayıcının kendi bekleme süresi geri sayım olarak, ardından istek kaldığı yerden sürüyor |
+| 🐘 | **PHP eklentileri:** mbstring, intl, curl, zip ve diğer paketli eklentiler uygulama ve kurulum aracıyla açılıyor |
+| 💾 | **Bulutta istem önbelleği:** geçmiş yalnızca gerektiğinde kısaltılıyor; v1.2.0'ın yerel KV önbellek işi de dahil |
 
 v0.6'dan bugüne her sürüm: **[CHANGELOG.tr.md](CHANGELOG.tr.md)** · İndirmeler: [GitHub sürümleri](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
-## 📊 Benchmark: AI IQ 300 ile Cline
+## 📊 Benchmark: AI IQ 300, Cline, OpenCode, Roo Code ve Continue
 
-İki ajan aynı görevi aynı anda, aynı modelle ve aynı ölçüm proxy'si üzerinden aldı. Hiçbir şey tekrar denenmedi ya da düzeltilmedi; ilk deneme sonuçtur. 12 görev (L1 basit hata düzeltme → L6 büyük depo ve uzun proje), 2026-12-10 tarihinde 48 çalıştırma; `4107a34` commit'indeki kodla AI IQ 300 (v1.1.0; sürüm numarası koşudan sonra yükseltildiği için koşunun raporu 1.0.1 gösterir), varsayılan ayarlarıyla Cline 3.0.76'ya karşı.
+Her ajan aynı görevi aynı modelle, aynı ölçüm proxy'si üzerinden, sırayla aldı. Hiçbir şey tekrar denenmedi ya da düzeltilmedi; ilk deneme sonuçtur. **3. tur** (2026-12-12) hiçbir düzeltmenin göre ayarlanmadığı 20 görevden oluşuyor: 12 yeni görev (hız sınırlayıcı, yarış durumu, kararsız testler, statik site üreticisi, cron ayrıştırıcı, web araştırmasından PDF rapor, veriden Word + Excel belgeleri ve daha fazlası) ve 8 gizli görev (Node.js, TypeScript, PHP, Java, CSV'den SQLite'a, bilinmeyen bir projede hata ve daha fazlası). 200 çalıştırma: beş ajan × 20 görev × iki Nemotron modeli. AI IQ 300 1.2.0; varsayılan ayarlarıyla Cline 3.0.76, OpenCode 2.4.5, Roo Code 0.1.17 ve Continue 1.5.47'ye karşı.
 
-<p align="center"><img src="eval/agents-benchmark/runs/2026-12-10_0420_after-findings-31-35/report/charts/tr/score_level.jpg" alt="Seviye başına ortalama puan, AI IQ 300 ile Cline, iki Nemotron modeli" width="100%"></p>
+<p align="center"><img src="eval/agents-benchmark/runs/2026-12-12_0043_r3-nvidia/report/charts/tr/score_level.jpg" alt="Seviye başına ortalama puan, beş ajan, iki Nemotron modeli, 3. tur" width="100%"></p>
 
-| Model | | AI IQ 300 | Cline |
-|---|---|---|---|
-| Nemotron 3 Ultra 550B | Ortalama puan (0-100) | **97,1** | 87,9 |
-| | Kazanılan görev | **11** | 1 |
-| | Toplam token | **2,80M** | 5,01M |
-| | Toplam süre | **19,6 dk** | 36,6 dk |
-| | Başarısız araç çağrısı | **12** | 60 |
-| Nemotron 3.5 Super 120B | Ortalama puan (0-100) | **99,8** | 91,4 |
-| | Kazanılan görev | **11** | 1 |
-| | Toplam token | **1,60M** | 4,79M |
-| | Toplam süre | **17,2 dk** | 25,2 dk |
-| | Başarısız araç çağrısı | **6** | 60 |
+| Model | | AI IQ 300 | Cline | OpenCode | Roo Code | Continue |
+|---|---|---|---|---|---|---|
+| Nemotron 3.5 Super 120B | Ortalama puan (0-100) | **95,2** | 88,7 | 76,0 | 77,5 | 81,4 |
+| | Tam başarılı (20 görevde) | 18 | **19** | 14 | 16 | 15 |
+| | Kazanılan görev | **9** | 1 | 2 | 1 | 7 |
+| | Toplam token | 2,47M | 15,51M | 3,62M | 6,95M | **2,32M** |
+| | Toplam süre | 23,3 dk | 53,6 dk | 27,4 dk | 45,6 dk | **20,3 dk** |
+| Nemotron 3 Ultra 550B | Ortalama puan (0-100) | **89,3** | 58,5 | 73,9 | 87,6 | 81,8 |
+| | Tam başarılı (20 görevde) | 16 | 8 | 9 | **18** | 13 |
+| | Kazanılan görev | 6 | 1 | 1 | 3 | **7** |
+| | Toplam token | 5,61M | **5,26M** | 6,01M | 7,64M | 10,24M |
+| | Toplam süre | **39,2 dk** | 49,3 dk | 59,4 dk | 58,9 dk | 77,4 dk |
 
-Tam rapor: [REPORT.tr.md](eval/agents-benchmark/runs/2026-12-10_0420_after-findings-31-35/report/REPORT.tr.md) · bütün koşular: [runs/INDEX.tr.md](eval/agents-benchmark/runs/INDEX.tr.md) · yöntem: [METHODOLOGY.tr.md](eval/agents-benchmark/METHODOLOGY.tr.md) · her koşunun bulguları ve onarımları: [FINDINGS.md](eval/agents-benchmark/FINDINGS.md)
+AI IQ 300 iki modelde de en yüksek ortalama puana, 120B'de 100K token başına en çok puana sahip (77,2; sonraki Continue 70,2). 120B'de Cline bir, 550B'de Roo Code iki görevi daha tam bitirdi. 550B'de rakipler iki anahtarı paylaşırken AI IQ 300'ün kendi anahtarı vardı; bu yüzden 550B süreleri tam karşılaştırılamaz (FINDINGS3 M3-1).
+
+**3. turun düzeltmelerinden sonra**, bir şeyin ters gittiği 10 görev yalnızca AI IQ 300 ile yeniden koşuldu (2026-12-12): 120B'de 10 görevin hepsi bütün denetimleri geçiyor (3. turda 10'da 9), girdi tokeni 3. turla aynı (1,63M'ye karşı 1,65M); 550B'de 10'da 6 geçiyor (3. turda 7, aradaki denetimlerde 5), %37 daha az tokenle (4,59M'ye karşı 2,89M). Raporlar: [120B](eval/agents-benchmark/runs/2026-12-12_1916_f3-final-120b/report/REPORT.tr.md) · [550B](eval/agents-benchmark/runs/2026-12-12_1917_f3-final-550b/report/REPORT.tr.md)
+
+| Tur | Tarih | Görev | Model | AI IQ 300 | En iyi diğer ajan |
+|---|---|---|---|---|---|
+| [3. tur](eval/agents-benchmark/runs/2026-12-12_0043_r3-nvidia/report/REPORT.tr.md) | 2026-12-12 | 20, beş ajan | Nemotron 3.5 Super 120B | **95,2** | Cline 88,7 |
+| | | | Nemotron 3 Ultra 550B | **89,3** | Roo Code 87,6 |
+| [3. tur, EVREN](eval/agents-benchmark/runs/2026-12-12_0830_r3-evren/report/REPORT.tr.md) (yarım) | 2026-12-12 | 20'de 12, beş ajan | evren:auto | 89,3 | **OpenCode 92,9** |
+| [2. tur](eval/agents-benchmark/runs/2026-12-11_0641_full5-nvidia/report/REPORT.tr.md) | 2026-12-11 | 17, beş ajan | Nemotron 3.5 Super 120B | **94,0** | Continue 93,6 |
+| | | | Nemotron 3 Ultra 550B | **92,8** | Continue 91,9 |
+| [1. tur, yerel](eval/agents-benchmark/runs/2026-12-10_2054_simple-cyber/report/REPORT.tr.md) | 2026-12-10 | 8, Cline ile | Cyber Coder (CPU) | **99,6** | Cline 79,4 |
+| [Koşu 4](eval/agents-benchmark/runs/2026-12-10_0420_after-findings-31-35/report/REPORT.tr.md) | 2026-12-10 | 12, Cline ile | Nemotron 3 Ultra 550B | **97,1** | Cline 87,9 |
+| | | | Nemotron 3.5 Super 120B | **99,8** | Cline 91,4 |
+
+Bütün koşular: [runs/INDEX.tr.md](eval/agents-benchmark/runs/INDEX.tr.md) · yöntem: [METHODOLOGY.tr.md](eval/agents-benchmark/METHODOLOGY.tr.md) · nasıl çalıştırılır: [eval/agents-benchmark](eval/agents-benchmark/README.tr.md) · her turun bulguları ve onarımları: [FINDINGS.tr.md](eval/agents-benchmark/FINDINGS.tr.md) (1-2. turlar) · [FINDINGS2.tr.md](eval/agents-benchmark/FINDINGS2.tr.md) (beş ajanlı 2. tur) · [FINDINGS3.tr.md](eval/agents-benchmark/FINDINGS3.tr.md) (3. tur ve son denetimler)
 
 ## 🎬 Tanıtım videosu
 
@@ -444,7 +458,7 @@ Projenin tam durumu iki dilde tutuluyor: vizyon, mimari ve klasör yapısı, sü
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 
-**Şu an:** v1.1.0 tamamlandı: Cline'a karşı bir ajan benchmark'ı (AI IQ 300 iki Nemotron modelinde de 12 görevin 11'ini %44-67 daha az tokenla kazandı) ve onun bütün bulgularının onarımı; daha güvenli dosya düzenlemeden her yerde tek model ailesi profiline kadar. Önceki tüm sürümler [CHANGELOG.tr.md](CHANGELOG.tr.md) dosyasında.
+**Şu an:** v1.3.0 tamamlandı: dört kodlama ajanına (Cline, OpenCode, Roo Code, Continue) karşı bir benchmark (3. turda AI IQ 300 iki Nemotron modelinde de en yüksek ortalama puanı aldı) ve onun bütün bulgularının onarımı; kaybolan araç çağrılarından yanlış başarısızlıklara ve sunucuya uyan 429 beklemelerine kadar. v1.2.0 da dahil (yerel modeller okuduklarını koruyor). Önceki tüm sürümler [CHANGELOG.tr.md](CHANGELOG.tr.md) dosyasında.
 
 | Alan | Durum |
 |---|---|

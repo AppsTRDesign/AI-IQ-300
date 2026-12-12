@@ -52,7 +52,9 @@ def test_parallel_agent_cannot_erase_anothers_change(tmp_path):
     # the same agent rewriting its own file is never refused
     assert _run(w(b, {"path": "app.js"}, "const all = 3;\n")).ok
     # a later task of the chat is not a parallel writer
-    assert _run(w(_ctx(tmp_path, owner="abc123:run2"), {"path": "app.js"}, "const next = 4;\n")).ok
+    later = _ctx(tmp_path, owner="abc123:run2")
+    _run(TOOLS["read_file"].fn(later, {"path": "app.js"}, ""))  # R3: a later task reads a file before replacing it
+    assert _run(w(later, {"path": "app.js"}, "const next = 4;\n")).ok
 
 
 def test_concurrent_appends_and_edits_keep_every_change(tmp_path):

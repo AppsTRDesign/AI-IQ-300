@@ -411,7 +411,8 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
     tokens = {"input": 0, "output": 0}
     try:
         prov = get_provider(pname)
-        if prov.cfg.get("local") and isinstance(prov, OllamaProvider) and "num_ctx" not in opts:
+        if prov.cfg.get("local") and (isinstance(prov, OllamaProvider) or prov.cfg.get("kind") == "llamacpp") \
+                and "num_ctx" not in opts:
             # Every request to a local model carries the same window. A side call without one (a summary, a language
             # fix, a title, a probe) made Ollama fall back to its own default size: the model was reloaded for that
             # call and again for the next task turn - twice tens of seconds on a CPU, with a RAM spike each time.
@@ -420,7 +421,9 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
         # free_rpm: a cap only the provider's free models have (OpenRouter ":free": 20 per minute).
         free = model.endswith(":free") and int(prov.cfg.get("free_rpm") or 0)
         if rpm := int(free or prov.cfg.get("rpm") or 0):
-            await usage.pace(f"{pname}:free" if free else pname, rpm, cancel)
+            await usage.pace(f"{pname}:free" if free else pname, rpm, cancel, model=model)
+        elif not prov.cfg.get("local"):
+            usage.mark_sent(pname, model)
         first, mid = silence_limits(bool(prov.cfg.get("local")))
         if first and not prov.cfg.get("local"):
             first = first_token_limit(model_id, first)
@@ -458,7 +461,11 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
         if e.code == "rate_limit" and prov is not None:
             free = model.endswith(":free") and int(prov.cfg.get("free_rpm") or 0)
             if rpm := int(free or prov.cfg.get("rpm") or 0):  # paced and still a 429: less room than the cap
-                usage.note_rate_limit(f"{pname}:free" if free else pname, rpm)
+                usage.note_rate_limit(f"{pname}:free" if free else pname, rpm, model=model)
+            if not e.retry_at and not prov.cfg.get("local"):
+                # the server did not say when: wait once until the per-minute window has room (usage.window_free_at)
+                e.retry_at = usage.window_free_at(f"{pname}:free" if free else pname, model)
+                e.guessed = bool(e.retry_at)  # our own estimate, not the server: no reason to switch models
         if e.code == "model_retired" and prov is not None and not retired_retry:
             # The provider retired this model for new users and usually names the successor ("Please update your
             # code to use models/gemini-3.8-flash"): it is hidden from the lists, the request goes to the successor,
@@ -688,7 +695,10 @@ async def context_info(model_id: str) -> dict:
         # RAM guard: the window (and any automatic growth) stays within what the free memory can hold, so a big
         # local model never pushes the computer into swapping or a crash.
         from . import memguard
-        ram = await asyncio.to_thread(memguard.safe_window, get_provider(pname).base_url, model, info.get("kv_per_token"))
+        # llama.cpp runs Ollama's own files under the same names: the guard measures them through Ollama
+        g_url = (next((c.get("base_url") for c in settings["providers"].values() if c.get("kind") == "ollama"),
+                      None) or "http://127.0.0.1:11434") if p_cfg.get("kind") == "llamacpp" else get_provider(pname).base_url
+        ram = await asyncio.to_thread(memguard.safe_window, g_url, model, info.get("kv_per_token"))
         if ram and not ram["short"]:
             binding = current > ram["max"]
             max_ctx = max(2048, min(max_ctx, ram["max"]))
@@ -711,6 +721,8 @@ async def context_info(model_id: str) -> dict:
         "model": model_id, "max": max_ctx, "current": current, "local": local, "adjustable": local, "ram": ram,
         "threshold": settings["context"]["compress_threshold"], "tools": info.get("tools"),
         "vision": info.get("vision"), "thinking": info.get("thinking"), "native_tools": native_tools(model_id, info),
+        # B12: the server can reuse a prompt up to where an earlier request ended (not Ollama with a hybrid model)
+        "rewind": local and not info.get("hybrid"),
         "family": __import__("app.llm.families", fromlist=["family"]).family(model)[0]})
     return {**out, **effort_spec(model_id, {**out, "thinking": info.get("thinking")})}
 
@@ -747,7 +759,12 @@ def native_tools(model_id: str, info: dict) -> bool:
         # invisible to the user and lost whole on any break. The text protocol streams every file as it is written.
         return False
     learned_off = model_id in _NO_NATIVE_TOOLS or f"{pname}:*" in _NO_NATIVE_TOOLS
-    return (prov.native_tools and (forced == "native" or info.get("tools") is not False)
+    # X1 (FINDINGS2 §A, 2026-12-11): a listing's `tools: false` no longer switches function calling off. EVREN's
+    # /v1/models/auto says tools:false; AI IQ trusted it and sent no `tools` field, and the router sent every such
+    # request (119 of 119) to qwen3-vl-30b, while Cline and Roo Code, which always send `tools`, got the flash model.
+    # Only the provider's real answer counts: a rejection of function calling is learned (disable_native_tools,
+    # failed=True) and the text protocol takes over from then on.
+    return (prov.native_tools
             and (not learned_off or (pref and model_id not in _NO_NATIVE_TOOLS_FAILED)))
 
 
@@ -901,8 +918,8 @@ async def reload_local(model_id: str, num_ctx: int) -> bool:
     if not cfg.get("local"):
         return False
     prov = get_provider(pname)
-    if isinstance(prov, OllamaProvider):
-        return True  # the next request carries the new num_ctx
+    if isinstance(prov, OllamaProvider) or cfg.get("kind") == "llamacpp":
+        return True  # the next request carries the new num_ctx (llama-server restarts at that size)
     from . import local_runtime
     try:
         rt = local_runtime.clean_lms(cfg.get("runtime") or {})
@@ -970,7 +987,11 @@ async def activate(model_id: str) -> None:
             if not (c.get("local") and c.get("enabled")):
                 continue
             prov = get_provider(name)
-            if isinstance(prov, OllamaProvider):
+            if c.get("kind") == "llamacpp":
+                if name != pname:
+                    from . import llamacpp  # its chat's KV goes to disk, then its RAM comes back for the new model
+                    await llamacpp.release()
+            elif isinstance(prov, OllamaProvider):
                 try:
                     for running in await prov.running():
                         if not (name == pname and running == model):
@@ -979,6 +1000,11 @@ async def activate(model_id: str) -> None:
                     pass
             elif (lms := _lms()) and not (name == pname):
                 await _run(lms, "unload", "--all")
+        if cfg.get("kind") == "llamacpp":
+            from . import llamacpp
+            await llamacpp.prepare(model, int(num_ctx or llamacpp.config()["ctx"]))
+            emit("ready")
+            return
         prov = get_provider(pname)
         rt = {}
         if not isinstance(prov, OllamaProvider):

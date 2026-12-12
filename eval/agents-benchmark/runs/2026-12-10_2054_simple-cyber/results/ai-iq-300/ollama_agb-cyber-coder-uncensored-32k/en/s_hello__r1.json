@@ -1,0 +1,125 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "ollama:agb-cyber-coder-uncensored-32k",
+ "lang": "en",
+ "task": "s_hello",
+ "level": 1,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [],
+ "started": "second",
+ "api_key": "local",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "hello.py exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "prints exactly Hello, World!",
+   "ok": true,
+   "info": "rc=0 'Hello, World!'"
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-10 20:59:01",
+ "status": "ok",
+ "wall_s": 86.5,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "hello.py"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "python"
+   },
+   "ok": true,
+   "web": false,
+   "command": "hello.py",
+   "out_head": "exit_code=0 state=exited\nHello, World!"
+  }
+ ],
+ "answer": "Created `hello.py` and ran it — it printed `Hello, World!`.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "proxy_id": null,
+ "net": {
+  "requests": 2,
+  "prompt_tokens": 6783,
+  "completion_tokens": 75,
+  "cached_tokens": 0,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 81.0,
+  "models": [
+   "agb-cyber-coder-uncensored-32k"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "agb-cyber-coder-uncensored-32k"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1796925453.5206318,
+   "pid": "aiiq-ollama",
+   "path": "api/chat",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796925509.293361,
+   "end": 1796925512.4566429,
+   "bytes": 8145,
+   "stream": true,
+   "requested_model": "agb-cyber-coder-uncensored-32k",
+   "cut": false,
+   "chunks": 52,
+   "answered_model": "agb-cyber-coder-uncensored-32k",
+   "prompt_tokens": 3271,
+   "completion_tokens": 57
+  },
+  {
+   "start": 1796925512.9236588,
+   "pid": "aiiq-ollama",
+   "path": "api/chat",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796925538.1368814,
+   "end": 1796925539.079236,
+   "bytes": 2859,
+   "stream": true,
+   "requested_model": "agb-cyber-coder-uncensored-32k",
+   "cut": false,
+   "chunks": 18,
+   "answered_model": "agb-cyber-coder-uncensored-32k",
+   "prompt_tokens": 3512,
+   "completion_tokens": 18
+  }
+ ]
+}

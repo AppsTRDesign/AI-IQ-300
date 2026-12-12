@@ -26,6 +26,11 @@
 #  - Version ranges are intentional. Do not loosen upper bounds without testing.
 #  - Files are UTF-8. Charts with Turkish text: matplotlib's default DejaVu Sans
 #    has every Turkish character (ç ğ ı İ ö ş ü).
+#  - Not a pip package: llama.cpp's llama-server (the app's own local model server
+#    that keeps each chat's KV cache on disk) is a program. install.bat installs it
+#    (installer.py step "llamacpp" -> backend/llamacpp_setup.py -> data/bin/llama.cpp,
+#    llama.cpp's official GitHub build); Settings > Providers > llama.cpp updates it.
+#    It needs httpx (below) only. It is not a tool for tasks: do not start it from `run`.
 # =============================================================================
 
 # =============================================================================

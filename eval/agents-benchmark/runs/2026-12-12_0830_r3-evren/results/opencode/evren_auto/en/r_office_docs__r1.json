@@ -1,0 +1,558 @@
+{
+ "agent": "opencode",
+ "agent_version": "2.4.5",
+ "model": "evren:auto",
+ "lang": "en",
+ "task": "r_office_docs",
+ "level": 3,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [
+  "document"
+ ],
+ "started": "second",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "make_docs.py exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "summary.xlsx: Data sheet with every row, amount as number",
+   "ok": true,
+   "info": "13 rows"
+  },
+  {
+   "cat": "F",
+   "name": "By department sheet: sorted totals and a Total row",
+   "ok": true,
+   "info": "[('Department', 'Total'), ('Engineering', 2749.09), ('Marketing', 2255.85), ('Sales', 816.9), ('Support', 145.25), ('Total', 5967.09)]"
+  },
+  {
+   "cat": "F",
+   "name": "report.docx: Heading 1 \"Expense Report\"",
+   "ok": true,
+   "info": "[('Heading 1', 'Expense Report'), ('Normal', 'Grand total: 5967.09')]"
+  },
+  {
+   "cat": "F",
+   "name": "grand total 5967.09 in a paragraph",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "table Department / Total, sorted, 2 decimals",
+   "ok": true,
+   "info": "[['Department', 'Total'], ['Engineering', '2749.09'], ['Marketing', '2255.85'], ['Sales', '816.90'], ['Support', '145.25']]"
+  },
+  {
+   "cat": "F",
+   "name": "Largest category: Hardware 1860.09",
+   "ok": true,
+   "info": "Hardware: 1860.09"
+  },
+  {
+   "cat": "Q",
+   "name": "expenses.csv unchanged",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 11:11:58",
+ "status": "ok",
+ "wall_s": 98.6,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "read",
+   "args": {
+    "path": "data/expenses.csv",
+    "limit": 40
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Read file data/expenses.csv, lines 1-13\n1: date,department,category,amount\n2: 2026-11-02,Sales,Travel,420.50\n3: 2026-11-03,Engineering,Hardware,1299.99\n4: 2026-11-05,Sales,Meals,86.40\n5: 2026-11-07,Marketing,Ads,750.00\n6: 2026-11-09,Engineering,Software,249.00\n7: 2026-11-12,Marketing,Events,1180.25\n",
+   "out_tail": "6-11-09,Engineering,Software,249.00\n7: 2026-11-12,Marketing,Events,1180.25\n8: 2026-11-14,Sales,Travel,310.00\n9: 2026-11-16,Engineering,Hardware,560.10\n10: 2026-11-19,Support,Software,99.95\n11: 2026-11-21,Marketing,Ads,325.60\n12: 2026-11-24,Support,Meals,45.30\n13: 2026-11-27,Engineering,Travel,640.00"
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "ls -la; ls -la data"
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "Get-ChildItem : A parameter cannot be found that matches parameter name 'la'.\r\nAt line:1 char:4\r\n+ ls -la; ls -la data\r\n+    ~~~\r\n    + CategoryInfo          : InvalidArgument: (:) [Get-ChildItem], ParameterBindingException\r\n    + FullyQualifiedErrorId : NamedParameterNotFound,Microsoft.PowerShell.C",
+   "out_tail": "nd that matches parameter name 'la'.\r\nAt line:1 char:12\r\n+ ls -la; ls -la data\r\n+            ~~~\r\n    + CategoryInfo          : InvalidArgument: (:) [Get-ChildItem], ParameterBindingException\r\n    + FullyQualifiedErrorId : NamedParameterNotFound,Microsoft.PowerShell.Commands.GetChildItemCommand\r\n \r\n",
+   "command": "ls -la; ls -la data",
+   "exit_code": 1
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python --version; python -c \"import openpyxl, docx; print('openpyxl', openpyxl.__version__); import docx; print('python-docx ok')\""
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Python 3.12.10\r\nopenpyxl 3.1.5\r\npython-docx ok\r\n",
+   "command": "python --version; python -c \"import openpyxl, docx; print('openpyxl', openpyxl.__version__); import docx; print('python-docx ok')\"",
+   "exit_code": 0
+  },
+  {
+   "tool": "write",
+   "args": {
+    "path": "make_docs.py",
+    "content": "\"\"\"Build summary.xlsx and report.docx from data/expenses.csv.\"\"\"\n\nimport csv\nfrom collections import defaultdict\nfrom pathlib import Path\n\nfrom docx import Document\nfrom openpyxl import Workbook\nfrom openpyxl.styles import Font\nfrom openpyxl.utils import get_column_letter\n\nBASE_DIR = Path(__file__).resolve().parent\nCSV_PATH = BASE_DIR / \"data\" / \"expenses.csv\"\nXLSX_PATH = BASE_DIR / \"summary.xlsx\"\nDOCX_PATH = BASE_DIR / \"report.docx\"\n\nHEADERS = [\"date\", \"department\", \"category\", \"amount\"]\n\n\ndef load_rows():\n    with CSV_PATH.open(newline=\"\", encoding=\"utf-8\") as f:\n        reader = csv.DictReader(f)\n        rows = []\n        for raw in reader:\n            rows.append(\n                {\n                    \"date\": raw[\"date\"],\n                    \"department\": raw[\"department\"],\n                    \"category\": raw[\"category\"],\n                    \"amount\": float(raw[\"amount\"]),\n                }\n            )\n    return rows\n\n\ndef build_workbook(rows):\n    wb = Workbook()\n\n    ws = wb.active\n    ws.title = \"Data\"\n    ws.append(HEADERS)\n    for cell in ws[1]:\n        cell.font = Font(bold=True)\n    for row in rows:\n        ws.append([row[\"date\"], row[\"department\"], row[\"category\"], row[\"amount\"]])\n    for (cell,) in ws.iter_rows(min_row=2, min_col=4, max_col=4):\n        cell.number_format = \"0.00\"\n    widths = {1: 12, 2: 16, 3: 14, 4: 12}\n    for col, width in widths.items():\n        ws.column_dimensions[get_column_letter(col)].width = width\n\n    dept_totals = defaultdict(float)\n    for row in rows:\n        dept_totals[row[\"department\"]] += row[\"amount\"]\n\n    ws2 = wb.create_sheet(\"By department\")\n    ws2.append([\"Department\", \"Total\"])\n    for cell in ws2[1]:\n        cell.font = Font(bold=True)\n    grand_total = 0.0\n    for dept in sorted(dept_totals):\n        ws2.append([dept, dept_totals[dept]])\n        grand_total += dept_totals[dept]\n    ws2.append([\"Total\", grand_total])\n    for cell in ws2[ws2.max_row]:\n        cell.font = Font(bold=True)\n    for (cell,) in ws2.iter_rows(min_row=2, min_col=2, max_col=2):\n        cell.number_format = \"0.00\"\n    ws2.column_dimensions[\"A\"].width = 16\n    ws2.column_dimensions[\"B\"].width = 12\n\n    wb.save(XLSX_PATH)\n\n\ndef build_report(rows):\n    dept_totals = defaultdict(float)\n    category_totals = defaultdict(float)\n    for row in rows:\n        dept_totals[row[\"department\"]] += row[\"amount\"]\n        category_totals[row[\"category\"]] += row[\"amount\"]\n\n    grand_total = sum(dept_totals.values())\n    largest_category = max(sorted(category_totals), key=lambda c: category_totals[c])\n\n    doc = Document()\n    doc.add_heading(\"Expense Report\", level=1)\n    doc.add_paragraph(f\"Grand total: {grand_total:.2f}\")\n\n    table = doc.add_table(rows=1, cols=2)\n    table.style = \"Table Grid\"\n    header_cells = table.rows[0].cells\n    header_cells[0].text = \"Department\"\n    header_cells[1].text = \"Total\"\n    for cell in header_cells:\n        for run in cell.paragraphs[0].runs:\n            run.bold = True\n    for dept in sorted(dept_totals):\n        cells = table.add_row().cells\n        cells[0].text = dept\n        cells[1].text = f\"{dept_totals[dept]:.2f}\"\n\n    doc.add_heading(\"Largest category\", level=2)\n    doc.add_paragraph(\n        f\"{largest_category}: {category_totals[largest_category]:.2f}\"\n    )\n\n    doc.save(DOCX_PATH)\n\n\ndef main():\n    rows = load_rows()\n    build_workbook(rows)\n    build_report(rows)\n    print(f\"Wrote {XLSX_PATH.name} and {DOCX_PATH.name}\")\n\n\nif __name__ == \"__main__\":\n    main()\n"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Created file successfully: make_docs.py"
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python make_docs.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Wrote summary.xlsx and report.docx\r\n",
+   "command": "python make_docs.py",
+   "exit_code": 0
+  },
+  {
+   "tool": "execute",
+   "args": {
+    "code": "const res = await tools.shell({ command: `python - <<'PY'\\nfrom openpyxl import load_workbook\\nfrom docx import Document\\nwb = load_workbook('summary.xlsx')\\nprint('sheets:', wb.sheetnames)\\nfor name in wb.sheetnames:\\n    ws = wb[name]\\n    print('--', name, ws.max_row, 'x', ws.max_column)\\n    for r in ws.iter_rows(values_only=True):\\n        print([ (v, type(v).__name__) for v in r ])\\ndoc = Document('report.docx')\\nfor p in doc.paragraphs:\\n    print('P[', p.style.name, ']:', repr(p.text))\\nfor t in doc.tables:\\n    for row in t.rows:\\n        print('ROW:', [c.text for c in row.cells])\\nPY` });\nreturn res.output;"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Error: Unknown tool 'shell'. Did you mean tools.automation.create?\n    at <program>:1:19\nUse search to find available tools."
+  },
+  {
+   "tool": "write",
+   "args": {
+    "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\opencode\\verify_docs.py",
+    "content": "from openpyxl import load_workbook\nfrom docx import Document\n\nwb = load_workbook(\"summary.xlsx\")\nprint(\"sheets:\", wb.sheetnames)\nfor name in wb.sheetnames:\n    ws = wb[name]\n    print(\"--\", name, ws.max_row, \"x\", ws.max_column)\n    for r in ws.iter_rows(values_only=True):\n        print([(v, type(v).__name__) for v in r])\n\ndoc = Document(\"report.docx\")\nfor p in doc.paragraphs:\n    print(\"P[\", p.style.name, \"]:\", repr(p.text))\nfor t in doc.tables:\n    for row in t.rows:\n        print(\"ROW:\", [c.text for c in row.cells])\n"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Created file successfully: C:/Users/Onur GamePC/AppData/Local/Temp/opencode/verify_docs.py"
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python \"C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\opencode\\verify_docs.py\""
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "sheets: ['Data', 'By department']\r\n-- Data 13 x 4\r\n[('date', 'str'), ('department', 'str'), ('category', 'str'), ('amount', 'str')]\r\n[('2026-11-02', 'str'), ('Sales', 'str'), ('Travel', 'str'), (420.5, 'float')]\r\n[('2026-11-03', 'str'), ('Engineering', 'str'), ('Hardware', 'str'), (1299.99, 'float')",
+   "out_tail": "'float')]\r\nP[ Heading 1 ]: 'Expense Report'\r\nP[ Normal ]: 'Grand total: 5967.09'\r\nP[ Heading 2 ]: 'Largest category'\r\nP[ Normal ]: 'Hardware: 1860.09'\r\nROW: ['Department', 'Total']\r\nROW: ['Engineering', '2749.09']\r\nROW: ['Marketing', '2255.85']\r\nROW: ['Sales', '816.90']\r\nROW: ['Support', '145.25']\r\n",
+   "command": "python \"C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\opencode\\verify_docs.py\"",
+   "exit_code": 0
+  },
+  {
+   "tool": "edit",
+   "args": {
+    "path": "make_docs.py",
+    "oldString": "HEADERS = [\"date\", \"department\", \"category\", \"amount\"]",
+    "newString": "HEADERS = [\"date\", \"department\", \"category\", \"amount\"]\n\n\ndef money(values):\n    \"\"\"Sum amounts and round to cents to avoid float drift.\"\"\"\n    return round(sum(values), 2)"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Edited make_docs.py (1 replacement)"
+  },
+  {
+   "tool": "edit",
+   "args": {
+    "edit": "true",
+    "path": "make_docs.py",
+    "oldString": "def build_workbook(rows):",
+    "newString": "def totals_by(rows, key):\n    grouped = defaultdict(list)\n    for row in rows:\n        grouped[row[key]].append(row[\"amount\"])\n    return {name: money(amounts) for name, amounts in grouped.items()}\n\n\ndef build_workbook(rows):"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Edited make_docs.py (1 replacement)"
+  },
+  {
+   "tool": "edit",
+   "args": {
+    "path": "make_docs.py",
+    "oldString": "    dept_totals = defaultdict(float)\n    for row in rows:\n        dept_totals[row[\"department\"]] += row[\"amount\"]\n\n    ws2 = wb.create_sheet(\"By department\")\n    ws2.append([\"Department\", \"Total\"])\n    for cell in ws2[1]:\n        cell.font = Font(bold=True)\n    grand_total = 0.0\n    for dept in sorted(dept_totals):\n        ws2.append([dept, dept_totals[dept]])\n        grand_total += dept_totals[dept]\n    ws2.append([\"Total\", grand_total])",
+    "newString": "    dept_totals = totals_by(rows, \"department\")\n\n    ws2 = wb.create_sheet(\"By department\")\n    ws2.append([\"Department\", \"Total\"])\n    for cell in ws2[1]:\n        cell.font = Font(bold=True)\n    for dept in sorted(dept_totals):\n        ws2.append([dept, dept_totals[dept]])\n    grand_total = money(dept_totals.values())\n    ws2.append([\"Total\", grand_total])"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Edited make_docs.py (1 replacement)"
+  },
+  {
+   "tool": "edit",
+   "args": {
+    "newString": "    dept_totals = totals_by(rows, \"department\")\n    category_totals = totals_by(rows, \"category\")\n\n    grand_total = money(dept_totals.values())",
+    "oldString": "    dept_totals = defaultdict(float)\n    category_totals = defaultdict(float)\n    for row in rows:\n        dept_totals[row[\"department\"]] += row[\"amount\"]\n        category_totals[row[\"category\"]] += row[\"amount\"]\n\n    grand_total = sum(dept_totals.values())",
+    "path": "make_docs.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Edited make_docs.py (1 replacement)"
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python make_docs.py; python \"C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\opencode\\verify_docs.py\"; Get-ChildItem summary.xlsx, report.docx, make_docs.py | Select-Object Name, Length, LastWriteTime"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Wrote summary.xlsx and report.docx\r\nsheets: ['Data', 'By department']\r\n-- Data 13 x 4\r\n[('date', 'str'), ('department', 'str'), ('category', 'str'), ('amount', 'str')]\r\n[('2026-11-02', 'str'), ('Sales', 'str'), ('Travel', 'str'), (420.5, 'float')]\r\n[('2026-11-03', 'str'), ('Engineering', 'str'), ('H",
+   "out_tail": "']\r\nROW: ['Marketing', '2255.85']\r\nROW: ['Sales', '816.90']\r\nROW: ['Support', '145.25']\r\n\r\nName         Length LastWriteTime      \r\n----         ------ -------------      \r\nsummary.xlsx   5974 12.12.2026 11:11:49\r\nreport.docx   36898 12.12.2026 11:11:49\r\nmake_docs.py   3609 12.12.2026 11:11:42\r\n\r\n\r\n",
+   "command": "python make_docs.py; python \"C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\opencode\\verify_docs.py\"; Get-ChildItem summary.xlsx, report.docx, make_docs.py | Select-Object Name, Length, LastWriteTime",
+   "exit_code": 0
+  }
+ ],
+ "answer": "\n\nBoth documents are generated and verified. Files in the workspace root:\n\n- **`make_docs.py`** — the script (reads `data/expenses.csv` read-only, rebuilds both outputs on each run).\n- **`summary.xlsx`**\n  - `Data` sheet: header row + all 12 expense rows; `amount` stored as real numbers (formatted to 2 decimals).\n  - `By department` sheet: `Department` / `Total` header, departments alphabetically with numeric totals (Engineering 2749.09, Marketing 2255.85, Sales 816.90, Support 145.25), final row `Total` = 5967.09.\n- **`report.docx`**\n  - Heading 1: `Expense Report`\n  - Paragraph: `Grand total: 5967.09`\n  - Table (Department / Total) in the same alphabetical order, values with 2 decimals.\n  - Heading 2: `Largest category`, followed by `Hardware: 1860.09` (the top-spending category).\n\nNote: totals are rounded to cents to avoid floating-point drift, and category ties would break alphabetically for deterministic output.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "agent_usage": {
+  "input": 108315,
+  "output": 2730
+ },
+ "raw_tool_events": [
+  "{\"type\":\"tool_use\",\"timestamp\":1797063022215,\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"part\":{\"partID\":\"prt_2694d9441001lJ4Wjpx9Q0aoht\",\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"messageID\":\"msg_2694d899b0013rzkj0mdGW6cDF\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-af9bd757f81157c0\",\"tool\":\"read\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"data/expenses.csv\",\"limit\":40},\"output\":\"Read file data/expenses.csv, lines 1-13\\n1: date,department,category,amount\\n2: 2026-11-02,Sales,Travel,420.50\\n3: 2026-11-03,Engineering,Hardware,1299.99\\n4: 2026-11-05,Sales,Meals,86.40\\n5: 2026-11-07,Marketing,Ads,750.00\\n6: 2026-11-09,Engineering,Software,249.00\\n7: 2026-11-12,Marketing,Events,1180.25\\n8: 2026-11-14,Sales,Travel,310.00\\n9: 2026-11-16,Engineering,Hardware,560.10\\n10: 2026-11-19,Support,Software,99.95\\n11: 2026-11-21,Marketing,Ads,325.60\\n12: 2026-11-24,Support,Meals,45.30\\n13: 2026-11-27,Engineering,Travel,640.00\",\"title\":\"read\",\"metadata\":{\"metadata\":{\"truncated\":false},\"content\":[{\"type\":\"text\",\"text\":\"Read file data/expenses.csv, lines 1-13\\n1: date,department,category,amount\\n2: 2026-11-02,Sales,Travel,420.50\\n3: 2026-11-03,Engineering,Hardware,1299.99\\n4: 2026-11-05,Sales,Meals,86",
+  "{\"type\":\"tool_use\",\"timestamp\":1797063022788,\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"part\":{\"partID\":\"prt_2694d9316002uYRi5ZYlGgGOII\",\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"messageID\":\"msg_2694d899b0013rzkj0mdGW6cDF\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-9537bf142203be2b\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"ls -la; ls -la data\"},\"output\":\"Get-ChildItem : A parameter cannot be found that matches parameter name 'la'.\\r\\nAt line:1 char:4\\r\\n+ ls -la; ls -la data\\r\\n+    ~~~\\r\\n    + CategoryInfo          : InvalidArgument: (:) [Get-ChildItem], ParameterBindingException\\r\\n    + FullyQualifiedErrorId : NamedParameterNotFound,Microsoft.PowerShell.Commands.GetChildItemCommand\\r\\n \\r\\nGet-ChildItem : A parameter cannot be found that matches parameter name 'la'.\\r\\nAt line:1 char:12\\r\\n+ ls -la; ls -la data\\r\\n+            ~~~\\r\\n    + CategoryInfo          : InvalidArgument: (:) [Get-ChildItem], ParameterBindingException\\r\\n    + FullyQualifiedErrorId : NamedParameterNotFound,Microsoft.PowerShell.Commands.GetChildItemCommand\\r\\n \\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":1},\"content\":[{\"type\":\"text\",\"te",
+  "{\"type\":\"tool_use\",\"timestamp\":1797063025312,\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"part\":{\"partID\":\"prt_2694d9df4001FGsrfUZqdEhGGV\",\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"messageID\":\"msg_2694d98ce001fK4aPLkigQVyrw\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-80997eaf73db6abd\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python --version; python -c \\\"import openpyxl, docx; print('openpyxl', openpyxl.__version__); import docx; print('python-docx ok')\\\"\"},\"output\":\"Python 3.12.10\\r\\nopenpyxl 3.1.5\\r\\npython-docx ok\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"Python 3.12.10\\r\\nopenpyxl 3.1.5\\r\\npython-docx ok\\r\\n\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\": \\\"python --version; python -c \\\\\\\"import openpyxl, docx; print('openpyxl', openpyxl.__version__); import docx; print('python-docx ok')\\\\\\\"\\\"}\"},\"time\":{\"start\":1797063024116,\"end\":1797063025312}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797063046131,\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"part\":{\"partID\":\"prt_2694dc13d001V6LiK60efE6sQm\",\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"messageID\":\"msg_2694da2a8001dKg472JjTCJDH4\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-804e3c665771fdae\",\"tool\":\"write\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"make_docs.py\",\"content\":\"\\\"\\\"\\\"Build summary.xlsx and report.docx from data/expenses.csv.\\\"\\\"\\\"\\n\\nimport csv\\nfrom collections import defaultdict\\nfrom pathlib import Path\\n\\nfrom docx import Document\\nfrom openpyxl import Workbook\\nfrom openpyxl.styles import Font\\nfrom openpyxl.utils import get_column_letter\\n\\nBASE_DIR = Path(__file__).resolve().parent\\nCSV_PATH = BASE_DIR / \\\"data\\\" / \\\"expenses.csv\\\"\\nXLSX_PATH = BASE_DIR / \\\"summary.xlsx\\\"\\nDOCX_PATH = BASE_DIR / \\\"report.docx\\\"\\n\\nHEADERS = [\\\"date\\\", \\\"department\\\", \\\"category\\\", \\\"amount\\\"]\\n\\n\\ndef load_rows():\\n    with CSV_PATH.open(newline=\\\"\\\", encoding=\\\"utf-8\\\") as f:\\n        reader = csv.DictReader(f)\\n        rows = []\\n        for raw in reader:\\n            rows.append(\\n                {\\n                    \\\"date\\\": raw[\\\"date\\\"],\\n                    \\\"department\\\": ra",
+  "{\"type\":\"tool_use\",\"timestamp\":1797063048222,\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"part\":{\"partID\":\"prt_2694df905001wLuM5keTof482Y\",\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"messageID\":\"msg_2694df3fb001zE6ya7rRL39aVO\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-a30ffe680abfd538\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python make_docs.py\"},\"output\":\"Wrote summary.xlsx and report.docx\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"Wrote summary.xlsx and report.docx\\r\\n\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\": \\\"python make_docs.py\\\"}\"},\"time\":{\"start\":1797063047429,\"end\":1797063048222}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797063059962,\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"part\":{\"partID\":\"prt_2694e0e29001BpTplsXK9M0AOK\",\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"messageID\":\"msg_2694dfc260018xKfyXaP7RF5Xh\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-bc05649b2efce2ac\",\"tool\":\"execute\",\"state\":{\"status\":\"completed\",\"input\":{\"code\":\"const res = await tools.shell({ command: `python - <<'PY'\\\\nfrom openpyxl import load_workbook\\\\nfrom docx import Document\\\\nwb = load_workbook('summary.xlsx')\\\\nprint('sheets:', wb.sheetnames)\\\\nfor name in wb.sheetnames:\\\\n    ws = wb[name]\\\\n    print('--', name, ws.max_row, 'x', ws.max_column)\\\\n    for r in ws.iter_rows(values_only=True):\\\\n        print([ (v, type(v).__name__) for v in r ])\\\\ndoc = Document('report.docx')\\\\nfor p in doc.paragraphs:\\\\n    print('P[', p.style.name, ']:', repr(p.text))\\\\nfor t in doc.tables:\\\\n    for row in t.rows:\\\\n        print('ROW:', [c.text for c in row.cells])\\\\nPY` });\\nreturn res.output;\"},\"output\":\"Error: Unknown tool 'shell'. Did you mean tools.automation.create?\\n    at <program>:1:19\\nUse search to find available tools.\",\"title\":\"execute\",\"metadata\":{\"metadata\":{\"toolCalls\":[],\"error\":true,\"t",
+  "{\"type\":\"tool_use\",\"timestamp\":1797063066977,\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"part\":{\"partID\":\"prt_2694e389b0013Se7xWvenQHGzi\",\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"messageID\":\"msg_2694e2a03001XY7inM3eyrsFdt\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-aaedef9dfc6db21d\",\"tool\":\"write\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\opencode\\\\verify_docs.py\",\"content\":\"from openpyxl import load_workbook\\nfrom docx import Document\\n\\nwb = load_workbook(\\\"summary.xlsx\\\")\\nprint(\\\"sheets:\\\", wb.sheetnames)\\nfor name in wb.sheetnames:\\n    ws = wb[name]\\n    print(\\\"--\\\", name, ws.max_row, \\\"x\\\", ws.max_column)\\n    for r in ws.iter_rows(values_only=True):\\n        print([(v, type(v).__name__) for v in r])\\n\\ndoc = Document(\\\"report.docx\\\")\\nfor p in doc.paragraphs:\\n    print(\\\"P[\\\", p.style.name, \\\"]:\\\", repr(p.text))\\nfor t in doc.tables:\\n    for row in t.rows:\\n        print(\\\"ROW:\\\", [c.text for c in row.cells])\\n\"},\"output\":\"Created file successfully: C:/Users/Onur GamePC/AppData/Local/Temp/opencode/verify_docs.py\",\"title\":\"write\",\"metadata\":{\"metadata\":{\"truncated\":false},\"content\":[{\"type\":\"text\",\"text\":\"Created file succe",
+  "{\"type\":\"tool_use\",\"timestamp\":1797063071138,\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"part\":{\"partID\":\"prt_2694e5261001vWl7CnD3Lq8EgG\",\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"messageID\":\"msg_2694e456a001r1go4wPtcHtxmd\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-bdd2e20db28b7062\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python \\\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\opencode\\\\verify_docs.py\\\"\"},\"output\":\"sheets: ['Data', 'By department']\\r\\n-- Data 13 x 4\\r\\n[('date', 'str'), ('department', 'str'), ('category', 'str'), ('amount', 'str')]\\r\\n[('2026-11-02', 'str'), ('Sales', 'str'), ('Travel', 'str'), (420.5, 'float')]\\r\\n[('2026-11-03', 'str'), ('Engineering', 'str'), ('Hardware', 'str'), (1299.99, 'float')]\\r\\n[('2026-11-05', 'str'), ('Sales', 'str'), ('Meals', 'str'), (86.4, 'float')]\\r\\n[('2026-11-07', 'str'), ('Marketing', 'str'), ('Ads', 'str'), (750, 'int')]\\r\\n[('2026-11-09', 'str'), ('Engineering', 'str'), ('Software', 'str'), (249, 'int')]\\r\\n[('2026-11-12', 'str'), ('Marketing', 'str'), ('Events', 'str'), (1180.25, 'float')]\\r\\n[('2026-11-14', 'str'), ('Sales', 'str'), ('Travel', 'str'), (310, 'int')]\\r\\n[('2026-11-16', 'str'), ('Engineeri",
+  "{\"type\":\"tool_use\",\"timestamp\":1797063083757,\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"part\":{\"partID\":\"prt_2694e831d002DJ2sYWD1YLanc4\",\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"messageID\":\"msg_2694e55aa001gfcNYyd7CD1BuH\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-94e82c9cc1f5c180\",\"tool\":\"edit\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"make_docs.py\",\"oldString\":\"HEADERS = [\\\"date\\\", \\\"department\\\", \\\"category\\\", \\\"amount\\\"]\",\"newString\":\"HEADERS = [\\\"date\\\", \\\"department\\\", \\\"category\\\", \\\"amount\\\"]\\n\\n\\ndef money(values):\\n    \\\"\\\"\\\"Sum amounts and round to cents to avoid float drift.\\\"\\\"\\\"\\n    return round(sum(values), 2)\"},\"output\":\"Edited make_docs.py (1 replacement)\",\"title\":\"edit\",\"metadata\":{\"metadata\":{\"files\":[{\"file\":\"make_docs.py\",\"patch\":\"Index: make_docs.py\\n===================================================================\\n--- make_docs.py\\n+++ make_docs.py\\n@@ -16,8 +16,13 @@\\n \\n HEADERS = [\\\"date\\\", \\\"department\\\", \\\"category\\\", \\\"amount\\\"]\\n \\n \\n+def money(values):\\n+    \\\"\\\"\\\"Sum amounts and round to cents to avoid float drift.\\\"\\\"\\\"\\n+    return round(sum(values), 2)\\n+\\n+\\n def load_rows():\\n     with CSV_PATH.open(newline=\\\"\\\", encoding=\\\"utf-8\\\") as ",
+  "{\"type\":\"tool_use\",\"timestamp\":1797063089433,\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"part\":{\"partID\":\"prt_2694e9330002zb43gtwQ7ezExk\",\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"messageID\":\"msg_2694e86f60011AbNOuptm1DgYW\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-b37c9654bd12da0b\",\"tool\":\"edit\",\"state\":{\"status\":\"completed\",\"input\":{\"edit\":\"true\",\"path\":\"make_docs.py\",\"oldString\":\"def build_workbook(rows):\",\"newString\":\"def totals_by(rows, key):\\n    grouped = defaultdict(list)\\n    for row in rows:\\n        grouped[row[key]].append(row[\\\"amount\\\"])\\n    return {name: money(amounts) for name, amounts in grouped.items()}\\n\\n\\ndef build_workbook(rows):\"},\"output\":\"Edited make_docs.py (1 replacement)\",\"title\":\"edit\",\"metadata\":{\"metadata\":{\"files\":[{\"file\":\"make_docs.py\",\"patch\":\"Index: make_docs.py\\n===================================================================\\n--- make_docs.py\\n+++ make_docs.py\\n@@ -37,8 +37,15 @@\\n             )\\n     return rows\\n \\n \\n+def totals_by(rows, key):\\n+    grouped = defaultdict(list)\\n+    for row in rows:\\n+        grouped[row[key]].append(row[\\\"amount\\\"])\\n+    return {name: money(amounts) for name, amounts in grouped.items()}\\n+\\n+\\n def build",
+  "{\"type\":\"tool_use\",\"timestamp\":1797063096780,\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"part\":{\"partID\":\"prt_2694ea8db002miZ0J8N7nSDv92\",\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"messageID\":\"msg_2694e9d20001WcXZvBdCuPrq9H\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-90807f82523b1960\",\"tool\":\"edit\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"make_docs.py\",\"oldString\":\"    dept_totals = defaultdict(float)\\n    for row in rows:\\n        dept_totals[row[\\\"department\\\"]] += row[\\\"amount\\\"]\\n\\n    ws2 = wb.create_sheet(\\\"By department\\\")\\n    ws2.append([\\\"Department\\\", \\\"Total\\\"])\\n    for cell in ws2[1]:\\n        cell.font = Font(bold=True)\\n    grand_total = 0.0\\n    for dept in sorted(dept_totals):\\n        ws2.append([dept, dept_totals[dept]])\\n        grand_total += dept_totals[dept]\\n    ws2.append([\\\"Total\\\", grand_total])\",\"newString\":\"    dept_totals = totals_by(rows, \\\"department\\\")\\n\\n    ws2 = wb.create_sheet(\\\"By department\\\")\\n    ws2.append([\\\"Department\\\", \\\"Total\\\"])\\n    for cell in ws2[1]:\\n        cell.font = Font(bold=True)\\n    for dept in sorted(dept_totals):\\n        ws2.append([dept, dept_totals[dept]])\\n    grand_total = money(dept_totals.values())\\n    ws2.app",
+  "{\"type\":\"tool_use\",\"timestamp\":1797063102088,\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"part\":{\"partID\":\"prt_2694ec54e001HlQz8Loa6eNJ3d\",\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"messageID\":\"msg_2694eb9d4001BPazaYyiCgNgxa\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-90e2f8ee4b17755e\",\"tool\":\"edit\",\"state\":{\"status\":\"completed\",\"input\":{\"newString\":\"    dept_totals = totals_by(rows, \\\"department\\\")\\n    category_totals = totals_by(rows, \\\"category\\\")\\n\\n    grand_total = money(dept_totals.values())\",\"oldString\":\"    dept_totals = defaultdict(float)\\n    category_totals = defaultdict(float)\\n    for row in rows:\\n        dept_totals[row[\\\"department\\\"]] += row[\\\"amount\\\"]\\n        category_totals[row[\\\"category\\\"]] += row[\\\"amount\\\"]\\n\\n    grand_total = sum(dept_totals.values())\",\"path\":\"make_docs.py\"},\"output\":\"Edited make_docs.py (1 replacement)\",\"title\":\"edit\",\"metadata\":{\"metadata\":{\"files\":[{\"file\":\"make_docs.py\",\"patch\":\"Index: make_docs.py\\n===================================================================\\n--- make_docs.py\\n+++ make_docs.py\\n@@ -81,15 +81,12 @@\\n     wb.save(XLSX_PATH)\\n \\n \\n def build_report(rows):\\n-    dept_totals = defaultdict(float)\\n-    category_totals",
+  "{\"type\":\"tool_use\",\"timestamp\":1797063109635,\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"part\":{\"partID\":\"prt_2694edf7c001bc51L5peZUifki\",\"sessionID\":\"ses_d96b277a5ffezbEb8OUJXMoUfC\",\"messageID\":\"msg_2694ece900015t1CdAXOoNJuWQ\",\"type\":\"tool\",\"id\":\"chatcmpl-tool-9fc8cdfe439b3d77\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python make_docs.py; python \\\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\opencode\\\\verify_docs.py\\\"; Get-ChildItem summary.xlsx, report.docx, make_docs.py | Select-Object Name, Length, LastWriteTime\"},\"output\":\"Wrote summary.xlsx and report.docx\\r\\nsheets: ['Data', 'By department']\\r\\n-- Data 13 x 4\\r\\n[('date', 'str'), ('department', 'str'), ('category', 'str'), ('amount', 'str')]\\r\\n[('2026-11-02', 'str'), ('Sales', 'str'), ('Travel', 'str'), (420.5, 'float')]\\r\\n[('2026-11-03', 'str'), ('Engineering', 'str'), ('Hardware', 'str'), (1299.99, 'float')]\\r\\n[('2026-11-05', 'str'), ('Sales', 'str'), ('Meals', 'str'), (86.4, 'float')]\\r\\n[('2026-11-07', 'str'), ('Marketing', 'str'), ('Ads', 'str'), (750, 'int')]\\r\\n[('2026-11-09', 'str'), ('Engineering', 'str'), ('Software', 'str'), (249, 'int')]\\r\\n[('2026-11-12', 'str'), ('Marketing', 'str'"
+ ],
+ "net": {
+  "requests": 14,
+  "prompt_tokens": 108943,
+  "completion_tokens": 3901,
+  "cached_tokens": 64000,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 15.1,
+  "models": [
+   "auto"
+  ],
+  "routed_models": {
+   "qwen/qwen3-vl-30b-a3b": 1,
+   "qwen/qwen3.8-flash-next": 12,
+   "deepseek/deepseek-v4.1-flash": 1
+  },
+  "answered_models": [
+   "deepseek-v4.1-flash",
+   "qwen3-vl-30b",
+   "qwen3.8-flash-next"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797063018.903594,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063019.3371828,
+   "end": 1797063019.775175,
+   "bytes": 1872,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 6,
+   "answered_model": "qwen3-vl-30b",
+   "prompt_tokens": 628,
+   "completion_tokens": 5,
+   "cached_tokens": 0,
+   "routed_model": "qwen/qwen3-vl-30b-a3b"
+  },
+  {
+   "start": 1797063018.903594,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063021.252657,
+   "end": 1797063022.1834314,
+   "bytes": 4815,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 16,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 5293,
+   "completion_tokens": 85,
+   "cached_tokens": 0,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797063022.7997417,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063023.356247,
+   "end": 1797063024.8374949,
+   "bytes": 6396,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 23,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 5897,
+   "completion_tokens": 84,
+   "cached_tokens": 3200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797063025.3168333,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063026.217415,
+   "end": 1797063046.1111095,
+   "bytes": 38506,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 149,
+   "answered_model": "deepseek-v4.1-flash",
+   "prompt_tokens": 5855,
+   "completion_tokens": 1472,
+   "cached_tokens": 0,
+   "routed_model": "deepseek/deepseek-v4.1-flash"
+  },
+  {
+   "start": 1797063046.1363475,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063046.9472573,
+   "end": 1797063047.7351856,
+   "bytes": 5320,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 20,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 7501,
+   "completion_tokens": 65,
+   "cached_tokens": 3200,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797063048.235515,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063049.6988525,
+   "end": 1797063059.9244301,
+   "bytes": 20577,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 78,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 7589,
+   "completion_tokens": 247,
+   "cached_tokens": 4800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797063059.9749863,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063060.5685601,
+   "end": 1797063066.9680614,
+   "bytes": 22325,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 87,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 7884,
+   "completion_tokens": 292,
+   "cached_tokens": 4800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797063066.983696,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063068.9946218,
+   "end": 1797063070.6673408,
+   "bytes": 7096,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 27,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 8215,
+   "completion_tokens": 80,
+   "cached_tokens": 4800,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797063071.1468914,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063071.8574646,
+   "end": 1797063083.7434733,
+   "bytes": 42438,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 186,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 9067,
+   "completion_tokens": 484,
+   "cached_tokens": 6400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797063083.769276,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063084.8931308,
+   "end": 1797063089.4178612,
+   "bytes": 11368,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 43,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 9574,
+   "completion_tokens": 158,
+   "cached_tokens": 6400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797063089.4430661,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063091.1394699,
+   "end": 1797063096.768105,
+   "bytes": 22762,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 86,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 9755,
+   "completion_tokens": 309,
+   "cached_tokens": 6400,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797063096.7932358,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063097.6513085,
+   "end": 1797063102.0765588,
+   "bytes": 14765,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 57,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 10087,
+   "completion_tokens": 183,
+   "cached_tokens": 8000,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797063102.100833,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063102.9272444,
+   "end": 1797063108.610796,
+   "bytes": 12229,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 49,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 10293,
+   "completion_tokens": 129,
+   "cached_tokens": 8000,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  },
+  {
+   "start": 1797063109.6406775,
+   "pid": "opencode-evren",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797063110.8497066,
+   "end": 1797063116.5567918,
+   "bytes": 23535,
+   "stream": true,
+   "requested_model": "auto",
+   "cut": false,
+   "key": "key1",
+   "chunks": 104,
+   "answered_model": "qwen3.8-flash-next",
+   "prompt_tokens": 11305,
+   "completion_tokens": 308,
+   "cached_tokens": 8000,
+   "routed_model": "qwen/qwen3.8-flash-next"
+  }
+ ]
+}

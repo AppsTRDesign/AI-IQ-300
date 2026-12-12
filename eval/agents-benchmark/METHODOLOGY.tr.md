@@ -112,11 +112,39 @@ puan almalı, dokunulmamış başlangıç klasörü almamalı.
   anahtarlar ve başlama sırası bunu iki ajana dağıtır; rapor sağlayıcı hatalarını ve ilk token sürelerini ajan başına
   gösterir.
 
+## Yerel model ve beş ajan (10 Aralık 2026)
+
+Aynı kurallar, yerel bir modelde ve beş ajanla koşmak için şu eklerle geçerlidir:
+
+- **Ajanlar:** AI IQ 300, Cline CLI, OpenCode (masaüstü uygulamasıyla gelen CLI), Roo Code CLI ve Continue CLI (`cn`).
+  Hepsi kendi varsayılanlarıyla ve her eylemi onaylayan kendi anahtarıyla koşar: Cline `--auto-approve`, OpenCode
+  `--auto`, Roo `-p` (etkileşimsiz mod her eylemi onaylar), Continue `--auto`. Her ajanın ayarları, oturumları ve
+  önbelleği koşu başına geçici bir ev klasöründedir; kullanıcının kendi ayarları okunmaz ve yazılmaz.
+- **Sırayla.** Model yerel olduğunda (`--sequential auto`) ajanlar bir görevi aynı anda değil sırayla alır: tek
+  makinedeki yerel model aynı anda tek istek işler; birlikte koşmak her ajanı ötekileri bekletirdi. Görevi ilk alan ajan
+  her görevde bir sonrakine geçer. `.venv` paketleri her ajandan sonra eski hâline getirilir.
+- **Aynı bağlam penceresi.** `--ollama-ctx N`, Ollama modelinin sabit `num_ctx`'li bir kopyasını oluşturur
+  (`agb-<model>-<N>k`; model dosyalarını paylaşır, indirme yok) ve beş ajanın hepsi bu kopyayı kullanır. OpenAI
+  protokolüyle bağlanan ajanlar `num_ctx` gönderemez; kopya olmadan Ollama onlara kendi varsayılan penceresini verirdi.
+  Ajanlara pencere boyutu da kendi ayarlarında söylenir. AI IQ 300'ün RAM koruması benchmark'ta kapalıdır: bellek
+  sıkışınca pencereyi küçültürdü ve öteki ajanlarda böyle bir koruma yoktur.
+- **Anahtar yok.** Yerel modelde API anahtarı gerekmez; proxy yine her isteği ölçer.
+- **Süre sınırı.** Yalnız CPU'da çalışan bir modelde `--timeout-scale` bütün ajanlar için aynı uzatmayı verir.
+- **Roo Code CLI'ın Windows kurulumu.** Resmi derleme yalnız macOS ve Linux içindir. CLI JavaScript ve wasm'dır;
+  Linux derlemesi Windows'un Node'unda Windows ripgrep'i ve bir başlatıcıyla çalışır. CLI'da OpenAI uyumlu bir sunucunun
+  adresi için seçenek olmadığından `lib/index.js`'e tek satır eklenir: sağlayıcı ayarları `ROO_PROVIDER_SETTINGS`'ten
+  okunur. Programın başka hiçbir yeri değişmez (`setup_agents.py`).
+- **Görev setleri** (`--suite`): `default` (12 görev), `simple` (8 kısa günlük iş: `s_*`), `web` (5 web görevi:
+  `w_*`), `full` (`default` + `web`). Web görevlerinin cevapları puanlama sırasında canlı kaynakla karşılaştırılır
+  (PyPI, peps.python.org, GitHub API). Bir ajanın web aracı kullanıp kullanmadığı raporda görünür, puanlanmaz.
+
 ## Dosyalar
 
 | Yol | İçerik |
 |---|---|
-| `bench_tasks.py` | Görevler: iki dilde istemler, seviyeler; `SUITE` = varsayılan olarak koşan 12 görev |
+| `bench_tasks.py` | Görevler: iki dilde istemler, seviyeler; `SUITE` = varsayılan olarak koşan 12 görev; `SUITES` = adlı görev setleri |
+| `more_agents.py` | OpenCode, Roo Code ve Continue ajanları |
+| `setup_agents.py` | Ajanları denetler, eksik olanları kurar |
 | `tasks/level-N/<görev>/seed/` | Her görevin başlangıç klasörü |
 | `fixtures/hidden/`, `fixtures/solutions/` | Gizli testler ve referans çözümler |
 | `validators/` | Kontroller, seviye başına bir modül |

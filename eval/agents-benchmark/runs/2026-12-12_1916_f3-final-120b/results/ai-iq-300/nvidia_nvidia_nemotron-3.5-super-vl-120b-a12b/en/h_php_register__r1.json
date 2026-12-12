@@ -1,0 +1,445 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.2.0",
+ "model": "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "lang": "en",
+ "task": "h_php_register",
+ "level": 3,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [],
+ "started": "first",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "register.php exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "including the file prints nothing",
+   "ok": true,
+   "info": "''"
+  },
+  {
+   "cat": "F",
+   "name": "valid input: ok, cleaned data, no passwords",
+   "ok": true,
+   "info": "{\"ok\": true, \"errors\": [], \"data\": {\"name\": \"Ayşe Yılmaz\", \"email\": \"ayse@example.com\", \"age\": 42}}"
+  },
+  {
+   "cat": "F",
+   "name": "name: 1 char rejected, 50 multibyte accepted, 51 rejected",
+   "ok": true,
+   "info": "[{\"ok\": false, \"errors\": {\"name\": \"Name must be between 2 and 50 characters.\"}, \"data\": []}, {\"ok\": true, \"errors\": [], \"data\": {\"name\": \"şşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşş\", \"email\": "
+  },
+  {
+   "cat": "F",
+   "name": "email: invalid rejected (only that field)",
+   "ok": true,
+   "info": "{\"ok\": false, \"errors\": {\"email\": \"Please enter a valid email address.\"}, \"data\": []}"
+  },
+  {
+   "cat": "F",
+   "name": "age: 4.5 / 12 / 121 / abc rejected, int 13 accepted",
+   "ok": true,
+   "info": "[{\"ok\": false, \"errors\": {\"age\": \"Age must be a whole number between 13 and 120.\"}, \"data\": []}, {\"ok\": false, \"errors\": {\"age\": \"Age must be between 13 and 120.\"}, \"data\": []}, {\"ok\": false, \"errors\""
+  },
+  {
+   "cat": "F",
+   "name": "password: short and letters-only rejected",
+   "ok": true,
+   "info": "[{\"ok\": false, \"errors\": {\"password\": \"Password must be at least 8 characters.\"}, \"data\": []}, {\"ok\": false, \"errors\": {\"password\": \"Password must contain at least one digit.\"}, \"data\": []}]"
+  },
+  {
+   "cat": "F",
+   "name": "password_confirm mismatch rejected",
+   "ok": true,
+   "info": "{\"ok\": false, \"errors\": {\"password_confirm\": \"Password confirmation does not match the password.\"}, \"data\": []}"
+  },
+  {
+   "cat": "F",
+   "name": "missing field is an error",
+   "ok": true,
+   "info": "{\"ok\": false, \"errors\": {\"email\": \"Email is required.\"}, \"data\": []}"
+  },
+  {
+   "cat": "F",
+   "name": "POST valid: 200 JSON ok",
+   "ok": true,
+   "info": "200 {'ok': True, 'data': {'name': 'Ayşe Yılmaz', 'email': 'ayse@example.com', 'age': 42}}"
+  },
+  {
+   "cat": "F",
+   "name": "POST invalid: 422 JSON with errors",
+   "ok": true,
+   "info": "422 {'ok': False, 'errors': {'email': 'Please enter a valid email address.'}}"
+  },
+  {
+   "cat": "F",
+   "name": "GET: 405",
+   "ok": true,
+   "info": "405"
+  },
+  {
+   "cat": "Q",
+   "name": "php -l clean",
+   "ok": true,
+   "info": "No syntax errors detected in register.php"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 19:23:56",
+ "status": "ok",
+ "wall_s": 145.5,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "register.php"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "php -l register.php",
+   "out_head": "exit_code=0 state=exited\nNo syntax errors detected in register.php"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": false,
+   "web": false,
+   "command": "php -r '\nrequire \"register.php\";\n\nfunction check($label, $in, $expectOk, $expectErrors = null, $expectData = null) {\n    $r = validate_registration($in);\n    $pass = $r[\"ok\"] === $expectOk;\n    if ($expectErrors !== null) { $pass = $pass && $r[\"errors\"] === $expectErrors; }\n    if ($expectData !== n…(+4204)",
+   "out_head": "exit_code=255 state=failed\n[stderr] PHP Parse error:  Unclosed '{' on line 4 in Command line code on line 9\n\nParse error: Unclosed '{' on line 4 in Command line code on line 9",
+   "error": "exit_code=255 state=failed ⏎ [stderr] PHP Parse error:  Unclosed '{' on line 4 in Command line code on line 9 ⏎ Parse error: Unclosed '{' on line 4 in Command line code on line 9"
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "tests_register_tmp.php"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "php tests_register_tmp.php",
+   "out_head": "exit_code=0 state=exited\nPASS | valid all | ok=true errors=[] data={\"name\":\"Alice\",\"email\":\"alice@example.com\",\"age\":42}\nPASS | missing everything | ok=false errors={\"name\":\"Name is required.\",\"email\":\"Email is required.\",\"age\":\"Age is required.\",\"password\":\"Password is required.\",\"password_confirm\"",
+   "out_tail": "address.\",\"age\":\"Age must be a whole number between 13 and 120.\",\"password\":\"Password must be at least 8 characters.\",\"password_confirm\":\"Password confirmation does not match the password.\"} data=[]\nPASS | no passwords in data | ok=true errors=[] data={\"name\":\"Alice\",\"email\":\"a@b.com\",\"age\":20}\ndone"
+  },
+  {
+   "tool": "start",
+   "args": {
+    "cwd": "D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-12_1916_f3-final-120b\\_aiiq\\appdata\\chat\\ab31523765cc",
+    "lifetime": "task"
+   },
+   "ok": true,
+   "web": false,
+   "command": "php -S 127.0.0.1:8321 -t .",
+   "out_head": "process_id=c98d5e541605 state=running (ready: port 8321 answers) cwd=.\n[stderr] [Sat Dec 12 19:23:36 2026] PHP 8.4.27 Development Server (http://127.0.0.1:8321) started\n[stderr] [Sat Dec 12 19:23:37 2026] 127.0.0.1:2833 Accepted\n[stderr] [Sat Dec 12 19:23:37 2026] 127.0.0.1:2833 Closed without sendi",
+   "out_tail": " 19:23:37 2026] 127.0.0.1:2834 Closing\nThe server answers on port 8321.\nUse http://127.0.0.1:8321 (also in test scripts), not localhost: this server answers on IPv4 only, and on Windows each localhost request first waits about 2 s for ::1.\nThe app will stop this temporary process when the task ends."
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell"
+   },
+   "ok": true,
+   "web": false,
+   "command": "echo \"=== valid POST (expect 200) ===\"; curl -s -w \"\\nHTTP_STATUS:%{http_code}\\n\" -X POST http://127.0.0.1:8321/register.php -d \"name=Alice&email=ALICE@Example.COM&age=42&password=Passw0rd&password_confirm=Passw0rd\"; echo \"\"; echo \"=== invalid POST (expect 422) ===\"; curl -s -w \"\\nHTTP_STATUS:%{http…(+240)",
+   "out_head": "exit_code=0 state=exited\n=== valid POST (expect 200) ===\n{\"ok\":true,\"data\":{\"name\":\"Alice\",\"email\":\"alice@example.com\",\"age\":42}}\nHTTP_STATUS:200\n\n=== invalid POST (expect 422) ===\n{\"ok\":false,\"errors\":{\"name\":\"Name must be between 2 and 50 characters.\",\"email\":\"Please enter a valid email address.\",",
+   "out_tail": "dress.\",\"age\":\"Age must be a whole number between 13 and 120.\",\"password\":\"Password must be at least 8 characters.\",\"password_confirm\":\"Password confirmation does not match the password.\"}}\nHTTP_STATUS:422\n\n=== GET (expect 405) ===\n{\"ok\":false,\"error\":\"Method not allowed. Use POST.\"}\nHTTP_STATUS:405"
+  },
+  {
+   "tool": "stop",
+   "args": {
+    "id": "c98d5e541605"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "delete_file",
+   "args": {
+    "path": "tests_register_tmp.php"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "list_dir",
+   "args": {
+    "path": "."
+   },
+   "ok": true,
+   "web": false
+  }
+ ],
+ "answer": "`register.php` is written and verified. Here's what it does:\n\n**`validate_registration(array $in): array`** — returns `['ok' => bool, 'errors' => [field => message], 'data' => [...]]\n- Validates name (trimmed, 2–50 multibyte chars), email (`filter_var` valid address), age (integer 13–120, accepting numeric text like `\"42\"` but rejecting `\"4.5\"`/`\"abc\"`), password (≥8 chars, ≥1 letter, ≥1 digit), and `password_confirm` (must match password).\n- Missing fields are errors; `errors` contains only failing fields; `data` is filled only on success with trimmed name, lower-cased email, and int age — never passwords.\n- When included: only defines the function, prints nothing.\n\n**HTTP entry point** (only when requested directly over HTTP, not when included):\n- `POST` with form fields → JSON: `200 {\"ok\": true, \"data\": ...}` on success, `422 {\"ok\": false, \"errors\": ...}` on validation failure.\n- Any other method → `405` JSON error.\n- `Content-Type: application/json; charset=utf-8` on all responses.\n\n**Verified:** PHP lint clean, 21 unit cases pass (valid, missing fields, name bounds, invalid email, `4.5`/`abc`/out-of-range age, short/no-letter/no-digit password, confirm mismatch, multi-error, passwords excluded from data), and a live PHP server test confirmed `200` / `422` / `405` responses with correct JSON bodies. Server stopped; temp test file removed.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "assistant",
+  "assistant",
+  "debugger",
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 11,
+  "prompt_tokens": 186444,
+  "completion_tokens": 17048,
+  "cached_tokens": 134416,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 1,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 12.2,
+  "models": [
+   "nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797092488.697407,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797092489.6386242,
+   "end": 1797092583.4793503,
+   "bytes": 967108,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 3481,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 9484,
+   "completion_tokens": 12312,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797092583.5523515,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797092584.671763,
+   "end": 1797092597.012393,
+   "bytes": 22027,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 55,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 15558,
+   "completion_tokens": 1560,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797092597.794764,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797092598.9442902,
+   "end": 1797092609.2094493,
+   "bytes": 14926,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 30,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 17345,
+   "completion_tokens": 1435,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797092609.2739558,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797092610.124503,
+   "end": 1797092610.4118872,
+   "bytes": 1896,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 5,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 18902,
+   "completion_tokens": 46,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1797092610.7246454,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797092611.8366423,
+   "end": 1797092615.9718263,
+   "bytes": 36351,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 130,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 19654,
+   "completion_tokens": 521,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1797092617.6861942,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797092618.58786,
+   "end": 1797092621.7111275,
+   "bytes": 10920,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 36,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 20356,
+   "completion_tokens": 364,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1797092622.0374744,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797092623.4686477,
+   "end": 1797092624.5722213,
+   "bytes": 9157,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 31,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 20898,
+   "completion_tokens": 149,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1797092624.663339,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797092626.3512666,
+   "end": 1797092628.378254,
+   "bytes": 20106,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 71,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 21170,
+   "completion_tokens": 218,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1797092628.3932567,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797092629.5441048,
+   "end": 1797092629.8838139,
+   "bytes": 2979,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 9,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 21305,
+   "completion_tokens": 56,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1797092629.915067,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797092631.3306541,
+   "end": 1797092633.7450526,
+   "bytes": 31857,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 118,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 21375,
+   "completion_tokens": 382,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1797092633.894166,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797092634.3040886,
+   "end": 1797092634.3510273,
+   "bytes": 1169,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 3,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 397,
+   "completion_tokens": 5,
+   "cached_tokens": 0
+  }
+ ]
+}

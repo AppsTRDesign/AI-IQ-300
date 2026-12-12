@@ -1,0 +1,334 @@
+{
+ "agent": "cline",
+ "agent_version": "3.0.76",
+ "model": "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+ "lang": "en",
+ "task": "w_search_docs",
+ "level": 2,
+ "rep": 1,
+ "timeout_s": 900,
+ "tags": [
+  "web"
+ ],
+ "started": "second",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "read_config.py exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "prints 0.0.0.0:8125",
+   "ok": true,
+   "info": "rc=0 '0.0.0.0:8125'"
+  },
+  {
+   "cat": "R",
+   "name": "standard library only (tomllib)",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "values are read from the file (no hard-coded port)",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-11 09:12:54",
+ "status": "ok",
+ "wall_s": 39.5,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "ls -la"
+    ]
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "[{\"query\": \"ls -la\", \"result\": \"[Command exited with code 1]\\n\\n[stderr]\\nGet-ChildItem : A parameter cannot be found that matches parameter name 'la'.\\r\\nAt line:1 char:4\\r\\n+ ls -la\\r\\n+    ~~~\\r\\n    + CategoryInfo          : InvalidArgument: (:) [Get-ChildItem], ParentContainsErrorRecordExceptio",
+   "out_tail": " ls -la\\r\\n+    ~~~\\r\\n    + CategoryInfo          : InvalidArgument: (:) [Get-ChildItem], ParentContainsErrorRecordException\\r\\n    + FullyQualifiedErrorId : NamedParameterNotFound,Microsoft.PowerShell.Commands.GetChildItemCommand\\r\\n \\r\\n\", \"error\": \"Command exited with code 1\", \"success\": false}]",
+   "error": "Command exited with code 1"
+  },
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "Get-ChildItem"
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[{\"query\": \"Get-ChildItem\", \"result\": \"\\r\\n\\r\\n    Directory: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-2mmd7u6n\\\\ws\\r\\n\\r\\n\\r\\nMode                 LastWriteTime         Length Name                                                                 \\r\\n----                 -------------       ",
+   "out_tail": "                      \\r\\n----                 -------------         ------ ----                                                                 \\r\\n-a----        10.12.2026     20:09            107 settings.toml                                                        \\r\\n\\r\\n\\r\\n\", \"success\": true}]",
+   "error": ""
+  },
+  {
+   "tool": "read_files",
+   "args": {
+    "files": [
+     {
+      "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-2mmd7u6n\\ws\\settings.toml"
+     }
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[{\"query\": \"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-2mmd7u6n\\\\ws\\\\settings.toml\", \"result\": \"1 | title = \\\"demo service\\\"\\n2 | \\n3 | [server]\\n4 | host = \\\"0.0.0.0\\\"\\n5 | port = 8125\\n6 | \\n7 | [database]\\n8 | host = \\\"db.internal\\\"\\n9 | port = 5432\", \"success\": true}]",
+   "error": ""
+  },
+  {
+   "tool": "editor",
+   "args": {
+    "path": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-2mmd7u6n\\ws\\read_config.py",
+    "new_text": "import tomllib\n\nwith open(\"settings.toml\", \"rb\") as f:\n    config = tomllib.load(f)\n\nserver = config[\"server\"]\nprint(f\"{server['host']}:{server['port']}\")"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "{\"query\": \"edit:C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-2mmd7u6n\\\\ws\\\\read_config.py\", \"result\": \"File created successfully at: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-2mmd7u6n\\\\ws\\\\read_config.py\", \"success\": true}",
+   "error": ""
+  },
+  {
+   "tool": "run_commands",
+   "args": {
+    "commands": [
+     "python read_config.py"
+    ]
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "[{\"query\": \"python read_config.py\", \"result\": \"0.0.0.0:8125\\r\\n\", \"success\": true}]",
+   "error": ""
+  }
+ ],
+ "answer": "The script works. Here's a summary:\n\n**Created `read_config.py`** that:\n- Uses Python's built-in `tomllib` module (standard library since Python 3.11)\n- Reads `settings.toml` in binary mode (required by `tomllib.load()`)\n- Extracts the `host` and `port` from the `[server]` section\n- Prints them as `host:port` (e.g., `0.0.0.0:8125`)\n\nNo external packages were installed — it uses only the standard library.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "cline_usage": {
+  "inputTokens": 44116,
+  "outputTokens": 416,
+  "cacheReadTokens": 21920,
+  "cacheWriteTokens": 0,
+  "totalCost": 0
+ },
+ "raw_tool_events": [
+  "{\"ts\":\"2026-12-11T06:12:25.635Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-3854baa7-3b4b-4b14-b97d-aaa95eaa9b26\",\"input\":{\"commands\":[\"ls -la\"]},\"agentId\":\"agent_7fb5df30-563c-4c25-ad42-c94746eb40c0\",\"conversationId\":\"conv_1796969533679_qoh2wku\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T06:12:25.645Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-3854baa7-3b4b-4b14-b97d-aaa95eaa9b26\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"1d48311a-3b8b-41d3-b7a9-50796be6ff3a\",\"detachable\":false,\"commandIndex\":0,\"query\":\"ls -la\"},\"agentId\":\"agent_7fb5df30-563c-4c25-ad42-c94746eb40c0\",\"conversationId\":\"conv_1796969533679_qoh2wku\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T06:12:25.805Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-3854baa7-3b4b-4b14-b97d-aaa95eaa9b26\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"1d48311a-3b8b-41d3-b7a9-50796be6ff3a\",\"detachable\":true,\"commandIndex\":0,\"query\":\"ls -la\"},\"agentId\":\"agent_7fb5df30-563c-4c25-ad42-c94746eb40c0\",\"conversationId\":\"conv_1796969533679_qoh2wku\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T06:12:25.845Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-3854baa7-3b4b-4b14-b97d-aaa95eaa9b26\",\"update\":{\"stream\":\"stderr\",\"chunk\":\"Get-ChildItem : A parameter cannot be found that matches parameter name 'la'.\\r\\nAt line:1 char:4\\r\\n+ ls -la\\r\\n+    ~~~\\r\\n    + CategoryInfo          : InvalidArgument: (:) [Get-ChildItem], ParentContainsErrorRecordException\\r\\n    + FullyQualifiedErrorId : NamedParameterNotFound,Microsoft.PowerShell.Commands.GetChildItemCommand\\r\\n \\r\\n\",\"executionId\":\"1d48311a-3b8b-41d3-b7a9-50796be6ff3a\",\"detachable\":true,\"commandIndex\":0,\"query\":\"ls -la\"},\"agentId\":\"agent_7fb5df30-563c-4c25-ad42-c94746eb40c0\",\"conversationId\":\"conv_1796969533679_qoh2wku\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T06:12:25.846Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-3854baa7-3b4b-4b14-b97d-aaa95eaa9b26\",\"output\":[{\"query\":\"ls -la\",\"result\":\"[Command exited with code 1]\\n\\n[stderr]\\nGet-ChildItem : A parameter cannot be found that matches parameter name 'la'.\\r\\nAt line:1 char:4\\r\\n+ ls -la\\r\\n+    ~~~\\r\\n    + CategoryInfo          : InvalidArgument: (:) [Get-ChildItem], ParentContainsErrorRecordException\\r\\n    + FullyQualifiedErrorId : NamedParameterNotFound,Microsoft.PowerShell.Commands.GetChildItemCommand\\r\\n \\r\\n\",\"error\":\"Command exited with code 1\",\"success\":false}],\"durationMs\":211,\"agentId\":\"agent_7fb5df30-563c-4c25-ad42-c94746eb40c0\",\"conversationId\":\"conv_1796969533679_qoh2wku\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T06:12:32.464Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-3dab45ae-5778-4978-98fd-0810de4ca482\",\"input\":{\"commands\":[\"Get-ChildItem\"]},\"agentId\":\"agent_7fb5df30-563c-4c25-ad42-c94746eb40c0\",\"conversationId\":\"conv_1796969533679_qoh2wku\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T06:12:32.466Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-3dab45ae-5778-4978-98fd-0810de4ca482\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"a4b3d355-b616-4483-87da-4972d3389d69\",\"detachable\":false,\"commandIndex\":0,\"query\":\"Get-ChildItem\"},\"agentId\":\"agent_7fb5df30-563c-4c25-ad42-c94746eb40c0\",\"conversationId\":\"conv_1796969533679_qoh2wku\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T06:12:32.627Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-3dab45ae-5778-4978-98fd-0810de4ca482\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"a4b3d355-b616-4483-87da-4972d3389d69\",\"detachable\":true,\"commandIndex\":0,\"query\":\"Get-ChildItem\"},\"agentId\":\"agent_7fb5df30-563c-4c25-ad42-c94746eb40c0\",\"conversationId\":\"conv_1796969533679_qoh2wku\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T06:12:32.639Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-3dab45ae-5778-4978-98fd-0810de4ca482\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\\r\\n\\r\\n    Directory: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-2mmd7u6n\\\\ws\\r\\n\\r\\n\\r\\nMode                 LastWriteTime         Length Name                                                                 \\r\\n----                 -------------         ------ ----                                                                 \\r\\n-a----        10.12.2026     20:09            107 settings.toml                                                        \\r\\n\\r\\n\\r\\n\",\"executionId\":\"a4b3d355-b616-4483-87da-4972d3389d69\",\"detachable\":true,\"commandIndex\":0,\"query\":\"Get-ChildItem\"},\"agentId\":\"agent_7fb5df30-563c-4c25-ad42-c94746eb40c0\",\"conversationId\":\"conv_1796969533679_qoh2wku\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T06:12:32.640Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-3dab45ae-5778-4978-98fd-0810de4ca482\",\"output\":[{\"query\":\"Get-ChildItem\",\"result\":\"\\r\\n\\r\\n    Directory: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-2mmd7u6n\\\\ws\\r\\n\\r\\n\\r\\nMode                 LastWriteTime         Length Name                                                                 \\r\\n----                 -------------         ------ ----                                                                 \\r\\n-a----        10.12.2026     20:09            107 settings.toml                                                        \\r\\n\\r\\n\\r\\n\",\"success\":true}],\"durationMs\":175,\"agentId\":\"agent_7fb5df30-563c-4c25-ad42-c94746eb40c0\",\"conversationId\":\"conv_1796969533679_qoh2wku\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T06:12:36.643Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"read_files\",\"toolCallId\":\"call-27a671a0-de64-42a4-bf70-95f8435005e6\",\"input\":{\"files\":[{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-2mmd7u6n\\\\ws\\\\settings.toml\"}]},\"agentId\":\"agent_7fb5df30-563c-4c25-ad42-c94746eb40c0\",\"conversationId\":\"conv_1796969533679_qoh2wku\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T06:12:36.648Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"read_files\",\"toolCallId\":\"call-27a671a0-de64-42a4-bf70-95f8435005e6\",\"output\":[{\"query\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-2mmd7u6n\\\\ws\\\\settings.toml\",\"result\":\"1 | title = \\\"demo service\\\"\\n2 | \\n3 | [server]\\n4 | host = \\\"0.0.0.0\\\"\\n5 | port = 8125\\n6 | \\n7 | [database]\\n8 | host = \\\"db.internal\\\"\\n9 | port = 5432\",\"success\":true}],\"durationMs\":4,\"agentId\":\"agent_7fb5df30-563c-4c25-ad42-c94746eb40c0\",\"conversationId\":\"conv_1796969533679_qoh2wku\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T06:12:39.546Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"call-c114a5de-21e4-4b97-bfbf-3ba8b085ca2b\",\"input\":{\"path\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-2mmd7u6n\\\\ws\\\\read_config.py\",\"new_text\":\"import tomllib\\n\\nwith open(\\\"settings.toml\\\", \\\"rb\\\") as f:\\n    config = tomllib.load(f)\\n\\nserver = config[\\\"server\\\"]\\nprint(f\\\"{server['host']}:{server['port']}\\\")\"},\"agentId\":\"agent_7fb5df30-563c-4c25-ad42-c94746eb40c0\",\"conversationId\":\"conv_1796969533679_qoh2wku\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T06:12:39.548Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"editor\",\"toolCallId\":\"call-c114a5de-21e4-4b97-bfbf-3ba8b085ca2b\",\"output\":{\"query\":\"edit:C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-2mmd7u6n\\\\ws\\\\read_config.py\",\"result\":\"File created successfully at: C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-2mmd7u6n\\\\ws\\\\read_config.py\",\"success\":true},\"durationMs\":2,\"agentId\":\"agent_7fb5df30-563c-4c25-ad42-c94746eb40c0\",\"conversationId\":\"conv_1796969533679_qoh2wku\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T06:12:47.307Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_start\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-223028ff-85dd-48d1-a624-357cbaee689d\",\"input\":{\"commands\":[\"python read_config.py\"]},\"agentId\":\"agent_7fb5df30-563c-4c25-ad42-c94746eb40c0\",\"conversationId\":\"conv_1796969533679_qoh2wku\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T06:12:47.310Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-223028ff-85dd-48d1-a624-357cbaee689d\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"ff4692ec-d6fb-4df2-823d-ca9ae1c45fa7\",\"detachable\":false,\"commandIndex\":0,\"query\":\"python read_config.py\"},\"agentId\":\"agent_7fb5df30-563c-4c25-ad42-c94746eb40c0\",\"conversationId\":\"conv_1796969533679_qoh2wku\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T06:12:47.470Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-223028ff-85dd-48d1-a624-357cbaee689d\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"\",\"executionId\":\"ff4692ec-d6fb-4df2-823d-ca9ae1c45fa7\",\"detachable\":true,\"commandIndex\":0,\"query\":\"python read_config.py\"},\"agentId\":\"agent_7fb5df30-563c-4c25-ad42-c94746eb40c0\",\"conversationId\":\"conv_1796969533679_qoh2wku\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T06:12:47.505Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_update\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-223028ff-85dd-48d1-a624-357cbaee689d\",\"update\":{\"stream\":\"stdout\",\"chunk\":\"0.0.0.0:8125\\r\\n\",\"executionId\":\"ff4692ec-d6fb-4df2-823d-ca9ae1c45fa7\",\"detachable\":true,\"commandIndex\":0,\"query\":\"python read_config.py\"},\"agentId\":\"agent_7fb5df30-563c-4c25-ad42-c94746eb40c0\",\"conversationId\":\"conv_1796969533679_qoh2wku\",\"parentAgentId\":null}}\n",
+  "{\"ts\":\"2026-12-11T06:12:47.505Z\",\"type\":\"agent_event\",\"event\":{\"type\":\"content_end\",\"contentType\":\"tool\",\"toolName\":\"run_commands\",\"toolCallId\":\"call-223028ff-85dd-48d1-a624-357cbaee689d\",\"output\":[{\"query\":\"python read_config.py\",\"result\":\"0.0.0.0:8125\\r\\n\",\"success\":true}],\"durationMs\":198,\"agentId\":\"agent_7fb5df30-563c-4c25-ad42-c94746eb40c0\",\"conversationId\":\"conv_1796969533679_qoh2wku\",\"parentAgentId\":null}}\n"
+ ],
+ "net": {
+  "requests": 9,
+  "prompt_tokens": 44116,
+  "completion_tokens": 701,
+  "cached_tokens": 21920,
+  "no_usage": 3,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 3,
+  "status_codes": [
+   200,
+   429
+  ],
+  "provider_wait_s": 11.7,
+  "models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "nvidia/nemotron-3-ultra-550b-a55b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 3,
+ "requests": [
+  {
+   "start": 1796969533.7346976,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796969535.094894,
+   "end": 1796969545.6192858,
+   "bytes": 9781,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 34,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 6748,
+   "completion_tokens": 169,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796969545.8536313,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796969552.16367,
+   "end": 1796969552.4614606,
+   "bytes": 1384,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 3,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 7067,
+   "completion_tokens": 40,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1796969552.6443894,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796969553.5905232,
+   "end": 1796969556.639855,
+   "bytes": 2252,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 6,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 7241,
+   "completion_tokens": 83,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1796969556.6528575,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796969557.428341,
+   "end": 1796969559.535545,
+   "bytes": 6991,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 23,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 7455,
+   "completion_tokens": 206,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1796969559.5510695,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796969559.6824012,
+   "end": 1796969559.6824012,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1796969561.6950812,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796969561.8346345,
+   "end": 1796969561.8346345,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1796969565.8393395,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796969566.9964876,
+   "end": 1796969567.3053753,
+   "bytes": 1890,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 5,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 7758,
+   "completion_tokens": 43,
+   "cached_tokens": 4384
+  },
+  {
+   "start": 1796969567.5107071,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 429,
+   "first_byte": 1796969567.6471465,
+   "end": 1796969567.6471465,
+   "bytes": 42,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1"
+  },
+  {
+   "start": 1796969569.650941,
+   "pid": "cline-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796969570.4273207,
+   "end": 1796969571.8912032,
+   "bytes": 9360,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 34,
+   "answered_model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "prompt_tokens": 7847,
+   "completion_tokens": 160,
+   "cached_tokens": 4384
+  }
+ ]
+}

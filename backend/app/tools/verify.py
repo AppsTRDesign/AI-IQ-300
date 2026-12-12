@@ -141,6 +141,125 @@ async def problem(path: Path) -> str | None:
     return None
 
 
+DATA_EXT = {".db", ".sqlite", ".sqlite3", ".json", ".jsonl", ".csv"}
+
+
+def data_snapshot(root: Path, limit: int = 4000) -> dict[str, tuple[float, int]]:
+    """The project's data files (databases, JSON, CSV) with their mtime and size, before a check runs."""
+    snap, seen = {}, 0
+    for dirpath, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
+        for name in files:
+            seen += 1
+            if seen > limit:
+                return snap
+            if os.path.splitext(name)[1].lower() in DATA_EXT:
+                p = os.path.join(dirpath, name)
+                try:
+                    st = os.stat(p)
+                    snap[p] = (st.st_mtime, st.st_size)
+                except OSError:
+                    continue
+    return snap
+
+
+def data_changed(root: Path, before: dict[str, tuple[float, int]]) -> list[str]:
+    """Data files that existed before the check and were changed by it (relative paths)."""
+    out = []
+    for p, (mt, size) in before.items():
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        if (st.st_mtime, st.st_size) != (mt, size):
+            try:
+                out.append(Path(p).relative_to(root).as_posix())
+            except ValueError:
+                out.append(Path(p).name)
+    return out
+
+
+GUARD_FILE_MAX = 5 * 1024 * 1024   # a data file larger than this is not copied (the note still names it)
+GUARD_TOTAL_MAX = 30 * 1024 * 1024  # all copies before one check command together
+
+
+def guard_copy(guard_dir: Path, before: dict[str, tuple[float, int]]) -> dict[str, Path]:
+    """FINDINGS2 D1: the content of the data files as they are right before a check command (bounded), so a file the
+    check changes can be put back. Returns path -> copy."""
+    out, total = {}, 0
+    pre = guard_dir / "pre"
+    for p, (_mt, size) in before.items():
+        if size > GUARD_FILE_MAX or total + size > GUARD_TOTAL_MAX:
+            continue
+        try:
+            pre.mkdir(parents=True, exist_ok=True)
+            dst = pre / f"{len(out)}_{os.getpid()}_{int(time.time() * 1000)}_{Path(p).name}"
+            shutil.copy2(p, dst)
+        except OSError:
+            continue
+        out[p] = dst
+        total += size
+    return out
+
+
+def guard_record(guard: dict, before: dict[str, tuple[float, int]], copies: dict[str, Path]) -> list[str]:
+    """After a check command: each pre-existing data file it changed is guarded with its pre-check content. A file
+    changed by checks in a row keeps the copy from before the first of them; one changed by anything else in between
+    (its stamp before this check is not the one the last check left) starts over. Unused copies are removed."""
+    changed = []
+    for p, stamp in before.items():
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        now = (st.st_mtime, st.st_size)
+        if now == stamp:
+            continue
+        g = guard.get(p)
+        if g and g["after"] == stamp:
+            g["after"] = now  # the same run of checks: the content from before the first one stays the backup
+        elif p in copies:
+            guard[p] = {"backup": copies[p], "after": now}
+        else:
+            continue
+        changed.append(p)
+    used = {g["backup"] for g in guard.values()}
+    for c in copies.values():
+        if c not in used:
+            try:
+                c.unlink()
+            except OSError:
+                pass
+    return changed
+
+
+def guard_restore(guard: dict, root: Path, guard_dir: Path) -> list[str]:
+    """At the end of a task: a data file whose last change was made by a check command is put back as it was before
+    that check. Its changed version is kept next to the copies, so nothing is lost. A file changed by anything else
+    after the check (a write, a migration, another command) is left as it is."""
+    restored = []
+    for p, g in list(guard.items()):
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        if (st.st_mtime, st.st_size) != g["after"] or os.path.exists(p + "-wal") or os.path.exists(p + "-journal"):
+            continue  # changed since, or a database with a live journal: copying the main file alone could break it
+        try:
+            kept = guard_dir / "after_check"
+            kept.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(p, kept / Path(p).name)
+            shutil.copy2(g["backup"], p)
+        except OSError:
+            continue
+        guard.pop(p, None)
+        try:
+            restored.append(Path(p).relative_to(root).as_posix())
+        except ValueError:
+            restored.append(Path(p).name)
+    return restored
+
+
 def changed_since(root: Path, t0: float, limit: int = 4000) -> list[Path]:
     """Files under root created or modified at/after t0 (a quick bounded walk)."""
     found, seen = [], 0

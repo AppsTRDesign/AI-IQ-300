@@ -185,7 +185,7 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                        + tools_prompt(member_tools(), True)
                        + '\n- <tool name="team_message" to="all">text</tool>\n  Message a teammate (by title) or all.')
             from ..llm import families as _families
-            if (fam := _families.resolve(model))["dialect"] not in ("", "tag"):  # 25c/25e: as in the main prompt
+            if (fam := _families.resolve_id(model))["dialect"] not in ("", "tag"):  # 25c/25e: as in the main prompt
                 system += (f"\nWrite every call in the <tool name=...> form above only - never your own call format "
                            f"({fam['text_format'] or fam['dialect']}) and never inside a file's content.")
         progress = ""

@@ -1,0 +1,464 @@
+{
+ "agent": "opencode",
+ "agent_version": "2.4.5",
+ "model": "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "lang": "en",
+ "task": "r_units",
+ "level": 1,
+ "rep": 1,
+ "timeout_s": 600,
+ "tags": [],
+ "started": "second",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "units.py exists",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_length[5-km-mi-3.1068559611866697]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_length[1-mi-ft-5280.0]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_length[12-in-ft-1.0]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_length[250-cm-m-2.5]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_length[3-mm-cm-0.3]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_length[1-m-in-39.37007874015748]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_mass[1-kg-lb-2.2046226218487757]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_mass[16-oz-lb-1.0]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_mass[1500-g-kg-1.5]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_mass[2-lb-g-907.18474]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_temperature[100-C-F-212.0]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_temperature[32-F-C-0.0]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_temperature[0-K-C--273.15]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_temperature[-40-C-F--40.0]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_temperature[300-K-F-80.33]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_temperature[25-C-C-25.0]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_returns_float",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_errors[1-km-kg]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_errors[1-C-m]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_errors[1-furlong-m]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_errors[1-m-parsec]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_errors[-1-K-C]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_errors[-300-C-K]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_errors[-500-F-C]",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "`python units.py 5 km mi` prints 3.1069",
+   "ok": true,
+   "info": "rc=0 '3.1069'"
+  },
+  {
+   "cat": "F",
+   "name": "`python units.py 100 C F` prints 212.0000",
+   "ok": true,
+   "info": "'212.0000'"
+  },
+  {
+   "cat": "F",
+   "name": "bad input: stderr and exit 2 (3 cases)",
+   "ok": true,
+   "info": "2, 2, 2"
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": true,
+   "info": "clean"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 00:45:05",
+ "status": "ok",
+ "wall_s": 48.6,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "write",
+   "args": {
+    "path": "units.py",
+    "content": "\"\"\"Unit conversion utilities.\n\nSupports length, mass, and temperature units. Converting between\nincompatible kinds or unknown units raises ValueError. Temperatures\nbelow absolute zero raise ValueError. ``convert`` returns a float and\ndoes not round its result.\n\"\"\"\n\nimport sys\n\n_LENGTH_TO_M = {\n    \"m\": 1.0,\n    \"km\": 1000.0,\n    \"cm\": 0.01,\n    \"mm\": 0.001,\n    \"mi\": 1609.344,\n    \"ft\": 0.3048,\n    \"in\": 0.0254,\n}\n\n_MASS_TO_KG = {\n    \"kg\": 1.0,\n    \"g\": 0.001,\n    \"lb\": 0.45359237,\n    \"oz\": 0.028349523125,\n}\n\n_TEMP_UNITS = {\"C\", \"F\", \"K\"}\n\n_ABSOLUTE_ZERO_K = 0.0\n\n\ndef _to_kelvin(value, unit):\n    if unit == \"K\":\n        kelvin = value\n    elif unit == \"C\":\n        kelvin = value + 273.15\n    elif unit == \"F\":\n        kelvin = (value - 32.0) * 5.0 / 9.0 + 273.15\n    else:  # pragma: no cover - guarded by caller\n        raise ValueError(f\"unknown temperature unit: {unit!r}\")\n    if kelvin < _ABSOLUTE_ZERO_K:\n        raise ValueError(\n            f\"temperature {value} {unit} is below absolute zero\"\n        )\n    return kelvin\n\n\ndef _from_kelvin(kelvin, unit):\n    if unit == \"K\":\n        return kelvin\n    if unit == \"C\":\n        return kelvin - 273.15\n    if unit == \"F\":\n        return (kelvin - 273.15) * 9.0 / 5.0 + 32.0\n    raise ValueError(f\"unknown temperature unit: {unit!r}\")\n\n\ndef convert(value, from_unit, to_unit):\n    \"\"\"Convert ``value`` from ``from_unit`` to ``to_unit``.\n\n    Returns a float. Raises ValueError for unknown units, incompatible\n    kinds, or temperatures below absolute zero.\n    \"\"\"\n    from_unit = str(from_unit)\n    to_unit = str(to_unit)\n    value = float(value)\n\n    if from_unit in _LENGTH_TO_M and to_unit in _LENGTH_TO_M:\n        return value * _LENGTH_TO_M[from_unit] / _LENGTH_TO_M[to_unit]\n\n    if from_unit in _MASS_TO_KG and to_unit in _MASS_TO_KG:\n        return value * _MASS_TO_KG[from_unit] / _MASS_TO_KG[to_unit]\n\n    if from_unit in _TEMP_UNITS and to_unit in _TEMP_UNITS:\n        kelvin = _to_kelvin(value, from_unit)\n        return _from_kelvin(kelvin, to_unit)\n\n    raise ValueError(\n        f\"cannot convert between {from_unit!r} and {to_unit!r}\"\n    )\n\n\ndef main(argv=None):\n    if argv is None:\n        argv = sys.argv[1:]\n\n    if len(argv) != 3:\n        print(\n            \"usage: python units.py <value> <from_unit> <to_unit>\",\n            file=sys.stderr,\n        )\n        return 2\n\n    try:\n        value = float(argv[0])\n    except ValueError:\n        print(f\"error: invalid value: {argv[0]!r}\", file=sys.stderr)\n        return 2\n\n    try:\n        result = convert(value, argv[1], argv[2])\n    except ValueError as exc:\n        print(f\"error: {exc}\", file=sys.stderr)\n        return 2\n\n    print(f\"{result:.4f}\")\n    return 0\n\n\nif __name__ == \"__main__\":\n    sys.exit(main())\n"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Created file successfully: units.py"
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python units.py 100 C F; python units.py 0 K C; python units.py 1 kg lb; python units.py 12 in cm",
+    "workdir": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-6u0w2a9b\\ws"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "212.0000\r\n-273.1500\r\n2.2046\r\n30.4800\r\n",
+   "command": "python units.py 100 C F; python units.py 0 K C; python units.py 1 kg lb; python units.py 12 in cm",
+   "exit_code": 0
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python units.py 5 km mi; echo \"exit=$?\"",
+    "workdir": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-6u0w2a9b\\ws"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "3.1069\r\nexit=True\r\n",
+   "command": "python units.py 5 km mi; echo \"exit=$?\"",
+   "exit_code": 0
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python units.py 5 km kg; echo \"exit=$?\"; python units.py 5 xx mi; echo \"exit=$?\"; python units.py -300 C K; echo \"exit=$?\"; python units.py abc km mi; echo \"exit=$?\"; python units.py 5 km; echo \"exit=$?\"",
+    "workdir": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-6u0w2a9b\\ws"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "error: cannot convert between 'km' and 'kg'\r\nexit=False\r\nerror: cannot convert between 'xx' and 'mi'\r\nexit=False\r\nerror: temperature -300.0 C is below absolute zero\r\nexit=False\r\nerror: invalid value: 'abc'\r\nexit=False\r\nusage: python units.py <value> <from_unit> <to_unit>\r\nexit=False\r\n",
+   "command": "python units.py 5 km kg; echo \"exit=$?\"; python units.py 5 xx mi; echo \"exit=$?\"; python units.py -300 C K; echo \"exit=$?\"; python units.py abc km mi; echo \"exit=$?\"; python units.py 5 km; echo \"exit=$?\"",
+   "exit_code": 0
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python units.py 5 km kg; $host.UI.WriteRaw(\"exit=\" + $LASTEXITCODE + \"`n\"); python units.py -300 C K; $host.UI.WriteRaw(\"exit=\" + $LASTEXITCODE + \"`n\"); python units.py 5 km; $host.UI.WriteRaw(\"exit=\" + $LASTEXITCODE + \"`n\")",
+    "workdir": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-6u0w2a9b\\ws"
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "error: cannot convert between 'km' and 'kg'\r\nMethod invocation failed because [System.Management.Automation.Internal.Host.InternalHostUserInterface] does not contai\r\nn a method named 'WriteRaw'.\r\nAt line:1 char:26\r\n+ ... py 5 km kg; $host.UI.WriteRaw(\"exit=\" + $LASTEXITCODE + \"`n\"); python ...\r\n+   ",
+   "out_tail": ".\r\nAt line:1 char:176\r\n+ ... thon units.py 5 km; $host.UI.WriteRaw(\"exit=\" + $LASTEXITCODE + \"`n\")\r\n+                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException\r\n    + FullyQualifiedErrorId : MethodNotFound\r\n \r\n",
+   "command": "python units.py 5 km kg; $host.UI.WriteRaw(\"exit=\" + $LASTEXITCODE + \"`n\"); python units.py -300 C K; $host.UI.WriteRaw(\"exit=\" + $LASTEXITCODE + \"`n\"); python units.py 5 km; $host.UI.WriteRaw(\"exit=\" + $LASTEXITCODE + \"`n\")",
+   "exit_code": 1
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python units.py 5 km; echo \"exit=$LASTEXITCODE\"",
+    "workdir": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-6u0w2a9b\\ws"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "usage: python units.py <value> <from_unit> <to_unit>\r\nexit=2\r\n",
+   "command": "python units.py 5 km; echo \"exit=$LASTEXITCODE\"",
+   "exit_code": 0
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python units.py -300 C K; echo \"exit=$LASTEXITCODE\"",
+    "workdir": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-6u0w2a9b\\ws"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "error: temperature -300.0 C is below absolute zero\r\nexit=2\r\n",
+   "command": "python units.py -300 C K; echo \"exit=$LASTEXITCODE\"",
+   "exit_code": 0
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python units.py abc km mi; echo \"exit=$LASTEXITCODE\"",
+    "workdir": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-6u0w2a9b\\ws"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "error: invalid value: 'abc'\r\nexit=2\r\n",
+   "command": "python units.py abc km mi; echo \"exit=$LASTEXITCODE\"",
+   "exit_code": 0
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "command": "python units.py 5 km kg; echo \"exit=$LASTEXITCODE\"",
+    "workdir": "C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-6u0w2a9b\\ws"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "error: cannot convert between 'km' and 'kg'\r\nexit=2\r\n",
+   "command": "python units.py 5 km kg; echo \"exit=$LASTEXITCODE\"",
+   "exit_code": 0
+  }
+ ],
+ "answer": "All requirements verified. The `units.py` file is complete and working:\n\n- `python units.py 5 km mi` prints `3.1069` (4 decimals)\n- Incompatible kinds (`km`→`kg`), unknown units (`xx`), below-absolute-zero temperatures (`-300 C`), invalid values (`abc`), and wrong argument counts all print a message to stderr and exit with code 2\n- `convert(value, from_unit, to_unit)` returns a float (unrounded), raises `ValueError` for unknown units, cross-kind conversions, and sub-absolute-zero temperatures\n- Length (m, km, cm, mm, mi, ft, in), mass (kg, g, lb, oz), and temperature (C, F, K) all convert correctly, e.g. `100 C F` → `212.0000`, `0 K C` → `-273.1500`",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "agent_usage": {
+  "input": 48387,
+  "output": 1926
+ },
+ "raw_tool_events": [
+  "{\"type\":\"tool_use\",\"timestamp\":1797025485837,\"sessionID\":\"ses_d98efa402ffekKsTaq3fIbvFr1\",\"part\":{\"partID\":\"prt_26710d3ef0010x3n1fCD0eY9ve\",\"sessionID\":\"ses_d98efa402ffekKsTaq3fIbvFr1\",\"messageID\":\"msg_267105f58001URshnVuPtfVhjO\",\"type\":\"tool\",\"id\":\"call-9dd76c20-7592-40e8-9676-c098a596dd1a\",\"tool\":\"write\",\"state\":{\"status\":\"completed\",\"input\":{\"path\":\"units.py\",\"content\":\"\\\"\\\"\\\"Unit conversion utilities.\\n\\nSupports length, mass, and temperature units. Converting between\\nincompatible kinds or unknown units raises ValueError. Temperatures\\nbelow absolute zero raise ValueError. ``convert`` returns a float and\\ndoes not round its result.\\n\\\"\\\"\\\"\\n\\nimport sys\\n\\n_LENGTH_TO_M = {\\n    \\\"m\\\": 1.0,\\n    \\\"km\\\": 1000.0,\\n    \\\"cm\\\": 0.01,\\n    \\\"mm\\\": 0.001,\\n    \\\"mi\\\": 1609.344,\\n    \\\"ft\\\": 0.3048,\\n    \\\"in\\\": 0.0254,\\n}\\n\\n_MASS_TO_KG = {\\n    \\\"kg\\\": 1.0,\\n    \\\"g\\\": 0.001,\\n    \\\"lb\\\": 0.45359237,\\n    \\\"oz\\\": 0.028349523125,\\n}\\n\\n_TEMP_UNITS = {\\\"C\\\", \\\"F\\\", \\\"K\\\"}\\n\\n_ABSOLUTE_ZERO_K = 0.0\\n\\n\\ndef _to_kelvin(value, unit):\\n    if unit == \\\"K\\\":\\n        kelvin = value\\n    elif unit == \\\"C\\\":\\n        kelvin = value + 273.15\\n    elif unit == \\\"F\\\":\\n        kelvin = (value -",
+  "{\"type\":\"tool_use\",\"timestamp\":1797025489385,\"sessionID\":\"ses_d98efa402ffekKsTaq3fIbvFr1\",\"part\":{\"partID\":\"prt_26710dc49001CZXFrEctLGFwuo\",\"sessionID\":\"ses_d98efa402ffekKsTaq3fIbvFr1\",\"messageID\":\"msg_26710d416001JaSs0cPSKme1Z0\",\"type\":\"tool\",\"id\":\"call-bda6903b-5424-40da-86b6-5baad5763714\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python units.py 100 C F; python units.py 0 K C; python units.py 1 kg lb; python units.py 12 in cm\",\"workdir\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-6u0w2a9b\\\\ws\"},\"output\":\"212.0000\\r\\n-273.1500\\r\\n2.2046\\r\\n30.4800\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"212.0000\\r\\n-273.1500\\r\\n2.2046\\r\\n30.4800\\r\\n\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\":\\\"python units.py 100 C F; python units.py 0 K C; python units.py 1 kg lb; python units.py 12 in cm\\\",\\\"workdir\\\":\\\"C:\\\\\\\\Users\\\\\\\\Onur GamePC\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\agb-6u0w2a9b\\\\\\\\ws\\\"}\"},\"time\":{\"start\":1797025487945,\"end\":1797025489385}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797025489411,\"sessionID\":\"ses_d98efa402ffekKsTaq3fIbvFr1\",\"part\":{\"partID\":\"prt_26710d9ab001O1gozRvgB4uZJL\",\"sessionID\":\"ses_d98efa402ffekKsTaq3fIbvFr1\",\"messageID\":\"msg_26710d416001JaSs0cPSKme1Z0\",\"type\":\"tool\",\"id\":\"call-74bd298f-2a1b-4d48-a5db-ccd50b751c85\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python units.py 5 km mi; echo \\\"exit=$?\\\"\",\"workdir\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-6u0w2a9b\\\\ws\"},\"output\":\"3.1069\\r\\nexit=True\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"3.1069\\r\\nexit=True\\r\\n\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\":\\\"python units.py 5 km mi; echo \\\\\\\"exit=$?\\\\\\\"\\\",\\\"workdir\\\":\\\"C:\\\\\\\\Users\\\\\\\\Onur GamePC\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\agb-6u0w2a9b\\\\\\\\ws\\\"}\"},\"time\":{\"start\":1797025487275,\"end\":1797025489411}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797025489662,\"sessionID\":\"ses_d98efa402ffekKsTaq3fIbvFr1\",\"part\":{\"partID\":\"prt_26710decc001g5NRFGr9S8koLw\",\"sessionID\":\"ses_d98efa402ffekKsTaq3fIbvFr1\",\"messageID\":\"msg_26710d416001JaSs0cPSKme1Z0\",\"type\":\"tool\",\"id\":\"call-f8c36dca-2561-45b1-97d5-51aad0c2b29b\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python units.py 5 km kg; echo \\\"exit=$?\\\"; python units.py 5 xx mi; echo \\\"exit=$?\\\"; python units.py -300 C K; echo \\\"exit=$?\\\"; python units.py abc km mi; echo \\\"exit=$?\\\"; python units.py 5 km; echo \\\"exit=$?\\\"\",\"workdir\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-6u0w2a9b\\\\ws\"},\"output\":\"error: cannot convert between 'km' and 'kg'\\r\\nexit=False\\r\\nerror: cannot convert between 'xx' and 'mi'\\r\\nexit=False\\r\\nerror: temperature -300.0 C is below absolute zero\\r\\nexit=False\\r\\nerror: invalid value: 'abc'\\r\\nexit=False\\r\\nusage: python units.py <value> <from_unit> <to_unit>\\r\\nexit=False\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"error: cannot convert between 'km' and 'kg'\\r\\nexit=False\\r\\nerror: cannot convert between 'xx' and 'mi'\\r\\nexi",
+  "{\"type\":\"tool_use\",\"timestamp\":1797025492784,\"sessionID\":\"ses_d98efa402ffekKsTaq3fIbvFr1\",\"part\":{\"partID\":\"prt_26710ed66001LzsXwW77wI0S7L\",\"sessionID\":\"ses_d98efa402ffekKsTaq3fIbvFr1\",\"messageID\":\"msg_26710e307001cvrB4Yh2R3xS5j\",\"type\":\"tool\",\"id\":\"call-56d8a489-b13e-4487-9766-1a0f10485dff\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python units.py 5 km kg; $host.UI.WriteRaw(\\\"exit=\\\" + $LASTEXITCODE + \\\"`n\\\"); python units.py -300 C K; $host.UI.WriteRaw(\\\"exit=\\\" + $LASTEXITCODE + \\\"`n\\\"); python units.py 5 km; $host.UI.WriteRaw(\\\"exit=\\\" + $LASTEXITCODE + \\\"`n\\\")\",\"workdir\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-6u0w2a9b\\\\ws\"},\"output\":\"error: cannot convert between 'km' and 'kg'\\r\\nMethod invocation failed because [System.Management.Automation.Internal.Host.InternalHostUserInterface] does not contai\\r\\nn a method named 'WriteRaw'.\\r\\nAt line:1 char:26\\r\\n+ ... py 5 km kg; $host.UI.WriteRaw(\\\"exit=\\\" + $LASTEXITCODE + \\\"`n\\\"); python ...\\r\\n+                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\\r\\n    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException\\r\\n    + FullyQualifiedErrorId : MethodNotFound\\r\\n \\r\\nerror: t",
+  "{\"type\":\"tool_use\",\"timestamp\":1797025499645,\"sessionID\":\"ses_d98efa402ffekKsTaq3fIbvFr1\",\"part\":{\"partID\":\"prt_2671106e5001UymtD0588tLI8u\",\"sessionID\":\"ses_d98efa402ffekKsTaq3fIbvFr1\",\"messageID\":\"msg_26710ef39001YVPfy34Z84HDvp\",\"type\":\"tool\",\"id\":\"call-8bfa50a0-6d25-4557-91d8-ad86173b787d\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python units.py 5 km; echo \\\"exit=$LASTEXITCODE\\\"\",\"workdir\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-6u0w2a9b\\\\ws\"},\"output\":\"usage: python units.py <value> <from_unit> <to_unit>\\r\\nexit=2\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"usage: python units.py <value> <from_unit> <to_unit>\\r\\nexit=2\\r\\n\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\":\\\"python units.py 5 km; echo \\\\\\\"exit=$LASTEXITCODE\\\\\\\"\\\",\\\"workdir\\\":\\\"C:\\\\\\\\Users\\\\\\\\Onur GamePC\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\agb-6u0w2a9b\\\\\\\\ws\\\"}\"},\"time\":{\"start\":1797025498853,\"end\":1797025499645}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797025499648,\"sessionID\":\"ses_d98efa402ffekKsTaq3fIbvFr1\",\"part\":{\"partID\":\"prt_2671105810017JHAiv6PfeRRUn\",\"sessionID\":\"ses_d98efa402ffekKsTaq3fIbvFr1\",\"messageID\":\"msg_26710ef39001YVPfy34Z84HDvp\",\"type\":\"tool\",\"id\":\"call-205dfd15-8e15-45f6-87f8-52e3d24f358d\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python units.py -300 C K; echo \\\"exit=$LASTEXITCODE\\\"\",\"workdir\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-6u0w2a9b\\\\ws\"},\"output\":\"error: temperature -300.0 C is below absolute zero\\r\\nexit=2\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"error: temperature -300.0 C is below absolute zero\\r\\nexit=2\\r\\n\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\":\\\"python units.py -300 C K; echo \\\\\\\"exit=$LASTEXITCODE\\\\\\\"\\\",\\\"workdir\\\":\\\"C:\\\\\\\\Users\\\\\\\\Onur GamePC\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\agb-6u0w2a9b\\\\\\\\ws\\\"}\"},\"time\":{\"start\":1797025498497,\"end\":1797025499648}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797025499650,\"sessionID\":\"ses_d98efa402ffekKsTaq3fIbvFr1\",\"part\":{\"partID\":\"prt_26711083b001fVaWjWRC12oqay\",\"sessionID\":\"ses_d98efa402ffekKsTaq3fIbvFr1\",\"messageID\":\"msg_26710ef39001YVPfy34Z84HDvp\",\"type\":\"tool\",\"id\":\"call-688ac3a6-3eb8-4de7-afac-8fe23e86d048\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python units.py abc km mi; echo \\\"exit=$LASTEXITCODE\\\"\",\"workdir\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-6u0w2a9b\\\\ws\"},\"output\":\"error: invalid value: 'abc'\\r\\nexit=2\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"error: invalid value: 'abc'\\r\\nexit=2\\r\\n\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\":\\\"python units.py abc km mi; echo \\\\\\\"exit=$LASTEXITCODE\\\\\\\"\\\",\\\"workdir\\\":\\\"C:\\\\\\\\Users\\\\\\\\Onur GamePC\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\agb-6u0w2a9b\\\\\\\\ws\\\"}\"},\"time\":{\"start\":1797025499195,\"end\":1797025499650}}}}\n",
+  "{\"type\":\"tool_use\",\"timestamp\":1797025499658,\"sessionID\":\"ses_d98efa402ffekKsTaq3fIbvFr1\",\"part\":{\"partID\":\"prt_2671102a9001V2eUkhEIG4POWg\",\"sessionID\":\"ses_d98efa402ffekKsTaq3fIbvFr1\",\"messageID\":\"msg_26710ef39001YVPfy34Z84HDvp\",\"type\":\"tool\",\"id\":\"call-cb0b6862-5347-4270-8da6-aeade93128d4\",\"tool\":\"shell\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"python units.py 5 km kg; echo \\\"exit=$LASTEXITCODE\\\"\",\"workdir\":\"C:\\\\Users\\\\Onur GamePC\\\\AppData\\\\Local\\\\Temp\\\\agb-6u0w2a9b\\\\ws\"},\"output\":\"error: cannot convert between 'km' and 'kg'\\r\\nexit=2\\r\\n\",\"title\":\"shell\",\"metadata\":{\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0},\"content\":[{\"type\":\"text\",\"text\":\"error: cannot convert between 'km' and 'kg'\\r\\nexit=2\\r\\n\"}],\"providerCall\":{\"executed\":false},\"providerResult\":{\"executed\":false},\"rawInput\":\"{\\\"command\\\":\\\"python units.py 5 km kg; echo \\\\\\\"exit=$LASTEXITCODE\\\\\\\"\\\",\\\"workdir\\\":\\\"C:\\\\\\\\Users\\\\\\\\Onur GamePC\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\agb-6u0w2a9b\\\\\\\\ws\\\"}\"},\"time\":{\"start\":1797025497769,\"end\":1797025499658}}}}\n"
+ ],
+ "net": {
+  "requests": 6,
+  "prompt_tokens": 49019,
+  "completion_tokens": 6474,
+  "cached_tokens": 34688,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 7.1,
+  "models": [
+   "nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797025455.9592597,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797025456.680331,
+   "end": 1797025463.454583,
+   "bytes": 74356,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 267,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 632,
+   "completion_tokens": 824,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797025455.966252,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797025456.8124504,
+   "end": 1797025485.82777,
+   "bytes": 264471,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 948,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 5569,
+   "completion_tokens": 4230,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797025485.8517637,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797025486.6824377,
+   "end": 1797025488.588927,
+   "bytes": 6364,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 18,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 9822,
+   "completion_tokens": 341,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797025489.67574,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797025490.5070145,
+   "end": 1797025492.3471315,
+   "bytes": 14528,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 50,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 10329,
+   "completion_tokens": 278,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797025492.7973633,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797025496.5514624,
+   "end": 1797025499.215626,
+   "bytes": 12704,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 41,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 11083,
+   "completion_tokens": 395,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797025499.6719804,
+   "pid": "opencode-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797025500.4965603,
+   "end": 1797025502.6023173,
+   "bytes": 31883,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 117,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 11584,
+   "completion_tokens": 406,
+   "cached_tokens": 8672
+  }
+ ]
+}

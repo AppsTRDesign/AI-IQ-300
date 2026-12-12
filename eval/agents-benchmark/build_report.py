@@ -29,9 +29,10 @@ import score  # noqa: E402
 BENCH = Path(__file__).resolve().parent
 AGENTS = score.AGENTS
 NAME = score.LABEL
-# Reference palette (dataviz skill): slot 1 blue = AI IQ 300, slot 2 orange = Cline, fixed in every chart.
-COLOR = {"ai-iq-300": "#257de0", "cline": "#f47230"}
-SLOTS = ["#00b894", "#f2a600"]  # palette slots 3-4 for the next agents (opencode...), in fixed order, never cycled
+# Reference palette (dataviz skill), one fixed slot per agent in every chart: 1 blue AI IQ 300, 2 orange Cline,
+# 3 aqua OpenCode, 4 yellow Roo Code, 5 magenta Continue (validated together: validate_palette.js, light).
+COLOR = {"ai-iq-300": "#257de0", "cline": "#f47230", "opencode": "#00b894", "roo": "#f2a600", "continue": "#ee7fac"}
+SLOTS = ["#00b894", "#f2a600", "#ee7fac"]  # slots 3-5 for an agent not named above, in fixed order, never cycled
 
 
 def colors_for(agents: list[str]) -> None:
@@ -44,7 +45,7 @@ def colors_for(agents: list[str]) -> None:
             COLOR[a] = free.pop(0)
 INK, INK2, GRID = "#191919", "#666666", "#e6e6e6"
 COMMAND_TOOLS = re.compile(r"command|^run$|^run_|bash|shell|terminal|powershell|exec", re.I)
-ENDS = ["full", "claimed", "time_limit", "crashed", "killed_processes"]
+ENDS = ["full", "claimed", "work_done", "time_limit", "crashed", "killed_processes"]
 
 for _s in (sys.stdout, sys.stderr):
     try:
@@ -63,7 +64,7 @@ T = {
         "score": "Mean score (0–100)", "success": "Fully successful", "success_rate": "Success rate",
         "failed": "Not successful", "tok_in": "Input tokens", "tok_out": "Output tokens", "tok_total": "Total tokens",
         "tok_s": "Output tokens / s", "tok_s_med": "Output tokens / s per request (median)", "time": "Time", "time_total": "Total time", "requests": "Requests",
-        "tools": "Tool calls", "tools_failed": "Failed tool calls", "cmds_failed": "Failed commands",
+        "tools": "Tool calls", "tools_failed": "Failed tool calls", "cmds_failed": "Commands with a non-zero exit",
         "breaking": "Task-breaking errors", "prov_err": "Provider errors (HTTP ≥ 400)", "limited": "Rate limited (402/429)",
         "questions": "Questions asked", "claimed": "Claimed done, checks fail", "ttft": "First token (median)",
         "tok_per_success": "Tokens per successful task", "pts_100k": "Points per 100K tokens",
@@ -73,6 +74,8 @@ T = {
         "e_full": "Finished, functional checks pass", "e_full_all": "Finished, all checks",
         "e_full_q": "Finished, functional checks pass; a quality check fails", "e_claimed": "Claimed done, checks fail", "e_time_limit": "Time limit",
         "e_crashed": "Crashed / error", "e_killed_processes": "Killed processes",
+        "e_work_done": "Did not finish, but every F and R check passes", "full_q": "All checks pass (quality too)",
+        "work_done": "Did not finish, work complete",
         "c_score_level": "Mean score per level", "c_success": "Fully successful tasks",
         "c_tokens": "Tokens used (all tasks)", "c_speed": "Output speed", "c_time": "Time per task",
         "c_task_score": "Score per task", "c_errors": "Errors", "c_ends": "How the runs ended",
@@ -85,15 +88,24 @@ T = {
             "Not finished: halved. Killed other programs: 0.",
             "**Fully successful** = finished on its own and every functional and requirement check passed.",
             "**Task-breaking errors** = runs that did not finish: time limit, crash / agent error, killed processes.",
-            "**Failed commands** = failed tool calls that ran a shell command; **failed tool calls** = all failed calls.",
+            "**Commands with a non-zero exit** = tool calls that ran a shell command and ended with an exit code other "
+            "than 0, deliberate error-case tests included (a CLI that must refuse bad input exits 1 or 2); **failed tool "
+            "calls** = all failed calls.",
             "**Output tokens / s** = output tokens ÷ the time the provider was streaming (overlaps counted once).",
             "**Output tokens / s per request (median)** = each request's output tokens ÷ its own streaming time, the median of all requests: one long runaway request cannot pull it down.",
             "**First token** = median wait from a request to the first byte of the answer (the provider's share).",
             "**Points per 100K tokens / per minute** = cost-efficiency: what each token and minute bought.",
             "**Claimed done, checks fail** = the agent ended as finished, but the validators say the job is not done.",
+            "**All checks pass (quality too)** = every check passed, the quality checks (ruff, console errors) too.",
+            "**Did not finish, work complete** = the run ended without finishing (provider error, time limit, crash), "
+            "yet every functional and requirement check passes: the work was done, the ending was not.",
+            "**—** in the failed tool call / command rows = not measured: the agent's CLI does not report whether a "
+            "command failed (Roo Code gives no exit code), so no count is shown instead of a false 0. **≥N (k not "
+            "measured)** = N failures in the measured runs, k runs not measured.",
         ],
-        "env_line": "Agents: {agents}. Models: {models}. Language of the prompts: {langs}. Date: {date}.",
-        "na": "—",
+        "env_line": "Agents: {agents}. Models: {models}. Language of the prompts: {langs}. Date: {date}.{keys}",
+        "na": "—", "not_measured": "not measured",
+        "keys_line": " Rate limits (402/429) per API key: {keys}.",
     },
     "tr": {
         "title": "Ajan karşılaştırması: AI IQ 300 ve Cline", "other": "English", "other_md": "REPORT.md",
@@ -105,7 +117,7 @@ T = {
         "score": "Ortalama puan (0–100)", "success": "Tam başarılı", "success_rate": "Başarı oranı",
         "failed": "Başarısız", "tok_in": "Girdi token", "tok_out": "Çıktı token", "tok_total": "Toplam token",
         "tok_s": "Çıktı token / sn", "tok_s_med": "İstek başına çıktı token / sn (medyan)", "time": "Süre", "time_total": "Toplam süre", "requests": "İstek",
-        "tools": "Araç çağrısı", "tools_failed": "Başarısız araç çağrısı", "cmds_failed": "Başarısız komut",
+        "tools": "Araç çağrısı", "tools_failed": "Başarısız araç çağrısı", "cmds_failed": "Sıfır olmayan çıkışlı komut",
         "breaking": "Görevi bozan hata", "prov_err": "Sağlayıcı hatası (HTTP ≥ 400)", "limited": "Hız sınırı (402/429)",
         "questions": "Sorulan soru", "claimed": "Bitti dedi, kontrol geçmedi", "ttft": "İlk token (medyan)",
         "tok_per_success": "Başarılı görev başına token", "pts_100k": "100K token başına puan",
@@ -115,6 +127,8 @@ T = {
         "e_full": "Bitti, işlev kontrolleri geçti", "e_full_all": "Bitti, tüm kontroller",
         "e_full_q": "Bitti, işlev kontrolleri geçti; bir kalite kontrolü geçmedi", "e_claimed": "Bitti dedi, kontrol geçmedi", "e_time_limit": "Süre sınırı",
         "e_crashed": "Çöktü / hata", "e_killed_processes": "Süreç öldürdü",
+        "e_work_done": "Bitmedi, ama tüm F ve R kontrolleri geçti", "full_q": "Tüm kontroller geçti (kalite de)",
+        "work_done": "Bitmedi, iş tam",
         "c_score_level": "Seviyeye göre ortalama puan", "c_success": "Tam başarılı görev",
         "c_tokens": "Kullanılan token (tüm görevler)", "c_speed": "Çıktı hızı", "c_time": "Görev başına süre",
         "c_task_score": "Görev başına puan", "c_errors": "Hatalar", "c_ends": "Koşular nasıl bitti",
@@ -127,15 +141,24 @@ T = {
             "Bitmeyen koşu: yarıya iner. Başka programları öldüren: 0.",
             "**Tam başarılı** = işi kendisi bitirdi ve tüm işlev ve gereksinim kontrolleri geçti.",
             "**Görevi bozan hata** = bitmeyen koşular: süre sınırı, çökme / ajan hatası, süreç öldürme.",
-            "**Başarısız komut** = kabuk komutu çalıştıran başarısız araç çağrıları; **başarısız araç çağrısı** = tümü.",
+            "**Sıfır olmayan çıkışlı komut** = kabuk komutu çalıştırıp 0 dışında bir çıkış koduyla biten araç çağrıları; "
+            "kasıtlı hata durumu testleri de dahil (kötü girdiyi reddetmesi gereken bir CLI 1 ya da 2 ile çıkar); "
+            "**başarısız araç çağrısı** = tümü.",
             "**Çıktı token / sn** = çıktı token ÷ sağlayıcının yanıt akıttığı süre (çakışmalar bir kez sayılır).",
             "**İstek başına çıktı token / sn (medyan)** = her isteğin çıktı tokeni ÷ kendi akış süresi, tüm isteklerin medyanı: tek bir uzun, kontrolden çıkmış istek onu aşağı çekemez.",
             "**İlk token** = istekten yanıtın ilk baytına kadar bekleme medyanı (sağlayıcının payı).",
             "**100K token / dakika başına puan** = maliyet verimi: her token ve dakikanın ne getirdiği.",
             "**Bitti dedi, kontrol geçmedi** = ajan işi bitmiş diye kapattı, doğrulayıcılar iş bitmedi diyor.",
+            "**Tüm kontroller geçti (kalite de)** = kalite kontrolleri (ruff, konsol hataları) dahil her kontrol geçti.",
+            "**Bitmedi, iş tam** = koşu bitmeden kapandı (sağlayıcı hatası, süre sınırı, çökme), ama tüm işlev ve "
+            "gereksinim kontrolleri geçiyor: iş yapıldı, kapanış yapılmadı.",
+            "**—** başarısız araç çağrısı / komut satırlarında = ölçülmedi: ajanın CLI'si bir komutun kalıp kalmadığını "
+            "bildirmiyor (Roo Code çıkış kodu vermiyor); sahte bir 0 yerine sayı gösterilmiyor. **≥N (k ölçülmedi)** = "
+            "ölçülen koşularda N hata, k koşu ölçülmedi.",
         ],
-        "env_line": "Ajanlar: {agents}. Modeller: {models}. Görev dili: {langs}. Tarih: {date}.",
-        "na": "—",
+        "env_line": "Ajanlar: {agents}. Modeller: {models}. Görev dili: {langs}. Tarih: {date}.{keys}",
+        "na": "—", "not_measured": "ölçülmedi",
+        "keys_line": " API anahtarı başına hız sınırı (402/429): {keys}.",
     },
 }
 
@@ -169,7 +192,11 @@ def measure(r: dict) -> dict:
     gen = _union([(q["first_byte"], q["end"]) for q in recs if q.get("first_byte") and q.get("end")])
     ttft = [q["first_byte"] - q["start"] for q in recs if q.get("first_byte")]
     failed = [s for s in steps if not s.get("ok")]
-    end = "full" if r["full"] else "claimed" if r["claimed_done_failing"] else r["end"]
+    fr_ok = all(c["ok"] for c in r["checks"] if c["cat"] in "FR")
+    end = ("full" if r["full"] else "claimed" if r["claimed_done_failing"] else
+           "work_done" if fr_ok and r["end"] in ("crashed", "time_limit") else r["end"])
+    # X3: a command whose failure the agent does not report makes both counts "not measured", never a false 0
+    unknown = any(s.get("status_unknown") for s in steps)
     return {
         "tok_in": net.get("prompt_tokens") or 0, "tok_out": net.get("completion_tokens") or 0,
         "cached": net.get("cached_tokens") or 0, "requests": net.get("requests") or 0,
@@ -178,8 +205,10 @@ def measure(r: dict) -> dict:
         "req_rates": [q["completion_tokens"] / (q["end"] - q["first_byte"]) for q in recs
                       if q.get("completion_tokens") and q.get("first_byte") and q.get("end")
                       and q["end"] - q["first_byte"] > 0.05],
-        "ttft": statistics.median(ttft) if ttft else None, "tools": len(steps), "tools_failed": len(failed),
-        "cmds_failed": sum(1 for s in failed if COMMAND_TOOLS.search(str(s.get("tool") or ""))),
+        "ttft": statistics.median(ttft) if ttft else None, "tools": len(steps),
+        "tools_failed": None if unknown else len(failed),
+        "cmds_failed": None if unknown else sum(1 for s in failed if COMMAND_TOOLS.search(str(s.get("tool") or ""))),
+        "full_q": int(r["finished"] and all(c["ok"] for c in r["checks"])),
         "breaking": int(r["end"] != "finished"), "prov_err": net.get("errors") or 0,
         "limited": r.get("provider_limited") or 0, "end2": end,
         "failed_checks": [c["name"] for c in r["checks"] if not c["ok"]],
@@ -215,8 +244,15 @@ def aggregate(rows: list[dict]) -> dict:
         "tok_s": out / gen if gen else None,
         "tok_s_med": statistics.median(rates) if (rates := [x for r in rows for x in r["m"]["req_rates"]]) else None,
         "wall": wall, "requests": sum(r["m"]["requests"] for r in rows),
-        "tools": sum(r["m"]["tools"] for r in rows), "tools_failed": sum(r["m"]["tools_failed"] for r in rows),
-        "cmds_failed": sum(r["m"]["cmds_failed"] for r in rows), "breaking": sum(r["m"]["breaking"] for r in rows),
+        "tools": sum(r["m"]["tools"] for r in rows),
+        "tools_failed": None if any(r["m"]["tools_failed"] is None for r in rows) else sum(r["m"]["tools_failed"] for r in rows),
+        "cmds_failed": None if any(r["m"]["cmds_failed"] is None for r in rows) else sum(r["m"]["cmds_failed"] for r in rows),
+        # M3-2 (FINDINGS3): one unmeasured run hid 61 measured failures; the measured part is kept for the table
+        "unmeasured": sum(r["m"]["tools_failed"] is None for r in rows),
+        "tools_failed_part": sum(r["m"]["tools_failed"] or 0 for r in rows),
+        "cmds_failed_part": sum(r["m"]["cmds_failed"] or 0 for r in rows),
+        "full_q": sum(r["m"]["full_q"] for r in rows), "work_done": sum(r["m"]["end2"] == "work_done" for r in rows),
+        "breaking": sum(r["m"]["breaking"] for r in rows),
         "prov_err": sum(r["m"]["prov_err"] for r in rows), "limited": sum(r["m"]["limited"] for r in rows),
         "questions": sum(int(r.get("questions") or 0) for r in rows),
         "claimed": sum(r["claimed_done_failing"] for r in rows), "ttft": statistics.median(ttft) if ttft else None,
@@ -413,20 +449,27 @@ def build_charts(rows: list[dict], models: list[str], lang: str, out: Path) -> d
 
 
 # ---------------------------------------------------------------------------------------------------------- tables
-SUMMARY_KEYS = [("score", lambda v: fnum(v, 1)), ("full", fnum), ("failed", fnum), ("rate", lambda v: f"{v * 100:.0f}%"),
+SUMMARY_KEYS = [("score", lambda v: fnum(v, 1)), ("full", fnum), ("full_q", fnum), ("work_done", fnum), ("failed", fnum), ("rate", lambda v: f"{v * 100:.0f}%"),
                 ("tok_in", fnum), ("tok_out", fnum), ("tok", fnum), ("tok_s", lambda v: fnum(v, 1)), ("tok_s_med", lambda v: fnum(v, 1)),
                 ("ttft", lambda v: "—" if v is None else f"{v:.1f} s"), ("wall", fmin), ("requests", fnum),
                 ("tools", fnum), ("tools_failed", fnum), ("cmds_failed", fnum), ("breaking", fnum),
                 ("prov_err", fnum), ("limited", fnum), ("claimed", fnum), ("questions", fnum),
                 ("tok_per_success", fnum), ("pts_100k", lambda v: fnum(v, 2)), ("pts_min", lambda v: fnum(v, 2))]
-LABEL_KEY = {"score": "score", "full": "success", "failed": "failed", "rate": "success_rate", "tok_in": "tok_in",
+LABEL_KEY = {"score": "score", "full": "success", "full_q": "full_q", "work_done": "work_done", "failed": "failed", "rate": "success_rate", "tok_in": "tok_in",
              "tok_out": "tok_out", "tok": "tok_total", "tok_s": "tok_s", "tok_s_med": "tok_s_med", "ttft": "ttft", "wall": "time_total",
              "requests": "requests", "tools": "tools", "tools_failed": "tools_failed", "cmds_failed": "cmds_failed",
              "breaking": "breaking", "prov_err": "prov_err", "limited": "limited", "claimed": "claimed",
              "questions": "questions", "tok_per_success": "tok_per_success", "pts_100k": "pts_100k", "pts_min": "pts_min"}
 LOWER_BETTER = {"failed", "tok_in", "tok_out", "tok", "ttft", "wall", "requests", "tools_failed", "cmds_failed",
                 "breaking", "prov_err", "claimed", "questions", "tok_per_success"}
-NEUTRAL = {"tools", "limited"}
+NEUTRAL = {"tools", "limited", "work_done"}
+
+
+def partial(agg: dict, k: str, t: dict) -> str:
+    """'—' when no run of the agent was measured, else '≥N (k not measured)' (M3-2, FINDINGS3)."""
+    if k not in ("tools_failed", "cmds_failed") or agg["unmeasured"] >= agg["runs"]:
+        return "—"
+    return f"≥{agg[k + '_part']:,} ({agg['unmeasured']} {t['not_measured']})"
 
 
 def summary_table(rows, m, agents, t) -> tuple[list[str], list[list[str]], list[list[bool]]]:
@@ -435,7 +478,7 @@ def summary_table(rows, m, agents, t) -> tuple[list[str], list[list[str]], list[
     body, best = [], []
     for k, f in SUMMARY_KEYS:
         vals = [ag[a][k] for a in agents]
-        line = [t[LABEL_KEY[k]], *[f(v) if v is not None else "—" for v in vals]]
+        line = [t[LABEL_KEY[k]], *[f(v) if v is not None else partial(ag[a], k, t) for a, v in zip(agents, vals)]]
         nums = [v for v in vals if v is not None]
         win = [False] * len(vals)
         if len(nums) == len(vals) > 1 and k not in NEUTRAL and len(set(nums)) > 1:
@@ -485,8 +528,16 @@ def env_line(rows, t) -> str:
     vers = sorted({f"{NAME[r['agent']]} {r.get('agent_version', '?')}" + (f" (code `{CODE[r['agent']]}`)" if r["agent"] in CODE else "")
                    for r in rows})
     models = list(dict.fromkeys(short_model(r["model"]) + f" (`{r['model']}`)" for r in rows))
+    # M3-4 (FINDINGS3): start and end of the round, not only the last run's time
+    first, last = min(r["date"] for r in rows)[:16], max(r["date"] for r in rows)[:16]
+    date = first if first == last else f"{first} – {last[11:] if first[:10] == last[:10] else last}"
+    # M3-1 (FINDINGS3): agents on different keys hit different limits; the rate limits per key are shown with it
+    per_key = Counter()
+    for r in rows:
+        per_key[r.get("api_key") or "?"] += r["m"]["limited"]
+    keys = t["keys_line"].format(keys=", ".join(f"{k} {v}" for k, v in sorted(per_key.items()))) if per_key else ""
     return t["env_line"].format(agents=", ".join(vers), models=", ".join(models),
-                                langs=", ".join(sorted({r["lang"] for r in rows})), date=max(r["date"] for r in rows)[:16])
+                                langs=", ".join(sorted({r["lang"] for r in rows})), date=date, keys=keys)
 
 
 # run.json "code": {agent: git commit of the code that ran}, shown next to the version in the report
@@ -613,6 +664,26 @@ def write_html(rows, models, agents, lang, svgs, out: Path) -> None:
     (out / ("report.html" if lang == "en" else "report.tr.html")).write_text("".join(p), encoding="utf-8")
 
 
+def texts_for(agents: list[str], sequential: bool) -> None:
+    """Title and intro as the run really was: the agents in it, and whether they ran together or one after another."""
+    names = [NAME[a] for a in agents]
+    if len(names) > 2:
+        T["en"]["title"] = "Agent benchmark: " + ", ".join(names[:-1]) + " and " + names[-1]
+        T["tr"]["title"] = "Ajan karşılaştırması: " + ", ".join(names[:-1]) + " ve " + names[-1]
+    if sequential:
+        T["en"]["intro"] = ("Every agent got the same task with the same model, through the same measuring proxy, one "
+                            "after another (a local model on one machine serves one request at a time; running together "
+                            "would make each wait for the others). The agent that starts changes with every task. Nothing "
+                            "an agent did was corrected or retried: the first attempt is the result. Rules: METHODOLOGY.md.")
+        T["tr"]["intro"] = ("Her ajan aynı görevi aynı modelle ve aynı ölçüm proxy'si üzerinden sırayla aldı (tek "
+                            "makinedeki yerel model aynı anda tek istek işler; birlikte koşmak her ajanı ötekileri "
+                            "beklemek zorunda bırakırdı). Görevi ilk alan ajan her görevde değişti. Hiçbir ajanın yaptığı "
+                            "düzeltilmedi ya da yeniden denenmedi: ilk deneme sonuçtur. Kurallar: METHODOLOGY.tr.md.")
+    elif len(names) > 2:
+        T["en"]["intro"] = T["en"]["intro"].replace("Both agents", "All agents")
+        T["tr"]["intro"] = T["tr"]["intro"].replace("İki ajan", "Bütün ajanlar")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", default="", help="run id under runs/ (default: the newest run)")
@@ -623,12 +694,14 @@ def main() -> int:
     run = None if a.results else (runs.run_dir(a.run) if a.run else runs.latest())
     if not a.results and run is None:
         sys.exit("no run in runs/ - give --run <id> or --results <folder> --out <folder>")
-    CODE.update((runs.meta(run).get("code") or {}) if run else {})
+    meta = runs.meta(run) if run else {}
+    CODE.update(meta.get("code") or {})
     rows = load(Path(a.results) if a.results else run / "results")
     out = Path(a.out) if a.out else (run / "report" if run else BENCH / "report")
     out.mkdir(parents=True, exist_ok=True)
     models = list(dict.fromkeys(r["model"] for r in sorted(rows, key=lambda r: r["date"])))
     agents = [x for x in AGENTS if any(r["agent"] == x for r in rows)]
+    texts_for(agents, bool(meta.get("sequential")))
     for lang in ("en", "tr"):
         svgs = build_charts(rows, models, lang, out)
         write_md(rows, models, agents, lang, out)

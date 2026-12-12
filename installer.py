@@ -55,6 +55,8 @@ T = {
                "Local voices (Turkish female + male Piper, English Kokoro; ~245 MB)"),
     "mobile": ("Mobil test ortamı (Android SDK, JDK, Gradle, emülatör, Maestro)",
                "Mobile test environment (Android SDK, JDK, Gradle, emulator, Maestro)"),
+    "llamacpp": ("llama.cpp llama-server (yerel sohbet KV önbelleği diske; ~25 MB)",
+                 "llama.cpp llama-server (local chat KV cache on disk; ~25 MB)"),
     "elapsed": ("geçen", "elapsed"),
     "left": ("kalan", "left"),
     "step": ("Adım", "Step"),
@@ -504,8 +506,47 @@ def step_tools(ui: UI) -> str:
             sh(ui, ["winget", "install", "--id", wid, "--exact", "--silent", "--accept-source-agreements",
                     "--accept-package-agreements"])
     got = [n for n, _ in want if shutil.which(n)]
+    if "php" in dict(want):
+        if php_note := _php_extensions(ui):
+            got = [*got, php_note] if "php" in got else got
     ui.steps[0].note = ", ".join(got or have) or ""
     return "ok" if len(got) >= len(have) else "warn"
+
+
+def _php_exe() -> str:
+    """php on PATH, or the one winget just put in its package folder (PATH of this process is not refreshed)."""
+    if found := shutil.which("php"):
+        return found
+    base = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Packages"
+    return next((str(p) for p in sorted(base.glob("PHP.PHP.*/php.exe"), reverse=True)), "") if base.is_dir() else ""
+
+
+def _php_extensions(ui: UI) -> str:
+    """The extensions bundled with the Windows PHP (openssl, curl, mbstring, zip, intl, gd, sodium ...) switched on:
+    winget's build loads almost none of them, so Composer and many PHP tasks failed. The same code as the app's start
+    (backend/app/php_setup.py, standard library only); the setting is kept for the user, so every php - also one
+    started outside the app - reads it. The user's own php.ini is not changed."""
+    php = _php_exe()
+    if not php or sys.platform != "win32":
+        return ""
+    try:
+        sys.path.insert(0, str(ROOT / "backend"))
+        from app.php_setup import ensure_extensions  # noqa: PLC0415
+        data = Path(os.environ.get("AIIQ_DATA") or ROOT / "data")
+        status, env = ensure_extensions(php, data / "bin")
+    except Exception as e:  # noqa: BLE001 - PHP works without them; the app tries again at every start
+        ui.line(f"php extensions: {e}")
+        return ""
+    ui.line(f"php extensions: {status}")
+    import winreg  # noqa: PLC0415
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_READ | winreg.KEY_SET_VALUE) as key:
+        for name, value in env.items():
+            winreg.SetValueEx(key, name, 0, winreg.REG_EXPAND_SZ, value)
+            os.environ[name] = value
+    if env:  # new windows and terminals see the variable without a sign-out
+        import ctypes  # noqa: PLC0415
+        ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x1A, 0, "Environment", 2, 5000, None)
+    return "php+" + status.split("+")[-1] if "+" in status else ""
 
 
 def step_venv(ui: UI) -> str:
@@ -674,6 +715,20 @@ def step_mobile(ui: UI) -> str:
     return "ok" if code == 0 else "warn"
 
 
+def step_llamacpp(ui: UI) -> str:
+    """llama.cpp's official llama-server build into data/bin/llama.cpp (backend/llamacpp_setup.py, PROGRESS lines).
+    It runs the GGUF files Ollama already has and saves each local chat's KV cache to disk. A failure is a warning:
+    Ollama keeps working without it."""
+    me = next(s for s in ui.steps if s.key == "llamacpp")
+    if OFFLINE:
+        me.note = tr("offline")
+        return "warn"
+    code = sh(ui, [str(VENV_PY), str(ROOT / "backend" / "llamacpp_setup.py")])
+    if code != 0:
+        me.note = (ui.err or ui.last or "")[:120]
+    return "ok" if code == 0 else "warn"
+
+
 def step_wsl(ui: UI) -> str:
     """WSL2 + Ubuntu + Apache + PHP + MySQL + phpMyAdmin (backend/wsl_setup.py: PROGRESS lines -> live bar + ETA).
     Exit 3: WSL was switched on and Windows must restart; a failure is a warning (the app works without it)."""
@@ -827,7 +882,7 @@ def ask_mobile(info: dict | None) -> bool:
 # --- setup profiles -----------------------------------------------------------------------------------------------
 # What each profile installs. The core (Python packages, browser engine, the interface) is always there; the rest is
 # per profile. Re-running install.bat with a bigger profile adds only what is missing.
-CORE = {"tools", "venv", "pip", "browser", "npm", "build"}
+CORE = {"tools", "venv", "pip", "browser", "npm", "build", "llamacpp"}
 PROFILES = {
     "chat": {"steps": CORE, "tools": ("git",)},
     "developer": {"steps": CORE | {"mobile", "wsl"}, "tools": ("git", "gh", "php")},
@@ -896,7 +951,7 @@ def main() -> int:
             print(f"   {C['d']}{tr('net_proxy', px=next(iter(NET_ENV.values())))}{C['r']}")
     steps = [Step("tools", 60, step_tools), Step("venv", 15, step_venv), Step("pip", 240, step_pip),
              Step("browser", 90, step_browser), Step("npm", 120, step_npm), Step("build", 45, step_build),
-             Step("voices", 90, step_voices), Step("tts", 900, step_tts), Step("mobile", 600, step_mobile),
+             Step("llamacpp", 30, step_llamacpp), Step("voices", 90, step_voices), Step("tts", 900, step_tts), Step("mobile", 600, step_mobile),
              Step("wsl", 600, step_wsl)]
     global PROFILE
     PROFILE = ask_profile()

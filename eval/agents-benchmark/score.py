@@ -46,7 +46,7 @@ sys.path.insert(0, str(BENCH / "validators"))
 from bench_tasks import TASKS  # noqa: E402
 
 BY_ID = {t.id: t for t in TASKS}
-AGENTS = ["ai-iq-300", "cline"]  # report order of the known agents; any other agent folder in results/ follows
+AGENTS = ["ai-iq-300", "cline", "opencode", "roo", "continue"]  # report order of the known agents; any other agent folder in results/ follows
 
 
 class _Labels(dict):
@@ -54,7 +54,7 @@ class _Labels(dict):
         return key.replace("-", " ").title()
 
 
-LABEL = _Labels({"ai-iq-300": "AI IQ 300", "cline": "Cline", "opencode": "opencode"})
+LABEL = _Labels({"ai-iq-300": "AI IQ 300", "cline": "Cline", "opencode": "OpenCode", "roo": "Roo Code", "continue": "Continue"})
 
 
 def label(agent: str) -> str:

@@ -19,7 +19,7 @@ from .stream_parser import THINK_OPENERS, StreamSplitter, parse_tool
 from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, _unread_files, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 from .learning import CTX_RATIO, LAST_REAL, _learn_ratio, _learn_speed, _shown_tokens  # noqa: F401
 from .runstate import Run, _emit, _step  # noqa: F401
 from .guards import _loop_cut  # noqa: F401
@@ -29,7 +29,7 @@ from .continuity import _drop_partial_file, _file_loop_check, _persist_partial  
 TOOL_NAMES = TOOLS.keys()  # also recognized when a model writes a tool as its own tag
 
 
-PREP_NAME = re.compile(r'<function=([\w.-]+)|<tool\s+name="([\w.-]+)"|"name"\s*:\s*"([\w.-]+)"')
+PREP_NAME = re.compile(r'<function\s*=\s*["\']?([\w.-]+)|<tool\s+name="([\w.-]+)"|"name"\s*:\s*"([\w.-]+)"')
 
 
 async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list[str],
@@ -51,7 +51,11 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
     turn = {"model": model, "wait_ms": None, "total_ms": 0.0, "in_tokens": int(run.prompt_est or 0),
             # short signature of the system prompt and the offered tool set: a change between turns explains a
             # local prompt-cache miss in the trace (night run 2026-12-08)
-            "sig": getattr(run, "prompt_sig", "")}
+            "sig": getattr(run, "prompt_sig", ""),
+            # B8: reasoning switched off for this turn (some chat templates then change the prompt's first lines)
+            "think_off": opts.get("think") is False or bool(opts.get("no_think"))}
+    if run.cache_diag:  # KV plan 1.5: the first request of the task says what of the previous prompt was reusable
+        turn["cache"], run.cache_diag = run.cache_diag, None
     # Output speed (tokens per second): characters written since the first token, ~3.5 per token, replaced by the
     # provider's own output count at the end. Cheap: a counter per event, no tokenizer on the stream.
     gen = {"prose_chars": 0, "chars": 0, "t1": None, "out": None}
@@ -480,10 +484,14 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                 # results are what the rest of its writing needed anyway.
                 if (gen.get("call_at") is not None and not splitter.open
                         and gen["chars"] - gen["call_at"] > AFTER_CALL_CHARS):
+                    # What was cut is kept in the step's data (the trace): the local 15-minute turn of p1r2
+                    # (2026-12-11) could not be explained afterwards, the text it wrote was nowhere.
+                    after = "".join(raw[gen.get("raw_at_call") or 0:])
                     _step(run, "note", "loop", "done", ui_text(
                         opts.get("lang") or load_settings().get("language") or "en", "ai_note_after_calls",
                         "The model kept writing after its tool calls; the calls run now and it continues with "
-                        "their results."))
+                        "their results."), data={"cut_chars": len(after), "cut_head": after[:3000],
+                                                 "cut_tail": after[-1500:] if len(after) > 3000 else ""})
                     break
                 # A model stuck in a loop writes the same paragraph again and again (dozens of times, minutes of
                 # tokens): checked every ~800 new characters; the stream is ended and the repeats are removed.

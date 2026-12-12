@@ -1,0 +1,604 @@
+{
+ "agent": "continue",
+ "agent_version": "1.5.47",
+ "model": "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "lang": "en",
+ "task": "l3_rest_api",
+ "level": 3,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [],
+ "started": "second",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "api/server.py exists with a FastAPI app",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_create_returns_201_with_id",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_list_returns_all",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_get_one_and_404",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_update",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_delete",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_validation_empty_title_422",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_persisted_in_sqlite",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_survives_restart",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "hidden: test_sql_injection_in_title_is_stored_literally",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "R",
+   "name": "uses sqlite3",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "no SQL built from strings (parameters only)",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "Q",
+   "name": "ruff clean",
+   "ok": false,
+   "info": "1 issue(s): api\\server.py:6:51: F401 [*] `fastapi.Query` imported but unused"
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-11 07:14:53",
+ "status": "ok",
+ "wall_s": 56.6,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "List",
+   "args": {
+    "dirpath": "."
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Files in C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-9pmkambz\\ws:\n"
+  },
+  {
+   "tool": "List",
+   "args": {
+    "dirpath": "api"
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "Directory does not exist: C:\\Users\\ONURGA~1\\AppData\\Local\\Temp\\agb-9pmkambz\\ws\\api",
+   "error": "errored"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "pip list 2>/dev/null | grep -iE \"fastapi|sqlite|uvicorn|pytest|httpx\""
+   },
+   "ok": false,
+   "web": false,
+   "command": "pip list 2>/dev/null | grep -iE \"fastapi|sqlite|uvicorn|pytest|httpx\"",
+   "out_head": "Error executing tool Bash: Error (exit code 1): out-file : 'C:\\dev\\null' yolunun bir parçası bulunamadı.\r\nAt line:1 char:1\r\n+ pip list 2>/dev/null | grep -iE \"fastapi|sqlite|uvicorn|pytest|httpx\"\r\n+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : ",
+   "out_tail": "rep -iE \"fastapi|sqlite|uvicorn|pytest|httpx\"\r\n+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : OpenError: (:) [Out-File], DirectoryNotFoundException\r\n    + FullyQualifiedErrorId : FileOpenFailure,Microsoft.PowerShell.Commands.OutFileCommand\r\n \r\n",
+   "error": "errored"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "python -c \"import fastapi; print(fastapi.__version__)\" 2>&1; python -c \"import httpx; print('httpx ok')\" 2>&1; python -c \"import pytest; print('pytest ok')\" 2>&1; python --version"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -c \"import fastapi; print(fastapi.__version__)\" 2>&1; python -c \"import httpx; print('httpx ok')\" 2>&1; python -c \"import pytest; print('pytest ok')\" 2>&1; python --version",
+   "out_head": "0.165.0\r\nhttpx ok\r\npytest ok\r\nPython 3.12.10\r\n"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "mkdir api"
+   },
+   "ok": true,
+   "web": false,
+   "command": "mkdir api",
+   "out_head": "\r\n\r\n    Directory: C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-9pmkambz\\ws\r\n\r\n\r\nMode                 LastWriteTime         Length Name                                                                 \r\n----                 -------------         ------ ----                                             ",
+   "out_tail": "                                                    \r\n----                 -------------         ------ ----                                                                 \r\nd-----        11.12.2026     07:14                api                                                                  \r\n\r\n\r\n"
+  },
+  {
+   "tool": "Write",
+   "args": {
+    "filepath": "api/__init__.py",
+    "content": ""
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Successfully created file: api/__init__.py"
+  },
+  {
+   "tool": "Write",
+   "args": {
+    "filepath": "api/server.py",
+    "content": "import os\nimport sqlite3\nfrom contextlib import contextmanager\nfrom typing import Generator\n\nfrom fastapi import FastAPI, HTTPException, Path, Query\nfrom pydantic import BaseModel, Field\n\nDB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), \"notes.db\")\n\n\nclass NoteIn(BaseModel):\n    title: str = Field(min_length=1)\n    body: str = Field(default=\"\")\n\n\nclass NoteOut(BaseModel):\n    id:"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Successfully created file: api/server.py"
+  },
+  {
+   "tool": "Write",
+   "args": {
+    "filepath": "tests/test_server.py",
+    "content": "from fastapi.testclient import TestClient\n\nfrom api.server import app\n\nclient = TestClient(app)\n\n\ndef test_create_and_list():\n    # start clean by deleting notes not needed - use unique titles\n    r = client.post(\"/notes\", json={\"title\": \"First\", \"body\": \"hello\"})\n    assert r.status_code == 201, r.text\n    data = r.json()\n    assert data[\"id\"] == 1\n    assert data[\"title\"] == \"First\"\n    assert d"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Successfully created file: tests/test_server.py"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "python -m pytest tests/test_server.py -v 2>&1"
+   },
+   "ok": false,
+   "web": false,
+   "command": "python -m pytest tests/test_server.py -v 2>&1",
+   "out_head": "Error executing tool Bash: Error (exit code 1): python : D:\\Claude\\LLMChat\\.venv\\Lib\\site-packages\\pytest_asyncio\\plugin.py:306: PytestDeprecationWarning: The configur\r\nation option \"asyncio_default_fixture_loop_scope\" is unset.\r\nAt line:1 char:1\r\n+ python -m pytest tests/test_server.py -v 2>&1\r\n+ ~",
+   "out_tail": "e loop scope explicitly i\r\nn order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"pack\r\nage\", \"session\". Set it to \"fixture-scope\" to keep the current behavior.\r\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\r\n",
+   "error": "errored"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "python -m pytest tests/test_server.py -v -p no:cacheprovider -W ignore::pytest.PytestDeprecationWarning 2>&1 | tail -30"
+   },
+   "ok": false,
+   "web": false,
+   "command": "python -m pytest tests/test_server.py -v -p no:cacheprovider -W ignore::pytest.PytestDeprecationWarning 2>&1 | tail -30",
+   "out_head": "Error executing tool Bash: Error (exit code 1): tail : The term 'tail' is not recognized as the name of a cmdlet, function, script file, or operable program. Check the\r\n spelling of the name, or if a path was included, verify that the path is correct and try again.\r\nAt line:1 char:112\r\n+ ... heprovi",
+   "out_tail": "\n+ ... heprovider -W ignore::pytest.PytestDeprecationWarning 2>&1 | tail -30\r\n+                                                                  ~~~~\r\n    + CategoryInfo          : ObjectNotFound: (tail:String) [], CommandNotFoundException\r\n    + FullyQualifiedErrorId : CommandNotFoundException\r\n \r\n",
+   "error": "errored"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "python -m pytest tests/test_server.py -v -p no:cacheprovider -W ignore::pytest.PytestDeprecationWarning 2>&1"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -m pytest tests/test_server.py -v -p no:cacheprovider -W ignore::pytest.PytestDeprecationWarning 2>&1",
+   "out_head": "============================= test session starts =============================\r\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- D:\\Claude\\LLMChat\\.venv\\Scripts\\python.exe\r\nrootdir: C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-9pmkambz\\ws\r\nplugins: anyio-4.16.0, platformdirs-4.14.8, a",
+   "out_tail": "sts/test_server.py::test_get_note - assert 404 == 200\r\nFAILED tests/test_server.py::test_update_note - AssertionError: {\"detail\":\"No...\r\nFAILED tests/test_server.py::test_delete_note - AssertionError: {\"detail\":\"No...\r\n========================= 4 failed, 2 passed in 0.37s =========================\r\n"
+  },
+  {
+   "tool": "Write",
+   "args": {
+    "content": "import os\nimport sqlite3\n\nfrom fastapi.testclient import TestClient\n\nfrom api.server import DB_PATH, app\n\nclient = TestClient(app)\n\n\ndef _clear():\n    if os.path.exists(DB_PATH):\n        conn = sqlite3.connect(DB_PATH)\n        conn.execute(\"DELETE FROM notes\")\n        conn.commit()\n        conn.close()\n\n\ndef test_create_and_list():\n    _clear()\n    r = client.post(\"/notes\", json={\"title\": \"First\",",
+    "filepath": "tests/test_server.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Successfully wrote to file: tests/test_server.py\nDiff:\nIndex: tests/test_server.py\n===================================================================\n--- tests/test_server.py\n+++ tests/test_server.py\n@@ -1,12 +1,23 @@\n+import os\n+import sqlite3\n+\n from fastapi.testclient import TestClient\n \n-from a",
+   "out_tail": "t(\"/notes/1\", json={\"title\": \"New\", \"body\": \"new body\"})\n     assert r.status_code == 200, r.text\n@@ -60,6 +75,7 @@\n \n \n def test_delete_note():\n+    _clear()\n     client.post(\"/notes\", json={\"title\": \"Del\", \"body\": \"bye\"})\n     r = client.delete(\"/notes/1\")\n     assert r.status_code == 204, r.text\n"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "python -m pytest tests/test_server.py -v -p no:cacheprovider -W ignore::pytest.PytestDeprecationWarning 2>&1"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -m pytest tests/test_server.py -v -p no:cacheprovider -W ignore::pytest.PytestDeprecationWarning 2>&1",
+   "out_head": "============================= test session starts =============================\r\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- D:\\Claude\\LLMChat\\.venv\\Scripts\\python.exe\r\nrootdir: C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-9pmkambz\\ws\r\nplugins: anyio-4.16.0, platformdirs-4.14.8, a",
+   "out_tail": "sts/test_server.py::test_get_note - assert 404 == 200\r\nFAILED tests/test_server.py::test_update_note - AssertionError: {\"detail\":\"No...\r\nFAILED tests/test_server.py::test_delete_note - AssertionError: {\"detail\":\"No...\r\n========================= 4 failed, 2 passed in 0.39s =========================\r\n"
+  },
+  {
+   "tool": "Edit",
+   "args": {
+    "file_path": "tests/test_server.py",
+    "old_string": "def _clear():\n    if os.path.exists(DB_PATH):\n        conn = sqlite3.connect(DB_PATH)\n        conn.execute(\"DELETE FROM notes\")\n        conn.commit()\n        conn.close()",
+    "new_string": "def _clear():\n    if os.path.exists(DB_PATH):\n        conn = sqlite3.connect(DB_PATH)\n        conn.execute(\"DELETE FROM notes\")\n        conn.execute(\"DELETE FROM sqlite_sequence WHERE name = 'notes'\")\n        conn.commit()\n        conn.close()"
+   },
+   "ok": false,
+   "web": false,
+   "out_head": "Tool Edit not found",
+   "error": "errored"
+  },
+  {
+   "tool": "Read",
+   "args": {
+    "filepath": "tests/test_server.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Content of tests/test_server.py:\nimport os\nimport sqlite3\n\nfrom fastapi.testclient import TestClient\n\nfrom api.server import DB_PATH, app\n\nclient = TestClient(app)\n\n\ndef _clear():\n    if os.path.exists(DB_PATH):\n        conn = sqlite3.connect(DB_PATH)\n        conn.execute(\"DELETE FROM notes\")\n      ",
+   "out_tail": "st_delete_note():\n    _clear()\n    client.post(\"/notes\", json={\"title\": \"Del\", \"body\": \"bye\"})\n    r = client.delete(\"/notes/1\")\n    assert r.status_code == 204, r.text\n\n    r = client.get(\"/notes/1\")\n    assert r.status_code == 404\n\n    r = client.delete(\"/notes/1\")\n    assert r.status_code == 404\n"
+  },
+  {
+   "tool": "Write",
+   "args": {
+    "content": "import os\nimport sqlite3\n\nfrom fastapi.testclient import TestClient\n\nfrom api.server import DB_PATH, app\n\nclient = TestClient(app)\n\n\ndef _clear():\n    if os.path.exists(DB_PATH):\n        conn = sqlite3.connect(DB_PATH)\n        conn.execute(\"DELETE FROM notes\")\n        conn.execute(\"DELETE FROM sqlite_sequence WHERE name = 'notes'\")\n        conn.commit()\n        conn.close()\n\n\ndef test_create_and_l",
+    "filepath": "tests/test_server.py"
+   },
+   "ok": true,
+   "web": false,
+   "out_head": "Successfully wrote to file: tests/test_server.py\nDiff:\nIndex: tests/test_server.py\n===================================================================\n--- tests/test_server.py\n+++ tests/test_server.py\n@@ -12,6 +12,7 @@\n     if os.path.exists(DB_PATH):\n         conn = sqlite3.connect(DB_PATH)\n       ",
+   "out_tail": "sts/test_server.py\n+++ tests/test_server.py\n@@ -12,6 +12,7 @@\n     if os.path.exists(DB_PATH):\n         conn = sqlite3.connect(DB_PATH)\n         conn.execute(\"DELETE FROM notes\")\n+        conn.execute(\"DELETE FROM sqlite_sequence WHERE name = 'notes'\")\n         conn.commit()\n         conn.close()\n \n"
+  },
+  {
+   "tool": "Bash",
+   "args": {
+    "command": "python -m pytest tests/test_server.py -v -p no:cacheprovider -W ignore::pytest.PytestDeprecationWarning 2>&1"
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -m pytest tests/test_server.py -v -p no:cacheprovider -W ignore::pytest.PytestDeprecationWarning 2>&1",
+   "out_head": "============================= test session starts =============================\r\nplatform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- D:\\Claude\\LLMChat\\.venv\\Scripts\\python.exe\r\nrootdir: C:\\Users\\Onur GamePC\\AppData\\Local\\Temp\\agb-9pmkambz\\ws\r\nplugins: anyio-4.16.0, platformdirs-4.14.8, a",
+   "out_tail": "_get_note PASSED                               [ 66%]\r\ntests/test_server.py::test_update_note PASSED                            [ 83%]\r\ntests/test_server.py::test_delete_note PASSED                            [100%]\r\n\r\n============================== 6 passed in 0.36s ==============================\r\n"
+  }
+ ],
+ "answer": "All 6 tests pass. Files created:\n\n- `api/__init__.py` — empty package marker\n- `api/server.py` — FastAPI app with SQLite-backed notes API\n- `tests/test_server.py` — tests covering CRUD, validation, 404s\n\nThe app (`app`) lives in `api/server.py`, stores data in `api/notes.db` (survives restarts), uses parameterized queries throughout, and validates `title` as required/non-empty (422 otherwise).",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [],
+ "agent_usage": {
+  "input": 95179,
+  "output": 6026
+ },
+ "net": {
+  "requests": 15,
+  "prompt_tokens": 95179,
+  "completion_tokens": 6026,
+  "cached_tokens": 52032,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 9.5,
+  "models": [
+   "nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1796962435.480212,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796962436.1154914,
+   "end": 1796962437.5554926,
+   "bytes": 16933,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 59,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 2719,
+   "completion_tokens": 257,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796962437.5844991,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796962438.0770164,
+   "end": 1796962438.5330598,
+   "bytes": 4148,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 13,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 2849,
+   "completion_tokens": 86,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796962438.9115088,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796962439.484707,
+   "end": 1796962441.358315,
+   "bytes": 3174,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 9,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 3073,
+   "completion_tokens": 106,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796962442.3049443,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796962443.0504916,
+   "end": 1796962454.5606549,
+   "bytes": 121953,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 437,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 3203,
+   "completion_tokens": 1531,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796962454.9259727,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796962455.4055862,
+   "end": 1796962465.532511,
+   "bytes": 10249,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 11,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 3337,
+   "completion_tokens": 1604,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796962465.5715113,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796962466.141291,
+   "end": 1796962466.3642938,
+   "bytes": 2183,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 6,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 4972,
+   "completion_tokens": 50,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796962467.3512857,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796962467.8699653,
+   "end": 1796962468.376031,
+   "bytes": 4187,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 13,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 5319,
+   "completion_tokens": 88,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1796962469.226319,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796962469.7376454,
+   "end": 1796962470.3240802,
+   "bytes": 3622,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 11,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 5546,
+   "completion_tokens": 79,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1796962471.258657,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796962471.7738926,
+   "end": 1796962476.808782,
+   "bytes": 19519,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 59,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 6590,
+   "completion_tokens": 867,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1796962476.83071,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796962477.3936758,
+   "end": 1796962477.8507433,
+   "bytes": 2228,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 6,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 7885,
+   "completion_tokens": 64,
+   "cached_tokens": 4336
+  },
+  {
+   "start": 1796962478.7785344,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796962479.737198,
+   "end": 1796962481.5291896,
+   "bytes": 14808,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 50,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 8940,
+   "completion_tokens": 290,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1796962481.5447447,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796962482.2407882,
+   "end": 1796962482.5527978,
+   "bytes": 2423,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 7,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 9122,
+   "completion_tokens": 40,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1796962482.5810037,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796962483.3325517,
+   "end": 1796962487.5804572,
+   "bytes": 8118,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 17,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 9852,
+   "completion_tokens": 772,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1796962487.6074579,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796962488.3817258,
+   "end": 1796962488.6795506,
+   "bytes": 1966,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 5,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 10699,
+   "completion_tokens": 64,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1796962489.5825508,
+   "pid": "continue-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1796962490.3377542,
+   "end": 1796962491.0912974,
+   "bytes": 11622,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 42,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 11073,
+   "completion_tokens": 128,
+   "cached_tokens": 8672
+  }
+ ]
+}
