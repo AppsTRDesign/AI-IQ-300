@@ -4,6 +4,16 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](PROJECT_STATE.md).
 
+## New in v1.3.3 (GitHub import with progress, cancel and remove; remote control settings that follow its switch; sign-in callbacks through the tunnel)
+
+Fixes from using the Connections and Remote control pages; each was tried live on a separate test copy of the app (its own data), the remote ones through a real Cloudflare tunnel.
+
+- **GitHub import shows its progress:** importing a repository runs in the background with a bar in its row: percent, phase (counting, downloading, resolving, writing files), objects, size, speed and elapsed time. It can be cancelled; the half-downloaded folder is deleted. Cancel used to stop only Git's wrapper process: the real download kept running and the folder could not be deleted. Now the whole process tree stops.
+- **Imported repositories:** the row says "Imported" and has Open (starts a chat in the project) and Remove: from the app only, or with its downloaded files. A folder added from disk is never deleted. The list updates in place after an import or a removal; it no longer reloads and jumps.
+- **Remote control switches follow it:** with remote control off, the Safety and out-of-home access (tunnel) settings are dimmed and cannot be changed, and the tunnel cannot be turned on. Turning remote control off closes the tunnel, and it starts off the next time. While the tunnel opens the page says so, then shows its https address; an address that went away (cloudflared ended) is no longer shown.
+- **Sign-in callbacks through the tunnel:** Connections lists every callback address of the app (Google OAuth, MCP OAuth). With the tunnel on, its https address is suggested and used for sign-ins (Google and other services want https; a phone can reach it); "Local" keeps the address on this computer. The callbacks were behind the remote server's pairing check and would have been refused; they now pass without pairing and only complete a sign-in the app started itself.
+- **Full access from the phone, checked:** a task sent through the tunnel with Full access ran its command without a question; with the default mode it waited for an approval on the phone, as "Remote tasks ask for approval" says.
+
 ## New in v1.3.2 (background jobs that run next to the task; research answers checked against their sources; prompt cache from the first request on every provider)
 
 A real task (compare AI IQ 300's own benchmark on GitHub with Cline and write a PDF) and live checks in the app with Nemotron 3.5 Super 120B showed the gaps; every item was measured with the new `f4` eval suite and in the app. Details: [FINDINGS4.md](eval/agents-benchmark/FINDINGS4.md).

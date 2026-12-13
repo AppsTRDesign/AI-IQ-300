@@ -97,6 +97,9 @@ export default function RemotePane() {
   const [nState, setNState] = useState(notifyState());
   const load = () => api.get("/api/remote").then((r) => { setSt(r); setPort(String(r.port)); }).catch((e) => notify(t("rc_load_failed"), "error", e.message));
   useEffect(() => { load(); const h = setInterval(load, 15000); return () => clearInterval(h); }, []);
+  // While the tunnel is coming up its address arrives a few seconds later: look more often until it is there.
+  const waitingUrl = !!(st && st.enabled && st.tunnel && !st.tunnel_url && !st.tunnel_error);
+  useEffect(() => { if (!waitingUrl) return; const h = setInterval(load, 2000); return () => clearInterval(h); }, [waitingUrl]);
   const put = async (patch, key = "save") => {
     setBusy(key);
     try { setSt(await api.put("/api/remote", patch)); }
@@ -157,21 +160,30 @@ export default function RemotePane() {
         </Section>
       )}
 
-      <Section icon={ShieldCheck} title={t("rc_safety")}>
-        <Line label={t("rc_ask_mode")} desc={t("rc_ask_mode_desc")}><Toggle checked={st.ask_mode} onChange={(v) => put({ ask_mode: v })} /></Line>
-        <Line label={t("rc_keep_awake")} desc={t("rc_keep_awake_desc")}><Toggle checked={st.keep_awake} onChange={(v) => put({ keep_awake: v })} /></Line>
-      </Section>
+      <div className={on ? "" : "pointer-events-none select-none opacity-50"} aria-disabled={!on}>
+        {!on && <p className="mb-2 px-1 text-[12px] text-subtle">{t("rc_needs_on")}</p>}
+        <Section icon={ShieldCheck} title={t("rc_safety")}>
+          <Line label={t("rc_ask_mode")} desc={t("rc_ask_mode_desc")}><Toggle checked={on && st.ask_mode} disabled={!on} onChange={(v) => put({ ask_mode: v })} /></Line>
+          <Line label={t("rc_keep_awake")} desc={t("rc_keep_awake_desc")}><Toggle checked={on && st.keep_awake} disabled={!on} onChange={(v) => put({ keep_awake: v })} /></Line>
+        </Section>
+      </div>
 
+      <div className={on ? "" : "pointer-events-none select-none opacity-50"} aria-disabled={!on}>
       <Section icon={Cloud} title={t("rc_tunnel")} desc={t("rc_tunnel_desc")}>
-        <Line label={t("rc_tunnel_on")} desc={st.tunnel_url || (st.tunnel_error === "cloudflared_missing" ? t("rc_cf_missing") : st.tunnel_error ? t("rc_tunnel_failed") : t("rc_tunnel_hint"))}>
-          {busy === "save" && st.enabled ? <Loader2 size={16} className="animate-spin text-accent" /> : <Toggle checked={st.tunnel} onChange={(v) => put({ tunnel: v })} disabled={!st.cloudflared && !st.tunnel} />}
+        <Line label={t("rc_tunnel_on")} desc={!on ? t("rc_tunnel_off")
+          : st.tunnel_url ? <span className="font-mono text-ok">{st.tunnel_url}</span>
+          : waitingUrl || busy === "tunnel" ? <span className="flex items-center gap-1.5"><Loader2 size={12} className="animate-spin" />{t(st.tunnel || busy === "tunnel" ? "rc_tunnel_starting" : "rc_tunnel_hint")}</span>
+          : st.tunnel_error === "cloudflared_missing" ? t("rc_cf_missing") : st.tunnel_error && st.tunnel ? <span className="text-danger">{t("rc_tunnel_failed")}</span> : t("rc_tunnel_hint")}>
+          {busy === "tunnel" ? <Loader2 size={16} className="animate-spin text-accent" /> : <Toggle checked={on && st.tunnel} onChange={(v) => put({ tunnel: v }, "tunnel")} disabled={!on || (!st.cloudflared && !st.tunnel)} />}
         </Line>
+        {on && st.tunnel_url && <p className="px-4 pb-3 text-[11px] leading-snug text-subtle @md:px-5">{t("rc_tunnel_callbacks")}</p>}
         {!st.cloudflared && (
           <div className="px-4 py-3 @md:px-5">
             <Button onClick={installCf} disabled={busy === "cf"}>{busy === "cf" ? <Loader2 size={13} className="animate-spin" /> : <Cloud size={13} />} {t("rc_cf_install")}</Button>
           </div>
         )}
       </Section>
+      </div>
 
       <Section icon={Bell} title={t("rc_notify")} desc={t("rc_notify_desc")}>
         <Line label={t("rc_notify_this")} desc={t(`rc_notify_${nState}`)}>

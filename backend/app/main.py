@@ -3303,11 +3303,50 @@ async def mcp_delete(sid: str):
     return {"ok": True}
 
 
+# Every sign-in callback of the app. With remote control's tunnel on, its https address is the suggested base: OAuth
+# providers want https (or loopback), and a phone can reach it; otherwise the address this page was opened on.
+CALLBACKS = (("google", "Google Workspace (OAuth)", "/api/connections/google/callback"),
+             ("mcp", "MCP OAuth", "/api/mcp/oauth/callback"))
+
+
+def _callback_base(request: Request, choice: str = "") -> str:
+    from . import remote
+    tunnel = remote.public_url()
+    choice = choice or load_settings().get("callback_base") or "auto"
+    if tunnel and choice in ("auto", "tunnel"):
+        return tunnel
+    return str(request.base_url).rstrip("/")
+
+
+@app.get("/api/connections/callbacks")
+def connections_callbacks(request: Request):
+    from . import remote
+    tunnel = remote.public_url()
+    local = str(request.base_url).rstrip("/")
+    choice = load_settings().get("callback_base") or "auto"
+    base = _callback_base(request)
+    return {"tunnel": tunnel, "local": local, "choice": choice, "base": base, "remote_on": remote.running(),
+            "items": [{"id": i, "name": n, "path": p, "url": base + p, "local_url": local + p,
+                       "tunnel_url": tunnel + p if tunnel else ""} for i, n, p in CALLBACKS]}
+
+
+class CallbackChoiceIn(BaseModel):
+    choice: str
+
+
+@app.put("/api/connections/callbacks")
+def connections_callbacks_set(body: CallbackChoiceIn, request: Request):
+    if body.choice not in ("auto", "local"):
+        raise fail(400, "bad_choice", "auto or local")
+    save_settings({"callback_base": body.choice})
+    return connections_callbacks(request)
+
+
 @app.post("/api/mcp/{sid}/oauth")
 async def mcp_oauth_start(sid: str, request: Request):
     """Browser sign-in for an HTTP MCP server (OAuth with PKCE): returns the URL the UI opens in a new tab."""
     from . import mcp_client
-    redirect = str(request.base_url).rstrip("/") + "/api/mcp/oauth/callback"
+    redirect = _callback_base(request) + "/api/mcp/oauth/callback"
     try:
         return {"url": await mcp_client.oauth_start(sid, redirect)}
     except mcp_client.MCPError as e:
@@ -3394,6 +3433,31 @@ async def connections_github_import(body: ConnIn):
     return await _conn(connections.github_import(body.full_name, body.branch))
 
 
+@app.get("/api/connections/github/imports")
+def connections_github_imports():
+    from . import connections
+    return connections.github_imports()
+
+
+@app.post("/api/connections/github/import/cancel")
+def connections_github_import_cancel(body: ConnIn):
+    from . import connections
+    return connections.github_import_cancel(body.full_name)
+
+
+class GhRemoveIn(BaseModel):
+    project_id: str
+    delete_files: bool = False
+
+
+@app.post("/api/connections/github/remove")
+async def connections_github_remove(body: GhRemoveIn):
+    from . import connections
+    r = await _conn(connections.github_remove(body.project_id, body.delete_files))
+    remove_project(body.project_id)
+    return r
+
+
 @app.get("/api/connections/github/projects")
 def connections_github_projects():
     from . import connections
@@ -3430,7 +3494,7 @@ def connections_google_client(body: ConnIn):
 @app.post("/api/connections/google")
 def connections_google(body: ConnIn, request: Request):
     from . import connections
-    redirect = str(request.base_url).rstrip("/") + "/api/connections/google/callback"
+    redirect = _callback_base(request) + "/api/connections/google/callback"
     try:
         return {"url": connections.google_start(redirect, body.services)}
     except connections.ConnError as e:

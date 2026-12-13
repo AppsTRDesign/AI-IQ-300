@@ -4,6 +4,16 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md) dosyasında.
 
+## v1.3.3 ile gelenler (ilerlemesi görünen, iptal edilip kaldırılabilen GitHub içe aktarma; anahtarına uyan uzaktan kontrol ayarları; tünel üzerinden oturum açma geri dönüşleri)
+
+Bağlantılar ve Uzaktan kontrol sayfalarının kullanımından çıkan düzeltmeler; her biri uygulamanın ayrı bir test kopyasında (kendi verisiyle), uzaktan olanlar gerçek bir Cloudflare tüneli üzerinden canlı denendi.
+
+- **GitHub içe aktarma ilerlemesini gösteriyor:** bir deponun içe aktarılması arka planda çalışıyor ve satırında bir çubuk var: yüzde, aşama (sayma, indirme, çözme, dosya yazma), nesneler, boyut, hız ve geçen süre. İptal edilebiliyor; yarım inen klasör siliniyor. İptal önce yalnızca Git'in sarmalayıcı sürecini durduruyordu: asıl indirme sürüyor ve klasör silinemiyordu. Artık bütün süreç ağacı duruyor.
+- **İçe aktarılan depolar:** satırda "İçe aktarıldı" yazıyor; Aç (projede sohbet başlatır) ve Kaldır var: yalnızca uygulamadan ya da indirilen dosyalarıyla birlikte. Diskten eklenmiş bir klasör hiçbir zaman silinmiyor. Liste içe aktarma ya da kaldırmadan sonra yerinde güncelleniyor; artık baştan yüklenip kaymıyor.
+- **Uzaktan kontrol ayarları anahtarına uyuyor:** uzaktan kontrol kapalıyken Güvenlik ve ev dışından erişim (tünel) ayarları soluk ve değiştirilemez, tünel açılamaz. Uzaktan kontrolü kapatmak tüneli de kapatıyor ve bir sonraki açılışta tünel kapalı başlıyor. Tünel açılırken sayfa bunu söylüyor, sonra https adresini gösteriyor; kapanmış bir adres (cloudflared bittiyse) artık gösterilmiyor.
+- **Tünel üzerinden oturum açma geri dönüşleri:** Bağlantılar sayfası uygulamanın bütün geri dönüş (callback) adreslerini listeliyor (Google OAuth, MCP OAuth). Tünel açıkken onun https adresi öneriliyor ve oturum açmada kullanılıyor (Google ve başka servisler https istiyor; telefon da ona ulaşabiliyor); "Yerel" bu bilgisayardaki adresi koruyor. Geri dönüşler uzaktan sunucunun eşleştirme denetiminin arkasındaydı ve reddedilecekti; artık eşleştirmesiz geçiyor ve yalnızca uygulamanın kendi başlattığı oturum açmayı tamamlıyor.
+- **Telefondan tam erişim denetlendi:** tünel üzerinden Tam erişimle gönderilen görev komutunu soru sormadan çalıştırdı; varsayılan modda, "Uzaktan görevler onay istesin" ayarının dediği gibi telefonda onay bekledi.
+
 ## v1.3.2 ile gelenler (görevin yanında çalışan arka plan işleri; araştırma cevapları kaynaklarına göre denetleniyor; her sağlayıcıda ilk istekten itibaren istem önbelleği)
 
 Gerçek bir görev (AI IQ 300'ün GitHub'daki kendi benchmark'ını Cline ile karşılaştırıp PDF yazmak) ve Nemotron 3.5 Super 120B ile uygulamada yapılan canlı denetimler eksikleri gösterdi; her madde yeni `f4` eval paketiyle ve uygulamada ölçüldü. Ayrıntılar: [FINDINGS4.tr.md](eval/agents-benchmark/FINDINGS4.tr.md).

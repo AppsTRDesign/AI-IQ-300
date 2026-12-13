@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.3.2-2563eb" alt="version">
+  <img src="https://img.shields.io/badge/version-1.3.3-2563eb" alt="version">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -39,16 +39,16 @@ Details: [Installation](#️-installation) · [Usage](#-usage) · the in-app **G
 
 ## 🆕 What's new
 
-### v1.3.2 · Background jobs next to the task, answers checked against sources
+### v1.3.3 · GitHub import with progress, remote control that follows its switch
 
-**v1.3.2 lets long work run in the background while the task goes on:** a download or install keeps running as a job, the model does other work meanwhile and continues with the result in the same task; Stop keeps the job, Continue waits for it.
+**v1.3.3 makes the Connections and Remote control pages tell you what is happening:** an import shows its progress and can be cancelled or removed, remote control's settings follow its switch, and sign-in callbacks use the tunnel's https address.
 
 | | Highlight |
 |---|---|
-| ⏬ | **Background jobs:** downloads, installs and builds run next to the task; a message you send is handled at once; the task finishes with the job's result |
-| 📶 | **Progress bar:** size, speed, elapsed and time left for downloads and installs; the job's percent in the chat list |
-| 🔎 | **Research you can trust:** whole tables, long MCP / JSON results saved and read in full, numbers checked against their sources, instructions inside pages reported |
-| ⚡ | **Prompt cache on every provider:** the first request of each task reads from the cache too |
+| 📥 | **GitHub import:** progress bar with phase, size, speed and time; cancel, open and remove (from the app or with its files) |
+| 📱 | **Remote control:** Safety and tunnel settings only while it is on; the tunnel starts off and closes with it |
+| 🔗 | **Callbacks through the tunnel:** Google and MCP sign-ins return to the https tunnel address when it is on |
+| ✅ | **Full access from the phone:** checked live through the tunnel; no question asked |
 
 Every version from v0.6 to today: **[CHANGELOG.md](CHANGELOG.md)** · Downloads: [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
@@ -456,7 +456,7 @@ The full project state (vision, architecture and folder layout, every completed 
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 
-**Now:** v1.3.2 is complete: long downloads, installs and builds run as background jobs next to the task (Stop keeps them, Continue waits for them, a progress bar shows size, speed and time left), research answers are checked against their sources, and the prompt cache works from the first request on every provider. It builds on v1.3.1 and v1.3.0, a benchmark against four coding agents (Cline, OpenCode, Roo Code, Continue) in which AI IQ 300 had the highest mean score with both Nemotron models in round 3, with every finding of it fixed. Every earlier version is in [CHANGELOG.md](CHANGELOG.md).
+**Now:** v1.3.3 is complete: GitHub imports show their progress and can be cancelled or removed, remote control's settings follow its switch, and sign-in callbacks use the tunnel's https address. It builds on v1.3.2, where long downloads, installs and builds run as background jobs next to the task (Stop keeps them, Continue waits for them, a progress bar shows size, speed and time left), research answers are checked against their sources, and the prompt cache works from the first request on every provider. Before that came v1.3.1 and v1.3.0, a benchmark against four coding agents (Cline, OpenCode, Roo Code, Continue) in which AI IQ 300 had the highest mean score with both Nemotron models in round 3, with every finding of it fixed. Every earlier version is in [CHANGELOG.md](CHANGELOG.md).
 
 | Area | State |
 |---|---|

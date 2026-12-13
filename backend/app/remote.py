@@ -36,7 +36,11 @@ MAX_DEVICES = 20
 DEFAULTS = {"enabled": False, "port": 8301, "ask_mode": True, "keep_awake": True, "tunnel": False}
 _LOCK = threading.Lock()
 # Paths a remote page may load before it is paired: the app shell (so it can show the pairing screen) and pairing.
-OPEN_PATHS = ("/api/remote/pair", "/api/remote/whoami")
+OPEN_PATHS = ("/api/remote/pair", "/api/remote/whoami",
+              # OAuth sign-in callbacks: Google / an MCP server's sign-in page sends the browser back here through the
+              # tunnel's https address. They need no pairing: each only completes a sign-in this app started itself
+              # (an unknown state is refused), and it answers with a small result page, nothing else.
+              "/api/connections/google/callback", "/api/mcp/oauth/callback")
 
 
 def conf() -> dict:
@@ -303,15 +307,17 @@ async def tunnel_start() -> None:
         exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{S.port}",
         stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE, **kw)
 
+    proc = S.tunnel
+
     async def read():
-        while S.tunnel and S.tunnel.stderr:
-            line = await S.tunnel.stderr.readline()
+        while S.tunnel is proc and proc.stderr:
+            line = await proc.stderr.readline()
             if not line:
                 break
             if not S.tunnel_url and (m := TUNNEL_RX.search(line.decode("utf-8", "replace"))):
                 S.tunnel_url = m.group(0)
-        if S.tunnel and not S.tunnel_url:
-            S.tunnel_error = "tunnel_failed"
+        if S.tunnel is proc:  # cloudflared ended by itself: no stale address stays on the page or in callbacks
+            S.tunnel, S.tunnel_url, S.tunnel_error = None, "", "tunnel_failed"
 
     asyncio.create_task(read())
     for _ in range(60):  # the address usually comes within 5-15 s
@@ -342,10 +348,16 @@ async def install_cloudflared() -> tuple[bool, str]:
     return bool(cloudflared()), out.decode("utf-8", "replace")[-400:]
 
 
+def public_url() -> str:
+    """The tunnel's https address while remote control and the tunnel are on, else ''. Sign-in callbacks use it."""
+    return S.tunnel_url.rstrip("/") if running() and S.tunnel_url else ""
+
+
 def status() -> dict:
     c = conf()
     port = S.port or int(c["port"])
     urls = [f"http://{ip}:{port}/" for ip in lan_ips()] if running() else []
+    c["tunnel"] = bool(c.get("tunnel") and c.get("enabled"))  # the tunnel only exists with remote control on
     return {**c, "running": running(), "error": S.error, "urls": urls, "tunnel_url": S.tunnel_url,
             "tunnel_error": S.tunnel_error, "cloudflared": bool(cloudflared()), "devices": devices(),
             "code": {"code": _CODE["code"], "expires": _CODE["expires"]} if _CODE.get("code") and time.time() < _CODE.get("expires", 0) else None}
@@ -353,6 +365,11 @@ def status() -> dict:
 
 def save_conf(patch: dict) -> dict:
     allowed = {k: patch[k] for k in DEFAULTS if k in patch}
+    enabled = allowed.get("enabled", conf().get("enabled"))
+    if not enabled:
+        # Remote control off: the tunnel and its address go too, and it starts off the next time remote control is
+        # turned on (out-of-home access is a separate, deliberate choice each time).
+        allowed["tunnel"] = False
     if "port" in allowed:
         allowed["port"] = max(1024, min(65535, int(allowed["port"])))
     save_settings({"remote": allowed})

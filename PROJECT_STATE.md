@@ -7,10 +7,10 @@ A full-scale software development and command center: autonomous, multi-agent, w
 
 ## Current State
 - **Date:** 2026-12-12
-- **Current version:** v1.3.2 (2026-12-13; `VERSION`, asset `AI_IQ_300_v1.3.2.zip`).
+- **Current version:** v1.3.3 (2026-12-13; `VERSION`, asset `AI_IQ_300_v1.3.3.zip`).
 - **`eval/`:** `eval/agents-benchmark/` (AI IQ 300 against Cline, OpenCode, Roo Code and Continue; every run in its own folder under `runs/`, findings in FINDINGS / FINDINGS2 / FINDINGS3, EN and TR) and `eval/kv-cache/` (prompt-cache measurements of local models).
 - **Active task:** none open. Every run-dependent item of FINDINGS3 is closed (§19); F13 (whether two NVIDIA keys share one quota) can only be checked in the account. The 429 wait from the server (N2) is in place but not yet run live.
-- **Last release:** v1.3.2, background jobs next to the task (Stop keeps them, Continue waits for them, progress bar), research answers checked against their sources, prompt cache from the first request on every provider. v1.3.1, no false "last command failed" over a delivered result, soft model time limits. v1.3.0, benchmark against four agents (round 3: 120B 95.2, 550B 89.3, the highest mean score with both models), every finding of rounds 2 and 3 fixed, 429 waits follow the server. v1.2.0, local models keep what they already read. v1.1.0, agent benchmark against Cline (550B 97.1 vs 87.9, 120B 99.8 vs 91.4).
+- **Last release:** v1.3.3, GitHub import with progress, cancel and remove, remote control settings that follow its switch, sign-in callbacks through the tunnel. v1.3.2, background jobs next to the task (Stop keeps them, Continue waits for them, progress bar), research answers checked against their sources, prompt cache from the first request on every provider. v1.3.1, no false "last command failed" over a delivered result, soft model time limits. v1.3.0, benchmark against four agents (round 3: 120B 95.2, 550B 89.3, the highest mean score with both models), every finding of rounds 2 and 3 fixed, 429 waits follow the server. v1.2.0, local models keep what they already read. v1.1.0, agent benchmark against Cline (550B 97.1 vs 87.9, 120B 99.8 vs 91.4).
 - **Recent releases:**
   - v0.26.0: Workflow Studio, community files
   - v0.25.2: MCP Try tool picker works again, About roadmap up to date
@@ -43,6 +43,12 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - toggle popovers, a drawing pad, folder upload and goal mode
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
+
+## v1.3.3 (2026-12-13): GitHub import progress, remote control switches, tunnel callbacks
+- **GitHub import:** `connections.github_import` starts `git clone --progress` in the background (`_IMPORTS`, `_clone`, `_GIT_PROG` phases weighted into one percent); `GET /api/connections/github/imports`, `POST .../import/cancel` (`_kill_tree`: `taskkill /T` on Windows, Git's `git.exe` is a wrapper), `_remove_dir` retries; `POST /api/connections/github/remove` (`github_remove`: files deleted only inside `PROJECTS_DIR`). `ConnectionsPane` `GitHubRepos`: row bar, cancel, open, remove panel, in-place list updates; `GitHubProjects` checks only new projects after an event.
+- **Remote control:** `remote.save_conf` turns the tunnel off with remote control; `status()` reports `tunnel` only while enabled; the tunnel reader clears a dead address. `RemotePane`: Safety and tunnel dimmed and disabled while off, "opening" state, 2 s polling until the address comes.
+- **Callbacks:** `main.CALLBACKS`, `_callback_base` (tunnel https address when on and the choice is `auto`), `GET/PUT /api/connections/callbacks` (`callback_base` setting); Google and MCP OAuth starts use it; `remote.OPEN_PATHS` lets the two callbacks through without pairing (unknown state refused). `CallbackBox` in Connections, Google guide step uses the suggested address.
+- **Measured live** on a separate test copy (own data): import progress, cancel (no folder or git process left), open, remove with files; remote off / on / tunnel; callbacks through a real tunnel (400 for an unknown state, other `/api` 401); phone pairing through the tunnel with a fake model: Full access ran the command without asking, default mode waited for approval. 1149 tests pass.
 
 ## v1.3.2 (2026-12-13): FINDINGS4: research evidence, prompt cache, background jobs
 - **Research (items 1-10):** `fetch_url` / `read_document` query passages keep a table whole with its header and label grouped rows; long MCP / JSON results compacted per entry and saved whole under `.tool-results/`; `PARTIAL READ` line on clipped reads; `web.py` `_by_weight` ranks pages by rare query words, no address fetched twice a task; MCP names count as evidence tools; assistant numbers are no evidence, read figures go to `.session/figures.json`; misplaced-number note in `make_doc` and the answer; `tools_ms` as wall-clock union; static rule on instructions inside tool results; addresses are no deliverables (`checks.missing_deliverables`).

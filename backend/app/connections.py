@@ -206,26 +206,161 @@ async def _git(cwd: str, *args: str, timeout: float = 120, auth: bool = True) ->
     return code, text
 
 
+# Imports run in the background: the page polls github_imports() for phase, percent, size and speed.
+_IMPORTS: dict[str, dict] = {}
+_IMPORT_PROCS: dict[str, asyncio.subprocess.Process] = {}
+# git clone --progress phases and the share of the whole bar each one takes.
+_PHASES = {"Counting objects": (0, 5), "Compressing objects": (5, 10), "Receiving objects": (10, 80),
+           "Resolving deltas": (80, 92), "Updating files": (92, 100), "Checking out files": (92, 100)}
+_GIT_PROG = re.compile(r"(?:remote:\s*)?(Counting objects|Compressing objects|Receiving objects|Resolving deltas|"
+                       r"Updating files|Checking out files):\s+(\d+)%\s*\((\d+)/(\d+)\)(?:,\s*([\d.]+\s*[KMG]iB)"
+                       r"(?:\s*\|\s*([\d.]+\s*[KMG]iB/s))?)?")
+
+
+def github_imports() -> dict:
+    """State of every import of this run of the app: running, done, error or cancelled."""
+    now = time.time()
+    return {k: {**v, "elapsed": round((v.get("ended") or now) - v["started"], 1)} for k, v in _IMPORTS.items()}
+
+
+def _import_line(st: dict, line: str) -> None:
+    m = _GIT_PROG.search(line)
+    if not m:
+        return
+    phase, pct = m.group(1), int(m.group(2))
+    lo, hi = _PHASES[phase]
+    st.update(phase=phase, phase_pct=pct, objects=f"{m.group(3)}/{m.group(4)}",
+              pct=max(st.get("pct", 0), round(lo + (hi - lo) * pct / 100)))
+    if m.group(5):
+        st["size"] = m.group(5).replace(" ", "")
+    if m.group(6):
+        st["speed"] = m.group(6).replace(" ", "")
+
+
+async def _clone(key: str, full_name: str, branch: str, target: Path) -> None:
+    from . import workspace
+    import os
+    st = _IMPORTS[key]
+    git = shutil.which("git")
+    tok = _load("github").get("token")
+    argv = [git, *(_auth_args(tok) if tok else []), "clone", "--progress", *(["--branch", branch] if branch else []),
+            f"https://github.com/{full_name}.git", str(target)]
+    tail = ""
+    try:
+        p = await asyncio.create_subprocess_exec(*argv, cwd=str(target.parent), stdin=asyncio.subprocess.DEVNULL,
+                                                 stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+                                                 env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+        _IMPORT_PROCS[key] = p
+        buf = b""
+        deadline = time.time() + 3600
+        while True:
+            chunk = await asyncio.wait_for(p.stderr.read(4096), max(1, deadline - time.time()))
+            if not chunk:
+                break
+            buf += chunk
+            parts = re.split(rb"[\r\n]", buf)
+            buf = parts.pop()
+            for raw in parts:
+                line = raw.decode("utf-8", "replace")
+                if line.strip():
+                    tail = (tail + "\n" + line)[-600:]
+                    _import_line(st, line)
+        code = await p.wait()
+    except asyncio.TimeoutError:
+        _kill_tree(p)
+        await p.wait()
+        code, tail = -1, tail + "\ntimeout"
+    finally:
+        _IMPORT_PROCS.pop(key, None)
+    if tok:
+        tail = tail.replace(tok, "***")
+    if st.get("state") == "cancelled" or code != 0:
+        await _remove_dir(target)
+        if st.get("state") != "cancelled":
+            st.update(state="error", error=tail.strip()[-400:] or "git clone failed")
+        st["ended"] = time.time()
+        return
+    proj = workspace.create_project(full_name.split("/")[1], str(target))
+    st.update(state="done", pct=100, project_id=proj["id"], project_name=proj.get("name"), ended=time.time())
+
+
 async def github_import(full_name: str, branch: str = "") -> dict:
+    """Starts cloning in the background and returns at once; an already imported repository returns its project."""
     from . import workspace
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", full_name or ""):
         raise ConnError("github_bad_repo", "Repository must be owner/name.")
     _token()
+    if not shutil.which("git"):
+        raise ConnError("git_missing", "Git is not installed: winget install --id Git.Git -e (macOS: xcode-select "
+                                       "--install; Linux: apt install git).")
     for p in _github_projects():
         if _slug(p.get("remote") or "") == full_name.lower():
             return {**p, "existing": True}
-    name = full_name.split("/")[1]
-    target = workspace.PROJECTS_DIR / f"{workspace.slugify(name)}-{secrets.token_hex(2)}"
+    key = full_name.lower()
+    if (_IMPORTS.get(key) or {}).get("state") == "running":
+        return {"started": True, "full_name": full_name}
+    target = workspace.PROJECTS_DIR / f"{workspace.slugify(full_name.split('/')[1])}-{secrets.token_hex(2)}"
     target.parent.mkdir(parents=True, exist_ok=True)
-    args = ["clone", "--quiet", *(["--branch", branch] if branch else []), f"https://github.com/{full_name}.git", str(target)]
-    code, out = await _git(str(target.parent), *args, timeout=900)
-    if code != 0:
-        from .config import rmtree_long
+    _IMPORTS[key] = {"full_name": full_name, "state": "running", "phase": "", "pct": 0, "started": time.time()}
+    asyncio.get_running_loop().create_task(_clone(key, full_name, branch, target))
+    return {"started": True, "full_name": full_name}
+
+
+def _kill_tree(p: asyncio.subprocess.Process) -> None:
+    """git clone runs git-remote-https as a child that holds the pack file open: killing git.exe alone left it running
+    and the half-written folder could not be deleted. The whole tree goes (taskkill /T on Windows)."""
+    import subprocess
+    import sys
+    if p.returncode is not None:
+        return
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, creationflags=0x08000000)
+    else:
+        try:
+            p.kill()
+        except ProcessLookupError:
+            pass
+
+
+async def _remove_dir(target: Path) -> None:
+    """Deletes a cancelled or failed clone; Windows may still hold a file for a moment after the kill."""
+    from .config import rmtree_long
+    for _ in range(10):
+        if not target.exists():
+            return
+        await asyncio.to_thread(rmtree_long, target)
         if target.exists():
-            rmtree_long(target)
-        raise ConnError("github_clone_failed", out[-400:] or "git clone failed")
-    proj = workspace.create_project(name, str(target))
-    return {**proj, "remote": f"https://github.com/{full_name}.git", "existing": False}
+            await asyncio.sleep(0.5)
+
+
+def github_import_cancel(full_name: str) -> dict:
+    key = (full_name or "").lower()
+    st = _IMPORTS.get(key)
+    if st and st.get("state") == "running":
+        st["state"] = "cancelled"
+        if p := _IMPORT_PROCS.get(key):
+            _kill_tree(p)
+    return github_imports()
+
+
+async def github_remove(pid: str, delete_files: bool) -> dict:
+    """Takes an imported repository out of the app; with delete_files, also deletes the clone, but only one the app
+    made itself in its projects folder (a folder added from disk is never deleted)."""
+    from . import workspace
+    from .config import rmtree_long
+    proj = workspace.get_project(pid)
+    if not proj:
+        raise ConnError("not_found", "Project not found.")
+    path = Path(proj["path"]).resolve()
+    owned = workspace.PROJECTS_DIR.resolve() in path.parents
+    for k, v in list(_IMPORTS.items()):
+        if v.get("project_id") == pid:
+            _IMPORTS.pop(k)
+    deleted = False
+    if delete_files and owned and path.exists():
+        await asyncio.to_thread(rmtree_long, path)
+        deleted = True
+    return {"ok": True, "deleted_files": deleted, "owned": owned}
 
 
 def _github_projects() -> list[dict]:
