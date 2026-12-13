@@ -1956,14 +1956,18 @@ async def logo_suggest(body: LogoSuggestIn):
 
 
 @app.get("/api/sessions/{sid}/fs/preview")
-def fs_preview(sid: str, path: str, project_id: str | None = None):
-    """A web page from the working folder, served on the separate preview origin (assets load relatively)."""
+def fs_preview(sid: str, path: str, request: Request, project_id: str | None = None):
+    """A web page from the working folder, served on the separate preview origin (assets load relatively). A remote
+    device (a phone, the tunnel) gets the same page through the remote address: 127.0.0.1 is the phone there."""
     p = _find_file(sid, path, project_id)
     if not p.is_file():
         raise fail(404, "file_not_found", "File not found")
-    from . import preview_server
+    from . import gateway, preview_server
     root = _root(sid, project_id).resolve()
-    return {"url": preview_server.url_for(root, p.resolve().relative_to(root).as_posix())}
+    url = preview_server.url_for(root, p.resolve().relative_to(root).as_posix())
+    if request.scope.get("aiiq_remote"):
+        url = gateway.remote_url(url) or url
+    return {"url": url}
 
 
 @app.get("/api/sessions/{sid}/fs/slides")
@@ -2115,6 +2119,11 @@ async def wake_server(body: WakeIn, request: Request):
         own.add(int(remote.conf().get("port") or 0))
     except Exception:  # noqa: BLE001
         pass
+    if request.scope.get("aiiq_remote"):
+        # on a phone / through the tunnel a localhost address is the phone itself: the page goes through the remote
+        # address (gateway.py strips frame-blocking headers too)
+        from . import gateway
+        return {"ok": ok, "frame_url": gateway.remote_url(body.url) or body.url}
     return {"ok": ok, "frame_url": frame_proxy.frame_url(body.url, own)}
 
 

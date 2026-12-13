@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.3.4-2563eb" alt="version">
+  <img src="https://img.shields.io/badge/version-1.3.5-2563eb" alt="version">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -39,16 +39,17 @@ Details: [Installation](#️-installation) · [Usage](#-usage) · the in-app **G
 
 ## 🆕 What's new
 
-### v1.3.4 · Long downloads are not killed, large files are recognised at once
+### v1.3.5 · A real in-app browser, previews over the tunnel, tidy buttons
 
-**v1.3.4 lets a long download finish:** a download still working at the model's own time limit keeps running in the background, and a file too large to read is recognised before anything is downloaded.
+**v1.3.5 makes the in-app browser a working tool:** it follows the page, goes back and forward, shows the page's errors in a console, and opens on a phone or through the tunnel too.
 
 | | Highlight |
 |---|---|
-| ⏬ | **Downloads finish:** a job still printing or writing at the model's time limit goes on (up to 6 h); an idle one still stops |
-| 📏 | **Large files at once:** the size is read first; 5.5 GB: stopped in under a second instead of a minute and 500 MB |
-| 🧠 | **Memory safe:** pages are read with a 40 MB cap; a link to a multi-GB file no longer fills the RAM |
-| 💬 | **Clear reasons:** "too large", "a web page instead of the file", "stopped" instead of "server error" |
+| 🧭 | **Browser:** live address and title, back / forward, zoom, rotating device frames |
+| 🐞 | **Console:** the page's errors and warnings with file and line, per page |
+| 📱 | **Over the tunnel:** previews and local sites open on a paired phone (sandboxed) |
+| 🔘 | **Buttons:** no text breaking onto lines; file list sized by its own width; checked at 375 px |
+| 🌐 | **No raw keys:** the language loads first and is kept for the next start |
 
 Every version from v0.6 to today: **[CHANGELOG.md](CHANGELOG.md)** · Downloads: [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
@@ -456,7 +457,7 @@ The full project state (vision, architecture and folder layout, every completed 
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 
-**Now:** v1.3.4 is complete: a long download still working at the model's time limit keeps running, and files too large to read are recognised before anything is downloaded. Before it, v1.3.3: GitHub imports show their progress and can be cancelled or removed, remote control's settings follow its switch, and sign-in callbacks use the tunnel's https address. It builds on v1.3.2, where long downloads, installs and builds run as background jobs next to the task (Stop keeps them, Continue waits for them, a progress bar shows size, speed and time left), research answers are checked against their sources, and the prompt cache works from the first request on every provider. Before that came v1.3.1 and v1.3.0, a benchmark against four coding agents (Cline, OpenCode, Roo Code, Continue) in which AI IQ 300 had the highest mean score with both Nemotron models in round 3, with every finding of it fixed. Every earlier version is in [CHANGELOG.md](CHANGELOG.md).
+**Now:** v1.3.5 is complete: the in-app browser follows the page with back / forward and a console, previews open over the tunnel, buttons stay on one line and the app starts without raw keys. Before it, v1.3.4: a long download still working at the model's time limit keeps running, and files too large to read are recognised before anything is downloaded. Before it, v1.3.3: GitHub imports show their progress and can be cancelled or removed, remote control's settings follow its switch, and sign-in callbacks use the tunnel's https address. It builds on v1.3.2, where long downloads, installs and builds run as background jobs next to the task (Stop keeps them, Continue waits for them, a progress bar shows size, speed and time left), research answers are checked against their sources, and the prompt cache works from the first request on every provider. Before that came v1.3.1 and v1.3.0, a benchmark against four coding agents (Cline, OpenCode, Roo Code, Continue) in which AI IQ 300 had the highest mean score with both Nemotron models in round 3, with every finding of it fixed. Every earlier version is in [CHANGELOG.md](CHANGELOG.md).
 
 | Area | State |
 |---|---|

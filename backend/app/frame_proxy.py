@@ -30,7 +30,9 @@ def _handler(target: int):
         def _forward(self) -> None:
             length = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(length) if length else None
-            headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP and k.lower() != "host"}
+            # plain bodies: the bridge goes into the HTML (a gzip page came back as is, without it)
+            headers = {k: v for k, v in self.headers.items()
+                       if k.lower() not in HOP and k.lower() not in ("host", "accept-encoding")}
             headers["Host"] = f"localhost:{target}"
             for k in ("Origin", "Referer"):  # the site sees its own address (CSRF checks compare them)
                 if k in headers:
@@ -51,6 +53,10 @@ def _handler(target: int):
             finally:
                 conn.close()
             own = f"localhost:{self.server.server_address[1]}"
+            if "text/html" in (resp.getheader("Content-Type") or "").lower() and \
+                    (resp.getheader("Content-Encoding") or "identity").lower() == "identity":
+                from .browser_bridge import inject
+                data = inject(data)  # the in-app browser's bridge (address, title, console errors, back / forward)
             self.send_response(resp.status, resp.reason)
             for k, v in resp.getheaders():
                 low = k.lower()

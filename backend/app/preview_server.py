@@ -36,9 +36,25 @@ class _Handler(SimpleHTTPRequestHandler):
         return str(target)
 
     def send_head(self):
-        if not self.translate_path(self.path):
+        path = self.translate_path(self.path)
+        if not path:
             self.send_error(404)
             return None
+        if path.lower().endswith((".html", ".htm")) and Path(path).is_file():
+            # the in-app browser's bridge (address, title, console errors, back / forward): browser_bridge.py
+            import io
+
+            from .browser_bridge import inject
+            try:
+                data = inject(Path(path).read_bytes())
+            except OSError:
+                self.send_error(404)
+                return None
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            return io.BytesIO(data)
         return super().send_head()
 
     def guess_type(self, path):  # text files are UTF-8 (pages without a meta charset showed broken letters)

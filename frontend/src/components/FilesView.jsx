@@ -75,13 +75,13 @@ function Preview({ item, onClose }) {
           <dt className="text-subtle">{t("path")}</dt><dd className="break-all font-mono">{item.path}</dd>
         </dl>
       </div>
-      <div className="flex gap-2 border-t border-line p-3">
-        {isImage(item.name) && <button onClick={() => st.viewImages([item.path])} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-accent py-2 text-[13px] font-medium text-accent-fg"><Maximize2 size={14} /> {t("view_image")}</button>}
-        {(isVideo(item.name) || isAudio(item.name)) && <button onClick={() => st.playMedia(item.path)} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-accent py-2 text-[13px] font-medium text-accent-fg"><Play size={14} /> {t("media_play")}</button>}
-        {isWebPage(item.name) && <button onClick={() => st.browse({ path: item.path })} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-accent py-2 text-[13px] font-medium text-accent-fg"><Globe size={14} /> {t("open_browser")}</button>}
-        {docKind(item.name) && <button onClick={() => st.previewFile(item.path, item.size)} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-accent py-2 text-[13px] font-medium text-accent-fg"><Maximize2 size={14} /> {t("preview")}</button>}
-        {isTextFile(item.name) && <button onClick={() => st.openFile(item.path, true)} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-accent py-2 text-[13px] font-medium text-accent-fg"><SquareArrowOutUpRight size={14} /> {t("open_editor")}</button>}
-        <a href={raw + "&download=true"} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-line py-2 text-[13px] font-medium hover:bg-hover"><Download size={14} /> {t("download")}</a>
+      <div className="flex flex-wrap gap-2 border-t border-line p-3">
+        {isImage(item.name) && <button onClick={() => st.viewImages([item.path])} className="flex min-w-[140px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-accent px-3 py-2 text-[13px] font-medium text-accent-fg hover:opacity-90"><Maximize2 size={14} className="shrink-0" /> <span className="truncate">{t("view_image")}</span></button>}
+        {(isVideo(item.name) || isAudio(item.name)) && <button onClick={() => st.playMedia(item.path)} className="flex min-w-[140px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-accent px-3 py-2 text-[13px] font-medium text-accent-fg hover:opacity-90"><Play size={14} className="shrink-0" /> <span className="truncate">{t("media_play")}</span></button>}
+        {isWebPage(item.name) && <button onClick={() => st.browse({ path: item.path })} className="flex min-w-[140px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-accent px-3 py-2 text-[13px] font-medium text-accent-fg hover:opacity-90"><Globe size={14} className="shrink-0" /> <span className="truncate">{t("open_browser")}</span></button>}
+        {docKind(item.name) && <button onClick={() => st.previewFile(item.path, item.size)} className="flex min-w-[140px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-accent px-3 py-2 text-[13px] font-medium text-accent-fg hover:opacity-90"><Maximize2 size={14} className="shrink-0" /> <span className="truncate">{t("preview")}</span></button>}
+        {isTextFile(item.name) && <button onClick={() => st.openFile(item.path, true)} className="flex min-w-[140px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-accent px-3 py-2 text-[13px] font-medium text-accent-fg hover:opacity-90"><SquareArrowOutUpRight size={14} className="shrink-0" /> <span className="truncate">{t("open_editor")}</span></button>}
+        <a href={raw + "&download=true"} className="flex min-w-[140px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-line px-3 py-2 text-[13px] font-medium hover:bg-hover"><Download size={14} className="shrink-0" /> <span className="truncate">{t("download")}</span></a>
       </div>
     </aside>
   );
@@ -210,14 +210,14 @@ export default function FilesView() {
   return (
     <div className="flex min-h-0 flex-1">
       {tree && (
-        <div className="hidden w-60 shrink-0 flex-col border-r border-line bg-panel md:flex">
+        <div className={`hidden w-60 shrink-0 flex-col border-r border-line bg-panel ${sel ? "2xl:flex" : "md:flex"}`}>
           <div className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-subtle">{t("folders")}</div>
           <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-3">
             <TreeNode path="" name={rootName} depth={0} cwd={cwd} open={open} toggle={toggle} go={go} kids={kids} onMenu={ctx} />
           </div>
         </div>
       )}
-      <div className="flex min-w-0 flex-1 flex-col"
+      <div className="@container flex min-w-0 flex-1 flex-col"
         onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
         onDrop={(e) => { e.preventDefault(); setDrag(false); upload([...e.dataTransfer.files]); }}>
         <div className="flex flex-wrap items-center gap-1 border-b border-line px-3 py-2">
@@ -231,20 +231,20 @@ export default function FilesView() {
               </span>
             ))}
           </nav>
-          <button className={btn} onClick={() => startCreate("newfile")}><FilePlus2 size={15} /><span className="hidden lg:inline">{t("new_file")}</span></button>
-          <button className={btn} onClick={() => startCreate("mkdir")}><FolderPlus size={15} /><span className="hidden lg:inline">{t("new_folder")}</span></button>
-          <button className={btn} onClick={() => fileRef.current.click()}><Upload size={15} /><span className="hidden lg:inline">{t("upload")}</span></button>
+          <button className={btn} title={t("new_file")} onClick={() => startCreate("newfile")}><FilePlus2 size={15} /><span className="hidden @2xl:inline">{t("new_file")}</span></button>
+          <button className={btn} title={t("new_folder")} onClick={() => startCreate("mkdir")}><FolderPlus size={15} /><span className="hidden @2xl:inline">{t("new_folder")}</span></button>
+          <button className={btn} title={t("upload")} onClick={() => fileRef.current.click()}><Upload size={15} /><span className="hidden @2xl:inline">{t("upload")}</span></button>
           <button className={btn} onClick={showHistory} title={t("history")}><History size={15} /></button>
           <button className={btn} onClick={() => load(cwd)} title={t("refresh")}><RefreshCw size={15} className={loading ? "animate-spin" : ""} /></button>
           <input ref={fileRef} type="file" multiple hidden onChange={(e) => { upload([...e.target.files]); e.target.value = ""; }} />
         </div>
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-          <div className="relative w-full sm:w-56">
+          <div className="relative w-full @lg:w-56">
             <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-subtle" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("search_files")}
               className="w-full rounded-lg border border-line bg-bg py-1.5 pl-8 pr-2 text-[13px] outline-none focus:border-accent" />
           </div>
-          <div className="flex flex-1 gap-1 overflow-x-auto">
+          <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
             {["all", ...CATEGORIES].filter((c) => c === "all" || counts[c]).map((c) => (
               <button key={c} onClick={() => setCat(c)}
                 className={`shrink-0 rounded-full px-2.5 py-1 text-xs ${cat === c ? "bg-accent text-accent-fg" : "bg-hover text-muted hover:text-fg"}`}>
@@ -279,8 +279,8 @@ export default function FilesView() {
             <table className="w-full table-fixed text-[13px]">
               {items.length > 0 && (
                 <thead className="sticky top-0 bg-bg text-left text-[11px] uppercase tracking-wider text-subtle">
-                  <tr><th className="px-4 py-2 font-medium">{t("name")}</th><th className="hidden w-20 px-2 py-2 font-medium sm:table-cell">{t("type")}</th>
-                    <th className="hidden w-20 px-2 py-2 text-right font-medium sm:table-cell">{t("size")}</th><th className={`hidden w-36 px-4 py-2 font-medium ${sel ? "2xl:table-cell" : "md:table-cell"}`}>{t("modified")}</th></tr>
+                  <tr><th className="px-4 py-2 font-medium">{t("name")}</th><th className="hidden w-20 px-2 py-2 font-medium @lg:table-cell">{t("type")}</th>
+                    <th className="hidden w-20 px-2 py-2 text-right font-medium @md:table-cell">{t("size")}</th><th className="hidden w-36 px-4 py-2 font-medium @2xl:table-cell">{t("modified")}</th></tr>
                 </thead>
               )}
               <tbody>
@@ -297,9 +297,9 @@ export default function FilesView() {
                         ) : <span className="truncate">{it.name}</span>}
                       </div>
                     </td>
-                    <td className="hidden px-2 py-1.5 text-xs text-muted sm:table-cell">{it.dir ? t("folder") : fileType(it.name).label}</td>
-                    <td className="hidden px-2 py-1.5 text-right font-mono text-xs text-muted sm:table-cell">{it.dir ? "—" : formatSize(it.size)}</td>
-                    <td className={`hidden whitespace-nowrap px-4 py-1.5 text-xs text-muted ${sel ? "2xl:table-cell" : "md:table-cell"}`}>{fmtDate(it.mtime)}</td>
+                    <td className="hidden px-2 py-1.5 text-xs text-muted @lg:table-cell">{it.dir ? t("folder") : fileType(it.name).label}</td>
+                    <td className="hidden whitespace-nowrap px-2 py-1.5 text-right font-mono text-xs text-muted @md:table-cell">{it.dir ? "—" : formatSize(it.size)}</td>
+                    <td className="hidden whitespace-nowrap px-4 py-1.5 text-xs text-muted @2xl:table-cell">{fmtDate(it.mtime)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -7,10 +7,10 @@ A full-scale software development and command center: autonomous, multi-agent, w
 
 ## Current State
 - **Date:** 2026-12-12
-- **Current version:** v1.3.4 (2026-12-13; `VERSION`, asset `AI_IQ_300_v1.3.4.zip`).
+- **Current version:** v1.3.5 (2026-12-13; `VERSION`, asset `AI_IQ_300_v1.3.5.zip`).
 - **`eval/`:** `eval/agents-benchmark/` (AI IQ 300 against Cline, OpenCode, Roo Code and Continue; every run in its own folder under `runs/`, findings in FINDINGS / FINDINGS2 / FINDINGS3, EN and TR) and `eval/kv-cache/` (prompt-cache measurements of local models).
 - **Active task:** none open. Every run-dependent item of FINDINGS3 is closed (§19); F13 (whether two NVIDIA keys share one quota) can only be checked in the account. The 429 wait from the server (N2) is in place but not yet run live.
-- **Last release:** v1.3.4, a working download is not killed at the model's time limit, large files recognised before reading. v1.3.3, GitHub import with progress, cancel and remove, remote control settings that follow its switch, sign-in callbacks through the tunnel. v1.3.2, background jobs next to the task (Stop keeps them, Continue waits for them, progress bar), research answers checked against their sources, prompt cache from the first request on every provider. v1.3.1, no false "last command failed" over a delivered result, soft model time limits. v1.3.0, benchmark against four agents (round 3: 120B 95.2, 550B 89.3, the highest mean score with both models), every finding of rounds 2 and 3 fixed, 429 waits follow the server. v1.2.0, local models keep what they already read. v1.1.0, agent benchmark against Cline (550B 97.1 vs 87.9, 120B 99.8 vs 91.4).
+- **Last release:** v1.3.5, in-app browser with back / forward and a console, previews over the tunnel, button and layout audit, language at start. v1.3.4, a working download is not killed at the model's time limit, large files recognised before reading. v1.3.3, GitHub import with progress, cancel and remove, remote control settings that follow its switch, sign-in callbacks through the tunnel. v1.3.2, background jobs next to the task (Stop keeps them, Continue waits for them, progress bar), research answers checked against their sources, prompt cache from the first request on every provider. v1.3.1, no false "last command failed" over a delivered result, soft model time limits. v1.3.0, benchmark against four agents (round 3: 120B 95.2, 550B 89.3, the highest mean score with both models), every finding of rounds 2 and 3 fixed, 429 waits follow the server. v1.2.0, local models keep what they already read. v1.1.0, agent benchmark against Cline (550B 97.1 vs 87.9, 120B 99.8 vs 91.4).
 - **Recent releases:**
   - v0.26.0: Workflow Studio, community files
   - v0.25.2: MCP Try tool picker works again, About roadmap up to date
@@ -43,6 +43,13 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - toggle popovers, a drawing pad, folder upload and goal mode
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
+
+## v1.3.5 (2026-12-13): in-app browser bridge, remote previews, button / layout audit, language at start
+- **Browser:** `browser_bridge.py` (injected into HTML by `preview_server`, `frame_proxy` (asks for identity encoding) and `gateway`) posts `nav` (url, title, load, start) and `log` (errors, warnings, failed resources, unhandled rejections) to the parent, takes `back` / `forward` / `reload`. `MediaViewer.BrowserDialog`: live address (frame-proxy origin mapped back), back / forward / home / reload, zoom, rotate, console drawer (reset on `start`).
+- **Remote:** `gateway.py`: `/pv/<token>/…` on the remote server (`RemoteApp`), token = preview-server folder token or a random port token; CSP `sandbox` without `allow-same-origin`, root links / CSS `url(/…)` / `Location` rewritten, X-Frame-Options and frame-ancestors dropped, the app's own listening ports refused (`_own_ports`). `fs/preview` and `servers/wake` hand it out for remote requests only.
+- **Layout:** `FilesView`: preview footer `flex-wrap` + `whitespace-nowrap`; the list is an `@container` (toolbar labels `@2xl`, type `@lg`, size `@md`, date `@2xl`), tree hidden below `2xl` while a file is open.
+- **Language:** `store.js` keeps the last pack in `localStorage` (`aiiq.dict`) and starts it from there; `bootstrap` loads the language before the chat list; `App` draws `Splash` until words exist and asks every 2 s meanwhile.
+- **Measured:** gateway check 17/17 (unpaired 401, sandbox, traversal 404 with raw requests, own ports refused, redirect / links inside); browser: link → address follows, back, console 3 errors + 1 warning then 0 on the next page; reload without the kept pack: splash → text at 248 ms, no raw keys; audit of all views at 1024 px and 375 px: 0 issues. 1149 tests pass.
 
 ## v1.3.4 (2026-12-13): model time limit no longer kills a working job, large files before reading
 - **Jobs:** `process_manager._expire`: at `keep_for` (the model's `timeout` past the app's limit) a job still working (`_still_working`: output in 15 s or 256 KB of folder growth in 5 s) goes on under `JOB_MAX_HOURS`; an idle one is stopped as before. `/api/servers` sends `job`; `EnvironmentPanel` hides a job's cap over an hour.

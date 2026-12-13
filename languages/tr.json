@@ -2844,5 +2844,16 @@
   "rc_tunnel_starting": "Tünel açılıyor, adres alınıyor…",
   "rc_tunnel_callbacks": "Bu https adres, Bağlantılar'daki oturum açma geri dönüşleri (Google, MCP OAuth) için de önerilen adres olarak kullanılır.",
   "te_too_large": "Dosya burada okunamayacak ya da kaydedilemeyecek kadar büyük; hiçbir şey indirilmedi. Model onu ilerlemesi görünen bir arka plan indirmesiyle alıyor.",
-  "te_not_file": "Adres dosya yerine bir web sayfası döndürdü (oturum açma ya da hata sayfası); hiçbir şey kaydedilmedi."
+  "te_not_file": "Adres dosya yerine bir web sayfası döndürdü (oturum açma ya da hata sayfası); hiçbir şey kaydedilmedi.",
+  "browser_back": "Geri",
+  "browser_forward": "İleri",
+  "browser_home": "İlk sayfa",
+  "browser_rotate": "Döndür",
+  "browser_zoom": "Yakınlaştırma",
+  "browser_console": "Konsol",
+  "browser_errors": "hata",
+  "browser_warnings": "uyarı",
+  "browser_console_clear": "Temizle",
+  "browser_console_empty": "Bu sayfada hata ya da uyarı yok.",
+  "browser_console_off": "Bu sayfa konsolunu paylaşmıyor (uygulamanın dışındaki bir site)."
 }

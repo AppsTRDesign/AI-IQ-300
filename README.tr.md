@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/sürüm-1.3.4-2563eb" alt="sürüm">
+  <img src="https://img.shields.io/badge/sürüm-1.3.5-2563eb" alt="sürüm">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -39,16 +39,17 @@ Ayrıntılar: [Kurulum](#️-kurulum) · [Kullanım](#-kullanım) · uygulamadak
 
 ## 🆕 Yenilikler
 
-### v1.3.4 · Uzun indirmeler öldürülmüyor, büyük dosyalar hemen tanınıyor
+### v1.3.5 · Gerçek bir uygulama içi tarayıcı, tünelde önizleme, düzgün butonlar
 
-**v1.3.4 uzun bir indirmenin bitmesini sağlıyor:** modelin kendi süre sınırında hâlâ çalışan bir indirme arka planda sürüyor ve okunamayacak kadar büyük bir dosya hiçbir şey indirilmeden tanınıyor.
+**v1.3.5 uygulama içi tarayıcıyı gerçek bir araç yapıyor:** sayfayı izliyor, geri ve ileri gidiyor, sayfanın hatalarını bir konsolda gösteriyor ve telefonda ya da tünelden de açılıyor.
 
 | | Öne çıkanlar |
 |---|---|
-| ⏬ | **İndirmeler bitiyor:** modelin süre sınırında hâlâ çıktı veren ya da yazan iş sürüyor (en fazla 6 sa); boşta olan yine duruyor |
-| 📏 | **Büyük dosyalar hemen:** önce boyut okunuyor; 5,5 GB: bir dakika ve 500 MB yerine bir saniyeden kısa sürede durdu |
-| 🧠 | **Bellek güvende:** sayfalar 40 MB sınırıyla okunuyor; çok GB'lık bir dosyanın bağlantısı artık RAM'i doldurmuyor |
-| 💬 | **Açık nedenler:** "sunucu hatası" yerine "çok büyük", "dosya yerine web sayfası", "durduruldu" |
+| 🧭 | **Tarayıcı:** canlı adres ve başlık, geri / ileri, yakınlaştırma, döndürülebilen cihaz çerçeveleri |
+| 🐞 | **Konsol:** sayfanın hata ve uyarıları dosya ve satırıyla, sayfa başına |
+| 📱 | **Tünelde:** önizlemeler ve yerel siteler eşleştirilmiş telefonda açılıyor (korumalı alanda) |
+| 🔘 | **Butonlar:** satıra kırılan yazı yok; dosya listesi kendi genişliğine göre; 375 px'te denetlendi |
+| 🌐 | **Ham anahtar yok:** dil ilk yükleniyor ve sonraki açılış için saklanıyor |
 
 v0.6'dan bugüne her sürüm: **[CHANGELOG.tr.md](CHANGELOG.tr.md)** · İndirmeler: [GitHub sürümleri](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
@@ -456,7 +457,7 @@ Projenin tam durumu iki dilde tutuluyor: vizyon, mimari ve klasör yapısı, sü
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 
-**Şu an:** v1.3.4 tamamlandı: modelin süre sınırında hâlâ çalışan uzun bir indirme sürüyor ve okunamayacak kadar büyük dosyalar hiçbir şey indirilmeden tanınıyor. Ondan önce v1.3.3: GitHub içe aktarmaları ilerlemesini gösteriyor, iptal edilip kaldırılabiliyor, uzaktan kontrol ayarları anahtarına uyuyor ve oturum açma geri dönüşleri tünelin https adresini kullanıyor. v1.3.2'nin üzerine kuruludur: orada uzun indirme, kurulum ve derlemeler görevin yanında arka plan işi olarak çalışıyor (Durdur onları korur, Devam et onları bekler, ilerleme çubuğu boyut, hız ve kalan süreyi gösterir), araştırma cevapları kaynaklarına göre denetleniyor ve istem önbelleği her sağlayıcıda ilk istekten itibaren çalışıyor. Ondan önce v1.3.1 ve v1.3.0 geldi: dört kodlama ajanına (Cline, OpenCode, Roo Code, Continue) karşı bir benchmark (3. turda AI IQ 300 iki Nemotron modelinde de en yüksek ortalama puanı aldı) ve onun bütün bulgularının onarımı. Önceki tüm sürümler [CHANGELOG.tr.md](CHANGELOG.tr.md) dosyasında.
+**Şu an:** v1.3.5 tamamlandı: uygulama içi tarayıcı sayfayı geri / ileri ve bir konsolla izliyor, önizlemeler tünelden açılıyor, butonlar tek satırda kalıyor ve uygulama ham anahtar olmadan açılıyor. Ondan önce v1.3.4: modelin süre sınırında hâlâ çalışan uzun bir indirme sürüyor ve okunamayacak kadar büyük dosyalar hiçbir şey indirilmeden tanınıyor. Ondan önce v1.3.3: GitHub içe aktarmaları ilerlemesini gösteriyor, iptal edilip kaldırılabiliyor, uzaktan kontrol ayarları anahtarına uyuyor ve oturum açma geri dönüşleri tünelin https adresini kullanıyor. v1.3.2'nin üzerine kuruludur: orada uzun indirme, kurulum ve derlemeler görevin yanında arka plan işi olarak çalışıyor (Durdur onları korur, Devam et onları bekler, ilerleme çubuğu boyut, hız ve kalan süreyi gösterir), araştırma cevapları kaynaklarına göre denetleniyor ve istem önbelleği her sağlayıcıda ilk istekten itibaren çalışıyor. Ondan önce v1.3.1 ve v1.3.0 geldi: dört kodlama ajanına (Cline, OpenCode, Roo Code, Continue) karşı bir benchmark (3. turda AI IQ 300 iki Nemotron modelinde de en yüksek ortalama puanı aldı) ve onun bütün bulgularının onarımı. Önceki tüm sürümler [CHANGELOG.tr.md](CHANGELOG.tr.md) dosyasında.
 
 | Alan | Durum |
 |---|---|

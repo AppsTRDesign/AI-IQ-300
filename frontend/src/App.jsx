@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Menu, Moon, PanelRight, Sun, TerminalSquare, WifiOff } from "lucide-react";
-import { useStore, useT } from "./lib/store";
+import { Loader2, Menu, Moon, PanelRight, Sun, TerminalSquare, WifiOff } from "lucide-react";
+import { detectLanguage, useStore, useT } from "./lib/store";
 import { connectEvents } from "./lib/socket";
 import IconRail from "./components/IconRail";
 import Sidebar from "./components/Sidebar";
@@ -164,7 +164,36 @@ export default function App() {
   const [gate, setGate] = useState(null);
   const check = () => api.get("/api/remote/whoami").then(setGate).catch(() => setGate({ remote: false, paired: true }));
   useEffect(() => { check(); }, []);
-  if (!gate) return null;
+  if (!gate) return <Splash />;
   if (gate.remote && !gate.paired) return <RemotePair onPaired={check} />;
-  return <Main />;
+  return <Ready />;
+}
+
+// The app is drawn once its words are here (a cached copy makes that immediate): never raw keys such as new_chat.
+// Without a copy (the first start) and while the server does not answer, the language is asked again every 2 s.
+function Ready() {
+  const has = useStore((s) => Object.keys(s.dict).length > 0);
+  useEffect(() => {
+    if (has) return;
+    const load = async () => {
+      const st = useStore.getState();
+      const lang = st.prefs.lang || detectLanguage(await api.get("/api/languages").catch(() => [{ code: "en" }]));
+      await st.loadLanguage(lang).catch(() => {});
+    };
+    load(); // at once; again every 2 s while the server is not answering
+    const id = setInterval(load, 2000);
+    return () => clearInterval(id);
+  }, [has]);
+  return has ? <Main /> : <Splash />;
+}
+
+function Splash() {
+  return (
+    <div className="grid h-dvh place-items-center bg-bg" aria-busy="true">
+      <div className="flex flex-col items-center gap-4">
+        <img src="/favicon.svg" width={56} height={56} alt="AI IQ 300" className="rounded-[22%]" />
+        <Loader2 size={20} className="animate-spin text-accent" />
+      </div>
+    </div>
+  );
 }

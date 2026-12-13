@@ -4,6 +4,13 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](PROJECT_STATE.md).
 
+## New in v1.3.5 (in-app browser with back / forward and a console, previews over the tunnel, tidy buttons, no raw keys at start)
+
+- **In-app browser:** the address bar follows the page (a click on a link used to leave the first address), with back / forward (also Alt+← / Alt+→), the first page, reload of the page you are on, the page's title, zoom (50–150 %), and tablet / phone frames that rotate. A **console** button counts the page's errors and warnings and lists them with file and line (script errors, failed images and files, unhandled promises); it starts empty on every new page. It works through a small script the app's own page servers add to HTML pages (`browser_bridge.py`), so sites outside the app keep only the address and reload.
+- **Previews over the tunnel and on the phone:** "Open in browser" gave a `127.0.0.1` address, which on a phone or through the tunnel is the phone itself: the page stayed empty. A remote device now gets the page through the remote address (`/pv/<token>/…`), working-folder pages and local sites (a dev server, a PHP site) alike; root links and redirects stay inside. The token is random and given to paired devices only; the page runs sandboxed (no access to the app's API), and the app's own ports are never reachable through it. On the computer itself nothing changed.
+- **Buttons:** the file panel's actions (Open in browser, Open in code editor, Download) broke onto several lines; they now stay on one line and move to a second row together when the panel is narrow. The file list sizes its columns and toolbar by its own width instead of the window's: with the preview open the folder tree steps aside, the filters are no longer cut, and size / date show when they fit. Every view, the settings tabs and the dialogs were checked at desktop and phone width (375 px): no other button or field breaks or runs off the screen.
+- **Language at start:** the app's words came only after the settings, projects and the whole chat list, so every start showed raw keys (`new_chat`, `welcome_hi`), which stayed while the server was not answering. The language now loads first and on its own, the last one is kept for the next start (drawn at once), and without one a short splash stands in until the words arrive: no raw keys at any point (measured on a reload with and without the kept copy).
+
 ## New in v1.3.4 (a long download is no longer killed at the model's time limit; large files are recognised before they are read)
 
 From a real task in the app: install TÜBİTAK's Bilge model in Ollama, a 5.5 GB file (Nemotron 3.5 Super 120B).

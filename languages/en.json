@@ -2844,5 +2844,16 @@
   "rc_tunnel_starting": "Opening the tunnel, getting the address…",
   "rc_tunnel_callbacks": "This https address is also the suggested address for the sign-in callbacks in Connections (Google, MCP OAuth).",
   "te_too_large": "The file is too large to read or save here; nothing was downloaded. The model gets it with a background download that shows its progress.",
-  "te_not_file": "The address answered a web page (a sign-in or error page) instead of the file; nothing was saved."
+  "te_not_file": "The address answered a web page (a sign-in or error page) instead of the file; nothing was saved.",
+  "browser_back": "Back",
+  "browser_forward": "Forward",
+  "browser_home": "First page",
+  "browser_rotate": "Rotate",
+  "browser_zoom": "Zoom",
+  "browser_console": "Console",
+  "browser_errors": "errors",
+  "browser_warnings": "warnings",
+  "browser_console_clear": "Clear",
+  "browser_console_empty": "No errors or warnings on this page.",
+  "browser_console_off": "This page does not share its console (a site outside the app)."
 }

@@ -46,6 +46,17 @@ const PAGE = 30; // messages per page when a chat opens / while scrolling up
 const PREFS_KEY = "aiiq.prefs";
 const loadPrefs = () => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch { return {}; } };
 const savePrefs = (p) => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch {} };
+// The language pack of the last visit: the first screen is drawn in it at once. It used to come only after the
+// settings, projects and the whole chat list, so the app showed raw keys (new_chat, welcome_hi) at every start and
+// kept them while the server was not answering yet (user 2026-12-13). The fresh copy replaces it a moment later.
+const DICT_KEY = "aiiq.dict";
+const cachedDict = (code) => {
+  try {
+    const c = JSON.parse(localStorage.getItem(DICT_KEY));
+    return c && c.code === code && c.dict && typeof c.dict === "object" ? c.dict : {};
+  } catch { return {}; }
+};
+const cacheDict = (code, dict) => { try { localStorage.setItem(DICT_KEY, JSON.stringify({ code, dict })); } catch { /* full */ } };
 
 export const emptyRun = (extra = {}) => ({ id: null, text: "", steps: [], todos: [], approvals: [], status: "starting", error: null, role: null, started: Date.now(), ...extra });
 
@@ -58,7 +69,7 @@ export const useStore = create((set, get) => ({
   panel: null,
   connected: false,
   prefs: { theme: "system", ...loadPrefs() },
-  dict: {},
+  dict: cachedDict(loadPrefs().lang),
   settings: null,
   models: {},
   modelStatus: null, // { model, state, message } for local model switching
@@ -154,6 +165,7 @@ export const useStore = create((set, get) => ({
       api.patch("/api/settings", { language: code }).then((s) => set((st) => ({ settings: { ...s, secrets: st.settings?.secrets } }))).catch(() => {});
     }
     document.documentElement.lang = code;
+    cacheDict(code, dict);
     set({ dict });
     setErrorTranslator((c) => dict[`err_${c}`] || null);
   },
@@ -163,13 +175,22 @@ export const useStore = create((set, get) => ({
   },
 
   async bootstrap() {
+    // the language first and on its own: it does not wait for the chat list (a long one took seconds)
+    const known = get().prefs.lang;
+    const langDone = (async () => {
+      const lang = known || detectLanguage(await api.get("/api/languages").catch(() => [{ code: "en" }]));
+      try { await get().loadLanguage(lang); } catch { await get().loadLanguage("en"); }
+    })();
     const [settings, projects, sessions] = await Promise.all([
       api.get("/api/settings"), api.get("/api/projects"), api.get("/api/sessions"),
     ]);
     set({ settings, projects, sessions, expanded: Object.fromEntries(projects.map((p) => [p.id, true])) });
-    let lang = get().prefs.lang;
-    if (!lang) lang = detectLanguage(await api.get("/api/languages").catch(() => [{ code: "en" }]));
-    try { await get().loadLanguage(lang); } catch { await get().loadLanguage("en"); }
+    await langDone.catch(() => {});
+    // the backend writes notes and summaries in the app's language (loadLanguage could not tell it before settings)
+    const lang = get().prefs.lang;
+    if (lang && settings.language !== lang) {
+      api.patch("/api/settings", { language: lang }).then((s) => set((st) => ({ settings: { ...s, secrets: st.settings?.secrets } }))).catch(() => {});
+    }
     get().loadModels().then(() => get().startSync());
     get().loadCatalog();
     api.get("/api/processes").then((list) => set({ processes: Object.fromEntries(list.map((p) => [p.id, p])) }));
