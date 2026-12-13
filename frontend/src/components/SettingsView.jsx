@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle, AlertTriangle, Bot, Check, CheckCircle2, ChevronDown, Cloud, Cpu, Eye, EyeOff, FileText, Gauge, Globe,
   Info, KeyRound, Languages, Loader2, Monitor, Moon, Palette, Plus, RefreshCw, Save, Search, Server, ShieldCheck, Sun,
-  Trash2, X, Zap, Network, Plug, Volume2, Pencil, HardDrive, Power, LogIn, LogOut, Film, AudioLines, MessageSquarePlus, Play, Link2, Sparkles, Smartphone, Bell,
+  Trash2, X, Zap, Network, Plug, Volume2, Pencil, HardDrive, Power, LogIn, LogOut, Film, AudioLines, MessageSquarePlus, Play, Link2, Sparkles, Smartphone, Bell, ExternalLink, Terminal,
 } from "lucide-react";
 import VoicesPane from "./VoicesPane";
 import ConnectionsPane from "./ConnectionsPane";
@@ -936,10 +936,22 @@ function ProviderCard({ id, cfg, hasKey }) {
                 </div>
                 {key && <Button variant="primary" onClick={saveKey}><Save size={14} /> {t("save")}</Button>}
               </div>
-              <span className={`mt-1 block text-[11px] ${key ? "text-warn" : hasKey ? "text-ok" : "text-subtle"}`}>
-                {key ? t("unsaved_change") : hasKey ? "✓ " + t("key_stored") : t("key_missing")}
+              <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+                <span className={key ? "text-warn" : hasKey ? "text-ok" : "text-subtle"}>
+                  {key ? t("unsaved_change") : hasKey ? "✓ " + t("key_stored") : t("key_missing")}
+                </span>
+                {cfg.key_url && (
+                  <a href={cfg.key_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline">
+                    <ExternalLink size={11} />{t(cfg.gateway ? "provider_gateway_docs" : "get_api_key")}
+                  </a>
+                )}
               </span>
             </label>
+          )}
+          {cfg.gateway && (
+            <div className="flex items-start gap-1.5 rounded-lg bg-hover px-2.5 py-1.5 text-[11.5px] leading-snug text-muted">
+              <Info size={12} className="mt-px shrink-0" /><span>{t("provider_gateway_note")}</span>
+            </div>
           )}
           <div className="rounded-xl border border-line bg-panel p-3"><ProviderModels id={id} /></div>
           {!cfg.local && (
@@ -1085,11 +1097,13 @@ function Providers() {
         <Segmented value={filter} onChange={setFilter} options={[{ id: "all", label: t("all") }, { id: "active", label: t("active_only") }]} />
         <Button variant="primary" onClick={() => setAdding(true)}><Plus size={15} /><span className="hidden sm:inline">{t("add_provider")}</span></Button>
       </div>
-      {[[true, Cpu, "local_providers", "local_providers_desc"], [false, Cloud, "cloud_providers", "cloud_providers_desc"]].map(([local, Icon, title, desc]) => section(local).length > 0 && (
+      {[[true, Cpu, "local_providers", "local_providers_desc"], [false, Cloud, "cloud_providers", "cloud_providers_desc"]].map(([local, Icon, title, desc]) => [
+        !local && !q && <ExternalAgents key="ext" />,
+        section(local).length > 0 && (
         <Card key={title} title={<span className="flex items-center gap-2"><Icon size={15} />{t(title)} <span className="text-xs font-normal text-subtle">{section(local).length}</span></span>} desc={t(desc)}>
           {section(local).map(([id, cfg]) => <ProviderCard key={id} id={id} cfg={cfg} hasKey={!!s.secrets?.[`${id}_api_key`]} />)}
         </Card>
-      ))}
+      )])}
       {entries.length === 0 && <div className="py-8 text-center text-[13px] text-subtle">{t("no_results")}</div>}
       {adding && <AddProvider onClose={() => setAdding(false)} />}
     </div>
@@ -1857,6 +1871,14 @@ function MultiModel() {
   const save = (patch) => st.updateSettings({ multi_model: patch }).then(load);
   const pool = (mm.pool || []).map((e) => (typeof e === "string" ? { model: e, tags: [] } : e));
   const setPool = (next) => save({ pool: next });
+  // Tags from what the provider reports about the model (vision, tools, thinking, window) and its family / name.
+  const suggest = async (i, model, entries = pool) => {
+    if (!model) return;
+    try {
+      const r = await api.get(`/api/models/suggest-tags?model=${encodeURIComponent(model)}`);
+      setPool(entries.map((x, j) => (j === i ? { ...x, model, tags: r.tags || [] } : x)));
+    } catch { /* the user tags it by hand */ }
+  };
   const status = (id) => usage?.pool?.find((p) => p.model === id);
   // Try again now: clears the wait and sends a one-token test request; the answer says if it works again.
   const clear = async (key) => {
@@ -1870,7 +1892,6 @@ function MultiModel() {
     } catch (e) { st.dismiss(id); st.notify(e.message, "error"); }
     load();
   };
-  const localIds = new Set(Object.entries(s.providers || {}).filter(([, c]) => c.local).map(([id]) => id));
   return (
     <div className="space-y-4">
       <Card title={t("mm_title")} desc={t("mm_desc")}>
@@ -1889,7 +1910,11 @@ function MultiModel() {
           return (
             <div key={i} className="space-y-2 px-5 py-3.5">
               <div className="flex items-center gap-2">
-                <div className="min-w-0 flex-1"><ModelSelect cloudOnly value={e.model} onChange={(v) => setPool(pool.map((x, j) => (j === i ? { ...x, model: v } : x)))} /></div>
+                <div className="min-w-0 flex-1"><ModelSelect cloudOnly value={e.model} onChange={(v) => {
+                  const next = pool.map((x, j) => (j === i ? { ...x, model: v } : x));
+                  if (!(e.tags || []).length) suggest(i, v, next); else setPool(next);
+                }} /></div>
+                {e.model && <button onClick={() => suggest(i, e.model)} title={t("mm_auto_tags_desc")} className="flex shrink-0 items-center gap-1 rounded-lg px-1.5 py-1 text-[11px] text-subtle hover:bg-hover hover:text-accent"><Sparkles size={13} /><span className="hidden @lg:inline">{t("mm_auto_tags")}</span></button>}
                 {e.model && mm.enabled && stt && (
                   <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] ${stt.available ? "bg-ok/10 text-ok" : "bg-danger/10 text-danger"}`} title={stt.cooldown?.message || ""}>
                     {stt.available ? t("mm_available") : stt.cooldown ? `${t(`cd_${stt.cooldown.code}`)} · ${fmtIn(t, stt.cooldown.until, Date.now() / 1000)}`
@@ -1898,7 +1923,7 @@ function MultiModel() {
                 )}
                 <button onClick={() => setPool(pool.filter((_, j) => j !== i))} title={t("delete")} className="rounded-lg p-1.5 text-subtle hover:bg-hover hover:text-danger"><Trash2 size={15} /></button>
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {CAPS.map((c) => {
                   const on = (e.tags || []).includes(c);
                   return (
@@ -1909,21 +1934,25 @@ function MultiModel() {
                   );
                 })}
               </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="mr-0.5 text-[11px] text-subtle">{t("mm_roles")}</span>
+                {ROLES.map((r) => {
+                  const on = (e.tags || []).includes(r);
+                  return (
+                    <button key={r} onClick={() => setPool(pool.map((x, j) => (j === i ? { ...x, tags: on ? x.tags.filter((y) => y !== r) : [...(x.tags || []), r] } : x)))}
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] transition ${on ? "border-violet-400 bg-violet-500/10 text-violet-600 dark:text-violet-300" : "border-line text-muted hover:bg-hover"}`}>
+                      {t(`mm_role_${r}`)}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           );
         })}
       </Card>
 
-      <Card title={t("mm_agents")} desc={t("mm_agents_desc")}>
-        {ROLES.map((r) => (
-          <Row key={r} label={t(`mm_role_${r}`)}>
-            <ModelSelect cloudOnly allowEmpty emptyLabel={t("mm_main_model")} value={(mm.agents || {})[r] || ""} onChange={(v) => save({ agents: { [r]: v } })} />
-            {(mm.agents || {})[r] && localIds.has((mm.agents || {})[r].split(":")[0]) && (
-              <div className="mt-1.5 flex items-center gap-1.5 text-xs text-warn"><AlertTriangle size={13} />{t("mm_local_ignored")}</div>
-            )}
-          </Row>
-        ))}
-      </Card>
+      <ExternalAgentsLink />
+
 
       <Card title={t("quota_title")} desc={t("quota_desc")}
         action={<button onClick={load} title={t("refresh")} className="rounded-lg p-1.5 text-muted hover:bg-hover"><RefreshCw size={15} /></button>}>
@@ -1933,6 +1962,98 @@ function MultiModel() {
 
       <ModelStats />
     </div>
+  );
+}
+
+// Multi-model page: the subscription agents in one line (set up on the Providers page).
+function ExternalAgentsLink() {
+  const t = useT();
+  const ext = useStore((x) => x.settings.external_agents) || {};
+  const on = ["codex", "claude"].filter((a) => ext[a]?.enabled).map((a) => (a === "codex" ? "Codex CLI" : "Claude Code"));
+  return (
+    <Card title={t("ext_title")} desc={t("ext_mm_desc")}
+      action={<Button className="text-xs" onClick={() => useStore.setState({ settingsTab: "providers" })}><Server size={14} /> {t("ext_manage")}</Button>}>
+      <div className="flex items-center gap-2 px-5 py-3 text-[13px]"><Terminal size={14} className="shrink-0 text-muted" />
+        {on.length ? <span>{t("ext_enabled_list", { list: on.join(", ") })}</span> : <span className="text-muted">{t("ext_none_enabled")}</span>}
+      </div>
+    </Card>
+  );
+}
+
+// Codex CLI / Claude Code installed on this computer: run as agents with the user's own subscription.
+function ExternalAgents() {
+  const t = useT();
+  const ext = useStore((x) => x.settings.external_agents) || {};
+  const st = useStore.getState();
+  const [data, setData] = useState(null);
+  const [tests, setTests] = useState({});
+  const load = (refresh) => api.get(`/api/external-agents${refresh ? "?refresh=1" : ""}`).then(setData).catch(() => setData({}));
+  useEffect(() => { load(false); }, []);
+  const save = (agent, patch) => st.updateSettings({ external_agents: { [agent]: patch } }).then(() => load(true));
+  const runTest = async (a, cfg) => {
+    setTests((x) => ({ ...x, [a]: { busy: true } }));
+    try { const r = await api.post("/api/external-agents/test", { agent: a, model: cfg.model || "", effort: cfg.effort || "" }); setTests((x) => ({ ...x, [a]: r })); }
+    catch (e) { setTests((x) => ({ ...x, [a]: { ok: false, error: e.message } })); }
+  };
+  return (
+    <Card title={t("ext_title")} desc={t("ext_desc")}
+      action={<button onClick={() => load(true)} title={t("refresh")} className="rounded-lg p-1.5 text-muted hover:bg-hover"><RefreshCw size={15} /></button>}>
+      {!data && <div className="flex justify-center px-5 py-6"><Loader2 size={16} className="animate-spin text-accent" /></div>}
+      {data && ["codex", "claude"].map((a) => {
+        const d = data[a] || { found: false };
+        const cfg = ext[a] || {};
+        const tr = tests[a];
+        const models = d.models || [];
+        const opts = [{ value: "", label: t("ext_default_model", { m: d.default_model || "—" }) },
+          ...models.map((m) => ({ value: m.id, label: m.name + (m.context ? ` · ${formatTokens(m.context)}` : "") }))];
+        if (cfg.model && !models.some((m) => m.id === cfg.model)) opts.push({ value: cfg.model, label: cfg.model });
+        const efforts = [{ value: "", label: t("ext_default_effort", { e: d.default_effort || "—" }) }, ...(d.efforts || []).map((e) => ({ value: e, label: e }))];
+        return (
+          <div key={a} className="space-y-2.5 px-5 py-3.5">
+            <div className="flex items-center gap-2">
+              <Terminal size={15} className="shrink-0 text-muted" />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-2 text-[13px] font-semibold">{a === "codex" ? "Codex CLI" : "Claude Code"}
+                  {d.found && d.version && <span className="font-mono text-[10.5px] font-normal text-subtle">{d.version}</span>}
+                  {d.found && d.signed_in === true && <span className="rounded-md bg-ok/10 px-1.5 py-px text-[10px] font-normal text-ok">{t("ext_signed_in")}</span>}
+                  {d.found && d.signed_in === false && !(a === "claude" && cfg.auth === "api_key") && <span className="rounded-md bg-warn/10 px-1.5 py-px text-[10px] font-normal text-warn">{t("ext_not_signed_in")}</span>}
+                </div>
+                <div className="truncate font-mono text-[10.5px] text-subtle" title={d.path}>{d.found ? d.path : t("ext_not_found")}</div>
+              </div>
+              {d.found && <Button onClick={() => runTest(a, cfg)} disabled={tr?.busy} className="!px-2.5 !py-1">{tr?.busy ? <Loader2 size={13} className="animate-spin" /> : <Zap size={13} />}<span className="hidden sm:inline">{t("test")}</span></Button>}
+              <Toggle checked={!!cfg.enabled && d.found} disabled={!d.found} onChange={(v) => save(a, { enabled: v })} />
+            </div>
+            {d.found && d.signed_in === false && !(a === "claude" && cfg.auth === "api_key") && (
+              <div className="flex items-start gap-1.5 rounded-lg bg-warn/10 px-2.5 py-1.5 text-[11.5px] leading-snug text-warn">
+                <AlertTriangle size={12} className="mt-px shrink-0" /><span>{t(a === "codex" ? "ext_login_codex" : "ext_login_claude")}</span>
+              </div>
+            )}
+            {tr && !tr.busy && (
+              <div className={`rounded-xl px-3 py-2 text-xs ${tr.ok ? "bg-ok/10 text-ok" : "bg-danger/10 text-danger"}`}>
+                {tr.ok ? <>✓ {t("ext_test_ok", { ms: tr.ms })}</> : <><div className="font-medium">✕ {t("ext_test_failed")}</div><div className="mt-0.5 break-words font-mono text-[11px] opacity-80">{tr.error || tr.reply}</div></>}
+              </div>
+            )}
+            {d.found && (
+              <div className="grid gap-2 @lg:grid-cols-2">
+                <label className="min-w-0 text-xs text-muted">{t("ext_model")}
+                  <div className="mt-1"><Select value={cfg.model || ""} onChange={(v) => save(a, { model: v })} options={opts} /></div>
+                </label>
+                <label className="min-w-0 text-xs text-muted">{t("ext_effort")}
+                  <div className="mt-1"><Select value={cfg.effort || ""} onChange={(v) => save(a, { effort: v })} options={efforts} /></div>
+                </label>
+                {a === "claude" && (
+                  <label className="min-w-0 text-xs text-muted @lg:col-span-2">{t("ext_auth")}
+                    <div className="mt-1"><Select value={cfg.auth || "login"} onChange={(v) => save(a, { auth: v })}
+                      options={[{ value: "login", label: t("ext_auth_login") }, { value: "api_key", label: t("ext_auth_api_key") }]} /></div>
+                  </label>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      <div className="flex gap-2 px-5 py-3 text-xs leading-snug text-muted"><Info size={14} className="mt-0.5 shrink-0" />{t("ext_note")}</div>
+    </Card>
   );
 }
 

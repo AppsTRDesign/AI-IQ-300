@@ -1341,7 +1341,7 @@ async def process(ctx, args, body):
         view += ("\n[Still running" + (f" after waiting {int(wait)} s" if wait else "") + ". Wait again with "
                  f"process id={info.id} wait=600, or go on with independent work"
                  + ("; the app wakes this chat when it ends." if info.notify else
-                    f"; notify=true wakes this chat when it ends.") + "]")
+                    "; notify=true wakes this chat when it ends.") + "]")
         return ToolResult(True, view, {"process_id": info.id, "state": "running", "pct": info.pct})
     info.__dict__["reported"] = True  # its end is in this result: no separate "job ended" note at the next turn
     return ToolResult(info.state == "exited", view, {"process_id": info.id, "state": info.state,

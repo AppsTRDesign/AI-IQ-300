@@ -798,6 +798,8 @@ async def mcp_search(ctx, args, body):
                    "items": {"type": "object", "properties": {"title": S("Short name"), "task": S("Complete sub-task"),
                              "need": S("Capability", enum=["code", "reasoning", "fast", "writing"]),
                              "stage": {"type": "integer", "description": "Order: 1 first; parts of one stage run in parallel"},
+                             "agent": S("Optional: who does this part - a pool model id (provider:model), codex or "
+                                        "claude (the installed Codex CLI / Claude Code); empty = the best free pool model"),
                              "role": S("Optional specialist agent for this part (an @agent name from the Agents list)")},
                              "required": ["title", "task"]}}},
       main="members", required=("members",))
@@ -851,6 +853,85 @@ async def ask_model(ctx, args, body):
         if text.strip():
             return ToolResult(True, clip(f"[{mid}]\n{text.strip()}"), {"model": mid, "need": need})
     return ToolResult(False, "The other models failed or returned nothing. Do this part yourself.", {"model": ""})
+
+
+@tool("external_agent", '<tool name="external_agent" agent="codex|claude" mode="read|write" wait="true">complete task '
+      'with file paths</tool>',
+      "Hand a task to a coding agent installed on this computer with the user's own subscription: Codex CLI (codex) or "
+      "Claude Code (claude). It works on its own in the task folder with its own tools: read = it reads and answers "
+      "(review, second opinion, find a bug, explain), write = it may also edit files in the folder. wait=false: it runs "
+      "in the background (process id returned at once), you go on with your own work, and its answer reaches you when "
+      "it ends (or wait for it with process id=ID wait=600). Several can run at the same time on different parts. "
+      "Check what it reports before you rely on it.",
+      {"task": S("The complete task: goal, exact file paths, what to answer or change"),
+       "agent": S("Which agent", enum=["codex", "claude"]),
+       "mode": S("read (default) or write (may edit files in the folder)", enum=["read", "write"]),
+       "model": S("Optional model of that agent (default: the one set in Settings)"),
+       "cwd": S("Folder it works in, relative to the task folder (default: the task folder)"),
+       "wait": {"type": "boolean", "description": "true (default): wait for its answer; false: run in the background"}},
+      main="task", required=("task",))
+async def external_agent(ctx, args, body):
+    import time as _time
+    from .. import external_agents as ext
+    from ..process_manager import manager
+    task = (body.strip() or str(args.get("task") or "")).strip()
+    if not task:
+        return ToolResult(False, "Empty task.")
+    on = ext.enabled()
+    if not on:
+        return ToolResult(False, "No external agent is enabled (Settings > Multi-model > External agents). Do it yourself.")
+    agent = str(args.get("agent") or "").strip().lower()
+    agent = {"claude-code": "claude", "claude_code": "claude", "openai": "codex"}.get(agent, agent)
+    if agent not in on:
+        if agent:
+            return ToolResult(False, f"{agent!r} is not enabled here. Enabled: {', '.join(on)}.")
+        agent = on[0]
+    write = str(args.get("mode") or "read").lower() == "write"
+    cwd = _path(ctx, args.get("cwd") or ".")
+    if not cwd.is_dir():
+        return ToolResult(False, f"No such folder: {_rel(ctx, cwd)}")
+    if write:
+        decision = policy.Decision("allow" if ctx.mode == "full" else "ask", "external_agent",
+                                   [f"{ext.NAMES[agent]} (write) in {_rel(ctx, cwd)}: {task[:160]}"])
+        if msg := await gate(ctx, {"tool": "external_agent", "agent": agent, "path": str(cwd)}, decision):
+            return ToolResult(False, msg)
+    lang_line = f"\n\nAnswer in {_lang_name(ctx.lang)}. Be concise: what you found or changed, with file paths."
+    out_dir = (ctx.session_dir or ctx.root / ".aiiq") / "agents"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_file = str(out_dir / f"{agent}_{int(_time.time() * 1000)}.txt")
+    argv = ext.build(agent, task + lang_line, str(cwd), write, str(args.get("model") or ""), "", out_file)
+    label = f"{ext.NAMES[agent]} ({'write' if write else 'read'}): {task[:120]}"
+    info = await manager.start(argv, str(cwd), ext.child_env(agent), owner=ctx.owner or "user", background=True,
+                               label=label)
+    info.__dict__["result_fn"] = lambda: ext.result_text(agent, info, out_file)
+    info.lifetime = "session"
+    model = str(args.get("model") or (ext._cfg().get(agent) or {}).get("model") or "default")
+    if str(args.get("wait", "true")).lower() in ("false", "0", "no"):
+        info.job, info.notify = True, True
+        manager._emit(info, "state", state=info.state, background=True, job=True)
+        return ToolResult(True, f"{ext.NAMES[agent]} started in the background (process_id={info.id}, model {model}). "
+                                "Go on with your own work; its answer reaches you when it ends. Wait for it with "
+                                f"process id={info.id} wait=600 before a step that needs it; stop it with stop "
+                                f"id={info.id}.", {"process_id": info.id, "agent": agent, "model": model})
+    limit = float((ext._cfg().get("timeout_minutes") or 20)) * 60
+    end = _time.monotonic() + limit
+    while info.state in ("queued", "running") and not ctx.cancel.is_set() and _time.monotonic() < end:
+        try:
+            await asyncio.wait_for(asyncio.shield(info.done.wait()), 1.0)
+        except asyncio.TimeoutError:
+            pass
+    if info.state in ("queued", "running"):
+        if ctx.cancel.is_set() or _time.monotonic() >= end:
+            await manager.stop(info.id)
+            return ToolResult(False, f"{ext.NAMES[agent]} stopped after {int(limit // 60)} min without an answer."
+                                     if not ctx.cancel.is_set() else "Stopped.", {"process_id": info.id})
+    info.__dict__["reported"] = True
+    text = ext.result_text(agent, info, out_file)
+    ok = info.exit_code == 0 and bool(text)
+    head = f"[{ext.NAMES[agent]} · {model} · exit {info.exit_code}]"
+    if not ok:
+        return ToolResult(False, clip(f"{head} failed.\n{text[-3000:]}"), {"process_id": info.id, "agent": agent})
+    return ToolResult(True, clip(f"{head}\n{text}"), {"process_id": info.id, "agent": agent, "model": model})
 
 
 @tool("remember", '<tool name="remember" name="short title" type="user|feedback|project|reference" description="one line">the note</tool>',
@@ -1043,7 +1124,7 @@ STATUS_ALIASES = {"done": "completed", "complete": "completed", "finished": "com
                   "todo": "pending", "open": "pending", "not_started": "pending", "waiting": "pending"}
 
 
-NEED_GROUPS = ["web", "media", "design", "browser", "places", "docs", "templates", "memory", "project", "team", "mcp",
+NEED_GROUPS = ["web", "media", "design", "browser", "places", "docs", "templates", "memory", "project", "team", "external", "mcp",
                "mcp_setup", "system", "mobile", "wsl", "google"]  # every tool group (test_tool_catalog_consistency keeps them equal)
 
 
@@ -1051,7 +1132,7 @@ NEED_GROUPS = ["web", "media", "design", "browser", "places", "docs", "templates
       # Sorun 18: short - the group names say most of it
       "Load more tools by group: web (search, fetch pages), media (see/hear/edit media, voices), design (photos, "
       "images), browser (act in a browser), places (maps, location), docs (make/read documents), templates (document "
-      "templates), memory (earlier tasks of this chat), project (symbols, impact), team (other agents/models), mcp "
+      "templates), memory (earlier tasks of this chat), project (symbols, impact), team (other agents/models), external (Codex / Claude Code), mcp "
       "(connected MCP servers' tools), mcp_setup (find/connect MCP "
       "servers), system (this PC), mobile (emulators), wsl (PHP/MySQL server), google (the user's Google account). "
       "files = back to the work tools (write, edit, run).",

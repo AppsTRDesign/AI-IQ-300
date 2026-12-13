@@ -1122,6 +1122,8 @@ class ChatIn(BaseModel):
     resume: bool = False
     goal_mode: bool = False
     factory_mode: bool = False  # App Factory: eight stages from design to the release package
+    team_mode: bool = False  # Multi-agent mode (+ menu): the work is split over the chosen members
+    team_members: list[str] = []  # pool model ids, "codex", "claude"
     attachments: list[dict] = []
     images: list[str] = []
     ui_lang: str | None = None
@@ -3185,6 +3187,33 @@ async def local_runtime_restart(pid: str):
     out = await local_runtime.restart_ollama(cfg.get("base_url", "").rstrip("/"))
     router.invalidate_models(pid)
     return out
+
+
+@app.get("/api/models/suggest-tags")
+async def models_suggest_tags(model: str):
+    """Multi-model pool: the tags (capabilities and agent roles) a model's reported features suggest."""
+    return {"model": model, "tags": await router.suggest_tags(model)}
+
+
+@app.get("/api/external-agents")
+async def external_agents_info(refresh: bool = False):
+    """Codex CLI / Claude Code on this computer: found, version, sign-in state as the program says it, models."""
+    from . import external_agents
+    return await external_agents.info(force=refresh)
+
+
+class ExternalTest(BaseModel):
+    agent: str
+    model: str = ""
+    effort: str = ""
+
+
+@app.post("/api/external-agents/test")
+async def external_agents_test(body: ExternalTest):
+    from . import external_agents
+    if body.agent not in external_agents.AGENTS:
+        raise HTTPException(404, "unknown agent")
+    return await external_agents.test(body.agent, body.model, body.effort)
 
 
 @app.get("/api/usage")

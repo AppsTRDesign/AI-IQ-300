@@ -640,7 +640,7 @@ export const useStore = create((set, get) => ({
     try {
       const { run_id, steered } = await api.post(`/api/sessions/${sid}/chat`, {
         text, model: get().currentModel(), permission_mode: settings?.permission_mode,
-        resume: !!opts.resume, plan_mode: !!opts.planMode, goal_mode: !!opts.goalMode, factory_mode: !!opts.factoryMode, images, attachments: meta, ui_lang: get().prefs.lang,
+        resume: !!opts.resume, plan_mode: !!opts.planMode, goal_mode: !!opts.goalMode, factory_mode: !!opts.factoryMode, team_mode: !!opts.teamMode, team_members: opts.teamMode?.members || [], images, attachments: meta, ui_lang: get().prefs.lang,
         chips: opts.chips || [],
       });
       if (steered) { get().notify(get().t("steer_sent"), "ok"); return; }

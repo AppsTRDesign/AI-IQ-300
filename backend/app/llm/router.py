@@ -1136,14 +1136,59 @@ async def pick(need: str | None = None, need_ctx: int = 0, exclude: set[str] | N
     return ranked[0][-1], ""
 
 
+ROLES = ("planner", "coder", "debugger", "tester")
+_FAST = re.compile(r"flash|haiku|mini|nano|lite|small|bolt|lightning|turbo|instant|\b[1-9]b\b|-[1-9]b-|\be\db\b", re.I)
+_CODE = re.compile(r"cod(?:er|e|ex|estral)|devstral|laguna|starcoder|qwen.*coder|kimi|glm|deepseek|minimax|nemotron|mistral-large", re.I)
+_REASON = re.compile(r"reason|think|\br1\b|ultra|opus|fable|pro\b|-pro|o\d\b|magistral|step-\d|deepseek-v", re.I)
+_WRITE = re.compile(r"claude|gpt|gemini|grok|mistral-large|kimi|glm|qwen", re.I)
+
+
+async def suggest_tags(model_id: str) -> list[str]:
+    """Pool tags read from what the provider reports about the model (vision, tool calling, thinking, window) and
+    from its family and name (a flash / haiku / mini model is fast, a coder model codes). The user can change them."""
+    try:
+        info = await context_info(model_id)
+    except Exception:  # noqa: BLE001 - a model the provider does not describe gets name-based tags only
+        info = {}
+    name = model_id.partition(":")[2] or model_id
+    fam = info.get("family") or ""
+    frontier_ = fam in ("claude", "gpt", "gpt-6", "gemini", "grok")
+    tags: list[str] = []
+    tools = info.get("tools") is not False
+    if tools and (_CODE.search(name) or frontier_):
+        tags.append("code")
+    if info.get("thinking") or info.get("can_think") or _REASON.search(name) or (frontier_ and not _FAST.search(name)):
+        tags.append("reasoning")
+    if _FAST.search(name):
+        tags.append("fast")
+    if info.get("vision"):
+        tags.append("vision")
+    if (info.get("max") or 0) >= 200_000:
+        tags.append("long_context")
+    if frontier_ or _WRITE.search(name):
+        tags.append("writing")
+    # agent roles from the capabilities: planning wants reasoning, the coder code, debugging both, testing tools + speed
+    if "reasoning" in tags:
+        tags.append("planner")
+    if "code" in tags:
+        tags.append("coder")
+    if "code" in tags and "reasoning" in tags:
+        tags.append("debugger")
+    if tools and ("fast" in tags or "code" in tags):
+        tags.append("tester")
+    return tags
+
+
 def agent_model(role: str, main: str) -> str:
-    """The model assigned to an agent role, when it may be used next to the main model."""
+    """The model for an agent role (1.3.6): a pool model tagged with the role. The main model stays when it carries
+    the tag itself, when no tagged model is usable now, or when the system is off. Several tagged models: the proven
+    fast, reliable one first (as pick), then pool order."""
     ms = multi_settings()
-    mid = (ms.get("agents") or {}).get(role) if ms.get("enabled") else None
-    if not mid or mid == main:
+    if not ms.get("enabled"):
         return main
-    if is_local(mid):  # local models never run next to another model
+    tagged = [e["model"] for e in pool() if role in e["tags"]]
+    if not tagged or main in tagged:
         return main
-    if not any(e["model"] == mid for e in pool()) and not usable(mid.partition(":")[0], load_settings()["providers"].get(mid.partition(":")[0]) or {}):
-        return main
-    return mid if availability(mid)[0] else main
+    if ms.get("prefer_fast", True):
+        tagged.sort(key=lambda m: modelstats.rank_key(m))  # stable: pool order breaks ties
+    return next((m for m in tagged if not is_local(m) and availability(m)[0]), main)

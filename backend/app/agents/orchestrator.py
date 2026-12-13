@@ -15,7 +15,7 @@ import uuid
 from collections import Counter
 from pathlib import Path
 
-from .. import approvals, db, netwatch, sessions, tokens, workspace
+from .. import approvals, db, external_agents, netwatch, sessions, tokens, workspace
 from ..config import load_settings
 from ..process_manager import manager as proc_manager
 from . import ledger, trace
@@ -715,6 +715,17 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             # plan 4 (2026-12-09): the note names wsl_env, team and the browser tools - their groups are open from the
             # first turn (no tool_hint runs for the factory, so the model was told to call tools it did not have)
             run.unlocked |= groups_of(factory.NOTE_TOOLS)
+        if opts.get("team_mode") and not chat_only:  # Multi-agent mode (+ menu): split over the chosen members
+            members = [str(x) for x in opts.get("team_members") or [] if str(x).strip()][:6]
+            run.unlocked |= {"team", "external"}
+            who = (", ".join(members) + ". Put each one in a part's \"agent\" field (a model id, codex or claude) "
+                   "and give every one of them a part when the work allows") if members else \
+                "the multi-model pool and the enabled Codex / Claude Code agents (agent field: model id, codex or claude)"
+            skill_note += ("\n[Multi-agent mode: split this request into parts and hand them out with ONE team call: "
+                           "parts that can run at the same time share stage 1 and touch different files; a part that "
+                           f"needs another's result gets a later stage. Members: {who}. You lead: after the team, read "
+                           "every report and the files, check the result yourself (run / open / test), fix what is "
+                           "missing, then say which member did what.]")
         if opts.get("goal_mode") and not chat_only:
             skill_note += ("\n[Goal mode: this is a goal to reach autonomously. Keep a to-do list, work through every "
                            "item, verify the result yourself and finish only when the goal is fully achieved.]")
@@ -1431,7 +1442,8 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 work_mode, run.restricted, offer = True, False, None
                 prompts.clear()
                 _emit(run, "reply_mode", chat=False)
-            available = {"team": bool(pool_others and multi.get("delegate", True)),
+            available = {"team": bool(pool_others and multi.get("delegate", True)) or bool(opts.get("team_mode")),
+                         "external": bool(external_agents.enabled()),
                          "mcp": has_mcp or bool(mcp_client.available_tools()), "google": google_on}
             registered = set(TOOLS)
             ctx.tool_groups = {group: names & registered for group, names in GROUP_TOOLS.items()

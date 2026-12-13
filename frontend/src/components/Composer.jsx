@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Factory, Film, Palette, Volume2, FileAudio, Image as ImageIcon, Clapperboard,
   ArrowUp, Bot, Camera, Check, ChevronDown, Chrome, Cpu, Cloud, FileSpreadsheet, FileText, FileType2, FolderGit2, FolderUp, ListTodo, Loader2, Mic,
   Paperclip, PenTool, Plus, Presentation, RefreshCw, Search, Settings2, Shield, ShieldCheck, ShieldAlert, SlidersHorizontal, Sparkles, Square, Target, Gauge, AudioLines,
-  MessageSquareQuote, Pencil, Trash2, X, Brain, LayoutTemplate, Plug,
+  MessageSquareQuote, Pencil, Trash2, X, Brain, LayoutTemplate, Plug, Users, Terminal,
 } from "lucide-react";
 import { loc, useStore, useT } from "../lib/store";
 import * as speech from "../lib/speech";
@@ -11,7 +11,7 @@ import { formatTokens } from "../lib/fileTypes";
 import { draftKey, getDraft, moveDraft, restoreImages, saveDraft } from "../lib/drafts";
 import { ImagePicker, McpToolPicker, MODES, ModeChips, TemplateGallery, chipsFromText, modeChips, modeInstruction } from "./ComposerModes";
 import { McpArgFields, argsFromVals, valsFromArgs } from "./McpArgs";
-import { FileChip, MenuItem, MenuSep, Popover, useOutside } from "./ui";
+import { Button, FileChip, MenuItem, MenuSep, Modal, Popover, useOutside } from "./ui";
 import RichInput from "./RichInput";
 import CatalogPicker from "./CatalogPicker";
 import ContextPanel from "./ContextPanel";
@@ -314,6 +314,8 @@ export default function Composer() {
   const [picker, setPicker] = useState(null); // "/" or "@" browse list opened from the + menu
   const [planMode, setPlanMode] = useState(false);
   const [goalMode, setGoalMode] = useState(false);
+  const [teamMode, setTeamMode] = useState(null); // Multi-agent mode: { members: [model ids, "codex", "claude"] }
+  const [teamPick, setTeamPick] = useState(false);
   const [factoryMode, setFactoryMode] = useState(false); // App Factory: eight stages, design to package
   const [drawing, setDrawing] = useState(false);
   const folderInput = useRef(null);
@@ -437,7 +439,7 @@ export default function Composer() {
     if (!typed && !(mode && (tpl || image || mode.tool))) return; // while a task runs the message steers it (store.send)
     const prefix = modeInstruction(t, mode, tpl, image);
     const value = (prefix + typed).trim();
-    st.send(value, { planMode, goalMode, factoryMode, chips: modeChips(t, mode, tpl, image, prefix) });
+    st.send(value, { planMode, goalMode, factoryMode, teamMode, chips: modeChips(t, mode, tpl, image, prefix) });
     if (override == null) ta.current?.clear();
     clearMode();
     setFactoryMode(false);
@@ -520,7 +522,7 @@ export default function Composer() {
       if (!full) return s.notify(t("voice_nothing_to_send"), "warn");
       if (running) return s.notify(t("voice_busy"), "warn");
       setText("");
-      s.send(full, { planMode, goalMode, factoryMode });
+      s.send(full, { planMode, goalMode, factoryMode, teamMode });
       setFactoryMode(false);
       return done("voice_cmd_send");
     }
@@ -587,6 +589,7 @@ export default function Composer() {
             <MenuItem icon={Chrome} color="bg-green-500/15 text-green-600" label={t("add_chrome")} desc={t("add_chrome_desc")} onClick={() => prefix("@tester ")} />
             <MenuItem icon={FolderGit2} color="bg-indigo-500/15 text-indigo-500" label={t("work_in_project")} onClick={() => { useStore.setState({ dialog: { type: "project" } }); setMenu(false); }} />
             <MenuItem icon={Factory} color="bg-emerald-500/15 text-emerald-600" label={t("factory")} desc={t("factory_desc")} onClick={() => { setFactoryMode(!factoryMode); setMenu(false); ta.current?.focus(); }} right={factoryMode && <Check size={14} className="mt-0.5 text-accent" />} />
+            <MenuItem icon={Users} color="bg-orange-500/15 text-orange-500" label={t("team_mode")} desc={t("team_mode_desc")} onClick={() => { setMenu(false); setTeamPick(true); }} right={teamMode && <Check size={14} className="mt-0.5 text-accent" />} />
             <MenuItem icon={Target} color="bg-rose-500/15 text-rose-500" label={t("goal")} desc={t("goal_desc")} onClick={() => { setGoalMode(!goalMode); setMenu(false); ta.current?.focus(); }} right={goalMode && <Check size={14} className="mt-0.5 text-accent" />} />
             <MenuItem icon={ListTodo} color="bg-teal-500/15 text-teal-500" label={t("plan_mode")} desc={t("plan_mode_desc")} onClick={() => { setPlanMode(!planMode); setMenu(false); ta.current?.focus(); }} right={planMode && <Check size={14} className="mt-0.5 text-accent" />} />
             <MenuItem icon={PenTool} color="bg-fuchsia-500/15 text-fuchsia-500" label={t("drawing")} desc={t("drawing_desc")} onClick={() => { setDrawing(true); setMenu(false); }} />
@@ -677,6 +680,8 @@ export default function Composer() {
           <PermissionMenu />
           {planMode && <button onClick={() => setPlanMode(false)} className="flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-medium text-accent"><ListTodo size={12} />{t("plan_mode")} ✕</button>}
           {factoryMode && <button onClick={() => setFactoryMode(false)} title={t("factory_desc")} className="flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300"><Factory size={12} /><span className="hidden @md:inline">{t("factory")}</span> ✕</button>}
+          {teamMode && <button onClick={() => setTeamMode(null)} title={teamMode.members.join(", ")} className="flex shrink-0 items-center gap-1 rounded-full bg-orange-500/12 px-2.5 py-0.5 text-xs font-medium text-orange-700 dark:text-orange-300"><Users size={12} /><span className="hidden @md:inline">{t("team_mode")}</span>{teamMode.members.length > 0 && <span>· {teamMode.members.length}</span>} ✕</button>}
+          {teamPick && <TeamPicker value={teamMode} onClose={() => setTeamPick(false)} onPick={(v) => { setTeamMode(v); setTeamPick(false); ta.current?.focus(); }} />}
           {goalMode && <button onClick={() => setGoalMode(false)} className="flex items-center gap-1 rounded-full bg-violet-500/12 px-2.5 py-0.5 text-xs font-medium text-violet-600 dark:text-violet-300"><Target size={12} />{t("goal")} ✕</button>}
           <div className="flex-1" />
           <ModelPicker />
@@ -728,5 +733,41 @@ function MathPreview({ text }) {
       <span className="shrink-0 font-mono text-[10.5px] uppercase tracking-wide text-subtle">LaTeX</span>
       <span className="whitespace-nowrap" dangerouslySetInnerHTML={{ __html: html }} />
     </div>
+  );
+}
+
+// Multi-agent mode (+ menu): the members the lead hands parts to - pool models and the installed Codex / Claude Code.
+function TeamPicker({ value, onClose, onPick }) {
+  const t = useT();
+  const settings = useStore((s) => s.settings);
+  const mm = settings?.multi_model || {};
+  const ext = settings?.external_agents || {};
+  const options = [
+    ...(mm.enabled ? (mm.pool || []).map((e) => (typeof e === "string" ? { model: e, tags: [] } : e)).filter((e) => e.model)
+      .map((e) => ({ id: e.model, label: e.model.split(":").slice(1).join(":") || e.model, sub: e.model.split(":")[0], tags: e.tags || [], icon: Cloud }))
+      : []),
+    ...["codex", "claude"].filter((a) => ext[a]?.enabled).map((a) => ({ id: a, label: a === "codex" ? "Codex CLI" : "Claude Code",
+      sub: ext[a]?.model || t("ext_program_default"), tags: [], icon: Terminal })),
+  ];
+  const [sel, setSel] = useState(() => new Set(value?.members || options.map((o) => o.id)));
+  const toggle = (id) => setSel((x) => { const n = new Set(x); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  return (
+    <Modal title={t("team_mode")} onClose={onClose}
+      footer={<><Button onClick={onClose}>{t("cancel")}</Button><Button variant="primary" onClick={() => onPick({ members: options.filter((o) => sel.has(o.id)).map((o) => o.id) })}><Users size={14} /> {t("team_mode_use")}</Button></>}>
+      <p className="mb-3 text-[13px] leading-snug text-muted">{t("team_mode_pick_desc")}</p>
+      {options.length === 0 && <div className="rounded-xl bg-hover px-3 py-3 text-[13px] text-muted">{t("team_mode_none")}</div>}
+      <div className="space-y-1.5">
+        {options.map((o) => (
+          <label key={o.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 transition ${sel.has(o.id) ? "border-accent bg-accent-soft/40" : "border-line hover:bg-hover"}`}>
+            <input type="checkbox" checked={sel.has(o.id)} onChange={() => toggle(o.id)} className="accent-[var(--color-accent)]" />
+            <o.icon size={15} className="shrink-0 text-muted" />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[13px] font-medium">{o.label}</div>
+              <div className="truncate text-[11px] text-subtle">{o.sub}{o.tags.length > 0 && " · " + o.tags.map((x) => t(["planner", "coder", "debugger", "tester"].includes(x) ? `mm_role_${x}` : `mm_tag_${x}`)).join(", ")}</div>
+            </div>
+          </label>
+        ))}
+      </div>
+    </Modal>
   );
 }

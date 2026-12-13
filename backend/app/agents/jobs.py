@@ -26,7 +26,7 @@ def remember(session_id: str, opts: dict) -> None:
     _LAST_OPTS[session_id] = {k: v for k, v in (opts or {}).items()
                               if k not in ("attachments", "images", "saved_attachments", "skip_user_msg", "steer_parts",
                                            "display_text", "text", "chips", "app_event", "resume", "plan_mode",
-                                           "goal_mode", "factory_mode")}
+                                           "goal_mode", "factory_mode", "team_mode", "team_members")}
 
 
 def message(info, lang: str, live: bool = False) -> str:
@@ -36,6 +36,11 @@ def message(info, lang: str, live: bool = False) -> str:
     if info.progress and (not tail or info.progress not in tail[-1]):
         tail.append(info.progress)
     out = "\n".join(ln[-300:] for ln in tail)[-2500:]
+    if fn := info.__dict__.get("result_fn"):  # an external agent: its final answer, not its log
+        try:
+            out = (fn() or out)[-6000:]
+        except Exception:  # noqa: BLE001
+            pass
     values = dict(cmd=(info.label or " ".join(info.argv))[:200], id=info.id, exit=info.exit_code,
                   mins=max(1, round((time.time() - info.started) / 60)))
     head = ui_text(lang, "ai_job_finished_live", "[From the app, not the user] A background job of this chat has just "
@@ -130,7 +135,6 @@ def running_note(session_id: str, owner: str, lang: str) -> str:
 def open_jobs(ctx) -> list:
     """Background jobs this task started that still run and that the task waits for: a download / install / build
     moved to the background, or one started with notify (not a dev server: it runs until stopped)."""
-    from ..process_manager import manager
     # every running job of the chat - also one an earlier task started (Stop, then "Continue")
     return _chat_jobs((getattr(ctx, "owner", "") or "").split(":")[0])
 

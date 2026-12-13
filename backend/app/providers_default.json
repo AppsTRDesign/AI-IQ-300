@@ -37,7 +37,8 @@
     "kind": "openai",
     "base_url": "https://api.x.ai/v1",
     "enabled": false,
-    "local": false
+    "local": false,
+    "key_url": "https://console.x.ai/"
   },
   "sambanova": {
     "name": "SambaNova",
@@ -45,21 +46,25 @@
     "base_url": "https://api.sambanova.ai/v1",
     "enabled": false,
     "local": false,
-    "rpm": 20
+    "rpm": 20,
+    "key_url": "https://cloud.sambanova.ai/apis"
   },
   "fireworks": {
     "name": "Fireworks AI",
     "kind": "openai",
     "base_url": "https://api.fireworks.ai/inference/v1",
     "enabled": false,
-    "local": false
+    "local": false,
+    "key_url": "https://app.fireworks.ai/settings/users/api-keys"
   },
   "litellm": {
     "name": "LiteLLM Gateway",
     "kind": "openai",
     "base_url": "http://127.0.0.1:4000/v1",
     "enabled": false,
-    "local": false
+    "local": false,
+    "key_url": "https://docs.litellm.ai/docs/proxy/virtual_keys",
+    "gateway": true
   },
   "deepseek": {
     "name": "DeepSeek",
@@ -68,7 +73,8 @@
     "enabled": false,
     "local": false,
     "model": "deepseek-chat",
-    "concurrency": 8
+    "concurrency": 8,
+    "key_url": "https://platform.deepseek.com/api_keys"
   },
   "gemini": {
     "name": "Google Gemini",
@@ -76,7 +82,8 @@
     "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
     "enabled": false,
     "local": false,
-    "rpm": 10
+    "rpm": 10,
+    "key_url": "https://aistudio.google.com/apikey"
   },
   "groq": {
     "name": "Groq",
@@ -84,7 +91,8 @@
     "base_url": "https://api.groq.com/openai/v1",
     "enabled": false,
     "local": false,
-    "rpm": 30
+    "rpm": 30,
+    "key_url": "https://console.groq.com/keys"
   },
   "nvidia": {
     "name": "NVIDIA NIM",
@@ -92,14 +100,16 @@
     "base_url": "https://integrate.api.nvidia.com/v1",
     "enabled": false,
     "local": false,
-    "rpm": 40
+    "rpm": 40,
+    "key_url": "https://build.nvidia.com/settings/api-keys"
   },
   "cloudflare": {
     "name": "Cloudflare Workers AI",
     "kind": "cloudflare",
     "account_id": "",
     "enabled": false,
-    "local": false
+    "local": false,
+    "key_url": "https://dash.cloudflare.com/profile/api-tokens"
   },
   "mistral": {
     "name": "Mistral",
@@ -108,7 +118,8 @@
     "enabled": false,
     "local": false,
     "rpm": 60,
-    "concurrency": 2
+    "concurrency": 2,
+    "key_url": "https://console.mistral.ai/api-keys"
   },
   "cerebras": {
     "name": "Cerebras",
@@ -116,14 +127,16 @@
     "base_url": "https://api.cerebras.ai/v1",
     "enabled": false,
     "local": false,
-    "concurrency": 2
+    "concurrency": 2,
+    "key_url": "https://cloud.cerebras.ai/"
   },
   "together": {
     "name": "Together",
     "kind": "openai",
     "base_url": "https://api.together.xyz/v1",
     "enabled": false,
-    "local": false
+    "local": false,
+    "key_url": "https://api.together.ai/settings/api-keys"
   },
   "huggingface": {
     "name": "Hugging Face",
@@ -131,14 +144,16 @@
     "base_url": "https://router.huggingface.co/v1",
     "enabled": false,
     "local": false,
-    "concurrency": 2
+    "concurrency": 2,
+    "key_url": "https://huggingface.co/settings/tokens"
   },
   "openai": {
     "name": "OpenAI / ChatGPT API",
     "kind": "openai",
     "base_url": "https://api.openai.com/v1",
     "enabled": false,
-    "local": false
+    "local": false,
+    "key_url": "https://platform.openai.com/api-keys"
   },
   "ollama_cloud": {
     "name": "Ollama Cloud",
@@ -147,91 +162,99 @@
     "enabled": false,
     "local": false,
     "model": "glm-5.3-flash",
-    "concurrency": 1
+    "concurrency": 1,
+    "key_url": "https://ollama.com/settings/keys"
   },
   "bedrock": {
-    "name": "Amazon Bedrock · Gateway",
+    "name": "Amazon Bedrock (LiteLLM)",
     "kind": "openai",
     "base_url": "http://127.0.0.1:4000/v1",
     "enabled": false,
-    "local": false
-  },
-  "anthropic_gateway": {
-    "name": "Anthropic · Gateway",
-    "kind": "openai",
-    "base_url": "http://127.0.0.1:4000/v1",
-    "enabled": false,
-    "local": false
+    "local": false,
+    "key_url": "https://docs.litellm.ai/docs/providers/bedrock",
+    "gateway": true
   },
   "baseten": {
     "name": "Baseten",
     "kind": "openai",
     "base_url": "https://inference.baseten.co/v1",
     "enabled": false,
-    "local": false
+    "local": false,
+    "key_url": "https://app.baseten.co/settings/api_keys"
   },
   "vertex": {
-    "name": "GCP Vertex AI · Gateway",
+    "name": "GCP Vertex AI (LiteLLM)",
     "kind": "openai",
     "base_url": "http://127.0.0.1:4000/v1",
     "enabled": false,
-    "local": false
+    "local": false,
+    "key_url": "https://docs.litellm.ai/docs/providers/vertex",
+    "gateway": true
   },
   "minimax": {
     "name": "MiniMax",
     "kind": "openai",
     "base_url": "https://api.minimax.io/v1",
     "enabled": false,
-    "local": false
+    "local": false,
+    "key_url": "https://platform.minimax.io/user-center/basic-information/interface-key"
   },
   "moonshot": {
     "name": "Moonshot AI (Kimi)",
     "kind": "openai",
     "base_url": "https://api.moonshot.ai/v1",
     "enabled": false,
-    "local": false
+    "local": false,
+    "key_url": "https://platform.moonshot.ai/console/api-keys"
   },
   "qwen": {
     "name": "Alibaba Qwen (Model Studio)",
     "kind": "openai",
     "base_url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
     "enabled": false,
-    "local": false
+    "local": false,
+    "key_url": "https://www.alibabacloud.com/help/en/model-studio/get-api-key"
   },
   "poe": {
     "name": "Poe",
     "kind": "openai",
     "base_url": "https://api.poe.com/v1",
     "enabled": false,
-    "local": false
+    "local": false,
+    "key_url": "https://poe.com/api_key"
   },
   "requesty": {
     "name": "Requesty",
     "kind": "openai",
     "base_url": "https://router.requesty.ai/v1",
     "enabled": false,
-    "local": false
+    "local": false,
+    "key_url": "https://app.requesty.ai/api-keys"
   },
   "unbound": {
-    "name": "Unbound · Gateway",
+    "name": "Unbound (LiteLLM)",
     "kind": "openai",
     "base_url": "http://127.0.0.1:4000/v1",
     "enabled": false,
-    "local": false
+    "local": false,
+    "key_url": "https://www.getunbound.ai/",
+    "gateway": true
   },
   "vercel": {
     "name": "Vercel AI Gateway",
     "kind": "openai",
     "base_url": "https://ai-gateway.vercel.sh/v1",
     "enabled": false,
-    "local": false
+    "local": false,
+    "key_url": "https://vercel.com/docs/ai-gateway/authentication-and-byok/api-keys"
   },
   "zai": {
     "name": "Z.ai (GLM)",
     "kind": "openai",
     "base_url": "https://api.z.ai/api/paas/v4",
     "enabled": false,
-    "local": false
+    "local": false,
+    "key_url": "https://z.ai/manage-apikey/apikey-list"
   },
   "openrouter": {
     "name": "OpenRouter",
@@ -240,14 +263,16 @@
     "enabled": false,
     "local": false,
     "model": "nvidia/nemotron-3.5-super-vl:free",
-    "free_rpm": 20
+    "free_rpm": 20,
+    "key_url": "https://openrouter.ai/settings/keys"
   },
   "anthropic": {
     "name": "Anthropic",
     "kind": "anthropic",
     "base_url": "https://api.anthropic.com/v1",
     "enabled": false,
-    "local": false
+    "local": false,
+    "key_url": "https://platform.claude.com/settings/keys"
   },
   "evren": {
     "name": "Evren API",
@@ -255,6 +280,7 @@
     "base_url": "https://evren-llmapi.ssyz.org.tr/v1",
     "enabled": false,
     "local": false,
-    "concurrency": 3
+    "concurrency": 3,
+    "key_url": "https://evren.ssyz.org.tr/"
   }
 }

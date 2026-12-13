@@ -125,8 +125,37 @@ class Shared:
         return ToolResult(True, "Shared tasks:\n" + self.tasks_text())
 
 
+EXTERNAL = {"codex": "codex", "claude": "claude", "claude-code": "claude", "claude_code": "claude"}
+
+
+async def _external_member(ctx: ToolContext, m: dict, card: dict, push, agent: str, handover: str = "") -> None:
+    """A part done by an installed coding agent (Codex CLI / Claude Code) in the task folder: it edits files itself
+    and its final answer is the part's report."""
+    import dataclasses as _dc
+    from ..tools.registry import TOOLS
+    sub = _dc.replace(ctx, step=lambda kind, data: None)
+    name = {"codex": "Codex CLI", "claude": "Claude Code"}[agent]
+    card.update(model=name, state="running", started=time.time())
+    push()
+    task = (f"{m['task']}\n\nYou are one member of a team working in this folder on: {ctx.goal[:1500]}\n"
+            "Do only your part; other members work on other files at the same time.")
+    try:
+        res = await TOOLS["external_agent"].fn(sub, {"task": task, "agent": agent, "mode": "write", "wait": True}, "")
+    except Exception as e:  # noqa: BLE001 - one member's failure is its report, the team goes on
+        card.update(state="error", report=f"{name} failed: {e}"[:1500], finished=time.time())
+        push()
+        return
+    card.update(state="done" if res.ok else "error", report=res.output[:1500] or "(no report)", finished=time.time())
+    push()
+
+
 async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, shared: Shared) -> None:
     card = board[i]
+    if who := EXTERNAL.get(str(m.get("agent") or "").strip().lower()):
+        from .. import external_agents
+        if who in external_agents.enabled():
+            return await _external_member(ctx, m, card, push, who)
+        card["note"] = f"{who} is not enabled; a pool model does this part"
     titles = [c["title"] for c in board]
     tried: set[str] = set()
     log: list[str] = []  # what this member has done so far, whichever model did it (see the switch below)
@@ -442,8 +471,15 @@ async def run_team(ctx: ToolContext, members: list[dict]) -> ToolResult:
     for m, card in zip(members, board, strict=True):
         if card["state"] == "done":
             continue  # finished in the interrupted task: no model needed
+        if EXTERNAL.get(str(m.get("agent") or "").strip().lower()):
+            continue  # an installed agent (Codex / Claude Code) does this part: no pool model
         if solo:
             card["solo"] = ctx.model
+            continue
+        own = str(m.get("agent") or "").strip()
+        if ":" in own and any(e["model"] == own for e in router.pool()) and router.availability(own)[0]:
+            card["reserved"] = own  # the model the user (Multi-agent mode) or the lead chose for this part
+            taken.setdefault(card["stage"], set()).add(own)
             continue
         mine = taken.setdefault(card["stage"], set())
         mid, _ = await router.pick(m.get("need") or "code", len(m["task"]) // 3 + 4000, exclude=set(mine),

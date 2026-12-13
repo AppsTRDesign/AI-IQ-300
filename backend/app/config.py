@@ -97,6 +97,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "fallback_model": "",  # cloud_fallback: the model used when the selected provider cannot be reached
     # Multi-model (cloud only): pool [{model, tags}], per-agent models, per-provider 5 h / weekly limits.
     "rules": "",  # global rules: added to every chat (project rules live in <project>/AIIQ.md)
+    # Codex CLI / Claude Code installed on this computer, run as agents with the user's own subscription
+    "external_agents": {"codex": {"enabled": False, "path": "", "model": "", "effort": ""},
+                        "claude": {"enabled": False, "path": "", "model": "", "effort": "", "auth": "login"},
+                        "timeout_minutes": 20},
     "multi_model": {"enabled": False, "auto_switch": True, "delegate": True, "prefer_fast": True, "pool": [], "agents": {}, "limits": {}},
     # Model profiles: per-model overrides {model_id: {thinking, vision, streaming, tools, temperature, max_tokens}}.
     "model_profiles": {},
@@ -140,8 +144,29 @@ def _clean(s: dict) -> dict:
     s["providers"] = {k: v for k, v in s["providers"].items() if v}  # None = removed by user
     s["model_profiles"] = {k: v for k, v in (s.get("model_profiles") or {}).items() if v}
     s["mcp_servers"] = {k: v for k, v in (s.get("mcp_servers") or {}).items() if v}
+    # 1.3.6: the separate "agent models" (role -> model) became role tags of the pool. An older assignment is shown
+    # as the tag on that pool entry (added to the pool when it was not there); the first save of the pool replaces it.
+    mm = s.get("multi_model") or {}
+    legacy = {r: m for r, m in (mm.get("agents") or {}).items() if m and isinstance(m, str) and ":" in m}
+    if legacy:
+        pool = [dict(e) if isinstance(e, dict) else {"model": e, "tags": []} for e in mm.get("pool") or []]
+        for role, mid in legacy.items():
+            if (s["providers"].get(mid.partition(":")[0]) or {}).get("local"):
+                continue
+            entry = next((e for e in pool if e.get("model") == mid), None)
+            if entry is None:
+                pool.append(entry := {"model": mid, "tags": []})
+            entry["tags"] = list(dict.fromkeys([*(entry.get("tags") or []), role]))
+        mm["pool"], mm["agents"] = pool, {}
     defaults = DEFAULT_SETTINGS["providers"]
+    # "Anthropic · Gateway" (a LiteLLM proxy placeholder next to the direct Anthropic provider) was removed in 1.3.6:
+    # a saved copy goes too unless the user switched it on.
+    gw = s["providers"].get("anthropic_gateway")
+    if gw is not None and not gw.get("enabled") and gw.get("base_url", "").startswith("http://127.0.0.1:4000"):
+        s["providers"].pop("anthropic_gateway")
     for pid, cfg in s["providers"].items():
+        if str(cfg.get("name", "")).endswith(" · Gateway") and defaults.get(pid, {}).get("gateway"):
+            cfg["name"] = defaults[pid]["name"]  # the old label, saved by an earlier version
         # Migrate settings saved by older versions: the separate 'evren' adapter became OpenAI-compatible,
         # and an empty URL falls back to the documented default address.
         if cfg.get("kind") == "evren":
@@ -199,7 +224,12 @@ def atomic_write(path: Path, text: str) -> None:
 
 def save_settings(patch: dict[str, Any]) -> dict[str, Any]:
     with _lock:
-        merged = _merge(_merge(DEFAULT_SETTINGS, _read(SETTINGS_FILE)), patch)
+        current = _read(SETTINGS_FILE)
+        if "pool" in (patch.get("multi_model") or {}):  # the pool now holds the roles: old assignments are dropped
+            old = (current.get("multi_model") or {}).get("agents") or {}
+            if old:
+                patch = {**patch, "multi_model": {**patch["multi_model"], "agents": {r: None for r in old}}}
+        merged = _merge(_merge(DEFAULT_SETTINGS, current), patch)
         atomic_write(SETTINGS_FILE, json.dumps(merged, indent=2, ensure_ascii=False))
         return _clean(merged)
 
