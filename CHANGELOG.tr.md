@@ -4,6 +4,16 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md) dosyasında.
 
+## v1.3.4 ile gelenler (uzun bir indirme artık modelin süre sınırında öldürülmüyor; büyük dosyalar okunmadan önce tanınıyor)
+
+Uygulamadaki gerçek bir görevden: TÜBİTAK'ın Bilge modelini Ollama'ya kurmak, 5,5 GB'lık bir dosya (Nemotron 3.5 Super 120B).
+
+- **Çalışan indirme modelin süre sınırında öldürülmüyor:** model `curl` komutuna `timeout=600` verdi. Uygulamanın komut sınırından (300 sn) sonra komut arka planda sürdü, ama 600 sn kesin bir sınır olarak kaldı: indirme hâlâ veri alırken %89'da durduruldu ve modelin kaldığı yerden devam ettirmesi gerekti. Artık modelin sınırında hâlâ çıktı veren ya da dosyasını yazan bir iş arka plan işi olarak sürüyor (en fazla 6 saat); hiçbir şey yapmayan bir komut orada yine durduruluyor. Modelin sınırını aşan gerçek bir indirmeyle (bitti, dosyanın tamamı) ve boşta bekleyen bir komutla (sınırında durdu) denetlendi.
+- **Büyük dosyalar hemen tanınıyor:** `fetch_url save=` önce sunucunun bildirdiği boyutu okuyor. 5,5 GB'lık bir dosya bir dakika okunuyor, 500 MB boşa gidiyor ve model yalnızca "larger than 500 MB" alıyordu; artık bir saniyeden kısa sürede duruyor, hiçbir şey indirilmiyor ve modele dosyayı nasıl alacağı söyleniyor: ilerlemesini gösteren, `notify` ile bir arka plan `curl` indirmesi. Açıklaması 500 MB sınırını söylüyor.
+- **Büyük bir dosyanın bağlantısını okumak belleği doldurmuyor:** `save` olmadan bir sayfa okumak yanıtın tamamını belleğe alıp boyutuna sonra bakıyordu; uzantısı belli olmayan çok GB'lık bir dosyanın bağlantısı RAM'e giriyordu. Sayfalar artık 40 MB sınırıyla akış olarak okunuyor (5,5 GB'lık bağlantı: hemen durdu, bellekte 0 MB) ve model indirmeye yönlendiriliyor.
+- **Adım neden başarısız olduğunu söylüyor:** çok büyük dosya, dosya yerine web sayfası döndüren adres ve durdurulan indirme için ayrı satırlar var; hepsi artık "sunucu hatası ya da erişim yok" demiyor.
+- **Sunucu listesi:** bir arka plan işinin 6 saatlik üst sınırı artık "360 dk sonra kapanır" olarak görünmüyor; işin kendi kısa sınırı ve sunucularınki görünmeye devam ediyor.
+
 ## v1.3.3 ile gelenler (ilerlemesi görünen, iptal edilip kaldırılabilen GitHub içe aktarma; anahtarına uyan uzaktan kontrol ayarları; tünel üzerinden oturum açma geri dönüşleri)
 
 Bağlantılar ve Uzaktan kontrol sayfalarının kullanımından çıkan düzeltmeler; her biri uygulamanın ayrı bir test kopyasında (kendi verisiyle), uzaktan olanlar gerçek bir Cloudflare tüneli üzerinden canlı denendi.

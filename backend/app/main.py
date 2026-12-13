@@ -2078,7 +2078,7 @@ async def servers():
         m = next((m for ln in reversed(list(p.tail)) if (m := _URL_IN_LOG.search(ln))), None)
         port = int(m.group(1)) if m else _port_of(p.label or " ".join(p.argv))
         procs.append({"id": p.id, "label": p.label or Path(p.argv[-1]).name, "owner": p.owner, "started": p.started,
-                      "expires_at": p.expires_at, "port": port, "url": f"http://localhost:{port}/" if port else ""})
+                      "expires_at": p.expires_at, "job": p.job, "port": port, "url": f"http://localhost:{port}/" if port else ""})
     sites = []
     if wsl.windows():
         st = wsl.load()

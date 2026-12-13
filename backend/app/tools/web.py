@@ -641,6 +641,15 @@ DOC_TYPES = re.compile(r"pdf|msword|officedocument|opendocument|ms-excel|ms-powe
 MAX_DOC_BYTES = 40_000_000
 
 
+def _too_large_to_read(url: str, status: int, size: int) -> dict:
+    what = f"{size / 1024 ** 3:.1f} GB" if size >= 1024 ** 3 else f"{size / 1024 ** 2:.0f} MB" if size else "over 40 MB"
+    name = re.sub(r"[?#].*", "", url).rstrip("/").rsplit("/", 1)[-1] or "file"
+    return {"ok": False, "url": url, "status": status, "error":
+            f"too large to read ({what}; reading takes 40 MB at most): this is a file to download, nothing was read. "
+            f"Up to 500 MB: fetch_url save=\"{name}\". Bigger: run with notify=true, command curl.exe -L --fail -o "
+            f"\"{name}\" \"{url}\" (it shows its progress)."}
+
+
 async def read_doc_bytes(data: bytes, name: str, query: str = "", max_chars: int = 14000) -> tuple[str, str]:
     """A downloaded document as page-labelled text (OCR for scans), plus its title."""
     from . import docread
@@ -710,9 +719,25 @@ async def fetch(url: str, max_chars: int = 8000, query: str = "", start_index: i
     ext = Path(urlparse(url).path).suffix.lower()
     try:
         async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers=headers_for(url)) as c:
-            r = await c.get(url)
+            # Streamed with a cap: the whole answer used to be read into memory first and its size checked after,
+            # so a link to a multi-GB file (a model, a disk image) without a telling extension filled the RAM.
+            async with c.stream("GET", url) as r:
+                ctype = r.headers.get("content-type", "")
+                try:
+                    total = int(r.headers.get("content-length") or 0)
+                except ValueError:
+                    total = 0
+                if total > MAX_DOC_BYTES and "html" not in ctype and r.status_code < 400:
+                    return _too_large_to_read(url, r.status_code, total)
+                buf = bytearray()
+                async for chunk in r.aiter_bytes(1 << 16):
+                    buf += chunk
+                    if len(buf) > MAX_DOC_BYTES:
+                        if "html" not in ctype and r.status_code < 400:
+                            return _too_large_to_read(url, r.status_code, total)
+                        break  # a huge HTML page: the first 40 MB are plenty
+                r._content = bytes(buf)  # r.text / r.content below read this
             status, html = r.status_code, r.text
-            ctype = r.headers.get("content-type", "")
             if status < 400 and (DOC_TYPES.search(ctype) or (ext in DOC_EXTS and "html" not in ctype)):
                 if start_index:
                     return {"ok": False, "url": str(r.url), "status": status,

@@ -95,7 +95,9 @@ async def web_search(ctx, args, body):
       {"url": S("https:// URL"), "query": S("Optional: what to look for in a long document"),
        "start_index": {"type": "integer", "minimum": 0, "description": "Read the next portion of plain text using its reported offset"},
        "save": S("Optional: download the file to this path in the working folder instead of reading it (zip, "
-                 "installer, image, any binary). Archives and binaries are saved automatically.")}, required=("url",))
+                 "installer, image, any binary). Archives and binaries are saved automatically. At most 500 MB: a "
+                 "bigger file (a model .gguf / .safetensors, a disk image) goes with run: curl.exe -L --fail -o "
+                 "<file> <url>, notify=true, which shows its progress")}, required=("url",))
 async def fetch_url(ctx, args, body):
     from . import web
     url = args.get("url") or body.strip()
@@ -155,8 +157,21 @@ BINARY_SAVE = re.compile(r"\.(pdf|zip|7z|rar|gz|tgz|tar|exe|msi|dmg|apk|whl|jar|
                          r"ogg|webm|mov|docx|xlsx|pptx|onnx|gguf|bin|safetensors|ttf|otf|woff2?)$", re.I)
 
 
+SAVE_MAX = 500 * 1024 * 1024
+
+
+def _too_large(url: str, target, size: int = 0) -> ToolResult:
+    """The way on for a file over fetch_url's limit. The size the server reports is checked before anything is read:
+    a 5.5 GB model file used to be read for a minute, 500 MB thrown away, with only "larger than 500 MB" to go on."""
+    what = f"{size / 1024 ** 3:.1f} GB" if size >= 1024 ** 3 else f"{size / 1024 ** 2:.0f} MB" if size else "over 500 MB"
+    return ToolResult(False, f"download failed: too large for fetch_url ({what}; it saves at most 500 MB) - nothing "
+                             f"was saved. Download it as a background job instead: run with notify=true, command "
+                             f"curl.exe -L --fail -o \"{target.name}\" \"{url}\" (the progress bar shows size, speed "
+                             f"and time left; the task goes on meanwhile).", {"too_large": True, "size": size})
+
+
 async def _download(ctx, url: str, save: str) -> ToolResult:
-    """fetch_url save=...: the file at the URL into the working folder (streamed, 500 MB at most)."""
+    """fetch_url save=...: the file at the URL into the working folder (streamed, SAVE_MAX at most)."""
     import httpx
     target = _path(ctx, save)
     if msg := await gate(ctx, {"tool": "write_file", "path": str(target), "sha": hashlib.sha256(url.encode()).hexdigest()[:16]},
@@ -171,6 +186,12 @@ async def _download(ctx, url: str, save: str) -> ToolResult:
             async with c.stream("GET", url) as r:
                 if r.status_code >= 400:
                     return ToolResult(False, f"download failed: HTTP {r.status_code} for {url}")
+                try:
+                    total = int(r.headers.get("content-length") or 0)
+                except ValueError:
+                    total = 0
+                if total > SAVE_MAX:
+                    return _too_large(url, target, total)
                 ctype = r.headers.get("content-type", "").lower()
                 if (ctype.startswith(("text/html", "application/json")) and BINARY_SAVE.search(target.name)):
                     # a sign-in / error page saved under a .pdf / .zip name would replace a good file with junk
@@ -180,12 +201,18 @@ async def _download(ctx, url: str, save: str) -> ToolResult:
                 with open(tmp, "wb") as f:
                     async for chunk in r.aiter_bytes(1 << 16):
                         size += len(chunk)
-                        if size > 500 * 1024 * 1024:
-                            raise ValueError("larger than 500 MB")
+                        if size > SAVE_MAX:
+                            raise OverflowError
                         if ctx.cancel.is_set():
-                            raise ValueError("stopped")
+                            raise InterruptedError
                         f.write(chunk)
         tmp.replace(target)
+    except InterruptedError:
+        tmp.unlink(missing_ok=True)
+        return ToolResult(False, "download stopped: the task was stopped - nothing was saved.")
+    except OverflowError:  # no size given by the server: found out while reading
+        tmp.unlink(missing_ok=True)
+        return _too_large(url, target)
     except Exception as e:  # noqa: BLE001
         tmp.unlink(missing_ok=True)
         return ToolResult(False, f"download failed: {type(e).__name__}: {str(e)[:200]}")

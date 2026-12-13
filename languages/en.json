@@ -2842,5 +2842,7 @@
   "rc_needs_on": "These settings are available while remote control is on.",
   "rc_tunnel_off": "Off (turn remote control on first)",
   "rc_tunnel_starting": "Opening the tunnel, getting the address…",
-  "rc_tunnel_callbacks": "This https address is also the suggested address for the sign-in callbacks in Connections (Google, MCP OAuth)."
+  "rc_tunnel_callbacks": "This https address is also the suggested address for the sign-in callbacks in Connections (Google, MCP OAuth).",
+  "te_too_large": "The file is too large to read or save here; nothing was downloaded. The model gets it with a background download that shows its progress.",
+  "te_not_file": "The address answered a web page (a sign-in or error page) instead of the file; nothing was saved."
 }

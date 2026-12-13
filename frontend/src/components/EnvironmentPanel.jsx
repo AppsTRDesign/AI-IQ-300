@@ -727,7 +727,8 @@ function ServersSection({ list, reload }) {
           </span>
           {s.kind === "site" && (s.stopped ? <span className="text-[11px] text-subtle">{t("env_site_paused")}</span>
             : !s.up && <span className="text-[11px] text-warn">{t("env_site_down")}</span>)}
-          {s.expires_at && <span className="text-[11px] text-warn">{t("stops_in", { m: Math.max(1, Math.ceil((s.expires_at - Date.now() / 1000) / 60)) })}</span>}
+          {/* a background job's 6-hour cap is no warning; its own short limit (and a server's) is */}
+          {s.expires_at && !(s.job && s.expires_at - Date.now() / 1000 > 3600) && <span className="text-[11px] text-warn">{t("stops_in", { m: Math.max(1, Math.ceil((s.expires_at - Date.now() / 1000) / 60)) })}</span>}
           {s.url && !s.stopped && <button onClick={() => open(s.url)} title={t("env_open_page")}
             className="shrink-0 rounded px-1 font-mono text-[11.5px] text-muted hover:bg-hover hover:text-fg">localhost:{s.port}</button>}
           {s.stopped ? (

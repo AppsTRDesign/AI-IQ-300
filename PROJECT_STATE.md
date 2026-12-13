@@ -7,10 +7,10 @@ A full-scale software development and command center: autonomous, multi-agent, w
 
 ## Current State
 - **Date:** 2026-12-12
-- **Current version:** v1.3.3 (2026-12-13; `VERSION`, asset `AI_IQ_300_v1.3.3.zip`).
+- **Current version:** v1.3.4 (2026-12-13; `VERSION`, asset `AI_IQ_300_v1.3.4.zip`).
 - **`eval/`:** `eval/agents-benchmark/` (AI IQ 300 against Cline, OpenCode, Roo Code and Continue; every run in its own folder under `runs/`, findings in FINDINGS / FINDINGS2 / FINDINGS3, EN and TR) and `eval/kv-cache/` (prompt-cache measurements of local models).
 - **Active task:** none open. Every run-dependent item of FINDINGS3 is closed (§19); F13 (whether two NVIDIA keys share one quota) can only be checked in the account. The 429 wait from the server (N2) is in place but not yet run live.
-- **Last release:** v1.3.3, GitHub import with progress, cancel and remove, remote control settings that follow its switch, sign-in callbacks through the tunnel. v1.3.2, background jobs next to the task (Stop keeps them, Continue waits for them, progress bar), research answers checked against their sources, prompt cache from the first request on every provider. v1.3.1, no false "last command failed" over a delivered result, soft model time limits. v1.3.0, benchmark against four agents (round 3: 120B 95.2, 550B 89.3, the highest mean score with both models), every finding of rounds 2 and 3 fixed, 429 waits follow the server. v1.2.0, local models keep what they already read. v1.1.0, agent benchmark against Cline (550B 97.1 vs 87.9, 120B 99.8 vs 91.4).
+- **Last release:** v1.3.4, a working download is not killed at the model's time limit, large files recognised before reading. v1.3.3, GitHub import with progress, cancel and remove, remote control settings that follow its switch, sign-in callbacks through the tunnel. v1.3.2, background jobs next to the task (Stop keeps them, Continue waits for them, progress bar), research answers checked against their sources, prompt cache from the first request on every provider. v1.3.1, no false "last command failed" over a delivered result, soft model time limits. v1.3.0, benchmark against four agents (round 3: 120B 95.2, 550B 89.3, the highest mean score with both models), every finding of rounds 2 and 3 fixed, 429 waits follow the server. v1.2.0, local models keep what they already read. v1.1.0, agent benchmark against Cline (550B 97.1 vs 87.9, 120B 99.8 vs 91.4).
 - **Recent releases:**
   - v0.26.0: Workflow Studio, community files
   - v0.25.2: MCP Try tool picker works again, About roadmap up to date
@@ -43,6 +43,11 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - toggle popovers, a drawing pad, folder upload and goal mode
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
+
+## v1.3.4 (2026-12-13): model time limit no longer kills a working job, large files before reading
+- **Jobs:** `process_manager._expire`: at `keep_for` (the model's `timeout` past the app's limit) a job still working (`_still_working`: output in 15 s or 256 KB of folder growth in 5 s) goes on under `JOB_MAX_HOURS`; an idle one is stopped as before. `/api/servers` sends `job`; `EnvironmentPanel` hides a job's cap over an hour.
+- **Downloads:** `web_tools._download` checks `Content-Length` against `SAVE_MAX` (500 MB) before reading, `_too_large` names the size and the background `curl` command; stop gives "download stopped". `web.fetch` streams with the `MAX_DOC_BYTES` cap (`_too_large_to_read`). `errors.js`: `te_too_large`, `te_not_file`, stopped → `te_blocked`.
+- **Measured:** local server: 5.5 GB save 0.36 s (was about 60 s and 500 MB), no-length 700 MB stopped at 500 MB, 5.5 GB read 0.19 s and 0 MB held, page and small file unchanged; process manager with app limit 8 s and model limit 20 s: a 40 s download finished whole, an idle command stopped at 20 s. 1149 tests pass.
 
 ## v1.3.3 (2026-12-13): GitHub import progress, remote control switches, tunnel callbacks
 - **GitHub import:** `connections.github_import` starts `git clone --progress` in the background (`_IMPORTS`, `_clone`, `_GIT_PROG` phases weighted into one percent); `GET /api/connections/github/imports`, `POST .../import/cancel` (`_kill_tree`: `taskkill /T` on Windows, Git's `git.exe` is a wrapper), `_remove_dir` retries; `POST /api/connections/github/remove` (`github_remove`: files deleted only inside `PROJECTS_DIR`). `ConnectionsPane` `GitHubRepos`: row bar, cancel, open, remove panel, in-place list updates; `GitHubProjects` checks only new projects after an event.

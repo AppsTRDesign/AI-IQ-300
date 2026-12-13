@@ -398,8 +398,8 @@ class ProcessManager:
                         continue
                     if info.keep_for:
                         # the model gave it longer than the app's limit: it goes on as a background job until then
-                        info.tail.append(f"[still running after {int(now - t0)} s: moved to the background, may run "
-                                         f"up to {int(info.keep_for)} s]")
+                        info.tail.append(f"[still running after {int(now - t0)} s: moved to the background; at its "
+                                         f"limit of {int(info.keep_for)} s it is stopped only if it no longer works]")
                         self.detach(info)
                         info.expires_at = info.started + info.keep_for
                         continue
@@ -540,9 +540,28 @@ class ProcessManager:
                 p.expiry_task = asyncio.create_task(self._expire(p))
         return out
 
+    async def _still_working(self, info: ProcInfo) -> bool:
+        """Output in the last 15 s, or its folder grew by 256 KB in 5 s (a download writing its file)."""
+        if info.last_output and time.monotonic() - info.last_output < 15:
+            return True
+        before = await asyncio.to_thread(tree_bytes, info.cwd)
+        await asyncio.sleep(5)
+        after = await asyncio.to_thread(tree_bytes, info.cwd)
+        return before is not None and after is not None and after - before > 256 * 1024
+
     async def _expire(self, info: ProcInfo) -> None:
         while info.state == "running":
             if info.expires_at is not None and time.time() >= info.expires_at:
+                if info.keep_for and info.job and await self._still_working(info):
+                    # The model's own time limit (timeout=600) is a guess, like the app's command limit: a download
+                    # still writing at 54 % was going to be killed at 600 s with 5 minutes left. Still working, it
+                    # goes on as a background job under the job cap instead.
+                    info.tail.append(f"[still working at its time limit of {int(info.keep_for)} s: it keeps running "
+                                     f"as a background job (up to {JOB_MAX_HOURS} h)]")
+                    info.keep_for = None
+                    info.expires_at = info.started + JOB_MAX_HOURS * 3600
+                    self._emit(info, "state", state=info.state, expires_at=info.expires_at)
+                    continue
                 info.tail.append(f"[stopped automatically: its time limit of {int(info.keep_for)} s ran out]"
                                  if info.keep_for else
                                  f"[stopped automatically: the background job ran over {JOB_MAX_HOURS} h]" if info.job

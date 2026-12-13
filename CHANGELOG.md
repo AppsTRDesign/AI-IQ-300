@@ -4,6 +4,16 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](PROJECT_STATE.md).
 
+## New in v1.3.4 (a long download is no longer killed at the model's time limit; large files are recognised before they are read)
+
+From a real task in the app: install TÜBİTAK's Bilge model in Ollama, a 5.5 GB file (Nemotron 3.5 Super 120B).
+
+- **A working download is not killed at the model's time limit:** the model gave its `curl` command `timeout=600`. Past the app's command limit (300 s) the command went on in the background, but 600 s stayed a hard limit: the download was stopped at 89 % while it was still receiving, and the model had to resume it. Now, at the model's limit, a job that still prints or still writes its file goes on as a background job (up to 6 hours); a command that does nothing is still stopped there. Checked with a real download that outlives the model's limit (it finished, the whole file) and an idle command (stopped at its limit).
+- **Large files are recognised at once:** `fetch_url save=` reads the size the server reports first. A 5.5 GB file used to be read for a minute, 500 MB thrown away, and the model got only "larger than 500 MB"; now it stops in under a second, nothing is downloaded, and the model is told how to get it: a background `curl` with `notify`, which shows its progress. Its description names the 500 MB limit.
+- **Reading a link to a big file no longer fills the memory:** reading a page without `save` loaded the whole answer into memory and checked its size after; a link to a multi-GB file without a telling extension went into the RAM. Pages are now streamed with a 40 MB cap (a 5.5 GB link: stopped at once, 0 MB held), and the model is pointed to the download.
+- **The step says why it failed:** a file too large, an address that answered a web page instead of the file, and a stopped download each have their own line; they no longer all say "server error or no access".
+- **Server list:** a background job's 6-hour cap no longer shows as "closes in 360 min"; its own short limit and a server's still show.
+
 ## New in v1.3.3 (GitHub import with progress, cancel and remove; remote control settings that follow its switch; sign-in callbacks through the tunnel)
 
 Fixes from using the Connections and Remote control pages; each was tried live on a separate test copy of the app (its own data), the remote ones through a real Cloudflare tunnel.

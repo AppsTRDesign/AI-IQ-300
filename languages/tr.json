@@ -2842,5 +2842,7 @@
   "rc_needs_on": "Bu ayarlar uzaktan kontrol açıkken kullanılabilir.",
   "rc_tunnel_off": "Kapalı (önce uzaktan kontrolü açın)",
   "rc_tunnel_starting": "Tünel açılıyor, adres alınıyor…",
-  "rc_tunnel_callbacks": "Bu https adres, Bağlantılar'daki oturum açma geri dönüşleri (Google, MCP OAuth) için de önerilen adres olarak kullanılır."
+  "rc_tunnel_callbacks": "Bu https adres, Bağlantılar'daki oturum açma geri dönüşleri (Google, MCP OAuth) için de önerilen adres olarak kullanılır.",
+  "te_too_large": "Dosya burada okunamayacak ya da kaydedilemeyecek kadar büyük; hiçbir şey indirilmedi. Model onu ilerlemesi görünen bir arka plan indirmesiyle alıyor.",
+  "te_not_file": "Adres dosya yerine bir web sayfası döndürdü (oturum açma ya da hata sayfası); hiçbir şey kaydedilmedi."
 }
