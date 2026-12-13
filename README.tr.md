@@ -86,7 +86,7 @@ AI IQ 300 iki modelde de en yüksek ortalama puana, 120B'de 100K token başına 
 | [Koşu 4](eval/agents-benchmark/runs/2026-12-10_0420_after-findings-31-35/report/REPORT.tr.md) | 2026-12-10 | 12, Cline ile | Nemotron 3 Ultra 550B | **97,1** | Cline 87,9 |
 | | | | Nemotron 3.5 Super 120B | **99,8** | Cline 91,4 |
 
-Bütün koşular: [runs/INDEX.tr.md](eval/agents-benchmark/runs/INDEX.tr.md) · yöntem: [METHODOLOGY.tr.md](eval/agents-benchmark/METHODOLOGY.tr.md) · nasıl çalıştırılır: [eval/agents-benchmark](eval/agents-benchmark/README.tr.md) · her turun bulguları ve onarımları: [FINDINGS.tr.md](eval/agents-benchmark/FINDINGS.tr.md) (1-2. turlar) · [FINDINGS2.tr.md](eval/agents-benchmark/FINDINGS2.tr.md) (beş ajanlı 2. tur) · [FINDINGS3.tr.md](eval/agents-benchmark/FINDINGS3.tr.md) (3. tur ve son denetimler)
+Bütün koşular: [runs/INDEX.tr.md](eval/agents-benchmark/runs/INDEX.tr.md) · yöntem: [METHODOLOGY.tr.md](eval/agents-benchmark/METHODOLOGY.tr.md) · nasıl çalıştırılır: [eval/agents-benchmark](eval/agents-benchmark/README.tr.md) · her turun bulguları ve onarımları: [FINDINGS.tr.md](eval/agents-benchmark/FINDINGS.tr.md) (1-2. turlar) · [FINDINGS2.tr.md](eval/agents-benchmark/FINDINGS2.tr.md) (beş ajanlı 2. tur) · [FINDINGS3.tr.md](eval/agents-benchmark/FINDINGS3.tr.md) (3. tur ve son denetimler) · [FINDINGS4.tr.md](eval/agents-benchmark/FINDINGS4.tr.md) (v1.3.2: araştırma kanıtı, istem önbelleği, arka plan işleri; `f4` koşuları 1.3.1 gösterir, çünkü sürüm numarası yükseltilmeden önce v1.3.2 geliştirme koduyla koştular)
 
 ## 🎬 Tanıtım videosu
 

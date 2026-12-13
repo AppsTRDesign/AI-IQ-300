@@ -86,7 +86,7 @@ AI IQ 300 has the highest mean score with both models and the most points per 10
 | [Run 4](eval/agents-benchmark/runs/2026-12-10_0420_after-findings-31-35/report/REPORT.md) | 2026-12-10 | 12, with Cline | Nemotron 3 Ultra 550B | **97.1** | Cline 87.9 |
 | | | | Nemotron 3.5 Super 120B | **99.8** | Cline 91.4 |
 
-Every run: [runs/INDEX.md](eval/agents-benchmark/runs/INDEX.md) · method: [METHODOLOGY.md](eval/agents-benchmark/METHODOLOGY.md) · how to run it: [eval/agents-benchmark](eval/agents-benchmark/README.md) · what each round found and how it was fixed: [FINDINGS.md](eval/agents-benchmark/FINDINGS.md) (rounds 1-2) · [FINDINGS2.md](eval/agents-benchmark/FINDINGS2.md) (round 2, five agents) · [FINDINGS3.md](eval/agents-benchmark/FINDINGS3.md) (round 3 and the final checks)
+Every run: [runs/INDEX.md](eval/agents-benchmark/runs/INDEX.md) · method: [METHODOLOGY.md](eval/agents-benchmark/METHODOLOGY.md) · how to run it: [eval/agents-benchmark](eval/agents-benchmark/README.md) · what each round found and how it was fixed: [FINDINGS.md](eval/agents-benchmark/FINDINGS.md) (rounds 1-2) · [FINDINGS2.md](eval/agents-benchmark/FINDINGS2.md) (round 2, five agents) · [FINDINGS3.md](eval/agents-benchmark/FINDINGS3.md) (round 3 and the final checks) · [FINDINGS4.md](eval/agents-benchmark/FINDINGS4.md) (v1.3.2: research evidence, prompt cache, background jobs; its `f4` runs show 1.3.1 because they ran on the v1.3.2 development code before the version number was raised)
 
 ## 🎬 Promo video
 
