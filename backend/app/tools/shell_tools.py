@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from .. import policy
 from ..config import load_settings
-from ..process_manager import manager
+from ..process_manager import JOB_MAX_HOURS, manager
 
 from .registry import S, SHELLS, ToolContext, ToolResult, _path, _rel, clip, gate, tool  # noqa: F401
 
@@ -601,10 +601,18 @@ async def _spawn(ctx: ToolContext, args: dict, body: str, background: bool):
         argv = build_argv(ctx, shell, command)
     ctx.commands.append(command)
     limit = float(load_settings()["agent"]["command_timeout"])
-    timeout = None if background else float(args.get("timeout") or limit)
-    # the model's own timeout is soft: a command still working gets up to the app's limit (process_manager._supervise)
+    try:
+        asked = float(args.get("timeout") or limit)
+    except (TypeError, ValueError):
+        asked = limit
+    # the model's own timeout is soft: a command still working gets up to the app's limit (process_manager._supervise).
+    # A longer one than the app's limit is not waited for in the foreground: at the limit the command becomes a
+    # background job that may run until the model's time (timeout=600 on a 6-minute download held the task and the
+    # chat for the whole download, live test 2026-12-13); the model waits for it with process wait=N.
+    timeout = None if background else min(asked, limit)
     info = await manager.start(argv, str(cwd), env, owner=ctx.owner or ctx.run_id, timeout=timeout,
-                               background=background, label=command, hard_timeout=None if background else limit)
+                               background=background, label=command, hard_timeout=None if background else limit,
+                               keep_for=asked if not background and asked > limit else None)
     # (No extra "process" step: the start tool's own step already shows the command; the copy appeared as a second,
     # untitled "Process started" line in the trace and the steps export.)
     return info, None
@@ -674,7 +682,9 @@ def error_context(ctx, out: str) -> str:
       "report is the evidence; a test file run as a plain script that prints nothing proves nothing.",
       {"command": S("Command line or script source"), "shell": S("Interpreter", enum=SHELLS),
        "argv": {"type": "array", "items": {"type": "string"}, "description": "Program and arguments, run without a shell"},
-       "cwd": S("Working directory, default '.'"), "timeout": {"type": "integer", "description": "Seconds"}},
+       "cwd": S("Working directory, default '.'"), "timeout": {"type": "integer", "description": "Seconds"},
+       "notify": {"type": "boolean", "description": "Long job (large download, install): if it is still running when "
+                  "this task ends, the app wakes this chat when it finishes, so you continue then"}},
       main="command", required=())
 async def run(ctx, args, body):
     # The app's own folders stay out of git in the work folder (also right after a `git init` of this very call,
@@ -752,16 +762,29 @@ async def _run_body(ctx, args, body):
                 # the wrong process and ran the build again over the running one. It goes on until it ends (or
                 # stays silent too long).
                 serving = 0
-            if serving or idle >= RUN_IDLE_DETACH:
+            steered = bool(getattr(ctx, "steer_list", None)) and time.time() - t0 >= 5
+            if serving or idle >= RUN_IDLE_DETACH or info.background or steered:
+                # a message from the user while a long command runs: the command goes on in the background and the
+                # model reads the message now (it used to wait until the command ended)
+                why = (" and the user sent a new message (read it and do it now)" if steered else
+                       "" if info.background else f" with no output for {int(idle)} s") if not serving else \
+                    f" and serves HTTP on port {serving}"
                 manager.detach(info)
-                detached = (f"\n[App note: this command is still running after {int(time.time() - t0)} s"
-                            + (f" and serves HTTP on port {serving}" if serving else f" with no output for {int(idle)} s")
-                            + f"; it was moved to the background as process_id={info.id} so the task is not blocked. "
-                            "Check it with process id=" + info.id + ", stop it with stop id=" + info.id
-                            + (f". It is a server: use it now (web_screenshot / fetch_url http://127.0.0.1:{serving})."
-                               + _ipv4_only_note(serving).replace("\n", " ") + "]"
-                               if serving else ". Read its output later with process id=" + info.id
-                               + " before running it again.]"))
+                if _truthy(args.get("notify")):
+                    info.notify = True
+                detached = (f"\n[App note: this command is still running after {int(time.time() - t0)} s{why}; it "
+                            f"was moved to the background as process_id={info.id} (an app id, not an OS PID) and keeps "
+                            "running after this task. "
+                            + (f"It is a server: use it now (web_screenshot / fetch_url http://127.0.0.1:{serving})."
+                               + _ipv4_only_note(serving).replace("\n", " ") + f" Stop it with stop id={info.id}.]"
+                               if serving else
+                               f"Before any step that needs its result, wait for it: process id={info.id} wait=600 "
+                               "(returns when it ends, with its exit code; call again if it is still running). Do "
+                               "other independent work meanwhile, never run it again or use its files while it runs"
+                               + (". The app wakes this chat when it ends, also after this task." if info.notify else
+                                  f"; process id={info.id} notify=true wakes this chat when it ends, also after this "
+                                  "task.")
+                               + f" Stop it with stop id={info.id}.]"))
                 break
     except asyncio.CancelledError:  # the task was stopped while the command ran: never leave it running
         await asyncio.shield(manager.stop(info.id))
@@ -1096,6 +1119,8 @@ async def wait_port(info, port: int | None, limit: float, why: str) -> tuple[str
       "(or exits), with its process id and first output; it keeps running after this call.",
       {"command": S("Command line"), "shell": S("Interpreter", enum=SHELLS), "cwd": S("Working directory"),
        "lifetime": S("task (default, includes testing) or session if the user wants the server left running", enum=["task", "session"]),
+       "notify": {"type": "boolean", "description": "A long job, not a server (download, install, build): it keeps "
+                  "running after this task and the app wakes this chat when it ends"},
        "argv": {"type": "array", "items": {"type": "string"}, "description": "Program and arguments, run without a shell"}},
       main="command", required=())
 async def start(ctx, args, body):
@@ -1157,6 +1182,12 @@ async def start(ctx, args, body):
     if denied:
         return denied
     info.lifetime = "session" if args.get("lifetime") == "session" else "task"
+    job = _truthy(args.get("notify")) and not SERVER_CMD.search(command_line(command))
+    if job:  # a long job started on purpose: it outlives the task and wakes the chat when it ends (agents.jobs)
+        info.lifetime, info.job, info.notify = "session", True, True
+        info.expires_at = time.time() + JOB_MAX_HOURS * 3600
+        info.expiry_task = asyncio.create_task(manager._expire(info))
+        manager._emit(info, "state", state=info.state, background=True, job=True)
     why = await wait_ready(info)
     server = bool(SERVER_CMD.search(command_line(command)) or _port_of(command_line(command)))
     port_note = ""
@@ -1179,6 +1210,9 @@ async def start(ctx, args, body):
         if info.state == "running" else ""
     if info.lifetime == "task" and info.state == "running":
         note = "\nThe app will stop this temporary process when the task ends."
+    if job and info.state == "running":
+        note = (f"\nA background job: it keeps running after this task and the app wakes this chat when it ends. Wait "
+                f"for it with process id={info.id} wait=600 before a step that needs it; stop it with stop id={info.id}.")
     return ToolResult(ok, f"{restarted}process_id={info.id} state={info.state} ({why}) cwd={_rel(ctx, Path(info.cwd))}\n"
                           f"{clip(chr(10).join(info.tail), 3000)}{port_note}{note}",
                       {"process_id": info.id, "ready": why, "listening": why.startswith("ready: port") if server else None})
@@ -1219,6 +1253,10 @@ def _script_text(p) -> str:
 
 def _port_of(command: str) -> int | None:
     """The port a server command asks for (php -S host:8000, --port 3000, -p 5173, PORT=8080, --urls http://..:5000)."""
+    if not SERVER_CMD.search(command):
+        # an address the command connects to is not a port it serves on: `curl -o x http://127.0.0.1:8253/model.bin`
+        # given to start was refused with "port 8253 is already in use" (live test 2026-12-13)
+        command = re.sub(r"\bhttps?://\S+", " ", command)
     m = (re.search(r"(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::\]|\*)?:(\d{2,5})(?!\d)", command)
          or re.search(r"(?:--port|--http-port|--listen|-p|-l|PORT=)[ =]?(\d{2,5})(?!\d)", command)
          # python -m http.server 8080 (the port is a bare argument: it was not seen, a second server started on a
@@ -1237,6 +1275,77 @@ def _port_busy(port: int) -> bool:
         except OSError:
             continue
     return False
+
+
+def _truthy(v) -> bool:
+    return v is True or str(v).strip().lower() in ("1", "true", "yes", "on")
+
+
+def _proc_view(info) -> str:
+    """State, exit code, progress and the latest output lines of a background process."""
+    tail = tidy_ps_errors("\n".join(list(info.tail)[-20:]))
+    mins = (time.time() - info.started) / 60
+    head = (f"process_id={info.id} state={info.state}"
+            + (f" exit_code={info.exit_code}" if info.state != "running" else "")
+            + f" ({mins:.1f} min) command: {(info.label or ' '.join(info.argv))[:160]}")
+    prog = (f"\nprogress: {info.pct:.0f}%" if info.pct is not None else "") + \
+           (f"\nlatest progress line: {info.progress[-200:]}" if info.progress else "")
+    return f"{head}{prog}\n{clip(tail, 3000)}"
+
+
+@tool("process", '<tool name="process" id="PROCESS_ID" wait="600"></tool>',
+      "A background process of this chat (one moved to the background, or started with start): its state, exit code, "
+      "progress and latest output. wait=N waits up to N seconds (max 1800) for it to end - use it before a step that "
+      "needs a download / install / build to be complete. notify=true: if it is still running when this task ends, "
+      "the app wakes this chat when it finishes so you continue then (for long jobs; say so to the user).",
+      {"id": S("Process id"), "wait": {"type": "integer", "description": "Seconds to wait for it to end (0-1800)"},
+       "notify": {"type": "boolean", "description": "Wake this chat when it ends (if this task has ended by then)"}},
+      main="id", required=("id",))
+async def process(ctx, args, body):
+    pid = str(args.get("id") or body or "").strip()
+    chat = (ctx.owner or "").split(":")[0]
+    info = manager.procs.get(pid)
+    if info is None or (chat and not info.owner.startswith(chat + ":") and info.owner != chat):
+        mine = [p for p in manager.procs.values() if chat and p.owner.startswith(chat)][-6:]
+        return ToolResult(False, f"no process {pid!r} in this chat. Its processes: "
+                                 + (", ".join(f"{p.id} ({p.state}, {(p.label or ' '.join(p.argv))[-50:]})" for p in mine)
+                                    or "none"))
+    if _truthy(args.get("notify")) and info.state == "running":
+        info.notify = True
+        if not info.background:
+            manager.detach(info)
+        manager._emit(info, "state", state=info.state, background=True, job=True)
+    try:
+        wait = max(0.0, min(1800.0, float(args.get("wait") or 0)))
+    except (TypeError, ValueError):
+        wait = 0.0
+    steered = False
+    if wait and info.state == "running":
+        # Waited in 1 s slices: a message the user sends meanwhile ends the wait (the job goes on). The message
+        # "research X until the download is done" sat queued for the whole wait=300 (live test 2026-12-13).
+        end = time.monotonic() + wait
+        while info.state == "running" and not ctx.cancel.is_set() and time.monotonic() < end:
+            if getattr(ctx, "steer_list", None):
+                steered = True
+                break
+            try:
+                await asyncio.wait_for(asyncio.shield(info.done.wait()), min(1.0, max(0.05, end - time.monotonic())))
+            except asyncio.TimeoutError:
+                pass
+    view = _proc_view(info)
+    if steered and info.state == "running":
+        view += (f"\n[Stopped waiting: the user sent a new message. Read it and do it now; the job keeps running in the "
+                 f"background. Wait for it later with process id={info.id} wait=600 before a step that needs it.]")
+        return ToolResult(True, view, {"process_id": info.id, "state": "running", "pct": info.pct, "steered": True})
+    if info.state == "running":
+        view += ("\n[Still running" + (f" after waiting {int(wait)} s" if wait else "") + ". Wait again with "
+                 f"process id={info.id} wait=600, or go on with independent work"
+                 + ("; the app wakes this chat when it ends." if info.notify else
+                    f"; notify=true wakes this chat when it ends.") + "]")
+        return ToolResult(True, view, {"process_id": info.id, "state": "running", "pct": info.pct})
+    info.__dict__["reported"] = True  # its end is in this result: no separate "job ended" note at the next turn
+    return ToolResult(info.state == "exited", view, {"process_id": info.id, "state": info.state,
+                                                     "exit_code": info.exit_code})
 
 
 @tool("stop", '<tool name="stop" id="PROCESS_ID"></tool>',
@@ -1259,6 +1368,9 @@ async def stop(ctx, args, body):
         ok = all([await manager.stop(p.id) for p in pick])
         return ToolResult(ok, "stopped " + ", ".join(p.id for p in pick))
     info = manager.procs[pid]
+    if chat and not (info.owner == chat or info.owner.startswith(chat + ":")):  # another chat's process: not ours
+        return ToolResult(False, f"process {pid} belongs to another chat. Running in this chat: "
+                                 + (", ".join(f"{p.id} ({' '.join(p.argv)[-60:]})" for p in mine) or "none"))
     if info.state != "running":  # already ended (crashed, or stopped earlier): nothing to stop is not a failure
         return ToolResult(True, f"{pid} is not running any more (state={info.state}, exit_code={info.exit_code})")
     return ToolResult(await manager.stop(pid), f"stopped {pid}")

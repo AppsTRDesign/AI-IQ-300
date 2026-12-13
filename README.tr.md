@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/sürüm-1.3.1-2563eb" alt="sürüm">
+  <img src="https://img.shields.io/badge/sürüm-1.3.2-2563eb" alt="sürüm">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -39,15 +39,16 @@ Ayrıntılar: [Kurulum](#️-kurulum) · [Kullanım](#-kullanım) · uygulamadak
 
 ## 🆕 Yenilikler
 
-### v1.3.1 · Yanlış "son komut başarısız" yok, uzun komutlar çalışmayı sürdürüyor
+### v1.3.2 · Görevin yanında arka plan işleri, kaynaklarına göre denetlenen cevaplar
 
-**v1.3.1 gerçek bir araştırma + PDF görevinin gösterdiği iki şeyi düzeltiyor:** başarısız bir yan adım (daha fazla bağlam için bir `git clone`) artık teslim edilmiş, doğrulanmış bir sonucu "son komut hâlâ başarısız"a çevirmiyor ve hâlâ çalışan bir komut modelin verdiği kısa süre sınırında kesilmiyor.
+**v1.3.2 uzun işin görev sürerken arka planda çalışmasını sağlıyor:** indirme ya da kurulum iş olarak sürüyor, model bu sırada başka iş yapıyor ve aynı görevde sonuçla devam ediyor; Durdur işi korur, Devam et onu bekler.
 
 | | Öne çıkanlar |
 |---|---|
-| ✅ | **Yanlış hata notu yok:** sonucun ihtiyaç duymadığı başarısız bir indirme (klon, indirme, API çağrısı), iş başka yoldan teslim edilince açık hata sayılmıyor |
-| ⏳ | **Yumuşak model süre sınırları:** hâlâ yazan ya da çıktı veren komut uygulamanın sınırına (300 sn) kadar ek süre alıyor; boşta bekleyen yine zamanında biter |
-| 📊 | **v1.3.0'dan:** Cline, OpenCode, Roo Code ve Continue'ya karşı benchmark; 3. turda iki Nemotron modelinde de en yüksek ortalama puan |
+| ⏬ | **Arka plan işleri:** indirme, kurulum ve derlemeler görevin yanında çalışıyor; gönderdiğiniz mesaj hemen işleniyor; görev işin sonucuyla bitiyor |
+| 📶 | **İlerleme çubuğu:** indirme ve kurulumlarda boyut, hız, geçen ve kalan süre; sohbet listesinde işin yüzdesi |
+| 🔎 | **Güvenilir araştırma:** bütün tablolar, kaydedilip tam okunan uzun MCP / JSON sonuçları, kaynağına göre denetlenen sayılar, sayfa içindeki talimatların bildirilmesi |
+| ⚡ | **Her sağlayıcıda istem önbelleği:** her görevin ilk isteği de önbellekten okuyor |
 
 v0.6'dan bugüne her sürüm: **[CHANGELOG.tr.md](CHANGELOG.tr.md)** · İndirmeler: [GitHub sürümleri](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
@@ -455,7 +456,7 @@ Projenin tam durumu iki dilde tutuluyor: vizyon, mimari ve klasör yapısı, sü
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 
-**Şu an:** v1.3.1 tamamlandı: teslim edilmiş bir sonucun üstünde yanlış "son komut başarısız" yok ve hâlâ çalışan komutlar modelin kısa süre sınırında kesilmiyor. v1.3.0'ın üzerine kuruludur: dört kodlama ajanına (Cline, OpenCode, Roo Code, Continue) karşı bir benchmark (3. turda AI IQ 300 iki Nemotron modelinde de en yüksek ortalama puanı aldı) ve onun bütün bulgularının onarımı. Önceki tüm sürümler [CHANGELOG.tr.md](CHANGELOG.tr.md) dosyasında.
+**Şu an:** v1.3.2 tamamlandı: uzun indirme, kurulum ve derlemeler görevin yanında arka plan işi olarak çalışıyor (Durdur onları korur, Devam et onları bekler, ilerleme çubuğu boyut, hız ve kalan süreyi gösterir), araştırma cevapları kaynaklarına göre denetleniyor ve istem önbelleği her sağlayıcıda ilk istekten itibaren çalışıyor. v1.3.1 ve v1.3.0'ın üzerine kuruludur: dört kodlama ajanına (Cline, OpenCode, Roo Code, Continue) karşı bir benchmark (3. turda AI IQ 300 iki Nemotron modelinde de en yüksek ortalama puanı aldı) ve onun bütün bulgularının onarımı. Önceki tüm sürümler [CHANGELOG.tr.md](CHANGELOG.tr.md) dosyasında.
 
 | Alan | Durum |
 |---|---|

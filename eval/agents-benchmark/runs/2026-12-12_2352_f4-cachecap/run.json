@@ -1,0 +1,25 @@
+{
+ "id": "2026-12-12_2352_f4-cachecap",
+ "started": "2026-12-12 23:52",
+ "agents": {
+  "ai-iq-300": "1.3.1"
+ },
+ "models": [
+  "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b"
+ ],
+ "langs": [
+  "en"
+ ],
+ "tasks": [
+  "f4_injection",
+  "f4_calc"
+ ],
+ "reps": 1,
+ "timeout_scale": 1.0,
+ "ctx": {},
+ "keys": 1,
+ "sequential": false,
+ "cooldown": 0.0,
+ "finished": "2026-12-12 23:53",
+ "note": "cache capture, diagnosis only"
+}

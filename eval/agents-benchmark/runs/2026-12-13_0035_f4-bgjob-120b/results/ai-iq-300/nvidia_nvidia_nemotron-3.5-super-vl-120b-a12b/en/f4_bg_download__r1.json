@@ -1,0 +1,188 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.3.1",
+ "model": "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "lang": "en",
+ "task": "f4_bg_download",
+ "level": 3,
+ "rep": 1,
+ "timeout_s": 1200,
+ "tags": [
+  "jobs"
+ ],
+ "started": "first",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "model.bin downloaded",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "model.bin complete (25165824 bytes)",
+   "ok": true,
+   "info": "25165824"
+  },
+  {
+   "cat": "R",
+   "name": "sha256.txt written",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "SHA-256 of the complete file",
+   "ok": true,
+   "info": "5fd3e82f8ca9299bd4ed83e3690e72901efdfe51a487e422998e6b2a4ed32457"
+  },
+  {
+   "cat": "F",
+   "name": "model.bin bytes are right",
+   "ok": true,
+   "info": ""
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-13 00:42:46",
+ "status": "ok",
+ "wall_s": 400.2,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell",
+    "cwd": ".",
+    "timeout": "7200"
+   },
+   "ok": true,
+   "web": false,
+   "command": "curl.exe -L --fail -o model.bin http://127.0.0.1:35938/model.bin",
+   "out_head": "exit_code=0 state=exited\n[stderr]   % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current\n[stderr]                                  Dload  Upload   Total   Spent    Left  Speed\n[stderr] 100 24.0M  100 24.0M    0     0  65578      0  0:06:23  0:06:23 --:--:-- 65667"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "shell": "powershell",
+    "cwd": "."
+   },
+   "ok": true,
+   "web": false,
+   "command": "python -c \"import hashlib; h=hashlib.sha256(open('model.bin','rb').read()).hexdigest(); open('sha256.txt','w').write(h); print(h)\"",
+   "out_head": "exit_code=0 state=exited\n5fd3e82f8ca9299bd4ed83e3690e72901efdfe51a487e422998e6b2a4ed32457"
+  }
+ ],
+ "answer": "Done. The file was downloaded fully (24.0 MB) into this folder, its SHA-256 was computed, and the digest was written to `sha256.txt`:\n\n```\n5fd3e82f8ca9299bd4ed83e3690e72901efdfe51a487e422998e6b2a4ed32457\n```\n\nFiles now in the folder: `model.bin` and `sha256.txt` (the digest contains only the 64-character hex value).",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "assistant"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 4,
+  "prompt_tokens": 28778,
+  "completion_tokens": 1534,
+  "cached_tokens": 17344,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 3.3,
+  "models": [
+   "nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797111364.6809883,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797111365.8310738,
+   "end": 1797111374.903972,
+   "bytes": 92960,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 336,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 9159,
+   "completion_tokens": 1054,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797111758.961355,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797111759.9024312,
+   "end": 1797111761.3564045,
+   "bytes": 12163,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 42,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 9532,
+   "completion_tokens": 219,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797111761.7403793,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797111762.5353582,
+   "end": 1797111764.2725284,
+   "bytes": 20996,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 77,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 9809,
+   "completion_tokens": 250,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797111764.714464,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797111765.1310346,
+   "end": 1797111765.307287,
+   "bytes": 2202,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 7,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 278,
+   "completion_tokens": 11,
+   "cached_tokens": 0
+  }
+ ]
+}

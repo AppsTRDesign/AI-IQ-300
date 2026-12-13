@@ -44,6 +44,12 @@ const ChatRow = memo(function ChatRow({ s, active, running, nested }) {
   const st = useStore.getState();
   const openMenu = (e) => { e.preventDefault(); e.stopPropagation(); setMenu({ x: e.clientX, y: e.clientY }); };
   const unread = !!s.unread && !active && !running;
+  // a background job of this chat (download, install) still running after its task: its percent beside the title
+  const job = useStore((x) => {
+    const j = Object.values(x.processes).find((p) => p.state === "running" && (p.job || p.background)
+      && String(p.owner || "").split(":")[0] === s.id && p.pct != null);
+    return j ? Math.round(j.pct) : null;
+  });
   const sel = useStore((x) => x.chatSel);
   const picked = !!sel?.has(s.id);
   useEffect(() => {
@@ -65,6 +71,7 @@ const ChatRow = memo(function ChatRow({ s, active, running, nested }) {
         <div className="min-w-0 flex-1">
           {editing ? <InlineRename value={plain(s.title)} onDone={(v) => { setEditing(false); v && st.patchSession(s.id, { title: v }); }} /> : <Title text={plain(s.title) || t("new_chat")} />}
         </div>
+        {job != null && <span className="shrink-0 rounded bg-accent-soft px-1 font-mono text-[10px] tabular-nums text-accent group-hover:hidden" title={t("proc_background_job")}>{job}%</span>}
         {unread && <span className="h-2 w-2 shrink-0 rounded-full bg-accent group-hover:hidden" title={t("unread")} />}
         <button onClick={openMenu} className="hidden rounded p-0.5 text-subtle hover:bg-active hover:text-fg group-hover:block"><MoreHorizontal size={15} /></button>
       </div>

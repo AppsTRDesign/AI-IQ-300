@@ -1,5 +1,6 @@
 import { memo, useEffect, useState } from "react";
 import {
+  Hourglass,
   AlertTriangle, Archive, Brain, Bug, Check, ChevronDown, ChevronRight, FileCode2, FileText, FolderTree, GitCommit, Globe,
   Image, ListChecks, Loader2, MessageSquareText, Play, Search, ShieldAlert, Terminal, X, Trash2, Square, Cloud, Sparkles, RotateCw,
   FilePen, FileSearch, Users, BookMarked, Plug, Camera, MapPin, CornerDownRight, Cpu, Copy, Download,
@@ -13,6 +14,7 @@ import { providerHint, stripActionEcho, toolErrorLine } from "../lib/errors";
 import Markdown from "./Markdown";
 import ThinkText from "./ThinkText";
 import Collapsible from "./Collapsible";
+import ProcProgress from "./ProcProgress";
 
 // "2026-11-23-03-47" in the user's own time (toISOString is UTC: a 03:47 export was named 00-47).
 const localStamp = (d = new Date()) => {
@@ -23,7 +25,7 @@ const localStamp = (d = new Date()) => {
 const KIND = {
   thinking: [Brain, "thinking"], plan: [ListChecks, "step_plan"], file: [FileCode2, "step_file"],
   read: [FileText, "step_read"], list: [FolderTree, "step_list"], command: [Terminal, "step_command"],
-  process: [Play, "step_process"], search: [Search, "step_search"], fetch: [Globe, "step_fetch"],
+  process: [Play, "step_process"], job: [Hourglass, "step_job"], search: [Search, "step_search"], fetch: [Globe, "step_fetch"],
   visual: [Image, "step_visual"], debug: [Bug, "step_debug"], git: [GitCommit, "step_git"],
   document: [FileText, "step_document"], approval: [ShieldAlert, "approval_needed"], policy: [ShieldAlert, "approval_needed"],
   note: [MessageSquareText, "step_note"], compress: [Archive, "step_compress"], prepare: [Loader2, "step_prepare"],
@@ -47,7 +49,7 @@ const SYSTEM_KEY = { hardware_info: "step_system_hardware", software_info: "step
 // finished thought; F4/F5: a finished debug round and a failed command read as still running / as success).
 // Notes the app itself wrote (their titles from the orchestrator); every other note is the model's own text (its role
 // as the title). Shown apart, so a reader can tell the app's notes from what the model wrote (audit Bulgu 41).
-const APP_NOTES = new Set(["language", "context", "tools", "resume", "memory", "budget", "salvage", "online", "loop", "factory", "process"]);
+const APP_NOTES = new Set(["language", "context", "tools", "resume", "memory", "budget", "salvage", "online", "loop", "factory", "process", "job", "job_wait"]);
 const isAppNote = (step) => step.kind === "note" && APP_NOTES.has(step.title);
 
 function stepKey(step) {
@@ -125,7 +127,23 @@ function CompressSummary({ detail, t }) {
   );
 }
 
-const Step = memo(function Step({ step: given }) {
+// One progress bar per process: under the latest step about it (the start step, then a wait for it showed the same
+// download twice).
+const procOf = (s) => (s.data || {}).process_id || (s.data || {}).args?.id || ((s.data || {}).tool && ["run", "start"].includes(s.data.tool) ? `cmd:${s.data.command || ""}` : null);
+function barAt(steps, step) {
+  const key = procOf(step);
+  if (!key) return true;
+  const ids = new Set([key]);
+  if (key.startsWith("cmd:")) for (const s of steps) if ((s.data || {}).command && `cmd:${s.data.command}` === key && s.data.process_id) ids.add(s.data.process_id);
+  if ((step.data || {}).process_id) ids.add(step.data.process_id);
+  for (let i = steps.length - 1; i >= 0; i -= 1) {
+    const k = procOf(steps[i]);
+    if (k && (ids.has(k) || ids.has((steps[i].data || {}).process_id))) return steps[i] === step;
+  }
+  return true;
+}
+
+const Step = memo(function Step({ step: given, bar = true }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   // A stored step whose long detail came cut (see the messages API): the whole of it loads when it is opened.
@@ -186,6 +204,7 @@ const Step = memo(function Step({ step: given }) {
           {step.detail && (open ? <ChevronDown size={13} /> : <ChevronRight size={13} />)}
         </span>
       </button>
+      {bar && ["run", "start", "process"].includes(d.tool) && (running || d.process_id) && <ProcProgress processId={d.process_id || d.args?.id || (d.tool === "process" ? (step.title || "").trim() : undefined)} command={d.command} stepId={step.id} />}
       {open && step.detail && (
         <div className="fade-in ml-7 mt-1">
           {d.tool === "write_file" && step.kind !== "note" ? (
@@ -488,7 +507,7 @@ function ActivityTrace({ steps, live, timing, started, tps, tpsAt }) {
               {t("steps_earlier", { n: steps.length - shown.length })}
             </button>
           )}
-          {open ? shown.map((s) => <Step key={s.id} step={s} />) : <Step key={current.id} step={current} />}
+          {open ? shown.map((s) => <Step key={s.id} step={s} bar={barAt(shown, s)} />) : <Step key={current.id} step={current} />}
         </div>
       )}
       {shots.length > 0 && <ShotStrip shots={shots} />}

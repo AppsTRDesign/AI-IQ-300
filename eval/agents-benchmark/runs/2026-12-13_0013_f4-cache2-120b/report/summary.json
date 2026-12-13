@@ -1,0 +1,35 @@
+{
+ "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b": {
+  "ai-iq-300": {
+   "runs": 7,
+   "score": 100.0,
+   "full": 7,
+   "failed": 0,
+   "rate": 1.0,
+   "tok_in": 716292,
+   "tok_out": 15017,
+   "tok": 731309,
+   "tok_s": 173.81077863286302,
+   "tok_s_med": 174.04787423240978,
+   "wall": 164.2,
+   "requests": 49,
+   "tools": 32,
+   "tools_failed": 3,
+   "cmds_failed": 1,
+   "unmeasured": 0,
+   "tools_failed_part": 3,
+   "cmds_failed_part": 1,
+   "full_q": 7,
+   "work_done": 0,
+   "breaking": 0,
+   "prov_err": 0,
+   "limited": 0,
+   "questions": 0,
+   "claimed": 0,
+   "ttft": 0.9769628047943115,
+   "tok_per_success": 104472.71428571429,
+   "pts_100k": 95.71877277594014,
+   "pts_min": 255.78562728380027
+  }
+ }
+}

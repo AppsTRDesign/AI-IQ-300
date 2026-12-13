@@ -222,7 +222,9 @@ GROUP_TOOLS = {
     "mobile": {"mobile_env"},
     "wsl": {"wsl_env"},
 }
-GROUPED = set().union(*GROUP_TOOLS.values())
+# Offered by live state, not by a group: `process` only while the chat has a background process (orchestrator)
+STATE_TOOLS = {"process"}
+GROUPED = set().union(*GROUP_TOOLS.values()) | STATE_TOOLS
 # A tool a skill / agent lists brings the tools it is used together with.
 SKILL_COMPANIONS = {"make_doc": {"read_document"}, "doc_template": {"make_doc", "read_document", "inspect_media"},
                     "write_file": {"edit_file"}, "read_file": {"read_document"}}
@@ -851,7 +853,13 @@ def missing_deliverables(request: str, answer: str, root: Path, since: float) ->
     # a promised one, the model was sent twice to make "target.csv" and a correct task ended as not finished
     # (benchmark 2026-12-09, l1_json_csv)
     request = PLACEHOLDER.sub(" ", request)
-    prose = re.sub(r"https?://\S+", " ", FENCE.sub(" ", PLACEHOLDER.sub(" ", answer)))
+    # F4-10: a page the request gives to READ (http://127.0.0.1:25888/.../release-notes.html) is no file to make: its
+    # path was taken for a requested source file, the model was told "not created" and the answer got a false warning
+    url_rx = r"(?:https?://|\b(?:\d{1,3}\.){3}\d{1,3}:?\d*/|\blocalhost:\d+/)\S+"
+    from_urls = {Path(re.sub(r"[?#].*", "", u)).name for u in re.findall(url_rx, request + "\n" + answer)}
+    request = re.sub(url_rx, " ", request)
+    prose = re.sub(url_rx, " ", FENCE.sub(" ", PLACEHOLDER.sub(" ", answer)))
+    prose = re.sub(r"\b\d{2,5}/\S+", " ", prose)  # a URL's path written without its host (25888/site/x.html)
     # A command shown in `code` (usage: `python export.py source.json target.csv`) names arguments, not files the
     # answer says it made: without brackets the placeholder was a "missing" file and a correct task ended as not
     # finished, all 8 checks passing (benchmark 2026-12-10, l1_json_csv, 120B).
@@ -866,7 +874,8 @@ def missing_deliverables(request: str, answer: str, root: Path, since: float) ->
              if not re.match(r"(?i)(?:\$env:|%)?(?:temp|tmp)%?[\\/]|[a-z]:[\\/]|[\\/]|~[\\/]", n.strip("`'\""))}
     # A file the answer names must exist on disk, also when the request named it (asking for videos/x.mp4 and then
     # claiming it was made, with no such file, was exactly the false claim this check exists for).
-    out += [n for n in names.values() if not _on_disk(root, n, strict=False)]
+    out += [n for n in names.values() if not _on_disk(root, n, strict=False)
+            and Path(n.replace("\\", "/")).name not in from_urls]
     # Source files the request itself names as part of what to build (`data/mockProducts.ts`): a weak model gave up
     # after a failed install and ended with "I will write it" while not one of them existed. A path with a folder or
     # in `code` marks a file to create; a bare word like "Node.js" or "next.config" in a sentence does not.
@@ -983,15 +992,6 @@ def method_gap(request: str, used: set[str], tool_names: set[str]) -> str:
 
 
 CLAUSE = re.compile(r"(?<=[;!?])\s+|(?<=\.)\s+(?=[A-ZÇĞİÖŞÜ])|\s+(?:ama|fakat|ancak|but|however)\s+", re.I)
-def _unsourced_numbers(answer: str, request: str, ctx) -> list[str]:
-    """Numbers of an answer that no tool result of the task and not the request itself holds (decimals in one
-    spelling, whole numbers of 2+ digits). A figure copied from a tool's output is not mental arithmetic."""
-    from ..tools.registry import figures
-    ints = ctx.__dict__.get("evidence_ints") or set()
-    nums = figures(answer) | set(re.findall(r"(?<![\d.,])\d{2,9}(?![\d.,])", answer or ""))
-    given = figures(request) | set(re.findall(r"\d+", request or ""))
-    return sorted(n for n in nums if n not in (ctx.evidence or set()) and n not in ints and n not in given
-                  and n.replace(".", "") not in ints)
 
 
 _NOT_OK = re.compile(r"\b(?:değil|yanlış|hata\w*|olmamış|olmadı|eksik|bozuk|ama|fakat|ancak|not|wrong|isn'?t|"

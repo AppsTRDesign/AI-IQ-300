@@ -24,7 +24,7 @@ from ..events import bus
 from ..llm import families, memguard, modelstats, router
 from ..llm.usage import cooldown as usage_cooldown
 from ..llm.providers import ProviderError
-from ..tools.registry import figures as registry_figures
+from ..tools.registry import figures as registry_figures, misattributed_note
 from ..tools.registry import READ_ONLY, TOOLS, ToolContext, ToolResult, split_args, tool_schemas
 from . import catalog
 from .stream_parser import LEAK, extract_inline_calls, leak_hint, parse_tool, scrub_calls
@@ -43,11 +43,12 @@ from .history import save_sent_request, LOOKUP_TOOLS, OLD_STEP_MARK, KEEP_RECENT
 from .checks import input_files, content_lines, shows_content  # E2: content exposure of input files
 from .continuity import without_todo_line  # noqa: E402
 from . import workmem as _workmem  # noqa: E402
-from .checks import OWN_DATA, GOOGLE_ACT, ASKS_TESTS, ASKS_CALC, asks_for, printed_code, admits_failure, method_gap, fact_mismatch, normalize_app_notes, user_approves, _unsourced_numbers  # noqa: E402,F401  (not in checks' star export)
+from .checks import OWN_DATA, GOOGLE_ACT, ASKS_TESTS, ASKS_CALC, asks_for, printed_code, admits_failure, method_gap, fact_mismatch, normalize_app_notes, user_approves  # noqa: E402,F401  (not in checks' star export)
 from ..verification.engine import open_checks  # noqa: E402
 from .continuity import cap_chars, RUN_STATE, RESUME_TAG, _calls_done, _team_board, _checkpoint, _results_kept, PARTIAL, WRITERS, _file_loop_check, _partial_call, _persist_partial, save_partial, _salvage, _drop_partial_file, RECORD_TAG, CONTINUE_TAG, LOOP_TAG, CUT_TAGS, THINK_CARRY, CARRY_MAX, _carry_thinking, LOOK_TOOLS, _ledger, _load_checkpoint, _drop_checkpoint, resume_note, recover_interrupted, HANDOVER, _handover, SPLIT_HINT_HEAD, _split_rule, split_hint, todo_board, todo_line, _short_desc, EVIDENCE_TOOLS  # noqa: F401
 from .prompting import BROWSER_GUIDE, TEAM_GUIDE, ABILITIES, ABILITY_TASKS, _abilities_load, _abilities_open, _abilities_save, _system_prompt, _parse_mentions, split_prompt, split_mode, with_task_context  # noqa: F401
 from . import cachediag
+from . import jobs as _jobs  # noqa: F401 - registers the background-job wake hook
 from .streaming import TOOL_NAMES, PREP_NAME, _stream_turn, TRANSIENT, SILENT_TOOL_LIMIT, THINK_CAP, MIDCALL_STALL, PATH_IN_ARGS, _partial_target, _call_open  # noqa: F401
 from .progress import state_fingerprint, failure_key, state_block  # noqa: E402
 from .evidence import is_check, failure_count  # noqa: E402
@@ -531,6 +532,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                       live=lambda kind, title, status, data, step_id=None: _step(run, kind, title, status, "", data, step_id))
     run.evidence.changed = ctx.files_changed  # the same list: later changes decide which checks went STALE
     run.live_ctx = ctx  # a file streaming in is kept in a side copy until its call finishes (continuity._live_write)
+    # the same list as run.steer (emptied in place when read): a tool that waits (process wait, a long run) sees a new
+    # message from the user and stops waiting, so the model reads it instead of the message waiting for a download
+    ctx.steer_list = run.steer
     # errors earlier tasks of this chat already hit: the same one coming back is named (tooling.recurring_error)
     run.prior_errs = {f["sig"]: f.get("task") for f in ledger.load(session["id"]).get("failures") or [] if f.get("sig")}
     visible: list[str] = []
@@ -548,7 +552,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
     messages: list[dict] = []
     first_run_msg = 0
     resume = opts.get('resume') or clean_text.casefold().strip(' .!?') in RESUME_MESSAGES
-    _emit(run, "started", model=model, mode=mode)
+    _emit(run, "started", model=model, mode=mode, app_event=bool(opts.get("app_event")))
     if opts.get("skip_user_msg"):  # a follow-up made of messages sent while the last task was finishing
         for part in opts.get("steer_parts") or [user_text]:
             _step(run, "note", "steer", "done", part)
@@ -797,7 +801,10 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                       "Continuing from the record of the interrupted task ({n} steps already done).",
                       n=len(prior.get("calls") or [])))
         messages = history + [user_msg]
-        ctx.evidence |= registry_figures("\n".join(m.get("content") or "" for m in messages if isinstance(m.get("content"), str)))
+        # F4-6: the model's own earlier answers are not a source - their numbers counted as evidence, so a report
+        # written later from that answer could never be told it moved a value to the wrong entity
+        ctx.evidence |= registry_figures("\n".join(m.get("content") or "" for m in messages
+                                                   if isinstance(m.get("content"), str) and m.get("role") != "assistant"))
         first_run_msg = len(messages)  # messages after this index belong to the current task
         # The request plus the latest earlier ones ("continue" after a map task still needs the map tools).
         recent_text = clean_text
@@ -1336,6 +1343,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 # way to fold the guidance into the plan. (One bare note per message, next to an old carried plan and
                 # an old list, made weak models mix both plans, babble and loop.)
                 hints, run.steer[:] = list(run.steer), []
+                run.__dict__["steer_open"] = True  # the user's message waits for its answer
                 for h in hints:
                     _step(run, "note", "steer", "done", h)
                 if any(user_approves(h) for h in hints):
@@ -1367,6 +1375,28 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                         "- a question -> answer it in one or two sentences, then continue the task.\n"
                         "Never start over and never repeat finished steps. Answers you already wrote are shown to the "
                         "user as they are: build on them instead of writing them again.")
+                if messages and messages[-1].get("role") == "user" and isinstance(messages[-1].get("content"), str) \
+                        and messages[-1]["content"].startswith("Tool results:"):
+                    messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + note}
+                else:
+                    messages.append({"role": "user", "content": note})
+            from . import jobs as _jb
+            if not run.__dict__.get("jobs_told"):
+                # A new task (or "Continue" after Stop) in a chat whose background job still runs: the model is told
+                # at once, so it waits for that job instead of starting the download again (user 2026-12-13)
+                run.__dict__["jobs_told"] = True
+                if running := _jb.running_note(session["id"], ctx.owner, lang):
+                    _step(run, "note", "job", "done", running.split("\n", 1)[0])
+                    if messages and messages[-1].get("role") == "user" and isinstance(messages[-1].get("content"), str):
+                        messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + running}
+                    else:
+                        messages.append({"role": "user", "content": running})
+            if job_notes := _jb.take(run):
+                # background jobs of this chat that ended while the model worked on something else: told now, so the
+                # job and the task really run side by side (the result is used without a wait or a new task)
+                for n in job_notes:
+                    _step(run, "note", "job", "done", n.split("\n```", 1)[0])
+                note = "\n\n".join(job_notes)
                 if messages and messages[-1].get("role") == "user" and isinstance(messages[-1].get("content"), str) \
                         and messages[-1]["content"].startswith("Tool results:"):
                     messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + note}
@@ -1432,6 +1462,10 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 for group, names in ctx.tool_groups.items():
                     if group in selected or names & used_now:
                         offer |= names
+                # A background process of this chat (a download, an install, a server): the tool that shows it and
+                # waits for it is offered only while there is one (its definition is not sent with every request)
+                if proc_manager._owned(f"{session['id']}:") or proc_manager._owned(session["id"]):
+                    offer.add("process")
                 offer &= registered
                 if t_info["local"]:
                     # A local server renders the tool definitions at the start of the prompt: a group that comes and
@@ -1539,8 +1573,11 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     pass
             if schemas:
                 # H1: the tool list keeps the order it had earlier in the task; tools offered later go at its end, so
-                # the request's prefix (and the prompt cache) stays the same when a group is added.
-                order = run.__dict__.setdefault("tool_order", {})
+                # the request's prefix (and the prompt cache) stays the same when a group is added. F4-11: kept per
+                # chat, not per task - the next task's list started in registry order again, a group opened in the
+                # previous task moved to another place and the tool definitions (sent before the system text on most
+                # templates) no longer matched the cached prefix.
+                order = cachediag.tool_order(session["id"])
                 for sc in schemas:
                     order.setdefault(sc["name"], len(order))
                 schemas = sorted(schemas, key=lambda sc: order[sc["name"]])
@@ -1749,6 +1786,11 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 # (2026-12-09). Settings > Agent "local_think_every_turn" keeps it on.
                 t_opts.update(think=False, effort="off")
             turn_opts = {**t_opts, "tools": schemas} if schemas else t_opts
+            # F4-11: the prompt's fixed start (chat-wide system text + tool definitions in their order) names the
+            # cache machine on hosts that take a routing key; the chat id keeps a conversation on one server (xAI)
+            turn_opts = {**turn_opts, "conv_id": session["id"],
+                         "cache_key": "aiiq-" + _hl.sha1((sys_text + json.dumps(schemas or [], ensure_ascii=False,
+                                                                                 sort_keys=True)).encode("utf-8", "replace")).hexdigest()[:16]}
             # Working memory: the chat's files as they are on disk now (names, links, missing files / tables / keys,
             # the plan), with the latest message of every turn of every task; events go to memory as they happen.
             if not chat_only:
@@ -2244,6 +2286,20 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     messages.append({"role": "assistant", "content": raw or "(no reply)"})
                     run.hold = True
                     continue
+                from . import jobs as _jb
+                if waiting := _jb.open_jobs(ctx):
+                    # A background job this task started (a download, an install) still runs: the task does not end
+                    # on this reply. It waits for the job - a message from the user meanwhile is handled at once - and
+                    # then goes on with its result (user 2026-12-13: "kalan iş varsa bitirmemeli, özellikle arka plan
+                    # görevleri"; the task had ended after the research while the download was at 13%).
+                    if text_now and not is_announcement(text_now):
+                        run.kept_answers.append(ACTION_ECHO.sub("\n", text_now).strip())
+                        _step(run, "note", "assistant", "done", text_now)
+                        best = ""
+                    messages.append({"role": "assistant", "content": raw or "(no reply)"})
+                    if await _jb.wait_jobs(run, ctx, waiting, lang):
+                        run.hold = True
+                        continue
                 if translate and not skill_names and not forced_role and text_now and not inline:
                     run.end = {**run.end, "why": "translation"}
                     break
@@ -2496,7 +2552,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                   "see), not only the correction."}]
                     continue
                 elif (nudge_ok("soft") and not facts_nudged and used_tools and len(text_now) >= 40
-                      and (fact_note := fact_mismatch(text_now, run.steps))):
+                      and (fact_note := fact_mismatch(text_now, run.steps) or misattributed_note(ctx, text_now))):
                     # Counts the system tools contradict (disks, MCP servers, packages): once, with the real values.
                     facts_nudged = True
                     nudges_sent += 1
@@ -2656,6 +2712,12 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 said_again = seen_said[said] == 2
             if narration and not run.noted and not said_again:
                 _step(run, "note", role, "done", narration)
+            if (calls and run.__dict__.get("steer_open") and len(narration) >= 300 and not is_announcement(narration)):
+                # The answer to a message the user sent during the task (research while a download runs), written in
+                # a turn that also called a tool (a wait for the job): it is part of the final message, not only a
+                # note in the steps (user 2026-12-13: the research was missing from the final answer).
+                run.__dict__["steer_open"] = False
+                run.kept_answers.append(ACTION_ECHO.sub("\n", narration).strip())
             failure = None
             if calls:
                 messages.append({"role": "assistant", "content": narration, "by": turn_model,
@@ -2980,7 +3042,13 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                                              for i, t in enumerate(run.todos)}}
             except Exception:  # noqa: BLE001 - bookkeeping never breaks the task's end
                 pass
-            await asyncio.shield(proc_manager.stop_owner(ctx.owner, keep_session=status != "cancelled"))
+            if status == "cancelled":
+                # Stop: the model stops; its background jobs go on (no wake when they end - the user stopped the task;
+                # the next task of the chat is told they run)
+                for p in proc_manager.procs.values():
+                    if p.owner == ctx.owner and p.state == "running" and p.background and p.job:
+                        p.notify = False
+            await asyncio.shield(proc_manager.stop_owner(ctx.owner, keep_session=status != "cancelled", keep_jobs=True))
             try:  # programs the task started outside the manager (Start-Process, `start`) that still run in its folder
                 from ..process_manager import reap_strays
                 if strays := await asyncio.to_thread(reap_strays, ctx.root, run.started, proc_manager.tracked_pids()):
@@ -3074,6 +3142,19 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 run.todos = todo_states(run, len(ctx.files_changed))
                 for item in run.todos:
                     item["status"] = item["state"]  # only an item whose own check failed is open again (T1)
+                # A background job of this chat still runs (a download whose script also writes the result): an item
+                # that names a file not on disk yet is not done, it waits for the job ("write sha256.txt" was ticked
+                # while the download was at 13%, live test 2026-12-13). Shown as in progress; the job's end wakes the
+                # chat (agents.jobs) and that task closes it.
+                if root is not None and (jobs_on := [p for p in proc_manager._owned(f"{session['id']}:")
+                                                     if p.job or p.notify]):
+                    for item in run.todos:
+                        names = re.findall(r"[\w.-]+\.[A-Za-z0-9]{1,5}\b", item.get("content") or "")
+                        if item["status"] == "completed" and any(
+                                "." in n and not n.startswith("http") and not (root / n).exists()
+                                and not re.fullmatch(r"[\d.]+", n) for n in names):
+                            item["status"] = item["state"] = "in_progress"
+                            item["waits_for"] = jobs_on[0].id
                 if status == "ok" and work_mode and unresolved:
                     # Plan 32: an answer was written - open items are a warning on it, not an unfinished task; only an
                     # end without an answer is resumable
@@ -3265,6 +3346,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 left, run.steer[:] = list(run.steer), []
                 start_run(session, "\n\n".join(left), {**opts, "skip_user_msg": True, "steer_parts": left, "attachments": [], "images": None,
                                                        "display_text": None})
+            else:  # background jobs that ended while this task ran and asked to wake the chat (agents.jobs)
+                from . import jobs
+                jobs.drain(session, status, run)
             if status == "ok" and answer:  # the chat's first answer names it (a title typed by the user stays)
                 task = asyncio.create_task(_make_title(session["id"], model, clean_text, answer, lang))
                 _BACKGROUND.add(task)
@@ -3365,7 +3449,12 @@ def start_run(session: dict, text: str, opts: dict) -> Run:
     else:
         run.user_msg_id = db.add_message(session["id"], "user", opts.get("display_text") or text,
                                          {"attachments": opts.get("attachments", []),
-                                          **({"chips": opts["chips"][:6]} if opts.get("chips") else {})})
+                                          **({"chips": opts["chips"][:6]} if opts.get("chips") else {}),
+                                          # a background job's end that woke the chat: written by the app, not the user
+                                          **({"app_event": True} if opts.get("app_event") else {})})
+    if not opts.get("app_event"):
+        from . import jobs
+        jobs.remember(session["id"], opts)
     # llama.cpp (KV plan layer 3): every request of this task carries the chat whose KV the server must hold; the
     # task copies the context at creation, so the value is set only around it
     from ..llm import llamacpp

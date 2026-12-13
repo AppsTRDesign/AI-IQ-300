@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import math
 import re
 import time
 from html import unescape
@@ -830,14 +831,42 @@ def _about_site(r: dict, site: str) -> bool:
         for k in ("title", "snippet", "url"))
 
 
-async def research(query: str, sources: int = 4, deadline: float | None = None) -> dict:
+def _canon(url: str) -> str:
+    """One spelling of an address for "already read": no scheme, www, fragment or trailing slash."""
+    u = re.sub(r"^https?://(www\.)?", "", (url or "").strip().lower())
+    return re.sub(r"#.*$", "", u).rstrip("/")
+
+
+def _by_weight(results: list[dict], terms: set[str]) -> tuple[list[dict], list[dict]]:
+    """(hits about the question, the rest), both in search order. A query word weighs more the fewer hits contain it
+    (inverse document frequency over these results); a hit is about the question when its weight is at least half of
+    the best hit's. Short queries (under 3 words) and small result sets are left as they are."""
+    if len(terms) < 3 or len(results) < 3:
+        return results, []
+    found = [{w for w in terms if w in (hay := f"{r.get('title', '')} {r.get('snippet', '')} {r.get('url', '')}".lower())
+              or (len(w) > 4 and w[:5] in hay)} for r in results]  # stem match as _relevance: tarifi ~ tarif
+    n = len(results)
+    weight = {w: math.log((n + 1) / (sum(w in f for f in found) + 0.5)) for w in terms}
+    scores = [sum(weight[w] for w in f) for f in found]
+    best = max(scores)
+    if best <= 0:
+        return results, []
+    keep = [r for r, sc in zip(results, scores) if sc >= best / 2]
+    return keep, [r for r, sc in zip(results, scores) if sc < best / 2]
+
+
+async def research(query: str, sources: int = 4, deadline: float | None = None, claimed: set | None = None) -> dict:
     """Search, then read the top sources in parallel; returns excerpts with their URLs. Sources are spread over
     different sites (one page per site first), stubs and blocked pages are skipped and replaced by the next
-    results, and reading stops at a deadline with whatever arrived."""
+    results, and reading stops at a deadline with whatever arrived. claimed: the addresses this task has already read
+    or is reading (shared by parallel calls) - they are not read again, and the ones read here are added."""
     results, engines = await search(query, limit=10)
     blocked, pages, failed = [], [], []
     # Documents (PDF, Office, OpenDocument, CSV) are sources too: their passages about the question come with page numbers.
     candidates = [r for r in results if not re.search(r"\.(zip|rar|7z|exe|msi|dmg|iso)(\?|$)", r["url"], re.I)]
+    if claimed is not None:
+        # F4-4: two parallel searches both read the same two unrelated pages (aiiq.org, artificialanalysis.ai)
+        candidates = [r for r in candidates if _canon(r["url"]) not in claimed]
     if site := site_in_query(query):
         # A question about one site ("guidexy.com nedir"): the site itself is read first, and only results about it
         # are read for the answer - the engines returned "what is a map", Wix and ChatGPT pricing, and the ChatGPT
@@ -846,13 +875,35 @@ async def research(query: str, sources: int = 4, deadline: float | None = None) 
         results = related + [r for r in results if r not in related]
         candidates = ([{"url": f"https://{site}", "title": site, "snippet": ""}]
                       if not any(_domain(r["url"]).endswith(site) for r in related[:1]) else []) + related
-    seen: set[str] = set()
-    first, later = [], []
-    for r in candidates:  # one page per site first, the rest after (diverse sources, not 3 pages of one site)
-        (first if _domain(r["url"]) not in seen else later).append(r)
-        seen.add(_domain(r["url"]))
-    queue = (first + later)[: sources * 2 + 2]
-    tasks = {asyncio.create_task(fetch(r["url"], 3500, query)): r for r in queue}
+    # F4-4: the pages read are the hits about THIS question. Every query word counted the same, so a page matching
+    # only the common words ("python", "library", "release") passed: the Wikipedia "Scikit-learn" page was read for
+    # "Python requests library latest version PyPI release date". Words found in most hits weigh little, rare ones
+    # ("requests", "pypi") much; hits under half of the best weight are read only when the others are not enough.
+    preferred, backup = _by_weight(candidates, _terms(query)) if not site else (candidates, [])
+
+    def spread(rs: list[dict]) -> list[dict]:  # one page per site first (diverse sources, not 3 pages of one site)
+        seen: set[str] = set()
+        first, later = [], []
+        for r in rs:
+            (first if _domain(r["url"]) not in seen else later).append(r)
+            seen.add(_domain(r["url"]))
+        return first + later
+    queue = (spread(preferred) + spread(backup))[: sources * 2 + 2]
+    n_pref = sum(1 for r in queue if r in preferred)
+    waiting = list(queue)
+    tasks: dict = {}
+    held: set[str] = set()
+
+    def launch(n: int) -> None:
+        while n > 0 and waiting:
+            r = waiting.pop(0)
+            tasks[asyncio.create_task(fetch(r["url"], 3500, query))] = r
+            if claimed is not None and (u := _canon(r["url"])) not in claimed:
+                claimed.add(u)  # held while it is read, so a parallel search picks other pages
+                held.add(u)
+            n -= 1
+    # the relevant pages first; backups start only when a read fails (a fast unrelated page no longer wins the race)
+    launch(max(sources, n_pref))
     deadline = time.monotonic() + (deadline or RESEARCH_DEADLINE)
     try:
         while tasks and len(pages) < sources and (left := deadline - time.monotonic()) > 0:
@@ -863,13 +914,18 @@ async def research(query: str, sources: int = 4, deadline: float | None = None) 
                 if f.get("ok") and len(f.get("text", "")) >= MIN_SOURCE_CHARS and len(pages) < sources:
                     pages.append({"url": r["url"], "title": f.get("title") or r["title"], "excerpt": f["text"],
                                   "rank": queue.index(r)})
-                elif f.get("blocked"):
-                    blocked.append(r["url"])
                 else:
-                    failed.append(r["url"])
+                    (blocked if f.get("blocked") else failed).append(r["url"])
+                    launch(1)  # a failed read is replaced by the next page in line
+            if not tasks and len(pages) < sources:
+                launch(sources - len(pages))
     finally:
         for t in tasks:
             t.cancel()
     pages.sort(key=lambda p: p.pop("rank"))  # search order (fusion rank), not arrival order
+    if claimed is not None:
+        got = {_canon(p["url"]) for p in pages}
+        claimed.difference_update(held - got)  # held but not read (slow, blocked): a later search may still read it
+        claimed.update(got)
     return {"query": query, "engines": engines, "results": results[:10], "pages": pages, "blocked": blocked,
             **({"unreadable": failed} if failed else {})}

@@ -60,5 +60,16 @@ def compare(session_id: str, model: str, system_text: str, tool_names: list, his
     return {"reason": "ok", "reuse": same}
 
 
+_ORDER: dict[str, dict] = {}  # session id -> tool name -> position (the order tools were first offered in the chat)
+
+
+def tool_order(session_id: str) -> dict:
+    """The chat's tool order: tools keep the place they first had, tools offered later go at the end."""
+    if session_id not in _ORDER and len(_ORDER) >= _MAX:
+        _ORDER.pop(next(iter(_ORDER)))
+    return _ORDER.setdefault(session_id, {})
+
+
 def forget(session_id: str) -> None:
     _LAST.pop(session_id, None)
+    _ORDER.pop(session_id, None)

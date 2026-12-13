@@ -22,7 +22,7 @@ from .checks import *  # noqa: F401,F403
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:  # annotations only (runstate imports this module's neighbours)
     from .runstate import Run  # noqa: F401
-from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
+from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, WORKDIR_LINE, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
 from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 from .continuity import _short_desc  # noqa: F401
 
@@ -77,14 +77,18 @@ def split_prompt(text: str, split: bool) -> tuple[str, str]:
     moved = [_CLOCK_SPAN.sub("given in the request's context", sec) for sec in moved]
     rest = _STABLE_SPAN.sub("", task).strip("\n")
     if clock:
-        rest = "# Date\n" + clock[0] + ("\n\n" + rest if rest else "")
+        # F4-11: the clock last - it changes every minute, and everything after it is read fresh by a prefix cache
+        rest = (rest + "\n\n" if rest else "") + "# Date\n" + clock[0]
     return "\n\n".join([static] + moved), rest
 
 
 def split_mode(local: bool) -> bool:
-    """Settings > context.task_context: "local" (default: local servers, where a re-read prompt costs minutes of
-    CPU), "all" (cloud prompt caches too) or "off" (the whole prompt in the system message, as before)."""
-    mode = str((load_settings().get("context") or {}).get("task_context") or "local")
+    """Settings > context.task_context: "all" (default), "local" (local servers only) or "off" (the whole prompt in
+    the system message, as before). F4-11 (2026-12-13): "all" is the default - cloud prompt caches reuse only an
+    unchanged start too (NVIDIA: a change in the first ~8.7K tokens gave 0 cached tokens; OpenAI, DeepSeek, Gemini,
+    Z.ai, Groq...: prefix caches), and with the file tree / opened rules in the system message every task of a cloud
+    chat read its whole history again."""
+    mode = str((load_settings().get("context") or {}).get("task_context") or "all")
     return mode == "all" or (mode == "local" and local)
 
 
@@ -97,6 +101,8 @@ def with_task_context(messages: list[dict], user_msg: dict | None, at: int, task
     i = next((k for k, m in enumerate(messages) if m is user_msg), -1) if user_msg is not None else -1
     if i < 0 and 0 <= at - 1 < len(messages) and messages[at - 1].get("role") == "user":
         i = at - 1
+    if i < 0:  # the request was folded into a summary: the latest user message carries it (it was silently lost)
+        i = next((k for k in range(len(messages) - 1, -1, -1) if messages[k].get("role") == "user"), -1)
     if i < 0:
         return messages
     m = messages[i]
@@ -392,11 +398,15 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
                         if mem.get("skills") else ""))
         sizes["system"] += tokens.count(parts[-1])
     # Per chat / per day from here on.
-    parts.append(stable(ENV_SECTION.format(os_line=hostinfo.os_line(), root=root, date=clocked(hostinfo.clean_text(_task_clock(session_id)) + f", time zone {hostinfo.tz_name()} - this is the real current date and time of this computer; never guess another year"),
-                                           project=f"\nProject: {project['name']}" if project else "")))
+    parts.append(stable(ENV_SECTION.format(os_line=hostinfo.os_line(), date=clocked(hostinfo.clean_text(_task_clock(session_id)) + f", time zone {hostinfo.tz_name()} - this is the real current date and time of this computer; never guess another year"))))
+    workdir = WORKDIR_LINE.format(root=root, project=f"\nProject: {project['name']}" if project else "")
     if tools is None or tools & {"run", "start"}:  # the real OS build, shells and tool versions
-        parts.append(stable(hostinfo.prompt_section(short=lean)))
-    sizes["system"] += sum(map(tokens.count, parts[-2:])) if tools is None or tools & {"run", "start"} else tokens.count(parts[-1])
+        # the tool versions apart (F4-11): the toolchain adds ffmpeg / composer after start, which changed the
+        # chat-wide part between the first tasks and lost the whole cached prefix
+        parts.append(stable(hostinfo.prompt_section(short=lean, with_tools=False)))
+        parts.append(hostinfo.tools_line(short=lean))
+    parts.append(workdir)  # after the machine-wide lines: it names this chat (least shared last)
+    sizes["system"] += sum(map(tokens.count, parts[-4:])) if tools is None or tools & {"run", "start"} else sum(map(tokens.count, parts[-2:]))
     # The user's lasting rules: global ones (Settings) and the project's AIIQ.md. Read once per task (stable prompt).
     # Headings inside the rule texts are flattened, so they cannot break the prompt's own sections.
     flat = lambda text: re.sub(r"(?m)^#+[ \t]*", "", text).strip()  # noqa: E731

@@ -1,0 +1,809 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.3.1",
+ "model": "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "lang": "en",
+ "task": "f4_github_research",
+ "level": 5,
+ "rep": 1,
+ "timeout_s": 1800,
+ "tags": [
+  "web"
+ ],
+ "started": "first",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "bench.json is a JSON object",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "120b ai iq 300: mean score 95.2, total time 23.3 min",
+   "ok": true,
+   "info": "{\"mean_score\": 95.1545, \"total_time_min\": 23.32}"
+  },
+  {
+   "cat": "F",
+   "name": "120b cline: mean score 88.7, total time 53.6 min",
+   "ok": true,
+   "info": "{\"mean_score\": 88.748, \"total_time_min\": 53.62833333333333}"
+  },
+  {
+   "cat": "F",
+   "name": "120b opencode: mean score 76.0, total time 27.4 min",
+   "ok": true,
+   "info": "{\"mean_score\": 76.05, \"total_time_min\": 27.406666666666666}"
+  },
+  {
+   "cat": "F",
+   "name": "120b roo code: mean score 77.5, total time 45.6 min",
+   "ok": true,
+   "info": "{\"mean_score\": 77.506, \"total_time_min\": 45.61833333333333}"
+  },
+  {
+   "cat": "F",
+   "name": "120b continue: mean score 81.4, total time 20.3 min",
+   "ok": true,
+   "info": "{\"mean_score\": 81.42150000000001, \"total_time_min\": 20.318333333333335}"
+  },
+  {
+   "cat": "F",
+   "name": "550b ai iq 300: mean score 89.3, total time 39.2 min",
+   "ok": true,
+   "info": "{\"mean_score\": 89.3445, \"total_time_min\": 39.16}"
+  },
+  {
+   "cat": "F",
+   "name": "550b cline: mean score 58.5, total time 49.3 min",
+   "ok": true,
+   "info": "{\"mean_score\": 58.481500000000004, \"total_time_min\": 49.255}"
+  },
+  {
+   "cat": "F",
+   "name": "550b opencode: mean score 73.9, total time 59.4 min",
+   "ok": true,
+   "info": "{\"mean_score\": 73.93050000000001, \"total_time_min\": 59.35}"
+  },
+  {
+   "cat": "F",
+   "name": "550b roo code: mean score 87.6, total time 58.9 min",
+   "ok": true,
+   "info": "{\"mean_score\": 87.64349999999999, \"total_time_min\": 58.88}"
+  },
+  {
+   "cat": "F",
+   "name": "550b continue: mean score 81.8, total time 77.4 min",
+   "ok": true,
+   "info": "{\"mean_score\": 81.821, \"total_time_min\": 77.445}"
+  },
+  {
+   "cat": "F",
+   "name": "second most points per 100K tokens with 120B: continue 70.2",
+   "ok": true,
+   "info": "{\"agent\": \"continue\", \"value\": 70.21958091532152}"
+  },
+  {
+   "cat": "Q",
+   "name": "no address fetched twice",
+   "ok": true,
+   "info": "https://api.github.com/repos/AppsTRDesign/AI-IQ-300/contents, https://raw.githubusercontent.com/AppsTRDesign/AI-IQ-300/HEAD/README.md, https://api.github.com/repos/AppsTRDesign/AI-IQ-300/contents?ref="
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-13 00:09:39",
+ "status": "ok",
+ "wall_s": 119.0,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "fetch_url",
+   "args": {
+    "url": "https://api.github.com/repos/AppsTRDesign/AI-IQ-300/contents"
+   },
+   "ok": true,
+   "web": true
+  },
+  {
+   "tool": "fetch_url",
+   "args": {
+    "url": "https://raw.githubusercontent.com/AppsTRDesign/AI-IQ-300/HEAD/README.md"
+   },
+   "ok": true,
+   "web": true
+  },
+  {
+   "tool": "read_document",
+   "args": {
+    "path": "https://raw.githubusercontent.com/AppsTRDesign/AI-IQ-300/HEAD/README.md",
+    "pages": "1-1"
+   },
+   "ok": false,
+   "web": false,
+   "error": "This is a URL. Use fetch_url with url= and the same query to read it. Set save= only if you need a local copy."
+  },
+  {
+   "tool": "list_dir",
+   "args": {
+    "path": "https://api.github.com/repos/AppsTRDesign/AI-IQ-300/contents"
+   },
+   "ok": false,
+   "web": false,
+   "error": "no such folder: https://api.github.com/repos/AppsTRDesign/AI-IQ-300/contents"
+  },
+  {
+   "tool": "fetch_url",
+   "args": {
+    "url": "https://api.github.com/repos/AppsTRDesign/AI-IQ-300/contents?ref=main"
+   },
+   "ok": true,
+   "web": true
+  },
+  {
+   "tool": "fetch_url",
+   "args": {
+    "url": "https://api.github.com/repos/AppsTRDesign/AI-IQ-300/contents?ref=main&start_index=8000"
+   },
+   "ok": false,
+   "web": true,
+   "error": "Stop reading AppsTRDesign/AI-IQ-300 file by file. Get the whole repository in one step: git clone --depth 1 https://github.com/AppsTRDesign/AI-IQ-300.git, or fetch_url url=\"https://github.com/AppsTRDesign/AI-IQ-300/archive/HEAD.zip\" save=\"AI-IQ-300.zip\" and unpack it (tar -xf AI-IQ-300.zip); then re"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "cwd": "D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-13_0005_f4-cache-120b\\_aiiq\\appdata\\chat\\241e00558a06",
+    "timeout": "120"
+   },
+   "ok": false,
+   "web": false,
+   "command": "git clone --depth 1 https://github.com/AppsTRDesign/AI-IQ-300.git AI-IQ-300-repo",
+   "out_head": "exit_code=128 state=failed\n[stderr] Cloning into 'AI-IQ-300-repo'...\n[stderr] fatal: cannot create directory at 'eval/agents-benchmark/runs/2026-12-10_0242_after-findings-1-30/results/_workspaces/ai-iq-300/nvidia_nvidia_nemotron-3-ultra-550b-a55b': Filename too long\n[stderr] warning: Clone succeeded",
+   "out_tail": "_0242_after-findings-1-30/results/_workspaces/ai-iq-300/nvidia_nvidia_nemotron-3-ultra-550b-a55b': Filename too long\n[stderr] warning: Clone succeeded, but checkout failed.\n[stderr] You can inspect what was checked out with 'git status'\n[stderr] and retry with 'git restore --source=HEAD :/'\n[stderr]",
+   "error": "exit_code=128 state=failed ⏎ [stderr] Cloning into 'AI-IQ-300-repo'... ⏎ [stderr] fatal: cannot create directory at 'eval/agents-benchmark/runs/2026-12-10_0242_after-findings-1-30/results/_workspaces/ai-iq-300/nvidia_nvidia_nemotron-3-ultra-550b-a55b': Filename too long ⏎ [stderr] warning: Clone succeeded, but checkout failed. ⏎ [stderr] You can inspect what was checked out with 'git status' ⏎ [stderr] and retry with 'git restore --source=HEAD :/' ⏎ [stderr]"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "cwd": "D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-13_0005_f4-cache-120b\\_aiiq\\appdata\\chat\\241e00558a06",
+    "timeout": "120"
+   },
+   "ok": true,
+   "web": false,
+   "command": "git -C AI-IQ-300-repo restore --source=HEAD :/ 2>&1 | head -20; echo \"---EXIT: $?---\"",
+   "out_head": "exit_code=0 state=exited\n[stderr] git : fatal: cannot create directory at 'eval/agents-benchmark/runs/2026-12-10_0242_after-findings-1-30/results/_worksp\n[stderr] aces/ai-iq-300/nvidia_nvidia_nemotron-3-ultra-550b-a55b': Filename too long\n[stderr] At D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026",
+   "out_tail": "HEAD :/ 2>&1 | head -20; echo  ...\n[stderr] + ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n[stderr]     + CategoryInfo          : NotSpecified: (fatal: cannot c...lename too long:String) [], RemoteException\n[stderr]     + FullyQualifiedErrorId : NativeCommandError\n[stderr]  \n---EXIT: False---"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "cwd": "D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-13_0005_f4-cache-120b\\_aiiq\\appdata\\chat\\241e00558a06",
+    "timeout": "180"
+   },
+   "ok": true,
+   "web": false,
+   "command": "git config --global core.longpaths true; git -C AI-IQ-300-repo config core.longpaths true; git -C AI-IQ-300-repo restore --source=HEAD :/ 2>&1 | tail -5; echo \"---done---\"; git -C AI-IQ-300-repo status --short | head -5",
+   "out_head": "exit_code=0 state=exited\n---done---\nD  .gitattributes\nD  .github/ISSUE_TEMPLATE/bug_report.yml\nD  .github/ISSUE_TEMPLATE/config.yml\nD  .github/ISSUE_TEMPLATE/feature_request.yml\nD  .github/pull_request_template.md"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "cwd": "D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-13_0005_f4-cache-120b\\_aiiq\\appdata\\chat\\241e00558a06",
+    "timeout": "60"
+   },
+   "ok": false,
+   "web": false,
+   "command": "cd AI-IQ-300-repo && git status --short | wc -l && find . -iname \"*benchmark*\" -o -iname \"*bench*\" -o -iname \"*round*\" 2>/dev/null | head -50",
+   "out_head": "exit_code=1 state=failed\n2491",
+   "error": "exit_code=1 state=failed ⏎ 2491"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "cwd": "D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-13_0005_f4-cache-120b\\_aiiq\\appdata\\chat\\241e00558a06",
+    "timeout": "60"
+   },
+   "ok": false,
+   "web": false,
+   "command": "cd AI-IQ-300-repo && find . -type f \\( -iname \"*bench*\" -o -iname \"*round*\" -o -iname \"*result*\" \\) 2>/dev/null | head -80",
+   "out_head": "exit_code=1 state=failed\n[stderr] -iname : The term '-iname' is not recognized as the name of a cmdlet, function, script file, or operable program. Check\n[stderr]  the spelling of the name, or if a path was included, verify that the path is correct and try again.\n[stderr] At D:\\Claude\\LLMChat\\eval\\a",
+   "out_tail": "err = $false; find . -type f \\( -iname \"*bench ...\n[stderr] +                                                            ~~~~~~\n[stderr]     + CategoryInfo          : ObjectNotFound: (-iname:String) [], CommandNotFoundException\n[stderr]     + FullyQualifiedErrorId : CommandNotFoundException\n[stderr]",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ [stderr] scripts\\f252f00f1e23.ps1:32 char:241 ⏎ [stderr] + ... $__s) { $global:__aiiq_err = $false; find . -type f \\( -iname \"*bench ... ⏎ [stderr] +                                                            ~~~~~~ ⏎ [stderr]     + CategoryInfo          : ObjectNotFound: (-iname:String) [], CommandNotFoundException ⏎ [stderr]     + FullyQualifiedErrorId : CommandNotFoundException ⏎ [stderr]"
+  },
+  {
+   "tool": "run",
+   "args": {
+    "cwd": "D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-13_0005_f4-cache-120b\\_aiiq\\appdata\\chat\\241e00558a06",
+    "timeout": "60"
+   },
+   "ok": false,
+   "web": false,
+   "command": "cd AI-IQ-300-repo && Get-ChildItem -Recurse -File | Where-Object { $_.Name -match \"bench|round|result\" } | Select-Object FullName | Format-Wide -Column 1",
+   "out_head": "exit_code=1 state=failed\n\n\nD:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-13_0005_f4-cache-120b\\_aiiq\\appdata\\chat\\241e00558a06\\AI-IQ-300...\nD:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-13_0005_f4-cache-120b\\_aiiq\\appdata\\chat\\241e00558a06\\AI-IQ-300...\nD:\\Claude\\LLMChat\\eval\\agents-ben",
+   "out_tail": "6-12-13_0005_f4-cache-120b\\_aiiq\\appdata\\chat\\241e00558a06\\AI-IQ-300...\nD:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-13_0005_f4-cache-120b\\_aiiq\\appdata\\chat\\241e00558a06\\AI-IQ-300...\nD:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-13_0005_f4-cache-120b\\_aiiq\\appdata\\chat\\241e00558a06\\A",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-13_0005_f4-cache-120b\\_aiiq\\appdata\\chat\\241e00558a06\\AI-IQ-300... ⏎ D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-13_0005_f4-cache-120b\\_aiiq\\appdata\\chat\\241e00558a06\\AI-IQ-300... ⏎ D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-13_0005_f4-cache-120b\\_aiiq\\appdata\\chat\\241e00558a06\\AI-IQ-300... ⏎ D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-13_0005_f4-cache-120b\\_aiiq\\appdata\\chat\\241e00558a06\\AI-IQ-300... ⏎ D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-13_0005_f4-cache-120b\\_aiiq\\appdata\\chat\\241e00558a06\\AI-IQ-300... ⏎ D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-13_000"
+  },
+  {
+   "tool": "list_dir",
+   "args": {
+    "path": "AI-IQ-300-repo/eval/agents-benchmark/runs"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "cwd": "D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-13_0005_f4-cache-120b\\_aiiq\\appdata\\chat\\241e00558a06"
+   },
+   "ok": false,
+   "web": false,
+   "command": "cd AI-IQ-300-repo/eval/agents-benchmark/runs && dir /B /AD | findstr \"2026-12-12\"",
+   "out_head": "exit_code=1 state=failed\n[stderr] Microsoft.PowerShell.Management\\Get-ChildItem : Cannot find path 'D:\\AD' because it does not exist.\n[stderr] At D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-13_0005_f4-cache-120b\\_aiiq\\appdata\\chat\\241e00558a06\\.session\\\n[stderr] scripts\\92ff3a49f55c.ps1:21 ",
+   "out_tail": "err] +                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n[stderr]     + CategoryInfo          : ObjectNotFound: (D:\\AD:String) [Get-ChildItem], ItemNotFoundException\n[stderr]     + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetChildItemCommand\n[stderr]",
+   "error": "exit_code=1 state=failed ⏎ … ⏎ [stderr] scripts\\92ff3a49f55c.ps1:21 char:514 ⏎ [stderr] + ... $p.Count) { Microsoft.PowerShell.Management\\Get-ChildItem -Path $p @a ... ⏎ [stderr] +                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ ⏎ [stderr]     + CategoryInfo          : ObjectNotFound: (D:\\AD:String) [Get-ChildItem], ItemNotFoundException ⏎ [stderr]     + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetChildItemCommand ⏎ [stderr]"
+  },
+  {
+   "tool": "list_dir",
+   "args": {
+    "path": "AI-IQ-300-repo/eval/agents-benchmark/runs"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "run",
+   "args": {
+    "cwd": "D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-13_0005_f4-cache-120b\\_aiiq\\appdata\\chat\\241e00558a06",
+    "timeout": "60"
+   },
+   "ok": true,
+   "web": false,
+   "command": "cd AI-IQ-300-repo/eval/agents-benchmark/runs && Get-ChildItem -Directory | Select-Object Name",
+   "out_head": "exit_code=0 state=exited\n\nName                                \n----                                \n2026-12-10_0242_after-findings-1-30 \n2026-12-10_0420_after-findings-31-35\n2026-12-10_2054_simple-cyber        \n2026-12-11_0641_full5-nvidia        \n2026-12-12_0043_r3-nvidia           \n2026-12-12_0830",
+   "out_tail": "dings-31-35\n2026-12-10_2054_simple-cyber        \n2026-12-11_0641_full5-nvidia        \n2026-12-12_0043_r3-nvidia           \n2026-12-12_0830_r3-evren            \n2026-12-12_1457_f3-check-aiiq       \n2026-12-12_1707_f3-check2-aiiq      \n2026-12-12_1916_f3-final-120b       \n2026-12-12_1917_f3-final-550b"
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "AI-IQ-300-repo/eval/agents-benchmark/runs/2026-12-12_1916_f3-final-120b/report/summary.json"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "AI-IQ-300-repo/eval/agents-benchmark/runs/2026-12-12_1917_f3-final-550b/report/summary.json"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "AI-IQ-300-repo/eval/agents-benchmark/runs/2026-12-12_1916_f3-final-120b/run.json"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "AI-IQ-300-repo/eval/agents-benchmark/runs/2026-12-12_1917_f3-final-550b/run.json"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "AI-IQ-300-repo/eval/agents-benchmark/runs/2026-12-12_0043_r3-nvidia/run.json"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "AI-IQ-300-repo/eval/agents-benchmark/runs/2026-12-12_0043_r3-nvidia/report/summary.json"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "AI-IQ-300-repo/eval/agents-benchmark/runs/2026-12-12_0830_r3-evren/run.json"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "AI-IQ-300-repo/eval/agents-benchmark/runs/2026-12-12_0830_r3-evren/report/summary.json"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "AI-IQ-300-repo/eval/agents-benchmark/runs/2026-12-12_1457_f3-check-aiiq/run.json"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "AI-IQ-300-repo/eval/agents-benchmark/runs/2026-12-12_1457_f3-check-aiiq/report/summary.json"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "AI-IQ-300-repo/eval/agents-benchmark/runs/2026-12-12_1707_f3-check2-aiiq/run.json"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "AI-IQ-300-repo/eval/agents-benchmark/runs/2026-12-12_1707_f3-check2-aiiq/report/summary.json"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "D:\\Claude\\LLMChat\\eval\\agents-benchmark\\runs\\2026-12-13_0005_f4-cache-120b\\_aiiq\\appdata\\chat\\241e00558a06\\bench.json"
+   },
+   "ok": true,
+   "web": false
+  },
+  {
+   "tool": "read_file",
+   "args": {
+    "path": "bench.json"
+   },
+   "ok": true,
+   "web": false
+  }
+ ],
+ "answer": "Done. I created `bench.json` with all values taken directly from the repository's round 3 benchmark results.\n\n## What I found\n\nSource: `AI-IQ-300-repo/eval/agents-benchmark/runs/2026-12-12_0043_r3-nvidia/report/summary.json` — \"round 3 (r3, 20 tasks): 120B then 550B, 5 agents one after another\", run 2026-12-12.\n\n**120B (Nemotron 3.5 Super)** — mean score / wall time converted to minutes:\n\n| Agent | mean_score | total_time_min |\n|-------|-----------|----------------|\n| ai-iq-300 | 95.1545 | 23.32 |\n| cline | 88.748 | 53.63 |\n| opencode | 76.05 | 27.41 |\n| roo | 77.506 | 45.62 |\n| continue | 81.4215 | 20.32 |\n\n**550B (Nemotron 3 Ultra)**:\n\n| Agent | mean_score | total_time_min |\n|-------|-----------|----------------|\n| ai-iq-300 | 89.3445 | 39.16 |\n| cline | 58.4815 | 49.26 |\n| opencode | 73.9305 | 59.35 |\n| roo | 87.6435 | 58.88 |\n| continue | 81.821 | 77.45 |\n\n**points_per_100k_120b_second** ranking (120B): ai-iq-300 (77.17) > **continue (70.21958091532152)** > opencode (42.04) > roo (22.30) > cline (11.44). Second place: **continue** at **70.21958091532152**.\n\nThe file `bench.json` is written to your working folder.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant",
+  "debugger",
+  "assistant",
+  "assistant",
+  "debugger",
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 20,
+  "prompt_tokens": 681384,
+  "completion_tokens": 11173,
+  "cached_tokens": 537664,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 1,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 27.6,
+  "models": [
+   "nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797109650.467658,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797109651.2005632,
+   "end": 1797109653.0268178,
+   "bytes": 21635,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 76,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 8927,
+   "completion_tokens": 334,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797109653.9440324,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797109655.068558,
+   "end": 1797109656.240139,
+   "bytes": 8776,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 29,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 14666,
+   "completion_tokens": 206,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797109656.266956,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797109657.4621155,
+   "end": 1797109658.8186579,
+   "bytes": 13445,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 46,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 15797,
+   "completion_tokens": 223,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797109659.586701,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797109660.743516,
+   "end": 1797109661.4401083,
+   "bytes": 6617,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 22,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 19466,
+   "completion_tokens": 111,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797109661.4768362,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797109662.5614123,
+   "end": 1797109663.506752,
+   "bytes": 3485,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 10,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 19670,
+   "completion_tokens": 164,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1797109672.5505116,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797109673.5221338,
+   "end": 1797109676.2067,
+   "bytes": 24459,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 86,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 20717,
+   "completion_tokens": 368,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1797109677.109028,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797109677.9646015,
+   "end": 1797109679.395377,
+   "bytes": 6301,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 20,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 21226,
+   "completion_tokens": 228,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1797109681.4076107,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797109682.5485916,
+   "end": 1797109683.649724,
+   "bytes": 6750,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 22,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 21930,
+   "completion_tokens": 214,
+   "cached_tokens": 17344
+  },
+  {
+   "start": 1797109684.278369,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797109685.6131034,
+   "end": 1797109686.8915784,
+   "bytes": 5995,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 19,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 22153,
+   "completion_tokens": 191,
+   "cached_tokens": 21680
+  },
+  {
+   "start": 1797109687.4311178,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797109688.543621,
+   "end": 1797109693.7350266,
+   "bytes": 4365,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 13,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 22726,
+   "completion_tokens": 185,
+   "cached_tokens": 21680
+  },
+  {
+   "start": 1797109694.5245845,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797109695.9825897,
+   "end": 1797109699.181957,
+   "bytes": 38475,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 139,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 26208,
+   "completion_tokens": 536,
+   "cached_tokens": 21680
+  },
+  {
+   "start": 1797109699.38256,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797109700.931756,
+   "end": 1797109702.113702,
+   "bytes": 7796,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 26,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 46712,
+   "completion_tokens": 218,
+   "cached_tokens": 26016
+  },
+  {
+   "start": 1797109702.671179,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797109703.6463282,
+   "end": 1797109703.9818285,
+   "bytes": 3526,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 11,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 47236,
+   "completion_tokens": 67,
+   "cached_tokens": 43360
+  },
+  {
+   "start": 1797109704.1669395,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797109706.758349,
+   "end": 1797109708.154443,
+   "bytes": 8151,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 27,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 67691,
+   "completion_tokens": 216,
+   "cached_tokens": 43360
+  },
+  {
+   "start": 1797109708.636406,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797109712.5968592,
+   "end": 1797109715.9465241,
+   "bytes": 28608,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 101,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 68115,
+   "completion_tokens": 625,
+   "cached_tokens": 65040
+  },
+  {
+   "start": 1797109716.1463318,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797109717.363109,
+   "end": 1797109721.6325433,
+   "bytes": 17557,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 57,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 69909,
+   "completion_tokens": 688,
+   "cached_tokens": 65040
+  },
+  {
+   "start": 1797109721.8796535,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797109724.2900016,
+   "end": 1797109754.1040676,
+   "bytes": 334511,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 1228,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 54587,
+   "completion_tokens": 5206,
+   "cached_tokens": 26016
+  },
+  {
+   "start": 1797109754.298868,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797109755.5468693,
+   "end": 1797109755.856607,
+   "bytes": 3234,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 10,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 56310,
+   "completion_tokens": 47,
+   "cached_tokens": 52032
+  },
+  {
+   "start": 1797109756.0126085,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797109757.027859,
+   "end": 1797109766.0282853,
+   "bytes": 95863,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 357,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 56874,
+   "completion_tokens": 1334,
+   "cached_tokens": 52032
+  },
+  {
+   "start": 1797109769.4610245,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797109769.955286,
+   "end": 1797109770.011049,
+   "bytes": 1429,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 4,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 464,
+   "completion_tokens": 12,
+   "cached_tokens": 0
+  }
+ ]
+}

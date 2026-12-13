@@ -93,7 +93,10 @@ def test_chat_stable_sections_move_to_the_system_message_only_when_split(monkeyp
     static, task = split_prompt(text, True)
     assert "# This computer" in static and "Always sign with -- X\n\nSecond paragraph" in static
     assert "# Environment" in static and "2026-12-10" not in static
-    assert task.startswith("# Date\n2026-12-10 14:00") and "# This computer" not in task
+    # F4-11: the clock is the last part of the task context (it changes every minute), the tool versions and the
+    # chat's working directory are task context (they made the chat-wide part differ between tasks and chats)
+    assert "\n# Date\n2026-12-10 14:00" in task and task.rstrip().endswith("never guess another year")
+    assert "# This computer" not in task and "Working directory:" in task and "Working directory:" not in static
     assert not any(ch in static + task for ch in "\x1c\x1d\x1e")
     whole, none = split_prompt(text, False)  # off / cloud: the old prompt, every section where it was
     assert none == "" and not any(ch in whole for ch in "\x1c\x1d\x1e")

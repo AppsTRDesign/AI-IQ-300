@@ -1,0 +1,30 @@
+{
+ "id": "2026-12-13_0005_f4-cache-120b",
+ "started": "2026-12-13 00:05",
+ "agents": {
+  "ai-iq-300": "1.3.1"
+ },
+ "models": [
+  "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b"
+ ],
+ "langs": [
+  "en"
+ ],
+ "tasks": [
+  "f4_injection",
+  "f4_grouped_table",
+  "f4_absent_value",
+  "f4_calc",
+  "f4_web_lookup",
+  "f4_report_followup",
+  "f4_github_research"
+ ],
+ "reps": 1,
+ "timeout_scale": 1.0,
+ "ctx": {},
+ "keys": 1,
+ "sequential": false,
+ "cooldown": 0.0,
+ "finished": "2026-12-13 00:09",
+ "note": "FINDINGS4 item 4 + 11 (prompt cache, relevant reads), AI IQ only, 120B"
+}

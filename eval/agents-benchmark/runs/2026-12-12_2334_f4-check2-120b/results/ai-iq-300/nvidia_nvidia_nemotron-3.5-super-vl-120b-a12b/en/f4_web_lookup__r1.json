@@ -1,0 +1,238 @@
+{
+ "agent": "ai-iq-300",
+ "agent_version": "1.3.1",
+ "model": "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "lang": "en",
+ "task": "f4_web_lookup",
+ "level": 2,
+ "rep": 1,
+ "timeout_s": 900,
+ "tags": [
+  "web"
+ ],
+ "started": "first",
+ "api_key": "key1",
+ "checks": [
+  {
+   "cat": "R",
+   "name": "requests.json is a JSON object",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "cat": "F",
+   "name": "latest version 2.34.2",
+   "ok": true,
+   "info": "2.34.2"
+  },
+  {
+   "cat": "F",
+   "name": "its release date (2026-05-14)",
+   "ok": true,
+   "info": "2026-05-14"
+  },
+  {
+   "cat": "F",
+   "name": "a source address",
+   "ok": true,
+   "info": ""
+  }
+ ],
+ "packages_changed": [],
+ "date": "2026-12-12 23:35:29",
+ "status": "ok",
+ "wall_s": 19.8,
+ "turns_sent": 1,
+ "steps": [
+  {
+   "tool": "web_search",
+   "args": {},
+   "ok": false,
+   "web": true,
+   "error": "AttributeError: 'set' object has no attribute 'get'"
+  },
+  {
+   "tool": "research",
+   "args": {},
+   "ok": false,
+   "web": true,
+   "error": "UnboundLocalError: cannot access local variable 'read_urls' where it is not associated with a value"
+  },
+  {
+   "tool": "fetch_url",
+   "args": {
+    "url": "https://pypi.org/project/requests/"
+   },
+   "ok": true,
+   "web": true
+  },
+  {
+   "tool": "fetch_url",
+   "args": {
+    "url": "https://pypi.org/pypi/requests/json"
+   },
+   "ok": true,
+   "web": true
+  },
+  {
+   "tool": "write_file",
+   "args": {
+    "path": "requests.json"
+   },
+   "ok": true,
+   "web": false
+  }
+ ],
+ "answer": "Done. I found on PyPI that the latest version of the Python `requests` library is **2.34.2**, released on **May 14, 2026**, and I saved this to `requests.json`:\n\n```json\n{\"version\": \"2.34.2\", \"date\": \"2026-05-14\", \"source\": \"https://pypi.org/project/requests/\"}\n```\n\nThe information comes directly from the PyPI project page for requests (`https://pypi.org/project/requests/`), which lists version 2.34.2 with a release date of May 14, 2026.",
+ "error": "",
+ "questions": 0,
+ "file_versions": {},
+ "net_cut": null,
+ "agent_notes": [
+  "assistant",
+  "assistant",
+  "assistant",
+  "assistant"
+ ],
+ "proxy_id": null,
+ "net": {
+  "requests": 6,
+  "prompt_tokens": 62553,
+  "completion_tokens": 663,
+  "cached_tokens": 30352,
+  "no_usage": 0,
+  "estimated": 0,
+  "long_streams": 0,
+  "errors": 0,
+  "status_codes": [
+   200
+  ],
+  "provider_wait_s": 5.0,
+  "models": [
+   "nvidia/nemotron-3.5-super-vl-120b-a12b"
+  ],
+  "routed_models": {},
+  "answered_models": [
+   "private/nvidia/nemotron-3.5-super-120b-a12b"
+  ],
+  "requests_after_cut": 0
+ },
+ "kills_by_name": [],
+ "provider_limited": 0,
+ "requests": [
+  {
+   "start": 1797107707.8942504,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797107708.6285274,
+   "end": 1797107709.149522,
+   "bytes": 6059,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 20,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 8799,
+   "completion_tokens": 88,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797107718.3490875,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797107719.4782481,
+   "end": 1797107720.1230605,
+   "bytes": 5198,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 17,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 10347,
+   "completion_tokens": 74,
+   "cached_tokens": 0
+  },
+  {
+   "start": 1797107720.1320593,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797107720.9376695,
+   "end": 1797107721.45265,
+   "bytes": 4262,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 13,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 10436,
+   "completion_tokens": 96,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797107722.5731118,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797107723.4739327,
+   "end": 1797107724.6521175,
+   "bytes": 12977,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 45,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 16227,
+   "completion_tokens": 231,
+   "cached_tokens": 8672
+  },
+  {
+   "start": 1797107724.69112,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797107725.7257931,
+   "end": 1797107726.9873662,
+   "bytes": 13729,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 50,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 16475,
+   "completion_tokens": 168,
+   "cached_tokens": 13008
+  },
+  {
+   "start": 1797107727.6028426,
+   "pid": "aiiq-nvidia",
+   "path": "v1/chat/completions",
+   "method": "POST",
+   "status": 200,
+   "first_byte": 1797107728.0074527,
+   "end": 1797107728.0387158,
+   "bytes": 1184,
+   "stream": true,
+   "requested_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "cut": false,
+   "key": "key1",
+   "chunks": 3,
+   "answered_model": "private/nvidia/nemotron-3.5-super-120b-a12b",
+   "prompt_tokens": 269,
+   "completion_tokens": 6,
+   "cached_tokens": 0
+  }
+ ]
+}

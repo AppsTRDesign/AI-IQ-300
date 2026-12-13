@@ -11,7 +11,8 @@ import time
 from pathlib import Path
 from .. import policy
 
-from .registry import S, ToolResult, _path, _rel, gate, kind_of, tool, unverified_figures  # noqa: F401
+from . import registry
+from .registry import S, ToolResult, _path, _rel, gate, kind_of, tool  # noqa: F401
 
 
 # Stand-ins a weak model writes instead of the text: \pdfcontent / \\pdfbaşlığı, {{title}}, ${content}, <CONTENT>,
@@ -323,6 +324,9 @@ async def make_doc(ctx, args, body):
             if want and have and abs(have[0] - want[0]) > 0.3 * max(1, want[0]):
                 notes.append(f"note for the answer: {f.message}")
                 break
+    if kind != "xlsx" and (wrong := registry.misattributed_note(ctx, content)):
+        # F4-7: certain only - the source has the number next to another entity of this table and never this one
+        notes.append("note: " + wrong + " Then build the document again")
     return ToolResult(True, ". ".join(notes),
                       {"path": rel, "source": src_rel, "images": info.get("images", 0),
                        "words": res.facts.words if res.facts else None, "problems": problems,

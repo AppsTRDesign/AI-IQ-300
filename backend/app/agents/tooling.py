@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from ..config import redact
-from ..tools.registry import figures as registry_figures
+from ..tools.registry import figures as registry_figures, record_figures
 from ..tools.registry import READ_ONLY, TOOLS, ToolContext, ToolResult, todo_patch
 from ..tools.browser_tools import is_browser_tool, label as _browser_label
 from . import catalog
@@ -1067,8 +1067,12 @@ async def _run_jobs(run: "Run", ctx: ToolContext, jobs: list, offer, limits: dic
             ctx.__dict__.pop("sysinfo_overview", None)
         for k in group:
             _auto_todo(run, jobs[k][0], jobs[k][1], out[k], len(ctx.files_changed))
-            if out[k].ok and jobs[k][0] in EVIDENCE_TOOLS:  # what was really read: the base of later fact checks
+            # what was really read: the base of later fact checks. F4-5: a native MCP call keeps its own name here
+            # (github__get_file_contents) - routed to mcp only when it runs - so MCP results never counted.
+            if out[k].ok and (jobs[k][0] in EVIDENCE_TOOLS or ("_" in jobs[k][0] and jobs[k][0] not in TOOLS
+                                                                and mcp_route(jobs[k][0], {}, ""))):
                 ctx.evidence |= registry_figures(out[k].output)
+                record_figures(ctx, out[k].output or "")
                 # whole numbers too (18475): a document may write them with a thousands dot (18.475)
                 ctx.__dict__.setdefault("evidence_ints", set()).update(
                     re.findall(r"(?<![\d.,])\d{4,9}(?![\d.,])", out[k].output or ""))
@@ -1217,6 +1221,7 @@ async def _exec(run: Run, ctx: ToolContext, name: str, args: dict, body: str,
     waited = float(ctx.__dict__.get("approval_ms", 0.0)) - waited0
     run.perf["approval_ms"] = run.perf.get("approval_ms", 0.0) + waited
     run.perf["tools"].append({"name": name, "ms": max(0.0, (time.monotonic() - t) * 1000 - waited), "ok": res.ok,
+                              "t0": t, "t1": time.monotonic(),  # F4-8: when it ran, for the wall-clock tool time
                               **({"approval_ms": round(waited)} if waited >= 1 else {})})
     if waited >= 1 and isinstance(res.data, dict):
         res.data = {**res.data, "approval_wait_ms": round(waited)}
@@ -1781,7 +1786,12 @@ async def _run_tool_once(run: Run, ctx: ToolContext, name: str, args: dict, body
     elif is_browser_tool(name):
         label = _browser_label(name, args, body)
     kind = TOOL_TITLES.get(name) or ("browser" if is_browser_tool(name) else name)
-    sid = _step(run, kind, label, "running", data={"tool": name, "args": {} if name == "team" else args})
+    sid = _step(run, kind, label, "running", data={"tool": name, "args": {} if name == "team" else args,
+                                                   # the command shown while it runs (its progress bar finds its process by it)
+                                                   **({"command": redact(body)[:6000]} if name in ("run", "start") and body else {}),
+                                                   # a check of a background job: its bar shows under this step
+                                                   **({"process_id": str(args.get("id") or body or "").strip()[:40]}
+                                                      if name == "process" and (args.get("id") or body) else {})})
     ctx.step_id = sid
     try:
         res = await TOOLS[name].fn(ctx, args, body)

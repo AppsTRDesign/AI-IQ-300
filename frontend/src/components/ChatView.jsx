@@ -154,6 +154,15 @@ const RESUMABLE = new Set(["timeout", "unavailable", "server", "bad_gateway", "o
 const Message = memo(function Message({ m, last }) {
   const t = useT();
   if (m.role === "user" && m.meta?.steer) return <SteerMessage m={m} />;
+  if (m.role === "user" && m.meta?.app_event) {
+    // A background job (download, install) ended and woke the chat: written by the app, not by the user
+    return (
+      <div className="msg my-1 rounded-xl border border-line bg-panel/60 px-3 py-1.5 text-[12.5px] text-muted" data-mid={m.id}>
+        <div className="mb-0.5 text-[11px] font-semibold uppercase tracking-wide text-accent">{t("job_wake_label")}</div>
+        <Collapsible max={90} className="break-words"><Markdown text={m.content || ""} /></Collapsible>
+      </div>
+    );
+  }
   if (m.role === "user") {
     const atts = m.meta?.attachments || [];
     const chips = m.meta?.chips?.length ? m.meta.chips : chipsFromText(t, m.content);
@@ -361,10 +370,23 @@ function useFlash(root) {
 function LiveNote({ text, thought = false }) {
   const long = text.length > 420 || text.split("\n").length > 7;
   const Icon = thought ? Brain : MessageSquareText;
+  // A long note scrolls inside a box of limited height (it used to be cut and faded at the top: the start could not
+  // be read). It follows new text at the end unless the reader scrolled up.
+  const box = useRef(null);
+  const stick = useRef(true);
+  useEffect(() => {
+    const el = box.current;
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
+  }, [text]);
+  const onScroll = () => {
+    const el = box.current;
+    if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+  };
   return (
     <div className="-mt-0.5 mb-1 ml-[7px] flex gap-2 border-l border-line py-1 pl-[17px]">
       <Icon size={13} className={`mt-[5px] shrink-0 ${thought ? "text-accent/70" : "text-subtle"}`} />
-      <div className={`note-md min-w-0 flex-1 ${thought ? "note-thought" : ""} ${long ? "note-tail" : ""}`}>
+      <div ref={box} onScroll={long ? onScroll : undefined}
+        className={`note-md min-w-0 flex-1 ${thought ? "note-thought" : ""} ${long ? "note-tail scroll-thin" : ""}`}>
         {thought ? <ThinkText text={text.trim()} live /> : <Markdown text={text.trim()} live />}
       </div>
     </div>

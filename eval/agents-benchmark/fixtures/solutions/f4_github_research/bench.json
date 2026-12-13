@@ -1,0 +1,50 @@
+{
+ "120b": {
+  "ai iq 300": {
+   "mean_score": 95.2,
+   "total_time_min": 23.3
+  },
+  "cline": {
+   "mean_score": 88.7,
+   "total_time_min": 53.6
+  },
+  "opencode": {
+   "mean_score": 76.0,
+   "total_time_min": 27.4
+  },
+  "roo code": {
+   "mean_score": 77.5,
+   "total_time_min": 45.6
+  },
+  "continue": {
+   "mean_score": 81.4,
+   "total_time_min": 20.3
+  }
+ },
+ "550b": {
+  "ai iq 300": {
+   "mean_score": 89.3,
+   "total_time_min": 39.2
+  },
+  "cline": {
+   "mean_score": 58.5,
+   "total_time_min": 49.3
+  },
+  "opencode": {
+   "mean_score": 73.9,
+   "total_time_min": 59.4
+  },
+  "roo code": {
+   "mean_score": 87.6,
+   "total_time_min": 58.9
+  },
+  "continue": {
+   "mean_score": 81.8,
+   "total_time_min": 77.4
+  }
+ },
+ "points_per_100k_120b_second": {
+  "agent": "continue",
+  "value": 70.2
+ }
+}

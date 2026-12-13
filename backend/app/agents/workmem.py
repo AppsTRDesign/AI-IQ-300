@@ -230,6 +230,12 @@ def view(run, root: Path | None, session_id: str, lean: bool = False) -> str:
         if not files and not idx["made"]:
             return ""
         cap = CHARS[bool(lean)]
+        try:  # this chat's running background processes, by the command line they were started with
+            from ..process_manager import manager as _pm
+            writers = {pr.id: (pr.label or " ".join(pr.argv)) for pr in _pm.procs.values()
+                       if pr.state == "running" and pr.owner.split(":")[0] == session_id}
+        except Exception:  # noqa: BLE001
+            writers = {}
         rows, gone, missing, made, used, kdef, kuse = [], [], {}, {}, {}, set(), {}
         for rel in files[-80:]:
             f = _facts(root, rel)
@@ -246,6 +252,10 @@ def view(run, root: Path | None, session_id: str, lean: bool = False) -> str:
             for k in f["keys_use"]:
                 kuse.setdefault(k, []).append(rel)
             line = f"- {rel} ({f['lines']} lines)" if f["lines"] else f"- {rel} ({f['size']} B)"
+            if writer := next((pid for pid, cmd in writers.items() if Path(rel).name in cmd), None):
+                # a download / build still writing it: listed as a file, it was taken for the finished result
+                # ("GGUF downloaded (4.12 GB)" at 1.2 GB, then `ollama create` on a growing file)
+                line += f" - STILL BEING WRITTEN by running process {writer} (incomplete; process id={writer} wait=600)"
             if f["names"]:
                 line += ": " + ", ".join(f["names"][:10 if lean else 14])
             if f["uses"]:

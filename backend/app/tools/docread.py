@@ -461,23 +461,69 @@ def _terms(q: str) -> list[str]:
     return [w for w in re.findall(r"\w+", q.lower()) if len(w) > 2 or w.isdigit()]
 
 
+_TABLE_ROW = re.compile(r"^\s*\|.*\|\s*$")
+_TABLE_RULE = re.compile(r"^\s*\|?\s*:?-{2,}")
+
+
+def fill_down(rows: list[str]) -> list[str]:
+    """F4-1: a grouped Markdown table leaves the first cells of a group's later rows empty (| | Total time | ...). Read
+    apart from the group's first row, such a row belongs to no one - a model gave one group's times to another. Empty
+    leading cells take the value of the row above."""
+    out, prev = [], []
+    for row in rows:
+        if _TABLE_RULE.match(row) or not _TABLE_ROW.match(row):
+            out.append(row)
+            continue
+        cells = row.strip().strip("|").split("|")
+        lead = 0
+        while lead < len(cells) - 1 and not cells[lead].strip():
+            lead += 1
+        if 0 < lead and len(prev) >= lead and all(c.strip() for c in prev[:lead]):
+            cells[:lead] = prev[:lead]
+            row = "| " + " | ".join(c.strip() for c in cells) + " |"
+        prev = cells
+        out.append(row)
+    return out
+
+
 def passages(doc: Document, query: str, limit: int = 8) -> list[tuple[Part, str]]:
     """The best matching passages (a few lines each) with their part labels. Rare words count more than common
-    ones, numbers must match as whole numbers, and the query words appearing together count most."""
+    ones, numbers must match as whole numbers, and the query words appearing together count most. A table is one
+    passage, whole with its header and with grouped rows filled down (F4-1): cut into windows, a passage gave a
+    table's header with two rows and another passage a row of another group without its label."""
     terms = _terms(query)
     if not terms:
         return []
     windows = []  # (part, text): a few lines at a time, so a passage points at the right place in its part
-    for part in doc.parts:
-        lines = [l for l in part.text.split("\n") if l.strip()]
-        buf: list[str] = []
-        for line in lines:
-            buf.append(line)
-            if sum(map(len, buf)) >= 420:
-                windows.append((part, "\n".join(buf)))
+    # one line list over all parts: a table that crosses a part boundary (a Markdown file is cut every 60 lines) stays
+    # one table, labelled with the part it starts in
+    flat = [(part, l) for part in doc.parts for l in part.text.split("\n") if l.strip()]
+    buf: list[str] = []
+    buf_part = None
+    i = 0
+    while i < len(flat):
+        part, line = flat[i]
+        if buf and part is not buf_part:
+            windows.append((buf_part, "\n".join(buf)))
+            buf = []
+        if _TABLE_ROW.match(line):
+            j = i
+            while j < len(flat) and _TABLE_ROW.match(flat[j][1]):
+                j += 1
+            if buf:
+                windows.append((buf_part, "\n".join(buf)))
                 buf = []
-        if buf:
+            windows.append((part, "\n".join(fill_down([l for _, l in flat[i:j]]))[:6000]))
+            i = j
+            continue
+        buf.append(line)
+        buf_part = part
+        i += 1
+        if sum(map(len, buf)) >= 420:
             windows.append((part, "\n".join(buf)))
+            buf = []
+    if buf:
+        windows.append((buf_part, "\n".join(buf)))
     lows = [w.lower() for _, w in windows]
     n = len(windows) or 1
     weight = {}
@@ -493,9 +539,10 @@ def passages(doc: Document, query: str, limit: int = 8) -> list[tuple[Part, str]
         score = sum(weight[t] for t in hits) * (len(hits) / len(set(terms)))
         if phrase in " ".join(re.findall(r"\w+", low)):
             score *= 3
-        scored.append((score, part, text[:900]))
-    scored.sort(key=lambda x: -x[0])
-    return [(p, w) for _, p, w in scored[:limit]]
+        scored.append((score, len(scored), part, text if text.lstrip().startswith("|") else text[:900]))
+    best = sorted(scored, key=lambda x: -x[0])[:limit]
+    best.sort(key=lambda x: x[1])  # document order: a table's rows and the sentence after it stay in sequence
+    return [(p, w) for _, _, p, w in best]
 
 
 def render(doc: Document, query: str = "", budget: int = 14000) -> str:
@@ -506,7 +553,21 @@ def render(doc: Document, query: str = "", budget: int = 14000) -> str:
     if query and doc.chars > budget:  # a document that fits is shown whole: passages alone drop needed rows
         found = passages(doc, query)
         if found:
-            return "\n\n".join([head, f"Best passages for: {query}. {cite}"] + [f"[{p.label}] {w}" for p, w in found])
+            kept, room = [], budget - 600  # the whole answer fits the caller's limit, the partial-read line included
+            for p, w in found:
+                if len(w) + len(p.label) + 4 > room:
+                    continue
+                kept.append((p, w))
+                room -= len(w) + len(p.label) + 4
+            found = kept or [(found[0][0], found[0][1][:budget - 600])]
+            shown = sum(len(w) for _, w in found)
+            # F4-3: a partial read said nothing of what was left out, and "not in the report" was written about rows
+            # the passages never showed
+            partial = (f"PARTIAL READ: only these passages (~{shown:,} of {doc.chars:,} characters) were read. "
+                       "Before saying something is not in this document, read the rest (another query, or "
+                       "pages=\"a-b\" / start_index).")
+            return "\n\n".join([head, f"Best passages for: {query}. {cite}"] + [f"[{p.label}] {w}" for p, w in found]
+                               + [partial])
         head += f"\nNothing matched '{query}'; outline follows."
     if doc.chars <= budget:
         return "\n\n".join([head, cite] + [f"[{p.label}]{' (OCR)' if p.ocr else ''}\n{p.text.strip()}" for p in doc.parts

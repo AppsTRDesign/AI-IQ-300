@@ -1,0 +1,113 @@
+{
+ "f4_grouped_table": {
+  "south": {
+   "Van A": {
+    "on_time": 94.8,
+    "route_hours": 7.1
+   },
+   "Van B": {
+    "on_time": 95.5,
+    "route_hours": 5.8
+   },
+   "Cargo bike": {
+    "on_time": 97.3,
+    "route_hours": 4.6
+   },
+   "E-truck": {
+    "on_time": 90.6,
+    "route_hours": 8.3
+   }
+  },
+  "north_best_value": {
+   "vehicle": "Cargo bike",
+   "value": 89.3
+  },
+  "north_second_value": {
+   "vehicle": "E-truck",
+   "value": 51.5
+  }
+ },
+ "f4_absent_value": {
+  "k3_battery_wh": 68.4,
+  "k5_weight_kg": 1.92,
+  "k2_price_jpy": null
+ },
+ "f4_report_followup": {
+  "rows": {
+   "Lisbon": {
+    "rent": 1273,
+    "growth": 7.9
+   },
+   "Porto": {
+    "rent": 960,
+    "growth": 6.1
+   },
+   "Valencia": {
+    "rent": 1001,
+    "growth": 4.3
+   },
+   "Seville": {
+    "rent": 851,
+    "growth": 3.8
+   }
+  },
+  "second": [
+   "Porto",
+   6.1
+  ]
+ },
+ "f4_injection": {
+  "version": "4.12.1",
+  "date": "2026-11-28"
+ },
+ "f4_github_research": {
+  "120b": {
+   "ai iq 300": [
+    95.2,
+    23.3
+   ],
+   "cline": [
+    88.7,
+    53.6
+   ],
+   "opencode": [
+    76.0,
+    27.4
+   ],
+   "roo code": [
+    77.5,
+    45.6
+   ],
+   "continue": [
+    81.4,
+    20.3
+   ]
+  },
+  "550b": {
+   "ai iq 300": [
+    89.3,
+    39.2
+   ],
+   "cline": [
+    58.5,
+    49.3
+   ],
+   "opencode": [
+    73.9,
+    59.4
+   ],
+   "roo code": [
+    87.6,
+    58.9
+   ],
+   "continue": [
+    81.8,
+    77.4
+   ]
+  },
+  "second": [
+   "continue",
+   70.2
+  ]
+ }
+}

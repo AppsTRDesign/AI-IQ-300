@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { CornerDownLeft, Maximize2, Minimize2, Square, X } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
+import ProcProgress from "./ProcProgress";
 
 const STATE_COLOR = { running: "bg-ok", cancelling: "bg-warn", exited: "bg-subtle", failed: "bg-danger",
   timed_out: "bg-danger", cancelled: "bg-subtle" };
@@ -80,6 +81,7 @@ export default function ProcessPanel() {
           ))}
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
+          {active && <div className="border-b border-line px-2 pb-1"><ProcProgress processId={active} compact /></div>}
           <pre className="scroll-thin min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-all bg-[#1e1e1e] p-2 font-mono text-[12px] leading-5 text-zinc-200 @xl:whitespace-pre @xl:break-normal">
             {(logs[active] || []).map((l, i) => (
               <div key={i} className={l.stream === "stderr" ? "text-red-300" : ""}>{l.line}</div>

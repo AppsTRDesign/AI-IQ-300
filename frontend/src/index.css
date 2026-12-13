@@ -74,6 +74,10 @@ body { margin: 0; background: var(--bg); color: var(--fg); -webkit-font-smoothin
 .orbit { animation: spin 1.4s cubic-bezier(.5,.1,.5,.9) infinite; transform-origin: 50% 50%; }
 .orbit-rev { animation: spin 2.2s linear infinite reverse; transform-origin: 50% 50%; }
 @keyframes spin { to { transform: rotate(360deg); } }
+/* a command's progress bar when its output gives no percent: a stripe moving across */
+@keyframes proc-slide { from { left: -33%; } to { left: 100%; } }
+.proc-indeterminate { animation: proc-slide 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .proc-indeterminate { animation: none; left: 0; width: 100%; opacity: .4; } }
 .pulse-dot { animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 0%,100% { opacity: .35; } 50% { opacity: 1; } }
 .fade-in { animation: fadein .18s ease-out; }
@@ -150,8 +154,8 @@ input[type="range"].slider::-moz-range-thumb { width: 14px; height: 14px; border
 .think-saved .prose-chat { font-size: 13.5px; line-height: 1.6; }
 .think-saved .prose-chat p { margin: 0.5rem 0; }
 .think-live .prose-chat table, .think-saved .prose-chat table { font-size: 12px; }
-.note-tail { display: flex; flex-direction: column; justify-content: flex-end; max-height: 11rem; overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 2.2rem); mask-image: linear-gradient(to bottom, transparent 0, #000 2.2rem); }
+/* a long live note: readable in full, scrolling inside a box of limited height (no cut, no fade) */
+.note-tail { max-height: 16rem; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
 
 /* Guide (wiki) articles: roomier than chat answers, tables full width. */
 .guide-md .prose-chat { font-size: 14px; line-height: 1.7; }

@@ -4,6 +4,7 @@ Split out of registry.py (round 2026-11-20). registry imports this module at its
 from __future__ import annotations
 import asyncio
 import base64
+import hashlib
 import json
 import re
 import shutil
@@ -323,7 +324,55 @@ async def mcp(ctx, args, body):
     out = mcp_known_error(server, await asyncio.to_thread(mcp_files_home, ctx, server, out))
     if repaired:
         out += f"\n[App: arguments adjusted to the tool's names: {', '.join(repaired)}; use these names next time.]"
-    return ToolResult(ok, clip(out), {"server": server, "name": name})
+    return ToolResult(ok, await asyncio.to_thread(long_result, ctx, f"{server}_{name}", compact_json(out)),
+                      {"server": server, "name": name})
+
+
+_DIGEST_KEY = re.compile(r"(?:^|_)(?:url|sha|node_id|links|etag|gravatar_id)$|_url$|^_links$", re.I)
+
+
+def compact_json(out: str) -> str:
+    """F4-2: a JSON list of objects (a folder listing, search hits) as one line per item without the address and
+    digest fields. A GitHub root listing was 35,327 characters of url / git_url / html_url / download_url / sha per
+    entry; clipped to 6,000, 34 of its 41 entries (the folder that held the answer among them) never reached the model.
+    Only lists longer than one result are touched; everything else is returned as it came."""
+    if len(out) <= registry.MAX_RESULT or not out.lstrip().startswith("["):
+        return out
+    try:
+        data = json.loads(out)
+    except ValueError:
+        return out
+    if not isinstance(data, list) or not data or not all(isinstance(x, dict) for x in data):
+        return out
+    lines = []
+    for x in data:
+        kept = {k: v for k, v in x.items() if not _DIGEST_KEY.search(k) and not isinstance(v, (dict, list))
+                and v not in (None, "")}
+        lines.append("; ".join(f"{k}={v}" for k, v in kept.items()))
+    dropped = sorted({k for x in data for k in x if _DIGEST_KEY.search(k)})
+    return (f"[{len(data)} items; one per line" + (f"; address/digest fields left out: {', '.join(dropped)}" if dropped
+                                                   else "") + "]\n" + "\n".join(lines))
+
+
+def long_result(ctx, label: str, out: str) -> str:
+    """F4-2: a result longer than the model's share is saved whole in the working folder and the model gets its start
+    and where to read the rest. Clipped in the middle, a README lost its benchmark table, the model fetched the same
+    file again and later wrote 'not in the report' about rows it had never seen."""
+    if len(out) <= registry.MAX_RESULT:
+        return out
+    try:
+        folder = ctx.root / ".tool-results"
+        folder.mkdir(parents=True, exist_ok=True)
+        name = re.sub(r"[^\w.-]+", "_", label)[:60] + "_" + hashlib.sha1(out.encode("utf-8", "replace")).hexdigest()[:8] + ".txt"
+        (folder / name).write_text(out, encoding="utf-8")
+        rel = f".tool-results/{name}"
+    except OSError:
+        return clip(out)
+    head = out[: registry.MAX_RESULT - 700]
+    return (f"{head}\n\n[PARTIAL: {len(out) - len(head):,} of {len(out):,} characters not shown here. The whole result "
+            f"is saved as {rel} ({out.count(chr(10)) + 1} lines): read the rest with read_file path=\"{rel}\" "
+            f"lines=\"a-b\" or find a part with search_code. Do not say something is missing from this result before "
+            f"reading the rest.]")
 
 
 def _b64d(s: str) -> bytes:

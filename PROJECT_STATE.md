@@ -7,10 +7,10 @@ A full-scale software development and command center: autonomous, multi-agent, w
 
 ## Current State
 - **Date:** 2026-12-12
-- **Current version:** v1.3.1 (2026-12-12; `VERSION`, asset `AI_IQ_300_v1.3.1.zip`).
+- **Current version:** v1.3.2 (2026-12-13; `VERSION`, asset `AI_IQ_300_v1.3.2.zip`).
 - **`eval/`:** `eval/agents-benchmark/` (AI IQ 300 against Cline, OpenCode, Roo Code and Continue; every run in its own folder under `runs/`, findings in FINDINGS / FINDINGS2 / FINDINGS3, EN and TR) and `eval/kv-cache/` (prompt-cache measurements of local models).
 - **Active task:** none open. Every run-dependent item of FINDINGS3 is closed (§19); F13 (whether two NVIDIA keys share one quota) can only be checked in the account. The 429 wait from the server (N2) is in place but not yet run live.
-- **Last release:** v1.3.1, no false "last command failed" over a delivered result, soft model time limits. v1.3.0, benchmark against four agents (round 3: 120B 95.2, 550B 89.3, the highest mean score with both models), every finding of rounds 2 and 3 fixed, 429 waits follow the server. v1.2.0, local models keep what they already read. v1.1.0, agent benchmark against Cline (550B 97.1 vs 87.9, 120B 99.8 vs 91.4).
+- **Last release:** v1.3.2, background jobs next to the task (Stop keeps them, Continue waits for them, progress bar), research answers checked against their sources, prompt cache from the first request on every provider. v1.3.1, no false "last command failed" over a delivered result, soft model time limits. v1.3.0, benchmark against four agents (round 3: 120B 95.2, 550B 89.3, the highest mean score with both models), every finding of rounds 2 and 3 fixed, 429 waits follow the server. v1.2.0, local models keep what they already read. v1.1.0, agent benchmark against Cline (550B 97.1 vs 87.9, 120B 99.8 vs 91.4).
 - **Recent releases:**
   - v0.26.0: Workflow Studio, community files
   - v0.25.2: MCP Try tool picker works again, About roadmap up to date
@@ -43,6 +43,12 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - toggle popovers, a drawing pad, folder upload and goal mode
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
+
+## v1.3.2 (2026-12-13): FINDINGS4: research evidence, prompt cache, background jobs
+- **Research (items 1-10):** `fetch_url` / `read_document` query passages keep a table whole with its header and label grouped rows; long MCP / JSON results compacted per entry and saved whole under `.tool-results/`; `PARTIAL READ` line on clipped reads; `web.py` `_by_weight` ranks pages by rare query words, no address fetched twice a task; MCP names count as evidence tools; assistant numbers are no evidence, read figures go to `.session/figures.json`; misplaced-number note in `make_doc` and the answer; `tools_ms` as wall-clock union; static rule on instructions inside tool results; addresses are no deliverables (`checks.missing_deliverables`).
+- **Cache (item 11):** `context.task_context` defaults to `all`; task context after the stable prefix for every provider, ordered least to most changing; tool order kept per chat (`cachediag.py`); provider cache hints in `llm/providers.py`.
+- **Background jobs (items 12-15):** `process_manager` (job / notify / keep_for, `detach()`, `JOB_MAX_HOURS = 6`, exit hooks, progress frames, `read_pct` / `read_meter`, `stop_owner(keep_jobs=)`); `shell_tools` (`process` tool with steer-aware wait, `start notify`, `_port_of` ignores URL ports, run detaches on steer); `agents/jobs.py` (job notes in the running task, `open_jobs` / `wait_jobs` per chat, `running_note` for the next task, `wake` after a task with a rate limit); orchestrator waits for the chat's jobs before ending, keeps a steer's answer written in a tool turn; frontend `ProcProgress` (figures, one bar per job on its latest live step), chat list percent, app-event note.
+- **Measured:** `f4` suite 7/7 + `f4_bg_download` 5/5 (Nemotron 3.5 Super 120B); live in the app: side work during a download, Stop / Continue / new message, wake after an error end (FINDINGS4 §8-§9); 1149 tests pass.
 
 ## v1.3.1 (2026-12-12): side fetches, soft model timeouts (FINDINGS3 §20)
 - **U1:** `guards.FETCH_CMD` / `ASKS_FETCH` / `side_fetch()`; orchestrator `fetch_failed` clears `unresolved` / `last_cmd_failed` when write_file / edit_file or a committed make_doc succeeds after a failed fetch; the "last command FAILED" note asks to fix it only if the result depends on it.

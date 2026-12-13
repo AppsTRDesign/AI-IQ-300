@@ -4,6 +4,21 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md) dosyasında.
 
+## v1.3.2 ile gelenler (görevin yanında çalışan arka plan işleri; araştırma cevapları kaynaklarına göre denetleniyor; her sağlayıcıda ilk istekten itibaren istem önbelleği)
+
+Gerçek bir görev (AI IQ 300'ün GitHub'daki kendi benchmark'ını Cline ile karşılaştırıp PDF yazmak) ve Nemotron 3.5 Super 120B ile uygulamada yapılan canlı denetimler eksikleri gösterdi; her madde yeni `f4` eval paketiyle ve uygulamada ölçüldü. Ayrıntılar: [FINDINGS4.tr.md](eval/agents-benchmark/FINDINGS4.tr.md).
+
+- **Arka plan işleri:** uzun bir indirme, kurulum ya da derleme artık görevi bekletmiyor. Uygulamanın süre sınırını geçen ya da modelin `notify` ile başlattığı komut arka plan işi olarak sürüyor (en çok 6 saat). Görev bu sırada başka işe devam ediyor, gönderdiğiniz mesaj hemen işleniyor. İşi çalışan görev bitmiyor: bekliyor ve aynı görevde sonuçla devam ediyor. Yeni `process` aracı bir işin durumunu ve ilerlemesini gösteriyor ve onu bekliyor.
+- **Durdur ve Devam et:** Durdur modeli durduruyor, arka plan işlerini değil (onları Süreçler panelinden durdurun). Sohbette "Devam et" ya da yeni bir mesaj hangi işin hâlâ çalıştığını öğreniyor; model indirmeyi yeniden başlatmak yerine onu bekliyor. Görevi hatayla bittikten sonra biten iş sohbeti uyandırıyor, sohbet kendiliğinden devam ediyor.
+- **İlerleme çubuğu:** indirme ve kurulumlar inen / toplam boyut, hız, geçen ve kalan süreyle bir çubuk gösteriyor (curl, pip, wget, ollama satırları okunuyor). Çıktı vermeyen iş kayan şerit gösteriyor. Sohbet listesi çalışan işin yüzdesini sohbetin yanında gösteriyor; çubuk işi bekleyen göreve geçiyor.
+- **Görev sırasındaki cevaplar:** bir görev çalışırken gönderdiğiniz mesajın cevabı (indirme sürerken web araması) adımlardaki bir not olarak kalmıyor, nihai cevabın parçası oluyor. Uzun canlı not kesilmek yerine sınırlı yükseklikte bir kutuda kaydırılıyor.
+- **Tablolar ve uzun sonuçlar:** sorguyla okunan bir tablo başlığıyla bütün olarak geliyor, gruplu satırlar etiketleniyor. Uzun MCP ve JSON sonuçları girdi başına kısaltılıyor; hâlâ uzun olan sonuç sohbet klasörüne bütün olarak kaydediliyor ve model oradan okuyor. Kısmi okuma ne kadarının gösterilmediğini söylüyor; model bir şeye erkenden "kaynakta yok" demiyor.
+- **Kanıt:** MCP ile okunan sayılar kanıt sayılıyor; modelin kendi önceki cevabı artık sayılmıyor. Tabloda ya da cümlede yanlış öğenin yanına yazılan bir sayı için kesin bir not çıkıyor.
+- **Web araması** sorguya en iyi uyan sayfaları okuyor (sorgunun nadir kelimeleri daha ağır) ve bir görevde aynı adresi iki kez çekmiyor.
+- **Sayfaların içindeki talimatlar:** web sayfaları, README'ler ve diğer araç sonuçlarındaki metin veridir; içindeki talimatlar uygulanmıyor, bildiriliyor.
+- **Her sağlayıcıda istem önbelleği:** görevden göreve değişen kısım artık her sağlayıcıda sabit kısmın arkasına geliyor; görevin ilk isteği de önbellekten okuyor.
+- **Daha az yanlış not:** istekteki bir adres (`.../x.html`) artık yapılacak dosya sanılmıyor; komutun portu indirdiği adresten okunmuyor; paralel çağrılarda araç süresi bir kez sayılıyor.
+
 ## v1.3.1 ile gelenler (teslim edilmiş bir sonucun üstünde yanlış "son komut başarısız" yok; uzun komutlar çalışırken kesilmiyor)
 
 Gerçek bir görevden iki düzeltme: AI IQ 300'ü web'de ve GitHub'da araştırıp rakip analiziyle bir PDF rapor yazmak. Ayrıntılar: [FINDINGS3.tr.md §20](eval/agents-benchmark/FINDINGS3.tr.md).

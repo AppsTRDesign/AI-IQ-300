@@ -1,0 +1,24 @@
+{
+ "id": "2026-12-13_0035_f4-bgjob-120b",
+ "started": "2026-12-13 00:36",
+ "agents": {
+  "ai-iq-300": "1.3.1"
+ },
+ "models": [
+  "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b"
+ ],
+ "langs": [
+  "en"
+ ],
+ "tasks": [
+  "f4_bg_download"
+ ],
+ "reps": 1,
+ "timeout_scale": 1.0,
+ "ctx": {},
+ "keys": 1,
+ "sequential": false,
+ "cooldown": 0.0,
+ "finished": "2026-12-13 00:42",
+ "note": "FINDINGS4 background jobs: slow download past the command limit, AI IQ only, 120B"
+}

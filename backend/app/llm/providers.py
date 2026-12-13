@@ -799,10 +799,13 @@ class OpenAICompatProvider(Provider):
             body["reasoning"] = {"effort": e, "summary": "auto"}
         if opts.get("max_tokens"):
             body["max_output_tokens"] = opts["max_tokens"]
+        hint_body, hint_headers = cache_hints(self.base_url, opts)
+        body.update(hint_body)
         calls: dict[int, dict] = {}
         try:
             async with pooled(timeout=TIMEOUT) as c:
-                async with c.stream("POST", f"{self.base_url}/responses", json=body, headers=self.headers()) as r:
+                async with c.stream("POST", f"{self.base_url}/responses", json=body,
+                                    headers={**self.headers(), **hint_headers}) as r:
                     await _raise_for(r, self.name)
                     async for d in _sse(r):
                         if d.get("_ping"):
@@ -1017,10 +1020,13 @@ class OpenAICompatProvider(Provider):
         if streaming:
             body["stream_options"] = {"include_usage": True}
         url = f"{self.base_url}/chat/completions"
+        hint_body, hint_headers = cache_hints(self.base_url, opts)
+        body.update(hint_body)
+        req_headers = {**self.headers(), **hint_headers}
         try:
             async with pooled(timeout=TIMEOUT) as c:
                 if not streaming:
-                    r = await c.post(url, json=body, headers=self.headers())
+                    r = await c.post(url, json=body, headers=req_headers)
                     await _raise_for(r, self.name)
                     routed_seen = False
                     for evt in self._route_headers(model, getattr(r, "headers", None) or {}):
@@ -1055,7 +1061,7 @@ class OpenAICompatProvider(Provider):
                     ended = False  # the provider's own "[DONE]" arrived
                     produced = 0  # characters of reasoning received
                     answered = False  # any answer text or tool call arrived
-                    async with c.stream("POST", url, json=body, headers=self.headers()) as r:
+                    async with c.stream("POST", url, json=body, headers=req_headers) as r:
                         await _raise_for(r, self.name)
                         routed_seen = False
                         for evt in self._route_headers(model, getattr(r, "headers", None) or {}):
@@ -1189,6 +1195,26 @@ def _thinking_switch(base_url: str, model: str, opts: dict) -> dict | None:
             return None
         return {"enable_thinking": not off}
     return None
+
+
+# F4-11 (2026-12-13): prompt-cache routing hints, only for the hosts that document them (an unknown body field is a
+# 400 on strict servers, so gateways, EVREN and automatic-cache hosts get nothing). The key names the prompt's fixed
+# start (chat-wide system text + tool definitions): requests with the same start go to the same cache machine, also
+# from another chat. Hosts with automatic prefix caching (NVIDIA, DeepSeek, Gemini, Z.ai, MiniMax, Groq, Cerebras,
+# Qwen implicit) need only that unchanged start, which the orchestrator keeps.
+CACHE_KEY_HOSTS = ("api.openai.com", "api.mistral.ai", "api.moonshot.ai", "api.moonshot.cn", "openrouter.ai",
+                   "api.together.xyz")
+
+
+def cache_hints(base_url: str, opts: dict) -> tuple[dict, dict]:
+    """(body fields, headers) that help the provider's prompt cache hit for this request."""
+    host = re.sub(r"^https?://([^/:]+).*$", r"\1", base_url or "").lower()
+    body, headers = {}, {}
+    if (k := opts.get("cache_key")) and any(host == h or host.endswith("." + h) for h in CACHE_KEY_HOSTS):
+        body["prompt_cache_key"] = k
+    if (cid := opts.get("conv_id")) and (host == "api.x.ai" or host.endswith(".x.ai")):
+        headers["x-grok-conv-id"] = cid  # xAI: same conversation -> same server, where its cache lives
+    return body, headers
 
 
 def _openai_reasoning(base_url: str, model: str) -> bool:
@@ -1427,6 +1453,11 @@ class AnthropicProvider(Provider):
             # Prompt caching: tools + system prompt stay the same for a whole task (the orchestrator keeps
             # them stable), so every later turn reads them from cache: faster first token, lower cost.
             body["system"] = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
+        if "api.anthropic.com" in self.root:
+            # F4-11: automatic caching - a breakpoint on the last block, so each turn of a task (and the next task of
+            # the chat) reads the earlier conversation from cache too, not only the system prompt (Anthropic docs:
+            # top-level cache_control; up to 4 breakpoints, the system one plus this one)
+            body["cache_control"] = {"type": "ephemeral"}
         if opts.get("tools"):
             # eager_input_streaming: a tool's arguments (a whole file) stream as they are written instead of arriving
             # in one burst at the end - live progress, and no long silence the watchdog takes for a stall

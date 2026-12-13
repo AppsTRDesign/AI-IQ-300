@@ -199,7 +199,18 @@ PY_READY = ("python-docx, python-pptx, openpyxl, reportlab, Pillow, numpy, matpl
             "and run the project with that same python")
 
 
-def prompt_section(short: bool = False) -> str:
+def tools_line(short: bool = False) -> str:
+    """The installed tools and their versions. Apart from prompt_section: the toolchain adds ffmpeg / composer in the
+    background after start, so this line can change between the first tasks; kept out of the chat-wide prompt it no
+    longer changes the cached prefix (F4-11, 2026-12-13)."""
+    tools = info()["tools"]
+    if short:
+        return f"Installed: {', '.join(tools) or 'nothing detected'} (anything else: install it first)."
+    return (f"Tools on PATH: {', '.join(f'{k} {v}' for k, v in tools.items()) or 'none detected'}. Tools not listed are "
+            "not installed: check or install them first.")
+
+
+def prompt_section(short: bool = False, with_tools: bool = True) -> str:
     i = info()
     osline = os_line()
     if short:  # the lean prompt: what decides how a command is written, in two lines
@@ -208,8 +219,8 @@ def prompt_section(short: bool = False) -> str:
               if sys.platform == "win32" else "bash")
         extra = (", cmd" + (", Git Bash" if "bash" in sh else "")) if sys.platform == "win32" else ""
         return (f"# This computer\nDefault shell: {ps}{extra}; shell=python is the app's Python {i['app_python']} "
-                f"({PY_READY}: already installed, never pip install them). "
-                f"Installed: {', '.join(i['tools']) or 'nothing detected'} (anything else: install it first).")
+                f"({PY_READY}: already installed, never pip install them)."
+                + (" " + tools_line(True) if with_tools else ""))
     sh = i["shells"]
     shells = []
     if sys.platform == "win32":
@@ -228,9 +239,8 @@ def prompt_section(short: bool = False) -> str:
             shells.append(f'shell="pwsh" = PowerShell {sh["pwsh"]}')
     shells.append(f'shell="python" = Python {i["app_python"]} (the app\'s own; already installed, never pip install '
                   f'them again: {PY_READY})')
-    tools = ", ".join(f"{k} {v}" for k, v in i["tools"].items()) or "none detected"
     return ("# This computer (detected)\n"
-            f"OS: {osline}\nShells: " + "; ".join(shells) + f"\nTools on PATH: {tools}\n"
-            "Write commands for exactly these versions. Tools not listed are not installed: check or install them first. "
+            f"OS: {osline}\nShells: " + "; ".join(shells) + ("\n" + tools_line() if with_tools else "") + "\n"
+            "Write commands for exactly these versions. "
             "When unsure whether a command or flag exists in this version, check `<tool> --help` or the vendor docs for "
             "this exact version (the host-commands skill) instead of guessing.")

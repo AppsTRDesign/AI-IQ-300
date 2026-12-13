@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import os
 import signal
 import sys
@@ -102,6 +103,7 @@ def disk_breach(cwd: str, start_free: int | None) -> str:
 
 MAX_CONCURRENT = 8
 TAIL_LINES = 400
+JOB_MAX_HOURS = 6  # a background job (download, install) is stopped after this long
 KEEP_FINISHED = 60  # finished processes kept in memory (with their output tail) for the process panel
 TERMINAL = ("exited", "failed", "timed_out", "cancelled")
 
@@ -127,11 +129,120 @@ class ProcInfo:
     expires_at: float | None = None  # wall time when an agent-started server is stopped automatically
     expiry_task: asyncio.Task | None = None
     label: str = ""  # the command as typed (argv ends in a temp script for PowerShell, useless as a name)
+    # Background jobs (2026-12-13): a command that keeps working (a download, an install) - its progress line (the
+    # latest frame of a bar redrawn with \r), the percent read from it, and whether its task wants to be woken when
+    # it ends.
+    job: bool = False
+    progress: str = ""
+    pct: float | None = None
+    meter: dict = field(default_factory=dict)  # read from the progress line: done / total bytes, speed, time left
+    notify: bool = False
+    keep_for: float | None = None  # the model asked for more time than the app's command limit: a job until then
+    _progress_sent: float = 0.0
 
     def public(self) -> dict:
         return {"id": self.id, "argv": self.argv, "cwd": self.cwd, "owner": self.owner, "state": self.state,
                 "pid": self.pid, "exit_code": self.exit_code, "started": self.started, "expires_at": self.expires_at,
-                "label": self.label, "background": self.background}
+                "label": self.label, "background": self.background, "job": self.job, "progress": self.progress,
+                "pct": self.pct, "meter": self.meter}
+
+
+# Terminal control sequences (colours, cursor moves, spinners redrawn in place): stripped from every stored line -
+# `ollama create` sent "\x1b[?2026h\x1b[?25l\x1b[1G gathering model components ⠋" hundreds of times into a step.
+_ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]")
+_SPIN = re.compile(r"[\u2800-\u28ff|/\\\-]+\s*$")  # a spinner frame at the end of a line
+_PCT = re.compile(r"(?<![\d.])(\d{1,3}(?:[.,]\d+)?)\s?%")
+
+
+def clean_line(line: str) -> str:
+    return _ANSI.sub("", line).replace("\x1b", "").rstrip()
+
+
+def _shape(line: str) -> str:
+    """A line with its numbers and spinner removed: two lines of the same shape are frames of one progress display."""
+    return re.sub(r"\d+(?:[.,]\d+)?", "#", _SPIN.sub("", line)).strip()
+
+
+# curl's meter has no % sign: "  45 4120M   45 1876M    0     0  12.3M      0  0:05:34 ..." (first column: % of total)
+_CURL = re.compile(r"^\s*(\d{1,3})\s+[\d.]+[kMGTP]?\s+\d{1,3}\s+[\d.]+[kMGTP]?\s+\d{1,3}\s+[\d.]+[kMGTP]?\s+[\d.]+[kMGTP]?\s")
+# "1.2/4.1 MB", "120 MB / 4.1 GB" (pip, huggingface, many downloaders)
+_OF = re.compile(r"([\d.]+)\s*([kKMGT]i?B)?\s*/\s*([\d.]+)\s*([kKMGT]i?B)")
+_UNIT = {"k": 1e3, "K": 1e3, "M": 1e6, "G": 1e9, "T": 1e12}
+
+
+def read_pct(text: str) -> float | None:
+    """How far a progress line is, 0-100: its last "45%", curl's first meter column, or "1.2/4.1 MB"."""
+    text = text or ""
+    found = [float(m.replace(",", ".")) for m in _PCT.findall(text)]
+    if found and 0 <= found[-1] <= 100:
+        return found[-1]
+    if m := _CURL.match(text):
+        return float(m.group(1)) if int(m.group(1)) <= 100 else None
+    if m := _OF.search(text):
+        try:
+            done = float(m.group(1)) * _UNIT.get((m.group(2) or m.group(4))[0], 1)
+            total = float(m.group(3)) * _UNIT.get(m.group(4)[0], 1)
+            return round(100 * done / total, 1) if 0 < total and done <= total else None
+        except ValueError:
+            return None
+    return None
+
+
+# The figures of a progress line, so the app shows them plainly ("7.4 / 24 MB · 64 KB/s · 4:16 left") instead of a
+# tool's raw columns. curl's meter (sizes in 1024 steps): % Total % Received % Xferd Dload Upload Total Spent Left Speed.
+_CURL_FULL = re.compile(r"^\s*(\d{1,3})\s+([\d.]+[kMGTP]?)\s+\d{1,3}\s+([\d.]+[kMGTP]?)\s+\d{1,3}\s+[\d.]+[kMGTP]?\s+"
+                        r"([\d.]+[kMGTP]?)\s+[\d.]+[kMGTP]?\s+([\d:-]+)\s+([\d:-]+)\s+([\d:-]+)\s+([\d.]+[kMGTP]?)")
+_SPEED = re.compile(r"([\d.,]+)\s*([kKMGT]i?B|B)/s", re.I)
+_ETA = re.compile(r"\b(?:eta|left|remaining|kalan)[:\s]+((?:\d+:)?\d+:\d+|(?:\d+h\s*)?(?:\d+m\s*)?\d+s)", re.I)
+
+
+def _bytes(num: str, unit: str = "", step: float = 1000) -> float | None:
+    try:
+        value = float(num.replace(",", "."))
+    except ValueError:
+        return None
+    unit = (unit or "").strip()
+    power = "kMGTP".find(unit[:1].replace("K", "k")) + 1 if unit[:1] and unit[:1] in "kKMGTP" else 0
+    if "i" in unit:
+        step = 1024
+    return value * step ** power
+
+
+def _secs(text: str) -> float | None:
+    text = (text or "").strip()
+    if not text or "-" in text:
+        return None
+    if ":" in text:
+        parts = [int(x) for x in text.split(":")]
+        out = 0
+        for x in parts:
+            out = out * 60 + x
+        return float(out)
+    m = re.fullmatch(r"(?:(\d+)h\s*)?(?:(\d+)m\s*)?(\d+)s", text)
+    return float(int(m.group(1) or 0) * 3600 + int(m.group(2) or 0) * 60 + int(m.group(3))) if m else None
+
+
+def read_meter(text: str) -> dict:
+    """done / total (bytes), speed (bytes a second) and left (seconds) of a progress line, the ones it has."""
+    text = text or ""
+    if m := _CURL_FULL.match(text):
+        size = lambda v: _bytes(v[:-1] if v[-1:].isalpha() else v, v[-1:] if v[-1:].isalpha() else "", 1024)  # noqa: E731
+        out = {"total": size(m.group(2)), "done": size(m.group(3)), "speed": size(m.group(8)) or size(m.group(4)),
+               "left": _secs(m.group(7))}
+        return {k: v for k, v in out.items() if v is not None}
+    out = {}
+    if m := _OF.search(text):
+        total = _bytes(m.group(3), m.group(4))
+        done = _bytes(m.group(1), m.group(2) or m.group(4))
+        if total and done is not None and done <= total:
+            out.update(done=done, total=total)
+    if m := _SPEED.search(text):
+        if (speed := _bytes(m.group(1), m.group(2))) is not None:
+            out["speed"] = speed
+    if m := _ETA.search(text):
+        if (left := _secs(m.group(1))) is not None:
+            out["left"] = left
+    return out
 
 
 class ProcessManager:
@@ -139,6 +250,7 @@ class ProcessManager:
         self.procs: dict[str, ProcInfo] = {}
         self._tasks: set[asyncio.Task] = set()
         self._sem: asyncio.Semaphore | None = None
+        self.exit_hooks: list = []  # called with each process that ended on its own (agents.jobs wakes chats)
 
     def _emit(self, info: ProcInfo, type_: str, **payload) -> None:
         bus.publish("process", type_, {"process_id": info.id, "owner": info.owner, **payload})
@@ -152,10 +264,11 @@ class ProcessManager:
 
     async def start(self, argv: list[str], cwd: str, env: dict[str, str], owner: str = "user",
                     timeout: float | None = None, background: bool = False, label: str = "",
-                    hard_timeout: float | None = None) -> ProcInfo:
+                    hard_timeout: float | None = None, keep_for: float | None = None) -> ProcInfo:
         self._sem = self._sem or asyncio.Semaphore(MAX_CONCURRENT)
         info = ProcInfo(id=uuid.uuid4().hex[:12], argv=argv, cwd=cwd, owner=owner, background=background,
                         label=" ".join(label.split())[:160])
+        info.keep_for = keep_for
         finished = [k for k, p in self.procs.items() if p.state in TERMINAL]
         for k in finished[:max(0, len(finished) - KEEP_FINISHED)]:  # oldest first (insertion order)
             del self.procs[k]
@@ -200,19 +313,54 @@ class ProcessManager:
     async def _pump(self, info: ProcInfo, stream: asyncio.StreamReader, name: str) -> None:
         buf = b""
         while chunk := await stream.read(4096):
+            # any output is a sign of work, also a progress bar that redraws with \r and never ends a line: counted
+            # only at line ends, curl's download looked silent for 120 s and was handed over as a stuck command
+            info.last_output = time.monotonic()
             buf += chunk
             *lines, buf = buf.split(b"\n")
             for line in lines:
-                self._line(info, name, _decode(line).rstrip("\r"))
-            if len(buf) > 65536:  # progress bars redraw with \r and never end a line: keep only the latest frame
-                self._line(info, name, _decode(buf.rsplit(b"\r", 1)[-1][-4000:]))
+                frames = [f for f in _decode(line).split("\r") if f.strip()]
+                if frames:  # "50%\r100%\r" ends a line: its last frame is what it says
+                    self._line(info, name, frames[-1])
+            if b"\r" in buf:  # a frame redrawn in place: the progress line, not a new output line
+                *frames, buf = buf.split(b"\r")
+                if frame := next((f for f in reversed(frames) if f.strip()), b""):
+                    self._progress(info, clean_line(_decode(frame[-4000:])))
+            if len(buf) > 65536:  # a line that never ends: keep only its latest part
+                self._line(info, name, _decode(buf[-4000:]))
                 buf = b""
-        if buf:
+        if buf.strip():
             self._line(info, name, _decode(buf))
+
+    def _progress(self, info: ProcInfo, text: str) -> None:
+        if not text:
+            return
+        info.progress = text[-300:]
+        if (pct := read_pct(text)) is not None:
+            info.pct = pct
+        if meter := read_meter(text):
+            info.meter = meter
+        now = time.monotonic()
+        if now - info._progress_sent >= 1:  # at most one UI update a second
+            info._progress_sent = now
+            self._emit(info, "progress", text=info.progress, pct=info.pct, meter=info.meter)
 
     def _line(self, info: ProcInfo, name: str, line: str) -> None:
         info.last_output = time.monotonic()
-        info.tail.append(f"[stderr] {line}" if name == "stderr" else line)
+        line = clean_line(line)
+        if not line.strip():
+            return
+        stored = f"[stderr] {line}" if name == "stderr" else line
+        progress = read_pct(line) is not None or bool(re.search(r"[\u2800-\u28ff]", line))
+        if progress and info.tail and _shape(info.tail[-1]) == _shape(stored):
+            # the next frame of a progress display written as new lines ("copying 4%", "copying 13%"...): it
+            # replaces the previous one instead of filling the output with hundreds of copies
+            info.tail[-1] = stored
+            self._progress(info, line)
+            return
+        if progress:
+            self._progress(info, line)
+        info.tail.append(stored)
         self._emit(info, "log", stream=name, line=line)
 
     async def _supervise(self, info: ProcInfo, timeout: float | None, hard_timeout: float | None = None) -> None:
@@ -247,6 +395,19 @@ class ProcessManager:
                             info.__dict__["extended"] = True
                             info.tail.append(f"[still working after the {int(timeout)} s limit: given more time, "
                                              f"up to {int(hard_timeout)} s]")
+                        continue
+                    if info.keep_for:
+                        # the model gave it longer than the app's limit: it goes on as a background job until then
+                        info.tail.append(f"[still running after {int(now - t0)} s: moved to the background, may run "
+                                         f"up to {int(info.keep_for)} s]")
+                        self.detach(info)
+                        info.expires_at = info.started + info.keep_for
+                        continue
+                    if working:
+                        # still working at the app's command limit (a large download, an install): it goes on as a
+                        # background job instead of being killed half done (a 4 GB download died at 300 s otherwise)
+                        info.tail.append(f"[still working after {int(now - t0)} s: moved to the background]")
+                        self.detach(info)
                         continue
                     raise asyncio.TimeoutError
                 try:
@@ -295,6 +456,11 @@ class ProcessManager:
         self._persist(info)
         self._emit(info, "exit", state=info.state, exit_code=info.exit_code)
         info.done.set()
+        for hook in self.exit_hooks:
+            try:
+                hook(info)
+            except Exception:  # noqa: BLE001 - a hook never breaks the process manager
+                pass
 
     def detach(self, info: ProcInfo) -> None:
         """A foreground command that turned out to run on (a server started from a script, a watcher): it becomes a
@@ -302,9 +468,15 @@ class ProcessManager:
         if info.background or info.state != "running":
             return
         info.background = True
+        # it keeps running after its task (a download stopped at task end left a truncated 1.2 GB of 4 GB file); the
+        # chat's Stop and an app shutdown still end it, and JOB_MAX_HOURS caps a job that never ends
+        info.lifetime, info.job = "session", True
+        info.expires_at = time.time() + JOB_MAX_HOURS * 3600
+        if not info.expiry_task or info.expiry_task.done():
+            info.expiry_task = asyncio.create_task(self._expire(info))
         if self._sem is not None:
             self._sem.release()
-        self._emit(info, "state", state="running", background=True)
+        self._emit(info, "state", state="running", background=True, job=True)
 
     async def _kill_tree(self, info: ProcInfo) -> None:
         p = info.proc
@@ -351,6 +523,8 @@ class ProcessManager:
     def hold(self, prefix: str) -> None:
         """A new task of the chat is running: its servers stay up while it works (the countdown pauses)."""
         for p in self._owned(prefix):
+            if p.job:
+                continue
             if p.expires_at is not None:
                 p.expires_at = None
                 self._emit(p, "state", state=p.state, expires_at=None)
@@ -358,7 +532,7 @@ class ProcessManager:
     def expire(self, prefix: str, seconds: float) -> list[ProcInfo]:
         """Safety net: servers an agent started and did not stop are stopped `seconds` after its task ended (a dev
         server on localhost:8000 kept running for hours). Returns the processes that got a countdown."""
-        out = self._owned(prefix)
+        out = [p for p in self._owned(prefix) if not p.job]  # a background job has its own cap (JOB_MAX_HOURS)
         for p in out:
             p.expires_at = time.time() + seconds
             self._emit(p, "state", state=p.state, expires_at=p.expires_at)
@@ -369,15 +543,22 @@ class ProcessManager:
     async def _expire(self, info: ProcInfo) -> None:
         while info.state == "running":
             if info.expires_at is not None and time.time() >= info.expires_at:
-                info.tail.append("[stopped automatically: the task that started it ended and it was not stopped]")
+                info.tail.append(f"[stopped automatically: its time limit of {int(info.keep_for)} s ran out]"
+                                 if info.keep_for else
+                                 f"[stopped automatically: the background job ran over {JOB_MAX_HOURS} h]" if info.job
+                                 else "[stopped automatically: the task that started it ended and it was not stopped]")
                 await self.stop(info.id)
                 return
             await asyncio.sleep(max(1.0, min(15.0, (info.expires_at or time.time() + 15) - time.time())))
 
-    async def stop_owner(self, owner: str, *, keep_session: bool = False) -> None:
+    async def stop_owner(self, owner: str, *, keep_session: bool = False, keep_jobs: bool = False) -> None:
+        """Stops what a task started. keep_jobs: a background job (a download, an install) keeps running - Stop on the
+        task halts the model, not the job (it is stopped in the Processes panel); "Continue" then goes on with it
+        instead of starting it again (user 2026-12-13)."""
         await asyncio.gather(*(self.stop(i.id) for i in list(self.procs.values())
                                if i.owner == owner and i.state == "running"
-                               and not (keep_session and i.background and i.lifetime == "session")))
+                               and not (keep_session and i.background and i.lifetime == "session")
+                               and not (keep_jobs and i.background and i.job)))
 
     async def shutdown(self) -> None:
         await asyncio.gather(*(self.stop(i) for i, p in list(self.procs.items()) if p.state == "running"))

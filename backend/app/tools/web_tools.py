@@ -46,6 +46,14 @@ def clean_query(args: dict, body: str) -> str:
     return ""
 
 
+def read_urls(ctx) -> set:
+    """F4-4: the addresses this task has read (web_search, research, fetch_url), in one spelling."""
+    s = ctx.__dict__.get("read_urls")
+    if s is None:
+        s = ctx.__dict__["read_urls"] = set()
+    return s
+
+
 NO_QUERY = ("Not searched: the call has no search words (its value was a piece of another call or a JSON list). "
             "Call it again with only the words to search between the tags, and close every call with </tool>.")
 
@@ -62,10 +70,14 @@ async def web_search(ctx, args, body):
         return ToolResult(False, msg)
     # The top two results are read as well: models answered from the snippets alone (web_search only, no page read,
     # in the user's chats), so facts and dates came from 200-character fragments and nothing on the cards was "read".
-    r = await web.research(q, sources=2, deadline=8)  # a quick search stays quick: slow pages are left as snippets
+    claimed = read_urls(ctx)
+    before = set(claimed)
+    # a quick search stays quick: slow pages are left as snippets
+    r = await web.research(q, sources=2, deadline=8, claimed=claimed)
     results, engines, pages = r["results"], r["engines"], r["pages"]
     read = {p["url"] for p in pages}
-    text = "\n".join(f"- {x['title']} <{x['url']}>\n  {x['snippet']}" for x in results)
+    text = "\n".join(f"- {x['title']} <{x['url']}>" + (" (already read in this task)" if web._canon(x["url"]) in before
+                                                        else "") + f"\n  {x['snippet']}" for x in results)
     if pages:
         text += "\n\nRead for you (the top sources):\n\n" + "\n\n".join(
             f"## {p['title']}\nURL: {p['url']}\n{p['excerpt'][:2500]}" for p in pages)
@@ -122,6 +134,7 @@ async def fetch_url(ctx, args, body):
                           {"blocked": r.get("blocked", False)})
     next_index = r.get("next_index")
     continuation = f"\n\n[More text: call fetch_url with the same URL and start_index={next_index}.]" if next_index else ""
+    read_urls(ctx).add(web._canon(url))
     return ToolResult(True, f"# {r.get('title') or url}\n(source: {url}, via {r['via']}; read as text)\n\n"
                       f"{r['text']}{continuation}", {"url": url, "saved": False, "next_index": next_index})
 
@@ -198,7 +211,7 @@ async def research(ctx, args, body):
         return ToolResult(False, NO_QUERY)
     if msg := await registry._network_gate(ctx, {"tool": "research", "query": q}):
         return ToolResult(False, msg)
-    r = await web.research(q)
+    r = await web.research(q, claimed=read_urls(ctx))
     parts = [f"Engines: {', '.join(r['engines']) or 'none'}"]
     parts += [f"## {p['title']}\nURL: {p['url']}\n{p['excerpt']}" for p in r["pages"]]
     if r["blocked"]:
@@ -208,10 +221,10 @@ async def research(ctx, args, body):
         parts.append(("No source could be read. " if not r["pages"] else "") + "Search snippets:\n" +
                      "\n".join(f"- {x['title']} <{x['url']}>: {x['snippet']}" for x in r["results"] if x["url"] not in read))
     # the result cards of the step (title, site, a short excerpt; the sources it read first)
-    read_urls = {p["url"] for p in r["pages"]}
+    read_now = {p["url"] for p in r["pages"]}
     cards = [{"title": p["title"], "url": p["url"], "snippet": _card_text(p["excerpt"]), "read": True} for p in r["pages"]]
     cards += [{"title": x["title"], "url": x["url"], "snippet": _card_text(x.get("snippet", ""))}
-              for x in r["results"] if x["url"] not in read_urls]
+              for x in r["results"] if x["url"] not in read_now]
     return ToolResult(bool(r["pages"] or r["results"]), clip("\n\n".join(parts), 14000),
                       {"sources": [p["url"] for p in r["pages"]], "results": cards[:12], "engines": r["engines"]})
 

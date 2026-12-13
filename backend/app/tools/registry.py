@@ -449,6 +449,151 @@ def unverified_figures(ctx: "ToolContext", content: str) -> list[str]:
     return unknown if len(unknown) >= 3 and len(unknown) > len(mine) * 0.4 else []
 
 
+# ------------------------------------------------------------------ F4-6/7: which entity a source number belongs to
+_LBL_CLEAN = re.compile(r"<[^>]+>|[*_`]+|\[([^\]]*)\]\([^)]*\)")
+_CLAUSE = re.compile(r";\s+|(?<=[.!?)])\s+(?=[A-ZÇĞİÖŞÜ(])|\s+(?:next|ardından|sonra|then|while|but|ama|ancak)\s+", re.I)
+FIG_MAX = 3000
+
+
+def _lbl(text: str) -> str:
+    return re.sub(r"\s+", " ", _LBL_CLEAN.sub(lambda m: m.group(1) or " ", text or "")).strip().lower()
+
+
+def _cells(row: str) -> list[str]:
+    return [c.strip() for c in row.strip().strip("|").split("|")]
+
+
+def figure_contexts(text: str) -> dict[str, list[str]]:
+    """Every decimal number of a tool result with what it stands next to: in a Markdown table its row (grouped rows
+    filled down) and its column header, elsewhere its clause. Lowercased, short."""
+    from .docread import fill_down, _TABLE_ROW, _TABLE_RULE
+    out: dict[str, list[str]] = {}
+    lines = (text or "").split("\n")
+    header: list[str] = []
+    rows = fill_down(lines)
+    for i, line in enumerate(rows):
+        if _TABLE_ROW.match(line):
+            if i + 1 < len(rows) and _TABLE_RULE.match(rows[i + 1]):
+                header = _cells(line)
+                continue
+            if _TABLE_RULE.match(line):
+                continue
+            cells = _cells(line)
+            words = " | ".join(c for c in cells if not figures(c) and not re.fullmatch(r"[\d\s.,%-]*", c))
+            for j, c in enumerate(cells):
+                for f in figures(c):
+                    col = header[j] if j < len(header) else ""
+                    out.setdefault(f, []).append(_lbl(f"{words} | {col}")[:300])
+            continue
+        header = [] if not line.strip() else header
+        if not FIGURE.search(line):
+            continue
+        for clause in _CLAUSE.split(line):
+            for f in figures(clause):
+                out.setdefault(f, []).append(_lbl(clause)[:300])
+    return out
+
+
+def _fig_store(ctx) -> dict:
+    store = ctx.__dict__.get("fig_ctx")
+    if store is None:
+        store = {}
+        f = Path(ctx.session_dir) / "figures.json" if getattr(ctx, "session_dir", None) else None
+        if f and f.is_file():
+            try:
+                store = json.loads(f.read_text(encoding="utf-8")) or {}
+            except (OSError, ValueError):
+                store = {}
+        ctx.__dict__["fig_ctx"] = store
+    return store
+
+
+def record_figures(ctx, text: str) -> None:
+    """F4-6: the numbers a tool result really holds, with their labels, kept per chat (.session/figures.json) so a
+    later task - "write these results into a PDF" - is checked against the source and not against the model's own
+    earlier answer."""
+    found = figure_contexts(text)
+    if not found:
+        return
+    store = _fig_store(ctx)
+    for f, cs in found.items():
+        have = store.setdefault(f, [])
+        for c in cs:
+            if c not in have and len(have) < 12:
+                have.append(c)
+    while len(store) > FIG_MAX:
+        store.pop(next(iter(store)))
+    if getattr(ctx, "session_dir", None):
+        try:
+            Path(ctx.session_dir).mkdir(parents=True, exist_ok=True)
+            (Path(ctx.session_dir) / "figures.json").write_text(json.dumps(store, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+
+
+def _tables(content: str) -> list[list[list[str]]]:
+    """The tables of a Markdown / HTML text as rows of cells (the first row is the header)."""
+    out, cur = [], []
+    for line in (content or "").split("\n"):
+        if re.match(r"^\s*\|.*\|\s*$", line):
+            if not re.match(r"^\s*\|?\s*:?-{2,}", line):
+                cur.append(_cells(line))
+        elif cur:
+            out.append(cur)
+            cur = []
+    if cur:
+        out.append(cur)
+    for t in re.findall(r"(?is)<table\b.*?</table>", content or ""):
+        rows = [[c for c in re.findall(r"(?is)<t[hd]\b[^>]*>(.*?)</t[hd]>", tr)]
+                for tr in re.findall(r"(?is)<tr\b[^>]*>(.*?)</tr>", t)]
+        if rows := [r for r in rows if r]:
+            out.append(rows)
+    return out
+
+
+def misattributed(ctx, content: str, limit: int = 4) -> list[str]:
+    """F4-7: numbers a document / answer puts in a table cell under one entity while, everywhere the sources of this
+    chat hold them, they stand next to another entity of the same table and never next to this one (Continue's 70.2
+    under Cline in a PDF). Nothing is said about numbers the sources do not hold or hold without any label."""
+    store = _fig_store(ctx)
+    if not store:
+        return []
+    found = []
+    tables = [t for t in _tables(content) if len(t) >= 2]
+    # the entities of every table of the text: a comparison table names two of them, another table the rest
+    labels = {l for rows in tables for l in [_lbl(c) for c in rows[0]] + [_lbl(r[0]) for r in rows[1:] if r]
+              if 3 <= len(l) <= 60 and re.search(r"[^\W\d_]", l) and not figures(l)}
+    if len(labels) < 2:
+        return []
+    pats = {l: re.compile(r"(?<!\w)" + re.escape(l) + r"(?!\w)") for l in labels}
+    for rows in tables:
+        head = [_lbl(c) for c in rows[0]]
+        for r in rows[1:]:
+            for j, cell in enumerate(r[1:], 1):
+                for f in figures(_lbl(cell)):
+                    own = {x for x in (_lbl(r[0]), head[j] if j < len(head) else "") if x in labels}
+                    cs = store.get(f) or []
+                    if not own or not cs:
+                        continue
+                    seen = [{l for l, p in pats.items() if p.search(c)} for c in cs]
+                    if all(s and not (s & own) for s in seen):
+                        others = sorted(set().union(*seen) - own)[:3]
+                        found.append(f"{f} (your table: {' / '.join(sorted(own))}; in the source it stands next to "
+                                     f"{', '.join(others)}: \"{cs[0][:120]}\")")
+                    if len(found) >= limit:
+                        return found
+    return found
+
+
+def misattributed_note(ctx, content: str) -> str:
+    bad = misattributed(ctx, content)
+    if not bad:
+        return ""
+    return ("These numbers sit under a different entity than in the sources you read: " + "; ".join(bad) + ". Put each "
+            "under the entity the source gives it (re-open the source if unsure), in the answer and in every file "
+            "that holds it.")
+
+
 # Y4 (2026-12-09): numbers that are not measured values - section numbers ("2.1 Kurulum", "## 3.2"), version numbers
 # ("sürüm 0.26", "v2.1") and list numbering - are not checked against the sources.
 _SECTION_NO = r"(?:^|\n)\s*(?:#{1,6}\s*|<h[1-6][^>]*>\s*|[-*]\s+)?(?:bölüm\s+|section\s+|madde\s+)?"
@@ -727,7 +872,7 @@ from .doc_tools import PLACEHOLDER, placeholder_marks, _anchor_images, make_doc,
 from .diagram import render_diagram  # noqa: E402,F401
 from .wsl_tools import wsl_env  # noqa: E402,F401
 from .agent_tools import symbols, impact, mcp, mcp_add, mcp_search, team, ask_model, remember, use_skill, save_catalog, TODO_STATES, NEED_GROUPS, need_tools, todo_patch, loose_json, todo  # noqa: E402,F401
-_ORDER = ["write_file", "edit_file", "search_code", "read_file", "read_document", "list_dir", "delete_file", "run", "start", "stop", "web_search", "fetch_url", "research", "my_location", "system_info", "hardware_info", "software_info", "mobile_info", "places", "browser_check", "web_screenshot", "stock_photo", "inspect_media", "generate_image", "edit_video", "animate_image", "generate_video", "mobile_env", "wsl_env", "speech_to_text", "text_to_speech", "make_doc", "doc_template", "symbols", "impact", "mcp", "mcp_add", "mcp_search", "team", "ask_model", "remember", "recall", "use_skill", "save_catalog", "need_tools", "todo", "browser_navigate", "browser_snapshot", "browser_find", "browser_click", "browser_type", "browser_key", "browser_form", "browser_scroll", "browser_wait", "browser_tabs", "browser_screenshot", "browser_inspect", "browser_handoff", "browser_batch"]
+_ORDER = ["write_file", "edit_file", "search_code", "read_file", "read_document", "list_dir", "delete_file", "run", "start", "stop", "process", "web_search", "fetch_url", "research", "my_location", "system_info", "hardware_info", "software_info", "mobile_info", "places", "browser_check", "web_screenshot", "stock_photo", "inspect_media", "generate_image", "edit_video", "animate_image", "generate_video", "mobile_env", "wsl_env", "speech_to_text", "text_to_speech", "make_doc", "doc_template", "symbols", "impact", "mcp", "mcp_add", "mcp_search", "team", "ask_model", "remember", "recall", "use_skill", "save_catalog", "need_tools", "todo", "browser_navigate", "browser_snapshot", "browser_find", "browser_click", "browser_type", "browser_key", "browser_form", "browser_scroll", "browser_wait", "browser_tabs", "browser_screenshot", "browser_inspect", "browser_handoff", "browser_batch"]
 _now = dict(TOOLS)
 TOOLS.clear()
 TOOLS.update({k: _now[k] for k in _ORDER if k in _now})

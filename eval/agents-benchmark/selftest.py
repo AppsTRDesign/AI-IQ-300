@@ -6,6 +6,7 @@ A validator that fails a correct solution would punish an agent unfairly, so thi
 """
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -39,6 +40,7 @@ POST = {  # commands an agent would run after writing the files (the task asks f
     "r_web_pdf_report": [["make_report.py"]],
     "r_office_docs": [["make_docs.py"]],
     "r_static_site": [["build.py"]],
+    "f4_bg_download": [["make_answer.py"]],
 }
 
 
@@ -53,7 +55,8 @@ def workspace(task, with_solution: bool) -> Path:
     if with_solution and (SOLUTIONS / task.id).is_dir():
         shutil.copytree(SOLUTIONS / task.id, ws, dirs_exist_ok=True)
         for cmd in POST.get(task.id, []):
-            subprocess.run([sys.executable, *cmd], cwd=ws, capture_output=True, timeout=120)
+            subprocess.run([sys.executable, *cmd], cwd=ws, capture_output=True, timeout=120,
+                           env={**os.environ, "AGB_BENCH": str(BENCH)})
     return ws
 
 

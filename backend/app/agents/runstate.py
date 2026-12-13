@@ -102,6 +102,9 @@ class Run:
     started: float = field(default_factory=time.time)  # wall clock, for the live "1 min 30 s" in the chat
     budget_boost: float = 1.0  # adaptive growth of the per-request cap (orchestrator.request_cap)
     steer: list = field(default_factory=list)  # messages the user sent while the task runs (guidance, not a new task)
+    # background jobs of the chat that ended while the task runs: (process, note) - told to the model at its next turn,
+    # so it carries on with the result at once (agents.jobs.on_exit)
+    job_notes: list = field(default_factory=list)
     kept_answers: list = field(default_factory=list)  # complete answers written before a follow-up message arrived
     partial_args: dict = field(default_factory=dict)  # native tool calls streaming in: index -> {name, args[]}
     partial_tag: str = ""  # a tag-protocol tool call streaming in
@@ -158,7 +161,19 @@ def _timing(run: "Run") -> dict:
         x["ms"] += t["ms"]
         x["max_ms"] = max(x["max_ms"], t["ms"])
         x["failed"] += 0 if t["ok"] else 1
-    tools_ms = sum(t["ms"] for t in p["tools"])
+    tools_sum = sum(t["ms"] for t in p["tools"])
+    # F4-8: calls of one turn run in parallel - their wall-clock time, not the sum (two 12 s searches at once were
+    # shown as 24 s, and Model + Tools came out longer than the whole task). Approval waits stay out (as in "ms").
+    spans = sorted((t["t0"], t["t1"] - (t.get("approval_ms") or 0) / 1000) for t in p["tools"] if "t0" in t)
+    wall, end = 0.0, None
+    for a, b in spans:
+        if end is None or a > end:
+            wall += max(0.0, b - a)
+            end = b
+        elif b > end:
+            wall += b - end
+            end = b
+    tools_ms = wall * 1000 + sum(t["ms"] for t in p["tools"] if "t0" not in t) if spans else tools_sum
     r = lambda v: int(round(v)) if v is not None else None  # noqa: E731
     return {"total_ms": r(total), "first_ms": r(p["first_ms"]), "prep_ms": r(p["prep_ms"]), "model_ms": r(model),
             "model_wait_ms": r(sum(t["wait_ms"] for t in p["turns"])), "turns": len(p["turns"]),
@@ -168,7 +183,7 @@ def _timing(run: "Run") -> dict:
             "tps": (round(sum(t.get("out_tokens", 0) for t in p["turns"])
                           / max(0.001, sum(t.get("gen_ms", 0) for t in p["turns"]) / 1000), 2)
                     if sum(t.get("gen_ms", 0) for t in p["turns"]) > 300 else None),
-            "tools_ms": r(tools_ms), "approval_ms": r(p.get("approval_ms") or 0.0), "tools": {k: {**v, "ms": r(v["ms"]), "max_ms": r(v["max_ms"])} for k, v in tools.items()},
+            "tools_ms": r(tools_ms), "tools_sum_ms": r(tools_sum), "approval_ms": r(p.get("approval_ms") or 0.0), "tools": {k: {**v, "ms": r(v["ms"]), "max_ms": r(v["max_ms"])} for k, v in tools.items()},
             "team_ms": r(tools.get("team", {}).get("ms", 0.0)), "side_ms": r(p["side_ms"]),
             "retry_ms": r(p.get("retry_ms", 0.0)),  # waiting after provider errors (rate limits, overload)
             # H1: prompt tokens served from the cache vs read again, over the whole task
@@ -227,7 +242,7 @@ def _step(run: Run, kind: str, title: str, status: str = "done", detail: str = "
     return sid
 
 
-TOOL_TITLES = {"render_diagram": "diagram", "write_file": "file", "read_file": "read", "read_document": "read", "my_location": "places", "system_info": "system", "hardware_info": "system", "software_info": "system", "mobile_info": "system","list_dir": "list", "run": "command", "start": "process",
+TOOL_TITLES = {"render_diagram": "diagram", "write_file": "file", "read_file": "read", "read_document": "read", "my_location": "places", "system_info": "system", "hardware_info": "system", "software_info": "system", "mobile_info": "system","list_dir": "list", "run": "command", "start": "process", "process": "job",
                "stop": "stop", "web_search": "search", "research": "search", "fetch_url": "fetch", "browser_check": "visual",
                "make_doc": "document", "doc_template": "document", "delete_file": "delete", "use_skill": "skill", "edit_file": "edit",
                "search_code": "grep", "symbols": "grep", "ask_model": "delegate", "remember": "memory", "recall": "memory",

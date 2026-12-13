@@ -259,7 +259,7 @@ def _groups() -> None:
     names = set(MCP_NAMES) if MCP_NAMES else set(BROWSER_TOOLS)
     checks.GROUP_TOOLS["browser"] = names
     checks.GROUPED.clear()
-    checks.GROUPED.update(set().union(*checks.GROUP_TOOLS.values()))
+    checks.GROUPED.update(set().union(*checks.GROUP_TOOLS.values()) | checks.STATE_TOOLS)
     registry.READ_ONLY.update({"browser_snapshot", "browser_console_messages", "browser_network_requests",
                                "browser_network_request", "browser_take_screenshot", "browser_wait_for", "browser_find"})
 

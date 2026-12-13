@@ -20,7 +20,7 @@ def test_skill_and_agent_texts_match_their_tool_lists():
                 continue
             assert not listed - set(TOOLS) - PLAYWRIGHT_NAMES, name
             have = listed | set(CORE_TOOLS) | set().union(*(SKILL_COMPANIONS.get(t, set()) for t in listed))
-            said = {t for t in TOOLS if t != "start" and re.search(rf"(?<![\w/]){re.escape(t)}(?![\w])", v["prompt"])}
+            said = {t for t in TOOLS if t not in ("start", "process") and re.search(rf"(?<![\w/]){re.escape(t)}(?![\w])", v["prompt"])}
             if said - have:
                 bad.append((name, sorted(said - have)))
     assert bad == []

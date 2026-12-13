@@ -6,6 +6,13 @@ Her koşunun kendi klasörü var; yeni bir koşu öncekileri değiştirmez. En y
 
 | Koşu | Tarih | Ajanlar | Modeller | Görev | Çalıştırma | Ortalama puan | Rapor |
 |---|---|---|---|---|---|---|---|
+| 2026-12-13_0035_f4-bgjob-120b | 2026-12-13 00:36 | AI IQ 300 1.3.1 | nemotron-3.5-super-vl-120b-a12b | 1 | 1 | nemotron-3.5-super-vl-120b-a12b: AI IQ 300 100.0 | [rapor](2026-12-13_0035_f4-bgjob-120b/report/REPORT.tr.md) |
+| 2026-12-13_0013_f4-cache2-120b | 2026-12-13 00:14 | AI IQ 300 1.3.1 | nemotron-3.5-super-vl-120b-a12b | 7 | 7 | nemotron-3.5-super-vl-120b-a12b: AI IQ 300 100.0 | [rapor](2026-12-13_0013_f4-cache2-120b/report/REPORT.tr.md) |
+| 2026-12-13_0005_f4-cache-120b | 2026-12-13 00:05 | AI IQ 300 1.3.1 | nemotron-3.5-super-vl-120b-a12b | 7 | 7 | - | - |
+| 2026-12-12_2352_f4-cachecap | 2026-12-12 23:52 | AI IQ 300 1.3.1 | nemotron-3.5-super-vl-120b-a12b | 2 | 2 | - | - |
+| 2026-12-12_2337_f4-final-120b | 2026-12-12 23:37 | AI IQ 300 1.3.1 | nemotron-3.5-super-vl-120b-a12b | 7 | 7 | nemotron-3.5-super-vl-120b-a12b: AI IQ 300 100.0 | [rapor](2026-12-12_2337_f4-final-120b/report/REPORT.tr.md) |
+| 2026-12-12_2334_f4-check2-120b | 2026-12-12 23:34 | AI IQ 300 1.3.1 | nemotron-3.5-super-vl-120b-a12b | 2 | 2 | - | - |
+| 2026-12-12_2329_f4-check-120b | 2026-12-12 23:29 | AI IQ 300 1.3.1 | nemotron-3.5-super-vl-120b-a12b | 6 | 6 | - | - |
 | 2026-12-12_1917_f3-final-550b | 2026-12-12 19:17 | AI IQ 300 1.2.0 | nemotron-3-ultra-550b-a55b | 10 | 10 | nemotron-3-ultra-550b-a55b: AI IQ 300 90.5 | [rapor](2026-12-12_1917_f3-final-550b/report/REPORT.tr.md) |
 | 2026-12-12_1916_f3-final-120b | 2026-12-12 19:16 | AI IQ 300 1.2.0 | nemotron-3.5-super-vl-120b-a12b | 10 | 10 | nemotron-3.5-super-vl-120b-a12b: AI IQ 300 100.0 | [rapor](2026-12-12_1916_f3-final-120b/report/REPORT.tr.md) |
 | 2026-12-12_1707_f3-check2-aiiq | 2026-12-12 17:07 | AI IQ 300 1.2.0 | nemotron-3.5-super-vl-120b-a12b, nemotron-3-ultra-550b-a55b | 20 | 40 | nemotron-3.5-super-vl-120b-a12b: AI IQ 300 100.0<br>nemotron-3-ultra-550b-a55b: AI IQ 300 90.4 | [rapor](2026-12-12_1707_f3-check2-aiiq/report/REPORT.tr.md) |
@@ -19,6 +26,13 @@ Her koşunun kendi klasörü var; yeni bir koşu öncekileri değiştirmez. En y
 
 ## Notlar
 
+- **2026-12-13_0035_f4-bgjob-120b:** FINDINGS4 background jobs: slow download past the command limit, AI IQ only, 120B
+- **2026-12-13_0013_f4-cache2-120b:** FINDINGS4 items 4 + 11 after task-context order, AI IQ only, 120B
+- **2026-12-13_0005_f4-cache-120b:** FINDINGS4 item 4 + 11 (prompt cache, relevant reads), AI IQ only, 120B
+- **2026-12-12_2352_f4-cachecap:** cache capture, diagnosis only
+- **2026-12-12_2337_f4-final-120b:** FINDINGS4 final check, AI IQ only, Nemotron 3.5 Super 120B, 7 tasks
+- **2026-12-12_2334_f4-check2-120b:** FINDINGS4 second check: injection after the URL deliverable fix, web_search reads
+- **2026-12-12_2329_f4-check-120b:** FINDINGS4 checks, AI IQ only, Nemotron 3.5 Super 120B
 - **2026-12-12_1917_f3-final-550b:** FINDINGS3 final: AI IQ only, 10 problem tasks, nvidia:nvidia/nemotron-3-ultra-550b-a55b on its own key, run in parallel with the other model
 - **2026-12-12_1916_f3-final-120b:** FINDINGS3 final: AI IQ only, 10 problem tasks, nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b on its own key, run in parallel with the other model
 - **2026-12-12_1707_f3-check2-aiiq:** FINDINGS3 second check after L1, L2: AI IQ only, r3, 120B then 550B, new key

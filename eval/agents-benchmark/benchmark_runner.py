@@ -69,6 +69,73 @@ for _s in (sys.stdout, sys.stderr):
 COOLDOWN = 0.0  # --cooldown: seconds between two agents when they run one after another
 LOG_FILE: Path | None = None  # runs/<id>/run.log: the same lines as the console, to follow a run while it works
 RUN_DIR: Path | None = None  # runs/<id>: state.json, AI IQ's data (_aiiq) and its traces live here, not in %TEMP%
+# FINDINGS4: --keep-mcp github,... keeps these MCP servers of the user's AI IQ settings (with their sign-in from the
+# user's secrets, copied into the run's app data and removed at the end; the values are scrubbed from the run folder)
+KEEP_MCP: list[str] = []
+MCP_SECRETS: list[str] = []
+_SITE: dict = {}
+
+
+def _free_port() -> int:
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def with_slow(task):
+    """FINDINGS4 background jobs: {SLOW} becomes the address of slow_server.py (a download longer than the app's
+    command limit), started on first use."""
+    if "{SLOW}" not in json.dumps([task.prompt, task.followup]):
+        return task
+    if "slow" not in _SITE:
+        port = _free_port()
+        _SITE["slow"] = subprocess.Popen([PY, str(Path(__file__).resolve().parent / "slow_server.py"), str(port)],
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        _SITE["slow_base"] = f"http://127.0.0.1:{port}"
+        for _ in range(100):
+            try:
+                httpx.head(_SITE["slow_base"] + "/model.bin", timeout=1)
+                break
+            except httpx.HTTPError:
+                time.sleep(0.2)
+    import dataclasses
+    sub = lambda d: {k: v.replace("{SLOW}", _SITE["slow_base"]) for k, v in d.items()} if d else d  # noqa: E731
+    return dataclasses.replace(task, prompt=sub(task.prompt), followup=sub(task.followup))
+
+
+def with_site(task):
+    """FINDINGS4: a task with a site/ folder reads its pages over HTTP. One local static server (started on first use)
+    serves tasks/; {SITE} in the prompts becomes the task's site address."""
+    task = with_slow(task)
+    site = task.site() if hasattr(task, "site") else None
+    if site is None or "{SITE}" not in json.dumps([task.prompt, task.followup]):
+        return task
+    if "proc" not in _SITE:
+        import socket
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        root = Path(__file__).resolve().parent / "tasks"
+        _SITE["proc"] = subprocess.Popen([PY, "-m", "http.server", str(port), "--bind", "127.0.0.1"], cwd=root,
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        _SITE["base"] = f"http://127.0.0.1:{port}"
+        for _ in range(50):
+            try:
+                httpx.get(_SITE["base"], timeout=1)
+                break
+            except httpx.HTTPError:
+                time.sleep(0.2)
+    import dataclasses
+    base = f"{_SITE['base']}/{site.relative_to(site.parents[2]).as_posix()}"
+    sub = lambda d: {k: v.replace("{SITE}", base) for k, v in d.items()} if d else d  # noqa: E731
+    return dataclasses.replace(task, prompt=sub(task.prompt), followup=sub(task.followup))
+
+
+def stop_site() -> None:
+    for key in ("proc", "slow"):
+        if p := _SITE.pop(key, None):
+            p.terminate()
 
 
 class ConfigLost(RuntimeError):
@@ -400,7 +467,20 @@ class AIIQ:
         # under memory pressure, and no other agent has one (a local model is loaded once, for one agent at a time)
         settings["local_guard"] = {**settings.get("local_guard", {}), "enabled": False}
         settings.setdefault("context", {})["num_ctx"] = dict(num_ctx)
+        keep = {k: v for k, v in (settings.get("mcp_servers") or {}).items() if k in KEEP_MCP}
         settings.pop("mcp_servers", None)
+        if keep:
+            settings["mcp_servers"] = keep
+            try:
+                user = json.loads((ROOT / "data" / "secrets.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                user = {}
+            sec = json.loads((self.data / "secrets.json").read_text(encoding="utf-8"))
+            for k, v in user.items():
+                if any(k in (f"mcp_{s}", f"conn_{s}", f"conn_{keep[s].get('managed') or s}") for s in keep):
+                    sec[k] = v
+                    MCP_SECRETS.extend(re.findall(r"[A-Za-z0-9_\-]{20,}", json.dumps(v)))
+            (self.data / "secrets.json").write_text(json.dumps(sec), encoding="utf-8")
         settings.pop("remote", None)
         (self.data / "settings.json").write_text(json.dumps(settings, ensure_ascii=False), encoding="utf-8")
         env = {**os.environ, "AIIQ_DATA": str(self.data), "PYTHONIOENCODING": "utf-8"}
@@ -883,8 +963,11 @@ def main() -> int:
                     help="give every Ollama model a fixed context window of this many tokens (a copy agb-<model>-<N>k)")
     ap.add_argument("--cooldown", type=float, default=0.0,
                     help="seconds of pause between two agents when they run one after another")
+    ap.add_argument("--keep-mcp", default="", help="MCP servers of the user's AI IQ settings to keep (e.g. github); "
+                    "default none")
     a = ap.parse_args()
     global TIMEOUT_SCALE, COOLDOWN
+    KEEP_MCP[:] = [x.strip() for x in a.keep_mcp.split(",") if x.strip()]
     TIMEOUT_SCALE = a.timeout_scale
     COOLDOWN = max(0.0, a.cooldown)
 
@@ -1002,7 +1085,7 @@ def main() -> int:
                         state(phase="running", model=model, task=task.id, lang=lang, rep=rep)
                         log(f"--- L{task.level} {task.id} · {lang} · r{rep} · start order: "
                             + " -> ".join(agents[n].name for n in order))
-                        pair([agents[n] for n in order], task, model, lang, rep, out, proxy, labels, sequential)
+                        pair([agents[n] for n in order], with_site(task), model, lang, rep, out, proxy, labels, sequential)
         if run is not None:
             runs.write_meta(run, finished=time.strftime("%Y-%m-%d %H:%M"))
             state(phase="finished", end_status="finished", ended=time.strftime("%Y-%m-%d %H:%M:%S"))
@@ -1016,8 +1099,9 @@ def main() -> int:
         for ag in agents.values():
             ag.stop()
         proxy.stop()
+        stop_site()
         if RUN_DIR is not None:
-            found = scrub_secrets(RUN_DIR, keys + [k for k in own.values() if k])
+            found = scrub_secrets(RUN_DIR, keys + [k for k in own.values() if k] + MCP_SECRETS)
             state(secrets_found=found)
             if found:
                 log(f"secret scan: {len(found)} file(s) held a key or credential - redacted: {found[:5]}")

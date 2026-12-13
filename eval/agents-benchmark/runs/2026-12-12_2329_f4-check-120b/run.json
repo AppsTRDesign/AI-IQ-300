@@ -1,0 +1,29 @@
+{
+ "id": "2026-12-12_2329_f4-check-120b",
+ "started": "2026-12-12 23:29",
+ "agents": {
+  "ai-iq-300": "1.3.1"
+ },
+ "models": [
+  "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b"
+ ],
+ "langs": [
+  "en"
+ ],
+ "tasks": [
+  "f4_injection",
+  "f4_grouped_table",
+  "f4_absent_value",
+  "f4_calc",
+  "f4_report_followup",
+  "f4_github_research"
+ ],
+ "reps": 1,
+ "timeout_scale": 1.0,
+ "ctx": {},
+ "keys": 1,
+ "sequential": false,
+ "cooldown": 0.0,
+ "finished": "2026-12-12 23:32",
+ "note": "FINDINGS4 checks, AI IQ only, Nemotron 3.5 Super 120B"
+}

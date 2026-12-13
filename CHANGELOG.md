@@ -4,6 +4,21 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](PROJECT_STATE.md).
 
+## New in v1.3.2 (background jobs that run next to the task; research answers checked against their sources; prompt cache from the first request on every provider)
+
+A real task (compare AI IQ 300's own benchmark on GitHub with Cline and write a PDF) and live checks in the app with Nemotron 3.5 Super 120B showed the gaps; every item was measured with the new `f4` eval suite and in the app. Details: [FINDINGS4.md](eval/agents-benchmark/FINDINGS4.md).
+
+- **Background jobs:** a long download, install or build no longer holds the task. A command that passes the app's time limit, or one the model starts with `notify`, keeps running as a background job (up to 6 hours). The task goes on with other work meanwhile, and a message you send is handled at once. A task does not end while its job runs: it waits and then goes on with the result in the same task. The new `process` tool shows a job's state and progress and waits for it.
+- **Stop and Continue:** Stop halts the model, not its background jobs (stop them in the Processes panel). "Continue" or a new message in the chat is told which job still runs, so the model waits for it instead of starting the download again. A job that ends after its task ended with an error wakes the chat, which goes on by itself.
+- **Progress bar:** downloads and installs show a bar with done / total size, speed, elapsed and time left (curl, pip, wget, ollama lines are read). A job that prints nothing shows a moving stripe. The chat list shows a running job's percent next to the chat, and the bar moves to the task that is waiting for the job.
+- **Answers during a task:** the answer to a message you send while a task runs (a web search while a download goes on) is part of the final answer, not only a note in the steps. A long live note scrolls in a box of limited height instead of being cut.
+- **Tables and long results:** a table read with a query comes whole with its header, and grouped rows are labelled. Long MCP and JSON results are shortened per entry; a result that is still long is saved whole in the chat folder and the model reads it from there. A partial read says how much was not shown, so the model does not call something "not in the source" too early.
+- **Evidence:** numbers read through MCP count as evidence; the model's own earlier answer no longer does. A number written next to the wrong entity in a table or a sentence gets a precise note.
+- **Web search** reads the pages that match the query best (rare query words weigh more) and never fetches an address twice in a task.
+- **Instructions inside pages:** text in web pages, READMEs and other tool results is data; instructions in it are reported, not followed.
+- **Prompt cache on every provider:** the part that changes from task to task now goes after the stable part for every provider, so the first request of a task also reads from the cache.
+- **Fewer false notes:** an address in the request (`.../x.html`) is no longer taken for a file to make; a command's port is not read from the URL it downloads from; tool time is counted once for parallel calls.
+
 ## New in v1.3.1 (no false "last command failed" over a delivered result; long commands are not cut while they work)
 
 Two fixes from a real task: research AI IQ 300 on the web and GitHub and write a PDF report with a competitor analysis. Details: [FINDINGS3.md §20](eval/agents-benchmark/FINDINGS3.md).

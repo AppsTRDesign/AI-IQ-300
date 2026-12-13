@@ -432,6 +432,15 @@ export const useStore = create((set, get) => ({
   },
   // Messages added live ("local-…" sent here, "run-…" answers) get their stored ids once saved, matched by role and
   // text from the end: then they can be selected, deleted and quoted like any loaded message.
+  // Messages stored by the server itself (a background job's end woke the chat): added to the open chat.
+  async pullNew(sid) {
+    const page = await api.get(`/api/sessions/${sid}/messages?limit=${PAGE}`).catch(() => null);
+    if (!page || get().sessionId !== sid) return;
+    const have = new Set(get().messages.map((m) => m.id));
+    const top = Math.max(0, ...get().messages.filter((m) => typeof m.id === "number").map((m) => m.id));
+    const add = page.messages.filter((m) => typeof m.id === "number" && m.id > top && !have.has(m.id));
+    if (add.length) set((st) => ({ messages: [...st.messages, ...add] }));
+  },
   async syncIds(sid) {
     if (get().sessionId !== sid || !get().messages.some((m) => typeof m.id !== "number")) return;
     const page = await api.get(`/api/sessions/${sid}/messages?limit=${PAGE}`).catch(() => null);
@@ -803,6 +812,8 @@ export const useStore = create((set, get) => ({
           if (e.type === "started") Object.assign(next, { argv: p.argv, pid: p.pid, cwd: p.cwd, label: p.label || "", state: "running", started: e.ts, background: !!p.background });
           if (e.type === "state") Object.assign(next, { state: p.state, ...("expires_at" in p ? { expires_at: p.expires_at } : {}), ...(p.background ? { background: true } : {}) });
           if (e.type === "exit") Object.assign(next, { state: p.state, exit_code: p.exit_code });
+          if (e.type === "progress") Object.assign(next, { progress: p.text || "", pct: p.pct ?? null, meter: p.meter || {} });
+          if (e.type === "state" && p.job) next.job = true;
           processes[p.process_id] = next;
         }
         continue;
@@ -845,6 +856,12 @@ export const useStore = create((set, get) => ({
       }
       const sid = p.session_id;
       if (!sid) continue;
+      // a chat made or woken elsewhere (another window, a background job's end): the list shows it at once
+      if (!s.sessions.some((x) => x.id === sid) && Date.now() / 1000 - e.ts < 60) refresh = true;
+      if (e.type === "started" && p.app_event && Date.now() / 1000 - e.ts < 60) {
+        refresh = true;  // the woken chat moves to the top
+        if (sid === s.sessionId) setTimeout(() => get().pullNew(sid), 300); // the app's note shows in the open chat
+      }
       if (e.type === "done") {
         if (sid === s.sessionId) workmemTick++;
         // The error may have arrived in this same batch (only in the local copy yet): read it before the run goes.
