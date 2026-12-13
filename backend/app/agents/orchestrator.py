@@ -508,6 +508,10 @@ def task_budget_left(run: "Run", limits: dict) -> str:
 
 
 async def execute(run: Run, user_text: str, opts: dict) -> None:
+    if external_agents.main_agent(opts.get("model") or load_settings()["active_model"]):
+        # Codex CLI / Claude Code as the main model: their own loop runs the task (agents/external_main.py)
+        from .external_main import execute as external_execute
+        return await external_execute(run, user_text, opts)
     failed: dict = {}
     _ratio_file()  # learned real-token ratios from earlier runs
     settings = load_settings()

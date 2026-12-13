@@ -17,6 +17,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import time
 import tomllib
 from pathlib import Path
@@ -255,3 +256,202 @@ async def test(agent: str, model: str = "", effort: str = "") -> dict:
     shutil.rmtree(tmp, ignore_errors=True)
     ok = code == 0 and "OK" in reply.upper()[:40]
     return {"ok": ok, "ms": ms, "reply": reply[:200], "error": "" if ok else (out[-600:] or f"exit {code}")}
+
+
+# ---- As the chat's main model (agents/external_main.py) -------------------------------------------------------------
+MAIN_PIDS = {"codex-cli": "codex", "claude-code": "claude"}
+PID_OF = {v: k for k, v in MAIN_PIDS.items()}
+
+
+def main_agent(model_id: str) -> tuple[str, str] | None:
+    """("codex" | "claude", model) for a main-model id of these programs, else None (every other model)."""
+    pid, _, model = (model_id or "").partition(":")
+    agent = MAIN_PIDS.get(pid)
+    return (agent, model) if agent else None
+
+
+def ready(row: dict) -> bool:
+    """Found and able to answer: signed in, or Claude Code on the saved API key."""
+    return bool(row.get("found")) and (row.get("signed_in") is True
+                                      or (row.get("id") == "claude" and row.get("auth") == "api_key"))
+
+
+def cached() -> dict:
+    return _CACHE["data"] or {}
+
+
+def picker_providers() -> dict:
+    """The model picker's extra groups: a program that is found and signed in (from the last check)."""
+    return {PID_OF[a]: {"name": NAMES[a], "local": False,
+                        "agent": a} for a, row in cached().items() if ready(row)}
+
+
+def picker_models(pid: str) -> dict:
+    agent = MAIN_PIDS.get(pid)
+    row = cached().get(agent) or {}
+    models = []
+    for m in row.get("models") or []:
+        efforts = [e for e in (m.get("efforts") or row.get("efforts") or []) if e in ("minimal", "low", "medium", "high")]
+        models.append({"id": m["id"], "name": m.get("name") or m["id"], "context": m.get("context"),
+                       "tools": True, "agent": agent, "efforts": efforts, "effort_via": "api" if efforts else None})
+    return {"name": NAMES.get(agent, pid), "local": False, "models": models, "agent": agent,
+            "error": None if models else "not signed in", "code": None if models else "unavailable"}
+
+
+def main_argv(agent: str, model: str, effort: str, mode: str, cwd: str, bridge, resume: str, system: str) -> list[str]:
+    """The command line of one main-model turn; the prompt goes to stdin (no command line length limit)."""
+    from . import agent_bridge
+    path = find(agent)
+    if agent == "codex":
+        sandbox = "danger-full-access" if mode == "full" else "workspace-write"
+        argv = [path, "exec"] + (["resume", resume] if resume else []) + [
+            "--json", "--skip-git-repo-check", "-c", f'sandbox_mode="{sandbox}"', "-c", 'approval_policy="never"']
+        if mode == "auto":
+            argv += ["-c", "sandbox_workspace_write.network_access=true"]
+        if not resume:
+            argv += ["-C", cwd]
+        if model:
+            argv += ["-m", model]
+        if effort and effort not in ("off", "on"):
+            argv += ["-c", f'model_reasoning_effort="{effort}"']
+        return argv + agent_bridge.codex_config(bridge) + ["-"]
+    perm = {"full": "bypassPermissions", "auto": "acceptEdits"}.get(mode, "default")
+    argv = [path, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+            "--mcp-config", agent_bridge.claude_mcp_config(bridge), "--strict-mcp-config",
+            "--permission-mode", perm, "--permission-prompt-tool", f"mcp__{agent_bridge.SERVER}__{agent_bridge.APPROVE}",
+            "--allowedTools", f"mcp__{agent_bridge.SERVER}", "--append-system-prompt", system]
+    if resume:
+        argv += ["--resume", resume]
+    if model:
+        argv += ["--model", model]
+    if effort and effort not in ("off", "on", "minimal"):
+        argv += ["--effort", effort]
+    return argv
+
+
+# ---- Sign in / out from the app (Settings > Providers > Subscription agents) ----------------------------------------
+# The program's own login runs; the app only shows what it prints (a link, a one-time code) and, for Claude Code, hands
+# it the code the user pastes. Passwords are typed on OpenAI's / Anthropic's own page, never in this app.
+LOGINS: dict[str, dict] = {}
+_URL = re.compile(r"https://\S+")
+_CODE = re.compile(r"\b[A-Z0-9]{4}-[A-Z0-9]{4,5}\b")
+_ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+async def login_start(agent: str, remote: bool) -> dict:
+    """Starts the program's sign-in. On this computer the browser opens by itself; from a phone or another computer
+    (remote control, tunnel, local network) Codex uses a device code and Claude Code a code to paste back."""
+    path = find(agent)
+    if not path:
+        return {"ok": False, "error": "not found"}
+    for old in [k for k, v in LOGINS.items() if v["agent"] == agent and v["state"] == "running"]:
+        await login_cancel(old)
+    if agent == "codex":
+        argv = [path, "login"] + (["--device-auth"] if remote else [])
+    else:
+        argv = [path, "auth", "login", "--claudeai"]
+    env = child_env("")
+    if remote:
+        env["BROWSER"] = "none"  # the page opens on the user's device, not on this computer
+    proc = await asyncio.create_subprocess_exec(*argv, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+                                                stderr=asyncio.subprocess.STDOUT, env=env,
+                                                creationflags=0x08000000 if os.name == "nt" else 0)
+    lid = os.urandom(6).hex()
+    item = {"id": lid, "agent": agent, "state": "running", "url": "", "code": "", "paste": agent == "claude",
+            "remote": remote, "out": "", "proc": proc, "started": time.time()}
+    LOGINS[lid] = item
+
+    async def pump():
+        buf = ""
+        while chunk := await proc.stdout.read(512):
+            buf += _ANSI.sub("", chunk.decode("utf-8", "replace"))
+            item["out"] = buf[-4000:]
+            if not item["url"] and (m := _URL.search(buf)):
+                item["url"] = m.group(0).rstrip(".,)")
+            if agent == "codex" and not item["code"] and (m := _CODE.search(buf)):
+                item["code"] = m.group(0)
+        code = await proc.wait()
+        item["state"] = "done" if code == 0 else ("cancelled" if item["state"] == "cancelling" else "failed")
+        _CACHE["data"] = None  # the sign-in state changed: asked again
+        _FOUND.clear()
+
+    item["task"] = asyncio.create_task(pump())
+    for _ in range(40):  # the link (and code) usually come within a second or two
+        if item["url"] or item["state"] != "running":
+            break
+        await asyncio.sleep(0.25)
+    return {"ok": True, **login_view(lid)}
+
+
+def login_view(lid: str) -> dict:
+    item = LOGINS.get(lid) or {}
+    return {k: item.get(k) for k in ("id", "agent", "state", "url", "code", "paste", "remote")} | (
+        {"output": item.get("out", "")[-600:]} if item.get("state") == "failed" else {})
+
+
+async def login_code(lid: str, code: str) -> dict:
+    """Claude Code: the code from Anthropic's page, typed into the waiting program."""
+    item = LOGINS.get(lid)
+    if not item or item["state"] != "running":
+        return {"ok": False, "error": "no login waiting"}
+    proc = item["proc"]
+    proc.stdin.write((code.strip() + "\n").encode())
+    await proc.stdin.drain()
+    for _ in range(60):
+        if item["state"] != "running":
+            break
+        await asyncio.sleep(0.5)
+    return {"ok": item["state"] == "done", **login_view(lid)}
+
+
+async def login_cancel(lid: str) -> dict:
+    item = LOGINS.get(lid)
+    if item and item["state"] == "running":
+        item["state"] = "cancelling"
+        p = item["proc"]
+        if p.returncode is None:
+            try:
+                if os.name == "nt":
+                    await asyncio.to_thread(subprocess.run, ["taskkill", "/PID", str(p.pid), "/T", "/F"],
+                                            capture_output=True, creationflags=0x08000000)
+                else:
+                    p.kill()
+            except OSError:
+                pass
+    return {"ok": True}
+
+
+async def logout(agent: str) -> dict:
+    path = find(agent)
+    if not path:
+        return {"ok": False, "error": "not found"}
+    code, out = await _run_short([path, "logout"] if agent == "codex" else [path, "auth", "logout"], 30)
+    _CACHE["data"] = None
+    return {"ok": code == 0, "output": out[-400:]}
+
+
+# ---- Plan quota and cost as the programs report them (shown under Settings > Multi-model > Quotas) ------------------
+def _plan_file() -> Path:
+    from .config import DATA_DIR
+    return DATA_DIR / "external_usage.json"
+
+
+def plan_load() -> dict:
+    try:
+        return json.loads(_plan_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def plan_note(agent: str, **values) -> None:
+    """After a main-model turn: the plan quota Codex reported, the cost Claude Code reported (added up)."""
+    data = plan_load()
+    row = data.setdefault(agent, {})
+    if values.get("cost") is not None:
+        row["cost_total"] = round(float(row.get("cost_total") or 0) + float(values.pop("cost")), 6)
+    row.update({k: v for k, v in values.items() if v is not None}, at=time.time())
+    try:
+        _plan_file().parent.mkdir(parents=True, exist_ok=True)
+        _plan_file().write_text(json.dumps(data), encoding="utf-8")
+    except OSError:
+        pass

@@ -1,0 +1,70 @@
+"""Stdio MCP server started by Codex CLI / Claude Code for the AI IQ 300 bridge (agent_bridge.py).
+
+Standard library only: it forwards tools/list and tools/call to the app over a 127.0.0.1 socket and answers the MCP
+handshake itself. Usage: python agent_mcp.py PORT TOKEN
+"""
+import json
+import socket
+import sys
+
+PORT, TOKEN = int(sys.argv[1]), sys.argv[2]
+_sock = None
+_file = None
+
+
+def ask(req: dict) -> dict:
+    global _sock, _file
+    for attempt in (1, 2):
+        try:
+            if _sock is None:
+                _sock = socket.create_connection(("127.0.0.1", PORT), timeout=None)
+                _file = _sock.makefile("rwb")
+            _file.write((json.dumps({**req, "token": TOKEN}) + "\n").encode())
+            _file.flush()
+            line = _file.readline()
+            if line:
+                return json.loads(line)
+        except OSError:
+            pass
+        _sock = _file = None
+    return {"ok": False, "text": "AI IQ 300 is not reachable (the task ended?)."}
+
+
+def send(msg: dict) -> None:
+    sys.stdout.write(json.dumps(msg, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def main() -> None:
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
+    for line in sys.stdin:
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            continue
+        mid, method = msg.get("id"), msg.get("method")
+        if mid is None:
+            continue  # notifications (initialized, cancelled)
+        if method == "initialize":
+            ver = (msg.get("params") or {}).get("protocolVersion") or "2025-06-18"
+            send({"jsonrpc": "2.0", "id": mid, "result": {
+                "protocolVersion": ver, "capabilities": {"tools": {"listChanged": False}},
+                "serverInfo": {"name": "aiiq", "version": "1.0"},
+                "instructions": "Tools of the AI IQ 300 app this task runs in: browser, documents, images, web "
+                                "research, the user's connected services. They run on the user's computer."}})
+        elif method == "tools/list":
+            send({"jsonrpc": "2.0", "id": mid, "result": {"tools": ask({"method": "list"}).get("tools") or []}})
+        elif method == "tools/call":
+            p = msg.get("params") or {}
+            r = ask({"method": "call", "name": p.get("name"), "arguments": p.get("arguments") or {}})
+            send({"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": r.get("text") or ""}],
+                                                          "isError": not r.get("ok")}})
+        elif method == "ping":
+            send({"jsonrpc": "2.0", "id": mid, "result": {}})
+        else:
+            send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"Unknown method {method}"}})
+
+
+if __name__ == "__main__":
+    main()

@@ -403,6 +403,50 @@ Bazı işler birbirine bağlıdır: 2. takım 1. takımın çıktısına ihtiya�
 
 Bütün hata mesajları etkin dilde gösterilir.
 ` },
+      { id: "subscription-agents", title: "Abonelik ajanları: Codex CLI ve Claude Code", summary: "Giriş, ana model olarak seçme, bizim araçlarımız (MCP), token ve kota.", md: `
+Bu bilgisayarda kurulu **Codex CLI** (OpenAI) ve **Claude Code** (Anthropic), kendi aboneliğinizle bu uygulamanın içinde çalışır. API ücreti ödemezsiniz; kullanım, ChatGPT ya da Claude planınızın kotasından düşer.
+
+## 1. Giriş
+
+**Ayarlar > Sağlayıcılar > Abonelik ajanları** kartı programı bulur ve sürümünü, oturum durumunu gösterir. Oturum kapalıysa **Giriş yap**'a basın:
+
+| Nereden | Codex CLI | Claude Code |
+|---|---|---|
+| Bu bilgisayardan | Tarayıcı açılır, ChatGPT hesabınızla girersiniz | Tarayıcı açılır, Claude hesabınızla girersiniz |
+| Telefondan / başka bilgisayardan (uzaktan kontrol, tünel, yerel ağ) | Bir bağlantı ve tek kullanımlık kod çıkar: bağlantıyı açın, kodu yazın | Bir bağlantı çıkar: girişten sonra sayfanın verdiği kodu karttaki kutuya yapıştırın |
+
+Şifreniz her zaman OpenAI'nin ya da Anthropic'in kendi sayfasına yazılır; bu uygulamadan geçmez. Oturum ve kimlik dosyaları bu uygulama tarafından okunmaz. Oturum açıkken **Yeniden giriş** önce sorar, çünkü yeni giriş başlayınca şu anki oturum kapanır. Claude Code için oturum yerine **Anthropic API anahtarı** da seçilebilir (API ücretiyle).
+
+## 2. Ana model olarak
+
+Oturum açılınca mesaj kutusunun altındaki model seçicide **Codex CLI** ve **Claude Code** grupları görünür (ör. \`codex-cli:gpt-6.1-sol\`, \`claude-code:sonnet\`). Seçtiğinizde görevi baştan sona o program yürütür:
+
+- Dosyaları kendi araçlarıyla okur, yazar, komut çalıştırır; sohbetin klasöründe çalışır.
+- Sohbet kendi oturumundan sürer: sonraki mesajda önceki konuşmayı yeniden göndermez.
+- Adımlar (komut, dosya, tarayıcı...) ve canlı yazı sohbette her model gibi görünür; Durdur düğmesi programı durdurur.
+
+## 3. Bizim araçlarımız (MCP köprüsü)
+
+Görev sürerken uygulama programa kendi araçlarını **MCP** ile açar: gerçek tarayıcı (\`browser_navigate\`, \`browser_click\`, \`browser_snapshot\`...), \`browser_check\`, belge üretimi (\`make_doc\`), görsel (\`generate_image\`, \`stock_photo\`), web araştırması, harita, ses, bağladığınız MCP servisleri ve hafıza. Bu araçlar bu uygulamada çalışır ve sohbette adım olarak görünür. Programın zaten sahip olduğu dosya ve kabuk araçları ikinci kez verilmez.
+
+## 4. Onaylar ve erişim modu
+
+| Erişim modu | Claude Code | Codex CLI |
+|---|---|---|
+| Onay iste | Dosya yazma ve komutlar için onay kartı burada çıkar | Yalnız sohbet klasörüne yazar, ağ kapalı |
+| Benim için onayla | Dosya düzenlemeleri serbest; tehlikeli komutlar sorulur | Klasöre yazar, ağ açık |
+| Tam erişim | Sormadan çalışır | Korumasız tam erişim |
+
+Codex'in kendi onay kartı yoktur; erişim modu kendi korumalı çalışma ayarına çevrilir.
+
+## 5. Token, bağlam ve kota
+
+Her yanıtın altındaki **Uygulama notu**: girdi / önbellek / çıktı tokenları, bağlamın doluluğu (ör. *16.721 / 475.000, %4*), Claude Code'da bildirilen maliyet, Codex'te plan kotası (5 saatlik ve haftalık). Bağlam halkası da bu sayıyla güncellenir.
+
+## 6. Alt ajan olarak
+
+Ana model başka bir model olsa da Codex ve Claude Code iş alabilir: \`external_agent\` aracı (okuma ya da yazma, arka planda da) ve (+) menüsündeki **Çoklu ajan** modu. Bkz. *Ajan takımı*.
+` },
     ] },
     { id: "context", title: "Bağlam ve hafıza", icon: "gauge", articles: [
       { id: "ring", title: "Bağlam halkası ve token sayımı", summary: "Gerçek token sayımı, canlı sayaç.", md: `
@@ -1202,6 +1246,50 @@ Three members run on three different models, each with its own tools. The main m
 | Paid plan required | Skips the model for 24 hours |
 
 Every error message is shown in the active language.
+` },
+      { id: "subscription-agents", title: "Subscription agents: Codex CLI and Claude Code", summary: "Sign-in, picking them as the main model, this app's tools (MCP), tokens and quota.", md: `
+**Codex CLI** (OpenAI) and **Claude Code** (Anthropic) installed on this computer run inside this app with your own subscription. You pay no API fees; the use comes out of your ChatGPT or Claude plan's quota.
+
+## 1. Sign-in
+
+The **Settings > Providers > Subscription agents** card finds the program and shows its version and sign-in state. If it is signed out, press **Sign in**:
+
+| From | Codex CLI | Claude Code |
+|---|---|---|
+| This computer | A browser opens; sign in with your ChatGPT account | A browser opens; sign in with your Claude account |
+| A phone / another computer (remote control, tunnel, local network) | A link and a one-time code show: open the link, enter the code | A link shows: after signing in, paste the code the page gives you into the box on the card |
+
+Your password is always typed on OpenAI's or Anthropic's own page; it never passes through this app. This app never reads the sign-in or credential files. While signed in, **Sign in again** asks first, because a new sign-in ends the current one. For Claude Code, the **Anthropic API key** can be chosen instead of a sign-in (billed by the API).
+
+## 2. As the main model
+
+Once signed in, the model picker under the message box shows **Codex CLI** and **Claude Code** groups (e.g. \`codex-cli:gpt-6.1-sol\`, \`claude-code:sonnet\`). When you pick one, that program runs the whole task:
+
+- It reads and writes files and runs commands with its own tools, in the chat's folder.
+- The chat goes on in its own session: the next message does not resend the conversation.
+- Steps (commands, files, browser...) and the live text show in the chat like any model's; Stop stops the program.
+
+## 3. This app's tools (the MCP bridge)
+
+While a task runs, the app lends the program its own tools over **MCP**: the real browser (\`browser_navigate\`, \`browser_click\`, \`browser_snapshot\`...), \`browser_check\`, documents (\`make_doc\`), images (\`generate_image\`, \`stock_photo\`), web research, maps, speech, the MCP services you connected and memory. They run in this app and show as steps in the chat. The file and shell tools the program already has are not offered twice.
+
+## 4. Approvals and access mode
+
+| Access mode | Claude Code | Codex CLI |
+|---|---|---|
+| Ask | The approval card for file writes and commands shows here | Writes only in the chat folder, no network |
+| Approve for me | File edits are free; dangerous commands are asked | Writes in the folder, network on |
+| Full access | Runs without asking | Full access without a sandbox |
+
+Codex has no approval card of its own; the access mode becomes its own sandbox setting.
+
+## 5. Tokens, context and quota
+
+The **App note** under each answer: input / cached / output tokens, how full the context is (e.g. *16,721 / 475,000, 4%*), the cost Claude Code reports, and for Codex the plan quota (5-hour and weekly). The context ring follows the same count.
+
+## 6. As a sub-agent
+
+With another main model, Codex and Claude Code can still take work: the \`external_agent\` tool (read or write, also in the background) and **Multi-agent** mode in the (+) menu. See *Agent team*.
 ` },
     ] },
     { id: "context", title: "Context and memory", icon: "gauge", articles: [

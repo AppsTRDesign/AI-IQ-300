@@ -1855,6 +1855,15 @@ function QuotaPanel({ data, limits, onLimit, onClear }) {
             {p.account.available === false && <span className="text-danger">{t("quota_no_balance")}</span>}
           </div>
         )}
+        {p.plan && (
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted">
+            <span className="font-medium">{t("quota_plan")}:</span>
+            {p.plan.quota_5h != null && <span>{t("quota_plan_5h", { n: Math.round(p.plan.quota_5h) })}</span>}
+            {p.plan.quota_week != null && <span>{t("quota_plan_week", { n: Math.round(p.plan.quota_week) })}</span>}
+            {p.plan.cost_total != null && <span>{t("quota_plan_cost", { n: Number(p.plan.cost_total).toFixed(4) })}</span>}
+            {p.plan.at && <span className="text-subtle">{t("quota_plan_at", { time: new Date(p.plan.at * 1000).toLocaleString() })}</span>}
+          </div>
+        )}
       </div>
     );
   });
@@ -2023,11 +2032,7 @@ function ExternalAgents() {
               {d.found && <Button onClick={() => runTest(a, cfg)} disabled={tr?.busy} className="!px-2.5 !py-1">{tr?.busy ? <Loader2 size={13} className="animate-spin" /> : <Zap size={13} />}<span className="hidden sm:inline">{t("test")}</span></Button>}
               <Toggle checked={!!cfg.enabled && d.found} disabled={!d.found} onChange={(v) => save(a, { enabled: v })} />
             </div>
-            {d.found && d.signed_in === false && !(a === "claude" && cfg.auth === "api_key") && (
-              <div className="flex items-start gap-1.5 rounded-lg bg-warn/10 px-2.5 py-1.5 text-[11.5px] leading-snug text-warn">
-                <AlertTriangle size={12} className="mt-px shrink-0" /><span>{t(a === "codex" ? "ext_login_codex" : "ext_login_claude")}</span>
-              </div>
-            )}
+            {d.found && <AgentLogin agent={a} d={d} apiKey={a === "claude" && cfg.auth === "api_key"} onChange={() => { load(true).then(() => st.loadModels(true)); }} />}
             {tr && !tr.busy && (
               <div className={`rounded-xl px-3 py-2 text-xs ${tr.ok ? "bg-ok/10 text-ok" : "bg-danger/10 text-danger"}`}>
                 {tr.ok ? <>✓ {t("ext_test_ok", { ms: tr.ms })}</> : <><div className="font-medium">✕ {t("ext_test_failed")}</div><div className="mt-0.5 break-words font-mono text-[11px] opacity-80">{tr.error || tr.reply}</div></>}
@@ -2054,6 +2059,84 @@ function ExternalAgents() {
       })}
       <div className="flex gap-2 px-5 py-3 text-xs leading-snug text-muted"><Info size={14} className="mt-0.5 shrink-0" />{t("ext_note")}</div>
     </Card>
+  );
+}
+
+// Sign in / out of Codex CLI or Claude Code from here (their own login runs; the password is typed on OpenAI's /
+// Anthropic's page). From a phone or another computer: a link and a one-time code (Codex) or a code to paste (Claude).
+const isRemotePage = () => !["localhost", "127.0.0.1", "[::1]", "::1"].includes(location.hostname);
+function AgentLogin({ agent, d, apiKey, onChange }) {
+  const t = useT();
+  const st = useStore.getState();
+  const [lg, setLg] = useState(null);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!lg?.id || lg.state !== "running") return undefined;
+    const h = setInterval(async () => {
+      try {
+        const r = await api.get(`/api/external-agents/login/${lg.id}`);
+        setLg(r);
+        if (r.state === "done") { onChange(); st.notify(t("ext_login_done", { name: d.name }), "ok"); }
+      } catch { /* backend restarting */ }
+    }, 2000);
+    return () => clearInterval(h);
+  }, [lg?.id, lg?.state]);
+  const start = async () => {
+    if (d.signed_in && !(await st.confirm({ title: t("ext_relogin_title"), message: t("ext_relogin_confirm", { name: d.name }), confirmLabel: t("ext_login") }))) return;
+    setBusy(true);
+    try { setLg(await api.post("/api/external-agents/login", { agent, remote: isRemotePage() })); } catch (e) { st.notify(e.message, "error"); }
+    setBusy(false);
+  };
+  const sendCode = async () => {
+    setBusy(true);
+    try { const r = await api.post(`/api/external-agents/login/${lg.id}/code`, { code }); setLg(r); if (r.state === "done") { onChange(); st.notify(t("ext_login_done", { name: d.name }), "ok"); } }
+    catch (e) { st.notify(e.message, "error"); }
+    setBusy(false);
+  };
+  const cancel = async () => { if (lg?.id) await api.del(`/api/external-agents/login/${lg.id}`).catch(() => {}); setLg(null); setCode(""); };
+  const logout = async () => {
+    if (!(await st.confirm({ title: t("ext_logout"), message: t("ext_logout_confirm", { name: d.name }), confirmLabel: t("ext_logout"), danger: true }))) return;
+    setBusy(true);
+    await api.post(`/api/external-agents/${agent}/logout`, {}).catch(() => {});
+    setBusy(false);
+    onChange();
+  };
+  const waiting = lg && lg.state === "running";
+  if (apiKey && !waiting) return null;
+  return (
+    <div className="space-y-2">
+      {!waiting && d.signed_in === false && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-warn/10 px-2.5 py-1.5 text-[11.5px] leading-snug text-warn">
+          <AlertTriangle size={12} className="shrink-0" /><span className="min-w-0 flex-1">{t("ext_login_hint", { name: d.name })}</span>
+          <Button variant="primary" onClick={start} disabled={busy} className="!px-2.5 !py-1">{busy ? <Loader2 size={13} className="animate-spin" /> : <LogIn size={13} />}{t("ext_login")}</Button>
+        </div>
+      )}
+      {!waiting && d.signed_in === true && (
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-subtle">
+          <span className="min-w-0 flex-1 truncate">{d.login}</span>
+          <button onClick={start} disabled={busy} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-hover hover:text-fg"><LogIn size={12} />{t("ext_relogin")}</button>
+          <button onClick={logout} disabled={busy} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-hover hover:text-danger"><LogOut size={12} />{t("ext_logout")}</button>
+        </div>
+      )}
+      {lg && lg.state === "failed" && <div className="rounded-lg bg-danger/10 px-2.5 py-1.5 text-[11.5px] text-danger">✕ {t("ext_login_failed")}{lg.output ? <div className="mt-0.5 break-words font-mono text-[10.5px] opacity-80">{lg.output}</div> : null}</div>}
+      {waiting && (
+        <div className="space-y-2 rounded-xl border border-accent/30 bg-accent/5 px-3 py-2.5 text-xs">
+          <div className="font-medium">{t(lg.remote ? "ext_login_remote" : "ext_login_local", { name: d.name })}</div>
+          {lg.url && <a href={lg.url} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 break-all text-accent hover:underline"><ExternalLink size={12} className="shrink-0" />{t("ext_login_open")}</a>}
+          {lg.code && <div>{t("ext_login_code")} <span className="select-all rounded-md bg-surface px-2 py-0.5 font-mono text-[13px] font-semibold tracking-wider">{lg.code}</span></div>}
+          {lg.paste && (
+            <div className="flex gap-2">
+              <input value={code} onChange={(e) => setCode(e.target.value)} placeholder={t("ext_login_paste")} className={`${inputCls} min-w-0 flex-1 font-mono`} />
+              <Button variant="primary" onClick={sendCode} disabled={busy || !code.trim()} className="!px-2.5 !py-1">{busy ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}{t("ext_login_send")}</Button>
+            </div>
+          )}
+          <div className="flex items-center gap-2 text-[11px] text-muted"><Loader2 size={12} className="animate-spin" />{t("ext_login_waiting")}
+            <button onClick={cancel} className="ml-auto rounded-md px-1.5 py-0.5 hover:bg-hover">{t("cancel")}</button></div>
+          <div className="text-[10.5px] text-subtle">{t("ext_login_safety")}</div>
+        </div>
+      )}
+    </div>
   );
 }
 

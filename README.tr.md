@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/sürüm-1.3.6-2563eb" alt="sürüm">
+  <img src="https://img.shields.io/badge/sürüm-1.3.7-2563eb" alt="sürüm">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -39,17 +39,17 @@ Ayrıntılar: [Kurulum](#️-kurulum) · [Kullanım](#-kullanım) · uygulamadak
 
 ## 🆕 Yenilikler
 
-### v1.3.6 · Ajan olarak Codex ve Claude Code, Çoklu ajan modu
+### v1.3.7 · Ana model olarak Codex CLI ve Claude Code
 
-**v1.3.6 kurulu kodlama ajanlarını göreve katıyor:** Codex CLI ve Claude Code, havuzdaki bulut modellerinin yanında kendi aboneliğinizle işin parçalarını üstleniyor.
+**v1.3.7 kurulu kodlama ajanlarına sohbetin tamamını veriyor:** model seçicide Codex CLI ya da Claude Code'u seçin; kendi aboneliğinizle ve bu uygulamanın araçlarıyla çalışsınlar.
 
 | | Öne çıkanlar |
 |---|---|
-| 🤝 | **Çoklu ajan modu** (+ menüsü): havuz modelleri, Codex ve Claude Code seçilir; parçalar aynı anda çalışır |
-| 🧰 | **Abonelik ajanları:** bulunma, oturum durumu, model listesi ve Test Sağlayıcılar'da |
-| 🌙 | **Arka planda:** ana model devam ederken ajan çalışır; bitince sohbete haber verilir |
-| 🏷️ | **Havuzda roller:** planlayıcı / kodlayıcı / hata ayıklayıcı / test uzmanı etiketleri, modelin özelliklerinden dolar |
-| 🔑 | **Anahtar bağlantıları:** her bulut sağlayıcısı API anahtarının alındığı sayfaya bağlanır |
+| 🧠 | **Ana model:** seçicide `codex-cli:` / `claude-code:` modelleri; sohbet programın kendi oturumundan sürer |
+| 🔌 | **MCP ile araçlarımız:** tarayıcı, belgeler, görseller, web araştırması, MCP servisleriniz, sohbette adım olarak |
+| 🔑 | **Uygulamadan giriş:** bu bilgisayarda tarayıcı, telefondan ya da tünelden bağlantı + kod |
+| 📊 | **Token ve kota:** bağlam kullanımı, Codex plan kotası, Claude Code maliyeti; Kotalar ve Model performansı'nda da |
+| ✅ | **Onaylar:** Claude Code erişim moduna göre bu uygulamanın onay kartıyla sorar |
 
 v0.6'dan bugüne her sürüm: **[CHANGELOG.tr.md](CHANGELOG.tr.md)** · İndirmeler: [GitHub sürümleri](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
@@ -457,7 +457,7 @@ Projenin tam durumu iki dilde tutuluyor: vizyon, mimari ve klasör yapısı, sü
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 
-**Şu an:** v1.3.6 tamamlandı: kurulu Codex CLI ve Claude Code kendi aboneliğinizle ajan olarak çalışıyor, Çoklu ajan modu bir görevin parçalarını havuz modellerine ve bu ajanlara aynı anda veriyor, ajan rolleri havuzun etiketleri ve her sağlayıcı API anahtarı sayfasına bağlanıyor. Ondan önce v1.3.5: uygulama içi tarayıcı sayfayı geri / ileri ve bir konsolla izliyor, önizlemeler tünelden açılıyor, butonlar tek satırda kalıyor ve uygulama ham anahtar olmadan açılıyor. Ondan önce v1.3.4: modelin süre sınırında hâlâ çalışan uzun bir indirme sürüyor ve okunamayacak kadar büyük dosyalar hiçbir şey indirilmeden tanınıyor. Ondan önce v1.3.3: GitHub içe aktarmaları ilerlemesini gösteriyor, iptal edilip kaldırılabiliyor, uzaktan kontrol ayarları anahtarına uyuyor ve oturum açma geri dönüşleri tünelin https adresini kullanıyor. v1.3.2'nin üzerine kuruludur: orada uzun indirme, kurulum ve derlemeler görevin yanında arka plan işi olarak çalışıyor (Durdur onları korur, Devam et onları bekler, ilerleme çubuğu boyut, hız ve kalan süreyi gösterir), araştırma cevapları kaynaklarına göre denetleniyor ve istem önbelleği her sağlayıcıda ilk istekten itibaren çalışıyor. Ondan önce v1.3.1 ve v1.3.0 geldi: dört kodlama ajanına (Cline, OpenCode, Roo Code, Continue) karşı bir benchmark (3. turda AI IQ 300 iki Nemotron modelinde de en yüksek ortalama puanı aldı) ve onun bütün bulgularının onarımı. Önceki tüm sürümler [CHANGELOG.tr.md](CHANGELOG.tr.md) dosyasında.
+**Şu an:** v1.3.7 tamamlandı: Codex CLI ve Claude Code sohbetin ana modeli olabiliyor; MCP ile bu uygulamanın araçları, uygulamadan giriş (telefondan da) ve token ile plan kotaları kota ve performans ekranlarında. Ondan önce v1.3.6: kurulu Codex CLI ve Claude Code kendi aboneliğinizle ajan olarak çalışıyor, Çoklu ajan modu bir görevin parçalarını havuz modellerine ve bu ajanlara aynı anda veriyor, ajan rolleri havuzun etiketleri ve her sağlayıcı API anahtarı sayfasına bağlanıyor. Ondan önce v1.3.5: uygulama içi tarayıcı sayfayı geri / ileri ve bir konsolla izliyor, önizlemeler tünelden açılıyor, butonlar tek satırda kalıyor ve uygulama ham anahtar olmadan açılıyor. Ondan önce v1.3.4: modelin süre sınırında hâlâ çalışan uzun bir indirme sürüyor ve okunamayacak kadar büyük dosyalar hiçbir şey indirilmeden tanınıyor. Ondan önce v1.3.3: GitHub içe aktarmaları ilerlemesini gösteriyor, iptal edilip kaldırılabiliyor, uzaktan kontrol ayarları anahtarına uyuyor ve oturum açma geri dönüşleri tünelin https adresini kullanıyor. v1.3.2'nin üzerine kuruludur: orada uzun indirme, kurulum ve derlemeler görevin yanında arka plan işi olarak çalışıyor (Durdur onları korur, Devam et onları bekler, ilerleme çubuğu boyut, hız ve kalan süreyi gösterir), araştırma cevapları kaynaklarına göre denetleniyor ve istem önbelleği her sağlayıcıda ilk istekten itibaren çalışıyor. Ondan önce v1.3.1 ve v1.3.0 geldi: dört kodlama ajanına (Cline, OpenCode, Roo Code, Continue) karşı bir benchmark (3. turda AI IQ 300 iki Nemotron modelinde de en yüksek ortalama puanı aldı) ve onun bütün bulgularının onarımı. Önceki tüm sürümler [CHANGELOG.tr.md](CHANGELOG.tr.md) dosyasında.
 
 | Alan | Durum |
 |---|---|

@@ -664,6 +664,14 @@ async def warm_info() -> None:
 async def context_info(model_id: str) -> dict:
     """max = what the model/API allows; current = the window actually used for requests."""
     pname, model = split_model_id(model_id)
+    from .. import external_agents
+    if ext := external_agents.main_agent(model_id):
+        # Codex CLI / Claude Code as the main model: the window the program reports for this model
+        row = next((m for m in (external_agents.cached().get(ext[0]) or {}).get("models") or [] if m["id"] == model), {})
+        win = int(row.get("context") or 200_000)  # Claude Code reports its own after the first turn
+        return {"model": model_id, "max": win, "current": win, "local": False, "adjustable": False, "ram": None,
+                "threshold": 100, "tools": True, "vision": True, "thinking": True, "native_tools": True,
+                "rewind": False, "family": ext[0], "efforts": [], "effort_via": None, "external_agent": ext[0]}
     settings = load_settings()
     cached = _INFO_CACHE.get(model_id)
     if cached:

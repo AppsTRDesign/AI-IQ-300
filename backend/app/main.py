@@ -81,6 +81,8 @@ async def lifespan(app: FastAPI):
     from . import mcp_client
     if mcp_client.servers_cfg():  # connected MCP servers start in the background (Settings shows their state)
         _bg(mcp_client.ensure())
+    from . import external_agents as _ext
+    _bg(_ext.info())  # Codex CLI / Claude Code found and signed in: the model picker lists them from the start
     warm = asyncio.create_task(router.warm_info())  # model windows ready before the first task asks
     guard = asyncio.create_task(_ram_guard())  # unloads local models before low RAM freezes the computer
     health = asyncio.create_task(_health_watch())  # local servers / settings changes pushed to the UI
@@ -2298,11 +2300,18 @@ def services_status():
 @app.get("/api/models/providers")
 def model_providers():
     """Fast (no network): which providers are usable now. The UI then loads each one's models in parallel."""
-    return router.usable_providers()
+    from . import external_agents
+    # Codex CLI / Claude Code, signed in, as main models (from the last check; refreshed in the background)
+    return {**router.usable_providers(), **external_agents.picker_providers()}
 
 
 @app.get("/api/models/of/{pid}")
 async def models_of(pid: str, refresh: bool = False):
+    from . import external_agents
+    if pid in external_agents.MAIN_PIDS:
+        if refresh or not external_agents.cached():
+            await external_agents.info(force=refresh)
+        return external_agents.picker_models(pid)
     return await router.models_for(pid, refresh)
 
 
@@ -3216,6 +3225,50 @@ async def external_agents_test(body: ExternalTest):
     return await external_agents.test(body.agent, body.model, body.effort)
 
 
+class ExternalLogin(BaseModel):
+    agent: str
+    remote: bool = False  # the page asking is on another device (phone, another computer)
+
+
+@app.post("/api/external-agents/login")
+async def external_agents_login(body: ExternalLogin, request: Request):
+    """Starts the program's own sign-in: a link (and a one-time code) to finish on OpenAI's / Anthropic's page."""
+    from . import external_agents
+    if body.agent not in external_agents.AGENTS:
+        raise HTTPException(404, "unknown agent")
+    return await external_agents.login_start(body.agent, body.remote or bool(request.scope.get("aiiq_remote")))
+
+
+@app.get("/api/external-agents/login/{lid}")
+def external_agents_login_state(lid: str):
+    from . import external_agents
+    return external_agents.login_view(lid)
+
+
+class ExternalCode(BaseModel):
+    code: str
+
+
+@app.post("/api/external-agents/login/{lid}/code")
+async def external_agents_login_code(lid: str, body: ExternalCode):
+    from . import external_agents
+    return await external_agents.login_code(lid, body.code)
+
+
+@app.delete("/api/external-agents/login/{lid}")
+async def external_agents_login_cancel(lid: str):
+    from . import external_agents
+    return await external_agents.login_cancel(lid)
+
+
+@app.post("/api/external-agents/{agent}/logout")
+async def external_agents_logout(agent: str):
+    from . import external_agents
+    if agent not in external_agents.AGENTS:
+        raise HTTPException(404, "unknown agent")
+    return await external_agents.logout(agent)
+
+
 @app.get("/api/usage")
 async def get_usage():
     """Quota screen: per-provider usage in the 5-hour and weekly windows with reset times, configured limits,
@@ -3231,9 +3284,17 @@ async def get_usage():
                      "headroom": round(usage.headroom(e["model"], mm.get("limits") or {}), 3)})
     # Shown: providers with usage, cooldowns or limits, plus cloud providers ready to use (key set).
     ready = {pid for pid, cfg in settings["providers"].items() if not cfg.get("local") and router.usable(pid, cfg)}
-    snap = usage.snapshot(settings["providers"], mm.get("limits") or {}, ready)
+    from . import external_agents
+    # Codex CLI / Claude Code as main models: their runs in the same windows, with the plan quota they reported
+    ext = {pid: {"name": external_agents.NAMES[a]} for pid, a in external_agents.MAIN_PIDS.items()}
+    snap = usage.snapshot({**settings["providers"], **ext}, mm.get("limits") or {}, ready)
+    plan = external_agents.plan_load()
+    for pid, a in external_agents.MAIN_PIDS.items():
+        if pid in snap and plan.get(a):
+            snap[pid]["plan"] = plan[a]
     # The providers' own account data (credits, balance, free tier): asked in parallel, at most 8 s.
-    accounts = await asyncio.gather(*(usage.account(pid, settings["providers"][pid]) for pid in snap), return_exceptions=True)
+    accounts = await asyncio.gather(*(usage.account(pid, settings["providers"].get(pid) or {}) for pid in snap),
+                                    return_exceptions=True)
     for pid, acc in zip(list(snap), accounts):
         if isinstance(acc, dict) and acc:
             snap[pid]["account"] = acc
