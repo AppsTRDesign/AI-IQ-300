@@ -270,7 +270,10 @@ def test_an_archive_bomb_is_not_unpacked(tmp_path, monkeypatch):
 
 def test_a_check_that_takes_too_long_is_unverified(tmp_path, monkeypatch):
     path = _gen(tmp_path, "docx", FULL)
-    monkeypatch.setitem(dc.LIMITS, "seconds", 0.0001)
+    monkeypatch.setitem(dc.LIMITS, "seconds", 0.05)
+    slow = dc._verify
+    # a really slow check: a fast runner (macOS CI) finished the real one inside a 0.1 ms limit before the wait began
+    monkeypatch.setattr(dc, "_verify", lambda *a: (__import__("time").sleep(0.5), slow(*a))[1])
     res = dc.verify(path, "docx", content=FULL)
     # our checker was slow: the document is made, so this is a warning and never a reason to rebuild
     assert res.status == "PARTIAL" and "CHECK_TIMEOUT" in codes(res)
