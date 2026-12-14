@@ -122,7 +122,7 @@ function useModelOptions(vision = false, cloudOnly = false) {
   const t = useT();
   return useMemo(() => Object.entries(models).filter(([, p]) => !cloudOnly || !p.local).sort(([, a], [, b]) => b.local - a.local).flatMap(([pid, p]) => {
     const list = p.models.map((m) => ({
-      value: `${pid}:${m.id}`, label: m.id, group: `${p.name} · ${p.local ? t("local") : t("cloud")}`,
+      value: `${pid}:${m.id}`, label: m.id, group: `${p.name} · ${p.local ? t("local") : p.subscription ? t("subscription") : t("cloud")}`,
       badge: m.context ? formatTokens(m.context) : undefined,
       icons: <CapIcons m={m} />, keywords: capsHint(t, m),
       hint: [vision && m.vision === false && `⚠ ${t("cap_no_vision")}`, m.size && `${(m.size / 1e9).toFixed(1)} GB`].filter(Boolean).join(" · ") || undefined,
@@ -1760,6 +1760,42 @@ function UsageBar({ used, limit }) {
   );
 }
 
+// A subscription agent's plan windows as the program reported them (Codex / Claude Code: 5 hours + week,
+// Antigravity: week): used share, a bar and when it resets.
+function PlanBars({ t, plan, now, onSync }) {
+  const [busy, setBusy] = useState(false);
+  const rows = [["5h", plan.quota_5h, plan.reset_5h], ["week", plan.quota_week, plan.reset_week]].filter((r) => r[1] != null);
+  const sync = async () => { setBusy(true); try { await onSync?.(); } finally { setBusy(false); } };
+  const head = (
+    <div className="flex flex-wrap items-center gap-2 text-[11px] text-subtle">
+      <span>{t("quota_plan")}{plan.at ? ` · ${t("quota_plan_at", { time: new Date(plan.at * 1000).toLocaleString() })}` : ""}</span>
+      {onSync && <button onClick={sync} disabled={busy} title={t("quota_sync_hint")}
+        className="ml-auto flex items-center gap-1 rounded-md px-1.5 py-0.5 text-accent hover:bg-hover disabled:opacity-50">
+        {busy ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />}{t("quota_sync")}</button>}
+    </div>
+  );
+  if (!rows.length) return <div className="space-y-1.5 rounded-xl border border-line px-3 py-2.5 text-[12px] text-muted">{head}{t("quota_plan_none")}</div>;
+  return (
+    <div className="space-y-3 rounded-xl border border-line px-3.5 py-3">
+      {head}
+      {rows.map(([n, used, reset]) => {
+        const pct = Math.max(0, Math.min(100, Number(used)));
+        const color = pct >= 90 ? "bg-danger" : pct >= 75 ? "bg-warn" : "bg-accent";
+        return (
+          <div key={n}>
+            <div className="mb-1 flex flex-wrap items-baseline gap-x-2 text-[12px]">
+              <span className="font-medium">{t(n === "5h" ? "quota_plan_bar_5h" : "quota_plan_bar_week")}</span>
+              {reset > now && <span className="text-subtle">{fmtIn(t, reset, now)}</span>}
+              <span className="ml-auto tabular-nums font-semibold">%{Math.round(pct)}</span>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-hover"><div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} /></div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function QuotaWindow({ t, name, w, limits, onLimit, now }) {
   const reqLimit = limits[`requests_${name}`], tokLimit = limits[`tokens_${name}`];
   return (
@@ -1783,7 +1819,7 @@ function QuotaWindow({ t, name, w, limits, onLimit, now }) {
   );
 }
 
-function QuotaPanel({ data, limits, onLimit, onClear }) {
+function QuotaPanel({ data, limits, onLimit, onClear, onSync }) {
   const t = useT();
   const now = useClock();
   const providers = Object.entries(data?.providers || {});
@@ -1796,7 +1832,7 @@ function QuotaPanel({ data, limits, onLimit, onClear }) {
         <div className="flex flex-wrap items-center gap-2">
           {p.local ? <Cpu size={14} className="text-muted" /> : <Cloud size={14} className="text-muted" />}
           <span className="text-[13px] font-semibold">{p.name}</span>
-          <span className="rounded-md bg-hover px-1.5 py-0.5 text-[10px] text-muted">{t(p.local ? "local" : "cloud")}</span>
+          <span className={`rounded-md px-1.5 py-0.5 text-[10px] ${p.subscription ? "bg-accent/10 text-accent" : "bg-hover text-muted"}`}>{t(p.local ? "local" : p.subscription ? "subscription" : "cloud")}</span>
           {Object.entries(p.cooldowns || {}).map(([key, c]) => (
             <span key={key} className="flex items-center gap-1 rounded-md bg-danger/10 px-1.5 py-0.5 text-[11px] text-danger" title={c.message}>
               <AlertTriangle size={11} /> {key.endsWith(":*") ? t("quota_all_models") : key.split(":").slice(1).join(":")} · {t(`cd_${c.code}`)} · {fmtIn(t, c.until, now)}
@@ -1804,12 +1840,13 @@ function QuotaPanel({ data, limits, onLimit, onClear }) {
             </span>
           ))}
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
+        {p.subscription && <PlanBars t={t} plan={p.plan || {}} now={now} onSync={onSync} />}
+        {!p.subscription && <div className="flex flex-col gap-2 sm:flex-row">
           {["5h", "week"].map((n) => (
             <QuotaWindow key={n} t={t} name={n} w={p.windows[n]} limits={p.limits || {}} now={now}
               onLimit={(k, v) => onLimit(pid, k, v)} />
           ))}
-        </div>
+        </div>}
         {(hdr.requests || hdr.tokens) && (
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted">
             <span className="font-medium">{t("quota_reported")}:</span>
@@ -1855,13 +1892,13 @@ function QuotaPanel({ data, limits, onLimit, onClear }) {
             {p.account.available === false && <span className="text-danger">{t("quota_no_balance")}</span>}
           </div>
         )}
-        {p.plan && (
+        {p.plan && (!p.subscription || p.plan.cost_total != null) && (
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted">
             <span className="font-medium">{t("quota_plan")}:</span>
-            {p.plan.quota_5h != null && <span>{t("quota_plan_5h", { n: Math.round(p.plan.quota_5h) })}</span>}
-            {p.plan.quota_week != null && <span>{t("quota_plan_week", { n: Math.round(p.plan.quota_week) })}</span>}
+            {!p.subscription && p.plan.quota_5h != null && <span>{t("quota_plan_5h", { n: Math.round(p.plan.quota_5h) })}</span>}
+            {!p.subscription && p.plan.quota_week != null && <span>{t("quota_plan_week", { n: Math.round(p.plan.quota_week) })}</span>}
             {p.plan.cost_total != null && <span>{t("quota_plan_cost", { n: Number(p.plan.cost_total).toFixed(4) })}</span>}
-            {p.plan.at && <span className="text-subtle">{t("quota_plan_at", { time: new Date(p.plan.at * 1000).toLocaleString() })}</span>}
+            {!p.subscription && p.plan.at && <span className="text-subtle">{t("quota_plan_at", { time: new Date(p.plan.at * 1000).toLocaleString() })}</span>}
           </div>
         )}
       </div>
@@ -1965,7 +2002,10 @@ function MultiModel() {
 
       <Card title={t("quota_title")} desc={t("quota_desc")}
         action={<button onClick={load} title={t("refresh")} className="rounded-lg p-1.5 text-muted hover:bg-hover"><RefreshCw size={15} /></button>}>
-        <QuotaPanel data={usage} limits={mm.limits || {}} onClear={clear}
+        <QuotaPanel data={usage} limits={mm.limits || {}} onClear={clear} onSync={async () => {
+          try { await api.post("/api/external-agents/quota/sync"); } catch (e) { st.notify(e.message, "error"); }
+          load();
+        }}
           onLimit={(pid, k, v) => save({ limits: { [pid]: { ...((mm.limits || {})[pid] || {}), [k]: v } } })} />
       </Card>
 
@@ -1978,7 +2018,7 @@ function MultiModel() {
 function ExternalAgentsLink() {
   const t = useT();
   const ext = useStore((x) => x.settings.external_agents) || {};
-  const on = ["codex", "claude"].filter((a) => ext[a]?.enabled).map((a) => (a === "codex" ? "Codex CLI" : "Claude Code"));
+  const on = ["codex", "claude", "agy"].filter((a) => ext[a]?.enabled).map((a) => ({ codex: "Codex CLI", claude: "Claude Code", agy: "Antigravity CLI" })[a]);
   return (
     <Card title={t("ext_title")} desc={t("ext_mm_desc")}
       action={<Button className="text-xs" onClick={() => useStore.setState({ settingsTab: "providers" })}><Server size={14} /> {t("ext_manage")}</Button>}>
@@ -2008,7 +2048,7 @@ function ExternalAgents() {
     <Card title={t("ext_title")} desc={t("ext_desc")}
       action={<button onClick={() => load(true)} title={t("refresh")} className="rounded-lg p-1.5 text-muted hover:bg-hover"><RefreshCw size={15} /></button>}>
       {!data && <div className="flex justify-center px-5 py-6"><Loader2 size={16} className="animate-spin text-accent" /></div>}
-      {data && ["codex", "claude"].map((a) => {
+      {data && ["codex", "claude", "agy"].map((a) => {
         const d = data[a] || { found: false };
         const cfg = ext[a] || {};
         const tr = tests[a];
@@ -2022,7 +2062,7 @@ function ExternalAgents() {
             <div className="flex items-center gap-2">
               <Terminal size={15} className="shrink-0 text-muted" />
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-x-2 text-[13px] font-semibold">{a === "codex" ? "Codex CLI" : "Claude Code"}
+                <div className="flex flex-wrap items-center gap-x-2 text-[13px] font-semibold">{({ codex: "Codex CLI", claude: "Claude Code", agy: "Antigravity CLI" })[a]}
                   {d.found && d.version && <span className="font-mono text-[10.5px] font-normal text-subtle">{d.version}</span>}
                   {d.found && d.signed_in === true && <span className="rounded-md bg-ok/10 px-1.5 py-px text-[10px] font-normal text-ok">{t("ext_signed_in")}</span>}
                   {d.found && d.signed_in === false && !(a === "claude" && cfg.auth === "api_key") && <span className="rounded-md bg-warn/10 px-1.5 py-px text-[10px] font-normal text-warn">{t("ext_not_signed_in")}</span>}
@@ -2086,6 +2126,7 @@ function AgentLogin({ agent, d, apiKey, onChange }) {
     if (d.signed_in && !(await st.confirm({ title: t("ext_relogin_title"), message: t("ext_relogin_confirm", { name: d.name }), confirmLabel: t("ext_login") }))) return;
     setBusy(true);
     try { setLg(await api.post("/api/external-agents/login", { agent, remote: isRemotePage() })); } catch (e) { st.notify(e.message, "error"); }
+    // Antigravity has no sign-out command: its own screen does it
     setBusy(false);
   };
   const sendCode = async () => {
@@ -2116,9 +2157,16 @@ function AgentLogin({ agent, d, apiKey, onChange }) {
         <div className="flex flex-wrap items-center gap-2 text-[11px] text-subtle">
           <span className="min-w-0 flex-1 truncate">{d.login}</span>
           <button onClick={start} disabled={busy} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-hover hover:text-fg"><LogIn size={12} />{t("ext_relogin")}</button>
-          <button onClick={logout} disabled={busy} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-hover hover:text-danger"><LogOut size={12} />{t("ext_logout")}</button>
+          {agent !== "agy" && <button onClick={logout} disabled={busy} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-hover hover:text-danger"><LogOut size={12} />{t("ext_logout")}</button>}
         </div>
       )}
+      {lg && lg.state === "console" && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-accent/30 bg-accent/5 px-3 py-2 text-xs">
+          <span className="min-w-0 flex-1">{t("ext_login_console", { name: d.name })}</span>
+          <Button onClick={() => { setLg(null); onChange(); }} className="!px-2.5 !py-1"><RefreshCw size={13} />{t("refresh")}</Button>
+        </div>
+      )}
+      {lg && lg.ok === false && lg.error === "remote" && <div className="rounded-lg bg-warn/10 px-2.5 py-1.5 text-[11.5px] text-warn">{t("ext_login_console_remote", { name: d.name })}</div>}
       {lg && lg.state === "failed" && <div className="rounded-lg bg-danger/10 px-2.5 py-1.5 text-[11.5px] text-danger">✕ {t("ext_login_failed")}{lg.output ? <div className="mt-0.5 break-words font-mono text-[10.5px] opacity-80">{lg.output}</div> : null}</div>}
       {waiting && (
         <div className="space-y-2 rounded-xl border border-accent/30 bg-accent/5 px-3 py-2.5 text-xs">

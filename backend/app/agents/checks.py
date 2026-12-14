@@ -280,7 +280,7 @@ GROUP_WORDS = {
     "team": re.compile(r"tak[ıi]m|ekip|paralel|ajanlar|ba[şs]ka\s*model|team|parallel|agents|another\s*model|"
                        r"b[üu]y[üu]k\s*proje|kapsaml[ıi]|large\s*project", re.I),
     # the installed Codex / Claude Code agents (offered only while one is enabled in Settings)
-    "external": re.compile(r"\bcodex\b|claude|harici\s*ajan|external\s*agent|ikinci\s*g[öo]r[üu][şs]|"
+    "external": re.compile(r"\bcodex\b|claude|antigravity|\bagy\b|harici\s*ajan|external\s*agent|ikinci\s*g[öo]r[üu][şs]|"
                            r"second\s*opinion|ba[şs]ka\s*(bir\s*)?ajan|another\s*agent", re.I),
     "project": re.compile(r".", re.S),  # a project chat: always (availability decides)
     "mcp": re.compile(r".", re.S),

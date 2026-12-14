@@ -7,13 +7,21 @@ import json
 import socket
 import sys
 
-PORT, TOKEN = int(sys.argv[1]), sys.argv[2]
+import os
+
+# From the arguments (Codex / Claude Code get them per task) or, for Antigravity CLI (its MCP list is a file of its
+# own, registered once), from the environment the app starts it with. Without either (agy opened by hand in a
+# terminal) the server answers with no tools.
+PORT = int(sys.argv[1]) if len(sys.argv) > 2 else int(os.environ.get("AIIQ_BRIDGE_PORT") or 0)
+TOKEN = sys.argv[2] if len(sys.argv) > 2 else os.environ.get("AIIQ_BRIDGE_TOKEN") or ""
 _sock = None
 _file = None
 
 
 def ask(req: dict) -> dict:
     global _sock, _file
+    if not PORT:
+        return {"ok": False, "text": "AI IQ 300 is not running this task.", "tools": []}
     for attempt in (1, 2):
         try:
             if _sock is None:

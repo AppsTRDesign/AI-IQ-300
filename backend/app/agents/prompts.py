@@ -144,7 +144,7 @@ photos for pages) | browser: act on websites (navigate, snapshot, click, type, s
 inspect console/network, batch, handoff) | GitHub libraries: gh search repos "<what>" --sort
 stars, read the README, install as it says with non-interactive flags (-y), try its example first |
 places: maps, nearby venues, my_location | memory: recall (earlier tasks of this chat), save_catalog (remember is always there) |
-project: symbols, impact | team: an agent team on other models, ask_model | external: external_agent (Codex / Claude Code) | mcp, mcp_setup: MCP servers (mcp_search
+project: symbols, impact | team: an agent team on other models, ask_model | external: external_agent (Codex / Claude Code / Antigravity) | mcp, mcp_setup: MCP servers (mcp_search
 finds one for any service, mcp_add connects it yourself) |
 system: system_info (quick overview + date), hardware_info, software_info (CLIs, packages, MCP, skills), mobile_info | mobile: mobile_env (Android emulator, iOS simulator on macOS, Maestro
 UI tests: how to test a mobile app you built) | wsl: wsl_env (PHP + MySQL + phpMyAdmin server in WSL2 Ubuntu:

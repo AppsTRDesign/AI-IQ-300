@@ -231,6 +231,10 @@ export const useStore = create((set, get) => ({
         if (JSON.stringify(get().settings?.providers || {}) !== before) await get().loadModels(true);
       }
       hs.rev = h.settings_rev;
+      // a subscription agent signed in or out (or its models changed): the picker's groups follow
+      // (also the first time: the page may have loaded its list before the server finished checking them)
+      if (h.agents_rev && h.agents_rev !== hs.agentsRev) await get().loadModels(hs.agentsRev != null);
+      if (h.agents_rev) hs.agentsRev = h.agents_rev;
       for (const [pid, up] of Object.entries(h.local || {})) {
         const p = get().models[pid];
         const changed = up && h.models_rev?.[pid] && hs.listRev[pid] && hs.listRev[pid] !== h.models_rev[pid];

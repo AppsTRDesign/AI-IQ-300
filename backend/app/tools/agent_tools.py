@@ -855,16 +855,16 @@ async def ask_model(ctx, args, body):
     return ToolResult(False, "The other models failed or returned nothing. Do this part yourself.", {"model": ""})
 
 
-@tool("external_agent", '<tool name="external_agent" agent="codex|claude" mode="read|write" wait="true">complete task '
+@tool("external_agent", '<tool name="external_agent" agent="codex|claude|agy" mode="read|write" wait="true">complete task '
       'with file paths</tool>',
-      "Hand a task to a coding agent installed on this computer with the user's own subscription: Codex CLI (codex) or "
-      "Claude Code (claude). It works on its own in the task folder with its own tools: read = it reads and answers "
+      "Hand a task to a coding agent installed on this computer with the user's own subscription: Codex CLI (codex), "
+      "Claude Code (claude) or Antigravity CLI (agy). It works on its own in the task folder with its own tools: read = it reads and answers "
       "(review, second opinion, find a bug, explain), write = it may also edit files in the folder. wait=false: it runs "
       "in the background (process id returned at once), you go on with your own work, and its answer reaches you when "
       "it ends (or wait for it with process id=ID wait=600). Several can run at the same time on different parts. "
       "Check what it reports before you rely on it.",
       {"task": S("The complete task: goal, exact file paths, what to answer or change"),
-       "agent": S("Which agent", enum=["codex", "claude"]),
+       "agent": S("Which agent", enum=["codex", "claude", "agy"]),
        "mode": S("read (default) or write (may edit files in the folder)", enum=["read", "write"]),
        "model": S("Optional model of that agent (default: the one set in Settings)"),
        "cwd": S("Folder it works in, relative to the task folder (default: the task folder)"),
@@ -881,7 +881,7 @@ async def external_agent(ctx, args, body):
     if not on:
         return ToolResult(False, "No external agent is enabled (Settings > Multi-model > External agents). Do it yourself.")
     agent = str(args.get("agent") or "").strip().lower()
-    agent = {"claude-code": "claude", "claude_code": "claude", "openai": "codex"}.get(agent, agent)
+    agent = {"claude-code": "claude", "claude_code": "claude", "openai": "codex", "antigravity": "agy"}.get(agent, agent)
     if agent not in on:
         if agent:
             return ToolResult(False, f"{agent!r} is not enabled here. Enabled: {', '.join(on)}.")
@@ -1132,7 +1132,7 @@ NEED_GROUPS = ["web", "media", "design", "browser", "places", "docs", "templates
       # Sorun 18: short - the group names say most of it
       "Load more tools by group: web (search, fetch pages), media (see/hear/edit media, voices), design (photos, "
       "images), browser (act in a browser), places (maps, location), docs (make/read documents), templates (document "
-      "templates), memory (earlier tasks of this chat), project (symbols, impact), team (other agents/models), external (Codex / Claude Code), mcp "
+      "templates), memory (earlier tasks of this chat), project (symbols, impact), team (other agents/models), external (Codex / Claude Code / Antigravity), mcp "
       "(connected MCP servers' tools), mcp_setup (find/connect MCP "
       "servers), system (this PC), mobile (emulators), wsl (PHP/MySQL server), google (the user's Google account). "
       "files = back to the work tools (write, edit, run).",

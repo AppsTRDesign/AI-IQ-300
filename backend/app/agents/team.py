@@ -125,7 +125,8 @@ class Shared:
         return ToolResult(True, "Shared tasks:\n" + self.tasks_text())
 
 
-EXTERNAL = {"codex": "codex", "claude": "claude", "claude-code": "claude", "claude_code": "claude"}
+EXTERNAL = {"codex": "codex", "claude": "claude", "claude-code": "claude", "claude_code": "claude", "agy": "agy",
+            "antigravity": "agy"}
 
 
 async def _external_member(ctx: ToolContext, m: dict, card: dict, push, agent: str, handover: str = "") -> None:
@@ -134,7 +135,7 @@ async def _external_member(ctx: ToolContext, m: dict, card: dict, push, agent: s
     import dataclasses as _dc
     from ..tools.registry import TOOLS
     sub = _dc.replace(ctx, step=lambda kind, data: None)
-    name = {"codex": "Codex CLI", "claude": "Claude Code"}[agent]
+    name = {"codex": "Codex CLI", "claude": "Claude Code", "agy": "Antigravity CLI"}[agent]
     card.update(model=name, state="running", started=time.time())
     push()
     task = (f"{m['task']}\n\nYou are one member of a team working in this folder on: {ctx.goal[:1500]}\n"

@@ -57,6 +57,10 @@ T = {
                "Mobile test environment (Android SDK, JDK, Gradle, emulator, Maestro)"),
     "llamacpp": ("llama.cpp llama-server (yerel sohbet KV önbelleği diske; ~25 MB)",
                  "llama.cpp llama-server (local chat KV cache on disk; ~25 MB)"),
+    "agents": ("Kodlama ajanları (Codex CLI, Claude Code, Antigravity CLI)",
+               "Coding agents (Codex CLI, Claude Code, Antigravity CLI)"),
+    "agents_signin": ("giriş: uygulamada Ayarlar > Sağlayıcılar > Abonelik ajanları",
+                      "sign in: in the app, Settings > Providers > Subscription agents"),
     "elapsed": ("geçen", "elapsed"),
     "left": ("kalan", "left"),
     "step": ("Adım", "Step"),
@@ -603,6 +607,44 @@ def step_npm(ui: UI) -> str:
     return "ok"
 
 
+# The coding agents the app runs with the user's own subscription (Settings > Providers > Subscription agents):
+# each from its maker's own winget package. Signing in is done later, in the app (never here).
+AGENTS = [("Codex CLI", "OpenAI.Codex", ("codex",)), ("Claude Code", "Anthropic.ClaudeCode", ("claude",)),
+          ("Antigravity CLI", "Google.AntigravityCLI", ("agy",))]
+
+
+def _agent_found(cmds: tuple) -> bool:
+    home, local = Path.home(), Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    if any(shutil.which(c) and not str(shutil.which(c)).lower().endswith(".bat") for c in cmds):
+        return True
+    places = {"codex": [local / "OpenAI" / "Codex" / "bin"], "claude": [home / ".local" / "bin"],
+              "agy": [home / ".local" / "bin", local / "Microsoft" / "WinGet" / "Packages"]}
+    for c in cmds:
+        for base in places.get(c, []):
+            if base.is_dir() and next(base.rglob(f"{c}.exe"), None):
+                return True
+    return False
+
+
+def step_agents(ui: UI) -> str:
+    step = next(s for s in ui.steps if s.key == "agents")
+    if OFFLINE:
+        step.note = tr("offline")
+        return "warn"
+    if not shutil.which("winget"):
+        step.note = tr("no_winget")
+        return "warn"
+    missing = [(n, wid) for n, wid, cmds in AGENTS if not _agent_found(cmds)]
+    for k, (name, wid) in enumerate(missing):
+        ui.sub = k / max(1, len(missing))
+        ui.line(f"winget install {wid}")
+        sh(ui, ["winget", "install", "--id", wid, "--exact", "--silent", "--accept-source-agreements",
+                "--accept-package-agreements", "--scope", "user"])
+    have = [n for n, _, cmds in AGENTS if _agent_found(cmds)]
+    step.note = (", ".join(have) + " · " + tr("agents_signin")) if have else ""
+    return "ok" if len(have) == len(AGENTS) else "warn"
+
+
 def step_build(ui: UI) -> str:
     if sh(ui, [_npm(), "run", "build"], cwd=ROOT / "frontend", total_lines=12,
           count=re.compile(r"transforming|rendering|computing|built in|modules")) != 0:
@@ -882,7 +924,7 @@ def ask_mobile(info: dict | None) -> bool:
 # --- setup profiles -----------------------------------------------------------------------------------------------
 # What each profile installs. The core (Python packages, browser engine, the interface) is always there; the rest is
 # per profile. Re-running install.bat with a bigger profile adds only what is missing.
-CORE = {"tools", "venv", "pip", "browser", "npm", "build", "llamacpp"}
+CORE = {"tools", "venv", "pip", "browser", "npm", "build", "llamacpp", "agents"}
 PROFILES = {
     "chat": {"steps": CORE, "tools": ("git",)},
     "developer": {"steps": CORE | {"mobile", "wsl"}, "tools": ("git", "gh", "php")},
@@ -952,7 +994,7 @@ def main() -> int:
     steps = [Step("tools", 60, step_tools), Step("venv", 15, step_venv), Step("pip", 240, step_pip),
              Step("browser", 90, step_browser), Step("npm", 120, step_npm), Step("build", 45, step_build),
              Step("llamacpp", 30, step_llamacpp), Step("voices", 90, step_voices), Step("tts", 900, step_tts), Step("mobile", 600, step_mobile),
-             Step("wsl", 600, step_wsl)]
+             Step("wsl", 600, step_wsl), Step("agents", 120, step_agents)]
     global PROFILE
     PROFILE = ask_profile()
     print(f" {C['gr']}{G['ok']}{C['r']} {tr('prof_chosen', p=tr('prof_' + PROFILE).split(' - ')[0])}")

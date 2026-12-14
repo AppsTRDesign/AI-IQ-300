@@ -22,10 +22,11 @@ from . import approvals, policy
 
 SERVER = "aiiq"  # the MCP server's name in the programs: its tools are mcp__aiiq__<name> in Claude Code
 APPROVE = "approve"  # Claude Code's permission prompt tool
-# Tools the programs have themselves (files, shell, search in files) or that only make sense for this app's own model
-# loop (its todo list, tool groups, other agents): not offered.
-SKIP = {"write_file", "edit_file", "read_file", "list_dir", "search_code", "delete_file", "run", "todo", "need_tools",
-        "use_skill", "save_catalog", "team", "ask_model", "external_agent", "symbols", "impact"}
+# Every tool of this app is offered (user decision 2026-12-14: "tüm araçlarımızı ve sistem özelliklerimizin hepsini"):
+# the app's file tools keep their guards (partial writes, verification), run / start show in the Processes panel,
+# todo fills the chat's task list, use_skill loads a skill, team / ask_model / external_agent reach the pool models
+# and the other installed agents. need_tools only opens tool groups of this app's own model loop.
+SKIP = {"need_tools"}
 SCRIPT = Path(__file__).with_name("agent_mcp.py")
 
 
@@ -121,7 +122,7 @@ def codex_config(bridge: Bridge) -> list[str]:
     return ["-c", f"mcp_servers.{SERVER}.command={lit(argv[0])}",
             "-c", f"mcp_servers.{SERVER}.args=[{', '.join(lit(a) for a in argv[1:])}]",
             "-c", f"mcp_servers.{SERVER}.startup_timeout_sec=30",
-            "-c", f"mcp_servers.{SERVER}.tool_timeout_sec=900"]
+            "-c", f"mcp_servers.{SERVER}.tool_timeout_sec=3600"]
 
 
 async def decide(run_id: str, mode: str, root: Path, tool: str, data: dict) -> tuple[bool, str]:
@@ -149,3 +150,29 @@ async def decide(run_id: str, mode: str, root: Path, tool: str, data: dict) -> t
         return False, f"Not allowed by this app ({d.category})."
     ok = await approvals.request(run_id, op, d.category, d.reasons)
     return ok, "" if ok else "The user declined this step."
+
+
+def agy_env(bridge: Bridge) -> dict:
+    """What Antigravity CLI passes on to the "aiiq" MCP server it starts (see agy_register)."""
+    return {"AIIQ_BRIDGE_PORT": str(bridge.port), "AIIQ_BRIDGE_TOKEN": bridge.token}
+
+
+async def agy_register(path: str) -> None:
+    """Antigravity CLI takes MCP servers only from its own list (`agy mcp add`; `--settings` has no mcpServers): the
+    app's server is added there once, without a port or token - those come from agy_env on each task."""
+    import asyncio as _a
+    cfg = Path.home() / ".gemini" / "config" / "mcp_config.json"
+    want = [sys.executable, str(SCRIPT)]
+    try:
+        if cfg.is_file() and SERVER in (data := json.loads(cfg.read_text(encoding="utf-8") or "{}")).get(
+                "mcpServers", {}) and [data["mcpServers"][SERVER].get("command"),
+                                       *data["mcpServers"][SERVER].get("args", [])] == want:
+            return
+    except (OSError, ValueError):
+        pass
+    proc = await _a.create_subprocess_exec(path, "mcp", "add", SERVER, *want, stdin=_a.subprocess.DEVNULL,
+                                           stdout=_a.subprocess.DEVNULL, stderr=_a.subprocess.DEVNULL)
+    try:
+        await _a.wait_for(proc.wait(), 30)
+    except _a.TimeoutError:
+        proc.kill()

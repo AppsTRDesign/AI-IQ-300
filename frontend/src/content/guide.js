@@ -403,8 +403,10 @@ Bazı işler birbirine bağlıdır: 2. takım 1. takımın çıktısına ihtiya�
 
 Bütün hata mesajları etkin dilde gösterilir.
 ` },
-      { id: "subscription-agents", title: "Abonelik ajanları: Codex CLI ve Claude Code", summary: "Giriş, ana model olarak seçme, bizim araçlarımız (MCP), token ve kota.", md: `
-Bu bilgisayarda kurulu **Codex CLI** (OpenAI) ve **Claude Code** (Anthropic), kendi aboneliğinizle bu uygulamanın içinde çalışır. API ücreti ödemezsiniz; kullanım, ChatGPT ya da Claude planınızın kotasından düşer.
+      { id: "subscription-agents", title: "Abonelik ajanları: Codex CLI, Claude Code, Antigravity CLI", summary: "Kurulum, giriş, ana model olarak seçme, bizim araçlarımız ve sistemimiz (MCP), birlikte çalışma, token ve kota.", md: `
+Bu bilgisayarda kurulu **Codex CLI** (OpenAI), **Claude Code** (Anthropic) ve **Antigravity CLI** (Google, komutu \`agy\`), kendi aboneliğinizle bu uygulamanın içinde çalışır. API ücreti ödemezsiniz; kullanım, ChatGPT, Claude ya da Google planınızın kotasından düşer.
+
+**Kurulum:** \`install.bat\` (installer.py) üçünü de üreticinin kendi winget paketiyle kurar (\`OpenAI.Codex\`, \`Anthropic.ClaudeCode\`, \`Google.AntigravityCLI\`); kurulu olanlara dokunmaz.
 
 ## 1. Giriş
 
@@ -415,19 +417,25 @@ Bu bilgisayarda kurulu **Codex CLI** (OpenAI) ve **Claude Code** (Anthropic), ke
 | Bu bilgisayardan | Tarayıcı açılır, ChatGPT hesabınızla girersiniz | Tarayıcı açılır, Claude hesabınızla girersiniz |
 | Telefondan / başka bilgisayardan (uzaktan kontrol, tünel, yerel ağ) | Bir bağlantı ve tek kullanımlık kod çıkar: bağlantıyı açın, kodu yazın | Bir bağlantı çıkar: girişten sonra sayfanın verdiği kodu karttaki kutuya yapıştırın |
 
-Şifreniz her zaman OpenAI'nin ya da Anthropic'in kendi sayfasına yazılır; bu uygulamadan geçmez. Oturum ve kimlik dosyaları bu uygulama tarafından okunmaz. Oturum açıkken **Yeniden giriş** önce sorar, çünkü yeni giriş başlayınca şu anki oturum kapanır. Claude Code için oturum yerine **Anthropic API anahtarı** da seçilebilir (API ücretiyle).
+**Antigravity CLI** girişini yalnızca kendi ekranında yapar: **Giriş yap** bu bilgisayarda bir pencere açar, orada Google hesabınızla girip karttaki **Yenile**'ye basarsınız. Telefondan ya da tünelden bu giriş yapılamaz; bir kez bilgisayarda girmeniz yeter. Çıkış da kendi ekranındaki \`/logout\` ile yapılır.
+
+Şifreniz her zaman OpenAI'nin, Anthropic'in ya da Google'ın kendi sayfasına yazılır; bu uygulamadan geçmez. Oturum ve kimlik dosyaları bu uygulama tarafından okunmaz. Oturum açıkken **Yeniden giriş** önce sorar, çünkü yeni giriş başlayınca şu anki oturum kapanır. Claude Code için oturum yerine **Anthropic API anahtarı** da seçilebilir (API ücretiyle).
 
 ## 2. Ana model olarak
 
-Oturum açılınca mesaj kutusunun altındaki model seçicide **Codex CLI** ve **Claude Code** grupları görünür (ör. \`codex-cli:gpt-6.1-sol\`, \`claude-code:sonnet\`). Seçtiğinizde görevi baştan sona o program yürütür:
+Oturum açılınca mesaj kutusunun altındaki model seçicide **Codex CLI**, **Claude Code** ve **Antigravity CLI** grupları görünür (ör. \`codex-cli:gpt-6.1-sol\`, \`claude-code:sonnet\`, \`antigravity-cli:<model>\`). Seçtiğinizde görevi baştan sona o program yürütür:
 
 - Dosyaları kendi araçlarıyla okur, yazar, komut çalıştırır; sohbetin klasöründe çalışır.
 - Sohbet kendi oturumundan sürer: sonraki mesajda önceki konuşmayı yeniden göndermez.
 - Adımlar (komut, dosya, tarayıcı...) ve canlı yazı sohbette her model gibi görünür; Durdur düğmesi programı durdurur.
 
-## 3. Bizim araçlarımız (MCP köprüsü)
+## 3. Bizim araçlarımız ve sistemimiz (MCP köprüsü)
 
-Görev sürerken uygulama programa kendi araçlarını **MCP** ile açar: gerçek tarayıcı (\`browser_navigate\`, \`browser_click\`, \`browser_snapshot\`...), \`browser_check\`, belge üretimi (\`make_doc\`), görsel (\`generate_image\`, \`stock_photo\`), web araştırması, harita, ses, bağladığınız MCP servisleri ve hafıza. Bu araçlar bu uygulamada çalışır ve sohbette adım olarak görünür. Programın zaten sahip olduğu dosya ve kabuk araçları ikinci kez verilmez.
+Görev sürerken uygulama üç programa da **bütün araçlarını MCP ile** açar: gerçek tarayıcı (\`browser_navigate\`, \`browser_click\`, \`browser_snapshot\`...), \`browser_check\`, belge üretimi (\`make_doc\`), görsel (\`generate_image\`, \`stock_photo\`), web araştırması, harita, ses, bağladığınız MCP servisleri, hafıza (\`remember\` / \`recall\`), sohbetin yapılacaklar listesi (\`todo\`), yetenekler (\`use_skill\`), İşlemler panelinde görünen komut ve sunucular (\`run\` / \`start\`), korumalı dosya araçları (\`write_file\` / \`edit_file\`), proje haritası (\`symbols\` / \`impact\`), model havuzu ve ekipler (\`team\`, \`ask_model\`) ve diğer kurulu ajanlar (\`external_agent\`). Bu araçlar bu uygulamada çalışır ve sohbette adım olarak görünür.
+
+İlk mesajla birlikte programa sizin kurallarınız (Ayarlar + \`AIIQ.md\`), bu proje / sohbetin hafıza notları ve yüklenebilecek yetenekler listesi gider; mesajda \`/yetenek\` ya da \`@ajan\` yazarsanız onun yönergeleri de eklenir. Önbellek her programın kendisinde çalışır: devam mesajları kendi oturumundan sürdüğü için girdinin büyük kısmı önbellekten okunur (not satırında görünür).
+
+**Birlikte çalışma:** ana model olarak seçtiğiniz program, \`external_agent\` ile diğerine iş verebilir (ör. Codex yazar, Claude Code inceler) ya da Çoklu ajan modunda ikisi aynı ekipte çalışır.
 
 ## 4. Onaylar ve erişim modu
 
@@ -441,7 +449,9 @@ Codex'in kendi onay kartı yoktur; erişim modu kendi korumalı çalışma ayar�
 
 ## 5. Token, bağlam ve kota
 
-Her yanıtın altındaki **Uygulama notu**: girdi / önbellek / çıktı tokenları, bağlamın doluluğu (ör. *16.721 / 475.000, %4*), Claude Code'da bildirilen maliyet, Codex'te plan kotası (5 saatlik ve haftalık). Bağlam halkası da bu sayıyla güncellenir.
+Her yanıtın altındaki **Uygulama notu**: girdi / önbellek / çıktı tokenları, bağlamın doluluğu (ör. *16.721 / 475.000, %4*), Claude Code'da bildirilen maliyet ve planın kullanımı (Codex ve Claude Code 5 saatlik + haftalık, Antigravity yalnız haftalık). Bağlam halkası da bu sayıyla güncellenir.
+
+**Ayarlar > Çoklu model > Kotalar**'da her abonelik ajanı **Abonelik** etiketiyle, kullanılan payı ve sıfırlanma zamanını gösteren ilerleme çubuklarıyla görünür (%75'te sarı, %90'da kırmızı). Codex kendi oturum günlüklerinden (uygulama dışındaki kullanımı da sayılır) ve Antigravity \`agy usage\` ile ekran yenilendikçe okunur; Claude Code kotasını yalnız bir istek sırasında bildirdiği için her Claude görevinden sonra ve **Senkronize et** düğmesiyle güncellenir (düğme kota gelir gelmez durdurulan tek kelimelik çok küçük bir istek gönderir).
 
 ## 6. Alt ajan olarak
 
@@ -1247,8 +1257,10 @@ Three members run on three different models, each with its own tools. The main m
 
 Every error message is shown in the active language.
 ` },
-      { id: "subscription-agents", title: "Subscription agents: Codex CLI and Claude Code", summary: "Sign-in, picking them as the main model, this app's tools (MCP), tokens and quota.", md: `
-**Codex CLI** (OpenAI) and **Claude Code** (Anthropic) installed on this computer run inside this app with your own subscription. You pay no API fees; the use comes out of your ChatGPT or Claude plan's quota.
+      { id: "subscription-agents", title: "Subscription agents: Codex CLI, Claude Code, Antigravity CLI", summary: "Setup, sign-in, picking them as the main model, this app's tools and system (MCP), working together, tokens and quota.", md: `
+**Codex CLI** (OpenAI), **Claude Code** (Anthropic) and **Antigravity CLI** (Google, command \`agy\`) installed on this computer run inside this app with your own subscription. You pay no API fees; the use comes out of your ChatGPT, Claude or Google plan's quota.
+
+**Setup:** \`install.bat\` (installer.py) installs all three from their makers' own winget packages (\`OpenAI.Codex\`, \`Anthropic.ClaudeCode\`, \`Google.AntigravityCLI\`); installed ones are left as they are.
 
 ## 1. Sign-in
 
@@ -1259,19 +1271,25 @@ The **Settings > Providers > Subscription agents** card finds the program and sh
 | This computer | A browser opens; sign in with your ChatGPT account | A browser opens; sign in with your Claude account |
 | A phone / another computer (remote control, tunnel, local network) | A link and a one-time code show: open the link, enter the code | A link shows: after signing in, paste the code the page gives you into the box on the card |
 
-Your password is always typed on OpenAI's or Anthropic's own page; it never passes through this app. This app never reads the sign-in or credential files. While signed in, **Sign in again** asks first, because a new sign-in ends the current one. For Claude Code, the **Anthropic API key** can be chosen instead of a sign-in (billed by the API).
+**Antigravity CLI** signs in only in its own screen: **Sign in** opens a window on this computer; sign in there with your Google account, then press **Refresh** on the card. This sign-in cannot be done from a phone or over the tunnel; signing in once on the computer is enough. Signing out is also done there, with \`/logout\`.
+
+Your password is always typed on OpenAI's, Anthropic's or Google's own page; it never passes through this app. This app never reads the sign-in or credential files. While signed in, **Sign in again** asks first, because a new sign-in ends the current one. For Claude Code, the **Anthropic API key** can be chosen instead of a sign-in (billed by the API).
 
 ## 2. As the main model
 
-Once signed in, the model picker under the message box shows **Codex CLI** and **Claude Code** groups (e.g. \`codex-cli:gpt-6.1-sol\`, \`claude-code:sonnet\`). When you pick one, that program runs the whole task:
+Once signed in, the model picker under the message box shows **Codex CLI**, **Claude Code** and **Antigravity CLI** groups (e.g. \`codex-cli:gpt-6.1-sol\`, \`claude-code:sonnet\`, \`antigravity-cli:<model>\`). When you pick one, that program runs the whole task:
 
 - It reads and writes files and runs commands with its own tools, in the chat's folder.
 - The chat goes on in its own session: the next message does not resend the conversation.
 - Steps (commands, files, browser...) and the live text show in the chat like any model's; Stop stops the program.
 
-## 3. This app's tools (the MCP bridge)
+## 3. This app's tools and system (the MCP bridge)
 
-While a task runs, the app lends the program its own tools over **MCP**: the real browser (\`browser_navigate\`, \`browser_click\`, \`browser_snapshot\`...), \`browser_check\`, documents (\`make_doc\`), images (\`generate_image\`, \`stock_photo\`), web research, maps, speech, the MCP services you connected and memory. They run in this app and show as steps in the chat. The file and shell tools the program already has are not offered twice.
+While a task runs, the app lends all three programs **all of its tools over MCP**: the real browser (\`browser_navigate\`, \`browser_click\`, \`browser_snapshot\`...), \`browser_check\`, documents (\`make_doc\`), images (\`generate_image\`, \`stock_photo\`), web research, maps, speech, the MCP services you connected, memory (\`remember\` / \`recall\`), the chat's task list (\`todo\`), skills (\`use_skill\`), commands and servers shown in the Processes panel (\`run\` / \`start\`), the guarded file tools (\`write_file\` / \`edit_file\`), project maps (\`symbols\` / \`impact\`), the model pool and teams (\`team\`, \`ask_model\`) and the other installed agents (\`external_agent\`). They run in this app and show as steps in the chat.
+
+With the first message the program also gets your rules (Settings + \`AIIQ.md\`), the memory notes of this project / chat and the list of skills it can load; a \`/skill\` or \`@agent\` in the message adds its instructions. Caching works inside each program: follow-ups go on in its own session, so most of the input is read from its cache (shown in the note line).
+
+**Working together:** the program picked as the main model can hand work to another with \`external_agent\` (e.g. Codex writes, Claude Code reviews), or both work in one team in Multi-agent mode.
 
 ## 4. Approvals and access mode
 
@@ -1285,7 +1303,9 @@ Codex has no approval card of its own; the access mode becomes its own sandbox s
 
 ## 5. Tokens, context and quota
 
-The **App note** under each answer: input / cached / output tokens, how full the context is (e.g. *16,721 / 475,000, 4%*), the cost Claude Code reports, and for Codex the plan quota (5-hour and weekly). The context ring follows the same count.
+The **App note** under each answer: input / cached / output tokens, how full the context is (e.g. *16,721 / 475,000, 4%*), the cost Claude Code reports and the plan's use (Codex and Claude Code 5-hour + weekly, Antigravity weekly only). The context ring follows the same count.
+
+In **Settings > Multi-model > Quotas** every subscription agent shows with a **Subscription** label and progress bars of the used share and the reset time (amber at 75%, red at 90%). Codex is read from its own session logs (its use outside this app counts too) and Antigravity with \`agy usage\` whenever the screen refreshes; Claude Code reports its quota only inside a request, so it is updated after each Claude task and with the **Sync** button (which sends a one-word, very small request stopped as soon as the quota arrives).
 
 ## 6. As a sub-agent
 

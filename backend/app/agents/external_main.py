@@ -58,7 +58,43 @@ def _system(lang: str, root: Path, agent: str) -> str:
             f"'{agent_bridge.SERVER}': a real browser (browser_navigate, browser_snapshot, browser_click ...), "
             "browser_check to test a web page, make_doc for PDF / Word / Excel / PowerPoint, images (generate_image, "
             "stock_photo), web_search / fetch_url / research, maps (places), speech, the user's connected MCP "
-            "services (mcp) and memory (remember / recall). Use them when they fit the task; the user sees each call.")
+            "services (mcp), memory (remember / recall), the chat's task list (todo: the user follows your plan there), "
+            "skills (use_skill name=...), processes shown in the app's Processes panel (run / start / process), the "
+            "app's guarded file tools (write_file / edit_file keep partial-write and verification checks), project "
+            "maps (symbols / impact), the model pool and agent teams (team, ask_model) and the other installed coding "
+            "agents (external_agent: codex, claude, agy). Use them when they fit the task; the user sees each call.")
+
+
+def _context(session: dict, project: dict | None, root: Path, user_text: str, first: bool) -> str:
+    """What this app's own model gets besides the tools: the user's rules (Settings + AIIQ.md), the memory notes of
+    this project / chat, the skills that can be loaded (use_skill) and the skills / agents named in the message
+    (/skill, @agent). On a resumed session only the named skills and agents are sent again."""
+    from .. import memory as _memory
+    from . import catalog
+    from .prompting import _parse_mentions
+    parts: list[str] = []
+    _role, skill_names, _clean = _parse_mentions(user_text)
+    skills, agents = catalog.skills(), catalog.agents()
+    for name in skill_names:
+        if name in skills:
+            parts.append(f"[Skill /{name}: {skills[name]['title']} - apply it to this request]\n{skills[name]['prompt']}")
+    if _role and _role in agents:
+        parts.append(f"[Agent role @{_role}: {agents[_role]['title']}]\n{agents[_role]['prompt']}")
+    if first:
+        rules = (load_settings().get("rules") or "").strip()
+        folder = (workspace.read_rules(project) if project else workspace.read_folder_rules(root)).strip()
+        if rules or folder:
+            parts.append("[The user's rules - always follow them]\n" + (rules[:4000] + "\n" if rules else "")
+                         + (f"({workspace.RULES_FILE})\n{folder[:6000]}" if folder else ""))
+        try:
+            if mem := _memory.prompt_block(project["id"] if project else None, False,
+                                           None if project else session["id"]):
+                parts.append(mem[:6000])
+        except Exception:  # noqa: BLE001 - memory is a help, never a failure
+            pass
+        parts.append("[Skills of this app: load one with the aiiq tool use_skill name=NAME when it fits the task]\n"
+                     + "\n".join(f"- {k}: {v.get('title') or ''}" for k, v in sorted(skills.items())))
+    return "\n\n".join(parts)
 
 
 def _kill(proc: asyncio.subprocess.Process) -> None:
@@ -96,9 +132,9 @@ def _codex_usage(thread_id: str) -> dict:
     lu = info.get("last_token_usage") or {}
     out = {"used": lu.get("input_tokens"), "window": info.get("model_context_window")}
     if (prim := limits.get("primary") or {}).get("used_percent") is not None:
-        out["quota_5h"] = prim["used_percent"]
+        out["quota_5h"], out["reset_5h"] = prim["used_percent"], prim.get("resets_at")
     if (sec := limits.get("secondary") or {}).get("used_percent") is not None:
-        out["quota_week"] = sec["used_percent"]
+        out["quota_week"], out["reset_week"] = sec["used_percent"], sec.get("resets_at")
     return out
 
 
@@ -191,6 +227,57 @@ class _Turn:
             self.error = str((ev.get("error") or {}).get("message") if isinstance(ev.get("error"), dict)
                              else ev.get("message") or ev.get("error") or "error")
 
+    # ---- Antigravity CLI (`agy -p --output-format stream-json`, read live 2026-12-14): {"event": "init",
+    # "conversation_id"}, {"event": "step_update", "step_update": {step_index, state ACTIVE|DONE, step_type
+    # agent_response|tool|user_input, text_delta, tool_name, tool_info.parameters, usage}}, {"event": "result",
+    # "result": {status, response, usage}}
+    def agy(self, ev: dict) -> None:
+        e = ev.get("event")
+        if e == "init":
+            self.session_id = ev.get("conversation_id") or self.session_id
+        elif e == "step_update":
+            su = ev.get("step_update") or {}
+            done = su.get("state") == "DONE"
+            if su.get("step_type") == "agent_response":
+                if text := su.get("text_delta"):
+                    _emit(self.run, "delta", text=text)
+                    self.streamed = True
+                if done and (u := su.get("usage")):
+                    self.used = int(u.get("input_tokens") or 0) + int(u.get("cache_read_tokens") or 0)
+            elif su.get("step_type") == "tool":
+                name = str(su.get("tool_name") or "tool")
+                params = (su.get("tool_info") or {}).get("parameters") or {}
+                if name == "call_mcp_tool" and agent_bridge.SERVER in json.dumps(params):
+                    return  # the app's own tool: its step is made where it runs
+                path = str(params.get("Path") or params.get("path") or params.get("TargetFile") or "")
+                try:
+                    path = str(Path(path).relative_to(self.ctx.root)) if path and Path(path).is_absolute() else path
+                except ValueError:
+                    pass
+                label = path or str(params.get("CommandLine") or params.get("command") or params.get("Url") or
+                                    params.get("Query") or name)
+                kind = "file" if "write" in name or "edit" in name or "replace" in name else \
+                    "read" if "view" in name or "read" in name else \
+                    TOOL_TITLES["run"] if "command" in name else "browser" if name.startswith("browser") else "mcp"
+                self.step(f"agy{su.get('step_index')}", kind, label, "done" if done else "running", "",
+                          {"tool": name})
+                if done and kind == "file" and path and not Path(path).is_absolute() and \
+                        path not in self.ctx.files_changed:
+                    self.ctx.files_changed.append(path)
+        elif e == "result":
+            r = ev.get("result") or {}
+            self.answer = str(r.get("response") or "")
+            if not self.streamed and self.answer:
+                _emit(self.run, "delta", text=self.answer)
+            u = r.get("usage") or {}
+            self.usage = {"input_tokens": int(u.get("input_tokens") or 0) + int(u.get("cache_read_tokens") or 0),
+                          "cache_read_input_tokens": int(u.get("cache_read_tokens") or 0),
+                          "output_tokens": int(u.get("output_tokens") or 0)}
+            if str(r.get("status") or "SUCCESS") != "SUCCESS":
+                self.error = self.answer or str(r.get("status"))
+        elif e == "error" or "error" in ev:
+            self.error = str(ev.get("message") or ev.get("error") or "error")
+
     # ---- Claude Code (`claude -p --output-format stream-json --verbose --include-partial-messages`)
     def claude(self, ev: dict) -> None:
         t = ev.get("type")
@@ -202,12 +289,22 @@ class _Turn:
             info = ev.get("rate_limit_info") or ev.get("rate_limit") or ev
             kind = str(info.get("rateLimitType") or info.get("type") or "")
             val = info.get("utilization", info.get("used_percent", info.get("usedPercent")))
-            if isinstance(val, (int, float)):
+            # the event names one window; unifiedWindows (Claude Code 2.1, live 2026-12-14) carries both
+            windows = [(kind, val, info.get("resetsAt"))] + [
+                (k, w.get("utilization"), w.get("resetsAt"))
+                for k, w in (info.get("unifiedWindows") or {}).items() if isinstance(w, dict)]
+            for kind, val, reset in windows:
+                if not isinstance(val, (int, float)):
+                    continue
                 pct = val * 100 if val <= 1 else val
                 if "five" in kind or "5h" in kind or "session" in kind:
                     self.quota["quota_5h"] = pct
-                elif "seven" in kind or "week" in kind:
-                    self.quota["quota_week"] = pct
+                    if isinstance(reset, (int, float)):
+                        self.quota["reset_5h"] = reset
+                elif ("seven" in kind or "week" in kind) and not ("opus" in kind or "sonnet" in kind):
+                    self.quota["quota_week"] = pct  # the general weekly window, not a per-model one
+                    if isinstance(reset, (int, float)):
+                        self.quota["reset_week"] = reset
         elif t == "stream_event":
             e = ev.get("event") or {}
             if e.get("type") == "message_start":
@@ -326,20 +423,34 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         state = _state(sdir)
         resume = state.get("id") if state.get("agent") == agent else ""
         prompt = user_text
+        if extra := _context(session, ctx.project, root, user_text, not resume):
+            prompt = f"{extra}\n\n[The user's message]\n{user_text}"
         if not resume:
             if earlier := _earlier(session["id"], run.user_msg_id):
-                prompt = f"[The conversation so far in this chat]\n{earlier}\n\n[The user's new message]\n{user_text}"
+                prompt = f"[The conversation so far in this chat]\n{earlier}\n\n{prompt}"
             if agent == "codex":
                 prompt = f"[{_system(lang, root, agent)}]\n\n{prompt}"
         effort = ((settings.get("model_profiles") or {}).get(model_id) or {}).get("effort") or ""
         argv = external_agents.main_argv(agent, model, effort, mode, str(root), bridge, resume,
                                          _system(lang, root, agent))
+        if agent == "agy":  # the prompt goes as the argument of -p (stdin is not read in text mode)
+            if not resume:
+                prompt = f"[{_system(lang, root, agent)}]\n\n{prompt}"
+            cap = external_agents.MAX_PROMPT  # a command line: keep the head (system) and the tail (the user's message)
+            # right after -p: agy takes the next argument as the prompt
+            argv.insert(argv.index("-p") + 1,
+                        prompt if len(prompt) <= cap else prompt[:5000] + "\n[...]\n" + prompt[-(cap - 5100):])
         root.mkdir(parents=True, exist_ok=True)
+        env = external_agents.child_env(agent)
+        if agent == "agy":  # its MCP list is its own file: the app's server is registered once, the bridge via env
+            await agent_bridge.agy_register(external_agents.find(agent))
+            env.update(agent_bridge.agy_env(bridge))
         proc = await asyncio.create_subprocess_exec(
             *argv, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-            cwd=str(root), env=external_agents.child_env(agent), limit=2 ** 24,
+            cwd=str(root), env=env, limit=2 ** 24,
             creationflags=0x08000000 if os.name == "nt" else 0)
-        proc.stdin.write(prompt.encode("utf-8"))
+        if agent != "agy":
+            proc.stdin.write(prompt.encode("utf-8"))
         await proc.stdin.drain()
         proc.stdin.close()
         err_tail: list[str] = []
@@ -364,7 +475,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     continue
                 if turn.first_at is None and ev.get("type") not in ("thread.started", "turn.started", "system"):
                     turn.first_at = time.monotonic() - sent_at
-                (turn.codex if agent == "codex" else turn.claude)(ev)
+                (turn.codex if agent == "codex" else turn.agy if agent == "agy" else turn.claude)(ev)
             await proc.wait()
         finally:
             stopper.cancel()
@@ -399,6 +510,8 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         meter = await asyncio.to_thread(_codex_usage, turn.session_id)
     elif turn.quota:
         meter = dict(turn.quota)
+    elif agent == "agy" and status == "ok":
+        meter = await external_agents.agy_quota()
     used = int(meter.get("used") or turn.used or 0)
     window = int(meter.get("window") or turn.window or 0)
     u = turn.usage
@@ -417,6 +530,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         if meter.get("quota_5h") is not None:
             line += " " + ui_text(lang, "ai_ext_main_quota", "Plan quota used: {h5}% (5 h), {week}% (week).",
                                   h5=round(meter["quota_5h"]), week=round(meter.get("quota_week") or 0))
+        elif meter.get("quota_week") is not None:  # Antigravity reports only the weekly window
+            line += " " + ui_text(lang, "ai_ext_main_quota_week", "Plan quota used: {week}% (week).",
+                                  week=round(meter["quota_week"]))
         elif agent == "claude" and turn.cost is not None and not meter:
             # on the API key there is no plan quota: the cost above is what this run used
             line += " " + ui_text(lang, "ai_ext_main_api_billing", "Billed by the API key (no plan quota).")
@@ -433,6 +549,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                           (turn.first_at or 0) * 1000 if turn.first_at is not None else None, total_s * 1000,
                           turn.error[:160] if status == "error" else "", tps=out_tok / gen_s if out_tok else None)
         external_agents.plan_note(agent, quota_5h=meter.get("quota_5h"), quota_week=meter.get("quota_week"),
+                                  reset_5h=meter.get("reset_5h"), reset_week=meter.get("reset_week"),
                                   cost=turn.cost, window=window or None, model=model)
     except Exception:  # noqa: BLE001 - statistics never break a task
         pass

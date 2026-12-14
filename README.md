@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.3.7-2563eb" alt="version">
+  <img src="https://img.shields.io/badge/version-1.4.0-2563eb" alt="version">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -39,17 +39,17 @@ Details: [Installation](#️-installation) · [Usage](#-usage) · the in-app **G
 
 ## 🆕 What's new
 
-### v1.3.7 · Codex CLI and Claude Code as the main model
+### v1.4.0 · Antigravity CLI and the whole app for three coding agents
 
-**v1.3.7 lets the installed coding agents run the whole chat:** pick Codex CLI or Claude Code in the model picker, and they work with your own subscription and with this app's tools.
+**v1.4.0 brings Google's Antigravity CLI next to Codex CLI and Claude Code, and gives all three every part of this app:** setup installs them, and they work with your own subscription.
 
 | | Highlight |
 |---|---|
-| 🧠 | **Main model:** `codex-cli:` / `claude-code:` models in the picker; the chat goes on in the program's own session |
-| 🔌 | **Our tools over MCP:** browser, documents, images, web research, your MCP services, as steps in the chat |
-| 🔑 | **Sign in from the app:** browser on this computer, link + code from a phone or over the tunnel |
-| 📊 | **Tokens and quota:** context use, Codex plan quota, Claude Code cost; also in Quotas and Model performance |
-| ✅ | **Approvals:** Claude Code asks through this app's approval card, following the access mode |
+| 🛰️ | **Antigravity CLI:** sub-agent, team member and main model (`antigravity-cli:` Gemini models) |
+| 📦 | **Installed by setup:** Codex CLI, Claude Code and Antigravity CLI from their makers' winget packages |
+| 🔌 | **The whole app over MCP:** task list, skills, memory, rules, processes, teams and the other agents |
+| 🤝 | **Working together:** one agent writes, another reviews (`external_agent`), in any direction |
+| 📊 | **Every plan's quota, in sync:** progress bars with reset times (Codex and Claude Code 5 h + week, Antigravity week) |
 
 Every version from v0.6 to today: **[CHANGELOG.md](CHANGELOG.md)** · Downloads: [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
@@ -457,7 +457,7 @@ The full project state (vision, architecture and folder layout, every completed 
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 
-**Now:** v1.3.7 is complete: Codex CLI and Claude Code can be the chat's main model, with this app's tools over MCP, sign-in from the app (also from a phone) and their tokens and plan quota in the quota and performance screens. Before it, v1.3.6: the installed Codex CLI and Claude Code work as agents with your own subscription, Multi-agent mode hands the parts of a task to pool models and these agents at the same time, agent roles are tags of the pool and every provider links to its API key page. Before it, v1.3.5: the in-app browser follows the page with back / forward and a console, previews open over the tunnel, buttons stay on one line and the app starts without raw keys. Before it, v1.3.4: a long download still working at the model's time limit keeps running, and files too large to read are recognised before anything is downloaded. Before it, v1.3.3: GitHub imports show their progress and can be cancelled or removed, remote control's settings follow its switch, and sign-in callbacks use the tunnel's https address. It builds on v1.3.2, where long downloads, installs and builds run as background jobs next to the task (Stop keeps them, Continue waits for them, a progress bar shows size, speed and time left), research answers are checked against their sources, and the prompt cache works from the first request on every provider. Before that came v1.3.1 and v1.3.0, a benchmark against four coding agents (Cline, OpenCode, Roo Code, Continue) in which AI IQ 300 had the highest mean score with both Nemotron models in round 3, with every finding of it fixed. Every earlier version is in [CHANGELOG.md](CHANGELOG.md).
+**Now:** v1.4.0 is complete: Antigravity CLI joins Codex CLI and Claude Code, setup installs all three, they get the whole app over MCP (task list, skills, memory, rules, teams) and every plan's quota shows under each answer. Before it, v1.3.7: Codex CLI and Claude Code can be the chat's main model, with this app's tools over MCP, sign-in from the app (also from a phone) and their tokens and plan quota in the quota and performance screens. Before it, v1.3.6: the installed Codex CLI and Claude Code work as agents with your own subscription, Multi-agent mode hands the parts of a task to pool models and these agents at the same time, agent roles are tags of the pool and every provider links to its API key page. Before it, v1.3.5: the in-app browser follows the page with back / forward and a console, previews open over the tunnel, buttons stay on one line and the app starts without raw keys. Before it, v1.3.4: a long download still working at the model's time limit keeps running, and files too large to read are recognised before anything is downloaded. Before it, v1.3.3: GitHub imports show their progress and can be cancelled or removed, remote control's settings follow its switch, and sign-in callbacks use the tunnel's https address. It builds on v1.3.2, where long downloads, installs and builds run as background jobs next to the task (Stop keeps them, Continue waits for them, a progress bar shows size, speed and time left), research answers are checked against their sources, and the prompt cache works from the first request on every provider. Before that came v1.3.1 and v1.3.0, a benchmark against four coding agents (Cline, OpenCode, Roo Code, Continue) in which AI IQ 300 had the highest mean score with both Nemotron models in round 3, with every finding of it fixed. Every earlier version is in [CHANGELOG.md](CHANGELOG.md).
 
 | Area | State |
 |---|---|

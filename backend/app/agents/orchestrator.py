@@ -724,7 +724,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             run.unlocked |= {"team", "external"}
             who = (", ".join(members) + ". Put each one in a part's \"agent\" field (a model id, codex or claude) "
                    "and give every one of them a part when the work allows") if members else \
-                "the multi-model pool and the enabled Codex / Claude Code agents (agent field: model id, codex or claude)"
+                "the multi-model pool and the enabled Codex / Claude Code / Antigravity agents (agent field: model id, codex, claude or agy)"
             skill_note += ("\n[Multi-agent mode: split this request into parts and hand them out with ONE team call: "
                            "parts that can run at the same time share stage 1 and touch different files; a part that "
                            f"needs another's result gets a later stage. Members: {who}. You lead: after the team, read "

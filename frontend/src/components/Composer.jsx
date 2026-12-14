@@ -208,7 +208,7 @@ const ModelPicker = memo(function ModelPicker() {
                 <div className="flex items-center gap-1.5 px-2 pb-1.5 pt-1 text-[11px] font-semibold uppercase tracking-wide text-subtle">
                   {g.local ? <Cpu size={12} className="text-accent" /> : <Cloud size={12} className="text-accent" />}
                   <span className="truncate normal-case tracking-normal text-[12px] text-fg">{g.name}</span>
-                  <span className="rounded bg-hover px-1 py-px text-[10px] font-medium normal-case tracking-normal">{g.local ? t("local") : t("cloud")}</span>
+                  <span className={`rounded px-1 py-px text-[10px] font-medium normal-case tracking-normal ${g.subscription ? "bg-accent/10 text-accent" : "bg-hover"}`}>{g.local ? t("local") : g.subscription ? t("subscription") : t("cloud")}</span>
                   {g.loading && <Loader2 size={12} className="animate-spin text-accent" />}
                   {g.error && <span className="ml-auto truncate normal-case tracking-normal text-danger" title={g.error}>{t("offline")}</span>}
                 </div>
@@ -746,7 +746,7 @@ function TeamPicker({ value, onClose, onPick }) {
     ...(mm.enabled ? (mm.pool || []).map((e) => (typeof e === "string" ? { model: e, tags: [] } : e)).filter((e) => e.model)
       .map((e) => ({ id: e.model, label: e.model.split(":").slice(1).join(":") || e.model, sub: e.model.split(":")[0], tags: e.tags || [], icon: Cloud }))
       : []),
-    ...["codex", "claude"].filter((a) => ext[a]?.enabled).map((a) => ({ id: a, label: a === "codex" ? "Codex CLI" : "Claude Code",
+    ...["codex", "claude", "agy"].filter((a) => ext[a]?.enabled).map((a) => ({ id: a, label: ({ codex: "Codex CLI", claude: "Claude Code", agy: "Antigravity CLI" })[a],
       sub: ext[a]?.model || t("ext_program_default"), tags: [], icon: Terminal })),
   ];
   const [sel, setSel] = useState(() => new Set(value?.members || options.map((o) => o.id)));

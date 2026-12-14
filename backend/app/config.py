@@ -100,6 +100,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # Codex CLI / Claude Code installed on this computer, run as agents with the user's own subscription
     "external_agents": {"codex": {"enabled": False, "path": "", "model": "", "effort": ""},
                         "claude": {"enabled": False, "path": "", "model": "", "effort": "", "auth": "login"},
+                        "agy": {"enabled": False, "path": "", "model": "", "effort": ""},
                         "timeout_minutes": 20},
     "multi_model": {"enabled": False, "auto_switch": True, "delegate": True, "prefer_fast": True, "pool": [], "agents": {}, "limits": {}},
     # Model profiles: per-model overrides {model_id: {thinking, vision, streaming, tools, temperature, max_tokens}}.

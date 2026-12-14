@@ -22,8 +22,9 @@ import time
 import tomllib
 from pathlib import Path
 
-AGENTS = ("codex", "claude")
-NAMES = {"codex": "Codex CLI", "claude": "Claude Code"}
+AGENTS = ("codex", "claude", "agy")
+NAMES = {"codex": "Codex CLI", "claude": "Claude Code", "agy": "Antigravity CLI"}
+AGY_EFFORTS = ["low", "medium", "high", "xhigh", "max"]
 # Claude Code's own aliases for the latest model of each family, then full names it also takes.
 CLAUDE_MODELS = [
     {"id": "fable", "name": "Fable (alias)"}, {"id": "opus", "name": "Opus (alias)"},
@@ -75,6 +76,12 @@ def _find(agent: str) -> str:
         cands += sorted(glob.glob(os.path.join(local, "OpenAI", "Codex", "bin", "*", "codex.exe")),
                         key=os.path.getmtime, reverse=True)
         cands += [shutil.which("codex") or ""]
+    elif agent == "agy":
+        # Google's own installer puts it in ~/.local/bin; winget keeps it in its package folder
+        cands += [str(home / ".local" / "bin" / "agy.exe"), str(home / ".local" / "bin" / "agy")]
+        cands += glob.glob(os.path.join(local, "Microsoft", "WinGet", "Packages", "Google.AntigravityCLI*", "agy.exe"))
+        cands += glob.glob(os.path.join(local, "Microsoft", "WinGet", "Links", "agy.exe"))
+        cands += [shutil.which("agy") or ""]
     else:
         cands += [str(home / ".local" / "bin" / "claude.exe"), str(home / ".local" / "bin" / "claude")]
         packaged = glob.glob(os.path.join(local, "Packages", "AnthropicPBC.Claude_*", "LocalCache", "Roaming",
@@ -93,6 +100,8 @@ def child_env(agent: str = "") -> dict:
     env = {k: v for k, v in os.environ.items()
            if not (k.startswith(("CLAUDE", "ANTHROPIC_", "AIIQ_")) or k in ("CLAUDECODE",))}
     env["NO_COLOR"] = "1"
+    # the app's tools on the MCP bridge (a team or a long browser check) may run for many minutes
+    env.setdefault("MCP_TOOL_TIMEOUT", "3600000")
     if agent == "claude" and (_cfg().get("claude") or {}).get("auth") == "api_key":
         # Claude Code on the Anthropic API key saved in Settings > Providers (billed by the API), for a computer
         # where Claude Code is not signed in with a subscription. The key goes only into the child's environment.
@@ -172,6 +181,15 @@ async def info(force: bool = False) -> dict:
                 order = ["minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
                 row["efforts"] = sorted({e for m in row["models"] for e in m["efforts"]},
                                         key=lambda e: order.index(e) if e in order else 99)
+            elif agent == "agy":
+                row["efforts"], row["default_model"] = AGY_EFFORTS, ""
+                code, st = await _run_short([path, "models"], 40)
+                row["signed_in"] = code == 0 and "sign in" not in st.lower()
+                row["login"] = "" if row["signed_in"] else st.splitlines()[-1][:160] if st else ""
+                row["models"] = agy_models(st) if row["signed_in"] else []
+                if row["signed_in"]:
+                    code, us = await _run_short([path, "usage"], 40)
+                    row["usage"] = us[-1500:] if code == 0 else ""
             else:
                 row["models"], row["default_model"], row["efforts"] = CLAUDE_MODELS, claude_default(), CLAUDE_EFFORTS
                 row["auth"] = (cfg.get("claude") or {}).get("auth") or "login"
@@ -210,6 +228,15 @@ def build(agent: str, prompt: str, cwd: str, write: bool, model: str = "", effor
         if effort:
             argv += ["-c", f'model_reasoning_effort="{effort}"']
         return argv + [prompt]
+    if agent == "agy":
+        argv = [path, "-p", prompt, "--output-format", "text"]
+        if write:  # read: the default mode (in print mode a permission ask is refused); plan mode only writes a plan
+            argv += ["--dangerously-skip-permissions"]
+        if model:
+            argv += ["--model", model]
+        if effort:
+            argv += ["--effort", effort]
+        return argv
     argv = [path, "-p", prompt, "--output-format", "text", "--no-session-persistence",
             "--tools", WRITE_TOOLS if write else READ_TOOLS]
     argv += ["--permission-mode", "acceptEdits"] if write else []
@@ -229,7 +256,7 @@ def result_text(agent: str, info, out_file: str = "") -> str:
                 return text
         except OSError:
             pass
-    lines = [ln for ln in info.tail if not ln.startswith("[stderr]")] if agent == "claude" else list(info.tail)
+    lines = [ln for ln in info.tail if not ln.startswith("[stderr]")] if agent in ("claude", "agy") else list(info.tail)
     return "\n".join(lines).strip()
 
 
@@ -259,7 +286,7 @@ async def test(agent: str, model: str = "", effort: str = "") -> dict:
 
 
 # ---- As the chat's main model (agents/external_main.py) -------------------------------------------------------------
-MAIN_PIDS = {"codex-cli": "codex", "claude-code": "claude"}
+MAIN_PIDS = {"codex-cli": "codex", "claude-code": "claude", "antigravity-cli": "agy"}
 PID_OF = {v: k for k, v in MAIN_PIDS.items()}
 
 
@@ -282,7 +309,7 @@ def cached() -> dict:
 
 def picker_providers() -> dict:
     """The model picker's extra groups: a program that is found and signed in (from the last check)."""
-    return {PID_OF[a]: {"name": NAMES[a], "local": False,
+    return {PID_OF[a]: {"name": NAMES[a], "local": False, "subscription": True,
                         "agent": a} for a, row in cached().items() if ready(row)}
 
 
@@ -294,7 +321,7 @@ def picker_models(pid: str) -> dict:
         efforts = [e for e in (m.get("efforts") or row.get("efforts") or []) if e in ("minimal", "low", "medium", "high")]
         models.append({"id": m["id"], "name": m.get("name") or m["id"], "context": m.get("context"),
                        "tools": True, "agent": agent, "efforts": efforts, "effort_via": "api" if efforts else None})
-    return {"name": NAMES.get(agent, pid), "local": False, "models": models, "agent": agent,
+    return {"name": NAMES.get(agent, pid), "local": False, "subscription": True, "models": models, "agent": agent,
             "error": None if models else "not signed in", "code": None if models else "unavailable"}
 
 
@@ -315,6 +342,16 @@ def main_argv(agent: str, model: str, effort: str, mode: str, cwd: str, bridge, 
         if effort and effort not in ("off", "on"):
             argv += ["-c", f'model_reasoning_effort="{effort}"']
         return argv + agent_bridge.codex_config(bridge) + ["-"]
+    if agent == "agy":
+        argv = [path, "-p", "--output-format", "stream-json"]  # MCP: agent_bridge.agy_register + agy_env
+        argv += ["--dangerously-skip-permissions"] if mode == "full" else ["--mode", "auto" if mode == "auto" else "accept-edits"]
+        if resume:
+            argv += ["--conversation", resume]
+        if model:
+            argv += ["--model", model]
+        if effort and effort not in ("off", "on", "minimal"):
+            argv += ["--effort", effort]
+        return argv
     perm = {"full": "bypassPermissions", "auto": "acceptEdits"}.get(mode, "default")
     argv = [path, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
             "--mcp-config", agent_bridge.claude_mcp_config(bridge), "--strict-mcp-config",
@@ -346,6 +383,17 @@ async def login_start(agent: str, remote: bool) -> dict:
         return {"ok": False, "error": "not found"}
     for old in [k for k, v in LOGINS.items() if v["agent"] == agent and v["state"] == "running"]:
         await login_cancel(old)
+    if agent == "agy":
+        if remote:
+            return {"ok": False, "error": "remote", "agent": agent}
+        # Antigravity signs in only in its own terminal screen: a console window opens on this computer
+        subprocess.Popen(["cmd", "/c", "start", "Antigravity CLI", path], env=child_env(""),
+                         creationflags=0x08000000 if os.name == "nt" else 0)
+        lid = os.urandom(6).hex()
+        LOGINS[lid] = {"id": lid, "agent": agent, "state": "console", "url": "", "code": "", "paste": False,
+                       "remote": False, "out": "", "proc": None, "started": time.time()}
+        _CACHE["data"] = None
+        return {"ok": True, **login_view(lid)}
     if agent == "codex":
         argv = [path, "login"] + (["--device-auth"] if remote else [])
     else:
@@ -425,6 +473,8 @@ async def logout(agent: str) -> dict:
     path = find(agent)
     if not path:
         return {"ok": False, "error": "not found"}
+    if agent == "agy":
+        return {"ok": False, "error": "Antigravity CLI: sign out in its own screen (/logout)."}
     code, out = await _run_short([path, "logout"] if agent == "codex" else [path, "auth", "logout"], 30)
     _CACHE["data"] = None
     return {"ok": code == 0, "output": out[-400:]}
@@ -449,9 +499,144 @@ def plan_note(agent: str, **values) -> None:
     row = data.setdefault(agent, {})
     if values.get("cost") is not None:
         row["cost_total"] = round(float(row.get("cost_total") or 0) + float(values.pop("cost")), 6)
+    for name in ("5h", "week"):  # a window read without a reset time keeps none (not an old one)
+        if values.get(f"quota_{name}") is not None and f"reset_{name}" in values and values[f"reset_{name}"] is None:
+            row.pop(f"reset_{name}", None)
     row.update({k: v for k, v in values.items() if v is not None}, at=time.time())
     try:
         _plan_file().parent.mkdir(parents=True, exist_ok=True)
         _plan_file().write_text(json.dumps(data), encoding="utf-8")
     except OSError:
         pass
+
+
+def agy_models(text: str) -> list[dict]:
+    """Model ids from `agy models` (one per line; headers and blank lines skipped)."""
+    out = []
+    for ln in text.splitlines():
+        ln = ln.strip().lstrip("-*• ").strip()
+        if not ln or ln.endswith(":") or ln.lower().startswith(("fetching", "available", "error", "usage")):
+            continue
+        mid = ln.split()[0].strip("`")
+        if re.fullmatch(r"[\w.:/-]{3,80}", mid):
+            out.append({"id": mid, "name": ln[:80], "efforts": AGY_EFFORTS})
+    return out
+
+
+async def agy_quota() -> dict:
+    """The Google plan's weekly use from `agy usage` ("Gemini Models<TAB>Weekly Limit Remaining<TAB>97%<TAB>..."):
+    Antigravity reports only the weekly window."""
+    path = find("agy")
+    if not path:
+        return {}
+    code, out = await _run_short([path, "usage"], 40)
+    m = re.search(r"Weekly[^\n]*?(\d+(?:\.\d+)?)%\s*(\S+)?", out or "") if code == 0 else None
+    if not m:
+        return {}
+    res = {"quota_week": 100 - float(m.group(1))}
+    try:  # the reset time follows the percentage ("2026-12-21T10:17:58Z")
+        from datetime import datetime
+        res["reset_week"] = datetime.fromisoformat((m.group(2) or "").replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        pass
+    return res
+
+
+def codex_quota() -> dict:
+    """Codex's plan windows from the newest `token_count` in its own session logs: every Codex use counts there
+    (this app, the Codex app, a terminal), so the quota screen follows the real plan without asking the server."""
+    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "sessions"
+    files = sorted(glob.glob(str(home / "**" / "rollout-*.jsonl"), recursive=True), key=os.path.getmtime,
+                   reverse=True)[:5]
+    for f in files:
+        last = ""
+        try:
+            with open(f, encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    if '"rate_limits"' in line and '"used_percent"' in line:
+                        last = line
+        except OSError:
+            continue
+        if not last:
+            continue
+        try:
+            lim = ((json.loads(last).get("payload") or {}).get("rate_limits")) or {}
+        except ValueError:
+            continue
+        out, now = {}, time.time()
+        for key, name in (("primary", "5h"), ("secondary", "week")):
+            w = lim.get(key) or {}
+            if w.get("used_percent") is None:
+                continue
+            reset = w.get("resets_at")
+            # a window whose reset time has passed starts again from zero
+            out[f"quota_{name}"] = 0.0 if reset and reset < now else float(w["used_percent"])
+            out[f"reset_{name}"] = reset if reset and reset >= now else None
+        return out
+    return {}
+
+
+async def claude_quota() -> dict:
+    """Claude Code reports its plan windows (rate_limit_event) only inside a request: a one-word request with its
+    smallest model is started and stopped as soon as that event arrives (the button "Sync" on the quota screen)."""
+    path = find("claude")
+    if not path or (_cfg().get("claude") or {}).get("auth") == "api_key":
+        return {}
+    argv = [path, "-p", ".", "--output-format", "stream-json", "--verbose", "--model", "haiku",
+            "--tools", "", "--no-session-persistence", "--strict-mcp-config"]
+    try:
+        proc = await asyncio.create_subprocess_exec(*argv, stdin=asyncio.subprocess.DEVNULL,
+                                                    stdout=asyncio.subprocess.PIPE,
+                                                    stderr=asyncio.subprocess.DEVNULL, env=child_env("claude"),
+                                                    cwd=str(Path.home()),
+                                                    creationflags=0x08000000 if os.name == "nt" else 0)
+    except OSError:
+        return {}
+    out: dict = {}
+    try:
+        async def read():
+            async for raw in proc.stdout:
+                try:
+                    ev = json.loads(raw)
+                except ValueError:
+                    continue
+                if ev.get("type") == "rate_limit_event":
+                    info_ = ev.get("rate_limit_info") or {}
+                    for k, w in (info_.get("unifiedWindows") or {}).items():
+                        if not isinstance(w, dict) or not isinstance(w.get("utilization"), (int, float)):
+                            continue
+                        name = "5h" if "five" in k else "week" if "seven" in k and "opus" not in k \
+                            and "sonnet" not in k else ""
+                        if name:
+                            u = w["utilization"]
+                            out[f"quota_{name}"] = u * 100 if u <= 1 else u
+                            out[f"reset_{name}"] = w.get("resetsAt")
+                    return
+                if ev.get("type") == "result":
+                    return
+        await asyncio.wait_for(read(), 60)
+    except (asyncio.TimeoutError, OSError):
+        pass
+    finally:
+        if proc.returncode is None:
+            proc.kill()
+    return out
+
+
+_SYNCED = {"at": 0.0}
+
+
+async def sync_quota(claude: bool = False) -> dict:
+    """Reads the plans' windows from the programs themselves (Codex logs, `agy usage`; Claude Code only when asked,
+    it costs a tiny request) and keeps them in the plan file. At most once a minute without `claude`."""
+    if not claude and time.time() - _SYNCED["at"] < 60:
+        return plan_load()
+    _SYNCED["at"] = time.time()
+    rows = cached()
+    if find("codex") and (q := await asyncio.to_thread(codex_quota)):
+        plan_note("codex", **q)
+    if (rows.get("agy") or {}).get("signed_in") and (q := await agy_quota()):
+        plan_note("agy", **q)
+    if claude and (rows.get("claude") or {}).get("signed_in") and (q := await claude_quota()):
+        plan_note("claude", **q)
+    return plan_load()

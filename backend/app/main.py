@@ -83,6 +83,17 @@ async def lifespan(app: FastAPI):
         _bg(mcp_client.ensure())
     from . import external_agents as _ext
     _bg(_ext.info())  # Codex CLI / Claude Code found and signed in: the model picker lists them from the start
+
+    async def _agents_watch() -> None:
+        """A sign-in or sign-out done outside the app (a terminal) reaches the picker too: the subscription agents
+        are checked again every 5 minutes (the health watcher then pushes the change to every window)."""
+        while True:
+            await asyncio.sleep(300)
+            try:
+                await _ext.info(force=True)
+            except Exception:  # noqa: BLE001 - the next round tries again
+                pass
+    _bg(_agents_watch())
     warm = asyncio.create_task(router.warm_info())  # model windows ready before the first task asks
     guard = asyncio.create_task(_ram_guard())  # unloads local models before low RAM freezes the computer
     health = asyncio.create_task(_health_watch())  # local servers / settings changes pushed to the UI
@@ -3027,7 +3038,10 @@ async def _health_now() -> dict:
     except OSError:
         rev = 0
     on = {p for p, c in local.items() if c.get("enabled") or p in woke}
-    return {"local": {p: res[p][0] for p in on}, "models_rev": {p: res[p][1] for p in on if res[p][0]},
+    from . import external_agents as _ext  # signed-in subscription agents and their models (the picker's groups)
+    agents_rev = str(hash(tuple(sorted((a, tuple(m["id"] for m in row.get("models") or []))
+                                       for a, row in _ext.cached().items() if _ext.ready(row)))) & 0xFFFFFFFF)
+    return {"agents_rev": agents_rev, "local": {p: res[p][0] for p in on}, "models_rev": {p: res[p][1] for p in on if res[p][0]},
             "settings_rev": str(rev)}
 
 
@@ -3269,6 +3283,14 @@ async def external_agents_logout(agent: str):
     return await external_agents.logout(agent)
 
 
+@app.post("/api/external-agents/quota/sync")
+async def external_quota_sync():
+    """The quota screen's Sync button: every signed-in subscription agent's plan windows read now (Claude Code with a
+    one-word request that stops as soon as it reports them)."""
+    from . import external_agents
+    return await external_agents.sync_quota(claude=True)
+
+
 @app.get("/api/usage")
 async def get_usage():
     """Quota screen: per-provider usage in the 5-hour and weekly windows with reset times, configured limits,
@@ -3287,11 +3309,19 @@ async def get_usage():
     from . import external_agents
     # Codex CLI / Claude Code as main models: their runs in the same windows, with the plan quota they reported
     ext = {pid: {"name": external_agents.NAMES[a]} for pid, a in external_agents.MAIN_PIDS.items()}
+    # a signed-in program shows even before its first run here (its plan windows come from the program)
+    ready |= {pid for pid, a in external_agents.MAIN_PIDS.items()
+              if external_agents.ready(external_agents.cached().get(a) or {})}
     snap = usage.snapshot({**settings["providers"], **ext}, mm.get("limits") or {}, ready)
-    plan = external_agents.plan_load()
+    try:  # the plans as the programs report them now (Codex logs, agy usage), not only after this app's runs
+        plan = await asyncio.wait_for(external_agents.sync_quota(), 20)
+    except Exception:  # noqa: BLE001 - the screen still opens with the last values
+        plan = external_agents.plan_load()
     for pid, a in external_agents.MAIN_PIDS.items():
-        if pid in snap and plan.get(a):
-            snap[pid]["plan"] = plan[a]
+        if pid in snap:
+            snap[pid]["subscription"] = True  # the plan's own windows are shown, not the app's limits
+            if plan.get(a):
+                snap[pid]["plan"] = plan[a]
     # The providers' own account data (credits, balance, free tier): asked in parallel, at most 8 s.
     accounts = await asyncio.gather(*(usage.account(pid, settings["providers"].get(pid) or {}) for pid in snap),
                                     return_exceptions=True)
