@@ -25,6 +25,7 @@ from pathlib import Path
 AGENTS = ("codex", "claude", "agy")
 NAMES = {"codex": "Codex CLI", "claude": "Claude Code", "agy": "Antigravity CLI"}
 AGY_EFFORTS = ["low", "medium", "high", "xhigh", "max"]
+EFFORT_LEVELS = ("minimal", "low", "medium", "high", "xhigh", "max", "ultra")  # the ones the effort menu names
 # Claude Code's own aliases for the latest model of each family, then full names it also takes.
 CLAUDE_MODELS = [
     {"id": "fable", "name": "Fable (alias)"}, {"id": "opus", "name": "Opus (alias)"},
@@ -307,20 +308,38 @@ def cached() -> dict:
     return _CACHE["data"] or {}
 
 
+def listed(agent: str, row: dict | None = None) -> bool:
+    """Shown in the model picker and the quota screen: switched on in Settings > Providers > Subscription agents
+    (read live, so switching it off hides it at once) and found + signed in (from the last check)."""
+    return bool((_cfg().get(agent) or {}).get("enabled")) and ready(row if row is not None else cached().get(agent) or {})
+
+
 def picker_providers() -> dict:
-    """The model picker's extra groups: a program that is found and signed in (from the last check)."""
+    """The model picker's extra groups: a program that is switched on, found and signed in."""
     return {PID_OF[a]: {"name": NAMES[a], "local": False, "subscription": True,
-                        "agent": a} for a, row in cached().items() if ready(row)}
+                        "agent": a} for a, row in cached().items() if listed(a, row)}
 
 
 def picker_models(pid: str) -> dict:
     agent = MAIN_PIDS.get(pid)
     row = cached().get(agent) or {}
+    if not listed(agent, row):  # switched off in Settings: no models (the group is not offered either)
+        return {"name": NAMES.get(agent, pid), "local": False, "subscription": True, "models": [], "agent": agent,
+                "error": "switched off", "code": "unavailable"}
     models = []
+    seen = (plan_load().get(agent) or {}).get("windows") or {}  # windows the program reported in earlier runs
     for m in row.get("models") or []:
-        efforts = [e for e in (m.get("efforts") or row.get("efforts") or []) if e in ("minimal", "low", "medium", "high")]
-        models.append({"id": m["id"], "name": m.get("name") or m["id"], "context": m.get("context"),
-                       "tools": True, "agent": agent, "efforts": efforts, "effort_via": "api" if efforts else None})
+        # every level the program offers for this model (the effort menu shows them all; the run passes it on)
+        efforts = [e for e in (m.get("efforts") or row.get("efforts") or []) if e in EFFORT_LEVELS]
+        # these agents all reason (the amount follows the effort: no on / off switch of their own in print mode)
+        # and see pictures (Codex gets them with -i, Claude Code / Antigravity open the copy in the folder)
+        # measured from Claude Code's own modelUsage.contextWindow (2026-12-14): haiku / sonnet / opus resolve to the
+        # 5.5 models with a 1M window; others (Fable) show the window only after a run here records it
+        known = 1_000_000 if agent == "claude" and re.fullmatch(r"(?:claude-)?(?:opus|sonnet|haiku)(?:-5-5)?", m["id"]) else None
+        models.append({"id": m["id"], "name": m.get("name") or m["id"],
+                       "context": m.get("context") or seen.get(m["id"]) or known,
+                       "tools": True, "vision": True, "thinking": True, "can_think": False, "agent": agent,
+                       "efforts": efforts, "effort_via": "api" if efforts else None})
     return {"name": NAMES.get(agent, pid), "local": False, "subscription": True, "models": models, "agent": agent,
             "error": None if models else "not signed in", "code": None if models else "unavailable"}
 
@@ -474,7 +493,11 @@ async def logout(agent: str) -> dict:
     if not path:
         return {"ok": False, "error": "not found"}
     if agent == "agy":
-        return {"ok": False, "error": "Antigravity CLI: sign out in its own screen (/logout)."}
+        # Antigravity has no sign-out command: its own screen opens on this computer, where /logout signs out
+        subprocess.Popen(["cmd", "/c", "start", "Antigravity CLI", path], env=child_env(""),
+                         creationflags=0x08000000 if os.name == "nt" else 0)
+        _CACHE["data"] = None
+        return {"ok": True, "console": True}
     code, out = await _run_short([path, "logout"] if agent == "codex" else [path, "auth", "logout"], 30)
     _CACHE["data"] = None
     return {"ok": code == 0, "output": out[-400:]}
@@ -502,6 +525,8 @@ def plan_note(agent: str, **values) -> None:
     for name in ("5h", "week"):  # a window read without a reset time keeps none (not an old one)
         if values.get(f"quota_{name}") is not None and f"reset_{name}" in values and values[f"reset_{name}"] is None:
             row.pop(f"reset_{name}", None)
+    if values.get("window") and values.get("model"):  # per model, for the picker's window badge
+        row.setdefault("windows", {})[values["model"]] = values["window"]
     row.update({k: v for k, v in values.items() if v is not None}, at=time.time())
     try:
         _plan_file().parent.mkdir(parents=True, exist_ok=True)
@@ -632,11 +657,11 @@ async def sync_quota(claude: bool = False) -> dict:
     if not claude and time.time() - _SYNCED["at"] < 60:
         return plan_load()
     _SYNCED["at"] = time.time()
-    rows = cached()
-    if find("codex") and (q := await asyncio.to_thread(codex_quota)):
+    # only the agents switched on in Settings (a switched-off one is not shown, so it is not asked either)
+    if listed("codex") and (q := await asyncio.to_thread(codex_quota)):
         plan_note("codex", **q)
-    if (rows.get("agy") or {}).get("signed_in") and (q := await agy_quota()):
+    if listed("agy") and (q := await agy_quota()):
         plan_note("agy", **q)
-    if claude and (rows.get("claude") or {}).get("signed_in") and (q := await claude_quota()):
+    if claude and listed("claude") and (q := await claude_quota()):
         plan_note("claude", **q)
     return plan_load()

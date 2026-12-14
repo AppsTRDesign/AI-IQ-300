@@ -453,6 +453,8 @@ Her yanıtın altındaki **Uygulama notu**: girdi / önbellek / çıktı tokenla
 
 **Ayarlar > Çoklu model > Kotalar**'da her abonelik ajanı **Abonelik** etiketiyle, kullanılan payı ve sıfırlanma zamanını gösteren ilerleme çubuklarıyla görünür (%75'te sarı, %90'da kırmızı). Codex kendi oturum günlüklerinden (uygulama dışındaki kullanımı da sayılır) ve Antigravity \`agy usage\` ile ekran yenilendikçe okunur; Claude Code kotasını yalnız bir istek sırasında bildirdiği için her Claude görevinden sonra ve **Senkronize et** düğmesiyle güncellenir (düğme kota gelir gelmez durdurulan tek kelimelik çok küçük bir istek gönderir).
 
+Model seçicide bu ajanların modelleri bulut modelleri gibi bütün özellikleriyle görünür: araç, görsel, düşünme ve bağlam penceresi (Codex'in bildirdiği, Claude Code'un ölçülen 1M penceresi; Antigravity pencere bildirmez). Mesaj kutusundaki **Çaba** menüsü programın sunduğu bütün seviyeleri gösterir (Codex: düşükten ultraya, Claude Code ve Antigravity: düşükten en yükseğe) ve seçilen seviye çalışmaya iletilir. Eklediğiniz resimleri üçü de görür. **Sıkıştır** sohbetin geçmişi programın kendi oturumunda olduğu için ona göre çalışır: Claude Code oturumunu kendi \`/compact\` komutuyla sıkıştırır; Codex ve Antigravity'de program sohbetin özetini yazar, sonraki mesaj bu özet ve sonraki mesajlarla yeni bir oturumda başlar. Antigravity'den **Çıkış yap** bu bilgisayarda kendi penceresini açar; orada \`/logout\` yazılır.
+
 ## 6. Alt ajan olarak
 
 Ana model başka bir model olsa da Codex ve Claude Code iş alabilir: \`external_agent\` aracı (okuma ya da yazma, arka planda da) ve (+) menüsündeki **Çoklu ajan** modu. Bkz. *Ajan takımı*.
@@ -1306,6 +1308,8 @@ Codex has no approval card of its own; the access mode becomes its own sandbox s
 The **App note** under each answer: input / cached / output tokens, how full the context is (e.g. *16,721 / 475,000, 4%*), the cost Claude Code reports and the plan's use (Codex and Claude Code 5-hour + weekly, Antigravity weekly only). The context ring follows the same count.
 
 In **Settings > Multi-model > Quotas** every subscription agent shows with a **Subscription** label and progress bars of the used share and the reset time (amber at 75%, red at 90%). Codex is read from its own session logs (its use outside this app counts too) and Antigravity with \`agy usage\` whenever the screen refreshes; Claude Code reports its quota only inside a request, so it is updated after each Claude task and with the **Sync** button (which sends a one-word, very small request stopped as soon as the quota arrives).
+
+In the model picker these agents' models show every feature, like cloud models: tools, vision, thinking and the context window (the one Codex reports, Claude Code's measured 1M window; Antigravity reports none). The **Effort** menu in the message box lists every level the program offers (Codex: low to ultra, Claude Code and Antigravity: low to max) and the chosen level is passed to the run. All three see the pictures you attach. **Compress** works with the program's own session, where the chat's history lives: Claude Code compacts it with its own \`/compact\`; with Codex and Antigravity the program writes the chat's summary and the next message starts a new session from it and the messages after it. **Sign out** for Antigravity opens its own window on this computer; type \`/logout\` there.
 
 ## 6. As a sub-agent
 

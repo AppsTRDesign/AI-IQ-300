@@ -4,6 +4,16 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md) dosyasında.
 
+## v1.4.1 ile gelenler (abonelik ajanları tam senkron: seçici, çaba, resimler, sıkıştırma)
+
+- **Kapalıysa görünmez:** Sağlayıcılar'da kapatılan bir abonelik ajanı (Codex CLI, Claude Code, Antigravity CLI) model seçiciden ve kota ekranından hemen kalkıyor, kotası da okunmuyor; yeniden açılınca sayfa yenilenmeden geri geliyor.
+- **Seçicide bütün özellikler:** bu modeller artık bulut modelleri gibi araç, görsel, düşünme ve bağlam penceresini gösteriyor (Codex'in kendi değerleri; Claude Code 1M, Haiku / Sonnet / Opus 5.5 takma adları için kendi `modelUsage.contextWindow` değerinden ölçüldü; bir çalışmanın bildirdiği pencere model başına saklanıyor). Bağlam göstergesi aynı satırı okuyor, mesaj kutusunun altındaki düğme de aynı pencereyi gösteriyor.
+- **Çaba, bütün seviyeler:** Çaba menüsü programın sunduğu bütün seviyeleri gösteriyor (Codex `ultra`'ya, Claude Code ve Antigravity `max`'a kadar; `--help` çıktılarıyla aynı) ve çalışmaya iletiyor; yeni etiketler Çok yüksek / En yüksek / Ultra.
+- **Resimler:** eklenen resimler ajanlara ulaşıyor: Codex `-i` ile alıyor, Claude Code ve Antigravity sohbet klasöründeki kopyayı açıyor (ölçüldü: üçü de bir resimdeki sayıyı ve rengini okudu, 5-12 sn).
+- **Sıkıştır ajanın kendi oturumuyla çalışıyor:** Claude Code oturumunu kendi `/compact` komutuyla sıkıştırıyor (yazdırma modunda, aynı oturum); Codex ve Antigravity'nin yazdırma modunda sıkıştırması yok (`/compact` düz metin olarak gitti, ölçüldü), bu yüzden program sohbetin özetini yazıyor, bu sohbetin özeti oluyor ve sonraki mesaj bu özet ve sonraki mesajlarla yeni bir oturum açıyor. Uygulama üzerinden ölçüldü, bilgi her seferinde korundu: Claude Code 33,3K -> 29,9K token (5,3 sn), Codex 18,3K -> 15,7K (10,7 sn), Antigravity 16,7K -> 11,5K (6,6 sn).
+- **Antigravity çıkışı:** **Çıkış yap** Antigravity'nin bu bilgisayardaki kendi penceresini açıyor; orada `/logout` çıkış yapıyor (çıkış komutu yok).
+- 1149 test geçiyor.
+
 ## v1.4.0 ile gelenler (Antigravity CLI, kurulumun yüklediği üç kodlama ajanı, MCP ile uygulamanın tamamı)
 
 - **Antigravity CLI (Google, `agy`):** Codex CLI ve Claude Code'un yanında üçüncü abonelik ajanı. Google'ın kurucusunun ya da winget'in koyduğu yerde bulunuyor; alt ajan (`external_agent agent=agy`), Çoklu ajan ekip üyesi ve sohbetin ana modeli (`antigravity-cli:<model>`, girişin sunduğu Gemini modelleri) olarak çalışıyor; `stream-json` olaylarından (yazı, araç adımları, kullanım) okunuyor ve `--conversation` ile sürüyor. Girişi yalnızca kendi ekranında yapılıyor: **Giriş yap** bu bilgisayarda bir pencere açıyor (telefondan ya da tünelden olmuyor). MCP listesi kendi dosyası olduğu için uygulamanın sunucusu oraya bir kez ekleniyor (`agy mcp add aiiq ...`) ve görevin köprü portunu ve anahtarını ortamdan alıyor; terminalde elle açılınca aracı olmuyor.

@@ -4,6 +4,16 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](PROJECT_STATE.md).
 
+## New in v1.4.1 (subscription agents in full sync: picker, effort, pictures, compression)
+
+- **Switched off means gone:** a subscription agent switched off in Providers (Codex CLI, Claude Code, Antigravity CLI) disappears from the model picker and the quota screen at once, and its quota is no longer read; switched on again, it comes back without a reload.
+- **Every feature in the picker:** these models now show tools, vision, thinking and their context window like cloud models (Codex's own figures; Claude Code 1M, measured from its `modelUsage.contextWindow` for the Haiku / Sonnet / Opus 5.5 aliases; a window a run reports is kept per model). The context meter reads the same row, so the button under the message box shows the same window.
+- **Effort, all levels:** the Effort menu lists every level the program offers (Codex up to `ultra`, Claude Code and Antigravity up to `max`, the same lists as their `--help`) and passes it to the run; new labels Extra high / Max / Ultra.
+- **Pictures:** attached pictures reach the agents: Codex gets them with `-i`, Claude Code and Antigravity open the copy in the chat folder (measured: all three read a number and its colour from a picture, 5-12 s).
+- **Compress works with the agent's own session:** Claude Code compacts it with its own `/compact` (print mode, same session); Codex and Antigravity have no compaction in print mode (`/compact` went in as plain text, measured), so the program writes the chat's summary, it becomes the chat's summary and the next message opens a new session from it and the messages after it. Measured through the app, the fact kept in every case: Claude Code 33.3K -> 29.9K tokens (5.3 s), Codex 18.3K -> 15.7K (10.7 s), Antigravity 16.7K -> 11.5K (6.6 s).
+- **Antigravity sign-out:** **Sign out** opens Antigravity's own window on this computer, where `/logout` signs out (it has no sign-out command).
+- 1149 tests pass.
+
 ## New in v1.4.0 (Antigravity CLI, all three coding agents installed by setup, the whole app over MCP)
 
 - **Antigravity CLI (Google, `agy`):** the third subscription agent, next to Codex CLI and Claude Code. Found where Google's installer or winget puts it; works as a sub-agent (`external_agent agent=agy`), as a Multi-agent team member and as the chat's main model (`antigravity-cli:<model>`, the Gemini models its sign-in offers), read from its `stream-json` events (text, tool steps, usage) and resumed with `--conversation`. Its sign-in runs only in its own screen: **Sign in** opens a window on this computer (not possible from a phone or over the tunnel). Its MCP list is its own file, so the app's server is added there once (`agy mcp add aiiq ...`) and gets the task's bridge port and token from the environment; opened by hand in a terminal it has no tools.

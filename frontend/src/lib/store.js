@@ -233,7 +233,10 @@ export const useStore = create((set, get) => ({
       hs.rev = h.settings_rev;
       // a subscription agent signed in or out (or its models changed): the picker's groups follow
       // (also the first time: the page may have loaded its list before the server finished checking them)
-      if (h.agents_rev && h.agents_rev !== hs.agentsRev) await get().loadModels(hs.agentsRev != null);
+      if (h.agents_rev && h.agents_rev !== hs.agentsRev) {
+        await get().loadModels(hs.agentsRev != null);
+        get().loadContext?.(); // the chosen agent model's window / efforts follow too
+      }
       if (h.agents_rev) hs.agentsRev = h.agents_rev;
       for (const [pid, up] of Object.entries(h.local || {})) {
         const p = get().models[pid];
@@ -676,7 +679,10 @@ export const useStore = create((set, get) => ({
     try {
       const r = await api.post(`/api/sessions/${sid}/compress`, { model: get().currentModel() });
       get().dismiss(id);
-      get().notify(r.compressed ? t("compressed_result", { n: r.compressed, before: r.before, after: r.after }) : t("nothing_to_compress"), r.compressed ? "ok" : "info");
+      // a coding agent (Codex CLI / Claude Code / Antigravity) compacts its own session: its new size comes with the next answer
+      const msg = r.mode === "agent" ? t(r.agent === "claude" ? "ext_compressed_native" : "ext_compressed_summary")
+        : r.compressed ? t("compressed_result", { n: r.compressed, before: r.before, after: r.after }) : t("nothing_to_compress");
+      get().notify(msg, r.compressed ? "ok" : "info");
       get().loadContext();
     } catch (e) { get().dismiss(id); get().notify(t("compress_failed"), "error", e.message); }
     finally { set({ compressing: false }); }

@@ -2139,8 +2139,9 @@ function AgentLogin({ agent, d, apiKey, onChange }) {
   const logout = async () => {
     if (!(await st.confirm({ title: t("ext_logout"), message: t("ext_logout_confirm", { name: d.name }), confirmLabel: t("ext_logout"), danger: true }))) return;
     setBusy(true);
-    await api.post(`/api/external-agents/${agent}/logout`, {}).catch(() => {});
+    const r = await api.post(`/api/external-agents/${agent}/logout`, {}).catch(() => ({}));
     setBusy(false);
+    if (r?.console) st.notify(t("ext_logout_console", { name: d.name }), "info"); // Antigravity: /logout in its window
     onChange();
   };
   const waiting = lg && lg.state === "running";
@@ -2157,7 +2158,7 @@ function AgentLogin({ agent, d, apiKey, onChange }) {
         <div className="flex flex-wrap items-center gap-2 text-[11px] text-subtle">
           <span className="min-w-0 flex-1 truncate">{d.login}</span>
           <button onClick={start} disabled={busy} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-hover hover:text-fg"><LogIn size={12} />{t("ext_relogin")}</button>
-          {agent !== "agy" && <button onClick={logout} disabled={busy} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-hover hover:text-danger"><LogOut size={12} />{t("ext_logout")}</button>}
+          {!(agent === "agy" && isRemotePage()) && <button onClick={logout} disabled={busy} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-hover hover:text-danger"><LogOut size={12} />{t("ext_logout")}</button>}
         </div>
       )}
       {lg && lg.state === "console" && (

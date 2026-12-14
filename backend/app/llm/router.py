@@ -667,11 +667,14 @@ async def context_info(model_id: str) -> dict:
     from .. import external_agents
     if ext := external_agents.main_agent(model_id):
         # Codex CLI / Claude Code as the main model: the window the program reports for this model
-        row = next((m for m in (external_agents.cached().get(ext[0]) or {}).get("models") or [] if m["id"] == model), {})
-        win = int(row.get("context") or 200_000)  # Claude Code reports its own after the first turn
+        # the same row the model picker shows (window, efforts), so the context meter and the picker agree
+        pid = next((p for p, a in external_agents.MAIN_PIDS.items() if a == ext[0]), "")
+        row = next((m for m in external_agents.picker_models(pid).get("models") or [] if m["id"] == model), {})
+        win = int(row.get("context") or 200_000)  # no window reported yet (Antigravity reports none)
         return {"model": model_id, "max": win, "current": win, "local": False, "adjustable": False, "ram": None,
                 "threshold": 100, "tools": True, "vision": True, "thinking": True, "native_tools": True,
-                "rewind": False, "family": ext[0], "efforts": [], "effort_via": None, "external_agent": ext[0]}
+                "rewind": False, "family": ext[0], "efforts": row.get("efforts") or [],
+                "effort_via": row.get("effort_via"), "external_agent": ext[0]}
     settings = load_settings()
     cached = _INFO_CACHE.get(model_id)
     if cached:

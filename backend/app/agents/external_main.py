@@ -14,6 +14,7 @@ import asyncio
 import glob
 import json
 import os
+import re
 import subprocess
 import time
 import uuid
@@ -45,11 +46,88 @@ def _save_state(sdir: Path, data: dict) -> None:
 
 
 def _earlier(session_id: str, before_id: int) -> str:
-    """The chat so far, for a program that joins it now (it has no session of its own yet)."""
-    rows = db.query("SELECT role, content FROM messages WHERE session_id=? AND id<? AND role IN ('user','assistant') "
-                    "ORDER BY id DESC LIMIT ?", (session_id, before_id or 2 ** 62, HISTORY_CARRY))
+    """The chat so far, for a program that joins it now (it has no session of its own yet): the chat's summary (a
+    compression wrote it) and the messages after it."""
+    sess = db.query("SELECT summary, summary_upto FROM sessions WHERE id=?", (session_id,))
+    summary, upto = (sess[0]["summary"], sess[0]["summary_upto"] or 0) if sess else ("", 0)
+    rows = db.query("SELECT role, content FROM messages WHERE session_id=? AND id<? AND id>? "
+                    "AND role IN ('user','assistant') ORDER BY id DESC LIMIT ?",
+                    (session_id, before_id or 2 ** 62, upto if summary else 0, HISTORY_CARRY))
     parts = [f"{r['role'].upper()}: {(r['content'] or '').strip()[:1500]}" for r in reversed(rows) if r["content"]]
+    if summary:
+        parts.insert(0, f"[Summary of the earlier conversation]\n{summary}")
     return "\n\n".join(parts)
+
+
+SUMMARY_ASK = ("Summarize our whole conversation so far for your own future reference: it will replace the "
+               "conversation. Keep everything needed to go on: the user's goals and constraints, decisions, files "
+               "created or changed (paths), commands run and their results, errors and fixes, open tasks, exact "
+               "names and values. Concise bullets in the conversation's language. Only facts from the conversation; "
+               "mark unfinished or failed work as such. Do not use any tool. Output only the summary.")
+
+
+async def compress(session: dict, model_id: str) -> dict:
+    """The chat's "Compress" when its main model is one of these programs: the conversation lives in the program's
+    own session, so the app's summary alone would shrink nothing. Claude Code compacts that session with its own
+    /compact (measured 2026-12-14: the next request 25.7K -> 12.3K tokens, same session, facts kept). Codex and
+    Antigravity have no compaction in print mode (/compact went in as text, measured): the program writes the summary
+    in its session, it becomes the chat's summary, and the next message starts a new session from that summary and
+    the messages after it."""
+    agent, model = external_agents.main_agent(model_id)
+    sdir, root = sessions.path(session["id"]), workspace.session_root(session)
+    state = _state(sdir)
+    path = external_agents.find(agent)
+    if not path or state.get("agent") != agent or not state.get("id"):
+        return {"compressed": 0}  # no session of its own yet: the next message carries the summary / last messages
+    sid = state["id"]
+    if agent == "claude":
+        argv, stdin = [path, "-p", "/compact", "--resume", sid, "--output-format", "json"], b""
+    elif agent == "codex":
+        argv, stdin = [path, "exec", "resume", sid, "--json", "--skip-git-repo-check"] + \
+            (["-m", model] if model else []) + ["-"], SUMMARY_ASK.encode("utf-8")
+    else:
+        argv, stdin = [path, "-p", SUMMARY_ASK, "--output-format", "stream-json", "--conversation", sid] + \
+            (["--model", model] if model else []), b""
+    root.mkdir(parents=True, exist_ok=True)
+    proc = await asyncio.create_subprocess_exec(
+        *argv, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        cwd=str(root), env=external_agents.child_env(agent), limit=2 ** 24,
+        creationflags=0x08000000 if os.name == "nt" else 0)
+    try:
+        out, err = await asyncio.wait_for(proc.communicate(stdin), 600)
+    except asyncio.TimeoutError:
+        _kill(proc)
+        raise RuntimeError(f"{external_agents.NAMES[agent]}: compression took longer than 10 minutes")
+    text, error = "", ""
+    for line in out.decode("utf-8", "replace").splitlines():
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if agent == "claude" and ev.get("type") == "result":
+            error = str(ev.get("result") or "error") if ev.get("is_error") else ""
+            text = "ok"
+        elif agent == "codex" and ev.get("type") == "item.completed" and (ev.get("item") or {}).get("type") == "agent_message":
+            text = ev["item"].get("text") or text
+        elif agent == "codex" and ev.get("type") in ("error", "turn.failed"):
+            error = str(ev.get("message") or (ev.get("error") or {}).get("message") or "error")
+        elif agent == "agy" and ev.get("event") == "result":
+            text = str((ev.get("result") or {}).get("response") or "")
+    if error or not text.strip():
+        why = error or err.decode("utf-8", "replace")[-300:] or "no summary"
+        raise RuntimeError(f"{external_agents.NAMES[agent]}: {why}"[:600])
+    last = db.query("SELECT MAX(id) AS m, COUNT(*) AS n FROM messages WHERE session_id=? AND role IN ('user','assistant')",
+                    (session["id"],))[0]
+    before = int(session.get("context_used") or 0)
+    res = {"compressed": int(last["n"] or 0), "before": before, "after": None, "mode": "agent", "agent": agent}
+    if agent != "claude":  # the program's summary is the chat's summary; the next message opens a new session
+        summary = text.strip()
+        res["after"] = len(summary) // 4  # the next request starts from this (plus the app's fixed part)
+        db.execute("UPDATE sessions SET summary=?, summary_upto=? WHERE id=?", (summary, last["m"], session["id"]))
+        sessions.append_summary(session["id"], summary, res)
+        _save_state(sdir, {"agent": agent, "id": "", "model": model, "compacted": time.time()})
+        db.execute("UPDATE sessions SET context_used=? WHERE id=?", (res["after"], session["id"]))
+    return res
 
 
 def _system(lang: str, root: Path, agent: str) -> str:
@@ -433,6 +511,17 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         effort = ((settings.get("model_profiles") or {}).get(model_id) or {}).get("effort") or ""
         argv = external_agents.main_argv(agent, model, effort, mode, str(root), bridge, resume,
                                          _system(lang, root, agent))
+        # pictures the user attached (saved in the chat folder by the chat endpoint): Codex takes them with -i,
+        # Claude Code and Antigravity open the copy with their own file tool
+        pics = [str(root / f.strip()) for line in re.findall(r"\[Attached files, saved in the working folder: ([^\]]+)\]",
+                                                            user_text)
+                for f in line.split(",") if f.strip().lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".webp"))]
+        pics = [x for x in pics if Path(x).is_file()]
+        if pics and agent == "codex":
+            for x in pics:
+                argv[-1:-1] = ["-i", x]  # before the final "-" (the prompt on stdin)
+        elif pics:
+            prompt += "\n\n[Attached pictures - look at them with your file reading tool: " + ", ".join(pics) + "]"
         if agent == "agy":  # the prompt goes as the argument of -p (stdin is not read in text mode)
             if not resume:
                 prompt = f"[{_system(lang, root, agent)}]\n\n{prompt}"

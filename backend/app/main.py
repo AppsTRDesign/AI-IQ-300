@@ -1012,6 +1012,13 @@ async def compress_session(sid: str, body: CompressIn):
     _session(sid)
     if orchestrator.active_run(sid):
         raise fail(409, "compress_busy", "Cannot compress while the chat is running")
+    from . import external_agents
+    if external_agents.main_agent(body.model):  # Codex CLI / Claude Code / Antigravity: their own session
+        from .agents import external_main
+        try:
+            return await external_main.compress(_session(sid), body.model)
+        except RuntimeError as e:
+            raise fail(502, "compress_failed", str(e))
     try:
         return await orchestrator.compress(sid, body.model, keep_recent=2)
     except ProviderError as e:
@@ -3040,7 +3047,7 @@ async def _health_now() -> dict:
     on = {p for p, c in local.items() if c.get("enabled") or p in woke}
     from . import external_agents as _ext  # signed-in subscription agents and their models (the picker's groups)
     agents_rev = str(hash(tuple(sorted((a, tuple(m["id"] for m in row.get("models") or []))
-                                       for a, row in _ext.cached().items() if _ext.ready(row)))) & 0xFFFFFFFF)
+                                       for a, row in _ext.cached().items() if _ext.listed(a, row)))) & 0xFFFFFFFF)
     return {"agents_rev": agents_rev, "local": {p: res[p][0] for p in on}, "models_rev": {p: res[p][1] for p in on if res[p][0]},
             "settings_rev": str(rev)}
 
@@ -3310,8 +3317,7 @@ async def get_usage():
     # Codex CLI / Claude Code as main models: their runs in the same windows, with the plan quota they reported
     ext = {pid: {"name": external_agents.NAMES[a]} for pid, a in external_agents.MAIN_PIDS.items()}
     # a signed-in program shows even before its first run here (its plan windows come from the program)
-    ready |= {pid for pid, a in external_agents.MAIN_PIDS.items()
-              if external_agents.ready(external_agents.cached().get(a) or {})}
+    ready |= {pid for pid, a in external_agents.MAIN_PIDS.items() if external_agents.listed(a)}
     snap = usage.snapshot({**settings["providers"], **ext}, mm.get("limits") or {}, ready)
     try:  # the plans as the programs report them now (Codex logs, agy usage), not only after this app's runs
         plan = await asyncio.wait_for(external_agents.sync_quota(), 20)
