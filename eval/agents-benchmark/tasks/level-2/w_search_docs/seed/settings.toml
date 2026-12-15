@@ -1,9 +1,0 @@
-title = "demo service"
-
-[server]
-host = "0.0.0.0"
-port = 8125
-
-[database]
-host = "db.internal"
-port = 5432

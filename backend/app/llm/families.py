@@ -34,7 +34,7 @@ Fields of a profile (all optional):
   sampling_off - the same with reasoning off.
   no_system  - the chat template has no system role (the system prompt goes into the first user message).
   think_en   - reasons in English whatever the reply language.
-  notes      - why (sources: model cards / vendor docs, re-checked 2026-12-10; see eval/agents-benchmark/FINDINGS.md).
+  notes      - why (sources: model cards / vendor docs, re-checked 2026-12-10).
 Order matters: the first pattern that matches wins (specific before general)."""
 from __future__ import annotations
 

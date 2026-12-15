@@ -18,7 +18,7 @@ Paketler `packages/` klasörüne çıkar (sürüm zip'ine hiç girmez). Her pake
 | `AI-IQ-300-<s>-linux.run` | yalnız Python | her yer | `~/.local/share/ai-iq-300`, root gerekmez |
 | `AI-IQ-300-<s>.pkg` / `.dmg` | `pkgbuild`, `hdiutil` | macOS | `/Applications/AI IQ 300.app`, `~/Library/Application Support/AI IQ 300` klasöründen çalışır |
 
-GitHub Actions (`.github/workflows/packages.yml`) hepsini her `v*` etiketinde derleyip sürüme ekler.
+GitHub Actions (`.github/workflows/packages.yml`) Windows ve Linux paketlerini her `v*` etiketinde derleyip sürüme ekler. macOS paketleri bir Mac'te derlenir (`python packaging/build.py macos`) ve elle yüklenir: macOS işleyicisi GitHub Actions'ta takılıp hata verdi.
 
 ## Uygulama neden kullanıcı klasöründen çalışıyor
 
@@ -36,4 +36,4 @@ AI IQ 300 `data/`, `chat/`, `workspace/`, `.venv` ve `frontend/node_modules` kla
 - `.exe`: Inno Setup 6 ile derlendi; geçici klasöre sessiz kurulum (1213 dosya, üç Başlat menüsü kısayolu), sessiz kaldırma dosyaları ve kısayolları kaldırdı, `data/` korundu.
 - `.deb`: WSL üzerinden derlendi; `dpkg-deb -I / -c` denetim dosyasını, `root:root` sahiplerini ve çalıştırılabilir betikleri gösteriyor. Başlatıcı geçici bir ev klasöründe çalıştırıldı: uygulamayı kopyalayıp kuruluma geçti.
 - `.run`: geçici bir ev klasörüne açıldı ve kuruldu (başlatıcı, menü girişi, çalıştırılabilir `install.sh`).
-- macOS: burada derlenmedi (Mac gerekir); GitHub Actions işi derliyor.
+- macOS: ne burada ne GitHub Actions'ta derleniyor; Mac gerekir.

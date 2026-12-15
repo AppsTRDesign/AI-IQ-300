@@ -1,4 +1,4 @@
-"""Fixes of eval/agents-benchmark/FINDINGS.md (benchmark run 2, 2026-12-10). One test (or more) per finding number."""
+"""Fixes of the benchmark run 2 findings (2026-12-10). One test (or more) per finding number."""
 import asyncio
 
 from app.agents.stream_parser import ToolCall, join_split_edits, parse_tool, strip_param_tail

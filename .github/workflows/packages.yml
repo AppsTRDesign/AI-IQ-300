@@ -1,6 +1,7 @@
 name: Packages
 
-# The installers (packaging/build.py): Windows .exe (Inno Setup), Linux .deb + .run, macOS .pkg + .dmg.
+# The installers (packaging/build.py): Windows .exe (Inno Setup), Linux .deb + .run. macOS .pkg + .dmg are built
+# on a Mac (python packaging/build.py macos): the macOS runner stalled and failed here (2026-12-16).
 # Built on every release tag (vX.Y.Z) and attached to its GitHub release; by hand with "Run workflow" they stay as
 # build artifacts. The packages hold exactly the clean release (docs/make_clean_zip.py).
 
@@ -22,8 +23,6 @@ jobs:
             target: windows
           - os: ubuntu-latest
             target: linux
-          - os: macos-latest
-            target: macos
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:

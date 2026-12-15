@@ -7,6 +7,5 @@ workspace/*
 __pycache__/
 *.pyc
 chat/
-eval/reports/
-# benchmark runs stay local: they are for finding bugs, not for publishing
-eval/agents-benchmark/runs/
+# eval/ (benchmark and test harness, eval/agents-benchmark/runs/ included) stays on the developer's computer
+eval/

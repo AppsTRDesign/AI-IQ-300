@@ -1,7 +1,0 @@
-{
-  "name": "demo",
-  "debug": false,
-  "retries": 3,
-  "tags": ["a", "b"],
-  "database": {"host": "localhost", "user": "app"}
-}

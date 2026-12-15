@@ -18,7 +18,7 @@ The packages go to `packages/` (never part of the release zip). Every installer 
 | `AI-IQ-300-<v>-linux.run` | Python only | any | `~/.local/share/ai-iq-300`, no root |
 | `AI-IQ-300-<v>.pkg` / `.dmg` | `pkgbuild`, `hdiutil` | macOS | `/Applications/AI IQ 300.app`, runs from `~/Library/Application Support/AI IQ 300` |
 
-GitHub Actions (`.github/workflows/packages.yml`) builds all of them on every `v*` tag and attaches them to the release.
+GitHub Actions (`.github/workflows/packages.yml`) builds the Windows and Linux packages on every `v*` tag and attaches them to the release. The macOS packages are built on a Mac (`python packaging/build.py macos`) and uploaded by hand: the macOS runner stalled and failed in GitHub Actions.
 
 ## Why the app runs from a user folder
 
@@ -36,4 +36,4 @@ AI IQ 300 keeps `data/`, `chat/`, `workspace/`, `.venv` and `frontend/node_modul
 - `.exe`: built with Inno Setup 6; silent install into a temporary folder (1213 files, three Start menu shortcuts), silent uninstall removed the files and the shortcuts and kept `data/`.
 - `.deb`: built through WSL; `dpkg-deb -I / -c` show the control file, `root:root` owners and executable scripts. The launcher was run in a temporary home: it copied the app and went to setup.
 - `.run`: extracted and installed into a temporary home (launcher, menu entry, executable `install.sh`).
-- macOS: not built here (needs a Mac); the GitHub Actions job builds it.
+- macOS: not built here or in GitHub Actions; it needs a Mac.

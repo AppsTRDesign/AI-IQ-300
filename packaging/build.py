@@ -8,7 +8,7 @@
 Every package holds exactly the clean release zip (docs/make_clean_zip.py): no chats, keys or user data. Packages go
 to packages/ (never part of the zip). They copy the app and open the same setup wizard as install.bat / install.sh
 (installer.py --wizard), so Python 3.12, Git, Node.js and the modules are set up the same way everywhere.
-GitHub Actions builds all three on every release tag (.github/workflows/packages.yml)."""
+GitHub Actions builds Windows and Linux on every release tag (.github/workflows/packages.yml); macOS is built on a Mac."""
 from __future__ import annotations
 
 import io
@@ -197,7 +197,7 @@ def linux_deb(src: Path, work: Path) -> Path | None:
 # --- macOS ------------------------------------------------------------------------------------------------------------
 def macos(src: Path, work: Path) -> list[Path]:
     if sys.platform != "darwin":
-        log("[skip] macos: pkgbuild / hdiutil run only on macOS (GitHub Actions builds it)")
+        log("[skip] macos: pkgbuild / hdiutil run only on macOS (build it on a Mac)")
         return []
     app = work / "mac" / f"{NAME}.app"
     res = app / "Contents" / "Resources"
