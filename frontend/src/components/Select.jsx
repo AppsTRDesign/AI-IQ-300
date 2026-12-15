@@ -111,7 +111,7 @@ export default function Select({ value, onChange, options: given, placeholder, s
                 </div>
               )}
               <button type="button" data-i={i} disabled={o.disabled} onMouseEnter={() => setHi(i)} onClick={() => pick(o)}
-                className={`flex w-full items-center gap-2 rounded-xl px-2.5 text-left disabled:opacity-40 ${sheet ? "py-2.5 text-[15px]" : "py-1.5 text-[13px]"} ${i === hi ? "bg-hover" : ""} ${o.value === value ? "font-medium" : ""}`}>
+                className={`flex w-full items-center gap-2 rounded-xl px-2.5 text-start disabled:opacity-40 ${sheet ? "py-2.5 text-[15px]" : "py-1.5 text-[13px]"} ${i === hi ? "bg-hover" : ""} ${o.value === value ? "font-medium" : ""}`}>
                 {lead(o)}
                 <span className="min-w-0 flex-1">
                   <span className={`block truncate ${mono ? "font-mono text-xs" : ""}`}>{o.label}</span>
@@ -132,7 +132,7 @@ export default function Select({ value, onChange, options: given, placeholder, s
     <>
       <button ref={btn} type="button" disabled={disabled} title={title} aria-label={ariaLabel || title} aria-haspopup="listbox"
         aria-expanded={open} onClick={() => setOpen(!open)} onKeyDown={onKey}
-        className={`flex w-full items-center gap-2 border bg-bg text-left outline-none transition disabled:cursor-not-allowed disabled:opacity-50 ${sm ? "rounded-lg px-2 py-1.5 text-[12px]" : "rounded-xl px-3 py-2 text-[13px]"} ${open ? "border-accent ring-2 ring-accent/20" : "border-line hover:border-subtle focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/20"} ${className}`}>
+        className={`flex w-full items-center gap-2 border bg-bg text-start outline-none transition disabled:cursor-not-allowed disabled:opacity-50 ${sm ? "rounded-lg px-2 py-1.5 text-[12px]" : "rounded-xl px-3 py-2 text-[13px]"} ${open ? "border-accent ring-2 ring-accent/20" : "border-line hover:border-subtle focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/20"} ${className}`}>
         {current && lead(current)}
         <span className={`min-w-0 flex-1 truncate ${current ? "" : "text-subtle"} ${mono ? "font-mono text-xs" : ""}`}>
           {current ? (renderValue ? renderValue(current) : current.label) : (value || placeholder || t("select"))}

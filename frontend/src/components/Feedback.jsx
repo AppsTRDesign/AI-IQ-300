@@ -22,7 +22,7 @@ export function Toaster() {
   const ICON = { ok: CheckCircle2, error: AlertCircle, busy: Loader2, warn: AlertTriangle, info: Info };
   const COLOR = { ok: "text-ok", error: "text-danger", busy: "text-accent animate-spin", warn: "text-warn", info: "text-accent" };
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-3 z-[70] flex flex-col items-center gap-2 px-3 sm:inset-x-auto sm:bottom-5 sm:right-5 sm:top-auto sm:items-end">
+    <div className="pointer-events-none fixed inset-x-0 top-3 z-[70] flex flex-col items-center gap-2 px-3 sm:inset-x-auto sm:bottom-5 sm:end-5 sm:top-auto sm:items-end">
       {toasts.map((x) => {
         const Icon = ICON[x.kind] || Info;
         return (

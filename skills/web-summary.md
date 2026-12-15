@@ -7,6 +7,18 @@ description: Reads a web page or researches a topic and writes a short, faithful
 description_tr: Bir web sayfasını okur veya bir konuyu araştırır, kısa ve aslına sadık bir özet ile ana noktaları yazar.
 description_en: Reads a web page or researches a topic and writes a short, faithful summary with key points.
 tools: research, web_search, fetch_url
+title_de: Web-Zusammenfassung
+description_de: Liest eine Webseite oder recherchiert ein Thema und schreibt eine kurze, getreue Zusammenfassung mit den wichtigsten Punkten.
+title_fr: Résumé web
+description_fr: Lit une page web ou recherche un sujet et rédige un résumé court et fidèle avec les points clés.
+title_pt: Resumo da web
+description_pt: Lê uma página web ou pesquisa um tema e escreve um resumo curto e fiel com os pontos principais.
+title_ar: ملخص الويب
+description_ar: يقرأ صفحة ويب أو يبحث في موضوع ويكتب ملخصًا قصيرًا وأمينًا بالنقاط الرئيسية.
+title_ja: ウェブ要約
+description_ja: ウェブページを読むかトピックを調べ、要点を押さえた短く忠実な要約を書きます。
+title_zh: 网页摘要
+description_zh: 阅读网页或调研主题,写出简短、忠实且包含要点的摘要。
 ---
 Produce a faithful summary.
 

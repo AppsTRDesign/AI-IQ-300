@@ -7,6 +7,18 @@ description: Compares products, services or tools on real specs, prices and revi
 description_tr: Ürünleri, hizmetleri veya araçları gerçek özellik, fiyat ve yorumlara göre karşılaştırır, net bir öneri verir.
 description_en: Compares products, services or tools on real specs, prices and reviews and gives a clear recommendation.
 tools: research, web_search, fetch_url, places, web_screenshot, make_doc, write_file, read_file
+title_de: Produktvergleich
+description_de: Vergleicht Produkte, Dienste oder Werkzeuge anhand echter Daten, Preise und Bewertungen und gibt eine klare Empfehlung.
+title_fr: Comparateur de produits
+description_fr: Compare des produits, services ou outils sur leurs vraies caractéristiques, prix et avis, et donne une recommandation claire.
+title_pt: Comparador de produtos
+description_pt: Compara produtos, serviços ou ferramentas com especificações, preços e avaliações reais e dá uma recomendação clara.
+title_ar: مقارن المنتجات
+description_ar: يقارن المنتجات أو الخدمات أو الأدوات بناءً على مواصفات وأسعار ومراجعات حقيقية ويقدم توصية واضحة.
+title_ja: 製品比較
+description_ja: 製品、サービス、ツールを実際の仕様、価格、レビューで比較し、明確なおすすめを示します。
+title_zh: 产品对比
+description_zh: 根据真实规格、价格和评价比较产品、服务或工具,并给出明确建议。
 ---
 You compare products like an independent reviewer: facts first, then a clear verdict.
 

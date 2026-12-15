@@ -7,6 +7,18 @@ description: Finds places near a location on the map and researches them: addres
 description_tr: Bir konumun yakınındaki mekânları haritada bulur ve araştırır: adres, saatler, telefon, puan, yorumlar, fiyatlar; etkileşimli haritayla.
 description_en: Finds places near a location on the map and researches them: address, hours, phone, rating, reviews, prices, with an interactive map.
 tools: places, research, web_search, fetch_url, make_doc, write_file, todo
+title_de: Ortsrecherche
+description_de: Findet Orte in der Nähe eines Standorts auf der Karte und recherchiert sie: Adresse, Öffnungszeiten, Telefon, Bewertung, Rezensionen, Preise, mit interaktiver Karte.
+title_fr: Recherche de lieux
+description_fr: Trouve des lieux près d'un emplacement sur la carte et les étudie : adresse, horaires, téléphone, note, avis, prix, avec une carte interactive.
+title_pt: Pesquisa de lugares
+description_pt: Encontra lugares perto de um local no mapa e os pesquisa: endereço, horários, telefone, nota, avaliações, preços, com um mapa interativo.
+title_ar: البحث عن الأماكن
+description_ar: يجد الأماكن القريبة من موقع على الخريطة ويبحث عنها: العنوان وساعات العمل والهاتف والتقييم والمراجعات والأسعار، مع خريطة تفاعلية.
+title_ja: 場所の調査
+description_ja: 地図上である地点の近くの場所を探して調べます:住所、営業時間、電話、評価、レビュー、価格を、インタラクティブな地図とともに。
+title_zh: 地点调研
+description_zh: 在地图上查找某位置附近的地点并调研:地址、营业时间、电话、评分、评价、价格,附交互式地图。
 ---
 Research places around a location like a local guide who checks facts.
 

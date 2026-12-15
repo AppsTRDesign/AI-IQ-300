@@ -22,13 +22,13 @@ export default function EditorPane() {
   }, [tab?.id, tab?.path]);
 
   return (
-    <section className="flex min-w-0 flex-1 flex-col border-l border-line lg:max-w-[55%]">
+    <section className="flex min-w-0 flex-1 flex-col border-s border-line lg:max-w-[55%]">
       <div className="scroll-thin flex items-center overflow-x-auto border-b border-line bg-panel">
         {editor.tabs.map((x) => {
           const dirty = x.path && x.content !== x.saved;
           return (
             <div key={x.id} onClick={() => useStore.setState((s) => ({ editor: { ...s.editor, active: x.id } }))}
-              className={`flex shrink-0 cursor-pointer items-center gap-1.5 border-r border-line px-3 py-1.5 text-xs ${x.id === editor.active ? "bg-bg" : "text-muted"}`}>
+              className={`flex shrink-0 cursor-pointer items-center gap-1.5 border-e border-line px-3 py-1.5 text-xs ${x.id === editor.active ? "bg-bg" : "text-muted"}`}>
               <span className="font-mono">{(x.path || x.title || "").split("/").pop()}{dirty ? " •" : ""}</span>
               <button onClick={(e) => { e.stopPropagation(); closeBuffer(x.id); }} className="rounded hover:bg-active"><X size={12} /></button>
             </div>

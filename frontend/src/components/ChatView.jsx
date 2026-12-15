@@ -39,7 +39,7 @@ function ChangePreview({ p }) {
           {t(`preview_${p.kind}`)}</span>
         <span className="min-w-0 truncate font-mono text-muted" title={p.path}>{p.path}</span>
         {!p.binary && <span className="font-mono tabular-nums"><span className="text-ok">+{p.added}</span> <span className="text-danger">−{p.removed}</span></span>}
-        {p.diff && <button onClick={() => setFull(!full)} className="ml-auto text-accent hover:underline">{t(full ? "preview_collapse" : "preview_expand")}</button>}
+        {p.diff && <button onClick={() => setFull(!full)} className="ms-auto text-accent hover:underline">{t(full ? "preview_collapse" : "preview_expand")}</button>}
       </div>
       {p.binary ? <div className="rounded-xl bg-elev p-2.5 text-xs text-muted">{t("preview_binary")}</div>
         : p.diff ? <DiffView diff={p.diff} height={full ? "max-h-[70vh]" : "max-h-72"} />
@@ -134,10 +134,10 @@ function SteerMessage({ m }) {
   });
   return (
     <div className="msg flex flex-col items-end gap-1" data-mid={m.id}>
-      <div className="max-w-[90%] overflow-hidden rounded-2xl rounded-br-md border border-accent/35 bg-accent-soft/50 sm:max-w-[80%]">
+      <div className="max-w-[90%] overflow-hidden rounded-2xl rounded-ee-md border border-accent/35 bg-accent-soft/50 sm:max-w-[80%]">
         <div className="flex items-center gap-1.5 border-b border-accent/20 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-accent">
           <CornerDownRight size={12} />{t("steer_label")}
-          <span className={`ml-auto flex items-center gap-1 rounded-full px-1.5 py-px text-[10px] normal-case tracking-normal ${applied ? "bg-ok/15 text-ok" : "bg-accent/15 text-accent"}`}>
+          <span className={`ms-auto flex items-center gap-1 rounded-full px-1.5 py-px text-[10px] normal-case tracking-normal ${applied ? "bg-ok/15 text-ok" : "bg-accent/15 text-accent"}`}>
             {applied ? <><Check size={10} />{t("steer_state_applied")}</> : <><Loader2 size={10} className="animate-spin" />{t("steer_state_waiting")}</>}
           </span>
         </div>
@@ -173,7 +173,7 @@ const Message = memo(function Message({ m, last }) {
         {atts.length > 0 && <div className="flex max-w-[90%] flex-wrap justify-end gap-1.5">{atts.map((a, i) => <FileChip key={i} file={a} compact />)}</div>}
         <SentChips chips={chips} />
         {body && (
-          <Collapsible className="msg-body max-w-[90%] rounded-3xl rounded-br-lg bg-hover px-4 py-2.5 sm:max-w-[80%]">
+          <Collapsible className="msg-body max-w-[90%] rounded-3xl rounded-ee-lg bg-hover px-4 py-2.5 sm:max-w-[80%]">
             <Markdown text={body} mentions />
           </Collapsible>
         )}
@@ -234,7 +234,7 @@ function SelectBar({ messages }) {
   const all = sel.size === ids.length && ids.length > 0;
   return (
     <div className="sticky top-2 z-20 mb-3 flex flex-wrap items-center gap-1.5 rounded-2xl border border-line bg-elev/95 px-3 py-2 text-[12.5px] shadow-lg backdrop-blur">
-      <span className="mr-auto font-medium">{t("selected_n", { n: sel.size })}</span>
+      <span className="me-auto font-medium">{t("selected_n", { n: sel.size })}</span>
       <button onClick={() => useStore.setState({ msgSel: all ? new Set() : new Set(ids) })} className="rounded-lg px-2 py-1 hover:bg-hover">{t(all ? "select_none" : "select_all")}</button>
       <button onClick={() => st.deleteMessages(false)} disabled={!sel.size}
         className="flex items-center gap-1 rounded-lg bg-danger/10 px-2 py-1 font-medium text-danger hover:bg-danger/20 disabled:opacity-40"><Trash2 size={13} />{t("delete_selected")}</button>
@@ -294,7 +294,7 @@ function SelectionAsk({ root }) {
     <div ref={box} style={{ left, top: Math.max(8, sel.y - 8) }} onMouseDown={(e) => { if (!commenting) e.preventDefault(); }}
       className="fade-in fixed z-50 -translate-x-1/2 -translate-y-full">
       {commenting ? (
-        <div className="flex w-[min(360px,90vw)] items-center gap-1.5 rounded-2xl border border-line bg-elev p-1.5 pl-3 shadow-xl">
+        <div className="flex w-[min(360px,90vw)] items-center gap-1.5 rounded-2xl border border-line bg-elev p-1.5 ps-3 shadow-xl">
           <input autoFocus value={comment} onChange={(e) => setComment(e.target.value)} placeholder={t("quote_comment_ph")}
             onKeyDown={(e) => { if (e.key === "Enter") add(); }} className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-subtle" />
           <button onClick={add} title={t("add_to_chat")} className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-fg text-bg"><Check size={14} /></button>
@@ -302,7 +302,7 @@ function SelectionAsk({ root }) {
       ) : (
         <div className="flex items-center overflow-hidden rounded-xl border border-line bg-elev text-[12.5px] shadow-xl">
           <button onClick={add} className="flex items-center gap-1.5 px-2.5 py-1.5 font-medium hover:bg-hover"><MessageSquarePlus size={14} />{t("add_to_chat")}</button>
-          <span className="h-5 border-l border-line" />
+          <span className="h-5 border-s border-line" />
           <button onClick={() => setCommenting(true)} className="px-2.5 py-1.5 text-muted hover:bg-hover hover:text-fg">{t("add_comment")}</button>
         </div>
       )}
@@ -383,7 +383,7 @@ function LiveNote({ text, thought = false }) {
     if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
   };
   return (
-    <div className="-mt-0.5 mb-1 ml-[7px] flex gap-2 border-l border-line py-1 pl-[17px]">
+    <div className="-mt-0.5 mb-1 ms-[7px] flex gap-2 border-s border-line py-1 ps-[17px]">
       <Icon size={13} className={`mt-[5px] shrink-0 ${thought ? "text-accent/70" : "text-subtle"}`} />
       <div ref={box} onScroll={long ? onScroll : undefined}
         className={`note-md min-w-0 flex-1 ${thought ? "note-thought" : ""} ${long ? "note-tail scroll-thin" : ""}`}>
@@ -410,7 +410,7 @@ function LiveThinking({ text }) {
     if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 28;
   };
   return (
-    <div className="-mt-0.5 mb-1 ml-[7px] flex gap-2 border-l border-line py-1 pl-[17px]">
+    <div className="-mt-0.5 mb-1 ms-[7px] flex gap-2 border-s border-line py-1 ps-[17px]">
       <Brain size={13} className="mt-[7px] shrink-0 animate-pulse text-accent/70" />
       <div ref={box} onScroll={onScroll} className="think-live note-md min-w-0 flex-1">
         <ThinkText text={shown.trim()} live />

@@ -86,6 +86,26 @@ T = {
                  "llama.cpp llama-server (local chat KV cache on disk; ~25 MB)"),
     "agents": ("Kodlama ajanları (Codex CLI, Claude Code, Antigravity CLI)",
                "Coding agents (Codex CLI, Claude Code, Antigravity CLI)"),
+    "agent.codex": ("Codex CLI (OpenAI)", "Codex CLI (OpenAI)"),
+    "agent.claude": ("Claude Code (Anthropic)", "Claude Code (Anthropic)"),
+    "agent.agy": ("Antigravity CLI (Google)", "Antigravity CLI (Google)"),
+    "agent_bundled": ("{n} {owner} uygulamasının içinde geliyor ({p}); onu bozmamak için silinmedi. Bu kopyayı "
+                      "kaldırmak için {owner} uygulamasını Windows Ayarlar > Uygulamalar'dan kaldırın.",
+                      "{n} comes inside the {owner} app ({p}); it was not deleted so that app keeps working. To remove "
+                      "this copy, uninstall {owner} in Windows Settings > Apps."),
+    "wsl_kernel": ("WSL 2 çekirdeği eksik ya da eski: 'wsl --update' çalıştırılıyor (yönetici izni ister). "
+                   "Dağıtımlarınız ve içindeki veriler olduğu gibi kalır.",
+                   "The WSL 2 kernel is missing or old: running 'wsl --update' (asks for administrator permission). "
+                   "Your distros and their data stay as they are."),
+    "wsl_kernel_fail": ("WSL 2 çekirdeği güncellenemedi: yönetici PowerShell'de 'wsl --update' çalıştırıp sihirbazı "
+                        "yeniden açın.", "The WSL 2 kernel could not be updated: run 'wsl --update' in an administrator "
+                        "PowerShell and open the wizard again."),
+    "docker_wait": ("Docker Desktop açılıyor, motorun hazır olması bekleniyor (ilk açılışta en çok 5 dakika)",
+                    "Opening Docker Desktop and waiting for its engine (up to 5 minutes the first time)"),
+    "docker_down": ("Docker Desktop kurulu ama motoru açılmadı: Docker Desktop'ı bir kez açıp koşullarını kabul edin, "
+                    "sonra modül yöneticisinden SearXNG'yi yeniden kurun.",
+                    "Docker Desktop is installed but its engine did not start: open Docker Desktop once and accept its "
+                    "terms, then install SearXNG again from the module manager."),
     "agents_signin": ("giriş: uygulamada Ayarlar > Sağlayıcılar > Abonelik ajanları",
                       "sign in: in the app, Settings > Providers > Subscription agents"),
     "searxng": ("SearXNG (kendi bilgisayarınızda özel web arama motoru, 127.0.0.1:8888)",
@@ -276,6 +296,16 @@ def fmt(sec: float) -> str:
     return f"{sec // 60:d}:{sec % 60:02d}" if sec < 3600 else f"{sec // 3600}:{sec % 3600 // 60:02d}:{sec % 60:02d}"
 
 
+def _bytes(num: str, unit: str | None) -> float:
+    """"15,3" + "MB" -> bytes (pip / winget / docker print KB, MB, GB, with or without "i")."""
+    try:
+        n = float(num.replace(",", "."))
+    except ValueError:
+        return 0.0
+    u = (unit or "B").upper().replace("I", "")
+    return n * {"B": 1, "KB": 1e3, "MB": 1e6, "GB": 1e9}.get(u, 1)
+
+
 def banner() -> None:
     ver = (ROOT / "VERSION").read_text(encoding="utf-8").strip() if (ROOT / "VERSION").exists() else ""
     line = "─" * (WIDTH - 2)
@@ -306,6 +336,10 @@ class UI:
         self.drawn = False
         self.err = self.last = self.item = self.package = ""
         self.sub = self.part = 0.0
+        # bytes of this step's downloads as the tools themselves print them (pip --progress-bar raw, winget's
+        # "12 MB / 600 MB", docker pull layers): file or layer -> [received, size]. Empty: the tool printed none.
+        self.dl: dict[str, list[float]] = {}
+        self.count = (0, 0)  # pip: requirements resolved / requirements in the file
         self.history_file = LOG_DIR / "durations.json"
         try:
             data = json.loads(self.history_file.read_text(encoding="utf-8"))
@@ -331,11 +365,31 @@ class UI:
                     self.package, self.package_t, self.part = label, time.monotonic(), 0.0
             elif text.lstrip().startswith(("Installing collected", "Successfully installed", "Collecting ", "Using cached")):
                 self.package, self.part = "", 0.0
-            if m := re.search(r"(?<![\d.])(\d{1,3}(?:\.\d+)?)\s*%", text):
+            if size := re.search(r"^Downloading\s+\S+\s+\((\d+(?:\.\d+)?)\s*([kMG]?B)\)", text.strip()):
+                self.dl.setdefault(self.package, [0.0, 0.0])[1] = _bytes(size[1], size[2])  # pip: "x.whl (15.3 MB)"
+            layer = re.search(r"^([0-9a-f]{12}): (Downloading|Download complete|Pull complete|Extracting)", text.strip())
+            if m := re.search(r"(\d+(?:[.,]\d+)?)\s*([KMG]i?B)?\s*/\s*(\d+(?:[.,]\d+)?)\s*([KMG]i?B)", text, re.I):
+                cur, size = _bytes(m[1], m[2] or m[4]), _bytes(m[3], m[4])
+                if size:
+                    self.part = min(1.0, cur / size)
+                    key = layer[1] if layer else self.package or self.item
+                    self.dl[key] = [min(cur, size), size]
+            elif layer and layer[2] in ("Download complete", "Pull complete") and layer[1] in self.dl:
+                self.dl[layer[1]][0] = self.dl[layer[1]][1]
+            elif m := re.search(r"(?<![\d.])(\d{1,3}(?:\.\d+)?)\s*%", text):
                 self.part = min(1.0, float(m[1]) / 100)
-            elif m := re.search(r"(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)\s*[KMG]i?B", text, re.I):
-                if float(m[2]):
-                    self.part = min(1.0, float(m[1]) / float(m[2]))
+
+    def raw_progress(self, cur: int, size: int) -> None:
+        """pip --progress-bar raw: "Progress <received> of <size>" for the file being downloaded."""
+        with self.lock:
+            if size:
+                self.dl[self.package or self.item] = [float(min(cur, size)), float(size)]
+                self.part = min(1.0, cur / size)
+
+    def dl_bytes(self) -> tuple[float, float]:
+        """(received, known size) of this step's downloads so far, in bytes."""
+        with self.lock:
+            return sum(v[0] for v in self.dl.values()), sum(v[1] for v in self.dl.values())
 
     def finish(self, code: int) -> None:
         with self.lock:
@@ -458,6 +512,7 @@ class UI:
                     self.cur_t, self.sub, self.last = time.monotonic(), 0.0, ""
                     self.cur = s
                     self.err = ""
+                    self.dl, self.count = {}, (0, 0)
                 self.line(f"== {tr(s.key)}")
                 try:
                     res = s.fn(self)
@@ -465,8 +520,13 @@ class UI:
                 except (StepError, OSError) as e:
                     s.state, s.note = "fail", str(e)
                 if s.state in ("warn", "fail"):
-                    if self.err and self.err not in s.note and s.key not in ("agents", "wsl"):
-                        s.note = (s.note + " · " + self.err).strip(" ·")
+                    # the tool's last error line, once (a note that already says it is not repeated)
+                    err = re.sub(r"^\[(WARN|ERROR)\]\s*", "", self.err or "").strip()
+                    if err and not s.key.startswith(("agent", "wsl")) and err not in s.note \
+                            and re.sub(r"^\[(WARN|ERROR)\]\s*", "", s.note or "") not in err:
+                        s.note = (s.note + " · " + err).strip(" ·")
+                    elif err and s.note and re.sub(r"^\[(WARN|ERROR)\]\s*", "", s.note) in err:
+                        s.note = err
                     self.line(f"[{s.state}] {tr(s.key)} | {s.note or self.err}")
                 s.secs = time.monotonic() - self.cur_t
                 with self.lock:
@@ -505,6 +565,8 @@ def sh(ui: UI, argv: list[str], *, cwd: Path = ROOT, total_lines: int = 0, count
         label = "npm · " + argv[argv.index("--global") + 1]
     elif Path(argv[0]).stem.lower() == "docker":
         label = "docker " + " ".join(argv[1:3])
+    elif Path(argv[0]).stem.lower() in ("powershell", "pwsh", "wsl"):
+        label = "wsl --update" if "--update" in " ".join(argv) else " ".join(argv[:3])
     elif "-m" in argv:
         label = " ".join(argv[2:5]) if argv[2] != "venv" else "python · venv"
         if "requirements.txt" in argv:
@@ -514,8 +576,6 @@ def sh(ui: UI, argv: list[str], *, cwd: Path = ROOT, total_lines: int = 0, count
     estimate = ui.cur.weight
     if label == "pip install --upgrade":
         estimate = 15
-    elif ui.cur.key == "agents":
-        estimate /= max(1, len(AGENTS))
     ui.begin(label, estimate)
     ui.err = ""
     try:
@@ -571,12 +631,16 @@ def consume(ui, p, total_lines, count):
                     ui._logged = int(ui.sub * 20)
                     ui.log.write(f"{int(ui.sub * 100):3d}% {detail.strip()}\n")
                 continue
+            if m := re.match(r"^Progress (\d+) of (\d+)\s*$", part):  # pip --progress-bar raw: bytes, not logged
+                ui.raw_progress(int(m[1]), int(m[2]))
+                continue
             ui.observe(part)
             ui.line(part)
             if ERR_LINE.search(part) or part.startswith(("[WARN]", "[ERROR]", "npm error")) or re.match(r"^\w+(Error|Exception):", part):
                 ui.err = part.strip()
             if total_lines and count and count.search(part):
                 seen += 1
+                ui.count = (min(seen, total_lines), total_lines)
                 ui.sub = min(0.90, seen / total_lines * 0.70)
                 if not ui.package:
                     ui.part = ui.sub
@@ -853,8 +917,9 @@ def step_pip(ui: UI) -> str:
     reqs = [ln for ln in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
             if ln.strip() and not ln.lstrip().startswith("#")]
     # offline: --no-index passes when everything is already installed and names the first missing package if not
+    # --progress-bar raw: "Progress <bytes> of <size>" per file, so the wizard shows real bytes and the real total
     code = _again(ui, lambda: sh(ui, [str(VENV_PY), "-m", "pip", "install", "-r", "requirements.txt", *PIP_NET,
-                                      *(["--no-index"] if OFFLINE else [])],
+                                      "--progress-bar", "raw", *(["--no-index"] if OFFLINE else [])],
                                  total_lines=len(reqs), count=re.compile(r"^(Collecting|Requirement already satisfied)\b")))
     if code != 0:
         raise _fail(ui, "pip install -r requirements.txt")
@@ -896,11 +961,64 @@ def step_npm(ui: UI) -> str:
 
 
 # Each CLI must actually launch. An orphaned npm shim is not an installation.
+# (name, command, winget id, npm package); each one is its own module "agent.<command>" (2026-12-16).
 AGENTS = (
     ("Codex CLI", "codex", "OpenAI.Codex", "@openai/codex"),
     ("Claude Code", "claude", "Anthropic.ClaudeCode", "@anthropic-ai/claude-code"),
     ("Antigravity CLI", "agy", "Google.AntigravityCLI", None),
 )
+AGENT_MOD = {a[1]: f"agent.{a[1]}" for a in AGENTS}
+AGENT_DEFAULT = ("agent.codex", "agent.claude", "agent.agy")  # what the older single "agents" module meant
+AGENT_MB = {"codex": 60, "claude": 70, "agy": 40}  # download of one install (npm / winget), MB
+
+
+def agent_spec(cmd: str) -> tuple:
+    return next(a for a in AGENTS if a[1] == cmd)
+
+
+# Desktop apps that carry their own copy of a CLI (user decision 2026-12-16): while such an app is there, its agent
+# counts as installed and is never removed here; without it, the module installs and removes like any other.
+DESKTOP = {"codex": ("ChatGPT", ("OpenAI/Codex/bin/*/codex.exe",)),
+           "claude": ("Claude", ("Programs/Claude*/**/claude-code/*/*/claude.exe",)),
+           "agy": ("Antigravity", ("Programs/Antigravity*/bin/agy.exe", "Programs/Antigravity*/resources/app/bin/agy.exe"))}
+
+
+def cli_origin(path: Path) -> tuple[str, str]:
+    """Where a found CLI comes from: (kind, owner app). kind: npm · winget · native (its own installer, ~/.local/bin)
+    · app (inside a desktop app: ChatGPT's Codex, the Claude app's Claude Code ... - never deleted here) · other."""
+    p = str(path).replace("/", "\\").lower()
+    if "\\openai\\codex\\bin\\" in p:
+        return "app", "ChatGPT"
+    if "\\claude\\claude-code\\" in p or "anthropicpbc.claude_" in p or "\\packages\\claude_" in p:
+        return "app", "Claude"
+    if "\\winget\\" in p:
+        return "winget", ""
+    if path.suffix.lower() in (".cmd", ".ps1") or "\\npm\\" in p or "\\node_modules\\" in p:
+        return "npm", ""
+    if path.parent == Path.home() / ".local" / "bin":
+        return "native", ""
+    # any other program folder (%LOCALAPPDATA%\Programs\<app>, Program Files\<app>, WindowsApps): a desktop app's copy
+    if m := re.search(r"\\(?:appdata\\local\\programs|program files(?: \(x86\))?|windowsapps)\\([^\\]+)\\", p):
+        owner = str(path).replace("/", "\\")[m.start(1):m.end(1)]  # same indices: p is this string, lower-cased
+        return "app", owner.split("_")[0].replace("OpenAI.", "")
+    return "other", ""
+
+
+def cli_copies(cmd: str, wid: str) -> list[tuple[Path, str, str]]:
+    """Every copy of a CLI on this computer (a file check, nothing is run): (path, kind, owner), one per real file."""
+    out, seen = [], set()
+    for path in cli_candidates(cmd, wid):
+        try:
+            if not path.is_file():
+                continue
+            real = path.resolve()
+        except OSError:
+            continue
+        if real in seen:
+            continue
+        seen.add(real)
+        out.append((path, *cli_origin(path)))
+    return out
 
 
 def cli_candidates(cmd, wid):
@@ -921,8 +1039,12 @@ def cli_candidates(cmd, wid):
         yield from (local / "OpenAI/Codex/bin").glob("*/codex.exe")
     if cmd == "claude":
         yield from (roaming / "Claude/claude-code").glob("*/*/claude.exe")
-        yield from (local / "Packages").glob("AnthropicPBC.Claude_*/LocalCache/Roaming/Claude/claude-code/*/*/claude.exe")
-    for base in (local / "Microsoft/WinGet/Packages", dirs[3].parent / "Packages"):
+        for pkg in ("AnthropicPBC.Claude_*", "Claude_*"):  # the Claude app (MSIX) keeps its own copy
+            yield from (local / "Packages").glob(f"{pkg}/LocalCache/Roaming/Claude/claude-code/*/*/claude.exe")
+    if os.name == "nt":
+        for pattern in DESKTOP.get(cmd, ("", ()))[1]:  # a desktop app's own copy
+            yield from local.glob(pattern)
+    for base in (local / "Microsoft/WinGet/Packages", dirs[3].parent / "Packages") if wid else ():
         yield from base.glob(f"{wid}_*/**/{cmd}.exe")
     if not prefix and cmd != "agy":
         try:
@@ -950,39 +1072,41 @@ def find_cli(cmd, wid):
     return None
 
 
-def step_agents(ui: UI) -> str:
-    failed, ready = [], []
-    for i, (name, cmd, wid, package) in enumerate(AGENTS):
-        ui.sub = i / len(AGENTS)
-        found = find_cli(cmd, wid)
-        attempts = []
-        if package and shutil.which("npm.cmd"):
-            attempts.append([_npm(), "install", "--global", package, "--no-fund", "--no-audit"])
-        if shutil.which("winget"):
-            attempts.append(["winget", "install", "--id", wid, "--exact", "--source", "winget",
-                             "--silent", "--disable-interactivity", "--accept-source-agreements",
-                             "--accept-package-agreements"])
-        reasons = []
-        for argv in attempts:
-            if found or OFFLINE:
-                break
-            code = sh(ui, argv)
-            found = find_cli(cmd, wid)
-            if not found:
-                detail = ui.err or ("--version failed" if not code else ui.last)
-                reasons.append(f"{Path(argv[0]).name} ({code}) {detail}")
-                if code == 0:  # Avoid installing a second copy after a successful package operation.
-                    break
+def step_agent(ui: UI, cmd: str) -> str:
+    """One coding agent (its own module): npm first, then WinGet; it counts only when `<cmd> --version` answers."""
+    name, _, wid, package = agent_spec(cmd)
+    me = ui.cur
+    found = find_cli(cmd, wid)
+    if not found and OFFLINE:
+        me.note = tr("offline")
+        return "warn"
+    attempts = []
+    if package and shutil.which("npm.cmd" if os.name == "nt" else "npm"):
+        attempts.append([_npm(), "install", "--global", package, "--no-fund", "--no-audit"])
+    if wid and os.name == "nt" and shutil.which("winget"):
+        attempts.append(["winget", "install", "--id", wid, "--exact", "--source", "winget",
+                         "--silent", "--disable-interactivity", "--accept-source-agreements",
+                         "--accept-package-agreements"])
+    reasons = []
+    for i, argv in enumerate(attempts):
         if found:
-            path, version = found
-            ui.line(f"[OK] {name} | {version} | {path}")
-            ready.append(f"{name} · {version} · {path}")
-            os.environ["PATH"] = str(path.parent) + os.pathsep + os.environ["PATH"]
-        else:
-            reason = tr("offline") if OFFLINE else " / ".join(reasons) or "npm / WinGet unavailable"
-            failed.append(f"{name}: {reason}")
-    ui.cur.note = "\n    " + "\n    ".join(ready + failed)
-    return "warn" if failed else "ok"
+            break
+        ui.sub = i / max(1, len(attempts))
+        code = sh(ui, argv)
+        found = find_cli(cmd, wid)
+        if not found:
+            detail = ui.err or ("--version failed" if not code else ui.last)
+            reasons.append(f"{Path(argv[0]).name} ({code}) {detail}")
+            if code == 0:  # Avoid installing a second copy after a successful package operation.
+                break
+    if found:
+        path, version = found
+        ui.line(f"[OK] {name} | {version} | {path}")
+        me.note = f"{version} · {path}"
+        os.environ["PATH"] = str(path.parent) + os.pathsep + os.environ["PATH"]
+        return "ok"
+    me.note = " / ".join(reasons) or "npm / WinGet unavailable"
+    return "warn"
 
 
 def step_build(ui: UI) -> str:
@@ -1173,6 +1297,14 @@ def searxng_ok() -> bool:
 SX_BACKEND = ["auto"]  # "docker" when the Docker module is chosen, else auto (Docker when it runs, else WSL)
 
 
+def sx_backend() -> str:
+    """How this app's SearXNG runs: docker · wsl · "" (not installed)."""
+    try:
+        return str(json.loads((SX_DIR / "state.json").read_text(encoding="utf-8")).get("backend") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
 def sx_installed() -> bool:
     """Installed by this app (data/searxng/state.json). It runs only while the app runs, so "answers now" is not
     the test (the app starts it again by itself)."""
@@ -1182,15 +1314,80 @@ def sx_installed() -> bool:
         return False
 
 
+KERNEL_GONE = re.compile(r"kernel file is not found|requires an update to its kernel component|"
+                         r"çekirdek dosyası bulunamadı|çekirdek bileşenine yönelik bir güncelleştirme", re.I)
+
+
+def wsl_kernel_missing() -> bool:
+    """WSL 2 is there but its kernel is not (measured 2026-12-16: after Docker Desktop's install/removal `wsl --status`
+    said "The WSL 2 kernel file is not found" and every distro, Docker and SearXNG stopped working)."""
+    exe = shutil.which("wsl.exe") if os.name == "nt" else ""
+    if not exe:
+        return False
+    try:
+        r = subprocess.run([exe, "--status"], capture_output=True, timeout=40, env={**os.environ, "WSL_UTF8": "1"})
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    raw = (r.stdout or b"") + (r.stderr or b"")
+    text = raw.decode("utf-16-le", "replace") if raw.count(b"\x00") > len(raw) // 4 else raw.decode("utf-8", "replace")
+    return bool(KERNEL_GONE.search(text.replace("\x00", "")))
+
+
+def ensure_wsl_kernel(ui: UI) -> bool:
+    """`wsl --update` (UAC) when the kernel is missing. Distros and their data are not touched."""
+    if not wsl_kernel_missing():
+        return True
+    ui.line(tr("wsl_kernel"))
+    for args in ("'--update'", "'--update','--web-download'"):
+        sh(ui, ["powershell", "-NoProfile", "-Command",
+                f"Start-Process wsl.exe -ArgumentList {args} -Verb RunAs -Wait -WindowStyle Hidden"])
+        if not wsl_kernel_missing():
+            return True
+    return False
+
+
+def docker_engine(ui: UI, wait: int = 300) -> bool:
+    """Docker's engine answers, else Docker Desktop is opened and waited for (its first start takes minutes)."""
+    exe = _docker()
+    if not exe:
+        return False
+    if _docker_up(exe):
+        return True
+    app = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Docker" / "Docker" / "Docker Desktop.exe"
+    if os.name != "nt" or not app.is_file():
+        return False
+    ui.line(tr("docker_wait"))
+    ui.begin("Docker Desktop", wait)
+    subprocess.Popen([str(app)], creationflags=0x00000008 | 0x00000200)  # DETACHED_PROCESS | NEW_PROCESS_GROUP
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < wait:
+        ui.part = (time.monotonic() - t0) / wait
+        if _docker_up(exe):
+            ui.finish(0)
+            return True
+        time.sleep(3)
+    ui.finish(1)
+    return False
+
+
 def step_searxng(ui: UI) -> str:
-    """SearXNG in Docker or as a WSL2 Ubuntu service (backend/searxng_setup.py: PROGRESS lines -> live bar)."""
+    """SearXNG in Docker or as a WSL2 Ubuntu service (backend/searxng_setup.py: PROGRESS lines -> live bar).
+    Docker chosen or installed: Docker only (its engine is started and waited for; no silent switch to WSL, which
+    failed on 2026-12-16 with a missing WSL kernel while Docker had just been installed)."""
     me = next(s for s in ui.steps if s.key == "searxng")
     if OFFLINE:
         me.note = tr("offline")
         return "warn"
-    code = sh(ui, [str(VENV_PY), str(ROOT / "backend" / "searxng_setup.py"), "--backend", SX_BACKEND[0]])
+    backend = "docker" if SX_BACKEND[0] == "docker" or _docker() else SX_BACKEND[0]
+    if os.name == "nt" and not ensure_wsl_kernel(ui):  # both Docker Desktop and the WSL service need it
+        me.note = tr("wsl_kernel_fail")
+        return "warn"
+    if backend == "docker" and not docker_engine(ui):
+        me.note = tr("docker_down")
+        return "warn"
+    code = sh(ui, [str(VENV_PY), str(ROOT / "backend" / "searxng_setup.py"), "--backend", backend])
     if code != 0:
-        me.note = (ui.err or ui.last or f"exit {code}")[:160]
+        me.note = re.sub(r"^\[(WARN|ERROR)\]\s*", "", ui.err or ui.last or f"exit {code}")[:300]
         return "warn"
     me.note = SX_URL
     return "ok"
@@ -1211,6 +1408,9 @@ def step_docker(ui: UI) -> str:
             "--accept-source-agreements", "--accept-package-agreements"])
     if not _docker():
         me.note = tr("sx_restart")
+        return "warn"
+    if not ensure_wsl_kernel(ui):  # Docker Desktop runs on WSL 2: without its kernel the engine never starts
+        me.note = tr("wsl_kernel_fail")
         return "warn"
     return "ok"
 
@@ -1257,6 +1457,9 @@ def step_wsl(ui: UI) -> str:
     me = next(s for s in ui.steps if s.key == "wsl")
     if OFFLINE:
         me.note = tr("offline")
+        return "warn"
+    if not ensure_wsl_kernel(ui):
+        me.note = tr("wsl_kernel_fail")
         return "warn"
     code = sh(ui, [str(VENV_PY), str(ROOT / "backend" / "wsl_setup.py")])
     if code == 3:
@@ -1440,25 +1643,33 @@ def detect() -> dict:
             pass
     return {"core": VENV_PY.exists() and (FRONT / "node_modules" / "vite").is_dir(),
             "php": bool(_php_exe()) and (data / "bin/php.ini").is_file(), "wsl": (wsl_check() or {}) if nt else {},
-            "searxng": sx_installed(), "docker": bool(docker), "docker_up": bool(docker) and _docker_up(docker),
+            "searxng": sx_installed(), "searxng_backend": sx_backend(),
+            "docker": bool(docker), "docker_up": bool(docker) and _docker_up(docker),
             "docker_left": nt and not docker and (Path(os.environ.get("APPDATA", "")) / "Docker").is_dir(),
             "java_env": java_env, "mobile": mobile_check() if nt else {},
             "voices": any((data / "tts/piper").glob("*.onnx")), "tts": marked,
             "llamacpp": (data / "bin/llama.cpp/llama-server.exe").is_file(), "agents": agents_here()}
 
 
-def agents_here() -> list[str]:
-    """The coding agents (Codex CLI, Claude Code, Antigravity CLI) found on this computer: a file check, no run."""
-    found = []
+def agents_here() -> dict[str, dict]:
+    """The coding agents found on this computer (a file check, no run): command -> where it is and how it came.
+    desktop: the desktop app that carries its own copy (that agent is installed and not removed here)."""
+    found = {}
+    if os.name != "nt":
+        return found
     for name, cmd, wid, _ in AGENTS:
-        for path in cli_candidates(cmd, wid):
-            try:
-                if path.is_file():
-                    found.append(name)
-                    break
-            except OSError:
-                continue
+        copies = cli_copies(cmd, wid)
+        if not copies:
+            continue
+        app = next((c for c in copies if c[1] == "app"), None)
+        found[cmd] = {"name": name, "path": str(copies[0][0]), "kinds": sorted({c[1] for c in copies}),
+                      "desktop": app[2] if app else "", "desktop_path": str(app[0]) if app else ""}
     return found
+
+
+def agent_removable(info: dict | None) -> bool:
+    """Removable here only when no desktop app carries it (user decision 2026-12-16)."""
+    return bool(info) and not info.get("desktop")
 
 
 def _legacy(mods: set[str], names: list[str]) -> tuple[set[str], bool]:
@@ -1605,7 +1816,7 @@ def intact(key: str) -> bool:
         elif "light" in selected:
             selected = set(tr("tts_names").split()[:13 if "medium" in selected else 6])
         return bool(marked) and selected <= marked
-    if key in {"agents", "wsl", "java", "docker"}:
+    if key in {"agents", "wsl", "java", "docker"} or key.startswith("agent."):
         return False  # Re-probe external tools, never trust a stale record.
     if key == "searxng":
         return sx_installed()
@@ -1626,7 +1837,7 @@ def restore(steps, choices):
             continue
         if s.key == "build" and "npm" not in valid:
             continue
-        if s.key == "agents":
+        if s.key.startswith("agent"):
             continue
         stamp = fingerprint(s.key)
         if (done.get(s.key) == stamp or (s.key in {"venv", "tts", "voices", "llamacpp"}
@@ -1647,10 +1858,13 @@ def restore(steps, choices):
 # with a package manager is uninstalled with the same one. Never removable here: core, deps (the app itself) and wsl
 # (the Ubuntu distro holds the user's databases and sites - Windows' own "wsl --unregister" is the user's call).
 REMOVABLE = ("ffmpeg", "php", "searxng", "docker", "mobile.sdk", "mobile.emulator", "mobile.maestro", "java.env",
-             "voices", "llamacpp", "agents")
+             "voices", "llamacpp")
 
 
-def removable(mid: str) -> bool:
+def removable(mid: str, agents: dict | None = None) -> bool:
+    """agents: agents_here() - a coding agent a desktop app carries is not removable here."""
+    if mid.startswith("agent."):
+        return agents is None or agent_removable(agents.get(mid[6:]))
     return mid in REMOVABLE or mid.startswith("tts.")
 
 
@@ -1762,22 +1976,8 @@ def remove_module(ui, mid: str) -> str:
             me.note = tr("sx_restart")
             return "warn"
         return "ok"
-    if mid == "agents":
-        left = []
-        for name, cmd, wid, package in AGENTS:
-            if not find_cli(cmd, wid):
-                continue
-            if package and shutil.which("npm.cmd" if os.name == "nt" else "npm"):
-                sh(ui, [_npm(), "uninstall", "--global", package])
-            if find_cli(cmd, wid) and os.name == "nt" and shutil.which("winget"):
-                sh(ui, ["winget", "uninstall", "--id", wid, "--exact", "--silent", "--disable-interactivity",
-                        "--accept-source-agreements"])
-            if hit := find_cli(cmd, wid):
-                left.append(f"{name}: {hit[0]}")
-        if left:
-            me.note = "still here (installed another way): " + "; ".join(left)
-            return "warn"
-        return "ok"
+    if mid.startswith("agent."):
+        return remove_agent(ui, mid[6:])
     if mid == "java.env":
         jdk = app_jdk()
         if jdk:
@@ -1815,12 +2015,75 @@ def remove_module(ui, mid: str) -> str:
     raise StepError(f"{mid} cannot be removed here")
 
 
+def _rm_under(ui, p: Path, bases: list[Path]) -> bool:
+    """Deletes a file, a link or a folder only inside one of these folders (read-only files too)."""
+    try:
+        if not (p.exists() or p.is_symlink()):
+            return False
+        if not any(p.absolute().is_relative_to(b.absolute()) and p.absolute() != b.absolute() for b in bases):
+            raise StepError(f"refused: {p} is outside {', '.join(map(str, bases))}")
+        ui.line(f"  - {p}")
+        if p.is_dir() and not p.is_symlink():
+            shutil.rmtree(p, onexc=lambda fn, path, _e: (os.chmod(path, 0o700), fn(path)))
+        else:
+            p.unlink()
+        return True
+    except OSError as e:
+        ui.line(f"  ! {p}: {e}")
+        return False
+
+
+def remove_agent(ui, cmd: str) -> str:
+    """One coding agent, the way each copy came: npm uninstall, winget uninstall --force (a portable package winget
+    calls "modified" refuses without it; its folder, link and PATH entry go by hand if it still stays), the native
+    installer's ~/.local/bin copy. A desktop app's own copy (ChatGPT -> Codex, Claude -> Claude Code ...) is never
+    deleted. Sign-ins and settings (~/.codex, ~/.claude ...) stay."""
+    name, _, wid, package = agent_spec(cmd)
+    me = ui.cur
+    copies = cli_copies(cmd, wid)
+    kinds = {c[1] for c in copies}
+    local = Path(os.getenv("LOCALAPPDATA", Path.home() / "AppData/Local"))
+    if "npm" in kinds and package and shutil.which("npm.cmd" if os.name == "nt" else "npm"):
+        sh(ui, [_npm(), "uninstall", "--global", package])
+        roaming = Path(os.getenv("APPDATA", Path.home() / "AppData/Roaming")) / "npm"
+        for path, kind, _ in cli_copies(cmd, wid):  # a shim npm left behind (its package is gone)
+            if kind == "npm" and not (path.parent / "node_modules" / package).exists():
+                for ext in ("", ".cmd", ".ps1"):
+                    _rm_under(ui, path.with_name(cmd + ext), [roaming, path.parent])
+    if "winget" in kinds and wid and shutil.which("winget"):
+        sh(ui, ["winget", "uninstall", "--id", wid, "--exact", "--silent", "--force", "--disable-interactivity",
+                "--accept-source-agreements"])
+        pkgs = local / "Microsoft" / "WinGet" / "Packages"
+        for path, kind, _ in cli_copies(cmd, wid):
+            if kind != "winget":
+                continue
+            folder = next((p for p in [path, *path.parents] if p.parent == pkgs and p.name.startswith(wid + "_")), None)
+            if folder:
+                _rm_under(ui, folder, [pkgs])
+                _user_env(drop_path=str(folder))
+            _rm_under(ui, local / "Microsoft" / "WinGet" / "Links" / f"{cmd}.exe", [local / "Microsoft" / "WinGet" / "Links"])
+    if "native" in kinds:
+        _rm_under(ui, Path.home() / ".local" / "bin" / f"{cmd}.exe", [Path.home() / ".local" / "bin"])
+        if cmd == "claude":  # the native installer's versions (the settings in ~/.claude stay)
+            _rm_under(ui, Path.home() / ".local" / "share" / "claude", [Path.home() / ".local" / "share"])
+    refresh_path()
+    left = cli_copies(cmd, wid)
+    app = [c for c in left if c[1] == "app"]
+    other = [c for c in left if c[1] != "app"]
+    notes = [tr("agent_bundled", n=name, owner=c[2], p=c[0]) for c in app[:1]]
+    if other:
+        notes.append(("Kaldırılamayan kopya: " if LANG == "tr" else "Copy left: ") + "; ".join(str(c[0]) for c in other))
+    me.note = " ".join(notes) or name
+    return "warn" if left else "ok"
+
+
 def removal_steps(mods: list[str]) -> list:
     """Steps for the module manager, dependents first (the emulator before the SDK it lives in)."""
-    order = {"mobile.emulator": 0, "mobile.maestro": 0, "java.env": 0, "mobile.sdk": 1}
+    # SearXNG before Docker: its container is removed with Docker's own command
+    order = {"mobile.emulator": 0, "mobile.maestro": 0, "java.env": 0, "searxng": 0, "mobile.sdk": 1, "docker": 1}
     out = []
     for mid in sorted((m for m in mods if removable(m)), key=lambda m: (order.get(m, 0), m)):
-        out.append(Step(f"rm:{mid}", 120 if mid in ("docker", "agents", "ffmpeg", "php") else 20,
+        out.append(Step(f"rm:{mid}", 120 if mid in ("docker", "ffmpeg", "php") else 40 if mid.startswith("agent.") else 20,
                         lambda ui, m=mid: remove_module(ui, m)))
     return out
 
@@ -1836,10 +2099,11 @@ def build_plan(chosen: set[str], profile: str = "ultimate") -> tuple[list, dict,
              Step("browser", 90, step_browser), Step("npm", 120, step_npm), Step("build", 45, step_build),
              Step("llamacpp", 30, step_llamacpp), Step("voices", 90, step_voices), Step("tts", 900, step_tts), Step("mobile", 600, step_mobile),
              Step("java", 2, step_java), Step("wsl", 600, step_wsl), Step("docker", 600, step_docker),
-             Step("searxng", 300, step_searxng), Step("agents", 120, step_agents)]
+             Step("searxng", 300, step_searxng),
+             *(Step(AGENT_MOD[a[1]], 45, lambda ui, c=a[1]: step_agent(ui, c)) for a in AGENTS)]
     wanted = catalog.steps_for(chosen)
     if os.name != "nt":
-        wanted -= {"tools", "agents", "wsl", "llamacpp", "voices", "docker", "java"}
+        wanted -= {"tools", "wsl", "llamacpp", "voices", "docker", "java", *AGENT_MOD.values()}
     deps_step = next(s for s in steps if s.key == "deps")
     missing = [n for n in REQUIRED if not dep_version(n)]
     deps_step.weight = 75 * len(missing)
@@ -1877,7 +2141,7 @@ def build_plan(chosen: set[str], profile: str = "ultimate") -> tuple[list, dict,
     elif "wsl" in wanted:  # the weight follows the work left: a new Ubuntu, only packages, or only the settings
         have = (winfo or {}).get("have") or set()
         wsl_step.weight = 900 if not (winfo or {}).get("ubuntu") else 60 if {"php", "apache2", "mysql", "phpmyadmin"} <= have else 420
-    SX_BACKEND[0] = "auto"
+    SX_BACKEND[0] = "docker" if "docker" in wanted or _docker() else "auto"
     sx_step = next(s for s in steps if s.key == "searxng")
     if "searxng" in wanted and sx_installed():
         notes.append(f"[OK] SearXNG · {SX_URL}")
@@ -1886,13 +2150,11 @@ def build_plan(chosen: set[str], profile: str = "ultimate") -> tuple[list, dict,
                "MOBILE": str(int(mobile)), "WSL": str(int(wsl_step.state != "skip")),
                "SEARXNG": str(int("searxng" in wanted))}
     verified = []
-    if "agents" in wanted:
-        agents_step = next(s for s in steps if s.key == "agents")
-        for name, cmd, wid, _ in AGENTS:
-            if hit := find_cli(cmd, wid):
-                verified.append(f"[OK] {name} · {hit[1]} · {hit[0]}")
-        if len(verified) == len(AGENTS):
-            agents_step.state, agents_step.note = "skip", "verified"
+    for name, cmd, wid, _ in AGENTS:  # a chosen agent that already answers is not installed again
+        if AGENT_MOD[cmd] in wanted and (hit := find_cli(cmd, wid)):
+            verified.append(f"[OK] {name} · {hit[1]} · {hit[0]}")
+            step = next(s for s in steps if s.key == AGENT_MOD[cmd])
+            step.state, step.note = "skip", "verified"
     return steps, choices, verified, notes
 
 
@@ -1900,7 +2162,11 @@ def main() -> int:
     global OFFLINE
     if sys.argv[1:] == ["--check-extras"]:
         warnings = 0
+        mods = set((previous().get("choices") or {}).get("MODULES", "agents").split(","))
+        picked = set(catalog.expand(mods))
         for name, cmd, wid, _ in AGENTS:
+            if AGENT_MOD[cmd] not in picked:
+                continue
             hit = find_cli(cmd, wid)
             if hit:
                 print(f"[OK] {name} · {hit[1]} · {hit[0]}")
@@ -1979,7 +2245,7 @@ def main() -> int:
         print(" " + n)
     wanted = catalog.steps_for(chosen)
     if os.name != "nt":
-        wanted -= {"tools", "agents", "wsl", "llamacpp", "voices", "docker", "java"}
+        wanted -= {"tools", "wsl", "llamacpp", "voices", "docker", "java", *AGENT_MOD.values()}
     state = restore(steps, choices)
     pending = [s for s in steps if s.state == "wait"]
     if pending:

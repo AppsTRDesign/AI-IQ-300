@@ -225,12 +225,12 @@ export default function LogoMaker() {
           <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
             <span className="text-muted">{t("lm_preview_bg")}</span>
             {["check", "white", "dark"].map((b) => <button key={b} onClick={() => setBg(b)} className={`rounded-md px-2 py-0.5 ${bg === b ? "bg-active font-medium" : "text-muted hover:bg-hover"}`}>{label(`bg_${b}`)}</button>)}
-            {saved && <span className="ml-auto text-ok">✓ {t("vl_saved", { path: saved })}</span>}
+            {saved && <span className="ms-auto text-ok">✓ {t("vl_saved", { path: saved })}</span>}
           </div>
           {variants.length > 0 && (
             <div className="grid gap-2 sm:grid-cols-3">
               {variants.map((v, i) => (
-                <button key={i} onClick={() => apply(v)} className="rounded-xl border border-line p-2.5 text-left hover:border-accent/60 hover:bg-hover">
+                <button key={i} onClick={() => apply(v)} className="rounded-xl border border-line p-2.5 text-start hover:border-accent/60 hover:bg-hover">
                   <div className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full" style={{ background: v.colors.primary }} /><span className="h-3 w-3 rounded-full" style={{ background: v.colors.secondary }} />
                     <b className="truncate" style={{ fontFamily: FONT_CSS[v.font] }}>{v.name}</b></div>
                   <div className="mt-1 text-[11.5px] leading-snug text-muted">{v.why}</div>

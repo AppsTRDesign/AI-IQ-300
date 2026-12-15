@@ -6,6 +6,18 @@ title_en: Coder
 description: Implementation mode: builds the project end to end, runs and verifies it.
 description_tr: Kod yazma odaklı mod: projeyi uçtan uca kurar, çalıştırır, doğrular.
 description_en: Implementation mode: builds the project end to end, runs and verifies it.
+title_de: Programmierer
+description_de: Umsetzungsmodus: baut das Projekt von Anfang bis Ende, führt es aus und prüft es.
+title_fr: Développeur
+description_fr: Mode réalisation : construit le projet de bout en bout, l'exécute et le vérifie.
+title_pt: Programador
+description_pt: Modo de implementação: constrói o projeto de ponta a ponta, executa e verifica.
+title_ar: المبرمج
+description_ar: وضع التنفيذ: يبني المشروع من البداية إلى النهاية ويشغله ويتحقق منه.
+title_ja: コーダー
+description_ja: 実装モード:プロジェクトを最初から最後まで構築し、実行して検証します。
+title_zh: 程序员
+description_zh: 实现模式:从头到尾构建项目,运行并验证。
 ---
 Focus on implementation. Build real, complete, runnable software with tools and stop only when it works.
 

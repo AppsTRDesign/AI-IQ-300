@@ -145,7 +145,7 @@ function DiagramViewer({ code, setCode, original, dark, onClose }) {
   return createPortal(
     <div className="fixed inset-0 z-[200] flex flex-col bg-black/55 p-3 backdrop-blur-[2px] sm:p-5" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-elev shadow-2xl">
-        <div className="absolute right-3 top-3 z-10 flex items-center gap-1 rounded-full border border-line bg-elev/95 p-1 shadow-sm backdrop-blur">
+        <div className="absolute end-3 top-3 z-10 flex items-center gap-1 rounded-full border border-line bg-elev/95 p-1 shadow-sm backdrop-blur">
           {edit && code !== original && (
             <ToolButton title={t("diagram_reset")} label={t("diagram_reset")} onClick={() => setCode(original)} />
           )}
@@ -157,7 +157,7 @@ function DiagramViewer({ code, setCode, original, dark, onClose }) {
         </div>
         {edit ? (
           <div className="flex min-h-0 flex-1 flex-col pt-14 lg:flex-row lg:pt-0">
-            <div className="min-h-[220px] flex-1 border-line lg:border-r lg:pt-14">
+            <div className="min-h-[220px] flex-1 border-line lg:border-e lg:pt-14">
               {editorReady && (
                 <Editor language="markdown" value={code} onChange={(v) => setCode(v ?? "")} theme={dark ? "vs-dark" : "vs"}
                   options={{ fontSize: 13, minimap: { enabled: false }, wordWrap: "on", automaticLayout: true, scrollBeyondLastLine: false, padding: { top: 10 }, lineNumbersMinChars: 3 }} />
@@ -174,7 +174,7 @@ function DiagramViewer({ code, setCode, original, dark, onClose }) {
           <div ref={box} className="relative min-h-0 flex-1 cursor-grab touch-none overflow-hidden active:cursor-grabbing"
             onWheel={onWheel} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={fit}>
             {svg && (
-              <div className="absolute left-1/2 top-1/2" style={{ transform: `translate(-50%, -50%) translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: "center" }}>
+              <div className="absolute start-1/2 top-1/2" style={{ transform: `translate(-50%, -50%) translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: "center" }}>
                 <div className="diagram-svg" dangerouslySetInnerHTML={{ __html: svg }} />
               </div>
             )}
@@ -236,11 +236,11 @@ function Diagram({ code: source }) {
 
   return (
     <div className="group/diagram relative my-3 rounded-2xl border border-transparent transition hover:border-line">
-      <div className="absolute right-2 top-2 z-[1] flex items-center gap-0.5 rounded-full border border-line bg-elev/95 p-0.5 opacity-0 shadow-sm backdrop-blur transition group-hover/diagram:opacity-100 focus-within:opacity-100">
+      <div className="absolute end-2 top-2 z-[1] flex items-center gap-0.5 rounded-full border border-line bg-elev/95 p-0.5 opacity-0 shadow-sm backdrop-blur transition group-hover/diagram:opacity-100 focus-within:opacity-100">
         <div className="relative">
           <ToolButton title={t("more")} onClick={() => setMenu((v) => !v)}><Ellipsis size={16} /></ToolButton>
           {menu && (
-            <div className="absolute right-0 top-10 z-20 w-56 overflow-hidden rounded-xl border border-line bg-elev py-1 text-[13px] shadow-xl">
+            <div className="absolute end-0 top-10 z-20 w-56 overflow-hidden rounded-xl border border-line bg-elev py-1 text-[13px] shadow-xl">
               <MenuItem icon={copied ? Check : Code2} onClick={copy}>{copied ? t("copied") : t("diagram_copy_code")}</MenuItem>
               <MenuItem icon={Eye} onClick={() => setShowCode((v) => !v)}>{showCode ? t("diagram_hide_code") : t("diagram_show_code")}</MenuItem>
               <MenuItem icon={Download} onClick={() => downloadPng(code, dark)}>{t("diagram_download_png")}</MenuItem>
@@ -263,7 +263,7 @@ function Diagram({ code: source }) {
 
 function MenuItem({ icon: Icon, onClick, children }) {
   return (
-    <button type="button" onClick={onClick} className="flex w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-hover">
+    <button type="button" onClick={onClick} className="flex w-full items-center gap-2.5 px-3 py-2 text-start hover:bg-hover">
       <Icon size={15} className="text-muted" />{children}
     </button>
   );

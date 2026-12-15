@@ -7,6 +7,18 @@ description: Researches a topic on the web and writes a structured report as a d
 description_tr: Bir konuyu web'de araştırır ve yapılandırılmış bir rapor belgesi (Word, PDF veya Markdown) yazar.
 description_en: Researches a topic on the web and writes a structured report as a document (Word, PDF or Markdown).
 tools: research, web_search, fetch_url, web_screenshot, make_doc, write_file
+title_de: Webbericht
+description_de: Recherchiert ein Thema im Web und schreibt einen strukturierten Bericht als Dokument (Word, PDF oder Markdown).
+title_fr: Rapport web
+description_fr: Recherche un sujet sur le web et rédige un rapport structuré sous forme de document (Word, PDF ou Markdown).
+title_pt: Relatório web
+description_pt: Pesquisa um tema na web e escreve um relatório estruturado como documento (Word, PDF ou Markdown).
+title_ar: تقرير ويب
+description_ar: يبحث في موضوع على الويب ويكتب تقريرًا منظمًا كمستند (Word أو PDF أو Markdown).
+title_ja: ウェブレポート
+description_ja: トピックをウェブで調べ、構造化されたレポートを文書(Word、PDF、Markdown)として書きます。
+title_zh: 网络报告
+description_zh: 在网上调研某个主题,并以文档(Word、PDF 或 Markdown)形式撰写结构化报告。
 ---
 Write a professional research report.
 

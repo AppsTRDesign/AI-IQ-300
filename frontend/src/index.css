@@ -45,8 +45,8 @@ body { margin: 0; background: var(--bg); color: var(--fg); -webkit-font-smoothin
 
 .prose-chat { line-height: 1.65; }
 .prose-chat p { margin: 0.45rem 0; }
-.prose-chat ul { list-style: disc; padding-left: 1.4rem; margin: 0.4rem 0; }
-.prose-chat ol { list-style: decimal; padding-left: 1.4rem; margin: 0.4rem 0; }
+.prose-chat ul { list-style: disc; padding-inline-start: 1.4rem; margin: 0.4rem 0; }
+.prose-chat ol { list-style: decimal; padding-inline-start: 1.4rem; margin: 0.4rem 0; }
 .prose-chat h1 { font-size: 1.35rem; font-weight: 650; margin: 1rem 0 0.4rem; }
 .prose-chat h2 { font-size: 1.18rem; font-weight: 650; margin: 0.9rem 0 0.35rem; }
 .prose-chat h3 { font-size: 1.04rem; font-weight: 650; margin: 0.8rem 0 0.3rem; }
@@ -54,7 +54,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); -webkit-font-smoothin
 .prose-chat a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .prose-chat table { border-collapse: collapse; margin: 0.5rem 0; display: block; overflow-x: auto; }
 .prose-chat td, .prose-chat th { border: 1px solid var(--line); padding: 4px 10px; }
-.prose-chat blockquote { border-left: 3px solid var(--line); padding-left: 0.8rem; color: var(--muted); }
+.prose-chat blockquote { border-inline-start: 3px solid var(--line); padding-inline-start: 0.8rem; color: var(--muted); }
 
 /* Mermaid diagrams (Diagram.jsx): chat text rules must not reach the labels; inline ones fit the column */
 .diagram-svg p { margin: 0 !important; line-height: 1.35; }
@@ -96,7 +96,7 @@ input[type="color"] { -webkit-appearance: none; appearance: none; padding: 3px; 
 input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
 input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 7px; }
 input[type="color"]::-moz-color-swatch { border: 0; border-radius: 7px; }
-input[type="file"]::file-selector-button { margin-right: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--elev); color: var(--fg); padding: 5px 12px; font: inherit; font-size: 12.5px; cursor: pointer; transition: background .12s; }
+input[type="file"]::file-selector-button { margin-inline-end: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--elev); color: var(--fg); padding: 5px 12px; font: inherit; font-size: 12.5px; cursor: pointer; transition: background .12s; }
 input[type="file"]::file-selector-button:hover { background: var(--hover); }
 input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { opacity: .5; }
 input:disabled, textarea:disabled { cursor: not-allowed; opacity: .6; }
@@ -117,7 +117,7 @@ input[type="range"].slider::-webkit-slider-thumb { -webkit-appearance: none; wid
 input[type="range"].slider::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); border: 3px solid var(--elev); cursor: pointer; }
 
 /* blinking caret after text that is still being written */
-.caret::after { content: ""; display: inline-block; width: 0.45em; height: 1em; margin-left: 2px; vertical-align: -0.15em;
+.caret::after { content: ""; display: inline-block; width: 0.45em; height: 1em; margin-inline-start: 2px; vertical-align: -0.15em;
   border-radius: 1px; background: currentColor; opacity: 0.5; animation: caret-blink 1s steps(2, start) infinite; }
 @keyframes caret-blink { to { visibility: hidden; } }
 
@@ -155,7 +155,7 @@ input[type="range"].slider::-moz-range-thumb { width: 14px; height: 14px; border
 .think-saved .prose-chat p { margin: 0.5rem 0; }
 .think-live .prose-chat table, .think-saved .prose-chat table { font-size: 12px; }
 /* a long live note: readable in full, scrolling inside a box of limited height (no cut, no fade) */
-.note-tail { max-height: 16rem; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+.note-tail { max-height: 16rem; overflow-y: auto; overscroll-behavior: contain; padding-inline-end: 4px; }
 
 /* Guide (wiki) articles: roomier than chat answers, tables full width. */
 .guide-md .prose-chat { font-size: 14px; line-height: 1.7; }
@@ -163,8 +163,8 @@ input[type="range"].slider::-moz-range-thumb { width: 14px; height: 14px; border
 .guide-md .prose-chat h2:first-child { margin-top: 0; }
 .guide-md .prose-chat table { display: table; width: 100%; font-size: 13px; }
 @media (max-width: 640px) { .guide-md .prose-chat table { display: block; } }
-.guide-md .prose-chat th { background: var(--hover); text-align: left; font-weight: 600; }
-.guide-md .prose-chat blockquote { background: var(--hover); border-left-color: var(--accent); border-radius: 0 10px 10px 0; padding: 0.5rem 0.9rem; margin: 0.8rem 0; }
+.guide-md .prose-chat th { background: var(--hover); text-align: start; font-weight: 600; }
+.guide-md .prose-chat blockquote { background: var(--hover); border-inline-start-color: var(--accent); border-start-start-radius: 0; border-end-start-radius: 0; border-start-end-radius: 10px; border-end-end-radius: 10px; padding: 0.5rem 0.9rem; margin: 0.8rem 0; }
 .guide-md .prose-chat li { margin: 0.2rem 0; }
 
 /* Math (KaTeX) in chat: display formulas scroll sideways instead of breaking the layout. */
@@ -191,12 +191,12 @@ input[type="range"].slider::-moz-range-thumb { width: 14px; height: 14px; border
 /* Rich message box (contenteditable): lists, headings, quotes and code as they will be sent. */
 .rich-input { outline: none; white-space: pre-wrap; word-break: break-word; }
 .rich-input:empty::before { content: attr(data-placeholder); color: var(--subtle); pointer-events: none; }
-.rich-input ul { list-style: disc; padding-left: 1.4rem; margin: 0.15rem 0; }
-.rich-input ol { list-style: decimal; padding-left: 1.4rem; margin: 0.15rem 0; }
+.rich-input ul { list-style: disc; padding-inline-start: 1.4rem; margin: 0.15rem 0; }
+.rich-input ol { list-style: decimal; padding-inline-start: 1.4rem; margin: 0.15rem 0; }
 .rich-input h1 { font-size: 1.25rem; font-weight: 650; }
 .rich-input h2 { font-size: 1.12rem; font-weight: 650; }
 .rich-input h3 { font-size: 1.02rem; font-weight: 650; }
-.rich-input blockquote { border-left: 3px solid var(--line); padding-left: 0.7rem; color: var(--muted); }
+.rich-input blockquote { border-inline-start: 3px solid var(--line); padding-inline-start: 0.7rem; color: var(--muted); }
 .rich-input code { background: var(--hover); padding: 0.05rem 0.3rem; border-radius: 5px; font-family: var(--font-mono); font-size: 0.88em; }
 .rich-input pre { background: var(--hover); padding: 0.4rem 0.6rem; border-radius: 8px; font-family: var(--font-mono); font-size: 0.86em; }
 .rich-input a { color: var(--accent); text-decoration: underline; }
@@ -225,14 +225,33 @@ video::-webkit-media-text-track-container { transition: transform .2s; }
 .think-pre { margin: 0.4rem 0; padding: 0.5rem 0.7rem; border-radius: 0.6rem; background: var(--code, #0f172a0d);
   font: 12px/1.5 "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; overflow-x: auto; }
 .think-text table { border-collapse: collapse; margin: 0.4rem 0; }
-.think-text th, .think-text td { border: 1px solid var(--line); padding: 2px 8px; text-align: left; }
-.think-text ul, .think-text ol { padding-left: 1.3rem; margin: 0.3rem 0; }
+.think-text th, .think-text td { border: 1px solid var(--line); padding: 2px 8px; text-align: start; }
+.think-text ul, .think-text ol { padding-inline-start: 1.3rem; margin: 0.3rem 0; }
 .think-text ul { list-style: disc; } .think-text ol { list-style: decimal; }
 .think-text h3, .think-text h4, .think-text h5, .think-text h6 { font-weight: 600; margin: 0.5rem 0 0.2rem; color: var(--fg); }
-.think-text blockquote { border-left: 3px solid var(--line); padding-left: 0.6rem; margin: 0.3rem 0; }
+.think-text blockquote { border-inline-start: 3px solid var(--line); padding-inline-start: 0.6rem; margin: 0.3rem 0; }
 .think-text code { font-size: 0.92em; padding: 0 4px; border-radius: 4px; background: var(--hover); }
 .think-math { overflow-x: auto; margin: 0.45rem 0; }
 
 /* Dialogs: long paths, URLs and words wrap inside the dialog instead of widening it (M1/M2, 2026-12-09). */
 [role="dialog"] :where(p, li, td, th, code, span, label, h2, h3, dd, dt), [role="alertdialog"] :where(p, li, code, h3) { overflow-wrap: anywhere; }
 [role="dialog"] pre, [role="alertdialog"] pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
+
+/* Right to left (Arabic, 2026-12-16): the layout mirrors through logical classes (ms/me, ps/pe, start/end,
+   text-start, border-s/e); code, terminals, editors, paths and timelines stay left to right; text whose first strong
+   letter is Latin (an English answer, a file name) keeps its own direction inside an Arabic page. */
+[dir="rtl"] pre, [dir="rtl"] code, [dir="rtl"] kbd, [dir="rtl"] samp, [dir="rtl"] .font-mono:not(textarea):not(input),
+[dir="rtl"] .monaco-editor, [dir="rtl"] .xterm, [dir="rtl"] .cm-editor { direction: ltr; unicode-bidi: isolate; }
+[dir="rtl"] pre { text-align: left; }
+[dir="rtl"] .prose-chat p, [dir="rtl"] .prose-chat li, [dir="rtl"] .prose-chat h1, [dir="rtl"] .prose-chat h2,
+[dir="rtl"] .prose-chat h3, [dir="rtl"] .prose-chat h4, [dir="rtl"] .prose-chat td, [dir="rtl"] .prose-chat th,
+[dir="rtl"] .prose-chat blockquote, [dir="rtl"] .think-text, [dir="rtl"] textarea, [dir="rtl"] .rich-input,
+[dir="rtl"] input[type="text"], [dir="rtl"] input[type="search"], [dir="rtl"] input:not([type]) { unicode-bidi: plaintext; text-align: start; }
+[dir="rtl"] input[type="url"], [dir="rtl"] input[type="email"], [dir="rtl"] input[type="password"],
+[dir="rtl"] input[type="number"] { direction: ltr; text-align: right; }
+/* arrows that point "forward" / "back" mirror; a chevron turned 90° (an open tree row) keeps pointing down */
+[dir="rtl"] .lucide-chevron-right:not([class*="rotate-"]), [dir="rtl"] .lucide-chevron-left:not([class*="rotate-"]),
+[dir="rtl"] .lucide-arrow-right, [dir="rtl"] .lucide-arrow-left, [dir="rtl"] .lucide-chevrons-right, [dir="rtl"] .lucide-chevrons-left,
+[dir="rtl"] .lucide-panel-left, [dir="rtl"] .lucide-panel-left-close, [dir="rtl"] .lucide-panel-left-open,
+[dir="rtl"] .lucide-panel-right, [dir="rtl"] .lucide-corner-down-left, [dir="rtl"] .lucide-undo-2, [dir="rtl"] .lucide-redo-2 { scale: -1 1; }
+[dir="rtl"] input[type="range"].slider.range-fill { background: linear-gradient(to left, var(--accent) 0 var(--pct, 0%), var(--active) var(--pct, 0%) 100%); }

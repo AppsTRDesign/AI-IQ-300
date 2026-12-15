@@ -104,13 +104,13 @@ function VideoEnginesCard() {
             <span className="font-medium">{e.kind === "svd" ? "AnimateLCM-SVD" : `Wan 2.2${i ? " (2)" : ""}`}</span>
             <span className="rounded-md bg-hover px-1.5 py-0.5 text-[11px] text-muted">{t(e.kind === "svd" ? "ve_kind_svd" : "ve_kind_wan")}</span>
             <span className="text-[11.5px] text-subtle">{ok(e.stage) ? t("ve_running") : sleeping(e.stage) ? t("ve_sleeping") : e.stage}</span>
-            <a href={e.url} target="_blank" rel="noreferrer" className="ml-auto truncate font-mono text-[11px] text-accent hover:underline">{e.id}</a>
+            <a href={e.url} target="_blank" rel="noreferrer" className="ms-auto truncate font-mono text-[11px] text-accent hover:underline">{e.id}</a>
           </div>
         ))}
-        {!d && <div className="px-5 py-3 text-[12.5px] text-muted"><Loader2 size={13} className="mr-1 inline animate-spin" />{t("loading")}</div>}
+        {!d && <div className="px-5 py-3 text-[12.5px] text-muted"><Loader2 size={13} className="me-1 inline animate-spin" />{t("loading")}</div>}
         <div className="flex flex-wrap items-center gap-2 px-5 py-3 text-[12px] text-muted">
           <span>{d?.token ? t("ve_token_on") : t("ve_token_off")}</span>
-          <Button className="ml-auto" onClick={load} disabled={busy}>{busy ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}{t("ve_refresh")}</Button>
+          <Button className="ms-auto" onClick={load} disabled={busy}>{busy ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}{t("ve_refresh")}</Button>
         </div>
       </div>
     </Card>
@@ -436,9 +436,9 @@ function ProviderModels({ id }) {
       <div className="mb-2 flex items-center gap-2">
         <span className="text-xs font-medium">{t("n_models", { n: p.models.length })}</span>
         {p.models.length > 6 && (
-          <div className="relative ml-auto w-48">
-            <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-subtle" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("search")} className="w-full rounded-lg border border-line bg-bg py-1 pl-7 pr-2 text-xs outline-none focus:border-accent" />
+          <div className="relative ms-auto w-48">
+            <Search size={12} className="absolute start-2 top-1/2 -translate-y-1/2 text-subtle" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("search")} className="w-full rounded-lg border border-line bg-bg py-1 ps-7 pe-2 text-xs outline-none focus:border-accent" />
           </div>
         )}
       </div>
@@ -491,7 +491,7 @@ function LlamaCppRuntime({ id }) {
       <div className="flex flex-wrap items-center gap-2">
         <span className="flex items-center gap-2 text-[13px] font-semibold"><HardDrive size={14} className="text-accent" />{t("llamacpp_title")}</span>
         {s.installed && <span className="rounded-md bg-hover px-1.5 py-px font-mono text-[10px] text-muted">{t("llamacpp_build", { b: s.build || "?" })}</span>}
-        <Button onClick={install} disabled={busy} className="ml-auto !px-2.5 !py-1">
+        <Button onClick={install} disabled={busy} className="ms-auto !px-2.5 !py-1">
           {busy ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}{t(s.installed ? "llamacpp_update" : "llamacpp_install")}</Button>
       </div>
       <div className="mt-2 grid gap-1 text-[11.5px] text-muted">
@@ -538,7 +538,7 @@ function ColibriRuntime({ id }) {
       <div className="flex flex-wrap items-center gap-2">
         <span className="flex items-center gap-2 text-[13px] font-semibold"><HardDrive size={14} className="text-accent" />{t("colibri_title")}</span>
         <span className={`rounded-md px-1.5 py-px text-[10px] ${health}`}>{t(`colibri_health_${s.health}`)}</span>
-        <div className="ml-auto flex gap-1.5">
+        <div className="ms-auto flex gap-1.5">
           {s.process ? (
             <Button className="!px-2.5 !py-1 text-xs" disabled={!!busy} onClick={() => act("stop")}>
               {busy === "stop" ? <Loader2 size={13} className="animate-spin" /> : <Power size={13} />}{t("colibri_stop")}</Button>
@@ -682,7 +682,7 @@ function LocalRuntime({ id, cfg }) {
         <span className={`rounded-md px-1.5 py-px text-[10px] ${rt.running ? "bg-ok/10 text-ok" : "bg-danger/10 text-danger"}`}>
           {rt.running ? t("rt_running", { v: rt.version || "?" }) : rt.installed ? t("rt_stopped") : t("rt_not_installed")}</span>
         {rt.installed && (
-          <Button className="ml-auto !px-2.5 !py-1 text-xs" variant={rt.pending?.length ? "primary" : undefined} disabled={!!busy} onClick={restart}>
+          <Button className="ms-auto !px-2.5 !py-1 text-xs" variant={rt.pending?.length ? "primary" : undefined} disabled={!!busy} onClick={restart}>
             {busy === "restart" ? <Loader2 size={13} className="animate-spin" /> : <Power size={13} />}{t(rt.running ? "rt_restart" : "rt_start")}
           </Button>
         )}
@@ -887,13 +887,13 @@ function ProviderCard({ id, cfg, hasKey }) {
     <div className="px-4 py-3 sm:px-5">
       <div className="flex items-center gap-3">
         <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
-        <button onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+        <button onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 items-center gap-2 text-start">
           <span className="truncate text-[13px] font-semibold">{cfg.name || id}</span>
           <span className="hidden rounded-md bg-hover px-1.5 py-px font-mono text-[10px] text-muted sm:inline">{cfg.kind}</span>
           {!cfg.local && hasKey && <KeyRound size={12} className="shrink-0 text-ok" />}
           {info?.loading && <Loader2 size={12} className="shrink-0 animate-spin text-accent" />}
           {live && <span className="hidden shrink-0 rounded-md bg-ok/10 px-1.5 py-px text-[10px] text-ok sm:inline">{t("n_models", { n: info.models.length })}</span>}
-          <ChevronDown size={14} className={`ml-auto shrink-0 text-subtle transition ${open ? "rotate-180" : ""}`} />
+          <ChevronDown size={14} className={`ms-auto shrink-0 text-subtle transition ${open ? "rotate-180" : ""}`} />
         </button>
         <Button onClick={runTest} disabled={busy} className="!px-2.5 !py-1">{busy ? <Loader2 size={13} className="animate-spin" /> : <Zap size={13} />}<span className="hidden sm:inline">{t("test")}</span></Button>
         <Toggle checked={!!cfg.enabled && !!ready} disabled={!ready} onChange={(v) => save({ enabled: v })} />
@@ -913,7 +913,7 @@ function ProviderCard({ id, cfg, hasKey }) {
       )}
       {terms && <TermsModal id={id} onClose={() => setTerms(false)} onAccepted={() => { runTest(); st.refreshProvider(id); }} />}
       {open && (
-        <div className="fade-in mt-3 grid gap-3 pl-5">
+        <div className="fade-in mt-3 grid gap-3 ps-5">
           {cfg.kind !== "llamacpp" /* the app starts llama-server itself on a free port: no address to type */ && <label className="text-xs text-muted">{t(field === "account_id" ? "cf_account_id" : "base_url")}
             <div className="mt-1 flex gap-2">
               <input className={`${inputCls} font-mono ${urlDirty ? "!border-warn" : ""}`} value={url} onChange={(e) => setUrl(e.target.value)}
@@ -928,10 +928,10 @@ function ProviderCard({ id, cfg, hasKey }) {
             <label className="text-xs text-muted">{t("api_key")}
               <div className="mt-1 flex gap-2">
                 <div className="relative flex-1">
-                  <input className={`${inputCls} pr-16 font-mono ${key ? "!border-warn" : ""}`} type={show ? "text" : "password"} value={key} autoComplete="off"
+                  <input className={`${inputCls} pe-16 font-mono ${key ? "!border-warn" : ""}`} type={show ? "text" : "password"} value={key} autoComplete="off"
                     placeholder={hasKey ? "••••••••••••  " + t("key_saved") : t("api_key_ph")} onChange={(e) => setKey(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && saveKey()} />
-                  <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 gap-0.5">
+                  <div className="absolute end-1.5 top-1/2 flex -translate-y-1/2 gap-0.5">
                     <button onClick={() => setShow(!show)} className="rounded-md p-1 text-subtle hover:bg-hover">{show ? <EyeOff size={14} /> : <Eye size={14} />}</button>
                     {hasKey && !key && <button title={t("delete")} onClick={() => st.setSecret(`${id}_api_key`, null).then(() => st.notify(t("key_removed"), "ok"))} className="rounded-md p-1 text-subtle hover:bg-hover hover:text-danger"><X size={14} /></button>}
                   </div>
@@ -978,7 +978,7 @@ function ProviderCard({ id, cfg, hasKey }) {
               ? <span className="flex items-center gap-1.5 text-subtle" title={t("streaming_always_desc")}><Check size={13} className="text-ok" /> {t("streaming_always")}</span>
               : <label className="flex items-center gap-2"><Toggle checked={cfg.streaming !== false} onChange={(v) => save({ streaming: v })} /> {t("streaming")}</label>}
             <span className="font-mono">id: {id}</span>
-            <button onClick={remove} className="ml-auto flex items-center gap-1 text-subtle hover:text-danger"><Trash2 size={13} /> {t("delete")}</button>
+            <button onClick={remove} className="ms-auto flex items-center gap-1 text-subtle hover:text-danger"><Trash2 size={13} /> {t("delete")}</button>
           </div>
         </div>
       )}
@@ -1046,7 +1046,7 @@ function AddProvider({ onClose }) {
                 const on = (p?.id || "") === picked;
                 return (
                   <button key={p?.id || "custom"} type="button" role="radio" aria-checked={on} onClick={() => pick(p)}
-                    className={`flex min-h-11 flex-col items-start justify-center rounded-xl border px-3 py-1.5 text-left text-[13px] transition ${on ? "border-accent bg-accent-soft text-fg" : "border-line bg-elev text-fg hover:bg-hover"}`}>
+                    className={`flex min-h-11 flex-col items-start justify-center rounded-xl border px-3 py-1.5 text-start text-[13px] transition ${on ? "border-accent bg-accent-soft text-fg" : "border-line bg-elev text-fg hover:bg-hover"}`}>
                     <span className="flex items-center gap-1.5 font-medium">{p ? <Cpu size={13} /> : <Plus size={13} />}{p ? p.name : t("prov_preset_custom")}</span>
                     {p && <span className="font-mono text-[10.5px] text-subtle">{p.exists ? t("prov_preset_added") : p.base_url.replace(/^https?:\/\//, "")}</span>}
                   </button>
@@ -1093,8 +1093,8 @@ function Providers() {
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
         <div className="relative min-w-[200px] flex-1">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-subtle" />
-          <input className={`${inputCls} pl-9`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("search_providers")} />
+          <Search size={14} className="absolute start-3 top-1/2 -translate-y-1/2 text-subtle" />
+          <input className={`${inputCls} ps-9`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("search_providers")} />
         </div>
         <Segmented value={filter} onChange={setFilter} options={[{ id: "all", label: t("all") }, { id: "active", label: t("active_only") }]} />
         <Button variant="primary" onClick={() => setAdding(true)}><Plus size={15} /><span className="hidden sm:inline">{t("add_provider")}</span></Button>
@@ -1241,7 +1241,7 @@ function BrowserAgentCard() {
               <div className="text-[11px] text-subtle">{t("browser_profile_size")}</div>
             </div>
           </div>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+          <div className="ms-auto flex flex-wrap items-center gap-2">
             {status?.running && (
               <Button className="whitespace-nowrap" onClick={() => act("close", () => api.post("/api/browser/close"))} disabled={!!busy}>
                 {busy === "close" ? <Loader2 size={13} className="animate-spin" /> : <Power size={13} />} {t("browser_close")}
@@ -1450,7 +1450,7 @@ function SearxPanel() {
         <span className="rounded-md bg-hover px-1.5 py-0.5 text-muted">{d.running ? t("sx_running") : t("sx_stopped")}</span>
         <span className="rounded-md bg-hover px-1.5 py-0.5 font-mono text-muted">{d.backend === "docker" ? "Docker" : `WSL · ${d.distro}`}</span>
         <span className="font-mono text-subtle">{d.url}</span>
-        <Button className="ml-auto !px-2.5 !py-1" onClick={() => act("restart", () => api.post("/api/searxng/restart"))} disabled={!!busy}>
+        <Button className="ms-auto !px-2.5 !py-1" onClick={() => act("restart", () => api.post("/api/searxng/restart"))} disabled={!!busy}>
           {busy === "restart" ? <Loader2 size={13} className="animate-spin" /> : d.running ? <RefreshCw size={13} /> : <Play size={13} />}{d.running ? t("sx_restart") : t("sx_start")}</Button>
       </div>
       <div className="grid gap-2">
@@ -1485,9 +1485,9 @@ function SearxPanel() {
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[12px] font-semibold text-fg">{t("sx_engines")}</span>
           <span className="text-[11px] text-subtle">{t("sx_engines_count", { on: engines.filter(on).length, n: engines.length })}</span>
-          <div className="relative ml-auto w-full sm:w-52">
-            <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-subtle" />
-            <input className={`${inputCls} !py-1 pl-6 text-xs`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("sx_search_ph")} />
+          <div className="relative ms-auto w-full sm:w-52">
+            <Search size={12} className="absolute start-2 top-1/2 -translate-y-1/2 text-subtle" />
+            <input className={`${inputCls} !py-1 ps-6 text-xs`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("sx_search_ph")} />
           </div>
         </div>
         {!d.running ? <p className="text-xs text-subtle">{t("sx_no_engines")}</p> : (<>
@@ -1505,12 +1505,12 @@ function SearxPanel() {
             <button className="text-accent hover:underline" onClick={() => setOn(shown.map((e) => e.name), true)}>{t("sx_all_on")}</button>
             <button className="text-accent hover:underline" onClick={() => setOn(shown.map((e) => e.name), false)}>{t("sx_all_off")}</button>
           </div>
-          <div className="grid max-h-80 gap-x-4 overflow-y-auto pr-1 sm:grid-cols-2">
+          <div className="grid max-h-80 gap-x-4 overflow-y-auto pe-1 sm:grid-cols-2">
             {shown.map((e) => (
               <div key={e.name} className="flex items-center gap-2 border-b border-border/50 py-1.5">
                 <span className={`min-w-0 flex-1 truncate text-xs ${on(e) ? "text-fg" : "text-subtle"}`}>{e.name}
-                  {e.shortcut && <span className="ml-1.5 rounded bg-hover px-1 font-mono text-[10px] text-muted">!{e.shortcut}</span>}
-                  {(draft.engines[e.name] !== undefined || e.changed) && <span className="ml-1.5 text-[10px] text-warn">{t("sx_changed")}</span>}
+                  {e.shortcut && <span className="ms-1.5 rounded bg-hover px-1 font-mono text-[10px] text-muted">!{e.shortcut}</span>}
+                  {(draft.engines[e.name] !== undefined || e.changed) && <span className="ms-1.5 text-[10px] text-warn">{t("sx_changed")}</span>}
                 </span>
                 <Toggle checked={on(e)} label={e.name} onChange={(v) => setOn([e.name], v)} />
               </div>
@@ -1571,18 +1571,18 @@ function ServiceCard({ svc, section, kind, status, onTested }) {
     <div className="px-4 py-3 sm:px-5">
       <div className="flex items-center gap-3">
         <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
-        <button onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+        <button onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 items-center gap-2 text-start">
           <span className="truncate text-[13px] font-semibold">{svc.name}</span>
           {svc.free ? <span className="hidden shrink-0 rounded-md bg-ok/10 px-1.5 py-px text-[10px] text-ok sm:inline">{t("free_no_key")}</span>
             : has && svc.secret ? <KeyRound size={12} className="shrink-0 text-ok" />
               : !svc.secret ? null : <span className="hidden shrink-0 rounded-md bg-hover px-1.5 py-px text-[10px] text-muted sm:inline">{t("key_missing_short")}</span>}
-          <ChevronDown size={14} className={`ml-auto shrink-0 text-subtle transition ${open ? "rotate-180" : ""}`} />
+          <ChevronDown size={14} className={`ms-auto shrink-0 text-subtle transition ${open ? "rotate-180" : ""}`} />
         </button>
         <Button onClick={runTest} disabled={busy || (!ready && !key)} className="!px-2.5 !py-1">{busy ? <Loader2 size={13} className="animate-spin" /> : <Zap size={13} />}<span className="hidden sm:inline">{t("test")}</span></Button>
         <Toggle checked={!!ready && !off} disabled={!ready || svc.system} onChange={toggle} />
       </div>
       {open && (
-        <div className="fade-in mt-3 grid gap-3 pl-5">
+        <div className="fade-in mt-3 grid gap-3 ps-5">
           <p className="text-xs leading-snug text-muted">{t(svc.desc)}{svc.doc && <> · <a href={svc.doc} target="_blank" rel="noreferrer" className="text-accent hover:underline">{t("docs_link")}</a></>}</p>
           {status && (
             <div className="flex flex-wrap gap-1.5 text-[11px]">
@@ -1602,9 +1602,9 @@ function ServiceCard({ svc, section, kind, status, onTested }) {
             <label className="text-xs text-muted">{t("api_key")}
               <div className="mt-1 flex gap-2">
                 <div className="relative flex-1">
-                  <input className={`${inputCls} pr-16 font-mono ${key ? "!border-warn" : ""}`} type={show ? "text" : "password"} value={key} autoComplete="off"
+                  <input className={`${inputCls} pe-16 font-mono ${key ? "!border-warn" : ""}`} type={show ? "text" : "password"} value={key} autoComplete="off"
                     placeholder={has ? "••••••••••••  " + t("key_saved") : svc.ph} onChange={(e) => setKey(e.target.value)} onKeyDown={(e) => e.key === "Enter" && saveKey()} />
-                  <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 gap-0.5">
+                  <div className="absolute end-1.5 top-1/2 flex -translate-y-1/2 gap-0.5">
                     <button onClick={() => setShow(!show)} className="rounded-md p-1 text-subtle hover:bg-hover">{show ? <EyeOff size={14} /> : <Eye size={14} />}</button>
                     {has && !key && <button title={t("delete")} onClick={() => st.setSecret(svc.secret, null).then(() => st.notify(t("key_removed"), "ok"))} className="rounded-md p-1 text-subtle hover:bg-hover hover:text-danger"><X size={14} /></button>}
                   </div>
@@ -1722,7 +1722,7 @@ function Security() {
     <div className="space-y-4">
       <Card title={t("default_permission")} desc={t("default_permission_desc")}>
         {["ask", "auto", "full"].map((m) => (
-          <button key={m} onClick={() => st.updateSettings({ permission_mode: m })} className="flex w-full items-start gap-3 px-5 py-3.5 text-left hover:bg-hover">
+          <button key={m} onClick={() => st.updateSettings({ permission_mode: m })} className="flex w-full items-start gap-3 px-5 py-3.5 text-start hover:bg-hover">
             <div className="flex-1"><div className="text-[13px] font-medium">{t(`perm_${m}`)}</div><div className="mt-0.5 text-xs text-muted">{t(`perm_${m}_desc`)}</div></div>
             {s.permission_mode === m && <Check size={16} className="mt-0.5 text-accent" />}
           </button>
@@ -1870,7 +1870,7 @@ function LanguagesTab() {
               <div className={`h-full rounded-full transition-all ${job.state === "failed" ? "bg-danger" : job.state === "partial" ? "bg-warn" : "bg-accent"}`} style={{ width: `${pct}%` }} />
             </div>
             {parts.length > 0 && (
-              <div className="max-h-64 space-y-1 overflow-y-auto pr-1">
+              <div className="max-h-64 space-y-1 overflow-y-auto pe-1">
                 {parts.map((p, i) => (
                   <div key={i} className="flex items-center gap-2 rounded-md px-2 py-1 text-xs hover:bg-hover">
                     {p.state === "done" ? <CheckCircle2 size={13} className="text-ok" />
@@ -1941,7 +1941,7 @@ function PlanBars({ t, plan, now, onSync }) {
     <div className="flex flex-wrap items-center gap-2 text-[11px] text-subtle">
       <span>{t("quota_plan")}{plan.at ? ` · ${t("quota_plan_at", { time: new Date(plan.at * 1000).toLocaleString() })}` : ""}</span>
       {onSync && <button onClick={sync} disabled={busy} title={t("quota_sync_hint")}
-        className="ml-auto flex items-center gap-1 rounded-md px-1.5 py-0.5 text-accent hover:bg-hover disabled:opacity-50">
+        className="ms-auto flex items-center gap-1 rounded-md px-1.5 py-0.5 text-accent hover:bg-hover disabled:opacity-50">
         {busy ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />}{t("quota_sync")}</button>}
     </div>
   );
@@ -1957,7 +1957,7 @@ function PlanBars({ t, plan, now, onSync }) {
             <div className="mb-1 flex flex-wrap items-baseline gap-x-2 text-[12px]">
               <span className="font-medium">{t(n === "5h" ? "quota_plan_bar_5h" : "quota_plan_bar_week")}</span>
               {reset > now && <span className="text-subtle">{fmtIn(t, reset, now)}</span>}
-              <span className="ml-auto tabular-nums font-semibold">%{Math.round(pct)}</span>
+              <span className="ms-auto tabular-nums font-semibold">%{Math.round(pct)}</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-hover"><div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} /></div>
           </div>
@@ -2007,7 +2007,7 @@ function QuotaPanel({ data, limits, onLimit, onClear, onSync }) {
           {Object.entries(p.cooldowns || {}).map(([key, c]) => (
             <span key={key} className="flex items-center gap-1 rounded-md bg-danger/10 px-1.5 py-0.5 text-[11px] text-danger" title={c.message}>
               <AlertTriangle size={11} /> {key.endsWith(":*") ? t("quota_all_models") : key.split(":").slice(1).join(":")} · {t(`cd_${c.code}`)} · {fmtIn(t, c.until, now)}
-              <button onClick={() => onClear(key.endsWith(":*") ? `${pid}:` : key)} className="ml-1 underline">{t("quota_retry_now")}</button>
+              <button onClick={() => onClear(key.endsWith(":*") ? `${pid}:` : key)} className="ms-1 underline">{t("quota_retry_now")}</button>
             </span>
           ))}
         </div>
@@ -2029,21 +2029,21 @@ function QuotaPanel({ data, limits, onLimit, onClear, onSync }) {
         {Object.keys(p.models || {}).length > 0 && (
           <div className="overflow-x-auto rounded-xl border border-line">
             <table className="w-full text-[11.5px]">
-              <thead><tr className="bg-panel text-left text-subtle">
+              <thead><tr className="bg-panel text-start text-subtle">
                 <th className="px-2.5 py-1.5 font-medium">{t("model")}</th>
-                <th className="px-2.5 py-1.5 text-right font-medium">5 {t("unit_h")} · {t("quota_requests")}</th>
-                <th className="px-2.5 py-1.5 text-right font-medium">5 {t("unit_h")} · {t("quota_tokens")}</th>
-                <th className="px-2.5 py-1.5 text-right font-medium">{t("quota_week")} · {t("quota_requests")}</th>
-                <th className="px-2.5 py-1.5 text-right font-medium">{t("quota_week")} · {t("quota_tokens")}</th>
+                <th className="px-2.5 py-1.5 text-end font-medium">5 {t("unit_h")} · {t("quota_requests")}</th>
+                <th className="px-2.5 py-1.5 text-end font-medium">5 {t("unit_h")} · {t("quota_tokens")}</th>
+                <th className="px-2.5 py-1.5 text-end font-medium">{t("quota_week")} · {t("quota_requests")}</th>
+                <th className="px-2.5 py-1.5 text-end font-medium">{t("quota_week")} · {t("quota_tokens")}</th>
               </tr></thead>
               <tbody>
                 {Object.entries(p.models).sort((a, b) => (b[1].week?.tokens || 0) - (a[1].week?.tokens || 0)).map(([mid, w]) => (
                   <tr key={mid} className="border-t border-line">
                     <td className="max-w-[260px] truncate px-2.5 py-1.5 font-mono" title={mid}>{mid.split(":").slice(1).join(":")}</td>
-                    <td className="px-2.5 py-1.5 text-right tabular-nums">{w["5h"]?.requests || 0}</td>
-                    <td className="px-2.5 py-1.5 text-right tabular-nums">{formatTokens(w["5h"]?.tokens || 0)}</td>
-                    <td className="px-2.5 py-1.5 text-right tabular-nums">{w.week?.requests || 0}</td>
-                    <td className="px-2.5 py-1.5 text-right tabular-nums">{formatTokens(w.week?.tokens || 0)}</td>
+                    <td className="px-2.5 py-1.5 text-end tabular-nums">{w["5h"]?.requests || 0}</td>
+                    <td className="px-2.5 py-1.5 text-end tabular-nums">{formatTokens(w["5h"]?.tokens || 0)}</td>
+                    <td className="px-2.5 py-1.5 text-end tabular-nums">{w.week?.requests || 0}</td>
+                    <td className="px-2.5 py-1.5 text-end tabular-nums">{formatTokens(w.week?.tokens || 0)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -2152,7 +2152,7 @@ function MultiModel() {
                 })}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-0.5 text-[11px] text-subtle">{t("mm_roles")}</span>
+                <span className="me-0.5 text-[11px] text-subtle">{t("mm_roles")}</span>
                 {ROLES.map((r) => {
                   const on = (e.tags || []).includes(r);
                   return (
@@ -2368,7 +2368,7 @@ function AgentLogin({ agent, d, apiKey, onChange }) {
             </div>
           )}
           <div className="flex items-center gap-2 text-[11px] text-muted"><Loader2 size={12} className="animate-spin" />{t("ext_login_waiting")}
-            <button onClick={cancel} className="ml-auto rounded-md px-1.5 py-0.5 hover:bg-hover">{t("cancel")}</button></div>
+            <button onClick={cancel} className="ms-auto rounded-md px-1.5 py-0.5 hover:bg-hover">{t("cancel")}</button></div>
           <div className="text-[10.5px] text-subtle">{t("ext_login_safety")}</div>
         </div>
       )}
@@ -2408,13 +2408,13 @@ function ModelStats() {
         {/* Wide screens: one table. Phones (< 640 px): one card per model, the full name on top (U6). */}
         <div className="hidden overflow-x-auto px-5 py-3 sm:block">
           <table className="w-full text-[12.5px]">
-            <thead><tr className="text-left text-subtle">
-              <th className="py-1.5 pr-3 font-medium">{t("ms_model")}</th>
+            <thead><tr className="text-start text-subtle">
+              <th className="py-1.5 pe-3 font-medium">{t("ms_model")}</th>
               {cols.map((c) => <th key={c.key} className="whitespace-nowrap px-2 font-medium" title={c.hint}>{c.label}</th>)}
             </tr></thead>
             <tbody>{rows.map(([m, v]) => (
               <tr key={m} className="border-t border-line" title={v.last_error ? `${t("ms_last_error")}: ${v.last_error}` : ""}>
-                <td className="max-w-[260px] truncate py-1.5 pr-3 font-mono text-[12px]" title={m}>{m}</td>
+                <td className="max-w-[260px] truncate py-1.5 pe-3 font-mono text-[12px]" title={m}>{m}</td>
                 {cols.map((c) => <td key={c.key} className={`whitespace-nowrap px-2 tabular-nums ${c.cls?.(v) || ""}`}>{c.value(v)}</td>)}
               </tr>
             ))}</tbody>
@@ -2520,8 +2520,8 @@ function McpFind({ installed, onInstall }) {
     <Card title={t("mcp_find")} desc={t("mcp_find_desc")}>
       <form onSubmit={search} className="flex gap-2 px-4 py-3.5 @md:px-5">
         <div className="relative flex-1">
-          <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-subtle" />
-          <input className={`${inputCls} pl-8`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("mcp_find_ph")} />
+          <Search size={14} className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-subtle" />
+          <input className={`${inputCls} ps-8`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("mcp_find_ph")} />
         </div>
         <Button variant="primary" disabled={busy || !q.trim()}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />} {t("mcp_find_btn")}</Button>
       </form>
@@ -2704,8 +2704,8 @@ function McpServers() {
         <Card title={t("mcp_presets")} desc={t("mcp_presets_desc")}>
           <div className="flex flex-wrap items-center gap-1.5 px-4 py-3.5 @md:px-5">
             <div className="relative w-full @md:w-56">
-              <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-subtle" />
-              <input className={`${inputCls} !py-1.5 pl-8`} value={catQ} onChange={(e) => setCatQ(e.target.value)} placeholder={t("mcp_cat_search")} />
+              <Search size={14} className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-subtle" />
+              <input className={`${inputCls} !py-1.5 ps-8`} value={catQ} onChange={(e) => setCatQ(e.target.value)} placeholder={t("mcp_cat_search")} />
             </div>
             {["", ...cat.categories].map((c) => (
               <button key={c || "all"} onClick={() => setCatSel(c)}
@@ -2756,7 +2756,7 @@ function McpServers() {
               <span className="rounded-md bg-hover px-1.5 py-0.5 font-mono text-[11px] text-muted">{s.transport}</span>
               <span className={`text-xs ${s.running ? "text-ok" : s.error ? "text-danger" : "text-subtle"}`}>
                 {busy === id ? t("mcp_starting") : s.running ? t("mcp_running", { n: s.tools.length }) : s.enabled === false ? t("mcp_disabled") : s.error ? t("mcp_failed") : t("mcp_stopped")}</span>
-              <div className="ml-auto flex items-center gap-1">
+              <div className="ms-auto flex items-center gap-1">
                 <Toggle checked={s.enabled !== false} onChange={(v) => toggle(id, s, v)} />
                 <button title={t("mcp_restart")} onClick={() => restart(id)} className="rounded-lg p-1.5 text-muted hover:bg-hover"><RefreshCw size={14} className={busy === id ? "animate-spin" : ""} /></button>
                 <button title={t("mcp_edit")} onClick={() => setForm({ ...MCP_EMPTY, ...s, id, args: (s.args || []).join(" "), env: "", headers: "" })} className="rounded-lg p-1.5 text-muted hover:bg-hover"><Pencil size={14} /></button>
@@ -2814,7 +2814,7 @@ export default function SettingsView() {
   return (
     <div className="@container flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 flex-col @3xl:flex-row">
-      <nav className="flex shrink-0 gap-1 overflow-x-auto border-b border-line px-3 py-2 @3xl:w-52 @3xl:flex-col @3xl:border-b-0 @3xl:border-r @3xl:px-3 @3xl:py-5">
+      <nav className="flex shrink-0 gap-1 overflow-x-auto border-b border-line px-3 py-2 @3xl:w-52 @3xl:flex-col @3xl:border-b-0 @3xl:border-e @3xl:px-3 @3xl:py-5">
         <h1 className="hidden px-3 pb-3 text-lg font-semibold @3xl:block">{t("settings")}</h1>
         {TABS.map((x) => (
           <button key={x.id} onClick={() => useStore.setState({ settingsTab: x.id })}

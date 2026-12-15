@@ -27,8 +27,8 @@ const TreeNode = memo(function TreeNode({ path, name, depth, cwd, open, toggle, 
   const children = kids[path];
   return (
     <div>
-      <div onClick={() => go(path)} onContextMenu={(e) => onMenu(e, { path, name, dir: true, root: depth === 0 })} style={{ paddingLeft: 8 + depth * 14 }}
-        className={`group flex h-7 cursor-pointer items-center gap-1 rounded-lg pr-2 text-[13px] ${cwd === path ? "bg-active font-medium" : "hover:bg-hover"}`}>
+      <div onClick={() => go(path)} onContextMenu={(e) => onMenu(e, { path, name, dir: true, root: depth === 0 })} style={{ paddingInlineStart: 8 + depth * 14 }}
+        className={`group flex h-7 cursor-pointer items-center gap-1 rounded-lg pe-2 text-[13px] ${cwd === path ? "bg-active font-medium" : "hover:bg-hover"}`}>
         <button onClick={(e) => { e.stopPropagation(); toggle(path); }} className="rounded p-0.5 text-subtle hover:text-fg">
           <ChevronRight size={13} className={`transition ${isOpen ? "rotate-90" : ""}`} />
         </button>
@@ -37,7 +37,7 @@ const TreeNode = memo(function TreeNode({ path, name, depth, cwd, open, toggle, 
       </div>
       {isOpen && (children ? children.map((c) => (
         <TreeNode key={c.path} path={c.path} name={c.name} depth={depth + 1} cwd={cwd} open={open} toggle={toggle} go={go} kids={kids} onMenu={onMenu} />
-      )) : <div style={{ paddingLeft: 30 + depth * 14 }} className="py-1"><Loader2 size={12} className="animate-spin text-subtle" /></div>)}
+      )) : <div style={{ paddingInlineStart: 30 + depth * 14 }} className="py-1"><Loader2 size={12} className="animate-spin text-subtle" /></div>)}
     </div>
   );
 });
@@ -55,7 +55,7 @@ function Preview({ item, onClose }) {
     }
   }, [item.path, item.mtime]);
   return (
-    <aside className="flex min-h-0 w-full max-w-md flex-col border-l border-line bg-panel lg:w-[380px]">
+    <aside className="flex min-h-0 w-full max-w-md flex-col border-s border-line bg-panel lg:w-[380px]">
       <div className="flex items-center gap-2 border-b border-line px-4 py-3">
         <Icon item={item} size={18} />
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{item.name}</span>
@@ -63,7 +63,7 @@ function Preview({ item, onClose }) {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {cat === "image" && <button onClick={() => st.viewImages([item.path])} className="block w-full"><img src={raw} alt={item.name} className="mx-auto max-h-72 cursor-zoom-in rounded-xl border border-line bg-bg object-contain" /></button>}
-        {isVideo(item.name) && <button onClick={() => st.playMedia(item.path)} className="group relative block w-full overflow-hidden rounded-xl border border-line bg-black"><video src={raw + "#t=0.5"} preload="metadata" muted className="pointer-events-none w-full" /><span className="absolute inset-0 grid place-items-center"><span className="grid h-12 w-12 place-items-center rounded-full bg-black/60 text-white ring-1 ring-white/20 transition group-hover:scale-110 group-hover:bg-accent"><Play size={20} fill="currentColor" className="ml-0.5" /></span></span></button>}
+        {isVideo(item.name) && <button onClick={() => st.playMedia(item.path)} className="group relative block w-full overflow-hidden rounded-xl border border-line bg-black"><video src={raw + "#t=0.5"} preload="metadata" muted className="pointer-events-none w-full" /><span className="absolute inset-0 grid place-items-center"><span className="grid h-12 w-12 place-items-center rounded-full bg-black/60 text-white ring-1 ring-white/20 transition group-hover:scale-110 group-hover:bg-accent"><Play size={20} fill="currentColor" className="ms-0.5" /></span></span></button>}
         {isAudio(item.name) && <audio src={raw} controls preload="metadata" className="w-full" />}
         {docKind(item.name) && <div className="h-80"><DocBody key={`${item.path}:${item.mtime}`} path={item.path} /></div>}
         {text != null && text !== "" && <CodeBlock code={text.length > 60000 ? text.slice(0, 60000) + "\n…" : text} language={item.ext} path={item.path} />}
@@ -210,7 +210,7 @@ export default function FilesView() {
   return (
     <div className="flex min-h-0 flex-1">
       {tree && (
-        <div className={`hidden w-60 shrink-0 flex-col border-r border-line bg-panel ${sel ? "2xl:flex" : "md:flex"}`}>
+        <div className={`hidden w-60 shrink-0 flex-col border-e border-line bg-panel ${sel ? "2xl:flex" : "md:flex"}`}>
           <div className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-subtle">{t("folders")}</div>
           <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-3">
             <TreeNode path="" name={rootName} depth={0} cwd={cwd} open={open} toggle={toggle} go={go} kids={kids} onMenu={ctx} />
@@ -240,15 +240,15 @@ export default function FilesView() {
         </div>
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
           <div className="relative w-full @lg:w-56">
-            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-subtle" />
+            <Search size={14} className="absolute start-2.5 top-1/2 -translate-y-1/2 text-subtle" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("search_files")}
-              className="w-full rounded-lg border border-line bg-bg py-1.5 pl-8 pr-2 text-[13px] outline-none focus:border-accent" />
+              className="w-full rounded-lg border border-line bg-bg py-1.5 ps-8 pe-2 text-[13px] outline-none focus:border-accent" />
           </div>
           <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
             {["all", ...CATEGORIES].filter((c) => c === "all" || counts[c]).map((c) => (
               <button key={c} onClick={() => setCat(c)}
                 className={`shrink-0 rounded-full px-2.5 py-1 text-xs ${cat === c ? "bg-accent text-accent-fg" : "bg-hover text-muted hover:text-fg"}`}>
-                {t(c === "all" ? "all" : `cat_${c}`)}{c !== "all" && <span className="ml-1 opacity-70">{counts[c]}</span>}
+                {t(c === "all" ? "all" : `cat_${c}`)}{c !== "all" && <span className="ms-1 opacity-70">{counts[c]}</span>}
               </button>
             ))}
           </div>
@@ -278,9 +278,9 @@ export default function FilesView() {
           {view === "list" ? (
             <table className="w-full table-fixed text-[13px]">
               {items.length > 0 && (
-                <thead className="sticky top-0 bg-bg text-left text-[11px] uppercase tracking-wider text-subtle">
+                <thead className="sticky top-0 bg-bg text-start text-[11px] uppercase tracking-wider text-subtle">
                   <tr><th className="px-4 py-2 font-medium">{t("name")}</th><th className="hidden w-20 px-2 py-2 font-medium @lg:table-cell">{t("type")}</th>
-                    <th className="hidden w-20 px-2 py-2 text-right font-medium @md:table-cell">{t("size")}</th><th className="hidden w-36 px-4 py-2 font-medium @2xl:table-cell">{t("modified")}</th></tr>
+                    <th className="hidden w-20 px-2 py-2 text-end font-medium @md:table-cell">{t("size")}</th><th className="hidden w-36 px-4 py-2 font-medium @2xl:table-cell">{t("modified")}</th></tr>
                 </thead>
               )}
               <tbody>
@@ -298,7 +298,7 @@ export default function FilesView() {
                       </div>
                     </td>
                     <td className="hidden px-2 py-1.5 text-xs text-muted @lg:table-cell">{it.dir ? t("folder") : fileType(it.name).label}</td>
-                    <td className="hidden whitespace-nowrap px-2 py-1.5 text-right font-mono text-xs text-muted @md:table-cell">{it.dir ? "—" : formatSize(it.size)}</td>
+                    <td className="hidden whitespace-nowrap px-2 py-1.5 text-end font-mono text-xs text-muted @md:table-cell">{it.dir ? "—" : formatSize(it.size)}</td>
                     <td className="hidden whitespace-nowrap px-4 py-1.5 text-xs text-muted @2xl:table-cell">{fmtDate(it.mtime)}</td>
                   </tr>
                 ))}

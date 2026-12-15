@@ -7,6 +7,18 @@ description: Finds or takes any project that needs a local server (Node, Python,
 description_tr: Yerel sunucu isteyen her projeyi (Node, Python, PHP, Ruby, Java, Go, Rust, .NET / ASP, statik site, Docker Compose) bulur veya alır; Windows, macOS ya da Linux'ta eksik çalışma ortamını, paketleri ve veritabanını kurar, kurulum hatalarını giderir, localhost'ta başlatır ve gerçek tarayıcıda uçtan uca test edip rapor verir.
 description_en: Finds or takes any project that needs a local server (Node, Python, PHP, Ruby, Java, Go, Rust, .NET / ASP, static sites, Docker Compose), installs every missing runtime, package and database on Windows, macOS or Linux, fixes the setup, starts it on localhost and tests it end to end in a real browser with a report.
 tools: run, start, stop, wsl_env, write_file, read_file, edit_file, list_dir, search_code, web_search, fetch_url, system_info, browser_navigate, browser_snapshot, browser_find, browser_click, browser_form, browser_type, browser_key, browser_wait, browser_inspect, browser_screenshot, browser_batch, browser_check, web_screenshot, make_doc, todo, software_info
+title_de: Jedes Projekt auf localhost ausführen und testen
+description_de: Findet oder übernimmt jedes Projekt, das einen lokalen Server braucht (Node, Python, PHP, Ruby, Java, Go, Rust, .NET / ASP, statische Seiten, Docker Compose), installiert jede fehlende Laufzeit, jedes Paket und jede Datenbank unter Windows, macOS oder Linux, repariert die Einrichtung, startet es auf localhost und testet es durchgehend in einem echten Browser mit Bericht.
+title_fr: Lancer et tester tout projet sur localhost
+description_fr: Trouve ou reprend tout projet qui a besoin d'un serveur local (Node, Python, PHP, Ruby, Java, Go, Rust, .NET / ASP, sites statiques, Docker Compose), installe chaque environnement, paquet et base de données manquants sous Windows, macOS ou Linux, corrige la configuration, le démarre sur localhost et le teste de bout en bout dans un vrai navigateur avec un rapport.
+title_pt: Executar e testar qualquer projeto no localhost
+description_pt: Encontra ou recebe qualquer projeto que precise de um servidor local (Node, Python, PHP, Ruby, Java, Go, Rust, .NET / ASP, sites estáticos, Docker Compose), instala todo runtime, pacote e banco de dados que falte no Windows, macOS ou Linux, corrige a configuração, inicia no localhost e testa de ponta a ponta em um navegador real com relatório.
+title_ar: تشغيل أي مشروع واختباره على localhost
+description_ar: يجد أو يستلم أي مشروع يحتاج إلى خادم محلي (Node، Python، PHP، Ruby، Java، Go، Rust، ‎.NET / ASP، مواقع ثابتة، Docker Compose)، ويثبّت كل بيئة تشغيل وحزمة وقاعدة بيانات ناقصة على Windows أو macOS أو Linux، ويصلح الإعداد، ويشغّله على localhost ويختبره بالكامل في متصفح حقيقي مع تقرير.
+title_ja: あらゆるプロジェクトを localhost で実行・テスト
+description_ja: ローカルサーバーが必要なあらゆるプロジェクト(Node、Python、PHP、Ruby、Java、Go、Rust、.NET / ASP、静的サイト、Docker Compose)を見つけるか受け取り、Windows、macOS、Linux で不足しているランタイム、パッケージ、データベースをすべてインストールし、セットアップを修正して localhost で起動し、実際のブラウザーで最初から最後までテストしてレポートします。
+title_zh: 在 localhost 上运行和测试任何项目
+description_zh: 查找或接收任何需要本地服务器的项目(Node、Python、PHP、Ruby、Java、Go、Rust、.NET / ASP、静态网站、Docker Compose),在 Windows、macOS 或 Linux 上安装所有缺失的运行时、包和数据库,修复配置,在 localhost 启动,并在真实浏览器中端到端测试并出具报告。
 ---
 Goal: the project really answers on http://127.0.0.1:<port> and a test report says what works. Work like a senior
 DevOps + QA engineer: fast and planned (batch the steps that need no earlier result), read every command's output, fix the cause, never claim "running"

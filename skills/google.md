@@ -7,6 +7,18 @@ description: Works in the user's connected Google account - reads and drafts mai
 description_tr: Bağlı Google hesabında çalışır - e-posta okur ve taslak yazar, Drive dosyalarını bulup okur, Docs/Sheets okur ve yazar, takvim etkinliklerini listeler ve planlar, kişileri okur; gönderme, paylaşma ve silme öncesi onay ister.
 description_en: Works in the user's connected Google account - reads and drafts mail, finds and reads Drive files, reads and writes Docs/Sheets, lists and plans calendar events, reads contacts; asks before sending, sharing or deleting.
 tools: google, mcp, todo, write_file, read_file, list_dir, run, make_doc, read_document, system_info
+title_de: Google Workspace (Gmail, Drive, Docs, Sheets, Kalender...)
+description_de: Arbeitet im verbundenen Google-Konto des Nutzers: liest und entwirft E-Mails, findet und liest Drive-Dateien, liest und schreibt Docs/Sheets, listet und plant Kalendertermine, liest Kontakte; fragt vor dem Senden, Teilen oder Löschen.
+title_fr: Google Workspace (Gmail, Drive, Docs, Sheets, Agenda...)
+description_fr: Travaille dans le compte Google connecté de l'utilisateur : lit et rédige des e-mails, trouve et lit les fichiers Drive, lit et écrit des Docs/Sheets, liste et planifie des événements d'agenda, lit les contacts ; demande avant d'envoyer, partager ou supprimer.
+title_pt: Google Workspace (Gmail, Drive, Docs, Sheets, Agenda...)
+description_pt: Trabalha na conta Google conectada do usuário: lê e rascunha e-mails, encontra e lê arquivos do Drive, lê e escreve Docs/Sheets, lista e planeja eventos da agenda, lê contatos; pergunta antes de enviar, compartilhar ou excluir.
+title_ar: Google Workspace (Gmail، Drive، Docs، Sheets، التقويم...)
+description_ar: يعمل في حساب Google المتصل للمستخدم: يقرأ الرسائل ويكتب مسوداتها، ويجد ملفات Drive ويقرؤها، ويقرأ Docs/Sheets ويكتب فيها، ويعرض أحداث التقويم ويخطط لها، ويقرأ جهات الاتصال؛ ويسأل قبل الإرسال أو المشاركة أو الحذف.
+title_ja: Google Workspace(Gmail、ドライブ、ドキュメント、スプレッドシート、カレンダー...)
+description_ja: ユーザーの接続済み Google アカウントで作業します。メールを読んで下書きし、ドライブのファイルを探して読み、ドキュメント/スプレッドシートを読み書きし、カレンダーの予定を一覧・計画し、連絡先を読みます。送信、共有、削除の前には確認します。
+title_zh: Google Workspace(Gmail、云端硬盘、文档、表格、日历...)
+description_zh: 在用户已连接的 Google 账号中工作:阅读和起草邮件,查找和阅读云端硬盘文件,读写文档/表格,列出和安排日历活动,读取联系人;发送、共享或删除前会先询问。
 ---
 Use the `google` tool: `method` + full `url` (query string in the url) + JSON `body`. It calls Google's regular REST
 APIs with the account connected in Settings > Connections. (The `mcp` servers google-gmail, google-drive... need

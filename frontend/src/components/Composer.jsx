@@ -44,7 +44,7 @@ const PermissionMenu = memo(function PermissionMenu() {
         <cur.icon size={15} className="shrink-0" /><span className="hidden whitespace-nowrap @xl:inline">{t(cur.key)}</span><ChevronDown size={13} className="shrink-0" />
       </button>
       {open && (
-        <Popover onClose={() => setOpen(false)} className="bottom-full left-0 mb-2 w-[300px]">
+        <Popover onClose={() => setOpen(false)} className="bottom-full start-0 mb-2 w-[300px]">
           <div className="px-2.5 pb-1 pt-1.5 text-xs font-medium text-subtle">{t("mode")}</div>
           {PERMS.map((p, i) => (
             <MenuItem key={p.id} label={t(p.key)} desc={t(p.key + "_desc")} onClick={() => set(p.id)} shortcut={String(i + 1)}
@@ -83,7 +83,7 @@ const EffortMenu = memo(function EffortMenu() {
         <Gauge size={14} /><span className="hidden @2xl:inline">{t(cur ? `effort_${cur}` : "effort_auto")}</span><ChevronDown size={12} className="hidden @2xl:block" />
       </button>
       {open && (
-        <Popover onClose={() => setOpen(false)} className="bottom-full right-0 mb-2 w-[290px]">
+        <Popover onClose={() => setOpen(false)} className="bottom-full end-0 mb-2 w-[290px]">
           <div className="px-2.5 pb-1 pt-1.5 text-xs leading-snug text-subtle">{t(caps.effort_via === "prompt" ? "effort_desc_prompt" : "effort_desc_api")}</div>
           {["", ...levels].map((l) => (
             <MenuItem key={l || "auto"} label={t(l ? `effort_${l}` : "effort_auto")} desc={l ? null : t("effort_auto_desc")} onClick={() => set(l)}
@@ -194,7 +194,7 @@ const ModelPicker = memo(function ModelPicker() {
         <ChevronDown size={13} className={`shrink-0 transition ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
-        <Popover onClose={() => { setOpen(false); setEdit(null); }} className="bottom-full right-0 mb-2 flex max-h-[min(520px,72vh)] w-[min(380px,calc(100vw-24px))] flex-col p-0">
+        <Popover onClose={() => { setOpen(false); setEdit(null); }} className="bottom-full end-0 mb-2 flex max-h-[min(520px,72vh)] w-[min(380px,calc(100vw-24px))] flex-col p-0">
           <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
             <Search size={14} className="text-subtle" />
             <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("search_models")} className="min-w-0 flex-1 bg-transparent text-[13px] outline-none" />
@@ -210,7 +210,7 @@ const ModelPicker = memo(function ModelPicker() {
                   <span className="truncate normal-case tracking-normal text-[12px] text-fg">{g.name}</span>
                   <span className={`rounded px-1 py-px text-[10px] font-medium normal-case tracking-normal ${g.subscription ? "bg-accent/10 text-accent" : "bg-hover"}`}>{g.local ? t("local") : g.subscription ? t("subscription") : t("cloud")}</span>
                   {g.loading && <Loader2 size={12} className="animate-spin text-accent" />}
-                  {g.error && <span className="ml-auto truncate normal-case tracking-normal text-danger" title={g.error}>{t("offline")}</span>}
+                  {g.error && <span className="ms-auto truncate normal-case tracking-normal text-danger" title={g.error}>{t("offline")}</span>}
                 </div>
                 <div className="space-y-1">
                   {g.models.map((m) => {
@@ -274,7 +274,7 @@ function QuoteChips() {
         <button onClick={() => useStore.setState({ quotes: [] })} title={t("remove")} className="rounded-full p-0.5 text-subtle hover:bg-active hover:text-fg"><X size={12} /></button>
       </div>
       {open && (
-        <div className="fade-in absolute bottom-full left-3 z-40 mb-1 w-[min(420px,calc(100vw-40px))] rounded-2xl border border-line bg-elev p-1.5 shadow-xl"
+        <div className="fade-in absolute bottom-full start-3 z-40 mb-1 w-[min(420px,calc(100vw-40px))] rounded-2xl border border-line bg-elev p-1.5 shadow-xl"
           onMouseLeave={() => !edit && setOpen(false)}>
           {quotes.map((q, i) => (
             <div key={q.id} className="group flex items-start gap-2 rounded-xl px-2.5 py-2 hover:bg-hover">
@@ -580,7 +580,7 @@ export default function Composer() {
         )}
 
         {menu && (
-          <div ref={menuRef} className="fade-in absolute bottom-full left-0 right-0 z-40 mb-2 max-h-[min(520px,62vh)] overflow-y-auto rounded-2xl border border-line bg-elev p-1.5 shadow-xl">
+          <div ref={menuRef} className="fade-in absolute bottom-full start-0 end-0 z-40 mb-2 max-h-[min(520px,62vh)] overflow-y-auto rounded-2xl border border-line bg-elev p-1.5 shadow-xl">
             <div className="px-2.5 pb-0.5 pt-1 text-[11px] font-semibold uppercase tracking-wider text-subtle">{t("add")}</div>
             <MenuItem icon={Paperclip} color="bg-blue-500/15 text-blue-500" label={t("files_and_folders")} desc={t("files_desc")} onClick={() => { fileInput.current.click(); setMenu(false); }} />
             <MenuItem icon={FolderUp} color="bg-sky-500/15 text-sky-500" label={t("folder")} onClick={() => { folderInput.current.click(); setMenu(false); }} />
@@ -616,7 +616,7 @@ export default function Composer() {
         )}
 
         {gallery && mode && MODES[mode.id].doc && (
-          <div className="absolute bottom-full left-0 right-0 z-30">
+          <div className="absolute bottom-full start-0 end-0 z-30">
             <TemplateGallery kind={MODES[mode.id].doc} selected={tpl?.id} onPick={pickTemplate} onCreate={startCreator} onClose={() => setGallery(false)} />
           </div>
         )}

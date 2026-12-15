@@ -102,7 +102,7 @@ export default function WorkflowsView() {
   return (
     <div className="flex min-h-0 flex-1">
       {showList && (
-        <aside className={`${wide ? "w-72 border-r border-line" : "flex-1"} flex min-h-0 shrink-0 flex-col`}>
+        <aside className={`${wide ? "w-72 border-e border-line" : "flex-1"} flex min-h-0 shrink-0 flex-col`}>
           <div className="flex items-center gap-2 px-4 pb-2 pt-3">
             <Workflow size={18} className="text-accent" />
             <h1 className="flex-1 text-[15px] font-semibold">{t("wf_title")}</h1>
@@ -286,7 +286,7 @@ function Editor({ initial, cat, onBack, onChanged, onDeleted }) {
           )}
         </div>
         {panel && wide && (
-          <aside className="flex w-[340px] shrink-0 flex-col border-l border-line">
+          <aside className="flex w-[340px] shrink-0 flex-col border-s border-line">
             <SidePanel panel={panel} wf={wf} setWf={setWf} node={node} cat={cat} live={live} setNode={setNode} update={update}
               onClose={() => { setSide(null); setSelNode(null); }} onRemove={removeNode} onDelete={del} />
           </aside>
@@ -389,11 +389,11 @@ function Canvas({ wf, live, selNode, selEdge, onSelNode, onSelEdge, setNode, upd
   };
 
   return (
-    <div ref={box} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel}
+    <div ref={box} dir="ltr" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel}
       className="wf-canvas absolute inset-0 touch-none select-none overflow-hidden"
       style={{ backgroundImage: "radial-gradient(var(--color-line, rgba(127,127,127,.25)) 1px, transparent 1px)", backgroundSize: `${20 * view.z}px ${20 * view.z}px`, backgroundPosition: `${view.x}px ${view.y}px` }}>
-      <div className="absolute left-0 top-0 origin-top-left" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
-        <svg className="pointer-events-none absolute left-0 top-0 overflow-visible" width="1" height="1">
+      <div className="absolute start-0 top-0 origin-top-left" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
+        <svg className="pointer-events-none absolute start-0 top-0 overflow-visible" width="1" height="1">
           {wf.edges.map((e, i) => {
             const a = byId[e.from], b = byId[e.to];
             if (!a || !b) return null;
@@ -447,12 +447,12 @@ function Canvas({ wf, live, selNode, selEdge, onSelNode, onSelEdge, setNode, upd
           );
         })}
       </div>
-      <div className="absolute bottom-3 right-3 flex flex-col overflow-hidden rounded-xl border border-line bg-elev shadow">
+      <div className="absolute bottom-3 end-3 flex flex-col overflow-hidden rounded-xl border border-line bg-elev shadow">
         <button onClick={() => zoom(1.15)} className="p-2 text-muted hover:bg-hover" aria-label={t("wf_zoom_in")}><ZoomIn size={15} /></button>
         <button onClick={() => zoom(0.87)} className="p-2 text-muted hover:bg-hover" aria-label={t("wf_zoom_out")}><ZoomOut size={15} /></button>
         <button onClick={fit} className="p-2 text-muted hover:bg-hover" aria-label={t("wf_fit")}><Maximize2 size={15} /></button>
       </div>
-      <div className="pointer-events-none absolute left-3 right-14 top-2 hidden truncate text-[11px] text-subtle lg:block">{t("wf_canvas_hint")}</div>
+      <div className="pointer-events-none absolute start-3 end-14 top-2 hidden truncate text-[11px] text-subtle lg:block">{t("wf_canvas_hint")}</div>
     </div>
   );
 }
@@ -482,8 +482,8 @@ function StepList({ wf, live, onPick }) {
         const ins = wf.edges.filter((e) => e.to === id);
         return (
           <div key={id}>
-            {i > 0 && <div className="ml-7 h-4 border-l-2 border-line" />}
-            <button onClick={() => onPick(id)} className={`flex w-full items-center gap-3 rounded-2xl border bg-elev px-3 py-3 text-left ${status ? STATUS_RING[status] : "border-line"}`}>
+            {i > 0 && <div className="ms-7 h-4 border-s-2 border-line" />}
+            <button onClick={() => onPick(id)} className={`flex w-full items-center gap-3 rounded-2xl border bg-elev px-3 py-3 text-start ${status ? STATUS_RING[status] : "border-line"}`}>
               <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-hover ${T.tone}`}><T.icon size={18} /></span>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[14px] font-semibold">{nodeTitle(t, n)}</div>
@@ -513,7 +513,7 @@ function Palette({ cat, onClose, onPick }) {
           {builtin.map((b) => {
             const T = TYPES[b];
             return (
-              <button key={b} onClick={() => onPick(b)} className="flex flex-col items-start gap-1 rounded-xl border border-line p-3 text-left hover:bg-hover">
+              <button key={b} onClick={() => onPick(b)} className="flex flex-col items-start gap-1 rounded-xl border border-line p-3 text-start hover:bg-hover">
                 <T.icon size={17} className={T.tone} /><span className="text-[13px] font-medium">{t(`wf_type_${b}`)}</span>
                 <span className="text-[11px] leading-snug text-subtle">{t(`wf_type_${b}_desc`)}</span>
               </button>
@@ -521,14 +521,14 @@ function Palette({ cat, onClose, onPick }) {
           })}
         </div>
         <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("wf_search_tools")} className={inputCls} />
-        <div className="max-h-[45vh] space-y-3 overflow-y-auto pr-1">
+        <div className="max-h-[45vh] space-y-3 overflow-y-auto pe-1">
           {groups.map((g) => (
             <div key={g}>
               <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-subtle">{t(`wf_group_${g}`)}</div>
               <div className="grid gap-1.5 sm:grid-cols-2">
                 {tools.filter((x) => x.group === g).map((x) => (
                   <button key={x.name} onClick={() => onPick("tool", x.name)} title={x.description}
-                    className="rounded-xl border border-line px-3 py-2 text-left hover:bg-hover">
+                    className="rounded-xl border border-line px-3 py-2 text-start hover:bg-hover">
                     <div className="font-mono text-[12.5px] font-medium">{x.name}</div>
                     <div className="line-clamp-2 text-[11px] leading-snug text-subtle">{x.description}</div>
                   </button>
@@ -810,7 +810,7 @@ function RunHistory({ wf }) {
     <div className="space-y-1.5">
       {runs.map((r) => (
         <div key={r.id} className="rounded-xl border border-line">
-          <button onClick={() => show(r.id)} className="flex w-full items-center gap-2 px-3 py-2 text-left">
+          <button onClick={() => show(r.id)} className="flex w-full items-center gap-2 px-3 py-2 text-start">
             <span className={`h-2 w-2 rounded-full ${STATUS_DOT[r.status === "ok" ? "done" : r.status] || "bg-line"}`} />
             <span className="flex-1 text-[12.5px]">{new Date(r.started * 1000).toLocaleString([], { dateStyle: "short", timeStyle: "short" })}</span>
             <span className="text-[11px] text-subtle">{t(`wf_trig_${r.trigger?.kind === "schedule" ? "timed" : "manual"}_short`)}{r.ended ? ` · ${Math.max(1, Math.round(r.ended - r.started))} ${t("unit_s")}` : ""}</span>
@@ -844,7 +844,7 @@ function TemplatesDialog({ onClose, onPick }) {
       {!items ? <div className="grid place-items-center py-8"><Loader2 size={16} className="animate-spin" /></div> : (
         <div className="space-y-2.5">
           {items.map((x) => (
-            <button key={x.id} onClick={() => onPick(x.id)} className="w-full rounded-2xl border border-line p-4 text-left hover:bg-hover">
+            <button key={x.id} onClick={() => onPick(x.id)} className="w-full rounded-2xl border border-line p-4 text-start hover:bg-hover">
               <div className="text-[14px] font-semibold">{x.name}</div>
               <div className="mt-0.5 text-[12px] leading-snug text-muted">{x.description}</div>
               <div className="mt-2 flex flex-wrap items-center gap-1 text-[11px] text-subtle">

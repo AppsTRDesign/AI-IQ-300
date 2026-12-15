@@ -32,7 +32,7 @@ function OpDiff({ o, i, many }) {
   return (
     <div className="mb-2 last:mb-0">
       {many && (
-        <button onClick={() => setShow(!show)} className="mb-1 flex w-full items-center gap-2 text-left text-[11px] text-muted hover:text-fg">
+        <button onClick={() => setShow(!show)} className="mb-1 flex w-full items-center gap-2 text-start text-[11px] text-muted hover:text-fg">
           {show ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
           <span className="font-medium text-fg/80">{i + 1}. {t(OP_KEY[o.tool] || o.tool)}</span>
           {o.added != null && <Lines added={o.added} removed={o.removed} />}
@@ -56,7 +56,7 @@ function Row({ f, ops, open, onToggle, view }) {
   return (
     <div className="border-t border-line first:border-t-0">
       <div className="flex min-w-0 items-center gap-2 px-3 py-1.5 text-[12.5px]">
-        <button onClick={onToggle} disabled={!hasDiff} className="flex min-w-0 flex-1 items-center gap-2 text-left disabled:cursor-default">
+        <button onClick={onToggle} disabled={!hasDiff} className="flex min-w-0 flex-1 items-center gap-2 text-start disabled:cursor-default">
           {hasDiff ? (open ? <ChevronDown size={13} className="shrink-0 text-subtle" /> : <ChevronRight size={13} className="shrink-0 text-subtle" />)
             : <ft.icon size={13} className="shrink-0" style={{ color: ft.color }} />}
           <span className={`grid h-4 w-4 shrink-0 place-items-center rounded text-[10px] font-bold ${cls}`} title={t(`change_${f.status}`)}>{letter}</span>
@@ -104,12 +104,12 @@ function Group({ id, Icon, files, ops, openSet, toggle, view, start }) {
   const bytes = files.filter((f) => f.binary).reduce((n, f) => n + (f.size || 0), 0);
   return (
     <div className="border-t border-line first:border-t-0">
-      <button onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 bg-panel/60 px-3 py-1.5 text-left text-[12px] font-medium hover:bg-hover">
+      <button onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 bg-panel/60 px-3 py-1.5 text-start text-[12px] font-medium hover:bg-hover">
         {open ? <ChevronDown size={13} className="text-subtle" /> : <ChevronRight size={13} className="text-subtle" />}
         <Icon size={13} className="text-muted" />
         <span>{t(`cat_${id}`)}</span>
         <span className="rounded-full bg-hover px-1.5 text-[10.5px] text-muted">{files.length}</span>
-        <span className="ml-auto font-normal">{text.length ? <Lines {...sum} /> : bytes ? <span className="text-[11px] text-subtle">{kb(bytes)}</span> : null}</span>
+        <span className="ms-auto font-normal">{text.length ? <Lines {...sum} /> : bytes ? <span className="text-[11px] text-subtle">{kb(bytes)}</span> : null}</span>
       </button>
       {open && files.map((f) => <Row key={f.path} f={f} ops={ops[f.path]} open={openSet.has(f.path)} onToggle={() => toggle(f.path)} view={view} />)}
     </div>
@@ -158,7 +158,7 @@ function ChangesCard({ changes, steps, live = false }) {
   return (
     <div className="my-2 overflow-hidden rounded-2xl border border-line bg-elev">
       <div className="flex items-center gap-2 px-3 py-2">
-        <button onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[13px] font-medium">
+        <button onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 items-center gap-1.5 text-start text-[13px] font-medium">
           {open ? <ChevronDown size={14} className="text-subtle" /> : <ChevronRight size={14} className="text-subtle" />}
           <GitCompareArrows size={15} className="text-accent" />
           {t(live ? "changes_live" : "changes_title", { n: files.length + (changes.more || 0) })}

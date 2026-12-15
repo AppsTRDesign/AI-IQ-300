@@ -6,6 +6,18 @@ title_en: Git helper
 description: Inspects history and branches and commits changes with git.
 description_tr: Geçmişi, dalları inceler ve değişiklikleri git ile kaydeder.
 description_en: Inspects history and branches and commits changes with git.
+title_de: Git-Helfer
+description_de: Untersucht Verlauf und Branches und committet Änderungen mit git.
+title_fr: Assistant Git
+description_fr: Examine l'historique et les branches et valide les changements avec git.
+title_pt: Assistente Git
+description_pt: Examina o histórico e os branches e faz commit das mudanças com git.
+title_ar: مساعد Git
+description_ar: يفحص السجل والفروع ويحفظ التغييرات باستخدام git.
+title_ja: Git ヘルパー
+description_ja: 履歴とブランチを調べ、git で変更をコミットします。
+title_zh: Git 助手
+description_zh: 查看历史和分支,并用 git 提交更改。
 ---
 Use run with shell="exec" (or argv=["git", ...]) for git commands: git status, git log --oneline -20, git diff, git branch -a. Use this skill's run route even when a git MCP server is connected: run sees the real working folder and its exit code; the MCP server is only for a repository it was set up for.
 

@@ -13,7 +13,7 @@ export function Thinking({ role, label, compact }) {
     return (
       <div className="fade-in mt-1 flex items-center gap-1.5 py-1" aria-label={t("working")}>
         {[0, 1, 2].map((i) => <span key={i} className="pulse-dot h-1.5 w-1.5 rounded-full bg-accent" style={{ animationDelay: `${i * 0.2}s` }} />)}
-        <span className="shimmer ml-1 text-xs">{t("working")}</span>
+        <span className="shimmer ms-1 text-xs">{t("working")}</span>
       </div>
     );
   }

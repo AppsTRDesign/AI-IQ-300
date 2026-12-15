@@ -198,7 +198,7 @@ export default function CloneStudio({ onSaved, defaults, onMakeDefault }) {
                 <span className="w-32 shrink-0 font-medium">{t("cs_denoise")}</span>
                 <input type="range" min={0} max={1} step={0.05} value={opts.denoise} onChange={(e) => setOpts({ ...opts, denoise: +e.target.value })}
                   onPointerUp={() => reclean(opts)} onKeyUp={() => reclean(opts)} className="min-w-0 flex-1" />
-                <span className="w-10 text-right font-mono text-subtle">{Math.round(opts.denoise * 100)}%</span>
+                <span className="w-10 text-end font-mono text-subtle">{Math.round(opts.denoise * 100)}%</span>
               </div>
               <div className="grid gap-2 @md:grid-cols-2">
                 {STEPS.map((k) => (
@@ -212,7 +212,7 @@ export default function CloneStudio({ onSaved, defaults, onMakeDefault }) {
             <div className="flex flex-wrap gap-2">
               <Button onClick={() => play("raw")}>{busy === "play-raw" ? <Square size={13} /> : <Play size={14} />}{t("cs_play_raw")}</Button>
               <Button onClick={() => play("clean")}>{busy === "play-clean" ? <Square size={13} /> : <Play size={14} />}{t("cs_play_clean")}</Button>
-              <div className="ml-auto flex overflow-hidden rounded-xl border border-line text-[12px]">
+              <div className="ms-auto flex overflow-hidden rounded-xl border border-line text-[12px]">
                 {["clean", "raw"].map((k) => (
                   <button key={k} onClick={() => setAb(k)} className={`px-3 py-1.5 ${ab === k ? "bg-accent text-white" : "hover:bg-hover"}`}>{t(`cs_use_${k}`)}</button>
                 ))}
@@ -250,7 +250,7 @@ export default function CloneStudio({ onSaved, defaults, onMakeDefault }) {
                   <input type="checkbox" checked={toEleven} onChange={(e) => setToEleven(e.target.checked)} className="mt-0.5" />
                   <span><span className="font-medium">{t("cs_eleven_also")}</span><span className="block text-[11px] text-subtle">{t("cs_eleven_also_d")}</span></span>
                 </label>
-                <label className="flex items-center gap-2 pl-5 text-[12px] text-muted">
+                <label className="flex items-center gap-2 ps-5 text-[12px] text-muted">
                   <input type="checkbox" checked={elDenoise} onChange={(e) => setElDenoise(e.target.checked)} />{t("cs_eleven_denoise")}
                 </label>
                 <Button disabled={!name.trim() || busy.startsWith("eleven")} onClick={() => cloneEleven({ studio: res.id, kind: ab }, name.trim())}>

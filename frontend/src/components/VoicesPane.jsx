@@ -142,7 +142,7 @@ export default function VoicesPane({ CloudCard }) {
           <Row label={t("vp_pause")} desc={t("vp_pause_desc")}>
             <div className="flex items-center gap-2 text-[11.5px] text-muted">
               <input type="range" min={0.1} max={1.2} step={0.05} defaultValue={cfg.pause ?? 0.3} onPointerUp={(e) => save({ pause: +e.target.value })} onKeyUp={(e) => save({ pause: +e.target.value })} className="min-w-0 flex-1" />
-              <span className="w-12 text-right font-mono">{(cfg.pause ?? 0.3).toFixed(2)} s</span>
+              <span className="w-12 text-end font-mono">{(cfg.pause ?? 0.3).toFixed(2)} s</span>
             </div>
           </Row>
           <Row label={t("vp_room")} desc={t("vp_room_desc")}><Toggle checked={!!cfg.room} onChange={(v) => save({ room: v })} /></Row>
@@ -190,7 +190,7 @@ export default function VoicesPane({ CloudCard }) {
               <GenderIcon g={v.engine === "kokoro" ? "" : v.gender} />
               <span className="min-w-0 flex-1 truncate font-medium">{v.engine === "kokoro" ? t("vp_kokoro_pack") : `${v.name} · ${v.locale}`}</span>
               <EngineBadge engine={v.engine} />
-              <span className="w-14 shrink-0 text-right text-[11px] text-subtle">{v.mb} MB</span>
+              <span className="w-14 shrink-0 text-end text-[11px] text-subtle">{v.mb} MB</span>
               <button onClick={() => remove(v.id, v.engine === "kokoro" ? "Kokoro" : v.name)} className="rounded-lg p-1.5 text-subtle hover:bg-hover hover:text-danger" title={t("delete")}><Trash2 size={14} /></button>
             </div>
           ))}

@@ -61,7 +61,7 @@ const ChatRow = memo(function ChatRow({ s, active, running, nested }) {
   return (
     <>
       <div onClick={() => (sel ? st.toggleSel("chatSel", s.id) : !editing && st.openSession(s.id))} onContextMenu={openMenu}
-        className={`group flex h-8 cursor-pointer items-center gap-2 rounded-lg pr-1 text-[13px] ${nested ? "pl-2" : "pl-2.5"} ${picked ? "bg-accent-soft text-fg" : active ? "bg-active font-medium text-fg" : unread ? "font-semibold text-fg hover:bg-hover" : "text-muted hover:bg-hover hover:text-fg"}`}>
+        className={`group flex h-8 cursor-pointer items-center gap-2 rounded-lg pe-1 text-[13px] ${nested ? "ps-2" : "ps-2.5"} ${picked ? "bg-accent-soft text-fg" : active ? "bg-active font-medium text-fg" : unread ? "font-semibold text-fg hover:bg-hover" : "text-muted hover:bg-hover hover:text-fg"}`}>
         {sel && (
           <span className={`grid h-4 w-4 shrink-0 place-items-center rounded border ${picked ? "border-accent bg-accent text-accent-fg" : "border-line bg-elev"}`}>
             {picked && <Check size={11} strokeWidth={3} />}
@@ -120,7 +120,7 @@ const ProjectRow = memo(function ProjectRow({ p, chats, expanded, selected, sess
   return (
     <div>
       <div onClick={() => !editing && st.selectProject(p.id)} onContextMenu={openMenu}
-        className={`group flex h-8 cursor-pointer items-center gap-1.5 rounded-lg pl-1 pr-1 text-[13px] ${selected ? "text-fg" : "text-muted hover:text-fg"} hover:bg-hover`}>
+        className={`group flex h-8 cursor-pointer items-center gap-1.5 rounded-lg ps-1 pe-1 text-[13px] ${selected ? "text-fg" : "text-muted hover:text-fg"} hover:bg-hover`}>
         <button onClick={toggle} className="rounded p-0.5 text-subtle hover:text-fg">{expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>
         {expanded ? <FolderOpen size={15} className="shrink-0 text-accent" /> : <Folder size={15} className="shrink-0 text-subtle" />}
         <div className={`min-w-0 flex-1 truncate ${selected ? "font-semibold" : "font-medium"}`}>
@@ -131,7 +131,7 @@ const ProjectRow = memo(function ProjectRow({ p, chats, expanded, selected, sess
         <button onClick={openMenu} className="hidden rounded p-0.5 text-subtle hover:bg-active hover:text-fg group-hover:block"><MoreHorizontal size={15} /></button>
       </div>
       {expanded && chats.length > 0 && (
-        <div className="relative mb-1 ml-[18px] space-y-px border-l border-line pl-2">
+        <div className="relative mb-1 ms-[18px] space-y-px border-s border-line ps-2">
           {chats.map((s) => <ChatRow key={s.id} s={s} nested active={s.id === sessionId} running={!!runs[s.id]} />)}
         </div>
       )}
@@ -170,7 +170,7 @@ function ChatSearch({ q }) {
     <div className="space-y-px">
       {res.map((r) => (
         <button key={r.id} onClick={() => useStore.getState().openSession(r.session_id)}
-          className="block w-full rounded-lg px-2.5 py-1.5 text-left hover:bg-hover">
+          className="block w-full rounded-lg px-2.5 py-1.5 text-start hover:bg-hover">
           <div className="truncate text-[12.5px] font-medium text-fg">{plain(r.title) || t("new_chat")}</div>
           <div className="line-clamp-2 text-[11.5px] leading-snug text-muted">{r.role === "user" ? "› " : ""}{parts(plain(r.snippet))}</div>
         </button>
@@ -209,7 +209,7 @@ export default function Sidebar() {
   }, []);
 
   return (
-    <aside className="flex h-full w-[264px] shrink-0 flex-col border-r border-line bg-panel">
+    <aside className="flex h-full w-[264px] shrink-0 flex-col border-e border-line bg-panel">
       <div className="flex h-12 items-center gap-2 px-3">
         <Logo size={24} />
         <span className="flex-1 text-[14px] font-semibold tracking-tight">AI IQ 300</span>
@@ -220,11 +220,11 @@ export default function Sidebar() {
           <SquarePen size={16} /> {t("new_chat")}
         </button>
         <div className="relative mt-1">
-          <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-subtle" />
+          <Search size={14} className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-subtle" />
           <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQ("")}
             placeholder={t("search_chats")}
-            className="h-8 w-full rounded-lg border border-transparent bg-transparent pl-8 pr-7 text-[13px] outline-none placeholder:text-subtle hover:bg-hover focus:border-line focus:bg-bg" />
-          {q && <button onClick={() => setQ("")} className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-subtle hover:text-fg"><X size={13} /></button>}
+            className="h-8 w-full rounded-lg border border-transparent bg-transparent ps-8 pe-7 text-[13px] outline-none placeholder:text-subtle hover:bg-hover focus:border-line focus:bg-bg" />
+          {q && <button onClick={() => setQ("")} className="absolute end-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-subtle hover:text-fg"><X size={13} /></button>}
         </div>
       </div>
 
@@ -235,7 +235,7 @@ export default function Sidebar() {
           <button title={t("new_project")} onClick={() => useStore.setState({ dialog: { type: "project" } })} className="rounded-md p-1 hover:bg-hover hover:text-fg"><FolderPlus size={14} /></button>
         </div>
         {projects.length === 0 && (
-          <button onClick={() => useStore.setState({ dialog: { type: "project" } })} className="w-full rounded-lg px-2.5 py-2 text-left text-[13px] text-subtle hover:bg-hover">+ {t("new_project")}</button>
+          <button onClick={() => useStore.setState({ dialog: { type: "project" } })} className="w-full rounded-lg px-2.5 py-2 text-start text-[13px] text-subtle hover:bg-hover">+ {t("new_project")}</button>
         )}
         <div className="space-y-px">
           {projects.map((p) => (
@@ -255,7 +255,7 @@ export default function Sidebar() {
             </div>
             {chatSel && (
               <div className="sticky top-0 z-10 mb-1 flex flex-wrap items-center gap-1 rounded-lg border border-line bg-elev px-2 py-1.5 text-[11.5px] shadow-sm">
-                <span className="mr-auto text-muted">{t("selected_n", { n: chatSel.size })}</span>
+                <span className="me-auto text-muted">{t("selected_n", { n: chatSel.size })}</span>
                 <button onClick={() => useStore.setState({ chatSel: chatSel.size === sessions.filter((x) => x.title).length ? new Set() : new Set(sessions.filter((x) => x.title).map((x) => x.id)) })}
                   className="rounded-md px-1.5 py-0.5 hover:bg-hover">{t(chatSel.size === sessions.filter((x) => x.title).length ? "select_none" : "select_all")}</button>
                 <button onClick={() => st.deleteChats([...chatSel])} disabled={!chatSel.size}

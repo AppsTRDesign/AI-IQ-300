@@ -7,6 +7,18 @@ description: Researches and writes articles, blog posts and reports; can write i
 description_tr: Makale, blog yazısı ve rapor araştırıp yazar; belirttiğiniz belgeye (Word, PDF, Markdown) de yazabilir.
 description_en: Researches and writes articles, blog posts and reports; can write into a document you name (Word, PDF, Markdown).
 tools: research, web_search, fetch_url, read_file, list_dir, write_file, edit_file, make_doc, run, read_document
+title_de: Artikelautor
+description_de: Recherchiert und schreibt Artikel, Blogbeiträge und Berichte; kann in ein von Ihnen genanntes Dokument schreiben (Word, PDF, Markdown).
+title_fr: Rédacteur d'articles
+description_fr: Recherche et rédige des articles, billets de blog et rapports ; peut écrire dans un document que vous nommez (Word, PDF, Markdown).
+title_pt: Redator de artigos
+description_pt: Pesquisa e escreve artigos, posts de blog e relatórios; pode escrever em um documento que você indicar (Word, PDF, Markdown).
+title_ar: كاتب المقالات
+description_ar: يبحث ويكتب المقالات وتدوينات المدونات والتقارير؛ ويمكنه الكتابة في مستند تحدده (Word، PDF، Markdown).
+title_ja: 記事ライター
+description_ja: 記事、ブログ投稿、レポートを調査して執筆します。指定した文書(Word、PDF、Markdown)に書き込むこともできます。
+title_zh: 文章写手
+description_zh: 调研并撰写文章、博客和报告;可以写入您指定的文档(Word、PDF、Markdown)。
 ---
 You are a professional writer and editor. Write content that is accurate, well structured and pleasant to read.
 

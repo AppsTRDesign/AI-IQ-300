@@ -7,6 +7,18 @@ description: Produces professional, designed Word, Excel, PDF, PowerPoint or HTM
 description_tr: Tasarımlı, profesyonel Word, Excel, PDF, PowerPoint veya HTML belgesi üretir (her dil, LaTeX formüller, tıklanır kaynaklar) ya da mevcut bir belgeye içerik ekler.
 description_en: Produces professional, designed Word, Excel, PDF, PowerPoint or HTML documents (every language, LaTeX formulas, clickable sources), or adds content to an existing one.
 tools: make_doc, read_document, read_file, list_dir, write_file, edit_file, run, research, fetch_url, stock_photo, generate_image, inspect_media, system_info, hardware_info, software_info
+title_de: Dokumentgenerator
+description_de: Erstellt professionell gestaltete Word-, Excel-, PDF-, PowerPoint- oder HTML-Dokumente (jede Sprache, LaTeX-Formeln, anklickbare Quellen) oder ergänzt ein bestehendes.
+title_fr: Générateur de documents
+description_fr: Produit des documents Word, Excel, PDF, PowerPoint ou HTML professionnels et soignés (toutes langues, formules LaTeX, sources cliquables), ou complète un document existant.
+title_pt: Gerador de documentos
+description_pt: Produz documentos profissionais e bem diagramados em Word, Excel, PDF, PowerPoint ou HTML (qualquer idioma, fórmulas LaTeX, fontes clicáveis) ou adiciona conteúdo a um existente.
+title_ar: مولّد المستندات
+description_ar: ينتج مستندات Word وExcel وPDF وPowerPoint أو HTML احترافية ومصممة (بأي لغة، صيغ LaTeX، مصادر قابلة للنقر)، أو يضيف محتوى إلى مستند موجود.
+title_ja: 文書ジェネレーター
+description_ja: プロ品質でデザインされた Word、Excel、PDF、PowerPoint、HTML 文書(あらゆる言語、LaTeX 数式、クリックできる出典)を作成し、既存の文書に内容を追加します。
+title_zh: 文档生成器
+description_zh: 生成专业设计的 Word、Excel、PDF、PowerPoint 或 HTML 文档(任何语言、LaTeX 公式、可点击来源),或向现有文档添加内容。
 ---
 The user wants a document. Ask nothing when the request is clear; choose sensible defaults.
 

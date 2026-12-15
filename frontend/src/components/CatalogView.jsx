@@ -108,16 +108,16 @@ export default function CatalogView() {
 
         <form onSubmit={importUrl} className="mb-5 flex gap-2">
           <div className="relative flex-1">
-            <Link2 size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-subtle" />
-            <input className={`${inputCls} pl-9`} value={url} onChange={(e) => setUrl(e.target.value)} placeholder={t("import_url_ph")} />
+            <Link2 size={14} className="absolute start-3 top-1/2 -translate-y-1/2 text-subtle" />
+            <input className={`${inputCls} ps-9`} value={url} onChange={(e) => setUrl(e.target.value)} placeholder={t("import_url_ph")} />
           </div>
           <Button disabled={!url || busy}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} {t("import")}</Button>
         </form>
 
         <div className="mb-4 flex items-center gap-2">
           <div className="relative flex-1">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-subtle" />
-            <input className={`${inputCls} pl-9`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t(kind === "skills" ? "search_skills" : "search_agents")} />
+            <Search size={14} className="absolute start-3 top-1/2 -translate-y-1/2 text-subtle" />
+            <input className={`${inputCls} ps-9`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t(kind === "skills" ? "search_skills" : "search_agents")} />
           </div>
           <span className="shrink-0 text-xs text-subtle">{found.length} / {items.length}</span>
         </div>

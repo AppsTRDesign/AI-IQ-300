@@ -220,7 +220,7 @@ function TextBox({ spec, A, B, t, playing, stage, frame, selected, onDown, onRes
         textAlign: spec.align === "center" ? "center" : "left", whiteSpace: "pre-wrap", maxWidth: (stage.w * num(spec.wrap, 90)) / 100,
         width: "max-content" }}>
       {spec.text || " "}
-      {selected && <span onPointerDown={(ev) => { ev.stopPropagation(); onResize(ev); }} className="absolute -bottom-2 -right-2 h-4 w-4 cursor-nwse-resize rounded-full border-2 border-white bg-accent" />}
+      {selected && <span onPointerDown={(ev) => { ev.stopPropagation(); onResize(ev); }} className="absolute -bottom-2 -end-2 h-4 w-4 cursor-nwse-resize rounded-full border-2 border-white bg-accent" />}
     </div>
   );
 }
@@ -250,10 +250,10 @@ function SceneTexts({ s, k, info, t: now, stage, frame, playing, sel, onDown, on
       continue;
     }
     const common = { onPointerDown: down };
-    if (key === "title") out.push(<div key={key} {...common} className={`absolute left-1/2 max-w-[90%] cursor-move touch-none select-none text-center font-bold leading-tight text-white ${ring}`} style={{ top: "50%", fontSize: short * 0.095, textShadow: sh, opacity: alpha(A0), transform: `translate(-50%, calc(-50% - ${short * 0.04}px + ${short * 0.05 * rise(A0, 0.8)}px))`, zIndex: 60 + k }}>{v}</div>);
-    else if (key === "subtitle") out.push(<div key={key} {...common} className={`absolute left-1/2 max-w-[90%] cursor-move touch-none select-none text-center leading-tight text-white ${ring}`} style={{ top: `calc(50% + ${short * 0.06}px)`, fontSize: short * 0.045, textShadow: sh, opacity: alpha(A0 + 0.35), transform: `translate(-50%, ${short * 0.03 * rise(A0 + 0.35, 0.8)}px)`, zIndex: 60 + k }}>{v}</div>);
+    if (key === "title") out.push(<div key={key} {...common} className={`absolute start-1/2 max-w-[90%] cursor-move touch-none select-none text-center font-bold leading-tight text-white ${ring}`} style={{ top: "50%", fontSize: short * 0.095, textShadow: sh, opacity: alpha(A0), transform: `translate(-50%, calc(-50% - ${short * 0.04}px + ${short * 0.05 * rise(A0, 0.8)}px))`, zIndex: 60 + k }}>{v}</div>);
+    else if (key === "subtitle") out.push(<div key={key} {...common} className={`absolute start-1/2 max-w-[90%] cursor-move touch-none select-none text-center leading-tight text-white ${ring}`} style={{ top: `calc(50% + ${short * 0.06}px)`, fontSize: short * 0.045, textShadow: sh, opacity: alpha(A0 + 0.35), transform: `translate(-50%, ${short * 0.03 * rise(A0 + 0.35, 0.8)}px)`, zIndex: 60 + k }}>{v}</div>);
     else if (key === "lower_third") out.push(<div key={key} {...common} className={`absolute cursor-move touch-none select-none ${ring}`} style={{ left: stage.w * 0.05, bottom: stage.h * 0.12, opacity: alpha(A0), transform: `translateX(-${rise(A0, 0.7) * 120}%)`, zIndex: 60 + k }}><span className="block rounded-sm px-[0.45em] py-[0.25em] font-bold text-white" style={{ fontSize: short * 0.05, background: "rgba(232,163,61,.92)" }}>{v}</span></div>);
-    else out.push(<div key={key} {...common} className={`absolute left-1/2 max-w-[90%] cursor-move touch-none select-none ${ring}`} style={{ bottom: stage.h * 0.08, opacity: alpha(A0), transform: `translate(-50%, ${short * 0.025 * rise(A0, 0.6)}px)`, zIndex: 60 + k }}><span className="block rounded px-[0.5em] py-[0.2em] text-center text-white" style={{ fontSize: short * 0.046, background: "rgba(0,0,0,.45)" }}>{v}</span></div>);
+    else out.push(<div key={key} {...common} className={`absolute start-1/2 max-w-[90%] cursor-move touch-none select-none ${ring}`} style={{ bottom: stage.h * 0.08, opacity: alpha(A0), transform: `translate(-50%, ${short * 0.025 * rise(A0, 0.6)}px)`, zIndex: 60 + k }}><span className="block rounded px-[0.5em] py-[0.2em] text-center text-white" style={{ fontSize: short * 0.046, background: "rgba(0,0,0,.45)" }}>{v}</span></div>);
   }
   return out;
 }
@@ -340,7 +340,7 @@ function ClipLayer({ c, i, t, stage, frame, url, selected, onSelect, onDrag, onR
       {c.type === "image"
         ? <img src={url(c.src)} alt="" draggable={false} className="pointer-events-none block h-auto w-full" />
         : <video src={url(c.src)} muted playsInline className="pointer-events-none block w-full" />}
-      {selected && c.scale && <span onPointerDown={(e) => { e.stopPropagation(); onResize(e); }} className="absolute -bottom-2 -right-2 h-4 w-4 cursor-nwse-resize rounded-full border-2 border-white bg-accent" />}
+      {selected && c.scale && <span onPointerDown={(e) => { e.stopPropagation(); onResize(e); }} className="absolute -bottom-2 -end-2 h-4 w-4 cursor-nwse-resize rounded-full border-2 border-white bg-accent" />}
     </div>
   );
 }
@@ -364,7 +364,7 @@ function Range({ value, onChange, min, max, step }) {
   return (
     <div className="flex items-center gap-2">
       <input type="range" className="min-w-0 flex-1 accent-[var(--accent)]" value={value} min={min} max={max} step={step} onChange={(e) => onChange(+e.target.value)} />
-      <span className="w-10 text-right font-mono text-[11px] tabular-nums">{(+value).toFixed(2).replace(/\.?0+$/, "")}</span>
+      <span className="w-10 text-end font-mono text-[11px] tabular-nums">{(+value).toFixed(2).replace(/\.?0+$/, "")}</span>
     </div>
   );
 }
@@ -426,7 +426,7 @@ function VoiceOverPanel({ t, st, onAdd, defaultVoice, onClose }) {
   };
   return (
     <div className="space-y-2">
-      <div className="flex items-center"><h3 className="mr-auto text-[13px] font-semibold">{t("vs_voiceover")}</h3>
+      <div className="flex items-center"><h3 className="me-auto text-[13px] font-semibold">{t("vs_voiceover")}</h3>
         <button onClick={onClose} className="rounded-lg p-1 text-muted hover:bg-hover"><X size={15} /></button></div>
       <p className="text-[11.5px] leading-snug text-subtle">{t("vs_voiceover_desc")}</p>
       <textarea ref={area} className={`${fieldCls} h-20`} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("vs_voiceover_ph")} />
@@ -436,7 +436,7 @@ function VoiceOverPanel({ t, st, onAdd, defaultVoice, onClose }) {
       <div className="flex items-center gap-2 text-[11.5px] text-muted">
         <span className="w-20 shrink-0">{t("vl_emotion")}</span>
         <input type="range" min={0} max={1} step={0.05} value={voice.emotion ?? 0.5} onChange={(e) => setVoice({ ...voice, emotion: +e.target.value })} className="min-w-0 flex-1" />
-        <span className="w-10 text-right font-mono tabular-nums">{Math.round((voice.emotion ?? 0.5) * 100)}%</span>
+        <span className="w-10 text-end font-mono tabular-nums">{Math.round((voice.emotion ?? 0.5) * 100)}%</span>
       </div>
       <button onClick={make} disabled={busy || !text.trim()} className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent py-2 text-[12.5px] font-medium text-accent-fg disabled:opacity-50">
         {busy ? <Loader2 size={14} className="animate-spin" /> : <Mic size={14} />}{t("vs_voiceover_add")}</button>
@@ -951,9 +951,9 @@ export default function VideoStudio() {
         <span className="font-semibold">{t("vs_title")}</span>
         <span className="hidden truncate font-mono text-[11px] text-subtle sm:inline">{project || tl.output}</span>
         <span className={`hidden text-[11px] sm:inline ${saved === "error" ? "text-danger" : "text-subtle"}`}>{t(`vs_${saved}`)}</span>
-        <ModuleNotice need="ffmpeg" className="ml-2 py-1" />
+        <ModuleNotice need="ffmpeg" className="ms-2 py-1" />
         {(aiBusy || agentRunning) && <span className="flex items-center gap-1 rounded-md bg-accent/10 px-1.5 py-0.5 text-[11px] text-accent"><Loader2 size={11} className="animate-spin" />{t("vs_ai_working")}</span>}
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ms-auto flex items-center gap-1">
           <button onClick={undo} className="rounded-lg p-1.5 text-muted hover:bg-hover" title={`${t("vs_undo")} (Ctrl+Z)`}><Undo2 size={16} /></button>
           <button onClick={redo} className="rounded-lg p-1.5 text-muted hover:bg-hover" title={`${t("vs_redo")} (Ctrl+Y)`}><Redo2 size={16} /></button>
           <button onClick={doRender} disabled={render?.busy || !(tl.scenes?.length || tl.clips?.length)}
@@ -966,7 +966,7 @@ export default function VideoStudio() {
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* phones: picture, controls and timeline keep their height; the settings panel below gets the rest and scrolls */}
         <section className="flex shrink-0 flex-col lg:min-h-0 lg:flex-1 lg:shrink">
-          <div ref={stageRef} className="relative flex h-[32vh] min-h-[170px] shrink-0 items-center justify-center overflow-hidden bg-[#0b0b0f] p-1.5 sm:p-3 lg:h-auto lg:min-h-[200px] lg:flex-1"
+          <div ref={stageRef} dir="ltr" className="relative flex h-[32vh] min-h-[170px] shrink-0 items-center justify-center overflow-hidden bg-[#0b0b0f] p-1.5 sm:p-3 lg:h-auto lg:min-h-[200px] lg:flex-1"
             onPointerDown={() => setSel(null)}>
             <div ref={stageBox} className="relative isolate overflow-hidden bg-black shadow-2xl"
               onPointerDown={(e) => { e.stopPropagation(); const k = sceneAt(time); if (k >= 0) focus({ kind: "scene", i: k }, { seek: false }); else setSel(null); }}
@@ -983,9 +983,9 @@ export default function VideoStudio() {
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-0.5 border-t border-line px-1.5 py-1 sm:gap-1.5 sm:px-3 sm:py-1.5">
             <button onClick={() => { setTime(0); setPlaying(false); }} className="rounded-lg p-1.5 hover:bg-hover"><SkipBack size={16} /></button>
-            <button onClick={toggle} className="grid h-8 w-8 place-items-center rounded-full bg-fg text-bg">{playing ? <Pause size={15} /> : <Play size={15} className="ml-0.5" />}</button>
+            <button onClick={toggle} className="grid h-8 w-8 place-items-center rounded-full bg-fg text-bg">{playing ? <Pause size={15} /> : <Play size={15} className="ms-0.5" />}</button>
             <span className="font-mono text-[11px] tabular-nums text-muted sm:text-[12px]">{fmt(time)} / {fmt(T)}</span>
-            <div className="ml-auto flex items-center gap-0.5 sm:hidden">
+            <div className="ms-auto flex items-center gap-0.5 sm:hidden">
               <button onClick={() => setPps((p) => Math.max(10, p / 1.4))} className="rounded-lg p-1.5 hover:bg-hover"><ZoomOut size={15} /></button>
               <button onClick={() => setPps((p) => Math.min(200, p * 1.4))} className="rounded-lg p-1.5 hover:bg-hover"><ZoomIn size={15} /></button>
             </div>
@@ -995,9 +995,9 @@ export default function VideoStudio() {
             <div className="relative">
               <button title={t("vs_add_text")} onClick={() => setPresets(!presets)} className={toolBtn}><Type size={14} className="text-blue-500" /><span className={lbl}>{t("vs_add_text")}</span><ChevronDown size={12} /></button>
               {presets && (
-                <div className="absolute bottom-full left-0 z-[70] mb-1 w-52 rounded-xl border border-line bg-elev p-1 shadow-xl">
+                <div className="absolute bottom-full start-0 z-[70] mb-1 w-52 rounded-xl border border-line bg-elev p-1 shadow-xl">
                   {Object.keys(TEXT_PRESETS).map((p) => (
-                    <button key={p} onClick={() => addText(p)} className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-[12.5px] hover:bg-hover">
+                    <button key={p} onClick={() => addText(p)} className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-start text-[12.5px] hover:bg-hover">
                       <span>{t(`vs_preset_${p}`)}</span>
                       <span className="rounded px-1 text-[10px]" style={{ fontFamily: FONT_CSS[TEXT_PRESETS[p].font || "sans"], background: TEXT_PRESETS[p].box ? cssColor(TEXT_PRESETS[p].box) : "transparent", color: TEXT_PRESETS[p].color || (TEXT_PRESETS[p].box ? "#fff" : "inherit"), fontWeight: TEXT_PRESETS[p].bold ? 700 : 400 }}>Aa</span>
                     </button>
@@ -1012,12 +1012,12 @@ export default function VideoStudio() {
             <button title={t("vs_project")} onClick={() => focus({ kind: "project" })} className={`${toolBtn} ${(!sel || sel.kind === "project") && !mobileAi && side === "props" ? "bg-active" : ""}`}><Sparkles size={14} className="text-pink-500" /><span className={lbl}>{t("vs_project")}</span></button>
             <button onClick={() => setMobileAi(!mobileAi)} className={`${toolBtn} lg:hidden ${mobileAi ? "bg-active" : ""}`}><Bot size={14} className="text-accent" />AI</button>
             </div>
-            <div className="ml-auto hidden items-center gap-1 sm:flex">
+            <div className="ms-auto hidden items-center gap-1 sm:flex">
               <button onClick={() => setPps((p) => Math.max(10, p / 1.4))} className="rounded-lg p-1.5 hover:bg-hover"><ZoomOut size={15} /></button>
               <button onClick={() => setPps((p) => Math.min(200, p * 1.4))} className="rounded-lg p-1.5 hover:bg-hover"><ZoomIn size={15} /></button>
             </div>
           </div>
-          <div ref={timelineRef} className="relative max-h-[24vh] shrink-0 overflow-auto overscroll-contain border-t border-line bg-elev/50 lg:max-h-[34vh]">
+          <div ref={timelineRef} dir="ltr" className="relative max-h-[24vh] shrink-0 overflow-auto overscroll-contain border-t border-line bg-elev/50 lg:max-h-[34vh]">
             <div className="relative select-none" style={{ width }} onPointerDown={scrub}>
               <Ruler T={T} pps={pps} />
               <Track label={t("vs_scenes")} icon={Film}>
@@ -1033,9 +1033,9 @@ export default function VideoStudio() {
                       {kindOf(s.src) === "image" ? <img src={raw(s.src)} alt="" className="absolute inset-0 h-full w-full object-cover opacity-70" draggable={false} />
                         : <video src={`${raw(s.src)}#t=${num(s.in, 0) + 0.2}`} muted preload="metadata" className="absolute inset-0 h-full w-full object-cover opacity-70" />}
                       <span className="relative block truncate bg-black/45 px-1">{k + 1}. {label || s.src.split("/").pop()}</span>
-                      {k > 0 && <span className="absolute bottom-0 left-0 bg-accent/90 px-1 text-[9px]">{tm.scenes[k - 1].tr}</span>}
-                      <span className="absolute bottom-0 right-4 flex gap-0.5 text-[9px]">{s.animate && <span title={t("vs_animate")}>{s.animated_src ? "🎬" : "✨"}</span>}{s.say && <span>🎙</span>}{s.effects?.length ? <span>fx</span> : null}</span>
-                      <span onPointerDown={dragBlock("scene", k, "end")} className="absolute inset-y-0 right-0 z-[2] w-2.5 touch-none cursor-ew-resize [@media(pointer:coarse)]:w-5 bg-white/30 hover:bg-accent" />
+                      {k > 0 && <span className="absolute bottom-0 start-0 bg-accent/90 px-1 text-[9px]">{tm.scenes[k - 1].tr}</span>}
+                      <span className="absolute bottom-0 end-4 flex gap-0.5 text-[9px]">{s.animate && <span title={t("vs_animate")}>{s.animated_src ? "🎬" : "✨"}</span>}{s.say && <span>🎙</span>}{s.effects?.length ? <span>fx</span> : null}</span>
+                      <span onPointerDown={dragBlock("scene", k, "end")} className="absolute inset-y-0 end-0 z-[2] w-2.5 touch-none cursor-ew-resize [@media(pointer:coarse)]:w-5 bg-white/30 hover:bg-accent" />
                     </div>
                   );
                 })}
@@ -1045,9 +1045,9 @@ export default function VideoStudio() {
                   <div onPointerDown={dragBlock("clip", i, "move")}
                     className={`absolute top-1 bottom-1 [@media(pointer:coarse)]:touch-pan-x cursor-grab overflow-hidden rounded-md text-[10.5px] text-white ${c.type === "text" ? "bg-sky-600/80" : c.type === "audio" ? "bg-emerald-600/80" : "bg-violet-600/80"} ${sel?.kind === "clip" && sel.i === i ? "ring-2 ring-accent" : ""}`}
                     style={{ left: num(c.start, 0) * pps, width: Math.max((c._logo && !c.dur ? T - num(c.start, 0) : num(c.dur, c.type === "text" ? 3 : 5)) * pps, 10) }}>
-                    {c.type !== "text" && <span onPointerDown={dragBlock("clip", i, "trim")} className="absolute inset-y-0 left-0 z-[2] w-2.5 touch-none cursor-ew-resize [@media(pointer:coarse)]:w-5 bg-white/30 hover:bg-accent" />}
+                    {c.type !== "text" && <span onPointerDown={dragBlock("clip", i, "trim")} className="absolute inset-y-0 start-0 z-[2] w-2.5 touch-none cursor-ew-resize [@media(pointer:coarse)]:w-5 bg-white/30 hover:bg-accent" />}
                     <span className="block truncate px-2.5 leading-[22px]">{c.type === "text" ? c.text : (c.src || "").split("/").pop()}</span>
-                    <span onPointerDown={dragBlock("clip", i, "end")} className="absolute inset-y-0 right-0 z-[2] w-2.5 touch-none cursor-ew-resize [@media(pointer:coarse)]:w-5 bg-white/30 hover:bg-accent" />
+                    <span onPointerDown={dragBlock("clip", i, "end")} className="absolute inset-y-0 end-0 z-[2] w-2.5 touch-none cursor-ew-resize [@media(pointer:coarse)]:w-5 bg-white/30 hover:bg-accent" />
                   </div>
                 </Track>
               ))}
@@ -1056,7 +1056,7 @@ export default function VideoStudio() {
                   <div onPointerDown={dragBlock("music", 0, "move")}
                     className={`absolute top-1 bottom-1 [@media(pointer:coarse)]:touch-pan-x cursor-grab overflow-hidden rounded-md bg-amber-600/80 text-[10.5px] text-white ${sel?.kind === "music" ? "ring-2 ring-accent" : ""}`}
                     style={{ left: num(music.start, 0) * pps, width: Math.max((T - num(music.start, 0)) * pps, 10) }}>
-                    <span onPointerDown={dragBlock("music", 0, "trim")} className="absolute inset-y-0 left-0 z-[2] w-2.5 touch-none cursor-ew-resize [@media(pointer:coarse)]:w-5 bg-white/30 hover:bg-accent" title={t("vs_trim")} />
+                    <span onPointerDown={dragBlock("music", 0, "trim")} className="absolute inset-y-0 start-0 z-[2] w-2.5 touch-none cursor-ew-resize [@media(pointer:coarse)]:w-5 bg-white/30 hover:bg-accent" title={t("vs_trim")} />
                     <span className="block truncate px-2.5 leading-[22px]">♪ {MUSIC.includes(music.src) ? t(`vs_music_${music.src}`) : music.src.split("/").pop()}{num(music.in, 0) ? ` · ${t("vs_in")} ${num(music.in, 0)}s` : ""}</span>
                   </div>
                 </Track>
@@ -1068,7 +1068,7 @@ export default function VideoStudio() {
           </div>
         </section>
 
-        <aside className="flex min-h-0 w-full flex-1 flex-col border-t border-line lg:w-[350px] lg:flex-none lg:border-l lg:border-t-0">
+        <aside className="flex min-h-0 w-full flex-1 flex-col border-t border-line lg:w-[350px] lg:flex-none lg:border-s lg:border-t-0">
           <div ref={propsRef} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 ${mobileAi ? "hidden lg:block" : ""}`}>
             {side === "media" ? (
               <MediaBin list={mediaList} raw={raw} t={t} onAdd={addMedia} onUpload={upload} filter={binFilter} setFilter={setBinFilter} onClose={showProps} />
@@ -1083,10 +1083,10 @@ export default function VideoStudio() {
             {aiLog.length > 0 && (
               <div className="max-h-44 min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pt-2 text-[11.5px]">
                 {aiLog.map((m, n) => (
-                  <div key={n} className={m.role === "user" ? "ml-6 rounded-lg bg-accent/10 px-2 py-1" : m.role === "warn" ? "rounded-lg bg-warn/10 px-2 py-1 text-warn"
-                    : m.role === "step" ? "flex items-center gap-1 px-1 text-muted" : "mr-4 rounded-lg bg-hover px-2 py-1"}>
+                  <div key={n} className={m.role === "user" ? "ms-6 rounded-lg bg-accent/10 px-2 py-1" : m.role === "warn" ? "rounded-lg bg-warn/10 px-2 py-1 text-warn"
+                    : m.role === "step" ? "flex items-center gap-1 px-1 text-muted" : "me-4 rounded-lg bg-hover px-2 py-1"}>
                     {m.role === "step" && (m.status === "running" ? <Loader2 size={10} className="animate-spin" /> : <Check size={10} className="text-ok" />)}
-                    {m.role === "ai" && <Bot size={11} className="mr-1 inline text-accent" />}{m.text}{m.ms ? <span className="ml-1 text-subtle">· {(m.ms / 1000).toFixed(1)} s</span> : null}
+                    {m.role === "ai" && <Bot size={11} className="me-1 inline text-accent" />}{m.text}{m.ms ? <span className="ms-1 text-subtle">· {(m.ms / 1000).toFixed(1)} s</span> : null}
                   </div>
                 ))}
                 <div ref={logEnd} />
@@ -1148,9 +1148,9 @@ function Ruler({ T, pps }) {
   const marks = [];
   for (let s = 0; s <= T + step; s += step) marks.push(s);
   return (
-    <div className="sticky top-0 z-10 h-5 border-b border-line bg-elev pl-[72px] text-[10px] text-subtle">
+    <div className="sticky top-0 z-10 h-5 border-b border-line bg-elev ps-[72px] text-[10px] text-subtle">
       <div className="relative h-full">
-        {marks.map((s) => <span key={s} className="absolute top-0 h-full border-l border-line pl-0.5" style={{ left: s * pps }}>{s}s</span>)}
+        {marks.map((s) => <span key={s} className="absolute top-0 h-full border-s border-line ps-0.5" style={{ left: s * pps }}>{s}s</span>)}
       </div>
     </div>
   );
@@ -1159,7 +1159,7 @@ function Ruler({ T, pps }) {
 function Track({ label, icon: Icon, children, small }) {
   return (
     <div className={`relative flex border-b border-line/60 ${small ? "h-7" : "h-14"}`}>
-      <div className="sticky left-0 z-10 flex w-[72px] shrink-0 items-center gap-1 border-r border-line bg-elev px-1.5 text-[10.5px] text-muted">
+      <div className="sticky start-0 z-10 flex w-[72px] shrink-0 items-center gap-1 border-e border-line bg-elev px-1.5 text-[10.5px] text-muted">
         <Icon size={12} className="shrink-0" /><span className="truncate">{label}</span>
       </div>
       <div className="relative flex-1">{children}</div>
@@ -1174,7 +1174,7 @@ function MediaBin({ list, raw, t, onAdd, onUpload, onClose, filter, setFilter })
     <div className="space-y-2">
       <div className="flex items-center gap-1.5">
         <span className="text-[13px] font-semibold">{t("vs_media")}</span>
-        <button onClick={() => input.current.click()} className="ml-auto flex items-center gap-1 rounded-lg bg-accent px-2 py-1 text-[12px] text-accent-fg"><Upload size={13} />{t("vs_upload")}</button>
+        <button onClick={() => input.current.click()} className="ms-auto flex items-center gap-1 rounded-lg bg-accent px-2 py-1 text-[12px] text-accent-fg"><Upload size={13} />{t("vs_upload")}</button>
         <button onClick={onClose} className="rounded-lg p-1 text-muted hover:bg-hover"><X size={15} /></button>
         <input ref={input} type="file" multiple accept="image/*,video/*,audio/*" className="hidden" onChange={(e) => { onUpload([...e.target.files]); e.target.value = ""; }} />
       </div>
@@ -1190,7 +1190,7 @@ function MediaBin({ list, raw, t, onAdd, onUpload, onClose, filter, setFilter })
               {m.kind === "image" && <img src={raw(m.path)} alt="" loading="lazy" className="h-full w-full object-contain" />}
               {m.kind === "video" && <video src={`${raw(m.path)}#t=0.5`} muted preload="metadata" className="h-full w-full bg-black object-cover" />}
               {m.kind === "audio" && <div className="grid h-full place-items-center bg-black text-white/70"><Music2 /></div>}
-              {m.duration > 0 && <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 font-mono text-[10px] text-white">{m.duration.toFixed(1)}s</span>}
+              {m.duration > 0 && <span className="absolute bottom-1 end-1 rounded bg-black/70 px-1 font-mono text-[10px] text-white">{m.duration.toFixed(1)}s</span>}
             </div>
             <div className="truncate px-1.5 pt-1 text-[10.5px] text-muted" title={m.path}>{m.path.split("/").pop()}</div>
             <div className="flex gap-1 p-1.5 pt-1">
@@ -1241,7 +1241,7 @@ function Inspector({ t, sel, item, tl, tm, media, upd, updText, labels, onDelete
   }
   const head = (title) => (
     <div className="flex items-center gap-1">
-      <h3 className="mr-auto text-[13px] font-semibold">{title}</h3>
+      <h3 className="me-auto text-[13px] font-semibold">{title}</h3>
       {sel.kind === "scene" && <><button onClick={() => onMove(-1)} className="rounded p-1 hover:bg-hover"><ChevronLeft size={15} /></button><button onClick={() => onMove(1)} className="rounded p-1 hover:bg-hover"><ChevronRight size={15} /></button></>}
       {["scene", "clip"].includes(sel.kind) && <button onClick={onDuplicate} title={t("vs_duplicate")} className="rounded p-1 hover:bg-hover"><Copy size={14} /></button>}
       <button onClick={onDelete} title={t("vs_delete")} className="rounded p-1 text-danger hover:bg-hover"><Trash2 size={14} /></button>
@@ -1407,7 +1407,7 @@ function MusicLibrary({ t, onPick }) {
       <div className="max-h-52 space-y-1 overflow-y-auto">
         {(rows || []).map((r) => (
           <div key={r.url} className="flex items-center gap-1.5 rounded-lg px-1 py-1 text-[11.5px] hover:bg-hover">
-            <button onClick={() => play(r)} className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-hover">{playing === r.url ? <Pause size={11} /> : <Play size={11} className="ml-0.5" />}</button>
+            <button onClick={() => play(r)} className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-hover">{playing === r.url ? <Pause size={11} /> : <Play size={11} className="ms-0.5" />}</button>
             <span className="min-w-0 flex-1"><span className="block truncate font-medium">{r.title}</span><span className="block truncate text-[10.5px] text-subtle">{r.creator} · {r.license} · {r.duration ? `${Math.round(r.duration)} s` : ""}</span></span>
             <button onClick={() => add(r)} disabled={!!busy} className="shrink-0 rounded-md bg-accent/15 px-1.5 py-0.5 text-[11px] text-accent">{busy === r.url ? <Loader2 size={11} className="animate-spin" /> : t("vs_lib_add")}</button>
           </div>
@@ -1444,7 +1444,7 @@ function RenderResult({ r, raw, t, onClose }) {
         <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
           {res ? <Check className="text-ok" size={17} /> : <X className="text-danger" size={17} />}
           <span className="font-medium">{res ? t("vs_done") : t("vs_render_failed")}</span>
-          <button onClick={onClose} className="ml-auto rounded-lg p-1 text-muted hover:bg-hover"><X size={16} /></button>
+          <button onClick={onClose} className="ms-auto rounded-lg p-1 text-muted hover:bg-hover"><X size={16} /></button>
         </div>
         {res ? (
           <div className="space-y-2 p-3">
@@ -1452,7 +1452,7 @@ function RenderResult({ r, raw, t, onClose }) {
             <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
               <span className="font-mono">{res.path}</span>
               <span>· {res.duration.toFixed(1)} s · {res.width}×{res.height} · {(res.size / 1048576).toFixed(1)} MB · {(res.ms / 1000).toFixed(1)} s</span>
-              <a href={`${raw(res.path)}&download=true`} className="ml-auto rounded-lg bg-accent px-2.5 py-1 text-accent-fg">{t("download")}</a>
+              <a href={`${raw(res.path)}&download=true`} className="ms-auto rounded-lg bg-accent px-2.5 py-1 text-accent-fg">{t("download")}</a>
             </div>
             {res.gaps?.length > 0 && <div className="rounded-lg bg-warn/10 px-2 py-1 text-[12px] text-warn">{t("vs_gaps", { spans: res.gaps.map((g) => `${g[0]}-${g[1]}s`).join(", ") })}</div>}
             {res.animated?.failed?.length > 0 && <div className="rounded-lg bg-warn/10 px-2 py-1 text-[12px] text-warn">{t("vs_animate_failed")}<div className="mt-0.5 font-mono text-[10.5px] opacity-80">{res.animated.failed.join(" · ")}</div></div>}

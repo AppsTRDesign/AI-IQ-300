@@ -2998,7 +2998,7 @@
   "mod_g_servers": "Yerel sunucular ve arama",
   "mod_g_mobile": "Mobil geliştirme",
   "mod_g_voice": "Sesler",
-  "mod_g_tools": "Araçlar ve ajanlar",
+  "mod_g_tools": "Araçlar",
   "mod_ffmpeg": "ffmpeg",
   "mod_ffmpeg_d": "Video stüdyosu, ses dönüştürme, ekran kaydı ve konuşma.",
   "mod_php": "PHP + 14 eklenti",
@@ -3022,5 +3022,14 @@
   "mod_llamacpp": "llama.cpp sunucusu",
   "mod_llamacpp_d": "Uzun yerel sohbetler diskteki önbellekle daha hızlı sürer.",
   "mod_agents": "Kodlama ajanları",
-  "mod_agents_d": "Codex CLI, Claude Code, Antigravity CLI."
+  "mod_agents_d": "Codex CLI, Claude Code, Antigravity CLI.",
+  "mod_g_agents": "Kodlama ajanları",
+  "mod_agent_codex": "Codex CLI (OpenAI)",
+  "mod_agent_codex_d": "ChatGPT aboneliğinizle çalışan kodlama ajanı.",
+  "mod_agent_claude": "Claude Code (Anthropic)",
+  "mod_agent_claude_d": "Claude aboneliğinizle çalışan kodlama ajanı.",
+  "mod_agent_agy": "Antigravity CLI (Google)",
+  "mod_agent_agy_d": "Google hesabınızla çalışan kodlama ajanı.",
+  "mod_bundled": "{a} uygulamasıyla geliyor",
+  "mod_bundled_why": "{a} masaüstü uygulamasının içinde geliyor; {a} yüklü kaldıkça modül yöneticisinden kaldırılamaz."
 }

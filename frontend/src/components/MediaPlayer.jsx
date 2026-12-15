@@ -67,7 +67,7 @@ export function AudioPlayer({ url, inline = false }) {
     return () => removeEventListener("keydown", k);
   }, []);
   return (
-    <div className={inline ? "space-y-2" : "space-y-4"} onMouseEnter={() => { over.current = true; }} onMouseLeave={() => { over.current = false; }}>
+    <div dir="ltr" className={inline ? "space-y-2" : "space-y-4"} onMouseEnter={() => { over.current = true; }} onMouseLeave={() => { over.current = false; }}>
       <audio ref={el} src={url} loop={loop} preload="metadata" autoPlay={!inline}
         onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)} onLoadedMetadata={(e) => setDur(e.currentTarget.duration)} />
@@ -82,7 +82,7 @@ export function AudioPlayer({ url, inline = false }) {
       <div className="flex flex-wrap items-center justify-center gap-2">
         <button onClick={() => { el.current.currentTime = Math.max(0, time - 10); }} title="-10s" className="grid h-9 w-9 place-items-center rounded-full hover:bg-hover"><SkipBack size={17} /></button>
         <button onClick={toggle} className="grid h-12 w-12 place-items-center rounded-full bg-accent text-accent-fg shadow-lg shadow-accent/30">
-          {playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" className="ml-0.5" />}
+          {playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" className="ms-0.5" />}
         </button>
         <button onClick={() => { el.current.currentTime = Math.min(dur, time + 10); }} title="+10s" className="grid h-9 w-9 place-items-center rounded-full hover:bg-hover"><SkipForward size={17} /></button>
       </div>

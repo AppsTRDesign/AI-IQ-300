@@ -82,7 +82,7 @@ export default function ProcProgress({ processId, command, stepId, compact = fal
   // the tool's own line only when none of its figures could be read (an unknown tool's text)
   const showRaw = !compact && raw && m.done == null && m.speed == null && m.left == null && m.total == null;
   return (
-    <div className={compact ? "mt-1" : "ml-7 mt-0.5 mb-1"} title={raw}>
+    <div className={compact ? "mt-1" : "ms-7 mt-0.5 mb-1"} title={raw}>
       <div className="flex items-center gap-2 text-[11px] text-subtle">
         <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-hover" role="progressbar"
           aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? undefined} aria-label={t("proc_progress")}>
@@ -90,7 +90,7 @@ export default function ProcProgress({ processId, command, stepId, compact = fal
             ? <div className="proc-indeterminate absolute inset-y-0 w-1/3 rounded-full bg-accent/70" />
             : <div className="h-full rounded-full bg-accent transition-[width] duration-700" style={{ width: `${pct}%` }} />}
         </div>
-        <span className="w-10 shrink-0 text-right font-mono tabular-nums">{pct == null ? "…" : `${Math.round(pct)}%`}</span>
+        <span className="w-10 shrink-0 text-end font-mono tabular-nums">{pct == null ? "…" : `${Math.round(pct)}%`}</span>
       </div>
       {facts.length > 0 && (
         <div className="mt-0.5 flex flex-wrap gap-x-3 text-[11px] tabular-nums text-subtle">

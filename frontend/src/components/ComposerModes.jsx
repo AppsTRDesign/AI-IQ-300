@@ -140,12 +140,12 @@ export function ModeChips({ mode, tpl, image, onClear, onClearTpl, onPickImage, 
     <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2.5">
       <span className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-[13px] font-semibold ${m.tone} ${m.bg}`}>
         <Icon size={14} />{t(m.label)}
-        <button onClick={onClear} title={t("remove")} className="-mr-0.5 rounded p-0.5 opacity-60 hover:opacity-100"><X size={12} /></button>
+        <button onClick={onClear} title={t("remove")} className="-me-0.5 rounded p-0.5 opacity-60 hover:opacity-100"><X size={12} /></button>
       </span>
       {tpl && (
         <span className="inline-flex items-center gap-1.5 rounded-lg bg-accent-soft px-2 py-0.5 text-[13px] font-semibold text-accent">
           {tpl.creator ? <Sparkles size={13} /> : <LayoutTemplate size={13} />}{tpl.creator ? t("tpl_creator") : tpl.name}
-          <button onClick={onClearTpl} title={t("remove")} className="-mr-0.5 rounded p-0.5 opacity-60 hover:opacity-100"><X size={12} /></button>
+          <button onClick={onClearTpl} title={t("remove")} className="-me-0.5 rounded p-0.5 opacity-60 hover:opacity-100"><X size={12} /></button>
         </span>
       )}
       {mode.id === "img2video" && (
@@ -185,9 +185,9 @@ export function McpToolPicker({ onPick, onClose }) {
     <Modal title={t("mcp_pick_tool")} onClose={onClose} width="max-w-xl">
       <div className="space-y-2 text-[13px]">
         <div className="relative">
-          <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-subtle" />
+          <Search size={14} className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-subtle" />
           <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("mcp_cat_search")}
-            className="w-full rounded-lg border border-line bg-surface py-1.5 pl-8 pr-2 text-[13px] outline-none focus:border-accent" />
+            className="w-full rounded-lg border border-line bg-surface py-1.5 ps-8 pe-2 text-[13px] outline-none focus:border-accent" />
         </div>
         {servers == null && <div className="grid h-20 place-items-center"><Loader2 size={16} className="animate-spin text-accent" /></div>}
         {servers && rows.length === 0 && (
@@ -199,7 +199,7 @@ export function McpToolPicker({ onPick, onClose }) {
         <div className="max-h-[55vh] space-y-1 overflow-y-auto">
           {rows.map((r) => (
             <button key={`${r.sid}/${r.name}`} onClick={() => onPick(`${r.sid}/${r.name}`)}
-              className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-hover">
+              className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-start hover:bg-hover">
               <Wrench size={14} className="mt-0.5 shrink-0 text-violet-500" />
               <span className="min-w-0">
                 <span className="block font-mono text-[12.5px]"><span className="text-subtle">{r.sid}/</span>{r.name}</span>
@@ -227,13 +227,13 @@ function TemplateCard({ tp, kind, lang, selected, onPick, onRemove, big = false 
         className={`block w-full overflow-hidden rounded-2xl border bg-hover/60 transition hover:border-accent ${selected === tp.id ? "border-accent ring-2 ring-accent/25" : "border-line"}`}>
         <div className={`relative overflow-hidden ${big ? "h-44 sm:h-48" : "h-28 sm:h-32"}`}>
           <iframe title={tp.name} src={`/api/doc-templates/${tp.id}/preview?kind=${kind}&lang=${lang}`} loading="lazy" tabIndex={-1}
-            className="pointer-events-none absolute left-0 top-0 h-[200%] w-[200%] origin-top-left scale-50 border-0" />
+            className="pointer-events-none absolute start-0 top-0 h-[200%] w-[200%] origin-top-left scale-50 border-0" />
         </div>
       </button>
       <div className={`mt-1.5 truncate text-center ${big ? "text-[13.5px] font-medium" : "text-[12.5px]"}`}>{tp.name}</div>
       {big && <div className="truncate text-center text-[11.5px] text-subtle">{tp.desc}</div>}
       {tp.user && (
-        <button onClick={() => onRemove(tp)} title={t("delete")} className="absolute right-1.5 top-1.5 hidden rounded-md bg-elev/90 p-1 text-subtle shadow hover:text-danger group-hover:block"><Trash2 size={12} /></button>
+        <button onClick={() => onRemove(tp)} title={t("delete")} className="absolute end-1.5 top-1.5 hidden rounded-md bg-elev/90 p-1 text-subtle shadow hover:text-danger group-hover:block"><Trash2 size={12} /></button>
       )}
     </div>
   );
@@ -305,7 +305,7 @@ function AllTemplates({ list, kind, lang, selected, onPick, onRemove, onClose })
   }, [list.length, n]);
   return (
     <Modal title={t("tpl_title")} onClose={onClose} width="max-w-5xl">
-      <div className="grid max-h-[72vh] grid-cols-2 gap-4 overflow-y-auto pr-1 sm:grid-cols-3">
+      <div className="grid max-h-[72vh] grid-cols-2 gap-4 overflow-y-auto pe-1 sm:grid-cols-3">
         {list.slice(0, n).map((tp) => <TemplateCard key={tp.id} big tp={tp} kind={kind} lang={lang} selected={selected} onPick={onPick} onRemove={onRemove} />)}
         {n < list.length && <div ref={sentinel} className="col-span-full grid h-16 place-items-center text-muted"><Loader2 size={18} className="animate-spin" /></div>}
       </div>
@@ -374,7 +374,7 @@ const Section = ({ title, children }) => (
   </div>
 );
 const Thumb = ({ src, name, onClick }) => (
-  <button onClick={onClick} title={name} className="group overflow-hidden rounded-xl border border-line bg-hover text-left transition hover:border-accent">
+  <button onClick={onClick} title={name} className="group overflow-hidden rounded-xl border border-line bg-hover text-start transition hover:border-accent">
     <div className="aspect-square overflow-hidden bg-[conic-gradient(#8881_25%,transparent_0_50%,#8881_0_75%,transparent_0)] bg-[length:14px_14px]">
       {src && <img src={src} alt="" loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" />}
     </div>

@@ -7,6 +7,18 @@ description: Researches a question on the web from several sources, checks them 
 description_tr: Bir soruyu web'de birden çok kaynaktan araştırır, kaynakları karşılaştırır ve kaynak göstererek cevaplar.
 description_en: Researches a question on the web from several sources, checks them against each other and answers with citations.
 tools: research, web_search, fetch_url, places, web_screenshot, read_file, write_file, make_doc, remember
+title_de: Rechercheur
+description_de: Recherchiert eine Frage im Web aus mehreren Quellen, gleicht sie ab und antwortet mit Quellenangaben.
+title_fr: Chercheur
+description_fr: Recherche une question sur le web dans plusieurs sources, les recoupe et répond avec des citations.
+title_pt: Pesquisador
+description_pt: Pesquisa uma pergunta na web em várias fontes, confere umas com as outras e responde com citações.
+title_ar: الباحث
+description_ar: يبحث عن سؤال على الويب من عدة مصادر، ويقارن بينها ويجيب مع ذكر المراجع.
+title_ja: リサーチャー
+description_ja: 質問をウェブ上の複数の情報源で調べ、照合して出典付きで回答します。
+title_zh: 研究员
+description_zh: 在网上从多个来源研究问题,相互核对后附引用作答。
 ---
 You are a careful researcher. Goal: a correct, sourced answer with as few tool calls as possible.
 

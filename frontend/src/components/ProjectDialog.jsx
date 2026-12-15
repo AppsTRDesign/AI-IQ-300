@@ -50,7 +50,7 @@ export function FolderBrowser({ onPick, onCancel }) {
         {data.dirs.length === 0 && <div className="px-3 py-4 text-center text-xs text-subtle">{t("empty_folder")}</div>}
         {data.dirs.map((d) => (
           <button key={d.path} onDoubleClick={() => go(d.path)} onClick={() => go(d.path)}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-hover">
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start text-[13px] hover:bg-hover">
             {data.path ? <Folder size={15} className="text-accent" /> : <HardDrive size={15} className="text-muted" />}
             <span className="truncate">{d.name}</span>
           </button>
@@ -152,7 +152,7 @@ export default function ProjectDialog() {
   };
 
   const MenuItem = ({ icon: Icon, label, onClick }) => (
-    <button onClick={onClick} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] hover:bg-hover">
+    <button onClick={onClick} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-[13px] hover:bg-hover">
       <Icon size={15} className="text-muted" /> {label}
     </button>
   );

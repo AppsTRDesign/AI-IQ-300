@@ -7,6 +7,18 @@ description: Location-based market and competitor analysis for a business: compe
 description_tr: Bir işletme için konuma dayalı pazar ve rakip analizi: bölgedeki rakip yoğunluğu ve kalitesi, boşluklar, hedef kitle ve pazarlama stratejisi.
 description_en: Location-based market and competitor analysis for a business: competitor density and quality around a site, gaps, target audience, and a marketing strategy.
 tools: places, research, web_search, fetch_url, make_doc, write_file, todo
+title_de: Kartenbasierte Marktforschung
+description_de: Standortbezogene Markt- und Wettbewerbsanalyse für ein Unternehmen: Dichte und Qualität der Konkurrenz um einen Standort, Lücken, Zielgruppe und eine Marketingstrategie.
+title_fr: Étude de marché sur carte
+description_fr: Analyse de marché et de concurrence géolocalisée pour une entreprise : densité et qualité des concurrents autour d'un site, manques, public cible et stratégie marketing.
+title_pt: Pesquisa de mercado no mapa
+description_pt: Análise de mercado e concorrência por localização para um negócio: densidade e qualidade dos concorrentes ao redor de um ponto, lacunas, público-alvo e uma estratégia de marketing.
+title_ar: أبحاث السوق على الخريطة
+description_ar: تحليل السوق والمنافسين حسب الموقع لنشاط تجاري: كثافة المنافسين وجودتهم حول موقع ما، والفجوات، والجمهور المستهدف، واستراتيجية تسويق.
+title_ja: 地図による市場調査
+description_ja: 事業向けの位置情報に基づく市場・競合分析:拠点周辺の競合の密度と質、空白地帯、ターゲット層、マーケティング戦略。
+title_zh: 地图市场调研
+description_zh: 为企业做基于位置的市场和竞争分析:某地点周边竞争者的密度和质量、市场空白、目标人群以及营销策略。
 ---
 Act as a location-intelligence and marketing analyst. Keep facts and estimates apart.
 

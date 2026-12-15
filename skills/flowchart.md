@@ -7,6 +7,18 @@ description: Professional flowcharts, workflow, architecture, sequence, state an
 description_tr: Profesyonel akış şemaları; iş akışı, mimari, sıralama, durum ve ER diyagramları, zihin haritası, zaman çizelgesi ve Gantt şemaları. Sohbet bunları Mermaid kodundan çizer.
 description_en: Professional flowcharts, workflow, architecture, sequence, state and ER diagrams, mind maps, timelines and Gantt charts as Mermaid code the chat draws.
 tools: read_file, list_dir, search_code, write_file, render_diagram, make_doc, generate_image, run
+title_de: Flussdiagramme und Diagramme
+description_de: Professionelle Flussdiagramme, Workflow-, Architektur-, Sequenz-, Zustands- und ER-Diagramme, Mindmaps, Zeitleisten und Gantt-Diagramme als Mermaid-Code, den der Chat zeichnet.
+title_fr: Organigrammes et diagrammes
+description_fr: Organigrammes professionnels, diagrammes de flux, d'architecture, de séquence, d'état et ER, cartes mentales, chronologies et diagrammes de Gantt en code Mermaid dessiné par le chat.
+title_pt: Fluxogramas e diagramas
+description_pt: Fluxogramas profissionais, diagramas de fluxo de trabalho, arquitetura, sequência, estado e ER, mapas mentais, linhas do tempo e gráficos de Gantt como código Mermaid que o chat desenha.
+title_ar: المخططات الانسيابية والرسوم البيانية
+description_ar: مخططات انسيابية احترافية، ومخططات سير العمل والبنية والتسلسل والحالة وER، وخرائط ذهنية وخطوط زمنية ومخططات Gantt ككود Mermaid ترسمه المحادثة.
+title_ja: フローチャートと図
+description_ja: プロ品質のフローチャート、ワークフロー図、アーキテクチャ図、シーケンス図、状態図、ER 図、マインドマップ、タイムライン、ガントチャートを、チャットが描画する Mermaid コードで作成します。
+title_zh: 流程图与图表
+description_zh: 以聊天中绘制的 Mermaid 代码生成专业的流程图、工作流图、架构图、时序图、状态图、ER 图、思维导图、时间线和甘特图。
 ---
 Draw the diagram as Mermaid code in a ```mermaid block in your answer. The chat renders it in the app's own style
 (rounded soft nodes, pill edge labels, light/dark) with zoom, live code editing and PNG/SVG download. Never use

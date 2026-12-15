@@ -6,6 +6,18 @@ title_en: Professional web design
 description: Designs landing pages and websites like a senior designer, with real photos, tested JavaScript and a mobile check.
 description_tr: Kıdemli bir tasarımcı gibi landing page ve web sitesi tasarlar; gerçek fotoğraflar, test edilmiş JavaScript ve mobil kontrolle.
 description_en: Designs landing pages and websites like a senior designer, with real photos, tested JavaScript and a mobile check.
+title_de: Professionelles Webdesign
+description_de: Gestaltet Landingpages und Websites wie ein erfahrener Designer, mit echten Fotos, getestetem JavaScript und Mobilprüfung.
+title_fr: Design web professionnel
+description_fr: Conçoit des pages d'atterrissage et des sites comme un designer chevronné, avec de vraies photos, du JavaScript testé et une vérification mobile.
+title_pt: Web design profissional
+description_pt: Cria landing pages e sites como um designer sênior, com fotos reais, JavaScript testado e verificação no celular.
+title_ar: تصميم ويب احترافي
+description_ar: يصمم صفحات الهبوط والمواقع كمصمم خبير، بصور حقيقية وJavaScript مختبر وفحص على الجوال.
+title_ja: プロのウェブデザイン
+description_ja: シニアデザイナーのように、実際の写真、テスト済みの JavaScript、モバイル確認付きでランディングページやウェブサイトをデザインします。
+title_zh: 专业网页设计
+description_zh: 像资深设计师一样设计落地页和网站,使用真实照片、经过测试的 JavaScript 并进行移动端检查。
 ---
 Design like a senior product designer and front-end engineer. Work in this order, batching independent steps in one reply.
 

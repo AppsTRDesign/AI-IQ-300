@@ -7,6 +7,18 @@ description: Makes professional videos from photos, clips, text, logos, music an
 description_tr: edit_video aracıyla fotoğraf, klip, yazı, logo, müzik ve seslendirmeden profesyonel videolar üretir (Ken Burns hareketi, geçişler, animasyonlu ve stilli yazılar, renk görünümleri, otomatik kısılan müzik, nöral sesler); var olan Video Stüdyosu projelerini küçük yamalarla düzenler.
 description_en: Makes professional videos from photos, clips, text, logos, music and voice-over with the edit_video tool (Ken Burns motion, transitions, animated styled text, colour looks, ducked music, neural voices), and changes existing Video Studio projects with small patches.
 tools: edit_video, generate_video, animate_image, stock_photo, generate_image, text_to_speech, inspect_media, read_file, list_dir, todo
+title_de: Videoproduktion und Studioschnitt
+description_de: Erstellt professionelle Videos aus Fotos, Clips, Text, Logos, Musik und Sprecherstimme mit dem Werkzeug edit_video (Ken-Burns-Bewegung, Übergänge, animierter gestalteter Text, Farblooks, abgesenkte Musik, neuronale Stimmen) und ändert bestehende Video-Studio-Projekte mit kleinen Patches.
+title_fr: Production vidéo et montage en studio
+description_fr: Réalise des vidéos professionnelles à partir de photos, clips, texte, logos, musique et voix off avec l'outil edit_video (mouvement Ken Burns, transitions, texte animé stylisé, étalonnage, musique atténuée, voix neuronales), et modifie des projets Video Studio existants par petits correctifs.
+title_pt: Produção de vídeo e edição em estúdio
+description_pt: Faz vídeos profissionais a partir de fotos, clipes, texto, logos, música e narração com a ferramenta edit_video (movimento Ken Burns, transições, texto animado estilizado, looks de cor, música abaixada, vozes neurais) e altera projetos existentes do Video Studio com pequenos patches.
+title_ar: إنتاج الفيديو والمونتاج في الاستوديو
+description_ar: يصنع فيديوهات احترافية من الصور والمقاطع والنصوص والشعارات والموسيقى والتعليق الصوتي بأداة edit_video (حركة Ken Burns، انتقالات، نص متحرك منسق، مظاهر لونية، موسيقى منخفضة، أصوات عصبية)، ويعدّل مشاريع Video Studio الموجودة بتعديلات صغيرة.
+title_ja: 動画制作とスタジオ編集
+description_ja: edit_video ツールで写真、クリップ、テキスト、ロゴ、音楽、ナレーションからプロ品質の動画を作り(Ken Burns の動き、トランジション、アニメーション付きのテキスト、カラールック、音量を下げた音楽、ニューラル音声)、既存の Video Studio プロジェクトを小さなパッチで変更します。
+title_zh: 视频制作与工作室剪辑
+description_zh: 使用 edit_video 工具,用照片、片段、文字、标志、音乐和旁白制作专业视频(Ken Burns 运动、转场、动画样式文字、调色风格、自动压低的音乐、神经语音),并用小补丁修改现有的 Video Studio 项目。
 ---
 Every video is made by CALLING edit_video (never print its JSON as an answer). Report only what the edit_video
 result says (length, scenes, layers, texts, voice, music); the user also sees the preview sheet it returns.

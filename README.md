@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.4.2-2563eb" alt="version">
+  <img src="https://img.shields.io/badge/version-1.4.3-2563eb" alt="version">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -39,17 +39,17 @@ Details: [Installation](#️-installation) · [Usage](#-usage) · the in-app **G
 
 ## 🆕 What's new
 
-### v1.4.2 · Installers, setup wizard and module manager
+### v1.4.3 · Coding agents one by one, exact download progress, eight languages
 
-**v1.4.2 ships AI IQ 300 as a one-click installer on every system, replaces the console setup with a step-by-step wizard in seven languages and adds a module manager inside the app that adds and removes modules.** Missing features stay off and tell you what to install.
+**v1.4.3 makes every coding agent a module of its own, shows downloads byte for byte and ships the app in eight languages.** Agents that come inside a desktop app are shown as installed and say why they stay.
 
 | | Highlight |
 |---|---|
-| 📥 | **Installers:** Windows `AI-IQ-300-Setup-1.4.2.exe` (no admin rights, shortcuts, uninstaller that keeps your chats and keys), Linux `.deb` and `.run`, macOS `.dmg` / `.pkg` |
-| 🧙 | **Setup wizard:** Windows, Linux and macOS; Turkish, English, Japanese, Chinese, Arabic, Portuguese, French |
-| ⏱️ | **Real progress:** downloaded / total, speed and time left from the bytes really received |
-| 🧩 | **Settings > Modules:** what is on or off; the same wizard adds a module or removes one (untick it, confirm) |
-| 📈 | **Coding agents measured live:** context, read speed and tokens per second during the turn; large tool results saved in the chat folder |
+| 🤖 | **Coding agents one by one:** Codex CLI, Claude Code and Antigravity CLI are installed and removed separately |
+| 🖥️ | **Desktop app copies:** a CLI that comes with ChatGPT, Claude or another desktop app is ticked, with the reason it cannot be removed there |
+| 🧩 | **Smarter wizard:** installed modules faded in setup, removable in the module manager; ticking SearXNG ticks Docker |
+| ⏱️ | **Exact progress:** bytes reported by pip, winget and Docker, "n / t packages", time left that counts down |
+| 🌍 | **Eight languages:** the app in Turkish, English, German, French, Portuguese, Arabic (right to left), Japanese and Chinese; the wizard adds German |
 
 Every version from v0.6 to today: **[CHANGELOG.md](CHANGELOG.md)** · Downloads: [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
@@ -194,7 +194,7 @@ From one sentence to a working app: the command is typed, the agent plans, write
 - **Voice clone studio:** record or upload your voice, see its quality score (noise, clipping, length, pitch), clean it (noise, hum, clicks, harsh s, silences, loudness), compare the original with the cleaned one, hear it on each cloning engine, then keep it as a narrator or make it the default voice.
 - **Sessions:** Every chat keeps its transcript, summaries, state file and uploads in `chat/<id>-session/`.
 - **Safety:** Three permission modes (Ask / Approve for me / Full access). Even in full access, a smart fence guards destructive commands. **Diff before approval:** when a file change needs approval, the card shows exactly what will change (added lines green, removed red; full content for a new file, the content to be deleted for a deletion) before you decide.
-- **UI:** Light/dark themes, fully responsive (settings and panels adapt to the width of their own column, so a narrow window never squeezes the text), menus that toggle open/closed on click, a jump-to-latest button while you scroll up, and an automated layout audit (4 widths × TR/EN: no overflow, overlap or controls stuck together); TR/EN built in and new languages translated automatically in one click (agent and skill texts included).
+- **UI:** Light/dark themes, fully responsive (settings and panels adapt to the width of their own column, so a narrow window never squeezes the text), menus that toggle open/closed on click, a jump-to-latest button while you scroll up, and an automated layout audit (4 widths × TR/EN: no overflow, overlap or controls stuck together); Turkish, English, German, French, Portuguese, Arabic, Japanese and Chinese built in, and new languages translated automatically in one click (agent and skill texts included).
 
 **Automations**
 - **Workflow Studio:** the **Automations** page chains tools into steps on a drag-and-drop canvas: every registered tool is a step (its arguments are a form built from the tool's schema), plus AI prompt (optional JSON answer), condition (yes / no branches), wait and notification steps. Values flow between steps with `{{step.output}}`, `{{step.files}}` and `{{step.json.field}}`.
@@ -375,7 +375,7 @@ If Playwright's system libraries are missing (Linux):
 sudo .venv/bin/python -m playwright install-deps
 ```
 
-The browser opens `http://127.0.0.1:8300` as soon as the server answers (another port: `run.bat 9000` / `./run.sh 9000`). On first start the UI uses your system language (English if there is no translation).
+The browser opens `http://127.0.0.1:8300` as soon as the server answers (another port: `run.bat 9000` / `./run.sh 9000`). On first start the UI uses your system language: Turkish, English, German, French, Portuguese, Arabic (the whole layout right to left), Japanese or Chinese are built in, any other language starts in English and can be added in Settings > Languages.
 
 **First model:** with Ollama installed, pull a model:
 
@@ -412,7 +412,7 @@ backend/   FastAPI · agent orchestrator · agent teams · provider adapters · 
            Playwright screenshots · edge-tts voices · workflow engine and scheduler (backend/app/workflows)
 frontend/  React + Vite + Tailwind · Monaco · Zustand · SheetJS · docx-preview
 agents/    Agent roles (Markdown)          skills/    Skills (Markdown)
-languages/ tr.json · en.json
+languages/ tr.json · en.json · de.json · fr.json · pt.json · ar.json · ja.json · zh.json
 chat/      One folder per chat: chat/<chat id>/ (its files) + .session/ (its record); chat/projects/ (projects without a chosen folder)
 screenshots/ Banners and screenshots used by this README
 ```
@@ -447,7 +447,7 @@ The full project state (vision, architecture and folder layout, every completed 
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 
-**Now:** v1.4.2 is complete: one-click installers (Windows `.exe`, Linux `.deb` and `.run`, macOS `.dmg` / `.pkg`) that open the setup wizard, module removal in the module manager, the step-by-step setup wizard in seven languages with real download progress, a module manager in Settings > Modules that opens the same wizard, features that stay off until their module is installed, and the coding agents' context, read speed and tokens per second shown live. Before it, v1.4.1: the subscription agents follow the app exactly (switched-off ones leave the picker, every feature and effort level, pictures, compression with their own session). Before it, v1.4.0: Antigravity CLI joins Codex CLI and Claude Code, setup installs all three, they get the whole app over MCP (task list, skills, memory, rules, teams) and every plan's quota shows under each answer. Before it, v1.3.7: Codex CLI and Claude Code can be the chat's main model, with this app's tools over MCP, sign-in from the app (also from a phone) and their tokens and plan quota in the quota and performance screens. Before it, v1.3.6: the installed Codex CLI and Claude Code work as agents with your own subscription, Multi-agent mode hands the parts of a task to pool models and these agents at the same time, agent roles are tags of the pool and every provider links to its API key page. Before it, v1.3.5: the in-app browser follows the page with back / forward and a console, previews open over the tunnel, buttons stay on one line and the app starts without raw keys. Before it, v1.3.4: a long download still working at the model's time limit keeps running, and files too large to read are recognised before anything is downloaded. Before it, v1.3.3: GitHub imports show their progress and can be cancelled or removed, remote control's settings follow its switch, and sign-in callbacks use the tunnel's https address. It builds on v1.3.2, where long downloads, installs and builds run as background jobs next to the task (Stop keeps them, Continue waits for them, a progress bar shows size, speed and time left), research answers are checked against their sources, and the prompt cache works from the first request on every provider. Before that came v1.3.1 and v1.3.0, a benchmark against four coding agents (Cline, OpenCode, Roo Code, Continue) in which AI IQ 300 had the highest mean score with both Nemotron models in round 3, with every finding of it fixed. Every earlier version is in [CHANGELOG.md](CHANGELOG.md).
+**Now:** v1.4.3 is complete: Codex CLI, Claude Code and Antigravity CLI as separate modules that are installed and removed one by one (copies that come with a desktop app shown as installed, with the reason), a wizard that ticks what a module needs, download progress from the bytes each tool reports, SearXNG in Docker with the WSL kernel updated first, and the app in eight languages. Before it, v1.4.2: one-click installers (Windows `.exe`, Linux `.deb` and `.run`, macOS `.dmg` / `.pkg`) that open the setup wizard, module removal in the module manager, the step-by-step setup wizard in seven languages with real download progress, a module manager in Settings > Modules that opens the same wizard, features that stay off until their module is installed, and the coding agents' context, read speed and tokens per second shown live. Before it, v1.4.1: the subscription agents follow the app exactly (switched-off ones leave the picker, every feature and effort level, pictures, compression with their own session). Before it, v1.4.0: Antigravity CLI joins Codex CLI and Claude Code, setup installs all three, they get the whole app over MCP (task list, skills, memory, rules, teams) and every plan's quota shows under each answer. Before it, v1.3.7: Codex CLI and Claude Code can be the chat's main model, with this app's tools over MCP, sign-in from the app (also from a phone) and their tokens and plan quota in the quota and performance screens. Before it, v1.3.6: the installed Codex CLI and Claude Code work as agents with your own subscription, Multi-agent mode hands the parts of a task to pool models and these agents at the same time, agent roles are tags of the pool and every provider links to its API key page. Before it, v1.3.5: the in-app browser follows the page with back / forward and a console, previews open over the tunnel, buttons stay on one line and the app starts without raw keys. Before it, v1.3.4: a long download still working at the model's time limit keeps running, and files too large to read are recognised before anything is downloaded. Before it, v1.3.3: GitHub imports show their progress and can be cancelled or removed, remote control's settings follow its switch, and sign-in callbacks use the tunnel's https address. It builds on v1.3.2, where long downloads, installs and builds run as background jobs next to the task (Stop keeps them, Continue waits for them, a progress bar shows size, speed and time left), research answers are checked against their sources, and the prompt cache works from the first request on every provider. Before that came v1.3.1 and v1.3.0, a benchmark against four coding agents (Cline, OpenCode, Roo Code, Continue) in which AI IQ 300 had the highest mean score with both Nemotron models in round 3, with every finding of it fixed. Every earlier version is in [CHANGELOG.md](CHANGELOG.md).
 
 | Area | State |
 |---|---|

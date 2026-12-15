@@ -30,11 +30,11 @@ export function FaviconStack({ results, max = 4 }) {
   return (
     <span className="flex shrink-0 items-center">
       {uniq.slice(0, max).map((r, i) => (
-        <span key={r.url} title={hostOf(r.url)} className={`grid h-[18px] w-[18px] place-items-center rounded-full bg-elev ring-2 ring-bg ${i ? "-ml-1.5" : ""}`}>
+        <span key={r.url} title={hostOf(r.url)} className={`grid h-[18px] w-[18px] place-items-center rounded-full bg-elev ring-2 ring-bg ${i ? "-ms-1.5" : ""}`}>
           <Favicon url={r.url} size={13} />
         </span>
       ))}
-      {uniq.length > max && <span className="ml-1 text-[11px] text-subtle">+{uniq.length - max}</span>}
+      {uniq.length > max && <span className="ms-1 text-[11px] text-subtle">+{uniq.length - max}</span>}
     </span>
   );
 }
@@ -52,8 +52,8 @@ export function SearchResults({ results, engines, raw }) {
             <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-subtle">
               <Favicon url={r.url} size={14} />
               <span className="truncate">{hostOf(r.url)}</span>
-              {r.read && <span title={t("search_read_tip")} className="ml-auto inline-flex shrink-0 items-center gap-0.5 rounded bg-ok/10 px-1 text-[10.5px] text-ok"><BookOpenCheck size={10} />{t("search_read")}</span>}
-              <ExternalLink size={11} className={`shrink-0 opacity-0 group-hover/card:opacity-70 ${r.read ? "" : "ml-auto"}`} />
+              {r.read && <span title={t("search_read_tip")} className="ms-auto inline-flex shrink-0 items-center gap-0.5 rounded bg-ok/10 px-1 text-[10.5px] text-ok"><BookOpenCheck size={10} />{t("search_read")}</span>}
+              <ExternalLink size={11} className={`shrink-0 opacity-0 group-hover/card:opacity-70 ${r.read ? "" : "ms-auto"}`} />
             </span>
             <span className="line-clamp-2 text-[13px] font-medium leading-snug text-fg">{r.title || hostOf(r.url)}</span>
             {r.snippet && <span className="line-clamp-2 text-[12px] leading-snug text-muted">{r.snippet}</span>}
@@ -87,7 +87,7 @@ export function PhotoResults({ photos, rawUrl }) {
       {photos.map((p) => {
         const site = hostOf(p.page) || (p.provider || "").replace(/\s*\(via .*\)$/, "");
         return (
-          <div key={p.path} className="group/ph flex min-w-0 gap-2.5 rounded-xl border border-line bg-elev p-1.5 pr-3 transition-colors hover:border-accent/50 hover:bg-hover">
+          <div key={p.path} className="group/ph flex min-w-0 gap-2.5 rounded-xl border border-line bg-elev p-1.5 pe-3 transition-colors hover:border-accent/50 hover:bg-hover">
             <button onClick={() => useStore.getState().openFile(p.path)} title={p.path}
               className="h-[68px] w-[92px] shrink-0 overflow-hidden rounded-lg bg-hover">
               <img {...thumbProps(rawUrl(p.path))} alt={p.title} loading="lazy" decoding="async"
@@ -97,7 +97,7 @@ export function PhotoResults({ photos, rawUrl }) {
               <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-subtle">
                 {p.page ? <Favicon url={p.page} size={13} /> : <Globe size={13} className="shrink-0" />}
                 <span className="truncate">{site}</span>
-                {p.page && <a href={p.page} target="_blank" rel="noreferrer" title={p.page} className="ml-auto shrink-0 rounded p-0.5 opacity-60 hover:bg-hover hover:opacity-100"><ExternalLink size={11} /></a>}
+                {p.page && <a href={p.page} target="_blank" rel="noreferrer" title={p.page} className="ms-auto shrink-0 rounded p-0.5 opacity-60 hover:bg-hover hover:opacity-100"><ExternalLink size={11} /></a>}
               </span>
               <span className="line-clamp-1 text-[13px] font-medium leading-snug text-fg">{p.title || p.path.split("/").pop()}</span>
               <span className="line-clamp-1 text-[11.5px] leading-snug text-muted">

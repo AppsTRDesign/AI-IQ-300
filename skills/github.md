@@ -7,6 +7,18 @@ description: Works on GitHub through the connected GitHub MCP server (or the gh 
 description_tr: Bağlı GitHub MCP sunucusu (sunucu yoksa gh CLI) ile Codex gibi çalışır: issue'ları okur, yeni bir dalda düzeltir, testleri çalıştırır, pull request açar ve inceleme yorumlarını yanıtlar; push, merge ve silme öncesi onay ister.
 description_en: Works on GitHub through the connected GitHub MCP server (or the gh CLI when no server is connected), like Codex: reads issues, fixes them on a new branch, runs the tests, opens a pull request and answers review comments; asks before pushing, merging or deleting.
 tools: mcp, run, read_file, write_file, edit_file, list_dir, search_code, todo, delete_file
+title_de: GitHub-Arbeit (Issues, Branches, Pull Requests)
+description_de: Arbeitet auf GitHub über den verbundenen GitHub-MCP-Server (oder die gh-CLI, wenn kein Server verbunden ist), wie Codex: liest Issues, behebt sie in einem neuen Branch, führt die Tests aus, öffnet einen Pull Request und beantwortet Review-Kommentare; fragt vor Push, Merge oder Löschen.
+title_fr: Travail sur GitHub (issues, branches, pull requests)
+description_fr: Travaille sur GitHub via le serveur MCP GitHub connecté (ou la CLI gh si aucun serveur n'est connecté), comme Codex : lit les issues, les corrige sur une nouvelle branche, lance les tests, ouvre une pull request et répond aux commentaires de revue ; demande avant de pousser, fusionner ou supprimer.
+title_pt: Trabalho no GitHub (issues, branches, pull requests)
+description_pt: Trabalha no GitHub pelo servidor MCP do GitHub conectado (ou pela CLI gh quando não há servidor), como o Codex: lê issues, corrige-as em um novo branch, roda os testes, abre um pull request e responde aos comentários de revisão; pergunta antes de enviar, mesclar ou excluir.
+title_ar: العمل على GitHub (المشكلات، الفروع، طلبات الدمج)
+description_ar: يعمل على GitHub عبر خادم GitHub MCP المتصل (أو أداة gh عند عدم اتصال خادم)، مثل Codex: يقرأ المشكلات ويصلحها في فرع جديد ويشغّل الاختبارات ويفتح طلب دمج ويرد على تعليقات المراجعة؛ ويسأل قبل الدفع أو الدمج أو الحذف.
+title_ja: GitHub 作業(Issue、ブランチ、プルリクエスト)
+description_ja: 接続された GitHub MCP サーバー(サーバーがない場合は gh CLI)を通じて Codex のように GitHub で作業します。Issue を読み、新しいブランチで修正し、テストを実行し、プルリクエストを開いてレビューコメントに返信します。プッシュ、マージ、削除の前には確認します。
+title_zh: GitHub 工作(Issue、分支、拉取请求)
+description_zh: 像 Codex 一样通过已连接的 GitHub MCP 服务器(未连接服务器时使用 gh CLI)在 GitHub 上工作:阅读 issue,在新分支上修复,运行测试,创建拉取请求并回复审查评论;推送、合并或删除前会先询问。
 ---
 GitHub is reached through the `mcp` tool, server `github` (set up in Settings > Connections). When that server is
 not connected, use the GitHub CLI with `run` instead when `gh auth status` succeeds: `gh issue list`, `gh issue view

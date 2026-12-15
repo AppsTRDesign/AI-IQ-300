@@ -63,7 +63,7 @@ function SheetView({ path }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="mb-1.5 flex items-center gap-2 rounded-lg border border-line bg-bg px-2 py-1 text-[12.5px]">
-        <span className="w-14 shrink-0 border-r border-line pr-2 text-center font-mono text-subtle">{colLetter(sel.c + sheet.c0)}{sel.r + sheet.r0 + 1}</span>
+        <span className="w-14 shrink-0 border-e border-line pe-2 text-center font-mono text-subtle">{colLetter(sel.c + sheet.c0)}{sel.r + sheet.r0 + 1}</span>
         <span className="shrink-0 font-serif italic text-subtle">fx</span>
         <span className="min-w-0 flex-1 truncate font-mono">{cur ? (cur.f ? `=${cur.f}` : cur.v) : ""}</span>
       </div>
@@ -71,17 +71,17 @@ function SheetView({ path }) {
         <table className="border-collapse text-[12.5px]">
           <thead className="sticky top-0 z-10">
             <tr>
-              <th className="sticky left-0 z-20 w-10 border-b border-r border-line bg-hover" />
+              <th className="sticky start-0 z-20 w-10 border-b border-e border-line bg-hover" />
               {Array.from({ length: sheet.cols }, (_, i) => (
                 <th key={i} style={{ minWidth: sheet.widths[i + sheet.c0] || 90 }}
-                  className={`border-b border-r border-line px-2 py-1 text-center font-medium ${i === sel.c ? "bg-[#217346]/15 text-[#217346]" : "bg-hover text-subtle"}`}>{colLetter(i + sheet.c0)}</th>
+                  className={`border-b border-e border-line px-2 py-1 text-center font-medium ${i === sel.c ? "bg-[#217346]/15 text-[#217346]" : "bg-hover text-subtle"}`}>{colLetter(i + sheet.c0)}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {sheet.cells.map((r, i) => (
               <tr key={i} className={i === 0 ? "sticky top-[27px] z-[5] bg-bg font-semibold" : ""}>
-                <td className={`sticky left-0 z-[4] border-b border-r border-line px-2 py-1 text-center text-[11px] ${i === sel.r ? "bg-[#217346]/15 text-[#217346]" : "bg-hover text-subtle"}`}>{i + sheet.r0 + 1}</td>
+                <td className={`sticky start-0 z-[4] border-b border-e border-line px-2 py-1 text-center text-[11px] ${i === sel.r ? "bg-[#217346]/15 text-[#217346]" : "bg-hover text-subtle"}`}>{i + sheet.r0 + 1}</td>
                 {r.map((c, j) => {
                   if (sheet.hidden.has(`${i}:${j}`)) return null;
                   const m = sheet.merges[`${i}:${j}`];
@@ -89,7 +89,7 @@ function SheetView({ path }) {
                   return (
                     <td key={j} rowSpan={m?.rs} colSpan={m?.cs} onClick={() => setSel({ r: i, c: j })} title={c?.f ? `=${c.f}` : c?.v || ""}
                       style={{ background: c?.fill || undefined, maxWidth: (sheet.widths[j + sheet.c0] || 90) * 3 }}
-                      className={`cursor-cell truncate border-b border-r border-line px-2 py-1 ${c?.n ? "text-right tabular-nums" : ""} ${c?.bold || i === 0 ? "font-semibold" : ""} ${m ? "text-center" : ""} ${on ? "outline outline-2 -outline-offset-2 outline-[#217346]" : ""}`}>
+                      className={`cursor-cell truncate border-b border-e border-line px-2 py-1 ${c?.n ? "text-end tabular-nums" : ""} ${c?.bold || i === 0 ? "font-semibold" : ""} ${m ? "text-center" : ""} ${on ? "outline outline-2 -outline-offset-2 outline-[#217346]" : ""}`}>
                       {c?.v ?? ""}
                     </td>
                   );
@@ -184,7 +184,7 @@ function Slide({ s, ratio, widthPt }) {
             {x.paras.map((p, i) => (p.empty ? <div key={i} style={{ height: fs(10) }} /> : (
               <div key={i} style={{ fontSize: fs(p.pt), textAlign: p.align || undefined, paddingLeft: p.level ? `${p.level * 2.2}cqw` : undefined,
                 marginTop: p.before ? fs(p.before) : p.bullet && i ? "0.6cqw" : undefined, marginBottom: p.after ? fs(p.after) : undefined, lineHeight: 1.25 }}>
-                {p.bullet && <span className="mr-[0.8cqw]" style={{ color: p.runs[0]?.c || "#d24726" }}>{p.bullet === "#" ? `${(x.paras.slice(0, i).filter((q) => q.bullet === "#").length) + 1}.` : p.bullet}</span>}
+                {p.bullet && <span className="me-[0.8cqw]" style={{ color: p.runs[0]?.c || "#d24726" }}>{p.bullet === "#" ? `${(x.paras.slice(0, i).filter((q) => q.bullet === "#").length) + 1}.` : p.bullet}</span>}
                 {p.runs.map((r, j) => <span key={j} style={{ fontWeight: r.b ? 700 : undefined, fontStyle: r.i ? "italic" : undefined, color: r.c || undefined, fontSize: r.pt ? fs(r.pt) : undefined }}>{p.bullet && j === 0 ? r.t.replace(/^•\s*/, "") : r.t}</span>)}
               </div>
             )))}
@@ -224,10 +224,10 @@ function SlidesView({ path }) {
   const s = data.slides[cur];
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 md:flex-row">
-      <div ref={thumbs} className="order-2 flex shrink-0 gap-2 overflow-x-auto pb-1 md:order-1 md:w-44 md:flex-col md:overflow-y-auto md:overflow-x-hidden md:pb-0 md:pr-1">
+      <div ref={thumbs} className="order-2 flex shrink-0 gap-2 overflow-x-auto pb-1 md:order-1 md:w-44 md:flex-col md:overflow-y-auto md:overflow-x-hidden md:pb-0 md:pe-1">
         {data.slides.map((x, i) => (
           <button key={i} data-i={i} onClick={() => setCur(i)}
-            className={`w-28 shrink-0 rounded-lg p-1 text-left transition md:w-full ${i === cur ? "bg-accent/10 ring-2 ring-accent" : "hover:bg-hover"}`}>
+            className={`w-28 shrink-0 rounded-lg p-1 text-start transition md:w-full ${i === cur ? "bg-accent/10 ring-2 ring-accent" : "hover:bg-hover"}`}>
             <div className="pointer-events-none"><Slide s={x} ratio={data.ratio} widthPt={data.width_pt} /></div>
             <div className="mt-0.5 text-center text-[10px] text-subtle">{i + 1}</div>
           </button>
@@ -241,7 +241,7 @@ function SlidesView({ path }) {
           <button onClick={() => setCur(Math.max(0, cur - 1))} disabled={!cur} className="rounded-lg border border-line px-2.5 py-1 hover:bg-hover disabled:opacity-40">‹</button>
           <span className="tabular-nums">{t("slide_n", { n: cur + 1 })} / {n}</span>
           <button onClick={() => setCur(Math.min(n - 1, cur + 1))} disabled={cur >= n - 1} className="rounded-lg border border-line px-2.5 py-1 hover:bg-hover disabled:opacity-40">›</button>
-          {s.notes && <span className="ml-2 min-w-0 flex-1 truncate rounded-lg bg-hover px-2 py-1" title={s.notes}>{s.notes}</span>}
+          {s.notes && <span className="ms-2 min-w-0 flex-1 truncate rounded-lg bg-hover px-2 py-1" title={s.notes}>{s.notes}</span>}
         </div>
       </div>
     </div>
@@ -311,7 +311,7 @@ export function DocCard({ path }) {
   const open = () => (kind ? useStore.getState().previewFile(path) : useStore.getState().openFile(path));
   return (
     <button onClick={open} title={path}
-      className="group flex w-full max-w-sm items-center gap-3 rounded-2xl border border-line bg-elev p-2.5 pr-4 text-left shadow-[0_1px_4px_rgb(0_0_0/0.04)] transition hover:border-subtle hover:shadow-md">
+      className="group flex w-full max-w-sm items-center gap-3 rounded-2xl border border-line bg-elev p-2.5 pe-4 text-start shadow-[0_1px_4px_rgb(0_0_0/0.04)] transition hover:border-subtle hover:shadow-md">
       <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-white shadow-sm" style={{ background: ft.color }}>
         <Icon size={22} />
       </span>

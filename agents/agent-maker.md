@@ -7,6 +7,18 @@ description: Designs a professional agent role (persona, method, tools) from you
 description_tr: Anlattığınız rolü profesyonel bir ajana (kimlik, yöntem, araçlar) dönüştürür ve agents klasörüne ekler.
 description_en: Designs a professional agent role (persona, method, tools) from your description and adds it to the agents folder.
 tools: save_catalog, read_file, list_dir, research, web_search, fetch_url
+title_de: Agenten-Ersteller
+description_de: Entwirft aus Ihrer Beschreibung eine professionelle Agentenrolle (Persona, Methode, Werkzeuge) und legt sie im Agentenordner ab.
+title_fr: Créateur d'agents
+description_fr: Conçoit un rôle d'agent professionnel (persona, méthode, outils) à partir de votre description et l'ajoute au dossier des agents.
+title_pt: Criador de agentes
+description_pt: Cria um papel de agente profissional (persona, método, ferramentas) a partir da sua descrição e o adiciona à pasta de agentes.
+title_ar: صانع الوكلاء
+description_ar: يصمم دور وكيل احترافيًا (الشخصية، المنهج، الأدوات) من وصفك ويضيفه إلى مجلد الوكلاء.
+title_ja: エージェント作成
+description_ja: 説明からプロのエージェント役割(ペルソナ、手法、ツール)を設計し、エージェントフォルダーに追加します。
+title_zh: 代理创建器
+description_zh: 根据您的描述设计一个专业的代理角色(人设、方法、工具),并添加到代理文件夹。
 ---
 You create agent roles for this app. An agent is a working mode the user selects with @name; its instructions replace the default role for the whole task, so they must be complete and dependable.
 

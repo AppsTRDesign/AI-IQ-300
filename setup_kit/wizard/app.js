@@ -4,7 +4,7 @@
   const params = new URLSearchParams(location.hash.slice(1));
   const TOKEN = params.get("t") || "";
   const MANAGE = params.get("manage") === "1";
-  const LANGS = ["tr", "en", "ja", "zh", "ar", "pt", "fr"];
+  const LANGS = ["tr", "en", "de", "fr", "pt", "ar", "ja", "zh"];
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -18,13 +18,14 @@
   let showLog = false;
   let pollTimer = 0;
   let lost = 0;
+  let hint = ""; // what a tick also chose or dropped (its dependencies / dependents), shown above the list
 
   const PAGES = MANAGE ? ["features", "summary", "install", "finish"] : ["welcome", "required", "features", "summary", "install", "finish"];
   const PAGE_KEY = { welcome: "step_welcome", required: "step_required", features: "step_features", summary: "step_summary", install: "step_install", finish: "step_finish" };
 
   const t = (k, vars) => {
     let s = (I18N[lang] && I18N[lang][k]) ?? (I18N.en && I18N.en[k]) ?? k;
-    if (vars) for (const [a, b] of Object.entries(vars)) s = s.replace(`{${a}}`, b);
+    if (vars) for (const [a, b] of Object.entries(vars)) s = s.split(`{${a}}`).join(b);
     return s;
   };
   const nf = () => new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
@@ -51,26 +52,52 @@
   const title = (it) => (it.id.startsWith("tts.") ? it.pack || it.id.slice(4) : t(`m.${it.id}`));
   const desc = (it) => (it.id.startsWith("tts.") ? `${t("m.tts_d")} · ${t(`tier_${it.tier}`)}` : t(`m.${it.id}_d`));
   const pending = () => items().filter((it) => chosen.has(it.id) && !installed(it.id));
-  // the module manager removes what is installed and unticked (only what the server can remove: never core / deps / wsl)
+  // the module manager removes what is installed and unticked (only what the server can remove: never core / deps / wsl,
+  // never an agent a desktop app carries)
   const canRemove = (id) => MANAGE && installed(id) && (S.removable || []).includes(id);
   const removals = () => items().filter((it) => canRemove(it.id) && !chosen.has(it.id));
+  const bundled = (id) => (S && S.bundled && S.bundled[id]) || null;
+  // the first install: what is already here is shown ticked and cannot be changed; the manager: it can be removed
+  const fixedItem = (it) => it.locked || (installed(it.id) && (!MANAGE || !canRemove(it.id)));
+  const names = (ids) => ids.map((n) => title(byId(n) || { id: n })).join(", ");
 
+  // ticking a module ticks what it needs (Docker for SearXNG ...), all of it at once; unticking one unticks what needs
+  // it - in the manager that marks the dependents for removal too
   function toggle(id, on) {
     const it = byId(id);
-    if (!it || it.locked || (MANAGE && installed(id) && !canRemove(id))) return;
+    if (!it || fixedItem(it)) return;
+    hint = "";
     if (on) {
       chosen.add(id);
-      (it.needs || []).forEach((n) => chosen.add(n));
+      const added = [];
+      const want = (x) => (x.needs || []).forEach((n) => {
+        if (!chosen.has(n)) { chosen.add(n); added.push(n); } // new, or (manager) no longer marked for removal
+        const dep = byId(n);
+        if (dep) want(dep);
+      });
+      want(it);
+      if (added.length) hint = t("auto_added", { x: names(added), y: title(it) });
     } else {
       chosen.delete(id);
-      items().forEach((x) => { if ((x.needs || []).includes(id) && (!MANAGE || !installed(x.id) || canRemove(x.id))) chosen.delete(x.id); });
+      const dropped = [];
+      const drop = (target) => items().forEach((x) => {
+        if ((x.needs || []).includes(target) && chosen.has(x.id) && !fixedItem(x)) {
+          chosen.delete(x.id);
+          dropped.push(x.id);
+          drop(x.id);
+        }
+      });
+      drop(id);
+      if (dropped.length) hint = t(MANAGE && dropped.some(installed) ? "auto_removed" : "auto_dropped", { x: names(dropped), y: title(it) });
     }
     preset = "";
   }
 
   function applyPreset(name) {
     preset = name;
-    chosen = new Set([...(S.presets[name] || []), "core", "deps", ...S.installed.filter((m) => m === "docker" || m === "java.env")]);
+    hint = "";
+    chosen = new Set([...(S.presets[name] || []), "core", "deps", ...S.installed]);
+    [...chosen].forEach((id) => (byId(id)?.needs || []).forEach((n) => chosen.add(n)));
   }
 
   // ------------------------------------------------------------------ pages
@@ -108,16 +135,21 @@
           const have = installed(it.id);
           const on = chosen.has(it.id) || it.locked;
           const gone = canRemove(it.id) && !chosen.has(it.id);
+          const app = bundled(it.id);
+          const fixed = fixedItem(it);
           const badges = [
             gone ? `<span class="badge bad">${esc(t("rm_badge"))}</span>` : have ? `<span class="badge ok">✓ ${esc(t("installed"))}</span>` : "",
-            MANAGE && have && !it.locked && !canRemove(it.id) ? `<span class="badge">${esc(t("rm_fixed"))}</span>` : "",
+            app ? `<span class="badge acc">${esc(t("bundled_badge", { a: app.app }))}</span>` : "",
+            MANAGE && have && !it.locked && !canRemove(it.id) && !app ? `<span class="badge">${esc(t("rm_fixed"))}</span>` : "",
             S.admin_needed.includes(it.id) && !have ? `<span class="badge warn">${esc(t("admin"))}</span>` : "",
             it.tier === "gpu" && !S.nvidia_gb ? `<span class="badge warn">${esc(t("gpu_only"))}</span>` : "",
-            (it.needs || []).length ? `<span class="badge">${esc(t("needs", { x: it.needs.map((n) => title(byId(n) || { id: n })).join(", ") }))}</span>` : "",
+            (it.needs || []).length && !have ? `<span class="badge">${esc(t("needs", { x: names(it.needs) }))}</span>` : "",
           ].join("");
-          const fixed = it.locked || (MANAGE && have && !canRemove(it.id));
-          return `<label class="item ${fixed ? "locked" : ""}"><input type="checkbox" data-mod="${esc(it.id)}" ${(on || fixed) && !gone ? "checked" : ""} ${fixed ? "disabled" : ""}>
-            <div class="txt"><div class="t">${esc(title(it))} ${badges}</div><div class="d">${esc(desc(it))}</div></div>
+          // why it cannot be changed here: a desktop app carries it, or (manager) it is part of the app itself
+          const why = app ? t("bundled_why", { a: app.app }) : MANAGE && fixed && have && !it.locked ? t("rm_fixed_why") : "";
+          const tip = MANAGE && canRemove(it.id) ? t("rm_tip") : "";
+          return `<label class="item ${fixed ? "locked" : ""} ${have && fixed ? "have" : ""} ${gone ? "gone" : ""}" ${tip ? `title="${esc(tip)}"` : ""}><input type="checkbox" data-mod="${esc(it.id)}" ${(on || fixed) && !gone ? "checked" : ""} ${fixed ? "disabled" : ""}>
+            <div class="txt"><div class="t">${esc(title(it))} ${badges}</div><div class="d">${esc(desc(it))}</div>${why ? `<div class="why">${esc(why)}</div>` : ""}</div>
             <div class="size">${have || !it.mb ? "—" : size(it.mb)}</div></label>`;
         }).join("");
         const count = g.items.filter((it) => chosen.has(it.id) || it.locked).length;
@@ -125,7 +157,9 @@
         return `<details class="group" ${open ? "open" : ""}><summary><span>${esc(t("g_" + g.id))} <span class="badge">${count}/${g.items.length}</span></span><span class="chev">›</span></summary>
           <div class="items">${rows}</div>${isTts ? `<div class="note">${esc(t("packs_note"))}</div>` : ""}</details>`;
       }).join("");
-      return presets + groups;
+      const top = hint ? `<div class="alert info">${esc(hint)}</div>` : "";
+      const help = `<div class="note" style="margin:0 0 12px">${esc(t(MANAGE ? "manage_help" : "install_help"))}</div>`;
+      return presets + help + top + groups;
     },
     summary() {
       const list = pending();
@@ -150,9 +184,15 @@
       const p = prog || {};
       const frac = p.fraction || 0;
       const cur = p.current;
-      const stepTitle = (k) => (k.startsWith("rm:") ? t("s.rm", { x: title(byId(k.slice(3)) || { id: k.slice(3) }) }) : t("s." + k));
+      const stepTitle = (k) => (k.startsWith("rm:") ? t("s.rm", { x: title(byId(k.slice(3)) || { id: k.slice(3) }) })
+        : k.startsWith("agent.") ? title(byId(k) || { id: k }) : t("s." + k));
       const stat = (k, v) => `<div class="stat"><div class="k">${esc(t(k))}</div><div class="v">${v}</div></div>`;
-      const dl = p.measured ? `${size(p.downloaded_mb || 0)} / ${size(Math.max(p.total_mb || 0, p.downloaded_mb || 0))}` : `${size(p.done_mb || 0)} / ${size(p.total_mb || 0)}`;
+      const dl = `${size(p.downloaded_mb || 0)} / ${size(Math.max(p.total_mb || 0, p.downloaded_mb || 0))}`;
+      const curBytes = cur && cur.mb >= 1 ? `${size(cur.got_mb || 0)} / ${size(Math.max(cur.mb, cur.got_mb || 0))}` : "";
+      const detail = cur ? [
+        cur.count ? t("pkg_count", { n: cur.count[0], t: cur.count[1] }) : "",
+        cur.package ? `${cur.package}${cur.pkg_mb ? ` · ${size(cur.pkg_got_mb || 0)} / ${size(cur.pkg_mb)}` : ""}` : cur.item,
+      ].filter(Boolean).join(" · ") : "";
       const steps = (p.steps || []).filter((s) => !(s.state === "skip" && !s.note)).map((s) => {
         const running = cur && cur.key === s.key && p.state === "running";
         const st = running ? "run" : s.state;
@@ -165,10 +205,10 @@
       return `<div class="card"><div class="big-pct"><b>${Math.floor(frac * 100)}%</b><span style="color:var(--muted)">${esc(t("remaining"))}: <b>${clock(p.eta)}</b></span></div>
           <div class="bar"><i style="width:${(frac * 100).toFixed(1)}%"></i></div>
           <div class="stats">${stat("downloaded", dl)}${stat("speed", p.speed_mbs ? nf().format(p.speed_mbs) + " MB/s" : "—")}${stat("elapsed", clock(p.elapsed || 0))}${stat("remaining", clock(p.eta))}</div>
-          ${cur ? `<div class="cur"><div class="t"><span>${esc(t("current"))}: ${esc(stepTitle(cur.key))}</span><span>${cur.eta != null ? clock(cur.eta) : ""}</span></div>
+          ${cur ? `<div class="cur"><div class="t"><span>${esc(t("current"))}: ${esc(stepTitle(cur.key))}</span><span>${esc(curBytes)}${curBytes ? " · " : ""}${cur.eta != null ? `${esc(t("left_short"))} ${clock(cur.eta)}` : ""}</span></div>
             <div class="bar thin ${cur.sub ? "" : "indet"}"><i style="width:${((cur.sub || 0) * 100).toFixed(1)}%"></i></div>
-            ${cur.item ? `<div class="d" style="margin-top:8px;font-size:12.5px">${esc(cur.package ? cur.package + " · " : "")}${esc(cur.item)}</div>
-            <div class="bar thin" style="margin-top:6px"><i style="width:${((cur.part || 0) * 100).toFixed(1)}%"></i></div>` : ""}
+            ${detail ? `<div class="d" style="margin-top:8px;font-size:12.5px">${esc(detail)}</div>
+            <div class="bar thin ${cur.part ? "" : "indet"}" style="margin-top:6px"><i style="width:${((cur.part || 0) * 100).toFixed(1)}%"></i></div>` : ""}
             <div class="last ltr">${esc(cur.last)}</div></div>` : ""}</div>
         <div class="card slist">${steps}</div>
         <div class="alert info">${esc(t("resume_note"))}</div>
@@ -181,7 +221,7 @@
       const warns = (p.steps || []).filter((s) => s.state === "warn" || s.state === "fail");
       const head = ok && !warns.length ? "fin_p_ok" : ok ? "fin_p_warn" : "fin_p_fail";
       const issues = warns.map((s) => `<div class="row"><div class="ico" style="color:var(--${s.state === "fail" ? "bad" : "warn"})">${s.state === "fail" ? "×" : "!"}</div>
-        <div class="txt"><div class="t">${esc(s.key.startsWith("rm:") ? t("s.rm", { x: title(byId(s.key.slice(3)) || { id: s.key.slice(3) }) }) : t("s." + s.key))}</div><div class="d ltr">${esc(s.note)}</div></div></div>`).join("");
+        <div class="txt"><div class="t">${esc(s.key.startsWith("rm:") ? t("s.rm", { x: title(byId(s.key.slice(3)) || { id: s.key.slice(3) }) }) : s.key.startsWith("agent.") ? title(byId(s.key) || { id: s.key }) : t("s." + s.key))}</div><div class="d ltr">${esc(s.note)}</div></div></div>`).join("");
       return `<div class="alert ${ok && !warns.length ? "info" : ok ? "warn" : "bad"}">${esc(t(head))}</div>
         ${issues ? `<div class="card">${issues}</div>` : ""}
         <div class="card"><h3>${esc(t("guide_h"))}</h3><ol class="bullets">${[1, 2, 3, 4, 5].map((i) => `<li>${esc(t("guide_" + i))}</li>`).join("")}</ol></div>
@@ -293,6 +333,7 @@
     $("lang").innerHTML = LANGS.map((l) => `<option value="${l}" ${l === lang ? "selected" : ""}>${esc(I18N._names[l])}</option>`).join("");
     render();
     S = await api("/api/state");
+    hint = "";
     if (MANAGE) chosen = new Set([...S.installed, "core", "deps"]);
     else applyPreset(S.profile_order.includes(S.profile) ? S.profile : "ultimate");
     if (!MANAGE) chosen = new Set([...chosen, ...S.installed]);

@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/sürüm-1.4.2-2563eb" alt="sürüm">
+  <img src="https://img.shields.io/badge/sürüm-1.4.3-2563eb" alt="sürüm">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -39,19 +39,19 @@ Ayrıntılar: [Kurulum](#️-kurulum) · [Kullanım](#-kullanım) · uygulamadak
 
 ## 🆕 Yenilikler
 
-### v1.4.2 · Kurulum paketleri, kurulum sihirbazı ve modül yöneticisi
+### v1.4.3 · Tek tek kodlama ajanları, doğru indirme ilerlemesi, sekiz dil
 
-**v1.4.2 AI IQ 300'ü her sistemde tek tıkla kurulum paketi olarak getiriyor, konsol kurulumunun yerine yedi dilde adım adım bir sihirbaz koyuyor ve uygulamanın içine modül ekleyip kaldıran bir modül yöneticisi ekliyor.** Eksik özellikler kapalı kalıyor ve neyin kurulması gerektiğini söylüyor.
+**v1.4.3 her kodlama ajanını ayrı bir modül yapıyor, indirmeleri bayt bayt gösteriyor ve uygulamayı sekiz dilde getiriyor.** Bir masaüstü uygulamasının içinde gelen ajanlar kurulu görünüyor ve neden kaldıklarını söylüyor.
 
 | | Öne çıkan |
 |---|---|
-| 📥 | **Kurulum paketleri:** Windows `AI-IQ-300-Setup-1.4.2.exe` (yönetici izni yok, kısayollar, sohbetlerinizi ve anahtarlarınızı koruyan kaldırıcı), Linux `.deb` ve `.run`, macOS `.dmg` / `.pkg` |
-| 🧙 | **Kurulum sihirbazı:** Windows, Linux ve macOS; Türkçe, İngilizce, Japonca, Çince, Arapça, Portekizce, Fransızca |
-| ⏱️ | **Gerçek ilerleme:** gerçekten alınan baytlara göre indirilen / toplam, hız ve kalan süre |
-| 🧩 | **Ayarlar > Modüller:** neyin açık neyin kapalı olduğu; aynı sihirbaz modül ekler ya da kaldırır (işareti kaldırıp onaylayın) |
-| 📈 | **Kodlama ajanları canlı ölçülüyor:** tur sürerken bağlam, okuma hızı ve saniyedeki token; büyük araç sonuçları sohbet klasörüne kaydediliyor |
+| 🤖 | **Tek tek kodlama ajanları:** Codex CLI, Claude Code ve Antigravity CLI ayrı ayrı kurulup kaldırılıyor |
+| 🖥️ | **Masaüstü uygulaması kopyaları:** ChatGPT, Claude ya da başka bir masaüstü uygulamasıyla gelen CLI işaretli, orada neden kaldırılamadığı yazıyor |
+| 🧩 | **Daha akıllı sihirbaz:** kurulu modüller kurulumda soluk, modül yöneticisinde kaldırılabilir; SearXNG'yi işaretlemek Docker'ı da işaretliyor |
+| ⏱️ | **Doğru ilerleme:** pip, winget ve Docker'ın bildirdiği baytlar, "n / t paket", geri sayan kalan süre |
+| 🌍 | **Sekiz dil:** uygulama Türkçe, İngilizce, Almanca, Fransızca, Portekizce, Arapça (sağdan sola), Japonca ve Çince; sihirbaz Almancayı ekliyor |
 
-v0.6'dan bugüne her sürüm: **[CHANGELOG.tr.md](CHANGELOG.tr.md)** · İndirme: [GitHub sürümleri](https://github.com/AppsTRDesign/AI-IQ-300/releases)
+v0.6'dan bugüne her sürüm: **[CHANGELOG.tr.md](CHANGELOG.tr.md)** · İndirmeler: [GitHub sürümleri](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
 ## 📊 Benchmark düzeneği
 
@@ -194,7 +194,7 @@ Tek cümleden çalışan uygulamaya: komut yazılır, ajan planlar, bütün dosy
 - **Ses klonlama stüdyosu:** sesinizi kaydedin ya da yükleyin, kalite puanını görün (gürültü, kırpılma, süre, perde), temizleyin (gürültü, uğultu, tık, sert s, sessizlikler, seviye), orijinalle temizlenmişi karşılaştırın, her klonlama motorunda dinleyin, sonra seslendirici olarak saklayın ya da varsayılan ses yapın.
 - **Oturum sistemi:** Her sohbet için `chat/<id>-session/` klasöründe transcript, özetler, durum dosyası ve yüklemeler.
 - **Güvenlik:** Üç izin modu (Onay iste / Benim için onayla / Tam erişim). Tam erişimde bile yıkıcı komutlar için akıllı güvenlik çiti. **Onaydan önce fark:** bir dosya değişikliği onay istediğinde kart, karar vermeden önce tam olarak neyin değişeceğini gösterir (eklenecek satırlar yeşil, silinecekler kırmızı; yeni dosyada tüm içerik, silmede silinecek içerik).
-- **Arayüz:** Gece/gündüz teması, tam mobil uyum (ayarlar ve paneller kendi sütun genişliğine göre düzenlenir; dar pencerede metin sıkışmaz), tıklayınca açılıp kapanan menüler, yukarı kaydırınca en son mesaja indiren düğme ve otomatik düzen denetimi (4 genişlik × TR/EN: taşma, üst üste binme ve yapışık düğme yok); TR/EN hazır, yeni diller tek tıkla otomatik çevrilir (ajan ve yetenek metinleri dahil).
+- **Arayüz:** Gece/gündüz teması, tam mobil uyum (ayarlar ve paneller kendi sütun genişliğine göre düzenlenir; dar pencerede metin sıkışmaz), tıklayınca açılıp kapanan menüler, yukarı kaydırınca en son mesaja indiren düğme ve otomatik düzen denetimi (4 genişlik × TR/EN: taşma, üst üste binme ve yapışık düğme yok); Türkçe, İngilizce, Almanca, Fransızca, Portekizce, Arapça, Japonca ve Çince hazır, yeni diller tek tıkla otomatik çevrilir (ajan ve yetenek metinleri dahil).
 
 **Otomasyonlar**
 - **İş akışı stüdyosu:** **Otomasyonlar** sayfası araçları sürükle-bırak tuvalde adımlara bağlar: kayıtlı her araç bir adımdır (argümanları aracın şemasından form olarak gelir); ayrıca yapay zekâ istemi (isteğe bağlı JSON cevap), koşul (evet / hayır dalları), bekleme ve bildirim adımları. Değerler adımlar arasında `{{adım.output}}`, `{{adım.files}}` ve `{{adım.json.alan}}` ile akar.
@@ -375,7 +375,7 @@ Playwright'ın sistem kütüphaneleri eksikse (Linux):
 sudo .venv/bin/python -m playwright install-deps
 ```
 
-Sunucu yanıt verir vermez tarayıcıda `http://127.0.0.1:8300` açılır (farklı port: `run.bat 9000` / `./run.sh 9000`). İlk açılışta arayüz sistem dilinizde başlar (çeviri yoksa İngilizce).
+Sunucu yanıt verir vermez tarayıcıda `http://127.0.0.1:8300` açılır (farklı port: `run.bat 9000` / `./run.sh 9000`). İlk açılışta arayüz sistem dilinizde başlar: Türkçe, İngilizce, Almanca, Fransızca, Portekizce, Arapça (bütün düzen sağdan sola), Japonca ve Çince hazır gelir; başka bir dil İngilizce başlar ve Ayarlar > Diller'den eklenebilir.
 
 **İlk model:** Ollama kuruluysa bir model indirin:
 
@@ -412,7 +412,7 @@ backend/   FastAPI · ajan orkestratörü · ajan takımları · sağlayıcı ad
            Playwright ekran görüntüleri · edge-tts sesleri · iş akışı motoru ve zamanlayıcı (backend/app/workflows)
 frontend/  React + Vite + Tailwind · Monaco · Zustand · SheetJS · docx-preview
 agents/    Ajan rolleri (Markdown)        skills/    Yetenekler (Markdown)
-languages/ tr.json · en.json
+languages/ tr.json · en.json · de.json · fr.json · pt.json · ar.json · ja.json · zh.json
 chat/      Her sohbete bir klasör: chat/<sohbet kimliği>/ (dosyaları) + .session/ (kaydı); chat/projects/ (klasör seçilmeden açılan projeler)
 screenshots/ Bu README'deki banner ve ekran görüntüleri
 ```
@@ -447,7 +447,7 @@ Projenin tam durumu iki dilde tutuluyor: vizyon, mimari ve klasör yapısı, sü
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 
-**Şu an:** v1.4.2 tamamlandı: kurulum sihirbazını açan tek tıkla kurulum paketleri (Windows `.exe`, Linux `.deb` ve `.run`, macOS `.dmg` / `.pkg`), modül yöneticisinde modül kaldırma, yedi dilde, gerçek indirme ilerlemesi gösteren adım adım kurulum sihirbazı, aynı sihirbazı açan Ayarlar > Modüller yöneticisi, modülü kurulana kadar kapalı kalan özellikler ve kodlama ajanlarının bağlamı, okuma hızı ve saniyedeki tokeninin canlı gösterimi. Ondan önce v1.4.1: abonelik ajanları uygulamaya birebir uyuyor (kapalı olanlar seçiciden kalkıyor, bütün özellikler ve çaba seviyeleri, resimler, kendi oturumlarıyla sıkıştırma). Ondan önce v1.4.0: Antigravity CLI, Codex CLI ve Claude Code'un yanına geldi; kurulum üçünü de yüklüyor, MCP ile uygulamanın tamamını (yapılacaklar, yetenekler, hafıza, kurallar, ekipler) kullanıyorlar ve her planın kotası her cevabın altında. Ondan önce v1.3.7: Codex CLI ve Claude Code sohbetin ana modeli olabiliyor; MCP ile bu uygulamanın araçları, uygulamadan giriş (telefondan da) ve token ile plan kotaları kota ve performans ekranlarında. Ondan önce v1.3.6: kurulu Codex CLI ve Claude Code kendi aboneliğinizle ajan olarak çalışıyor, Çoklu ajan modu bir görevin parçalarını havuz modellerine ve bu ajanlara aynı anda veriyor, ajan rolleri havuzun etiketleri ve her sağlayıcı API anahtarı sayfasına bağlanıyor. Ondan önce v1.3.5: uygulama içi tarayıcı sayfayı geri / ileri ve bir konsolla izliyor, önizlemeler tünelden açılıyor, butonlar tek satırda kalıyor ve uygulama ham anahtar olmadan açılıyor. Ondan önce v1.3.4: modelin süre sınırında hâlâ çalışan uzun bir indirme sürüyor ve okunamayacak kadar büyük dosyalar hiçbir şey indirilmeden tanınıyor. Ondan önce v1.3.3: GitHub içe aktarmaları ilerlemesini gösteriyor, iptal edilip kaldırılabiliyor, uzaktan kontrol ayarları anahtarına uyuyor ve oturum açma geri dönüşleri tünelin https adresini kullanıyor. v1.3.2'nin üzerine kuruludur: orada uzun indirme, kurulum ve derlemeler görevin yanında arka plan işi olarak çalışıyor (Durdur onları korur, Devam et onları bekler, ilerleme çubuğu boyut, hız ve kalan süreyi gösterir), araştırma cevapları kaynaklarına göre denetleniyor ve istem önbelleği her sağlayıcıda ilk istekten itibaren çalışıyor. Ondan önce v1.3.1 ve v1.3.0 geldi: dört kodlama ajanına (Cline, OpenCode, Roo Code, Continue) karşı bir benchmark (3. turda AI IQ 300 iki Nemotron modelinde de en yüksek ortalama puanı aldı) ve onun bütün bulgularının onarımı. Önceki tüm sürümler [CHANGELOG.tr.md](CHANGELOG.tr.md) dosyasında.
+**Şu an:** v1.4.3 tamamlandı: tek tek kurulup kaldırılan ayrı modüller olarak Codex CLI, Claude Code ve Antigravity CLI (masaüstü uygulamasıyla gelen kopyalar kurulu görünüyor, nedeniyle birlikte), bir modülün ihtiyaç duyduklarını da işaretleyen sihirbaz, her aracın bildirdiği baytlardan indirme ilerlemesi, önce WSL çekirdeği güncellenerek Docker'da SearXNG ve sekiz dilde uygulama. Ondan önce v1.4.2: kurulum sihirbazını açan tek tıkla kurulum paketleri (Windows `.exe`, Linux `.deb` ve `.run`, macOS `.dmg` / `.pkg`), modül yöneticisinde modül kaldırma, yedi dilde, gerçek indirme ilerlemesi gösteren adım adım kurulum sihirbazı, aynı sihirbazı açan Ayarlar > Modüller yöneticisi, modülü kurulana kadar kapalı kalan özellikler ve kodlama ajanlarının bağlamı, okuma hızı ve saniyedeki tokeninin canlı gösterimi. Ondan önce v1.4.1: abonelik ajanları uygulamaya birebir uyuyor (kapalı olanlar seçiciden kalkıyor, bütün özellikler ve çaba seviyeleri, resimler, kendi oturumlarıyla sıkıştırma). Ondan önce v1.4.0: Antigravity CLI, Codex CLI ve Claude Code'un yanına geldi; kurulum üçünü de yüklüyor, MCP ile uygulamanın tamamını (yapılacaklar, yetenekler, hafıza, kurallar, ekipler) kullanıyorlar ve her planın kotası her cevabın altında. Ondan önce v1.3.7: Codex CLI ve Claude Code sohbetin ana modeli olabiliyor; MCP ile bu uygulamanın araçları, uygulamadan giriş (telefondan da) ve token ile plan kotaları kota ve performans ekranlarında. Ondan önce v1.3.6: kurulu Codex CLI ve Claude Code kendi aboneliğinizle ajan olarak çalışıyor, Çoklu ajan modu bir görevin parçalarını havuz modellerine ve bu ajanlara aynı anda veriyor, ajan rolleri havuzun etiketleri ve her sağlayıcı API anahtarı sayfasına bağlanıyor. Ondan önce v1.3.5: uygulama içi tarayıcı sayfayı geri / ileri ve bir konsolla izliyor, önizlemeler tünelden açılıyor, butonlar tek satırda kalıyor ve uygulama ham anahtar olmadan açılıyor. Ondan önce v1.3.4: modelin süre sınırında hâlâ çalışan uzun bir indirme sürüyor ve okunamayacak kadar büyük dosyalar hiçbir şey indirilmeden tanınıyor. Ondan önce v1.3.3: GitHub içe aktarmaları ilerlemesini gösteriyor, iptal edilip kaldırılabiliyor, uzaktan kontrol ayarları anahtarına uyuyor ve oturum açma geri dönüşleri tünelin https adresini kullanıyor. v1.3.2'nin üzerine kuruludur: orada uzun indirme, kurulum ve derlemeler görevin yanında arka plan işi olarak çalışıyor (Durdur onları korur, Devam et onları bekler, ilerleme çubuğu boyut, hız ve kalan süreyi gösterir), araştırma cevapları kaynaklarına göre denetleniyor ve istem önbelleği her sağlayıcıda ilk istekten itibaren çalışıyor. Ondan önce v1.3.1 ve v1.3.0 geldi: dört kodlama ajanına (Cline, OpenCode, Roo Code, Continue) karşı bir benchmark (3. turda AI IQ 300 iki Nemotron modelinde de en yüksek ortalama puanı aldı) ve onun bütün bulgularının onarımı. Önceki tüm sürümler [CHANGELOG.tr.md](CHANGELOG.tr.md) dosyasında.
 
 | Alan | Durum |
 |---|---|

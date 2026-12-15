@@ -284,7 +284,7 @@ function Toolbar({ root, onChange }) {
     <div ref={bar} style={{ left: Math.min(Math.max(150, pos.x), innerWidth - 150), top: pos.y - 8 }} onMouseDown={keep}
       className="fade-in fixed z-50 flex -translate-x-1/2 -translate-y-full items-center gap-0.5 rounded-xl border border-line bg-elev p-1 shadow-xl">
       {link !== null ? (
-        <div className="flex items-center gap-1 pl-1.5" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-1 ps-1.5" onMouseDown={(e) => e.stopPropagation()}>
           <Link2 size={14} className="text-subtle" />
           <input autoFocus value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://"
             onKeyDown={(e) => {
@@ -306,13 +306,13 @@ function Toolbar({ root, onChange }) {
           <button title={`${t("fmt_italic")} (Ctrl+I)`} onClick={() => exec("italic")} className={btn(state("italic"))}><Italic size={15} /></button>
           <button title={`${t("fmt_strike")} (Ctrl+Shift+X)`} onClick={() => exec("strikeThrough")} className={btn(state("strikeThrough"))}><Strikethrough size={15} /></button>
           <button title={`${t("fmt_code")} (Ctrl+E)`} onClick={code} className={btn(false)}><Code size={15} /></button>
-          <span className="mx-0.5 h-5 border-l border-line" />
+          <span className="mx-0.5 h-5 border-s border-line" />
           <div className="relative">
             <button onClick={() => setMenu(!menu)} className="flex h-7 items-center gap-1 rounded-lg px-2 text-[12.5px] text-muted hover:bg-hover hover:text-fg">
               {t(TEXT_STYLES.find((x) => x.id === curStyle)?.key || "fmt_text")}<ChevronDown size={12} />
             </button>
             {menu && (
-              <div className={`fade-in absolute left-0 z-10 w-48 rounded-xl border border-line bg-elev p-1 shadow-xl ${pos.y + 300 > innerHeight ? "bottom-full mb-1.5" : "top-full mt-1.5"}`}>
+              <div className={`fade-in absolute start-0 z-10 w-48 rounded-xl border border-line bg-elev p-1 shadow-xl ${pos.y + 300 > innerHeight ? "bottom-full mb-1.5" : "top-full mt-1.5"}`}>
                 {TEXT_STYLES.map((s) => (
                   <button key={s.id} onClick={() => {
                     setMenu(false);
@@ -324,7 +324,7 @@ function Toolbar({ root, onChange }) {
                     onChange();
                     force((n) => n + 1);
                   }}
-                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-hover">
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start text-[13px] hover:bg-hover">
                     {t(s.key)}{curStyle === s.id && <Check size={14} className="text-accent" />}
                   </button>
                 ))}

@@ -7,6 +7,18 @@ description: Side-by-side comparison of products or services with a table, sourc
 description_tr: Ürünleri veya hizmetleri tablo, kaynak ve net bir öneriyle yan yana karşılaştırır.
 description_en: Side-by-side comparison of products or services with a table, sources and a clear recommendation.
 tools: research, web_search, fetch_url, web_screenshot, make_doc, write_file
+title_de: Produktvergleich
+description_de: Vergleich von Produkten oder Diensten nebeneinander mit Tabelle, Quellen und klarer Empfehlung.
+title_fr: Comparaison de produits
+description_fr: Comparaison côte à côte de produits ou services avec un tableau, des sources et une recommandation claire.
+title_pt: Comparação de produtos
+description_pt: Comparação lado a lado de produtos ou serviços com tabela, fontes e uma recomendação clara.
+title_ar: مقارنة المنتجات
+description_ar: مقارنة جنبًا إلى جنب بين المنتجات أو الخدمات مع جدول ومصادر وتوصية واضحة.
+title_ja: 製品比較
+description_ja: 表、出典、明確なおすすめを添えて製品やサービスを並べて比較します。
+title_zh: 产品比较
+description_zh: 用表格、来源和明确建议并排比较产品或服务。
 ---
 Compare the items fairly and decide.
 

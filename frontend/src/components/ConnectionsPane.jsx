@@ -96,7 +96,7 @@ function GitHubCard({ s, reload }) {
             <span className="text-subtle">@{s.login}</span>
             <span className="rounded-md bg-hover px-1.5 py-px text-[10.5px] text-muted">{t(`conn_method_${s.method}`)}</span>
             <span className="flex items-center gap-1 rounded-md bg-hover px-1.5 py-px text-[10.5px] text-muted"><Server size={11} />MCP: github</span>
-            <Button variant="danger" className="ml-auto !px-2.5 !py-1" onClick={off}><LogOut size={13} />{t("conn_disconnect")}</Button>
+            <Button variant="danger" className="ms-auto !px-2.5 !py-1" onClick={off}><LogOut size={13} />{t("conn_disconnect")}</Button>
           </div>
           <GitHubProjects />
           <GitHubRepos />
@@ -177,17 +177,17 @@ function GitHubRepos() {
   const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
   return (
     <div className="rounded-xl border border-line">
-      <button onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-[13px] font-medium">
+      <button onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-[13px] font-medium">
         <Download size={14} className="text-accent" />{t("conn_import_title")}
         {running && <span className="flex items-center gap-1 text-[11px] font-normal text-accent"><Loader2 size={11} className="animate-spin" />{t("conn_repo_importing")}</span>}
-        <ChevronDown size={14} className={`ml-auto text-subtle transition ${open ? "rotate-180" : ""}`} />
+        <ChevronDown size={14} className={`ms-auto text-subtle transition ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
         <div className="space-y-2 border-t border-line p-3">
           <div className="flex gap-2">
             <div className="relative min-w-0 flex-1">
-              <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-subtle" />
-              <input className={`${inputCls} !pl-8`} placeholder={t("conn_repo_search")} value={q}
+              <Search size={13} className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-subtle" />
+              <input className={`${inputCls} !ps-8`} placeholder={t("conn_repo_search")} value={q}
                 onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && load()} />
             </div>
             <Button onClick={() => load()}><RefreshCw size={13} /></Button>
@@ -303,7 +303,7 @@ function GitHubProjects() {
     <div className="rounded-xl border border-line">
       <div className="flex items-center gap-2 px-3 py-2.5 text-[13px] font-medium">
         <FolderGit2 size={14} className="text-accent" />{t("conn_projects_title")}
-        <Button variant="ghost" className="ml-auto !px-2 !py-1" onClick={() => load()}><RefreshCw size={13} /></Button>
+        <Button variant="ghost" className="ms-auto !px-2 !py-1" onClick={() => load()}><RefreshCw size={13} /></Button>
       </div>
       <div className="divide-y divide-line border-t border-line">
         {list.map((p) => {
@@ -320,7 +320,7 @@ function GitHubProjects() {
                   {g.ahead ? " · " + t("conn_ahead", { n: g.ahead }) : ""}
                   {g.dirty ? " · " + t("conn_dirty", { n: g.dirty }) : ""}
                 </span>
-                <div className="ml-auto flex gap-1.5">
+                <div className="ms-auto flex gap-1.5">
                   {g.behind > 0 && (
                     <Button variant="primary" className="!px-2.5 !py-1" disabled={busy === p.id} onClick={() => pull(p, false)}>
                       {busy === p.id ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}{t("conn_pull")}
@@ -415,7 +415,7 @@ function GoogleCard({ s, reload, cb }) {
           {busy && <span className="text-[11.5px] text-subtle">{t("conn_browser_waiting")}</span>}
           {busy && <Button className="!px-2.5 !py-1" onClick={cancel}><X size={13} />{t("cancel")}</Button>}
           <span className="font-mono text-[10.5px] text-subtle">{s.client_id}</span>
-          {s.connected && <Button variant="danger" className="ml-auto !px-2.5 !py-1" onClick={off}><LogOut size={13} />{t("conn_disconnect")}</Button>}
+          {s.connected && <Button variant="danger" className="ms-auto !px-2.5 !py-1" onClick={off}><LogOut size={13} />{t("conn_disconnect")}</Button>}
         </div>
       ) : null}
       {s.connected && apis?.disabled?.length > 0 && (
@@ -433,13 +433,13 @@ function GoogleCard({ s, reload, cb }) {
       )}
       <Err>{err}</Err>
       <div className="rounded-xl border border-line">
-        <button onClick={() => setGuide(!guide)} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-[12.5px] font-medium">
+        <button onClick={() => setGuide(!guide)} className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-[12.5px] font-medium">
           <KeyRound size={13} className="text-accent" />{t(s.client_set ? "conn_google_client_change" : "conn_google_setup")}
-          <ChevronDown size={14} className={`ml-auto text-subtle transition ${guide ? "rotate-180" : ""}`} />
+          <ChevronDown size={14} className={`ms-auto text-subtle transition ${guide ? "rotate-180" : ""}`} />
         </button>
         {guide && (
           <div className="space-y-2 border-t border-line p-3 text-[12px] leading-relaxed">
-            <ol className="list-decimal space-y-1 pl-5 text-muted">
+            <ol className="list-decimal space-y-1 ps-5 text-muted">
               <li>{t("conn_google_step1")} <a className="text-accent hover:underline" href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noreferrer">console.cloud.google.com</a></li>
               <li>{t("conn_google_step2")}</li>
               <li>{t("conn_google_step3")} <a className="text-accent hover:underline" href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer">Google Auth Platform › Clients</a></li>
@@ -537,7 +537,7 @@ function MicrosoftCard({ s, reload }) {
         <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
           <span className="flex items-center gap-1 rounded-md bg-hover px-1.5 py-px text-[10.5px]"><Server size={11} />MCP: microsoft-365</span>
           <span>{t("conn_ms_tools")}</span>
-          <Button variant="danger" className="ml-auto !px-2.5 !py-1" onClick={off}><LogOut size={13} />{t("conn_disconnect")}</Button>
+          <Button variant="danger" className="ms-auto !px-2.5 !py-1" onClick={off}><LogOut size={13} />{t("conn_disconnect")}</Button>
         </div>
       )}
       <Err>{err}</Err>
@@ -573,7 +573,7 @@ function CallbackBox({ cb, setCb }) {
         <Globe size={15} className={cb.tunnel ? "text-ok" : "text-subtle"} />
         <h3 className="text-[13.5px] font-semibold">{t("conn_cb_title")}</h3>
         {cb.tunnel && (
-          <div className="ml-auto flex overflow-hidden rounded-lg border border-line text-[11.5px]">
+          <div className="ms-auto flex overflow-hidden rounded-lg border border-line text-[11.5px]">
             {[["auto", "conn_cb_tunnel"], ["local", "conn_cb_local"]].map(([k, l]) => (
               <button key={k} onClick={() => choose(k)}
                 className={`px-2.5 py-1 ${(k === "auto") === usingTunnel ? "bg-accent/10 font-medium text-fg" : "text-muted hover:bg-hover"}`}>{t(l)}</button>

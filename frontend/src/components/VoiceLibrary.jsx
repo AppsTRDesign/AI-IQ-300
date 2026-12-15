@@ -63,7 +63,7 @@ export function CueBar({ areaRef, value, onChange }) {
   };
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <span className="mr-0.5 text-[10.5px] text-subtle" title={t("emo_cues_d")}>{t("emo_cues")}</span>
+      <span className="me-0.5 text-[10.5px] text-subtle" title={t("emo_cues_d")}>{t("emo_cues")}</span>
       {CUES.map((c) => (
         <button key={c} type="button" onClick={() => put(c)} title={t("emo_cues_d")}
           className="rounded-md border border-line px-1.5 py-0.5 font-mono text-[10.5px] text-muted hover:border-accent hover:text-accent">[{c}]</button>
@@ -78,7 +78,7 @@ export function ToneSliders({ value, onChange, presets, voice, ownMood = false }
     <div className="flex items-center gap-2 text-[11.5px] text-muted">
       <span className="w-20 shrink-0">{label}</span>
       <input type="range" min={min} max={max} step={step} value={value[k] ?? def} onChange={(e) => onChange({ ...value, [k]: +e.target.value })} className="min-w-0 flex-1" />
-      <span className="w-12 text-right font-mono tabular-nums">{fmt(value[k] ?? def)}</span>
+      <span className="w-12 text-end font-mono tabular-nums">{fmt(value[k] ?? def)}</span>
     </div>
   );
   return (
@@ -192,8 +192,8 @@ export function VoicePicker({ value, onChange, sample, height = "max-h-64", tone
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]">
         <div className="relative col-span-2 sm:col-span-1">
-          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-subtle" />
-          <input className={`${inputCls} !rounded-lg !py-1.5 !pl-7 !text-[12.5px]`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("vl_search")} />
+          <Search size={13} className="absolute start-2.5 top-1/2 -translate-y-1/2 text-subtle" />
+          <input className={`${inputCls} !rounded-lg !py-1.5 !ps-7 !text-[12.5px]`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("vl_search")} />
         </div>
         <Select size="sm" value={lang} onChange={setLang} searchable ariaLabel={t("vl_lang")}
           options={[{ value: "", label: t("vl_all_langs") }, ...langs.map((l) => ({ value: l, label: LANG_NAMES[l] || l, badge: l.toUpperCase(),
@@ -219,7 +219,7 @@ export function VoicePicker({ value, onChange, sample, height = "max-h-64", tone
               className={`flex cursor-pointer items-center gap-2 border-b border-line/60 px-2.5 py-2 text-[12.5px] last:border-0 ${on ? "bg-accent-soft" : "hover:bg-hover"}`}>
               <button onClick={(e) => { e.stopPropagation(); listen(v); }} title={playing === v.id ? t("vl_pause") : t("vl_listen")} disabled={dl !== undefined}
                 className={`grid h-7 w-7 shrink-0 place-items-center rounded-full transition ${playing === v.id ? "bg-accent text-accent-fg" : "bg-hover text-muted hover:bg-accent hover:text-accent-fg"}`}>
-                {busy === v.id ? <Loader2 size={12} className="animate-spin" /> : playing === v.id ? <Pause size={12} /> : <Play size={12} className="ml-0.5" />}</button>
+                {busy === v.id ? <Loader2 size={12} className="animate-spin" /> : playing === v.id ? <Pause size={12} /> : <Play size={12} className="ms-0.5" />}</button>
               <GenderIcon g={v.gender} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5">
@@ -245,7 +245,7 @@ export function VoicePicker({ value, onChange, sample, height = "max-h-64", tone
         <div className="flex items-center gap-2 text-[11.5px] text-muted">
           <span className="shrink-0">{t("vl_rate")}</span>
           <input type="range" min={0.5} max={2} step={0.05} value={clampRate(cur.rate)} onChange={(e) => onChange({ ...cur, rate: +e.target.value })} className="min-w-0 flex-1" />
-          <span className="w-10 text-right font-mono tabular-nums">{clampRate(cur.rate).toFixed(2)}×</span>
+          <span className="w-10 text-end font-mono tabular-nums">{clampRate(cur.rate).toFixed(2)}×</span>
         </div>
       )}
       <div className="flex items-center gap-2 text-[11px] leading-snug text-subtle">
@@ -304,14 +304,14 @@ export function TTSDialog() {
         <p className="text-xs leading-snug text-muted">{t("vl_tts_desc")}</p>
         <textarea ref={area} className={`${inputCls} h-28`} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("vl_tts_ph")} maxLength={3000} />
         <CueBar areaRef={area} value={text} onChange={setText} />
-        <div className="text-right text-[11px] text-subtle">{text.length} / 3000</div>
+        <div className="text-end text-[11px] text-subtle">{text.length} / 3000</div>
         <VoicePicker value={voice} onChange={setVoice} sample={text.trim().slice(0, 200)} tone />
         {out && (
           <div className="space-y-2 rounded-xl border border-line bg-elev p-2.5">
             <audio src={out.url} controls autoPlay className="w-full" />
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-[11px] text-subtle">{out.voice}</span>
-              <a href={out.url} download="speech.mp3" className="ml-auto flex items-center gap-1 rounded-lg bg-hover px-2 py-1 text-[12px] hover:bg-active"><Download size={13} />{t("download")}</a>
+              <a href={out.url} download="speech.mp3" className="ms-auto flex items-center gap-1 rounded-lg bg-hover px-2 py-1 text-[12px] hover:bg-active"><Download size={13} />{t("download")}</a>
               {sessionId && <button onClick={save} className="flex items-center gap-1 rounded-lg bg-hover px-2 py-1 text-[12px] hover:bg-active"><Save size={13} />{t("vl_save_chat")}</button>}
             </div>
             {saved && <div className="text-[12px] text-ok">✓ {t("vl_saved", { path: saved })}</div>}
@@ -388,7 +388,7 @@ export function STTDialog() {
           <div className="space-y-2">
             <div className="flex items-center gap-2 text-[12px] text-muted">
               <span>{t("vl_detected", { lang: res.language || "?", s: Math.round(res.seconds || 0) })}</span>
-              <button onClick={() => { navigator.clipboard.writeText(res.text || ""); setCopied(true); setTimeout(() => setCopied(false), 1500); }} className="ml-auto flex items-center gap-1 rounded-lg bg-hover px-2 py-1 hover:bg-active">{copied ? <Check size={13} /> : <Copy size={13} />}{t("copy")}</button>
+              <button onClick={() => { navigator.clipboard.writeText(res.text || ""); setCopied(true); setTimeout(() => setCopied(false), 1500); }} className="ms-auto flex items-center gap-1 rounded-lg bg-hover px-2 py-1 hover:bg-active">{copied ? <Check size={13} /> : <Copy size={13} />}{t("copy")}</button>
               <button onClick={() => dl(res.text || "", "transcript.txt")} className="flex items-center gap-1 rounded-lg bg-hover px-2 py-1 hover:bg-active"><Download size={13} />TXT</button>
               {res.srt && <button onClick={() => dl(res.srt, "subtitles.srt")} className="flex items-center gap-1 rounded-lg bg-hover px-2 py-1 hover:bg-active"><Download size={13} />SRT</button>}
             </div>

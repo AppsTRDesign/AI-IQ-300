@@ -25,7 +25,7 @@ function Section({ title, count, open, onToggle, children }) {
     <div className="border-t border-line pt-2.5">
       <button onClick={onToggle} className="flex w-full items-center gap-1.5 rounded-lg px-1 py-1 text-[13px] font-medium hover:bg-hover">
         <ChevronRight size={14} className={`text-subtle transition ${open ? "rotate-90" : ""}`} />
-        <span className="flex-1 text-left">{title}</span>
+        <span className="flex-1 text-start">{title}</span>
         {count != null && <span className="text-xs text-subtle">{count}</span>}
       </button>
       {open && <div className="fade-in mt-1">{children}</div>}
@@ -88,7 +88,7 @@ function ContextPanel() {
         </svg>
       </button>
       {open && (
-        <Popover onClose={() => setOpen(false)} className="bottom-full right-0 mb-2 max-h-[min(640px,75vh)] w-[min(360px,calc(100vw-20px))] overflow-y-auto p-3.5">
+        <Popover onClose={() => setOpen(false)} className="bottom-full end-0 mb-2 max-h-[min(640px,75vh)] w-[min(360px,calc(100vw-20px))] overflow-y-auto p-3.5">
           <div className="text-[13px] font-semibold">{t("context")}</div>
           <div className="mt-2 flex items-baseline justify-between text-[13px]">
             <span className="font-medium">{t("pct_used", { n: pct.toFixed(0) })}</span>
@@ -103,7 +103,7 @@ function ContextPanel() {
           <div className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-hover">
             {rows.length ? rows.map((r) => <div key={r.k} style={{ width: `${(r.v / cap) * 100}%`, background: r.c }} />)
               : <div style={{ width: `${pct}%`, background: color }} />}
-            <div className="ml-auto h-full" style={{ width: `${(buffer / cap) * 100}%`, background: "var(--active)" }} />
+            <div className="ms-auto h-full" style={{ width: `${(buffer / cap) * 100}%`, background: "var(--active)" }} />
           </div>
 
           <div className="mt-3 space-y-1">
@@ -111,26 +111,26 @@ function ContextPanel() {
               <div key={r.k} className="flex items-center gap-2 text-[12.5px]">
                 <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: r.c }} />
                 <span className="flex-1 text-muted">{t(live && r.k === "tool_io" ? "ctx_tool_io_live" : `ctx_${r.k}`)}</span>
-                <span className="w-14 text-right font-mono text-xs">{formatTokens(r.v)}</span>
-                <span className="w-12 text-right font-mono text-xs text-subtle">{fmtPct((r.v / cap) * 100)}</span>
+                <span className="w-14 text-end font-mono text-xs">{formatTokens(r.v)}</span>
+                <span className="w-12 text-end font-mono text-xs text-subtle">{fmtPct((r.v / cap) * 100)}</span>
               </div>
             ))}
             {!rows.length && <div className="text-xs text-subtle">{t("ctx_no_stats")}</div>}
             <div className="flex items-center gap-2 text-[12.5px]">
               <span className="h-2.5 w-2.5 shrink-0 rounded-[3px] bg-active" />
               <span className="flex-1 text-muted">{t("ctx_buffer", { n: Math.round(atPct) })}</span>
-              <span className="w-14 text-right font-mono text-xs">{formatTokens(buffer)}</span>
-              <span className="w-12 text-right font-mono text-xs text-subtle">{fmtPct((buffer / cap) * 100)}</span>
+              <span className="w-14 text-end font-mono text-xs">{formatTokens(buffer)}</span>
+              <span className="w-12 text-end font-mono text-xs text-subtle">{fmtPct((buffer / cap) * 100)}</span>
             </div>
             <div className="flex items-center gap-2 text-[12.5px]">
               <span className="h-2.5 w-2.5 shrink-0 rounded-[3px] border border-line bg-bg" />
               <span className="flex-1 text-muted">{t("ctx_free")}</span>
-              <span className="w-14 text-right font-mono text-xs">{formatTokens(free)}</span>
-              <span className="w-12 text-right font-mono text-xs text-subtle">{fmtPct((free / cap) * 100)}</span>
+              <span className="w-14 text-end font-mono text-xs">{formatTokens(free)}</span>
+              <span className="w-12 text-end font-mono text-xs text-subtle">{fmtPct((free / cap) * 100)}</span>
             </div>
           </div>
           <div className="mt-2 text-[11px] text-subtle">
-            {t("model_max")}: {formatTokens(ctx.max)}{ctx.summarized && <span className="ml-2 text-accent">· {t("summarized")}</span>}
+            {t("model_max")}: {formatTokens(ctx.max)}{ctx.summarized && <span className="ms-2 text-accent">· {t("summarized")}</span>}
           </div>
           <button disabled={compressing} onClick={() => useStore.getState().compressNow()}
             className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-line py-1.5 text-[13px] font-medium hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent">
@@ -153,7 +153,7 @@ function ContextPanel() {
               {outputs.length === 0 && <div className="px-2 py-1 text-xs text-subtle">{t("no_outputs")}</div>}
               {outputs.slice(0, more ? 100 : 5).map((o) => (
                 <button key={o.path} onClick={() => { setOpen(false); useStore.getState().openFile(o.path); }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] hover:bg-hover" title={o.path}>
+                  className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-[13px] hover:bg-hover" title={o.path}>
                   <Code2 size={14} className="shrink-0 text-subtle" /><span className="truncate">{o.path.split(/[\\/]/).pop()}</span>
                 </button>
               ))}
@@ -177,12 +177,12 @@ function ContextPanel() {
               ))}
               {finished.length > 0 && (
                 <>
-                  <button onClick={() => toggle("done")} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] text-muted hover:bg-hover">
+                  <button onClick={() => toggle("done")} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-[13px] text-muted hover:bg-hover">
                     <SquareTerminal size={14} /> {t("finished_n", { n: finished.length })}
-                    <ChevronRight size={13} className={`ml-auto transition ${sec.done ? "rotate-90" : ""}`} />
+                    <ChevronRight size={13} className={`ms-auto transition ${sec.done ? "rotate-90" : ""}`} />
                   </button>
                   {sec.done && finished.slice(-20).reverse().map((p) => (
-                    <div key={p.id} className="flex items-center gap-2 px-2 py-1 pl-8 text-xs text-muted">
+                    <div key={p.id} className="flex items-center gap-2 px-2 py-1 ps-8 text-xs text-muted">
                       <span className={`h-1.5 w-1.5 rounded-full ${p.exit_code === 0 ? "bg-ok" : "bg-danger"}`} />
                       <span className="min-w-0 flex-1 truncate font-mono">{(p.argv || []).slice(-1)[0]?.split(/[\\/]/).pop() || p.id}</span>
                       <span>{p.state} {p.exit_code != null ? `(${p.exit_code})` : ""}</span>

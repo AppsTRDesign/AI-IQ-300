@@ -120,7 +120,7 @@ function CompressSummary({ detail, t }) {
     <div className="rounded-xl border border-line bg-panel/60 px-3 py-2 text-xs text-muted">
       <div className="font-mono text-fg/80">
         {c.before.toLocaleString()} → {c.after.toLocaleString()} {t("unit_tokens")}
-        {pct > 0 && <span className="ml-1.5 text-ok">(−%{pct})</span>}
+        {pct > 0 && <span className="ms-1.5 text-ok">(−%{pct})</span>}
       </div>
       {c.mode === "summary" && c.compressed != null && (
         <div className="mt-0.5 text-subtle">{t("compress_messages_folded", { n: c.compressed })}</div>
@@ -192,7 +192,7 @@ const Step = memo(function Step({ step: given, bar = true }) {
   return (
     <div className="text-[13px]">
       <button onClick={() => step.detail && setOpen(!open)}
-        className="group flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-muted hover:bg-hover">
+        className="group flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-start text-muted hover:bg-hover">
         <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-md ${step.status === "error" ? "bg-danger/10 text-danger" : running ? "bg-accent-soft text-accent" : "bg-hover"}`}>
           {running ? <Loader2 size={12} className="animate-spin" /> : <Icon size={12} />}
         </span>
@@ -201,7 +201,7 @@ const Step = memo(function Step({ step: given, bar = true }) {
         {showTitle && <span className="truncate font-mono text-xs text-subtle">{step.kind === "prepare" ? prepareLabel(t, d, step.title) : shownTitle(t, step)}{chars}{lines}</span>}
         {!running && cards.length > 0 && <FaviconStack results={cards} />}
         {!running && photos.length > 0 && <span className="shrink-0 whitespace-nowrap text-[11px] text-subtle">{t("photo_count", { n: photos.length })}</span>}
-        <span className="ml-auto flex shrink-0 items-center gap-1">
+        <span className="ms-auto flex shrink-0 items-center gap-1">
           {step.status === "error" && <X size={13} className="text-danger" />}
           {step.status === "done" && step.kind !== "thinking" && <Check size={13} className="text-ok opacity-0 group-hover:opacity-100" />}
           {step.detail && (open ? <ChevronDown size={13} /> : <ChevronRight size={13} />)}
@@ -209,7 +209,7 @@ const Step = memo(function Step({ step: given, bar = true }) {
       </button>
       {bar && ["run", "start", "process"].includes(d.tool) && (running || d.process_id) && <ProcProgress processId={d.process_id || d.args?.id || (d.tool === "process" ? (step.title || "").trim() : undefined)} command={d.command} stepId={step.id} />}
       {open && step.detail && (
-        <div className="fade-in ml-7 mt-1">
+        <div className="fade-in ms-7 mt-1">
           {d.tool === "write_file" && step.kind !== "note" ? (
             <>
               <CodeBlock code={step.detail} language={d.language} path={d.path} />
@@ -299,7 +299,7 @@ function ShotStrip({ shots }) {
   // One compact, scrollable row: phone-sized shots in a phone frame, desktop shots in a browser frame. (Full-width
   // 300 px cards, several per task, pushed the conversation far down.)
   return (
-    <div className="ml-2 mt-1.5 flex snap-x gap-2.5 overflow-x-auto pb-1.5 pl-2 [scrollbar-width:thin]">
+    <div className="ms-2 mt-1.5 flex snap-x gap-2.5 overflow-x-auto pb-1.5 ps-2 [scrollbar-width:thin]">
       {shots.map((s, i) => {
         const [w, h] = s.data.size || [];
         const phone = w && h && h > w * 1.2;
@@ -308,7 +308,7 @@ function ShotStrip({ shots }) {
         const open = (e) => { e.preventDefault(); e.stopPropagation(); useStore.getState().viewImages(paths, i); };
         return (
           <button type="button" key={s.id} onClick={open} title={`${t("open_image")} · ${s.data.title || s.data.url || ""}`}
-            className={`group shrink-0 snap-start text-left ${phone ? "w-[112px]" : "w-[232px]"}`}>
+            className={`group shrink-0 snap-start text-start ${phone ? "w-[112px]" : "w-[232px]"}`}>
             {phone ? (
               <div className="relative h-[220px] overflow-hidden rounded-[20px] border-[3px] border-fg/85 bg-panel shadow-[0_6px_18px_rgb(0_0_0/0.18)] transition group-hover:-translate-y-0.5 group-hover:shadow-[0_10px_24px_rgb(0_0_0/0.25)]">
                 <span className="absolute left-1/2 top-1 z-10 h-1.5 w-8 -translate-x-1/2 rounded-full bg-fg/85" />
@@ -318,7 +318,7 @@ function ShotStrip({ shots }) {
               <div className="overflow-hidden rounded-xl border border-line bg-elev shadow-[0_4px_14px_rgb(0_0_0/0.10)] transition group-hover:-translate-y-0.5 group-hover:border-accent/50 group-hover:shadow-[0_8px_22px_rgb(0_0_0/0.16)]">
                 <div className="flex items-center gap-1 border-b border-line bg-panel px-2 py-1">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#ff5f57]" /><span className="h-1.5 w-1.5 rounded-full bg-[#febc2e]" /><span className="h-1.5 w-1.5 rounded-full bg-[#28c840]" />
-                  <span className="ml-1 min-w-0 flex-1 truncate rounded bg-hover px-1.5 font-mono text-[9.5px] text-subtle">{host}</span>
+                  <span className="ms-1 min-w-0 flex-1 truncate rounded bg-hover px-1.5 font-mono text-[9.5px] text-subtle">{host}</span>
                 </div>
                 <img src={screenshotPreviewUrl(s.data.screenshot)} alt={s.data.title || host} loading="lazy" decoding="async" className="h-[130px] w-full object-cover object-top" />
               </div>
@@ -410,7 +410,7 @@ function TimingRow({ timing }) {
     [t("timing_app"), `${sec(timing.overhead_ms)} ${u}`],
   ].filter(Boolean);
   return (
-    <div className="mb-1 ml-2 flex flex-wrap gap-x-3 gap-y-0.5 border-l border-line pl-2 text-[11.5px] text-subtle">
+    <div className="mb-1 ms-2 flex flex-wrap gap-x-3 gap-y-0.5 border-s border-line ps-2 text-[11.5px] text-subtle">
       {parts.map(([k, v]) => <span key={k}><span className="text-muted">{k}</span> {v}</span>)}
     </div>
   );
@@ -460,7 +460,7 @@ function TraceExport({ steps, timing }) {
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
   return (
-    <span className="ml-1 inline-flex items-center gap-0.5">
+    <span className="ms-1 inline-flex items-center gap-0.5">
       <button onClick={copy} title={t("steps_copy_md")} className="rounded-md p-1 text-subtle hover:bg-hover hover:text-fg"><Copy size={12} /></button>
       <button onClick={save} title={t("steps_export_md")} className="rounded-md p-1 text-subtle hover:bg-hover hover:text-fg"><Download size={12} /></button>
     </span>
@@ -508,7 +508,7 @@ function ActivityTrace({ steps, live, timing, started, tps, tpsAt }) {
       <TraceExport steps={steps} timing={timing} />
       {open && timing?.total_ms != null && <TimingRow timing={timing} />}
       {(open || current) && (
-        <div className="ml-2 mt-1 border-l border-line pl-2">
+        <div className="ms-2 mt-1 border-s border-line ps-2">
           {open && shown.length < steps.length && (
             <button onClick={() => setAll(true)} className="mb-1 rounded-lg px-1.5 py-0.5 text-[12px] text-accent hover:bg-hover">
               {t("steps_earlier", { n: steps.length - shown.length })}

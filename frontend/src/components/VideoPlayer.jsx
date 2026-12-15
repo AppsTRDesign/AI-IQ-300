@@ -208,7 +208,7 @@ export default function VideoPlayer({ url, path, inline = false }) {
   const btn = "grid h-9 w-9 place-items-center rounded-full text-white/90 transition hover:bg-white/15 hover:text-white";
 
   return (
-    <div ref={box} onMouseMove={poke} onMouseEnter={() => { over.current = true; }}
+    <div ref={box} dir="ltr" onMouseMove={poke} onMouseEnter={() => { over.current = true; }}
       onMouseLeave={() => { over.current = false; if (playing) setShow(false); }} tabIndex={inline ? 0 : undefined}
       className={`group relative w-full select-none overflow-hidden bg-black outline-none ${inline && !full ? "rounded-xl" : ""} ${full ? "h-full" : ""} ${visible ? "video-ui-on" : "cursor-none"}`}>
       <video ref={el} src={url} autoPlay={!inline} playsInline loop={loop} preload="metadata" crossOrigin="anonymous"
@@ -250,7 +250,7 @@ export default function VideoPlayer({ url, path, inline = false }) {
       {!playing && !waiting && !error && (
         <button onClick={toggle} aria-label={t("media_play")}
           className="absolute left-1/2 top-1/2 grid h-16 w-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white shadow-2xl ring-1 ring-white/20 backdrop-blur transition hover:scale-105 hover:bg-accent">
-          <Play size={28} fill="currentColor" className="ml-1" />
+          <Play size={28} fill="currentColor" className="ms-1" />
         </button>
       )}
       {flash && (
@@ -262,8 +262,8 @@ export default function VideoPlayer({ url, path, inline = false }) {
         <div ref={bar} onPointerDown={onBarDown} onMouseMove={(e) => dur && setHover(posTime(e.clientX))} onMouseLeave={() => !dragging && setHover(null)}
           className="group/bar relative mb-1.5 flex h-4 cursor-pointer items-center">
           <div className="relative h-1 w-full overflow-hidden rounded-full bg-white/20 transition-[height] group-hover/bar:h-1.5">
-            <div className="absolute inset-y-0 left-0 bg-white/35" style={{ width: `${buffered}%` }} />
-            <div className="absolute inset-y-0 left-0 bg-accent" style={{ width: `${pct}%` }} />
+            <div className="absolute inset-y-0 start-0 bg-white/35" style={{ width: `${buffered}%` }} />
+            <div className="absolute inset-y-0 start-0 bg-accent" style={{ width: `${pct}%` }} />
           </div>
           <div className="absolute h-3.5 w-3.5 -translate-x-1/2 scale-0 rounded-full bg-accent shadow transition-transform group-hover/bar:scale-100" style={{ left: `${pct}%`, transform: dragging ? "translateX(-50%) scale(1)" : undefined }} />
           {hover && (
@@ -272,7 +272,7 @@ export default function VideoPlayer({ url, path, inline = false }) {
         </div>
         <div className="flex items-center gap-0.5 text-white">
           <button onClick={toggle} className={btn} title={`${playing ? t("media_pause") : t("media_play")} (k)`}>
-            {playing ? <Pause size={19} fill="currentColor" /> : <Play size={19} fill="currentColor" className="ml-0.5" />}
+            {playing ? <Pause size={19} fill="currentColor" /> : <Play size={19} fill="currentColor" className="ms-0.5" />}
           </button>
           <button onClick={() => skip(-10)} className={btn} title="-10s (j)"><RotateCcw size={17} /></button>
           <button onClick={() => skip(10)} className={btn} title="+10s (l)"><RotateCw size={17} /></button>
@@ -281,17 +281,17 @@ export default function VideoPlayer({ url, path, inline = false }) {
             <input type="range" min={0} max={1} step={0.02} value={muted ? 0 : vol} onChange={(e) => setVolume(+e.target.value)}
               className="video-range w-0 opacity-0 transition-all duration-200 group-hover/vol:w-20 group-hover/vol:opacity-100 focus:w-20 focus:opacity-100" aria-label={t("media_volume")} />
           </div>
-          <span className="ml-2 font-mono text-[12px] tabular-nums text-white/85">{fmt(time)} <span className="text-white/45">/ {fmt(dur)}</span></span>
+          <span className="ms-2 font-mono text-[12px] tabular-nums text-white/85">{fmt(time)} <span className="text-white/45">/ {fmt(dur)}</span></span>
           <div className="flex-1" />
-          {size && <span className="mr-1 hidden rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10.5px] text-white/70 sm:inline">{size}</span>}
+          {size && <span className="me-1 hidden rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10.5px] text-white/70 sm:inline">{size}</span>}
           {subs.length > 0 && (
             <div className="relative">
               <button onClick={() => setMenu(menu === "subs" ? "" : "subs")} className={`${btn} ${track >= 0 ? "text-accent" : ""}`} title={`${t("video_subtitles")} (c)`}><Captions size={18} /></button>
               {menu === "subs" && (
-                <div className="absolute bottom-11 right-0 min-w-44 overflow-hidden rounded-xl bg-black/90 py-1 text-[12.5px] shadow-2xl ring-1 ring-white/10 backdrop-blur">
-                  <button onClick={() => pickTrack(-1)} className={`block w-full px-3 py-1.5 text-left hover:bg-white/10 ${track === -1 ? "text-accent" : ""}`}>{t("video_subs_off")}</button>
+                <div className="absolute bottom-11 end-0 min-w-44 overflow-hidden rounded-xl bg-black/90 py-1 text-[12.5px] shadow-2xl ring-1 ring-white/10 backdrop-blur">
+                  <button onClick={() => pickTrack(-1)} className={`block w-full px-3 py-1.5 text-start hover:bg-white/10 ${track === -1 ? "text-accent" : ""}`}>{t("video_subs_off")}</button>
                   {subs.map((s, i) => (
-                    <button key={s.url} onClick={() => pickTrack(i)} className={`block w-full truncate px-3 py-1.5 text-left hover:bg-white/10 ${track === i ? "text-accent" : ""}`}>{s.label}</button>
+                    <button key={s.url} onClick={() => pickTrack(i)} className={`block w-full truncate px-3 py-1.5 text-start hover:bg-white/10 ${track === i ? "text-accent" : ""}`}>{s.label}</button>
                   ))}
                 </div>
               )}
@@ -302,9 +302,9 @@ export default function VideoPlayer({ url, path, inline = false }) {
               {speed === 1 ? <Gauge size={18} /> : `${speed}×`}
             </button>
             {menu === "speed" && (
-              <div className="absolute bottom-11 right-0 overflow-hidden rounded-xl bg-black/90 py-1 text-[12.5px] shadow-2xl ring-1 ring-white/10 backdrop-blur">
+              <div className="absolute bottom-11 end-0 overflow-hidden rounded-xl bg-black/90 py-1 text-[12.5px] shadow-2xl ring-1 ring-white/10 backdrop-blur">
                 {SPEEDS.map((s) => (
-                  <button key={s} onClick={() => changeSpeed(s)} className={`block w-full px-4 py-1.5 text-left font-mono hover:bg-white/10 ${speed === s ? "text-accent" : ""}`}>{s === 1 ? t("video_normal") : `${s}×`}</button>
+                  <button key={s} onClick={() => changeSpeed(s)} className={`block w-full px-4 py-1.5 text-start font-mono hover:bg-white/10 ${speed === s ? "text-accent" : ""}`}>{s === 1 ? t("video_normal") : `${s}×`}</button>
                 ))}
               </div>
             )}

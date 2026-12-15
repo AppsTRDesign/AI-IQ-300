@@ -282,7 +282,7 @@ export default function DrawingDialog({ onClose, onSend, image }) {
             <Send size={14} /> {t(image ? "draw_apply" : "draw_send")}</button>
           <button onClick={onClose} title={t("close")} className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-muted hover:bg-hover"><X size={18} /></button>
         </div>
-        <div ref={wrap} className={`relative min-h-0 flex-1 overflow-hidden ${image ? "bg-[repeating-conic-gradient(var(--panel)_0_25%,var(--elev)_0_50%)] bg-[length:22px_22px]" : "bg-white"}`}
+        <div ref={wrap} dir="ltr" className={`relative min-h-0 flex-1 overflow-hidden ${image ? "bg-[repeating-conic-gradient(var(--panel)_0_25%,var(--elev)_0_50%)] bg-[length:22px_22px]" : "bg-white"}`}
           style={{ cursor: pan.current ? "grabbing" : tool === "hand" || space ? "grab" : tool === "text" ? "text" : tool === "eraser" ? "cell" : "crosshair" }}>
           <canvas ref={canvas} className="absolute inset-0 touch-none" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
           {!image && !shapes.length && !draft.current && !typing && (
@@ -328,7 +328,7 @@ export default function DrawingDialog({ onClose, onSend, image }) {
             <button title={t("clear")} onClick={() => { setRedo([...redo, ...shapes.slice().reverse()]); setShapes([]); }} disabled={!shapes.length} className={`${btn(false)} disabled:opacity-30`}><Trash2 size={16} /></button>
           </div>
           {sep}
-          <div className="flex items-center gap-0.5 sm:ml-auto">
+          <div className="flex items-center gap-0.5 sm:ms-auto">
             <button title={`${t("zoom_out")} (-)`} onClick={() => zoomAt(0.8)} className={btn(false)}><ZoomOut size={16} /></button>
             <button title={`${t("zoom_fit")} (0)`} onClick={() => fitRef.current()}
               className="h-8 min-w-[52px] rounded-lg px-1.5 font-mono text-[12px] text-muted hover:bg-hover hover:text-fg">{Math.round(scale * 100)}%</button>

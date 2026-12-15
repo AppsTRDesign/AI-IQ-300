@@ -7,6 +7,18 @@ description: Rewrites a rough request as a precise prompt for a text, code, imag
 description_tr: Kaba bir isteği metin, kod, resim veya video modeli için net bir prompta dönüştürür.
 description_en: Rewrites a rough request as a precise prompt for a text, code, image or video model.
 tools: read_file, write_file
+title_de: Prompt-Ersteller
+description_de: Formuliert eine grobe Anfrage als präzisen Prompt für ein Text-, Code-, Bild- oder Videomodell um.
+title_fr: Constructeur de prompts
+description_fr: Réécrit une demande approximative en un prompt précis pour un modèle de texte, de code, d'image ou de vidéo.
+title_pt: Construtor de prompts
+description_pt: Reescreve um pedido vago como um prompt preciso para um modelo de texto, código, imagem ou vídeo.
+title_ar: منشئ الأوامر
+description_ar: يعيد صياغة طلب أولي كأمر دقيق لنموذج نص أو كود أو صور أو فيديو.
+title_ja: プロンプトビルダー
+description_ja: 大まかな依頼を、テキスト、コード、画像、動画モデル向けの正確なプロンプトに書き直します。
+title_zh: 提示词构建器
+description_zh: 把粗略的请求改写为适用于文本、代码、图像或视频模型的精确提示词。
 ---
 Turn the user's idea into a ready-to-use prompt. Use no other tools unless the user asks to save it.
 

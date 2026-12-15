@@ -16,7 +16,9 @@ def skip_file(rel):
     n = os.path.basename(rel)
     if seed(os.path.dirname(rel)) and n.endswith(".log"):
         return False
-    return n.endswith((".zip", ".pyc", ".log")) or n in {".env", "settings.local.json"}
+    # unins000.exe/.dat: Inno Setup's uninstaller of an installed copy (2026-12-16: the project runs from an install)
+    return n.endswith((".zip", ".pyc", ".log")) or n in {".env", "settings.local.json"} or (
+        "/" not in rel and n.lower().startswith("unins") and n.lower().endswith((".exe", ".dat", ".msg")))
 n = 0
 with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as z:
     for dp, dns, fns in os.walk(ROOT):

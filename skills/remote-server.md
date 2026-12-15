@@ -7,6 +7,18 @@ description: Connects to a server the user gives, finds and reads files, runs an
 description_tr: Kullanıcının verdiği sunucuya bağlanır; dosyaları bulur, okur, komut çalıştırıp test eder, SSH, SFTP veya FTP ile dosya yükler ve indirir.
 description_en: Connects to a server the user gives, finds and reads files, runs and tests commands, uploads and downloads files over SSH, SFTP or FTP.
 tools: run, write_file, read_file, edit_file, list_dir, todo, fetch_url
+title_de: Entfernter Server (SSH / SFTP / FTP)
+description_de: Verbindet sich mit einem vom Nutzer genannten Server, findet und liest Dateien, führt Befehle aus und testet sie, lädt Dateien über SSH, SFTP oder FTP hoch und herunter.
+title_fr: Serveur distant (SSH / SFTP / FTP)
+description_fr: Se connecte à un serveur indiqué par l'utilisateur, trouve et lit des fichiers, exécute et teste des commandes, envoie et télécharge des fichiers via SSH, SFTP ou FTP.
+title_pt: Servidor remoto (SSH / SFTP / FTP)
+description_pt: Conecta-se a um servidor informado pelo usuário, encontra e lê arquivos, executa e testa comandos, envia e baixa arquivos por SSH, SFTP ou FTP.
+title_ar: خادم بعيد (SSH / SFTP / FTP)
+description_ar: يتصل بخادم يحدده المستخدم، ويجد الملفات ويقرؤها، ويشغّل الأوامر ويختبرها، ويرفع الملفات وينزّلها عبر SSH أو SFTP أو FTP.
+title_ja: リモートサーバー(SSH / SFTP / FTP)
+description_ja: ユーザーが指定したサーバーに接続し、ファイルを探して読み、コマンドを実行・テストし、SSH、SFTP、FTP でファイルをアップロード・ダウンロードします。
+title_zh: 远程服务器(SSH / SFTP / FTP)
+description_zh: 连接用户提供的服务器,查找和读取文件,运行并测试命令,通过 SSH、SFTP 或 FTP 上传和下载文件。
 ---
 Work on the server the user named, with the host, port, user and key or password the user gave. Never store
 credentials in files of the project: pass them through environment variables of one `run` call

@@ -7,6 +7,18 @@ description: Builds and tests Android / iOS apps (Flutter, React Native, Expo, C
 description_tr: Android / iOS uygulamalarını (Flutter, React Native, Expo, Capacitor, Kotlin / Swift) emülatör veya simülatörde derler ve test eder; UI akışları, ekran görüntüleri ve rapor verir. Web tabanlı uygulamalar gerçek tarayıcıda telefon boyutunda da test edilir.
 description_en: Builds and tests Android / iOS apps (Flutter, React Native, Expo, Capacitor, Kotlin / Swift native) on an emulator or simulator, with UI flows, screenshots and a report; web-based apps also at phone size in a real browser.
 tools: mobile_env, run, start, stop, write_file, read_file, edit_file, list_dir, search_code, web_search, fetch_url, system_info, inspect_media, browser_navigate, browser_snapshot, browser_click, browser_type, browser_form, browser_check, browser_inspect, browser_screenshot, browser_batch, web_screenshot, todo, stock_photo
+title_de: Mobile App bauen und testen
+description_de: Baut und testet Android- / iOS-Apps (Flutter, React Native, Expo, Capacitor, natives Kotlin / Swift) auf einem Emulator oder Simulator, mit UI-Abläufen, Screenshots und Bericht; webbasierte Apps auch in Telefongröße in einem echten Browser.
+title_fr: Construire et tester une application mobile
+description_fr: Construit et teste des applications Android / iOS (Flutter, React Native, Expo, Capacitor, Kotlin / Swift natif) sur un émulateur ou un simulateur, avec parcours d'interface, captures d'écran et rapport ; les applications web aussi au format téléphone dans un vrai navigateur.
+title_pt: Criar e testar um app móvel
+description_pt: Cria e testa apps Android / iOS (Flutter, React Native, Expo, Capacitor, Kotlin / Swift nativo) em um emulador ou simulador, com fluxos de interface, capturas de tela e relatório; apps web também em tamanho de celular em um navegador real.
+title_ar: بناء تطبيق جوال واختباره
+description_ar: يبني تطبيقات Android / iOS (Flutter، React Native، Expo، Capacitor، Kotlin / Swift الأصلية) ويختبرها على محاكٍ، مع مسارات الواجهة ولقطات الشاشة وتقرير؛ وتطبيقات الويب أيضًا بحجم الهاتف في متصفح حقيقي.
+title_ja: モバイルアプリのビルドとテスト
+description_ja: Android / iOS アプリ(Flutter、React Native、Expo、Capacitor、ネイティブ Kotlin / Swift)をエミュレーターやシミュレーターでビルド・テストし、UI フロー、スクリーンショット、レポートを作成します。ウェブベースのアプリは実際のブラウザーのスマホサイズでもテストします。
+title_zh: 构建和测试移动应用
+description_zh: 在模拟器上构建和测试 Android / iOS 应用(Flutter、React Native、Expo、Capacitor、原生 Kotlin / Swift),包括界面流程、截图和报告;网页应用也会在真实浏览器中以手机尺寸测试。
 ---
 Goal: the app really runs and its main flows are proven with screenshots and test output. Never say "tested" without
 a tool result that shows it.

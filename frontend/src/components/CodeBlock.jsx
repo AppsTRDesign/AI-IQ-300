@@ -44,13 +44,13 @@ function CodeBlock({ code, language, path }) {
       </div>
       <div className="flex max-h-[480px] overflow-auto">
         {lines > 1 && (
-          <div aria-hidden className="code-colorized sticky left-0 shrink-0 select-none bg-code px-3 py-2.5 text-right text-subtle">
+          <div aria-hidden className="code-colorized sticky start-0 shrink-0 select-none bg-code px-3 py-2.5 text-end text-subtle">
             {Array.from({ length: lines }, (_, i) => <div key={i}>{i + 1}</div>)}
           </div>
         )}
         {html
-          ? <div className={`code-colorized py-2.5 pr-4 ${lines > 1 ? "" : "pl-4"}`} dangerouslySetInnerHTML={{ __html: html }} />
-          : <div className={`code-colorized py-2.5 pr-4 ${lines > 1 ? "" : "pl-4"}`}>{code}</div>}
+          ? <div className={`code-colorized py-2.5 pe-4 ${lines > 1 ? "" : "ps-4"}`} dangerouslySetInnerHTML={{ __html: html }} />
+          : <div className={`code-colorized py-2.5 pe-4 ${lines > 1 ? "" : "ps-4"}`}>{code}</div>}
       </div>
     </div>
   );

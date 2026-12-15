@@ -18,7 +18,7 @@ function Member({ c, staged }) {
         <Icon size={14} className={`shrink-0 ${color} ${c.state === "running" ? "animate-spin" : ""}`} />
         {staged && <span className="shrink-0 rounded-md bg-hover px-1.5 text-[10.5px] font-medium text-muted">{t("team_stage", { n: c.stage })}</span>}
         <span className="truncate text-[13px] font-medium">{c.title}</span>
-        <span className={`ml-auto shrink-0 text-[11px] ${color}`}>{t(key)}</span>
+        <span className={`ms-auto shrink-0 text-[11px] ${color}`}>{t(key)}</span>
       </div>
       <div className="mt-1 truncate font-mono text-[11px] text-subtle" title={c.model}>{c.model || "—"}</div>
       <div className="mt-1 flex items-center gap-2 text-[11px] text-muted">
@@ -53,7 +53,7 @@ function TaskBoard({ steps }) {
     <div className="fade-in my-2 rounded-2xl border border-line bg-elev p-3">
       <div className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold">
         <Users size={15} className="text-accent" />{t("team_board")}
-        <span className="ml-auto text-xs font-normal text-muted">{done}/{members.length}</span>
+        <span className="ms-auto text-xs font-normal text-muted">{done}/{members.length}</span>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">{members.map((c, i) => <Member key={i} c={c} staged={staged} />)}</div>
       {(step.data.tasks?.length > 0 || step.data.messages?.length > 0) && (

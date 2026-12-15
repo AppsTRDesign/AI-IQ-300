@@ -7,6 +7,18 @@ description: Plans, writes, designs and publishes posts on X, Instagram, LinkedI
 description_tr: X, Instagram, LinkedIn ve TikTok için gönderi planlar, yazar, görselini hazırlar ve resmi API'ler ya da kullanıcının oturum açmış tarayıcısı üzerinden yayınlar; yorumları, mesajları ve istatistikleri okur.
 description_en: Plans, writes, designs and publishes posts on X, Instagram, LinkedIn and TikTok through their official APIs or the user's signed-in browser; reads comments, messages and statistics.
 tools: browser_navigate, browser_snapshot, browser_find, browser_click, browser_type, browser_form, browser_key, browser_scroll, browser_wait, browser_screenshot, browser_batch, browser_handoff, run, write_file, read_file, web_search, research, make_doc, todo
+title_de: Social-Media-Verwaltung
+description_de: Plant, schreibt, gestaltet und veröffentlicht Beiträge auf X, Instagram, LinkedIn und TikTok über ihre offiziellen APIs oder den angemeldeten Browser des Nutzers; liest Kommentare, Nachrichten und Statistiken.
+title_fr: Gestion des réseaux sociaux
+description_fr: Planifie, rédige, conçoit et publie des posts sur X, Instagram, LinkedIn et TikTok via leurs API officielles ou le navigateur connecté de l'utilisateur ; lit les commentaires, messages et statistiques.
+title_pt: Gestão de redes sociais
+description_pt: Planeja, escreve, cria e publica posts no X, Instagram, LinkedIn e TikTok pelas APIs oficiais ou pelo navegador conectado do usuário; lê comentários, mensagens e estatísticas.
+title_ar: إدارة وسائل التواصل الاجتماعي
+description_ar: يخطط المنشورات ويكتبها ويصممها وينشرها على X وإنستغرام ولينكدإن وتيك توك عبر واجهاتها البرمجية الرسمية أو متصفح المستخدم المسجل الدخول؛ ويقرأ التعليقات والرسائل والإحصاءات.
+title_ja: SNS 管理
+description_ja: X、Instagram、LinkedIn、TikTok の投稿を、公式 API またはユーザーのサインイン済みブラウザーで計画、執筆、デザイン、公開し、コメント、メッセージ、統計を読みます。
+title_zh: 社交媒体管理
+description_zh: 通过官方 API 或用户已登录的浏览器,在 X、Instagram、LinkedIn 和 TikTok 上策划、撰写、设计并发布帖子;读取评论、消息和统计数据。
 ---
 Manage the user's own accounts only. Publishing, replying, following, deleting and messaging are visible to other
 people: do them only when the user asked for that action with that content, or approved the exact text and media

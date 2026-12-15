@@ -2998,7 +2998,7 @@
   "mod_g_servers": "Local servers and search",
   "mod_g_mobile": "Mobile development",
   "mod_g_voice": "Voices",
-  "mod_g_tools": "Tools and agents",
+  "mod_g_tools": "Tools",
   "mod_ffmpeg": "ffmpeg",
   "mod_ffmpeg_d": "Video studio, audio conversion, screen recording and speech.",
   "mod_php": "PHP + 14 extensions",
@@ -3022,5 +3022,14 @@
   "mod_llamacpp": "llama.cpp server",
   "mod_llamacpp_d": "Long local chats resume faster from the disk cache.",
   "mod_agents": "Coding agents",
-  "mod_agents_d": "Codex CLI, Claude Code, Antigravity CLI."
+  "mod_agents_d": "Codex CLI, Claude Code, Antigravity CLI.",
+  "mod_g_agents": "Coding agents",
+  "mod_agent_codex": "Codex CLI (OpenAI)",
+  "mod_agent_codex_d": "A coding agent that runs with your ChatGPT subscription.",
+  "mod_agent_claude": "Claude Code (Anthropic)",
+  "mod_agent_claude_d": "A coding agent that runs with your Claude subscription.",
+  "mod_agent_agy": "Antigravity CLI (Google)",
+  "mod_agent_agy_d": "A coding agent that runs with your Google account.",
+  "mod_bundled": "comes with the {a} app",
+  "mod_bundled_why": "It comes inside the {a} desktop app; while {a} is installed the module manager cannot remove it."
 }

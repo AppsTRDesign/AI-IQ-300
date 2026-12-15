@@ -7,6 +7,18 @@ description: Finds an MCP server for a need (GitHub, databases, Slack, Notion, f
 description_tr: Bir ihtiyaç için MCP sunucusu bulur (GitHub, veritabanları, Slack, Notion, dosyalar, tarayıcılar...), npm, PyPI veya GitHub'dan mcp_add ile bağlar, araçlarını kontrol eder ve mcp aracıyla kullanır.
 description_en: Finds an MCP server for a need (GitHub, databases, Slack, Notion, files, browsers...) on npm, PyPI or GitHub, connects it with mcp_add, checks its tools and uses them through the mcp tool.
 tools: mcp_search, mcp_add, mcp, run, web_search, fetch_url, research, read_file, list_dir, todo
+title_de: MCP-Server hinzufügen
+description_de: Findet einen MCP-Server für einen Bedarf (GitHub, Datenbanken, Slack, Notion, Dateien, Browser...) auf npm, PyPI oder GitHub, verbindet ihn mit mcp_add, prüft seine Werkzeuge und nutzt sie über das mcp-Werkzeug.
+title_fr: Ajouter des serveurs MCP
+description_fr: Trouve un serveur MCP pour un besoin (GitHub, bases de données, Slack, Notion, fichiers, navigateurs...) sur npm, PyPI ou GitHub, le connecte avec mcp_add, vérifie ses outils et les utilise via l'outil mcp.
+title_pt: Adicionar servidores MCP
+description_pt: Encontra um servidor MCP para uma necessidade (GitHub, bancos de dados, Slack, Notion, arquivos, navegadores...) no npm, PyPI ou GitHub, conecta-o com mcp_add, verifica suas ferramentas e as usa pela ferramenta mcp.
+title_ar: إضافة خوادم MCP
+description_ar: يجد خادم MCP لحاجة معينة (GitHub، قواعد البيانات، Slack، Notion، الملفات، المتصفحات...) على npm أو PyPI أو GitHub، ويوصله باستخدام mcp_add، ويتحقق من أدواته ويستخدمها عبر أداة mcp.
+title_ja: MCP サーバーの追加
+description_ja: 必要に応じた MCP サーバー(GitHub、データベース、Slack、Notion、ファイル、ブラウザー...)を npm、PyPI、GitHub で探し、mcp_add で接続し、ツールを確認して mcp ツール経由で使います。
+title_zh: 添加 MCP 服务器
+description_zh: 在 npm、PyPI 或 GitHub 上为某一需求(GitHub、数据库、Slack、Notion、文件、浏览器...)查找 MCP 服务器,用 mcp_add 连接,检查其工具并通过 mcp 工具使用。
 ---
 MCP (Model Context Protocol) servers add tools. Connect one only when the built-in tools cannot do the job.
 

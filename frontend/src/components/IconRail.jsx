@@ -21,7 +21,7 @@ export default function IconRail({ mobile }) {
   };
   const btn = (active) => `grid h-9 w-9 place-items-center rounded-xl transition ${active ? "bg-active text-fg" : "text-muted hover:bg-hover hover:text-fg"}`;
   return (
-    <nav className={`${mobile ? "flex" : "hidden md:flex"} w-14 shrink-0 flex-col items-center gap-1 border-r border-line bg-panel py-3`}>
+    <nav className={`${mobile ? "flex" : "hidden md:flex"} w-14 shrink-0 flex-col items-center gap-1 border-e border-line bg-panel py-3`}>
       {ITEMS.map(({ id, icon: Icon, key }) => (
         <button key={id} title={t(key)} onClick={() => go(id)} className={btn(view === id || (id === "home" && view === "chat"))}><Icon size={19} /></button>
       ))}

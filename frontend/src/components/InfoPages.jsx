@@ -54,16 +54,16 @@ function GuideTree({ g, current, open, toggle, pick }) {
         return (
           <div key={c.id}>
             <button onClick={() => toggle(c.id)} aria-expanded={isOpen}
-              className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] font-semibold hover:bg-hover">
+              className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-[13px] font-semibold hover:bg-hover">
               <ChevronRight size={13} className={`shrink-0 text-subtle transition-transform ${isOpen ? "rotate-90" : ""}`} />
               <I size={15} className="shrink-0 text-accent" /><span className="truncate">{c.title}</span>
-              <span className="ml-auto text-[11px] font-normal text-subtle">{c.articles.length}</span>
+              <span className="ms-auto text-[11px] font-normal text-subtle">{c.articles.length}</span>
             </button>
             {isOpen && (
-              <div className="mb-1 ml-[22px] border-l border-line pl-2">
+              <div className="mb-1 ms-[22px] border-s border-line ps-2">
                 {c.articles.map((a) => (
                   <button key={a.id} onClick={() => pick(a.id)}
-                    className={`block w-full truncate rounded-md px-2 py-1 text-left text-[13px] ${a.id === current ? "bg-accent-soft font-medium text-accent" : "text-muted hover:bg-hover hover:text-fg"}`}>
+                    className={`block w-full truncate rounded-md px-2 py-1 text-start text-[13px] ${a.id === current ? "bg-accent-soft font-medium text-accent" : "text-muted hover:bg-hover hover:text-fg"}`}>
                     {a.title}
                   </button>
                 ))}
@@ -124,18 +124,18 @@ export function GuideView() {
             <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-accent-soft text-accent"><Map size={24} /></div>
             <div className="min-w-0"><h1 className="text-2xl font-semibold tracking-tight">{g.title}</h1><p className="mt-1 text-[14px] text-muted">{g.intro}</p></div>
           </div>
-          <label className="relative w-full sm:ml-auto sm:w-80">
-            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle" />
+          <label className="relative w-full sm:ms-auto sm:w-80">
+            <Search size={15} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-subtle" />
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={g.search} aria-label={g.search}
               onKeyDown={(e) => { if (e.key === "Escape") setQuery(""); if (e.key === "Enter" && hits[0]) pick(hits[0].a.id); }}
-              className="w-full rounded-xl border border-line bg-elev py-2 pl-9 pr-8 text-[14px] outline-none focus:border-accent" />
-            {query && <button onClick={() => setQuery("")} aria-label="clear" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-subtle hover:bg-hover"><X size={14} /></button>}
+              className="w-full rounded-xl border border-line bg-elev py-2 ps-9 pe-8 text-[14px] outline-none focus:border-accent" />
+            {query && <button onClick={() => setQuery("")} aria-label="clear" className="absolute end-2 top-1/2 -translate-y-1/2 rounded p-1 text-subtle hover:bg-hover"><X size={14} /></button>}
           </label>
         </div>
 
         <button onClick={() => setMenu(!menu)} className="mb-3 flex w-full items-center gap-2 rounded-xl border border-line bg-elev px-3 py-2 text-[13px] font-medium lg:hidden">
-          <ListTree size={15} className="text-accent" />{g.topics}<span className="ml-1 truncate font-normal text-muted">· {article.title}</span>
-          <ChevronDown size={14} className={`ml-auto shrink-0 transition-transform ${menu ? "rotate-180" : ""}`} />
+          <ListTree size={15} className="text-accent" />{g.topics}<span className="ms-1 truncate font-normal text-muted">· {article.title}</span>
+          <ChevronDown size={14} className={`ms-auto shrink-0 transition-transform ${menu ? "rotate-180" : ""}`} />
         </button>
 
         <div className="flex gap-6">
@@ -150,7 +150,7 @@ export function GuideView() {
                 {hits.length === 0 && <div className="rounded-2xl border border-dashed border-line p-8 text-center text-[14px] text-muted">{g.empty}</div>}
                 <div className="space-y-2">
                   {hits.map(({ a, snip }) => (
-                    <button key={a.id} onClick={() => pick(a.id)} className="block w-full rounded-2xl border border-line bg-elev p-4 text-left hover:border-accent">
+                    <button key={a.id} onClick={() => pick(a.id)} className="block w-full rounded-2xl border border-line bg-elev p-4 text-start hover:border-accent">
                       <div className="text-[11.5px] font-medium uppercase tracking-wide text-subtle">{a.cat.title}</div>
                       <div className="mt-0.5 text-[15px] font-semibold"><Highlight text={a.title} words={words} /></div>
                       <div className="mt-1 text-[13px] leading-relaxed text-muted"><Highlight text={snip} words={words} /></div>
@@ -169,13 +169,13 @@ export function GuideView() {
                 <div ref={body} className="guide-md mt-5 border-t border-line pt-5"><Markdown text={article.md.trim()} /></div>
                 <div className="mt-8 grid grid-cols-2 gap-3 border-t border-line pt-5">
                   {prev ? (
-                    <button onClick={() => pick(prev.id)} className="min-w-0 rounded-xl border border-line p-3 text-left hover:border-accent">
+                    <button onClick={() => pick(prev.id)} className="min-w-0 rounded-xl border border-line p-3 text-start hover:border-accent">
                       <div className="flex items-center gap-1 text-[11.5px] text-subtle"><ChevronLeft size={12} />{g.prev}</div>
                       <div className="truncate text-[13.5px] font-medium">{prev.title}</div>
                     </button>
                   ) : <span />}
                   {next && (
-                    <button onClick={() => pick(next.id)} className="min-w-0 rounded-xl border border-line p-3 text-right hover:border-accent">
+                    <button onClick={() => pick(next.id)} className="min-w-0 rounded-xl border border-line p-3 text-end hover:border-accent">
                       <div className="flex items-center justify-end gap-1 text-[11.5px] text-subtle">{g.next}<ChevronRight size={12} /></div>
                       <div className="truncate text-[13.5px] font-medium">{next.title}</div>
                     </button>
@@ -189,7 +189,7 @@ export function GuideView() {
             <aside className="hidden w-48 shrink-0 self-start xl:sticky xl:top-0 xl:block">
               <div className="mb-2 text-[11.5px] font-semibold uppercase tracking-wide text-subtle">{g.toc}</div>
               {headings.map((h, i) => (
-                <button key={h} onClick={() => jump(i)} className="block w-full truncate border-l border-line py-1 pl-3 text-left text-[13px] text-muted hover:border-accent hover:text-accent">{h}</button>
+                <button key={h} onClick={() => jump(i)} className="block w-full truncate border-s border-line py-1 ps-3 text-start text-[13px] text-muted hover:border-accent hover:text-accent">{h}</button>
               ))}
             </aside>
           )}
@@ -211,7 +211,7 @@ export function AboutView() {
         <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
           <Logo size={72} />
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">AI IQ 300 <span className="ml-1 rounded-lg bg-elev px-2 py-0.5 align-middle font-mono text-sm font-medium text-muted">v{VERSION}</span></h1>
+            <h1 className="text-3xl font-bold tracking-tight">AI IQ 300 <span className="ms-1 rounded-lg bg-elev px-2 py-0.5 align-middle font-mono text-sm font-medium text-muted">v{VERSION}</span></h1>
             <p className="mt-2 max-w-3xl text-[15px] leading-relaxed text-muted">{a.tagline}</p>
             {profile && (
               <p className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px] text-muted">

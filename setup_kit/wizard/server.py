@@ -1,8 +1,12 @@
 """AI IQ 300 setup wizard: a local page served by the Python standard library that runs installer.py's own steps.
 
 The page (index.html / app.js / style.css / i18n.json) walks through language, required tools, optional modules,
-summary, install and finish. Progress is the installer's own step state plus the bytes the network adapters really
-received since the install started, so "downloaded / total / remaining" follows the download, not a fixed budget.
+summary, install and finish. Downloads are counted per step from the tools' own numbers (pip --progress-bar raw,
+winget's "12 MB / 600 MB", docker pull layers); a step whose tool prints none falls back to the network adapters'
+counter, capped at that step's size, so other programs' traffic never inflates it (2026-12-16: "1.9 GB" grew to
+"3.9 GB / 3.9 GB" while Windows downloaded something else). A finished step's real size replaces its estimate, so
+the total follows the real downloads, and the time left counts down smoothly from bytes left / measured speed plus
+the install time of the steps still to come.
 
 The same page is the in-app package manager: the app starts `installer.py --wizard --manage` and opens the URL it
 prints, so the wizard and the app always show the same catalog and run the same steps.
@@ -23,7 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-LANGS = ("tr", "en", "ja", "zh", "ar", "pt", "fr")
+LANGS = ("tr", "en", "de", "fr", "pt", "ar", "ja", "zh")
 CORE_STEPS = ("deps", "venv", "pip", "browser", "npm", "build")
 # Download sizes of the required tools (MB, the installers winget / Homebrew fetch); a found tool downloads nothing.
 DEP_MB = {"git": 68, "gh": 14, "node": 31, "ffmpeg": 95}
@@ -109,17 +113,112 @@ class Run:
         self.lock = threading.Lock()
         self.ui = None
         self.steps: list = []
-        self.mb: dict[str, float] = {}
+        self.mb: dict[str, float] = {}  # MB per step: the estimate, then the real size once it is known
+        self.est: dict[str, float] = {}  # the catalog's estimate (kept)
+        self.acc: dict[str, float] = {}  # MB a finished step really brought
         self.state = "idle"  # idle · running · done · failed
         self.notes: list[str] = []
         self.log: list[str] = []
         self.meter = Meter()
         self.t0 = 0.0
         self.t1 = 0.0
-        self.total_mb = 0.0
         self.log_file = ""
-        self.step_key = ""  # the step the byte mark below belongs to
-        self.step_mark = 0  # meter bytes when that step started
+        self.cur_key = ""  # the step the marks below belong to
+        self.cur_mark = 0  # meter bytes when that step started
+        self.cur_got = 0.0  # MB the current step has received
+        self.parsed = False  # the current step's numbers come from its tool
+        self.hist: list[tuple[float, float]] = []  # (time, MB received in the whole run) for the speed
+        self.rate = 0.0  # bytes/s while bytes are moving (smoothed)
+        self.eta = None  # the time left shown (smoothed, counts down)
+        self.eta_t = 0.0
+        self.cur_left = None
+
+
+ASSUMED_BPS = 4e6  # before a download is measured
+WEIGHT_BPS = 10e6  # step weights (seconds) were set for about this speed
+
+
+def account(run: Run) -> None:
+    """Moves the byte marks on: called every half second while installing (and on every poll). Lock held."""
+    ui = run.ui
+    if not ui:
+        return
+    cur = ui.cur
+    key = cur.key if cur else ""
+    now = time.monotonic()
+    if key != run.cur_key:
+        if run.cur_key:  # the step that just ended: its real download replaces the estimate
+            run.acc[run.cur_key] = run.cur_got
+            run.mb[run.cur_key] = run.cur_got
+        run.cur_key, run.cur_mark, run.cur_got, run.parsed = key, run.meter.now, 0.0, False
+    if cur:
+        est = run.est.get(key, 0.0)
+        got, size = ui.dl_bytes()
+        if got > 0 or size > 0:  # the tool's own numbers
+            run.parsed = True
+            run.cur_got = got / 1e6
+            done, total = ui.count
+            if key == "pip" and total:  # many files, sizes known one by one: what is left follows the requirements
+                run.mb[key] = run.cur_got + est * max(0.0, 1 - done / total)
+            elif key == "searxng":  # docker layers appear one by one
+                run.mb[key] = max(size / 1e6, est, run.cur_got)
+            else:
+                run.mb[key] = max(size / 1e6, run.cur_got)
+        elif not run.parsed:  # no numbers from the tool: the adapters' counter, never more than this step's size
+            run.cur_got = min(max(0.0, (run.meter.now - run.cur_mark) / 1e6), est * 0.98) if est >= 1 else 0.0
+        run.mb[key] = max(run.mb.get(key, 0.0), run.cur_got)
+    got_all = sum(run.acc.values()) + run.cur_got
+    run.hist.append((now, got_all))
+    run.hist = [h for h in run.hist if h[0] >= now - 8]
+    inst = speed(run)
+    if inst > 50_000:
+        run.rate = inst if not run.rate else 0.25 * inst + 0.75 * run.rate
+    # the time left: this step + the steps to come, each = install time + its bytes at the measured speed
+    bps = run.rate or ASSUMED_BPS
+    active = [s for s in run.steps if s.state != "skip"]
+
+    def inst_secs(s) -> float:
+        return max(3.0, s.weight - run.est.get(s.key, 0.0) * 1e6 / WEIGHT_BPS)
+
+    future = sum(inst_secs(s) + run.mb.get(s.key, 0.0) * 1e6 / bps for s in active if s.state == "wait" and s is not cur)
+    left = 0.0
+    if cur:
+        e = now - ui.cur_t
+        cur_mb = run.mb.get(key, 0.0)
+        dl_left = max(0.0, cur_mb - run.cur_got) * 1e6 / bps
+        sub = step_fraction(run, cur)
+        model = max(0.0, inst_secs(cur) + cur_mb * 1e6 / bps - e)
+        if cur_mb >= 5 and dl_left > 1:  # still downloading: bytes left, then its install part
+            left = dl_left + inst_secs(cur) * (1 - min(1.0, sub))
+        elif e >= 3 and 0.03 <= sub < 1:
+            left = 0.5 * (e * (1 - sub) / sub) + 0.5 * model
+        else:
+            left = model
+    run.cur_left = left
+    raw = left + future
+    if run.eta is None:
+        run.eta = raw
+    else:  # counts down by the time passed and moves a little towards the new estimate
+        expect = max(0.0, run.eta - (now - run.eta_t))
+        run.eta = expect + 0.15 * (raw - expect)
+    run.eta_t = now
+
+
+def speed(run: Run) -> float:
+    """Bytes per second over the last ~8 s of counted downloads."""
+    if len(run.hist) < 2:
+        return 0.0
+    (t0, b0), (t1, b1) = run.hist[0], run.hist[-1]
+    return (b1 - b0) * 1e6 / (t1 - t0) if t1 - t0 >= 1 else 0.0
+
+
+def step_fraction(run: Run, cur) -> float:
+    """The current step's progress: the installer's own fraction, or its bytes (a download is 90 % of it)."""
+    sub = run.ui.sub
+    cur_mb = run.mb.get(cur.key, 0.0)
+    if cur_mb >= 5 and run.cur_got > 0.5:
+        sub = max(sub, min(0.9, run.cur_got / cur_mb * 0.9))
+    return min(0.999, sub)
 
 
 def make_ui(I, run: Run):  # noqa: N803 - the installer module
@@ -149,9 +248,7 @@ def make_ui(I, run: Run):  # noqa: N803 - the installer module
 
 def step_mb(I, key: str, chosen: set[str], sizes: dict[str, float]) -> float:  # noqa: N803
     """The download a step brings, from the module sizes the catalog / registry give."""
-    by_step = {"deps": ["deps"], "ffmpeg": ["ffmpeg"], "pip": ["core"], "tools": ["php"], "wsl": ["wsl"],
-               "searxng": ["searxng"], "docker": ["docker"], "java": ["java.env"], "voices": ["voices"],
-               "llamacpp": ["llamacpp"], "agents": ["agents"]}
+    by_step = {"pip": ["core"], "tools": ["php"], "java": ["java.env"]}
     if key == "mobile":
         return sum(sizes.get(m, 0) for m in chosen if m.startswith("mobile."))
     if key == "tts":
@@ -162,7 +259,7 @@ def step_mb(I, key: str, chosen: set[str], sizes: dict[str, float]) -> float:  #
         return sizes.get("core", 0) * 0.3
     if key == "npm":
         return sizes.get("core", 0) * 0.15
-    return sum(sizes.get(m, 0) for m in by_step.get(key, []))
+    return sum(sizes.get(m, 0) for m in by_step.get(key, [key]))
 
 
 def start_install(I, run: Run, chosen: set[str], profile: str, manage: bool, sizes: dict[str, float],  # noqa: N803
@@ -186,10 +283,19 @@ def start_install(I, run: Run, chosen: set[str], profile: str, manage: bool, siz
     ui = make_ui(I, run)(steps)
     with run.lock:
         run.ui, run.steps, run.notes = ui, steps, notes + verified
-        run.mb = {s.key: step_mb(I, s.key, chosen, sizes) for s in steps}
-        run.total_mb = sum(v for k, v in run.mb.items() if next(s for s in steps if s.key == k).state == "wait")
-        run.state, run.t0, run.log_file = "running", time.monotonic(), ui.log.name
+        run.est = {s.key: (step_mb(I, s.key, chosen, sizes) if s.state == "wait" else 0.0) for s in steps}
+        run.mb, run.acc, run.hist, run.rate, run.eta = dict(run.est), {}, [], 0.0, None
+        run.cur_key, run.cur_got, run.parsed = "", 0.0, False
+        run.state, run.t0, run.t1, run.log_file = "running", time.monotonic(), 0.0, ui.log.name
     run.meter.start()
+
+    def tracker() -> None:  # the counts move on even when no page is polling
+        while run.state == "running":
+            with run.lock:
+                account(run)
+            time.sleep(0.5)
+
+    threading.Thread(target=tracker, daemon=True).start()
 
     def work() -> None:
         ok = False
@@ -210,6 +316,7 @@ def start_install(I, run: Run, chosen: set[str], profile: str, manage: bool, siz
                     state["complete"] = True
                     I.atomic_json(I.STATE, state)
             with run.lock:
+                account(run)
                 run.state, run.t1 = ("done" if ok else "failed"), time.monotonic()
             print(" " + ("[OK] Setup finished" if ok else "[X] Setup stopped") + f" · {ui.log.name}", flush=True)
 
@@ -221,46 +328,32 @@ def progress(I, run: Run) -> dict:  # noqa: N803
         ui, steps = run.ui, list(run.steps)
         if not ui:
             return {"state": run.state}
+        account(run)
         now = time.monotonic()
         active = [s for s in steps if s.state != "skip"] or steps
         cur = ui.cur
-        if cur and run.step_key != cur.key:
-            run.step_key, run.step_mark = cur.key, run.meter.now
-        step_mb_got = (run.meter.now - run.step_mark) / 1e6 if cur else 0.0
-        cur_mb = run.mb.get(cur.key, 0) if cur else 0
-        # winget / npm often print no percentage: a download step then moves with the bytes it has received
-        # (up to 90 %, the rest is the install itself)
-        sub = ui.sub if cur else 0.0
-        if cur and cur_mb >= 5 and step_mb_got > 0.5:
-            sub = max(sub, min(0.9, step_mb_got / cur_mb * 0.9))
+        sub = step_fraction(run, cur) if cur else 0.0
         total_w = sum(s.weight for s in active) or 1
         done_w = sum(s.weight for s in active if s.state in ("ok", "warn", "fail"))
         frac = (done_w + (cur.weight * sub if cur else 0)) / total_w
-        elapsed_step = now - ui.cur_t if cur else 0
-        left = I.UI.remaining(elapsed_step, sub, cur.weight) if cur else 0
-        future = sum(s.weight for s in active if s.state == "wait" and s is not cur)
-        eta_w = None if left is None else left + future
-        got_mb = run.meter.now / 1e6
-        speed = run.meter.speed()
-        done_mb = sum(run.mb.get(s.key, 0) for s in active if s.state in ("ok", "warn"))
-        total = max(run.total_mb, got_mb)
-        # bytes left: what the steps still to come bring, plus what the current step has not received yet
-        cur_left = max(0.0, cur_mb - step_mb_got) if step_mb_got > 0.5 else cur_mb * (1 - (ui.part if ui.package else sub))
-        bytes_left = max(0.0, sum(run.mb.get(s.key, 0) for s in active if s.state == "wait" and s is not cur)
-                         + max(0.0, cur_left))
-        eta_b = bytes_left * 1e6 / speed if speed > 50_000 else None
-        eta = max(x for x in (eta_w, eta_b) if x is not None) if (eta_w is not None or eta_b is not None) else None
+        got = sum(run.acc.values()) + run.cur_got
+        total = sum(run.mb.get(s.key, 0.0) for s in active if s.state != "fail")
+        total = max(total, got)
+        eta = run.eta
         if run.state != "running":
             eta, frac = 0, 1.0 if run.state == "done" else frac
+        pkg = ui.dl.get(ui.package) if cur and ui.package else None
         return {
             "state": run.state, "fraction": round(min(1.0, frac), 4), "elapsed": round((run.t1 or now) - run.t0),
-            "eta": None if eta is None else round(eta), "downloaded_mb": round(got_mb, 1),
-            "total_mb": round(total, 1), "done_mb": round(done_mb, 1), "speed_mbs": round(speed / 1e6, 2),
-            "measured": run.meter.base is not None,
-            "current": None if not cur else {"key": cur.key, "title": I.tr(cur.key), "sub": round(sub, 4),
-                                            "got_mb": round(step_mb_got, 1), "mb": round(cur_mb),
-                                            "part": round(ui.part, 4), "item": ui.item, "package": ui.package,
-                                            "last": ui.last[:240], "eta": None if left is None else round(left)},
+            "eta": None if eta is None else round(eta), "downloaded_mb": round(got, 1),
+            "total_mb": round(total, 1), "speed_mbs": round(speed(run) / 1e6, 2), "measured": True,
+            "current": None if not cur else {
+                "key": cur.key, "title": I.tr(cur.key), "sub": round(sub, 4),
+                "got_mb": round(run.cur_got, 1), "mb": round(run.mb.get(cur.key, 0.0), 1), "exact": run.parsed,
+                "part": round(ui.part, 4), "item": ui.item, "package": ui.package,
+                "pkg_got_mb": round(pkg[0] / 1e6, 1) if pkg else None, "pkg_mb": round(pkg[1] / 1e6, 1) if pkg else None,
+                "count": list(ui.count) if ui.count[1] else None,
+                "last": ui.last[:240], "eta": None if run.cur_left is None else round(run.cur_left)},
             "steps": [{"key": s.key, "title": I.tr(s.key), "state": s.state, "note": s.note, "secs": round(s.secs),
                        "mb": round(run.mb.get(s.key, 0)), "weight": round(s.weight),
                        "children": [{"label": c[0], "secs": round(c[1]), "code": c[2]} for c in s.children[-6:]]}
@@ -305,7 +398,9 @@ def catalog_state(I, manage: bool) -> dict:  # noqa: N803
             items.append(row)
         out_groups.append({"id": g.id, "items": items})
     sets = I.catalog.presets(I.PROFILES, names, bool(gb))
-    installed = installed_modules(info, names)
+    installed = installed_modules(I, info, names)
+    agents = info.get("agents") or {}
+    why = {f"agent.{c}": {"app": a["desktop"], "path": a["desktop_path"]} for c, a in agents.items() if a.get("desktop")}
     try:
         prof = json.loads(I.PROFILE_FILE.read_text(encoding="utf-8")).get("profile")
     except (OSError, ValueError, AttributeError):
@@ -316,14 +411,15 @@ def catalog_state(I, manage: bool) -> dict:  # noqa: N803
         "version": (I.ROOT / "VERSION").read_text(encoding="utf-8").strip() if (I.ROOT / "VERSION").exists() else "",
         "root": str(I.ROOT), "free_gb": round(disk.free / 1e9, 1), "nvidia_gb": gb, "manage": manage,
         "deps": deps, "groups": out_groups, "installed": sorted(installed),
-        "removable": sorted(m for m in installed if I.removable(m)), "profile": prof or "ultimate",
+        "removable": sorted(m for m in installed if I.removable(m, agents)), "bundled": why,
+        "profile": prof or "ultimate",
         "presets": {k: sorted(v) for k, v in sets.items()}, "profile_order": list(I.PROFILE_ORDER),
         "offline": bool(I.net_problem(1)), "lang": I.LANG,
         "admin_needed": ["wsl", "docker"] if os.name == "nt" else [],
     }
 
 
-def installed_modules(info: dict, names: list[str]) -> set[str]:
+def installed_modules(I, info: dict, names: list[str]) -> set[str]:  # noqa: N803
     mob = info.get("mobile") or {}
     w = info.get("wsl") or {}
     have = {"deps"} if info.get("deps") else set()
@@ -331,9 +427,10 @@ def installed_modules(info: dict, names: list[str]) -> set[str]:
                     ("searxng", info.get("searxng")), ("docker", info.get("docker")), ("java.env", info.get("java_env")),
                     ("voices", info.get("voices")), ("llamacpp", info.get("llamacpp")), ("ffmpeg", info.get("ffmpeg")),
                     ("mobile.sdk", mob.get("sdk_found") and mob.get("jdk")), ("mobile.emulator", mob.get("images")),
-                    ("mobile.maestro", mob.get("maestro")), ("agents", info.get("agents"))):
+                    ("mobile.maestro", mob.get("maestro"))):
         if ok:
             have.add(key)
+    have |= {I.AGENT_MOD[c] for c in (info.get("agents") or {}) if c in I.AGENT_MOD}
     have |= {f"tts.{n}" for n in (info.get("tts") or set())}
     return have
 
@@ -420,7 +517,7 @@ def serve(I, manage: bool = False, open_window: bool = True) -> int:  # noqa: N8
                          for g in st["groups"] for it in g["items"]}
                 remove = []
                 if manage:  # only installed modules this app can remove (never core, deps, wsl)
-                    remove = [m for m in body.get("remove") or [] if m in st["installed"] and I.removable(m)]
+                    remove = [m for m in body.get("remove") or [] if m in st["removable"]]
                     chosen -= set(remove)
                 start_install(I, run, chosen, profile, manage, sizes, remove)
                 cache.pop("state", None)

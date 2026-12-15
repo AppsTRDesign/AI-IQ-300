@@ -59,7 +59,7 @@ export default function RepoSkillsModal({ spec, onClose, onDone }) {
   return (
     <Modal title={t("repo_skills_title", { repo: data?.repo || spec })} onClose={onClose} width="max-w-3xl"
       footer={<>
-        <span className="mr-auto text-xs text-muted">{t("repo_skills_picked", { n: picked.size, tokens: picked.size * (data?.tokens_each || 40) })}</span>
+        <span className="me-auto text-xs text-muted">{t("repo_skills_picked", { n: picked.size, tokens: picked.size * (data?.tokens_each || 40) })}</span>
         <Button variant="ghost" onClick={onClose}>{t("cancel")}</Button>
         <Button variant="primary" disabled={busy || !picked.size || tooMany} onClick={run}>
           {busy ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} {t("import")}</Button>
@@ -70,13 +70,13 @@ export default function RepoSkillsModal({ spec, onClose, onDone }) {
           <>
             <div className="mb-3 flex items-center gap-2">
               <div className="relative flex-1">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-subtle" />
-                <input autoFocus className={`${inputCls} pl-9`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("repo_skills_search")} />
+                <Search size={14} className="absolute start-3 top-1/2 -translate-y-1/2 text-subtle" />
+                <input autoFocus className={`${inputCls} ps-9`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("repo_skills_search")} />
               </div>
               <span className="shrink-0 text-xs text-subtle">{shown.length} / {data.skills.length}</span>
             </div>
             {tooMany && <div className="mb-2 rounded-xl bg-danger/10 px-3 py-2 text-xs text-danger">{t("repo_skills_too_many")}</div>}
-            <div className="max-h-[50vh] space-y-3 overflow-y-auto pr-1">
+            <div className="max-h-[50vh] space-y-3 overflow-y-auto pe-1">
               {groups.map(([g, list]) => {
                 const all = list.every((s) => picked.has(s.path));
                 return (
@@ -91,7 +91,7 @@ export default function RepoSkillsModal({ spec, onClose, onDone }) {
                         const on = picked.has(s.path);
                         return (
                           <button key={s.path} onClick={() => flip([s.path], !on)} title={s.description || s.path}
-                            className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition ${on ? "border-accent bg-accent-soft" : "border-line hover:bg-hover"}`}>
+                            className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-start text-xs transition ${on ? "border-accent bg-accent-soft" : "border-line hover:bg-hover"}`}>
                             <span className={`grid h-4 w-4 shrink-0 place-items-center rounded border ${on ? "border-accent bg-accent text-white" : "border-line"}`}>{on && <Check size={11} />}</span>
                             <span className="min-w-0 flex-1">
                               <span className="block truncate font-mono">{s.name}</span>

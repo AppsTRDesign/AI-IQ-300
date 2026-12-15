@@ -68,14 +68,14 @@ function PairBox({ onClose }) {
         )}
         {link && (
           <button onClick={() => navigator.clipboard?.writeText(link.url).then(() => notify(t("copied"), "ok"))}
-            className="flex w-full items-center gap-1.5 rounded-lg bg-hover px-2 py-1.5 text-left font-mono text-[11px] hover:bg-active" title={link.url}>
+            className="flex w-full items-center gap-1.5 rounded-lg bg-hover px-2 py-1.5 text-start font-mono text-[11px] hover:bg-active" title={link.url}>
             <Copy size={12} className="shrink-0" /><span className="truncate">{link.url}</span>
           </button>
         )}
         <div className="flex items-center gap-2">
           <span className="text-muted">{t("rc_code")}</span>
           <span className="rounded-lg bg-hover px-2 py-0.5 font-mono text-[14px] font-semibold tracking-[0.2em]">{d.code}</span>
-          <span className={`ml-auto tabular-nums ${left < 60 ? "text-warn" : "text-subtle"}`}>{left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : t("rc_expired")}</span>
+          <span className={`ms-auto tabular-nums ${left < 60 ? "text-warn" : "text-subtle"}`}>{left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : t("rc_expired")}</span>
         </div>
         <div className="flex gap-1.5">
           <Button className="!px-2.5 !py-1 !text-[12px]" onClick={make}><RefreshCw size={12} /> {t("rc_new_code")}</Button>

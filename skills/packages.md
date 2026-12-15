@@ -7,6 +7,18 @@ description: Installs what a task needs into the working folder or the system: G
 description_tr: Görevin ihtiyacını çalışma klasörüne veya sisteme kurar: GitHub projeleri, Composer (PHP), npm, pip, Go, Cargo paketleri ve Windows / macOS / Linux programları (winget, brew, apt); hızlı ve doğrulanmış.
 description_en: Installs what a task needs into the working folder or the system: GitHub projects, Composer (PHP), npm, pip, Go, Cargo packages and Windows / macOS / Linux programs (winget, brew, apt), fast and verified.
 tools: run, start, write_file, read_file, list_dir, edit_file, web_search, fetch_url, todo
+title_de: Pakete und Projekte installieren
+description_de: Installiert, was eine Aufgabe braucht, in den Arbeitsordner oder ins System: GitHub-Projekte, Composer- (PHP), npm-, pip-, Go- und Cargo-Pakete sowie Windows- / macOS- / Linux-Programme (winget, brew, apt), schnell und geprüft.
+title_fr: Installer des paquets et projets
+description_fr: Installe ce dont une tâche a besoin dans le dossier de travail ou le système : projets GitHub, paquets Composer (PHP), npm, pip, Go, Cargo et programmes Windows / macOS / Linux (winget, brew, apt), rapidement et avec vérification.
+title_pt: Instalar pacotes e projetos
+description_pt: Instala o que uma tarefa precisa na pasta de trabalho ou no sistema: projetos do GitHub, pacotes Composer (PHP), npm, pip, Go e Cargo e programas de Windows / macOS / Linux (winget, brew, apt), de forma rápida e verificada.
+title_ar: تثبيت الحزم والمشاريع
+description_ar: يثبّت ما تحتاجه المهمة في مجلد العمل أو في النظام: مشاريع GitHub وحزم Composer ‏(PHP) وnpm وpip وGo وCargo وبرامج Windows / macOS / Linux ‏(winget، brew، apt)، بسرعة ومع التحقق.
+title_ja: パッケージとプロジェクトのインストール
+description_ja: タスクに必要なものを作業フォルダーまたはシステムにインストールします:GitHub プロジェクト、Composer(PHP)、npm、pip、Go、Cargo のパッケージ、Windows / macOS / Linux のプログラム(winget、brew、apt)を、すばやく確実に。
+title_zh: 安装包和项目
+description_zh: 将任务所需内容安装到工作文件夹或系统中:GitHub 项目、Composer(PHP)、npm、pip、Go、Cargo 包以及 Windows / macOS / Linux 程序(winget、brew、apt),快速且经过验证。
 ---
 Install only what the task needs, prefer the project folder over the system, and verify every install.
 Check the tool list in the system prompt first: what is listed is already installed (do not reinstall).

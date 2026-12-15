@@ -104,7 +104,7 @@ function Main() {
       <IconRail />
       {projectsOpen && <div className="hidden lg:flex"><Sidebar /></div>}
       {sidebarOpen && (
-        <div className="fixed inset-0 z-40 flex md:left-14 lg:hidden">
+        <div className="fixed inset-0 z-40 flex md:start-14 lg:hidden">
           <div className="fade-in flex h-full shadow-2xl"><div className="flex md:hidden"><IconRail mobile /></div><Sidebar /></div>
           <button className="flex-1 bg-black/40" aria-label="close" onClick={() => st.toggle("sidebarOpen")} />
         </div>

@@ -46,6 +46,11 @@ const PAGE = 30; // messages per page when a chat opens / while scrolling up
 const PREFS_KEY = "aiiq.prefs";
 const loadPrefs = () => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch { return {}; } };
 const savePrefs = (p) => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch {} };
+const RTL_LANGS = new Set(["ar", "fa", "he", "ur", "ps", "sd", "ug", "yi", "dv", "ku"]);
+{ // the saved language's direction before the first paint (its dictionary is cached too), so an Arabic page never flashes LTR
+  const l = String(loadPrefs().lang || "").split("-")[0];
+  if (l) { document.documentElement.lang = l; document.documentElement.dir = RTL_LANGS.has(l) ? "rtl" : "ltr"; }
+}
 // The language pack of the last visit: the first screen is drawn in it at once. It used to come only after the
 // settings, projects and the whole chat list, so the app showed raw keys (new_chat, welcome_hi) at every start and
 // kept them while the server was not answering yet (user 2026-12-13). The fresh copy replaces it a moment later.
@@ -166,6 +171,8 @@ export const useStore = create((set, get) => ({
       api.patch("/api/settings", { language: code }).then((s) => set((st) => ({ settings: { ...s, secrets: st.settings?.secrets } }))).catch(() => {});
     }
     document.documentElement.lang = code;
+    // right-to-left languages mirror the whole layout (logical classes); code, editors and timelines stay LTR
+    document.documentElement.dir = RTL_LANGS.has(String(code).split("-")[0]) ? "rtl" : "ltr";
     cacheDict(code, dict);
     set({ dict });
     setErrorTranslator((c) => dict[`err_${c}`] || null);

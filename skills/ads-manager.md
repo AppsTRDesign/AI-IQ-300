@@ -7,6 +7,18 @@ description: Analyzes and manages ad accounts on Meta (Facebook/Instagram), Goog
 description_tr: Meta (Facebook/Instagram), Google Ads ve Yandex Direct reklam hesaplarını API'leri veya tarayıcıdaki reklam yöneticisi üzerinden analiz eder ve yönetir; performans raporlar, kampanya hazırlar, bütçeyi yalnızca onayla değiştirir.
 description_en: Analyzes and manages ad accounts on Meta (Facebook/Instagram), Google Ads and Yandex Direct through their APIs or Ads Manager in the browser; reports performance and prepares campaigns, changing budgets only with approval.
 tools: browser_navigate, browser_snapshot, browser_find, browser_click, browser_type, browser_form, browser_scroll, browser_wait, browser_screenshot, browser_batch, browser_handoff, run, write_file, read_file, research, web_search, make_doc, todo, google
+title_de: Anzeigenverwaltung (Meta, Google, Yandex)
+description_de: Analysiert und verwaltet Werbekonten bei Meta (Facebook/Instagram), Google Ads und Yandex Direct über ihre APIs oder den Werbeanzeigenmanager im Browser; berichtet über die Leistung und bereitet Kampagnen vor, Budgets ändert er nur mit Zustimmung.
+title_fr: Gestion publicitaire (Meta, Google, Yandex)
+description_fr: Analyse et gère les comptes publicitaires Meta (Facebook/Instagram), Google Ads et Yandex Direct via leurs API ou le Gestionnaire de publicités dans le navigateur ; rend compte des performances et prépare des campagnes, en ne modifiant les budgets qu'avec accord.
+title_pt: Gestão de anúncios (Meta, Google, Yandex)
+description_pt: Analisa e gerencia contas de anúncios na Meta (Facebook/Instagram), Google Ads e Yandex Direct por suas APIs ou pelo Gerenciador de Anúncios no navegador; relata o desempenho e prepara campanhas, mudando orçamentos só com aprovação.
+title_ar: إدارة الإعلانات (Meta، Google، Yandex)
+description_ar: يحلل ويدير الحسابات الإعلانية على Meta (فيسبوك/إنستغرام) وGoogle Ads وYandex Direct عبر واجهاتها البرمجية أو مدير الإعلانات في المتصفح؛ يقدم تقارير الأداء ويجهز الحملات، ولا يغير الميزانيات إلا بموافقة.
+title_ja: 広告管理(Meta、Google、Yandex)
+description_ja: Meta(Facebook/Instagram)、Google 広告、Yandex Direct の広告アカウントを API またはブラウザーの広告マネージャーで分析・管理します。成果を報告してキャンペーンを準備し、予算は承認がある場合のみ変更します。
+title_zh: 广告管理(Meta、Google、Yandex)
+description_zh: 通过 API 或浏览器中的广告管理工具分析和管理 Meta(Facebook/Instagram)、Google Ads 和 Yandex Direct 的广告账户;报告效果并准备广告系列,仅在获得批准后更改预算。
 ---
 Money is spent by these actions. Creating or enabling campaigns, changing budgets or bids and adding payment methods
 happen only after the user approved the exact change (campaign, amount, currency, dates). New campaigns are

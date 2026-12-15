@@ -48,7 +48,7 @@ function Section({ id, icon: Icon, title, count, open, onToggle, children }) {
       <button onClick={() => onToggle(id)} aria-expanded={open}
         className="flex w-full items-center gap-2 px-4 py-2.5 text-[13px] font-medium hover:bg-hover/60">
         <Icon size={15} className="shrink-0 text-muted" />
-        <span className="flex-1 truncate text-left">{title}</span>
+        <span className="flex-1 truncate text-start">{title}</span>
         {count != null && <span className="text-xs font-normal text-subtle">{count}</span>}
         <ChevronRight size={14} className={`shrink-0 text-subtle transition ${open ? "rotate-90" : ""}`} />
       </button>
@@ -104,12 +104,12 @@ function FolderMenu({ env, where, onClose, anchor }) {
     catch (e) { notify(t("env_open_failed"), "error", e.message); }
   };
   const Item = ({ icon: Icon, label, onClick }) => (
-    <button onClick={onClick} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] hover:bg-hover">
+    <button onClick={onClick} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-[13px] hover:bg-hover">
       <Icon size={15} className="text-muted" /> {label}
     </button>
   );
   return (
-    <div ref={ref} className="fade-in absolute left-2 right-2 top-full z-30 mt-1 rounded-2xl border border-line bg-elev p-1.5 shadow-xl shadow-black/15">
+    <div ref={ref} className="fade-in absolute start-2 end-2 top-full z-30 mt-1 rounded-2xl border border-line bg-elev p-1.5 shadow-xl shadow-black/15">
       <Item icon={FolderOpen} label={t("env_reveal")} onClick={() => open("folder")} />
       <div className="my-1 border-t border-line" />
       <Item icon={Copy} label={t("env_copy_path")} onClick={copy} />
@@ -180,13 +180,13 @@ function InstructionsDialog({ env, where, start = "folder", onClose, onSaved }) 
           className="h-[52vh] w-full resize-none rounded-2xl border border-transparent bg-hover/70 p-3.5 pb-14 font-mono text-[12.5px] leading-relaxed outline-none focus:border-accent sm:h-80" />
         {mode === "folder" && (
           <button onClick={draft} disabled={!!busy} title={t("env_draft_desc")}
-            className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-xl border border-line bg-elev px-3 py-1.5 text-[12.5px] font-medium shadow-sm hover:bg-hover disabled:opacity-60">
+            className="absolute bottom-3 end-3 flex items-center gap-1.5 rounded-xl border border-line bg-elev px-3 py-1.5 text-[12.5px] font-medium shadow-sm hover:bg-hover disabled:opacity-60">
             {busy === "draft" ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} className="text-accent" />}
             {t(busy === "draft" ? "env_drafting" : "env_draft")}
           </button>
         )}
       </div>
-      <div className={`mt-1 text-right text-[10.5px] tabular-nums ${over ? "text-danger" : "text-subtle"}`}>{text.length} / {env.rules_max}</div>
+      <div className={`mt-1 text-end text-[10.5px] tabular-nums ${over ? "text-danger" : "text-subtle"}`}>{text.length} / {env.rules_max}</div>
     </Dialog>
   );
 }
@@ -267,7 +267,7 @@ function MemoryDialog({ env, sid, onClose, onChanged, onAuto }) {
   // this chat's (or project's) own notes first, then the ones for every chat
   const groups = ["chat", "project", "global"].map((k) => [k, notes.filter((n) => scopeKind(n) === k)]).filter(([, l]) => l.length);
   const list = (
-    <div className={`flex min-h-0 flex-col sm:w-72 sm:shrink-0 sm:border-r sm:border-line sm:pr-3 ${mobileDetail ? "hidden sm:flex" : "flex"}`}>
+    <div className={`flex min-h-0 flex-col sm:w-72 sm:shrink-0 sm:border-e sm:border-line sm:pe-3 ${mobileDetail ? "hidden sm:flex" : "flex"}`}>
       <div className="mb-1 flex items-center justify-between px-1">
         <span className="text-[12px] text-subtle">{t("env_saved_notes")}</span>
         <button onClick={() => { setEdit("new"); setMobileDetail(true); }} className="flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] text-muted hover:bg-hover hover:text-fg">
@@ -280,7 +280,7 @@ function MemoryDialog({ env, sid, onClose, onChanged, onAuto }) {
             <div className="px-2.5 pb-0.5 pt-2 text-[11px] font-medium uppercase tracking-wide text-subtle">{t(`env_group_${k}`)}</div>
             {list.map((n) => (
               <button key={n.id} onClick={() => pick(n.id)}
-                className={`w-full rounded-xl px-2.5 py-2 text-left text-[13px] hover:bg-hover ${n.id === sel && !edit ? "bg-hover" : ""}`}>
+                className={`w-full rounded-xl px-2.5 py-2 text-start text-[13px] hover:bg-hover ${n.id === sel && !edit ? "bg-hover" : ""}`}>
                 <div className="truncate">{n.name}</div>
                 <div className="truncate text-[11px] text-subtle">{t(`env_type_${n.type}`)} · {ago(n.updated, lang)}</div>
               </button>
@@ -291,7 +291,7 @@ function MemoryDialog({ env, sid, onClose, onChanged, onAuto }) {
     </div>
   );
   const detail = (
-    <div className={`min-h-0 min-w-0 flex-1 overflow-y-auto sm:pl-1 ${mobileDetail ? "block" : "hidden sm:block"}`}>
+    <div className={`min-h-0 min-w-0 flex-1 overflow-y-auto sm:ps-1 ${mobileDetail ? "block" : "hidden sm:block"}`}>
       {edit ? (
         <NoteEditor note={edit === "new" ? null : edit} project={env.project} sid={sid}
           onCancel={() => { setEdit(null); if (edit === "new") setMobileDetail(false); }}
@@ -536,7 +536,7 @@ function EditEnvDialog({ env, where, onClose, onOpen, onSaved, setEnv }) {
     onClose();
   };
   const Card = ({ children, onClick }) => (
-    <button onClick={onClick} className="flex w-full items-center gap-3 rounded-2xl border border-line px-4 py-3 text-left hover:bg-hover/60">
+    <button onClick={onClick} className="flex w-full items-center gap-3 rounded-2xl border border-line px-4 py-3 text-start hover:bg-hover/60">
       <div className="min-w-0 flex-1">{children}</div>
       <ChevronRight size={16} className="shrink-0 text-subtle" />
     </button>
@@ -648,14 +648,14 @@ function ContextSection() {
             <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: r.c }} />
             <span className="flex-1 truncate text-muted">{t(`ctx_${r.k}`)}</span>
             <span className="font-mono text-[11.5px]">{formatTokens(r.v)}</span>
-            <span className="w-12 text-right font-mono text-[11.5px] text-subtle">{p(r.v)}</span>
+            <span className="w-12 text-end font-mono text-[11.5px] text-subtle">{p(r.v)}</span>
           </div>
         ))}
         <div className="flex items-center gap-2 text-[12px]">
           <span className="h-2.5 w-2.5 shrink-0 rounded-[3px] bg-hover" />
           <span className="flex-1 text-muted">{t("ctx_free")}</span>
           <span className="font-mono text-[11.5px]">{formatTokens(free)}</span>
-          <span className="w-12 text-right font-mono text-[11.5px] text-subtle">{p(free)}</span>
+          <span className="w-12 text-end font-mono text-[11.5px] text-subtle">{p(free)}</span>
         </div>
       </div>
       <div className="mt-3">
@@ -681,7 +681,7 @@ function OutputsSection() {
     <div>
       {outputs.slice(0, more ? 200 : 6).map((o) => (
         <button key={o.path} onClick={() => useStore.getState().openFile(o.path)} title={o.path}
-          className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-[12.5px] hover:bg-hover">
+          className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-start text-[12.5px] hover:bg-hover">
           <Code2 size={13} className="shrink-0 text-subtle" /><span className="truncate">{o.path.split(/[\\/]/).pop()}</span>
         </button>
       ))}
@@ -782,7 +782,7 @@ function TasksSection({ tasks }) {
         </div>
       ))}
       {finished.length > 0 && (
-        <button onClick={show} className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-[12.5px] text-muted hover:bg-hover">
+        <button onClick={show} className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-start text-[12.5px] text-muted hover:bg-hover">
           <CircleCheck size={14} className="shrink-0 text-subtle" />
           <span className="flex-1">{t("finished_n", { n: finished.length })}</span>
           {failed > 0 && <span className="text-[11.5px] text-danger">{t("failed_n", { n: failed })}</span>}
@@ -937,7 +937,7 @@ export default function EnvironmentPanel({ mode = "dock" }) {
     return (
       <div className="fixed inset-0 z-40 flex justify-end">
         <button className="flex-1 bg-black/25" aria-label={t("close")} onClick={close} />
-        <aside className="fade-in flex h-full w-[340px] max-w-[90vw] flex-col border-l border-line bg-bg shadow-2xl">
+        <aside className="fade-in flex h-full w-[340px] max-w-[90vw] flex-col border-s border-line bg-bg shadow-2xl">
           {head}
           <div className="min-h-0 flex-1 overflow-y-auto">{body}</div>
         </aside>
@@ -945,7 +945,7 @@ export default function EnvironmentPanel({ mode = "dock" }) {
     );
   }
   return (
-    <aside className={`flex w-[320px] shrink-0 flex-col bg-bg ${side === "right" ? "border-l" : "border-r"} border-line`}>
+    <aside className={`flex w-[320px] shrink-0 flex-col bg-bg ${side === "right" ? "border-s" : "border-e"} border-line`}>
       {head}
       <div className="min-h-0 flex-1 overflow-y-auto">{body}</div>
     </aside>

@@ -42,7 +42,7 @@ export default function UndoCard({ undo }) {
       <div className="mt-2 rounded-xl border border-line bg-elev px-3 py-2 text-[13px]">
         <div className="flex items-center gap-1.5 font-medium"><Undo2 size={13} /> {t("undo_task_done", { n: back.length })}</div>
         {skipped.length > 0 && (
-          <ul className="mt-1 list-disc pl-5 text-subtle">
+          <ul className="mt-1 list-disc ps-5 text-subtle">
             {skipped.map((s) => <li key={s.path}><code>{s.path}</code>: {t("undo_task_skipped")}</li>)}
           </ul>
         )}
@@ -51,7 +51,7 @@ export default function UndoCard({ undo }) {
   }
   return (
     <button onClick={run} disabled={busy} title={t("undo_task_hint")}
-      className="mt-2 mr-2 inline-flex items-center gap-1.5 rounded-xl border border-line bg-elev px-3 py-1.5 text-[13px] font-medium hover:border-accent hover:text-accent disabled:opacity-60">
+      className="mt-2 me-2 inline-flex items-center gap-1.5 rounded-xl border border-line bg-elev px-3 py-1.5 text-[13px] font-medium hover:border-accent hover:text-accent disabled:opacity-60">
       {busy ? <Loader2 size={13} className="animate-spin" /> : <Undo2 size={13} />} {t("undo_task_button", { n: files.length })}
     </button>
   );

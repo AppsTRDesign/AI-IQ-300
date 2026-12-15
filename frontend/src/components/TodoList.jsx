@@ -28,12 +28,12 @@ function TodoList({ todos, live }) {
   const current = todos.find((x) => x.status === "in_progress");
   return (
     <div className="fade-in my-3 overflow-hidden rounded-2xl border border-line bg-elev shadow-[0_1px_6px_rgb(0_0_0/0.04)]">
-      <button onClick={() => setOpen(!open)} className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left hover:bg-hover/60">
+      <button onClick={() => setOpen(!open)} className="flex w-full items-center gap-2.5 px-4 py-2.5 text-start hover:bg-hover/60">
         <ListTodo size={15} className="shrink-0 text-accent" />
         <span className="text-[13px] font-semibold">{t("todo_title")}</span>
         <span className="rounded-full bg-hover px-2 py-px font-mono text-[11px] text-muted">{done}/{todos.length}</span>
         {!open && current && <span className="min-w-0 flex-1 truncate text-xs text-muted">{current.content}</span>}
-        <span className="ml-auto flex items-center gap-2">
+        <span className="ms-auto flex items-center gap-2">
           <span className="hidden h-1.5 w-20 overflow-hidden rounded-full bg-hover sm:block">
             <span className="block h-full rounded-full bg-accent transition-all duration-500" style={{ width: `${pct}%` }} />
           </span>

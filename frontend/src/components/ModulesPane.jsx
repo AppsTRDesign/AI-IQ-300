@@ -74,7 +74,7 @@ export default function ModulesPane() {
           </div>
         </div>
         {err && <div className="px-5 py-3 text-[12.5px] text-danger">{err}</div>}
-        {!d && !err && <div className="px-5 py-4 text-[12.5px] text-muted"><Loader2 size={13} className="mr-1 inline animate-spin" />{t("mod_checking")}</div>}
+        {!d && !err && <div className="px-5 py-4 text-[12.5px] text-muted"><Loader2 size={13} className="me-1 inline animate-spin" />{t("mod_checking")}</div>}
         {d && (
           <div className="grid grid-cols-2 gap-2 px-5 py-3 text-[12.5px] @2xl:grid-cols-4">
             {(d.deps || []).map((x) => (
@@ -94,18 +94,23 @@ export default function ModulesPane() {
           <section key={g.id} className="rounded-2xl border border-line bg-elev">
             <div className="border-b border-line px-4 py-3 text-[13.5px] font-semibold @md:px-5">{t(`mod_g_${g.id}`)}</div>
             <div className="divide-y divide-line">
-              {items.map((it) => (
-                <div key={it.id} className="flex items-start gap-3 px-4 py-3 @md:px-5">
-                  {on(it.id) ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-ok" /> : <CircleOff size={16} className="mt-0.5 shrink-0 text-subtle" />}
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[13px] font-medium">{t(`mod_${it.id.replace(".", "_")}`)}</div>
-                    <div className="text-xs text-muted">{t(`mod_${it.id.replace(".", "_")}_d`)}</div>
+              {items.map((it) => {
+                // a coding agent a desktop app carries (ChatGPT -> Codex ...): installed, removed only with that app
+                const app = d?.bundled?.[it.id]?.app;
+                return (
+                  <div key={it.id} className="flex items-start gap-3 px-4 py-3 @md:px-5">
+                    {on(it.id) ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-ok" /> : <CircleOff size={16} className="mt-0.5 shrink-0 text-subtle" />}
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13px] font-medium">{t(`mod_${it.id.replace(".", "_")}`)}</div>
+                      <div className="text-xs text-muted">{t(`mod_${it.id.replace(".", "_")}_d`)}</div>
+                      {app && <div className="mt-1 text-[11.5px] text-subtle">{t("mod_bundled_why", { a: app })}</div>}
+                    </div>
+                    <span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium ${on(it.id) ? "bg-ok/15 text-ok" : "bg-hover text-muted"}`}>
+                      {on(it.id) ? (app ? t("mod_bundled", { a: app }) : t("mod_on")) : `${t("mod_off")}${it.mb ? ` · ${size(it.mb)}` : ""}`}
+                    </span>
                   </div>
-                  <span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium ${on(it.id) ? "bg-ok/15 text-ok" : "bg-hover text-muted"}`}>
-                    {on(it.id) ? t("mod_on") : `${t("mod_off")}${it.mb ? ` · ${size(it.mb)}` : ""}`}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
               {packs.length > 0 && (
                 <div className="px-4 py-3 text-[12.5px] @md:px-5">
                   <div className="mb-1.5 font-medium">{t("mod_packs", { n: packs.filter((p) => on(p.id)).length, all: packs.length })}</div>

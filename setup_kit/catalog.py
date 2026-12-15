@@ -1,7 +1,8 @@
 """What the installer can set up, grouped, with sizes, dependencies and the four presets (the old profiles).
 
 Module ids: deps · core · ffmpeg · php · wsl · searxng · docker · mobile.sdk · mobile.emulator · mobile.maestro · java.env · voices ·
-tts.<pack> · llamacpp · agents. installer.py turns a chosen set into its steps (steps_for)."""
+tts.<pack> · llamacpp · agent.codex · agent.claude · agent.agy ("agents", the older single module, means
+all three). installer.py turns a chosen set into its steps (steps_for)."""
 from __future__ import annotations
 
 from .picker import Group, Item
@@ -9,6 +10,9 @@ from .picker import Group, Item
 # Turkish voice packs by tier (backend/app/voice/packs.py order): light runs anywhere, medium is slow on CPU, the
 # last five need an NVIDIA GPU. Sizes are the registry's when the virtual environment can import it.
 TIER_MB = {"light": 500, "medium": 2000, "gpu": 7000}
+AGENTS = ("codex", "claude", "agy")
+AGENT_DEFAULT = {"agent.codex", "agent.claude", "agent.agy"}  # what "agents" means
+AGENT_MB = {"codex": 60, "claude": 70, "agy": 40}
 
 TXT = {
     "g_servers": ("Yerel sunucular (localhost)", "Local servers (localhost)"),
@@ -56,9 +60,14 @@ TXT = {
     "llamacpp": ("llama.cpp llama-server (yerel sohbet önbelleği diske)", "llama.cpp llama-server (local chat cache on disk)"),
     "llamacpp_d": ("Ollama'nın GGUF dosyalarını çalıştırır; uzun yerel sohbetler daha hızlı devam eder.",
                    "Runs Ollama's GGUF files; long local chats resume faster."),
-    "agents": ("Kodlama ajanları (Codex CLI, Claude Code, Antigravity CLI)", "Coding agents (Codex CLI, Claude Code, Antigravity CLI)"),
-    "agents_d": ("Kendi aboneliğinizle ajan olarak çalışırlar; yalnız eksikler kurulur.",
-                 "They run as agents with your own subscription; only missing ones are installed."),
+    "g_agents": ("Kodlama ajanları", "Coding agents"),
+    "agent.codex": ("Codex CLI (OpenAI)", "Codex CLI (OpenAI)"),
+    "agent.codex_d": ("ChatGPT aboneliğinizle çalışır.", "Runs with your ChatGPT subscription."),
+    "agent.claude": ("Claude Code (Anthropic)", "Claude Code (Anthropic)"),
+    "agent.claude_d": ("Claude aboneliğinizle çalışır.", "Runs with your Claude subscription."),
+    "agent.agy": ("Antigravity CLI (Google)", "Antigravity CLI (Google)"),
+    "agent.agy_d": ("Google hesabınızla çalışır.", "Runs with your Google account."),
+    "with_app": ("{a} uygulamasıyla geliyor", "comes with the {a} app"),
     "found": ("bu bilgisayarda var", "on this computer"),
     "ready": ("hazır", "ready"),
     "partial": ("eksikler tamamlanır", "missing parts are added"),
@@ -75,6 +84,14 @@ TXT = {
 
 def tx(key: str, lang: str) -> str:
     return TXT[key][0 if lang == "tr" else 1]
+
+
+def expand(mods: set[str]) -> set[str]:
+    """The older module ids in today's: "agents" -> the three agents it covered."""
+    out = set(mods)
+    if "agents" in out:
+        out = (out - {"agents"}) | AGENT_DEFAULT
+    return out
 
 
 def tts_tiers(names: list[str]) -> dict[str, str]:
@@ -112,6 +129,8 @@ def build(lang: str, names: list[str], packs: dict, info: dict) -> list[Group]:
             Item("wsl", t("wsl"), t("wsl_d"), wsl_mb, 0.5 if w.get("ready") else 15 if not w.get("ubuntu") else 6,
                  note=t("ready") if w.get("ready") else t("partial") if w.get("ubuntu") else ""),
             Item("searxng", t("searxng"), t("searxng_d"), 0 if info.get("searxng") else 300, 0.2 if info.get("searxng") else 5,
+                 needs=("docker",) if info.get("searxng_backend") == "docker" or (
+                     not info.get("searxng") and (info.get("docker") or not w.get("ready"))) else (),
                  note=t("ready") if info.get("searxng") else ""),
             Item("docker", t("docker"), t("docker_d"), 0 if info.get("docker") else 600, 0.2 if info.get("docker") else 10,
                  note=(t("found") if info.get("docker_up") else t("docker_off")) if info.get("docker")
@@ -134,14 +153,16 @@ def build(lang: str, names: list[str], packs: dict, info: dict) -> list[Group]:
                                            0.2 if info.get("voices") else 2, note=have(info.get("voices"))),
                                       *tts_items], open=False),
         Group("tools", t("g_tools"), [Item("llamacpp", t("llamacpp"), t("llamacpp_d"), 0 if info.get("llamacpp") else 25, 0.3,
-                                           note=have(info.get("llamacpp"))),
-                                      Item("agents", t("agents"), t("agents_d"),
-                                           max(0, 3 - len(info.get("agents") or ())) * 50,
-                                           0.2 if len(info.get("agents") or ()) >= 3 else 2,
-                                           note=(t("found") if len(info.get("agents") or ()) >= 3
-                                                 else t("partial") if info.get("agents") else "")
-                                           + (" · " + ", ".join(info["agents"]) if info.get("agents") else ""))]),
+                                           note=have(info.get("llamacpp")))]),
+        Group("agents", t("g_agents"), [agent_item(c, info, t) for c in AGENTS], open=True),
     ]
+
+
+def agent_item(cmd: str, info: dict, t) -> Item:
+    here = (info.get("agents") or {}).get(cmd) or {}
+    note = t("with_app").format(a=here["desktop"]) if here.get("desktop") else t("found") if here else ""
+    return Item(f"agent.{cmd}", t(f"agent.{cmd}"), t(f"agent.{cmd}_d"), 0 if here else AGENT_MB[cmd],
+                0.2 if here else 1, note=note)
 
 
 def presets(profiles: dict, names: list[str], nvidia: bool) -> dict[str, set[str]]:
@@ -153,7 +174,9 @@ def presets(profiles: dict, names: list[str], nvidia: bool) -> dict[str, set[str
     for name, p in profiles.items():
         steps = p["steps"]
         mods = {"core"}
-        mods |= {s for s in ("wsl", "searxng", "voices", "llamacpp", "agents") if s in steps}
+        mods |= {s for s in ("wsl", "searxng", "voices", "llamacpp") if s in steps}
+        if "agents" in steps:
+            mods |= AGENT_DEFAULT
         if "php" in p.get("tools", ()):
             mods.add("php")
         if "ffmpeg" in p.get("tools", ()):
@@ -169,9 +192,11 @@ def presets(profiles: dict, names: list[str], nvidia: bool) -> dict[str, set[str
 def steps_for(chosen: set[str]) -> set[str]:
     """installer.py step keys for a module set (core steps always)."""
     steps = {"deps", "venv", "pip", "browser", "npm", "build"}
+    chosen = expand(chosen)
+    steps |= {m for m in chosen if m.startswith("agent.")}
     if "ffmpeg" in chosen:
         steps.add("ffmpeg")
-    steps |= {m for m in ("wsl", "searxng", "voices", "llamacpp", "agents", "docker") if m in chosen}
+    steps |= {m for m in ("wsl", "searxng", "voices", "llamacpp", "docker") if m in chosen}
     if "php" in chosen:
         steps.add("tools")
     if any(m.startswith("mobile.") for m in chosen):
@@ -200,6 +225,10 @@ def from_env(raw: str, names: list[str], base: set[str]) -> set[str]:
             mods = {f"tts.{n}" for n, t in tiers.items() if t == "light"}
         elif word == "tts.all":
             mods = {f"tts.{n}" for n in names}
+        elif word == "agents":
+            mods = set(AGENT_DEFAULT)
+        elif word == "agents.all":
+            mods = {f"agent.{a}" for a in AGENTS}
         else:
             mods = {word}
         out = out - mods if drop else out | mods

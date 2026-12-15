@@ -49,7 +49,7 @@ export function Popover({ children, onClose, className = "" }) {
 export function MenuItem({ icon: Icon, label, desc, onClick, right, danger, active, shortcut, color }) {
   return (
     <button onClick={onClick}
-      className={`flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] hover:bg-hover ${danger ? "text-danger" : ""} ${active ? "bg-hover" : ""}`}>
+      className={`flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-start text-[13px] hover:bg-hover ${danger ? "text-danger" : ""} ${active ? "bg-hover" : ""}`}>
       {Icon && (color
         ? <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-lg ${color}`}><Icon size={14} /></span>
         : <Icon size={15} className={`mt-0.5 shrink-0 ${danger ? "" : "text-muted"}`} />)}
@@ -81,13 +81,13 @@ export function SubMenu({ icon: Icon, label, children }) {
   return (
     <div ref={ref} className="relative" onMouseEnter={show} onMouseLeave={hide}>
       <button onClick={(e) => { e.stopPropagation(); open ? setOpen(false) : show(); }}
-        className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] hover:bg-hover ${open ? "bg-hover" : ""}`}>
+        className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-start text-[13px] hover:bg-hover ${open ? "bg-hover" : ""}`}>
         {Icon && <Icon size={15} className="shrink-0 text-muted" />}
         <span className="min-w-0 flex-1 truncate">{label}</span>
         <ChevronRight size={14} className="shrink-0 text-subtle" />
       </button>
       {open && (
-        <div className={`fade-in absolute top-[-6px] z-50 max-h-[60vh] w-56 overflow-y-auto rounded-2xl border border-line bg-elev p-1.5 shadow-xl shadow-black/15 ${left ? "right-full mr-1" : "left-full ml-1"}`}>
+        <div className={`fade-in absolute top-[-6px] z-50 max-h-[60vh] w-56 overflow-y-auto rounded-2xl border border-line bg-elev p-1.5 shadow-xl shadow-black/15 ${left ? "end-full me-1" : "start-full ms-1"}`}>
           {children}
         </div>
       )}
@@ -153,7 +153,7 @@ export function Toggle({ checked, onChange, disabled, label }) {
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}
       className={`relative h-5 w-9 shrink-0 rounded-full transition ${checked ? "bg-accent" : "bg-active"} disabled:opacity-50`}>
-      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${checked ? "left-[18px]" : "left-0.5"}`} />
+      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${checked ? "start-[18px]" : "start-0.5"}`} />
     </button>
   );
 }
@@ -184,7 +184,7 @@ export function FileChip({ file, onRemove, onEdit, compact }) {
         {!compact && <div className="text-[11px] text-subtle">{ft.label} · {formatSize(file.size)}</div>}
       </div>
       {onRemove && (
-        <button onClick={(e) => { e.stopPropagation(); onRemove(); }} title={t("remove")} className="absolute -right-1.5 -top-1.5 hidden rounded-full bg-fg p-0.5 text-bg group-hover:block"><X size={11} /></button>
+        <button onClick={(e) => { e.stopPropagation(); onRemove(); }} title={t("remove")} className="absolute -end-1.5 -top-1.5 hidden rounded-full bg-fg p-0.5 text-bg group-hover:block"><X size={11} /></button>
       )}
     </div>
   );

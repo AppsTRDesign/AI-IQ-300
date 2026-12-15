@@ -39,7 +39,7 @@ export default function ProcessPanel() {
 
   return (
     <div className={`@container flex shrink-0 flex-col border-t border-line bg-panel ${big ? "h-[80dvh] md:h-[60vh]" : "h-[45dvh] min-h-64 md:h-72"}`}>
-      <div className="flex items-center gap-1 border-b border-line py-1 pl-3 pr-1 text-xs font-medium text-muted">
+      <div className="flex items-center gap-1 border-b border-line py-1 ps-3 pe-1 text-xs font-medium text-muted">
         {t("processes")}
         {running > 0 && <span className="rounded-full bg-ok/15 px-1.5 text-[10px] text-ok">{running}</span>}
         <div className="flex-1" />
@@ -58,7 +58,7 @@ export default function ProcessPanel() {
             <span className="truncate font-mono">{procName(p)}</span>
             {p.state === "running" && (
               <span role="button" title={t("stop")} onClick={(e) => stop(e, p.id)}
-                className="-mr-1 rounded-full p-1 text-danger hover:bg-hover"><Square size={10} fill="currentColor" /></span>
+                className="-me-1 rounded-full p-1 text-danger hover:bg-hover"><Square size={10} fill="currentColor" /></span>
             )}
           </button>
         ))}
@@ -66,7 +66,7 @@ export default function ProcessPanel() {
 
       <div className="flex min-h-0 flex-1">
         {/* wide: side list */}
-        <div className="scroll-thin hidden w-52 shrink-0 overflow-y-auto border-r border-line @xl:block @3xl:w-60">
+        <div className="scroll-thin hidden w-52 shrink-0 overflow-y-auto border-e border-line @xl:block @3xl:w-60">
           {list.length === 0 && <div className="p-3 text-xs text-subtle">{t("no_processes")}</div>}
           {list.map((p) => (
             <div key={p.id} onClick={() => setSel(p.id)}
@@ -90,8 +90,8 @@ export default function ProcessPanel() {
             <div ref={bottom} />
           </pre>
           {err && <div className="border-t border-line bg-danger/10 px-2 py-1 text-xs text-danger">{err}</div>}
-          <form onSubmit={run} className="flex items-center gap-1 border-t border-line bg-bg pr-1">
-            <span className="pl-2 font-mono text-xs text-subtle">PS&gt;</span>
+          <form onSubmit={run} className="flex items-center gap-1 border-t border-line bg-bg pe-1">
+            <span className="ps-2 font-mono text-xs text-subtle">PS&gt;</span>
             {/* 16 px on narrow screens: smaller inputs make iOS zoom the page on focus */}
             <input value={cmd} onChange={(e) => setCmd(e.target.value)} placeholder={t("terminal_ph")}
               autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="go"

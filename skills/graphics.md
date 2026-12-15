@@ -7,6 +7,18 @@ description: Designs professional logos, icons, banners, social media visuals an
 description_tr: SVG ve PNG olarak profesyonel logo, ikon, banner, sosyal medya görseli ve illüstrasyon tasarlar; Skia, drawsvg, Pillow, sharp, vtracer ve ffmpeg ile görsel ve videoları hızlıca düzenler, boyutlandırır, vektöre çevirir ve sıkıştırır.
 description_en: Designs professional logos, icons, banners, social media visuals and illustrations as SVG and PNG; edits, resizes, traces and compresses images and video quickly with Skia, drawsvg, Pillow, sharp, vtracer and ffmpeg.
 tools: run, write_file, read_file, list_dir, browser_check, todo, generate_image, stock_photo, inspect_media
+title_de: Logo-, Bild- und Mediendesign
+description_de: Gestaltet professionelle Logos, Icons, Banner, Social-Media-Grafiken und Illustrationen als SVG und PNG; bearbeitet, skaliert, vektorisiert und komprimiert Bilder und Videos schnell mit Skia, drawsvg, Pillow, sharp, vtracer und ffmpeg.
+title_fr: Logos, images et design média
+description_fr: Conçoit des logos, icônes, bannières, visuels pour réseaux sociaux et illustrations professionnels en SVG et PNG ; modifie, redimensionne, vectorise et compresse rapidement images et vidéos avec Skia, drawsvg, Pillow, sharp, vtracer et ffmpeg.
+title_pt: Design de logos, imagens e mídia
+description_pt: Cria logos, ícones, banners, artes para redes sociais e ilustrações profissionais em SVG e PNG; edita, redimensiona, vetoriza e comprime imagens e vídeos rapidamente com Skia, drawsvg, Pillow, sharp, vtracer e ffmpeg.
+title_ar: تصميم الشعارات والصور والوسائط
+description_ar: يصمم شعارات وأيقونات ولافتات ومرئيات لوسائل التواصل ورسومًا توضيحية احترافية بصيغتي SVG وPNG؛ ويعدّل الصور والفيديو ويغيّر حجمها ويحوّلها إلى متجهات ويضغطها بسرعة باستخدام Skia وdrawsvg وPillow وsharp وvtracer وffmpeg.
+title_ja: ロゴ・画像・メディアデザイン
+description_ja: プロ品質のロゴ、アイコン、バナー、SNS 用ビジュアル、イラストを SVG と PNG で制作し、Skia、drawsvg、Pillow、sharp、vtracer、ffmpeg で画像や動画をすばやく編集、リサイズ、ベクター化、圧縮します。
+title_zh: 标志、图像与媒体设计
+description_zh: 以 SVG 和 PNG 设计专业的标志、图标、横幅、社交媒体图片和插画;用 Skia、drawsvg、Pillow、sharp、vtracer 和 ffmpeg 快速编辑、缩放、矢量化和压缩图片与视频。
 ---
 Design like a professional: a clear concept, a limited palette (2-3 colors + neutral), one or two good fonts,
 generous spacing, perfect alignment. Deliver vector (SVG) plus raster (PNG) exports and show them.

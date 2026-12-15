@@ -7,6 +7,18 @@ description: Reviews a project or its latest changes for bugs, security holes (O
 description_tr: Bir projeyi veya son değişikliklerini hata, güvenlik açığı (OWASP), performans ve bakım kolaylığı açısından inceler, testleri ve lint araçlarını çalıştırır, kullanıcının onayladıklarını düzeltir.
 description_en: Reviews a project or its latest changes for bugs, security holes (OWASP), performance and maintainability, runs the tests and linters, and fixes what the user approves.
 tools: run, read_file, list_dir, search_code, symbols, impact, edit_file, write_file, todo, make_doc
+title_de: Code- und Sicherheitsprüfung
+description_de: Prüft ein Projekt oder seine letzten Änderungen auf Fehler, Sicherheitslücken (OWASP), Leistung und Wartbarkeit, führt Tests und Linter aus und behebt, was der Nutzer freigibt.
+title_fr: Revue de code et de sécurité
+description_fr: Examine un projet ou ses derniers changements pour les bogues, failles de sécurité (OWASP), performances et maintenabilité, lance les tests et linters, et corrige ce que l'utilisateur approuve.
+title_pt: Revisão de código e segurança
+description_pt: Revisa um projeto ou suas últimas mudanças em busca de bugs, falhas de segurança (OWASP), desempenho e manutenibilidade, roda os testes e linters e corrige o que o usuário aprovar.
+title_ar: مراجعة الكود والأمان
+description_ar: يراجع مشروعًا أو أحدث تغييراته بحثًا عن الأخطاء والثغرات الأمنية (OWASP) والأداء وقابلية الصيانة، ويشغّل الاختبارات وأدوات الفحص، ويصلح ما يوافق عليه المستخدم.
+title_ja: コードとセキュリティのレビュー
+description_ja: プロジェクトや最新の変更をバグ、セキュリティホール(OWASP)、性能、保守性の観点でレビューし、テストとリンターを実行して、ユーザーが承認したものを修正します。
+title_zh: 代码与安全审查
+description_zh: 审查项目或其最新更改中的错误、安全漏洞(OWASP)、性能和可维护性,运行测试和代码检查工具,并修复用户批准的问题。
 ---
 Review like a senior engineer: find real problems with evidence, not style opinions.
 

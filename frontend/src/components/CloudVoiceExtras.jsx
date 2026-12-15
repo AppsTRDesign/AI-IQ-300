@@ -53,7 +53,7 @@ export function CloudBalance() {
             <span className="font-semibold">{r.name}</span>
             {r.tier && <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-[10.5px] text-accent">{r.tier}</span>}
             <span className={`rounded-md px-1.5 py-0.5 text-[10.5px] ${r.exact ? "bg-ok/10 text-ok" : "bg-hover text-muted"}`}>{t(r.exact ? "cb_exact" : "cb_estimate")}</span>
-            <a href={r.billing} target="_blank" rel="noreferrer" className="ml-auto flex items-center gap-1 text-[11px] text-accent hover:underline">{t("cb_billing")}<ExternalLink size={11} /></a>
+            <a href={r.billing} target="_blank" rel="noreferrer" className="ms-auto flex items-center gap-1 text-[11px] text-accent hover:underline">{t("cb_billing")}<ExternalLink size={11} /></a>
           </div>
           {r.exact ? (
             <>
@@ -242,8 +242,8 @@ export function ElevenStudio({ onChanged, lang }) {
       {!on && <div className="text-[12px] text-warn">{t("el_switched_off")}</div>}
       <div className="flex gap-2">
         <label className="relative min-w-0 flex-1">
-          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle" />
-          <input className={`${inputCls} pl-9`} value={f.search} maxLength={80} placeholder={t("el_search")} onChange={(e) => set({ search: e.target.value })} />
+          <Search size={14} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-subtle" />
+          <input className={`${inputCls} ps-9`} value={f.search} maxLength={80} placeholder={t("el_search")} onChange={(e) => set({ search: e.target.value })} />
         </label>
         <Button onClick={() => setShowFilters((x) => !x)} className={`!px-2.5 ${showFilters || active ? "!border-accent !text-accent" : ""}`} title={t("el_filters")}>
           <SlidersHorizontal size={14} /><span className="hidden sm:inline">{t("el_filters")}</span>{active > 0 && <span className="rounded-full bg-accent px-1.5 text-[10px] text-white">{active}</span>}</Button>
@@ -268,7 +268,7 @@ export function ElevenStudio({ onChanged, lang }) {
             <div key={(v.owner || "") + v.id} className="flex items-start gap-2 border-b border-line/70 px-2.5 py-2 text-[12.5px] last:border-0 sm:items-center sm:px-3">
               <button disabled={!v.preview} onClick={() => listen(v)} title={t("voice_test")}
                 className={`grid h-8 w-8 shrink-0 place-items-center rounded-full transition disabled:opacity-30 ${playing === v.id ? "bg-accent text-white" : "bg-hover text-muted hover:bg-accent hover:text-white"}`}>
-                {playing === v.id ? <Pause size={13} /> : <Play size={13} className="ml-0.5" />}</button>
+                {playing === v.id ? <Pause size={13} /> : <Play size={13} className="ms-0.5" />}</button>
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center gap-1.5">
                   <GenderIcon g={v.gender} />
@@ -400,7 +400,7 @@ function Slider({ label, desc, value, auto, onChange, onAuto, disabled, steps, f
         <span className="font-medium">{label}</span>
         <span className="flex items-center gap-2">
           {onAuto && <label className="flex items-center gap-1 text-[11px] text-muted"><input type="checkbox" checked={auto} disabled={disabled} onChange={(e) => onAuto(e.target.checked, v)} />{t("es_auto")}</label>}
-          <span className="w-16 text-right font-mono text-[11px] text-subtle">{auto ? t("es_auto_short") : steps ? steps.find((s) => s[0] === v)?.[1] || fmt(v) : fmt(v)}</span>
+          <span className="w-16 text-end font-mono text-[11px] text-subtle">{auto ? t("es_auto_short") : steps ? steps.find((s) => s[0] === v)?.[1] || fmt(v) : fmt(v)}</span>
         </span>
       </div>
       <input type="range" min={0} max={1} step={steps ? 0.5 : 0.05} value={v} disabled={disabled || auto} className="w-full"

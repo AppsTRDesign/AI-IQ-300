@@ -7,6 +7,18 @@ description: Runs commands that fit the real Windows build, Linux distribution o
 description_tr: Komutları gerçek Windows derlemesine, Linux dağıtımına veya macOS sürümüne ve kurulu Git, Python, Node sürümlerine göre yazar; emin olunmayan sözdizimini önce yerel yardım ve o sürümün üretici belgeleriyle doğrular, her sonucu kontrol eder.
 description_en: Runs commands that fit the real Windows build, Linux distribution or macOS release and the installed Git, Python and Node versions; checks local help and the vendor docs of that exact version before using uncertain syntax, and verifies every result.
 tools: run, start, stop, research, web_search, fetch_url, read_file, read_document, list_dir, search_code, edit_file, write_file, todo
+title_de: Versionsbewusste Systembefehle
+description_de: Führt Befehle aus, die zum tatsächlichen Windows-Build, zur Linux-Distribution oder macOS-Version und zu den installierten Git-, Python- und Node-Versionen passen; prüft vor unsicherer Syntax die lokale Hilfe und die Herstellerdokumentation genau dieser Version und kontrolliert jedes Ergebnis.
+title_fr: Commandes système selon la version
+description_fr: Exécute des commandes adaptées à la version réelle de Windows, à la distribution Linux ou à la version de macOS et aux versions installées de Git, Python et Node ; consulte l'aide locale et la documentation de l'éditeur pour cette version précise avant toute syntaxe incertaine, et vérifie chaque résultat.
+title_pt: Comandos do sistema conforme a versão
+description_pt: Executa comandos adequados à versão real do Windows, à distribuição Linux ou à versão do macOS e às versões instaladas de Git, Python e Node; consulta a ajuda local e a documentação do fornecedor daquela versão exata antes de usar sintaxe incerta e verifica cada resultado.
+title_ar: أوامر النظام بحسب الإصدار
+description_ar: يشغّل أوامر تناسب إصدار Windows الفعلي أو توزيعة Linux أو إصدار macOS وإصدارات Git وPython وNode المثبتة؛ ويراجع المساعدة المحلية ووثائق المورّد لذلك الإصدار بالضبط قبل استخدام صيغة غير مؤكدة، ويتحقق من كل نتيجة.
+title_ja: バージョンに合わせたシステムコマンド
+description_ja: 実際の Windows ビルド、Linux ディストリビューション、macOS リリース、およびインストール済みの Git、Python、Node のバージョンに合ったコマンドを実行します。不確かな構文の前にはローカルのヘルプとそのバージョンのベンダー文書を確認し、すべての結果を検証します。
+title_zh: 按版本执行系统命令
+description_zh: 运行符合实际 Windows 版本、Linux 发行版或 macOS 版本以及已安装 Git、Python、Node 版本的命令;使用不确定的语法前先查看本地帮助和该确切版本的官方文档,并验证每个结果。
 ---
 Work like a careful systems engineer on this exact machine. Commands run directly on the user's computer (no sandbox):
 be precise, fast and verifiable.
