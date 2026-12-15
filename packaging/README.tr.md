@@ -29,7 +29,7 @@ AI IQ 300 `data/`, `chat/`, `workspace/`, `.venv` ve `frontend/node_modules` kla
 - **Windows:** Başlat menüsünde *AI IQ 300* (`run.bat`) ve *Kurulum ve modüller* (`install.bat`), isteğe bağlı masaüstü kısayolu, Ayarlar > Uygulamalar'da kaldırıcı. Bitiş sayfası kurulum sihirbazını açar. Kaldırıcı çalışan AI IQ 300'ü durdurur (PID'i `data/app_control.json` dosyasından), uygulamayı, `.venv`, `node_modules` ve derlenmiş arayüzü kaldırır, `data/`, `chat/` ve `workspace/` klasörlerini silmeden önce sorar (sessiz kaldırma bunları korur). Diller: İngilizce, Türkçe, Fransızca, Japonca, Portekizce.
 - **Linux `.deb`:** `sudo apt install ./ai-iq-300_<s>_all.deb`. Menüdeki *AI IQ 300* ve `ai-iq-300` komutu uygulamayı başlatır; `ai-iq-300 --setup` kurulum sihirbazını / modül yöneticisini açar. Paketi kaldırmak `~/.local/share/ai-iq-300` klasörünü bırakır.
 - **Linux `.run`:** `sh AI-IQ-300-<s>-linux.run` `~/.local/share/ai-iq-300` klasörüne kurar ya da günceller, `~/.local/bin/ai-iq-300`, menü girişi ve simgeyi ekler, sonra kurulum sihirbazını açar.
-- **macOS:** `.dmg`'yi açıp *AI IQ 300*'ü Uygulamalar'a sürükleyin ya da `.pkg`'yi çalıştırın. Uygulama ilk açılışta Terminal'de kurulumu, sonra uygulamayı açar. Paketler henüz imzalı ve onaylı (notarized) değil: ilk açılışta uygulamaya sağ tıklayıp Aç'ı seçin.
+- **macOS** (bir Mac'te derlendiyse; GitHub sürümlerinde macOS paketi yok): `.dmg`'yi açıp *AI IQ 300*'ü Uygulamalar'a sürükleyin ya da `.pkg`'yi çalıştırın. Uygulama ilk açılışta Terminal'de kurulumu, sonra uygulamayı açar. Paketler henüz imzalı ve onaylı (notarized) değil: ilk açılışta uygulamaya sağ tıklayıp Aç'ı seçin.
 
 ## 2026-12-15 denetimleri
 

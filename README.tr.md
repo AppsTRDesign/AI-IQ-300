@@ -29,7 +29,7 @@ AI IQ 300, bilgisayarınızda çalışan ve ChatGPT/Claude tarzı sade bir sohbe
 
 ## ⚡ Hızlı başlangıç
 
-1. **İndirin:** [GitHub sürümlerinden](https://github.com/AppsTRDesign/AI-IQ-300/releases) sisteminize uygun kurulum paketini (`AI-IQ-300-Setup-<sürüm>.exe`, `ai-iq-300_<sürüm>_all.deb`, `AI-IQ-300-<sürüm>-linux.run` ya da `AI-IQ-300-<sürüm>.dmg`) veya zip'i indirin.
+1. **İndirin:** [GitHub sürümlerinden](https://github.com/AppsTRDesign/AI-IQ-300/releases) sisteminize uygun kurulum paketini (`AI-IQ-300-Setup-<sürüm>.exe`, `ai-iq-300_<sürüm>_all.deb`, ya da `AI-IQ-300-<sürüm>-linux.run`) veya zip'i indirin (macOS: zip ve `install.command`).
 2. **Kurun:** paketi açın (zip ile: Windows'ta `install.bat`, Linux'ta `./install.sh`, macOS'te `install.command`). Kurulum sihirbazı Python 3.12, Git ve Node.js'i getirir ve neyin kurulacağını sorar; en küçüğü **Sohbet** hazır seçimidir.
 3. **Başlatın:** `run.bat` ya da `./run.sh` çalıştırın. Tarayıcı `http://127.0.0.1:8300` adresini açar.
 4. **Model seçin:** yerel model için `ollama pull qwen3-coder:30b` çalıştırın, ya da Ayarlar > Sağlayıcılar'dan bir bulut sağlayıcının anahtarını girip **Test**'e basın.
@@ -327,11 +327,11 @@ docker run hello-world
 | Windows 10 / 11 | `AI-IQ-300-Setup-<sürüm>.exe` | Kullanıcınız için `%LOCALAPPDATA%\Programs\AI IQ 300` klasörüne kurar (yönetici izni yok), Başlat menüsü / masaüstü kısayolları ve kaldırıcı ekler, sonra kurulum sihirbazını açar |
 | Debian / Ubuntu | `ai-iq-300_<sürüm>_all.deb` | `sudo apt install ./ai-iq-300_<sürüm>_all.deb`, sonra menüden **AI IQ 300** ya da `ai-iq-300`; uygulama `~/.local/share/ai-iq-300` klasöründen çalışır |
 | Her Linux | `AI-IQ-300-<sürüm>-linux.run` | `sh AI-IQ-300-<sürüm>-linux.run`: root gerekmez, menü girişiyle `~/.local/share/ai-iq-300` klasörüne kurar |
-| macOS 12+ | `AI-IQ-300-<sürüm>.dmg` / `.pkg` | **AI IQ 300**'ü Uygulamalar'a sürükleyin (ya da .pkg'yi açın); henüz imzalı değil, ilk açılışta sağ tık > Aç |
+| macOS 12+ | zip | `install.command` betiğini çalıştırın (aşağıda). Sürümlerde `.dmg` / `.pkg` yok: yalnızca bir Mac'te `python packaging/build.py macos` ile derlenir |
 
 Zip ile aşağıdaki betikler aynı işi yapar:
 
-`install.bat` (Windows), `./install.sh` (Linux) ya da `install.command` dosyasına çift tıklama (macOS) önce Python 3.12'nin olduğundan emin oluyor, sonra **kurulum sihirbazını** kendi penceresinde açıyor; Türkçe, İngilizce, Japonca, Çince, Arapça, Portekizce ya da Fransızca:
+`install.bat` (Windows), `./install.sh` (Linux) ya da `install.command` dosyasına çift tıklama (macOS) önce Python 3.12'nin olduğundan emin oluyor, sonra **kurulum sihirbazını** kendi penceresinde açıyor; Türkçe, İngilizce, Almanca, Japonca, Çince, Arapça (sağdan sola), Portekizce ya da Fransızca:
 
 1. **Hoş geldiniz:** kurulum klasörü, boş disk, NVIDIA GPU ve internet bağlantısı.
 2. **Gerekli araçlar:** Python 3.12, Git, GitHub CLI ve Node.js + npm; bilgisayarda olanlar atlanıyor, eksikler kuruluyor (Windows'ta winget, macOS'te Homebrew, Linux'ta apt / dnf / pacman / zypper).

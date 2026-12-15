@@ -29,7 +29,7 @@ AI IQ 300 is a **software development and automation hub** that runs on your own
 
 ## ⚡ Quick start
 
-1. **Get it:** from [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases) download the installer for your system (`AI-IQ-300-Setup-<version>.exe`, `ai-iq-300_<version>_all.deb`, `AI-IQ-300-<version>-linux.run` or `AI-IQ-300-<version>.dmg`), or the zip.
+1. **Get it:** from [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases) download the installer for your system (`AI-IQ-300-Setup-<version>.exe`, `ai-iq-300_<version>_all.deb`, or `AI-IQ-300-<version>-linux.run`), or the zip (macOS: the zip with `install.command`).
 2. **Install:** open the installer (with the zip: `install.bat` on Windows, `./install.sh` on Linux, `install.command` on macOS). The setup wizard brings Python 3.12, Git and Node.js and asks what to install; the **Chat** preset is the smallest.
 3. **Start:** run `run.bat` or `./run.sh`. The browser opens `http://127.0.0.1:8300`.
 4. **Pick a model:** run `ollama pull qwen3-coder:30b` for a local model, or add a cloud provider's key in Settings > Providers and press **Test**.
@@ -327,11 +327,11 @@ With [Homebrew](https://brew.sh/): `brew install python@3.12 node git` · Ollama
 | Windows 10 / 11 | `AI-IQ-300-Setup-<version>.exe` | Installs for your user in `%LOCALAPPDATA%\Programs\AI IQ 300` (no admin rights), adds Start menu / desktop shortcuts and an uninstaller, then opens the setup wizard |
 | Debian / Ubuntu | `ai-iq-300_<version>_all.deb` | `sudo apt install ./ai-iq-300_<version>_all.deb`, then start **AI IQ 300** from the menu or with `ai-iq-300`; the app runs from `~/.local/share/ai-iq-300` |
 | Any Linux | `AI-IQ-300-<version>-linux.run` | `sh AI-IQ-300-<version>-linux.run`: no root, installs into `~/.local/share/ai-iq-300` with a menu entry |
-| macOS 12+ | `AI-IQ-300-<version>.dmg` / `.pkg` | Drag **AI IQ 300** into Applications (or open the .pkg); not signed yet, so the first time right-click > Open |
+| macOS 12+ | the zip | Run `install.command` (below). The releases carry no `.dmg` / `.pkg`: they are built only on a Mac with `python packaging/build.py macos` |
 
 With the zip, the scripts below do the same:
 
-`install.bat` (Windows), `./install.sh` (Linux) or a double-click on `install.command` (macOS) makes sure Python 3.12 is there and opens the **setup wizard** in a window of its own, in Turkish, English, Japanese, Chinese, Arabic, Portuguese or French:
+`install.bat` (Windows), `./install.sh` (Linux) or a double-click on `install.command` (macOS) makes sure Python 3.12 is there and opens the **setup wizard** in a window of its own, in Turkish, English, German, Japanese, Chinese, Arabic (right to left), Portuguese or French:
 
 1. **Welcome:** the install folder, free disk, NVIDIA GPU and internet connection.
 2. **Required tools:** Python 3.12, Git, GitHub CLI and Node.js + npm; the ones already here are skipped, the rest are installed (winget on Windows, Homebrew on macOS, apt / dnf / pacman / zypper on Linux).

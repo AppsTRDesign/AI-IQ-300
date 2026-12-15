@@ -29,7 +29,7 @@ AI IQ 300 keeps `data/`, `chat/`, `workspace/`, `.venv` and `frontend/node_modul
 - **Windows:** Start menu entries *AI IQ 300* (`run.bat`) and *Setup and modules* (`install.bat`), an optional desktop shortcut, an uninstaller in Settings > Apps. The finish page opens the setup wizard. The uninstaller stops a running AI IQ 300 (its PID from `data/app_control.json`), removes the app, `.venv`, `node_modules` and the built interface, and asks before deleting `data/`, `chat/` and `workspace/` (a silent uninstall keeps them). Languages: English, Turkish, French, Japanese, Portuguese.
 - **Linux `.deb`:** `sudo apt install ./ai-iq-300_<v>_all.deb`. The menu entry *AI IQ 300* and the command `ai-iq-300` start the app; `ai-iq-300 --setup` opens the setup wizard / module manager. Removing the package leaves `~/.local/share/ai-iq-300`.
 - **Linux `.run`:** `sh AI-IQ-300-<v>-linux.run` installs or updates into `~/.local/share/ai-iq-300`, adds `~/.local/bin/ai-iq-300`, the menu entry and the icon, then opens the setup wizard.
-- **macOS:** open the `.dmg` and drag *AI IQ 300* into Applications, or run the `.pkg`. Starting the app opens Terminal with the setup the first time and the app after that. The packages are not signed or notarized yet: the first time, right-click the app and choose Open.
+- **macOS** (when built on a Mac; the GitHub releases carry no macOS package): open the `.dmg` and drag *AI IQ 300* into Applications, or run the `.pkg`. Starting the app opens Terminal with the setup the first time and the app after that. The packages are not signed or notarized yet: the first time, right-click the app and choose Open.
 
 ## Checks done on 2026-12-15
 
