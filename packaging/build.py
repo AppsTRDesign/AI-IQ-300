@@ -40,6 +40,8 @@ def stage(work: Path) -> Path:
     with zipfile.ZipFile(zpath) as z:
         z.extractall(work / "stage")
     src = work / "stage" / NAME
+    # nothing of this computer's data/ (keys, the WSL database password) ever goes into an installer
+    shutil.rmtree(src / "data", ignore_errors=True)
     if not (src / "installer.py").is_file():
         raise SystemExit(f"stage failed: {src}")
     return src

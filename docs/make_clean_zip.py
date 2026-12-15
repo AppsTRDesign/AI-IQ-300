@@ -6,7 +6,7 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, f"AI_IQ_300_v{VER
 SKIP_DIRS = {"data", "chat", "workspace", ".git", "__pycache__", ".pytest_cache",
              "node_modules", ".venv", "venv", "runs", "reports"}
 TOP_SKIP = {"tanitim", "packages"}  # tanitim/ (tanitim videolari, ~390 MB) yalniz kok dizinde atlanir / promo files, root only
-KEEP_DATA = {"data/wsl_env.json"}
+# 2026-12-15: no exception for data/ any more - data/wsl_env.json holds the WSL database password (user decision)
 # Benchmark seed folders are task inputs, not user data: their data/, reports/ and .log files stay (2026-12-15: a zip
 # without them lost 14 seed files - l2_log_parser, l5_data_analysis, l6_large_repo ... ran without their inputs)
 SEEDS = ("eval/agents-benchmark/tasks/", "eval/agents-benchmark/fixtures/")
@@ -28,8 +28,9 @@ with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as z:
             if skip_file(rel):
                 continue
             z.write(os.path.join(dp, f), "AI IQ 300/" + rel); n += 1
-    for k in KEEP_DATA:
-        p = os.path.join(ROOT, k)
-        if os.path.exists(p):
-            z.write(p, "AI IQ 300/" + k); n += 1
+with zipfile.ZipFile(OUT) as z:  # last guard: nothing of data/ outside the benchmark task inputs
+    leak = [x for x in z.namelist() if x.startswith("AI IQ 300/data/") or x.endswith(("/wsl_env.json", "/.env"))]
+if leak:
+    os.remove(OUT)
+    sys.exit(f"[X] user data in the zip, removed: {leak[:5]}")
 print(f"{n} dosya -> {OUT}")
