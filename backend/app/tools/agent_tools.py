@@ -855,6 +855,53 @@ async def ask_model(ctx, args, body):
     return ToolResult(False, "The other models failed or returned nothing. Do this part yourself.", {"model": ""})
 
 
+from ..cli_agents import REGISTRY as _CLI_REGISTRY  # noqa: E402 - the programs and their other names
+
+_SUB_TASKS: set = set()  # the accounting of sub-agent runs still going (a reference until each ends)
+
+
+def _sub_usage(agent: str, acc: dict) -> dict:
+    """A sub-agent run's tokens in the app's shape (its JSON usage; a sub-agent run is a session of its own)."""
+    return _CLI_REGISTRY[agent].turn_usage(acc["usage"], None)[0] if acc.get("usage") else {}
+
+
+def _sub_head(agent: str, model: str, info, acc: dict, secs: float) -> str:
+    """[Codex CLI · model · exit 0 · 14,569 in (11,136 cached) / 5 out · 4.2 s]: what the run cost, for the model."""
+    from .. import external_agents as ext
+    bits = [ext.NAMES[agent], acc.get("model") or model, f"exit {info.exit_code}"]
+    if u := _sub_usage(agent, acc):
+        bits.append(f"{u['input']:,} in ({u['cached']:,} cached) / {u['output']:,} out")
+    if acc.get("cost") is not None:
+        bits.append(f"${float(acc['cost']):.4f}")
+    bits.append(f"{secs:.1f} s")
+    return "[" + " · ".join(bits) + "]"
+
+
+async def _sub_account(ctx, agent: str, model: str, info, acc: dict, t0: float) -> None:
+    """When a sub-agent run ends (waited for or in the background): its tokens count into the plan's quota windows
+    and into the task's resources (the timing row of the task that started it), its plan quota is read again."""
+    import time as _time
+    from .. import external_agents as ext
+    from ..agents.runstate import RUNS
+    from ..llm import usage
+    await info.done.wait()
+    u = _sub_usage(agent, acc)
+    cfg_model = str((ext._cfg().get(agent) or {}).get("model") or "")
+    if u:
+        usage.record(f"{_CLI_REGISTRY[agent].pid}:{model if model != 'default' else cfg_model}",
+                     int(u.get("input") or 0), int(u.get("output") or 0))
+    if run := RUNS.get(ctx.run_id):
+        run.perf.setdefault("agents", []).append({
+            "agent": agent, "model": acc.get("model") or model, "process_id": info.id,
+            "ok": info.exit_code == 0 and not acc.get("error"), "secs": round(_time.monotonic() - t0, 1),
+            **{k: int(u.get(k) or 0) for k in ("input", "cached", "output", "reasoning")},
+            **({"cost": float(acc["cost"])} if acc.get("cost") is not None else {})})
+    try:
+        await ext.sync_quota()  # Codex logs / agy usage (at most once a minute; Claude Code only on Sync)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 @tool("external_agent", '<tool name="external_agent" agent="codex|claude|agy" mode="read|write" wait="true">complete task '
       'with file paths</tool>',
       "Hand a task to a coding agent installed on this computer with the user's own subscription: Codex CLI (codex), "
@@ -864,7 +911,7 @@ async def ask_model(ctx, args, body):
       "it ends (or wait for it with process id=ID wait=600). Several can run at the same time on different parts. "
       "Check what it reports before you rely on it.",
       {"task": S("The complete task: goal, exact file paths, what to answer or change"),
-       "agent": S("Which agent", enum=["codex", "claude", "agy"]),
+       "agent": S("Which agent", enum=list(_CLI_REGISTRY)),
        "mode": S("read (default) or write (may edit files in the folder)", enum=["read", "write"]),
        "model": S("Optional model of that agent (default: the one set in Settings)"),
        "cwd": S("Folder it works in, relative to the task folder (default: the task folder)"),
@@ -881,7 +928,7 @@ async def external_agent(ctx, args, body):
     if not on:
         return ToolResult(False, "No external agent is enabled (Settings > Multi-model > External agents). Do it yourself.")
     agent = str(args.get("agent") or "").strip().lower()
-    agent = {"claude-code": "claude", "claude_code": "claude", "openai": "codex", "antigravity": "agy"}.get(agent, agent)
+    agent = next((a for a, ad in _CLI_REGISTRY.items() if agent in ad.aliases), agent)
     if agent not in on:
         if agent:
             return ToolResult(False, f"{agent!r} is not enabled here. Enabled: {', '.join(on)}.")
@@ -891,6 +938,15 @@ async def external_agent(ctx, args, body):
     if not cwd.is_dir():
         return ToolResult(False, f"No such folder: {_rel(ctx, cwd)}")
     if write:
+        # two agents editing the same folder at once overwrite each other's files: one writer per folder (a folder
+        # inside another counts as the same); readers are not limited
+        for other in list(manager.procs.values()):
+            w = other.__dict__.get("agent_write")
+            if w and other.state in ("queued", "running") and (
+                    Path(w) == cwd or Path(w) in cwd.parents or cwd in Path(w).parents):
+                return ToolResult(False, f"{other.label[:80]} is still editing files in {_rel(ctx, Path(w))} "
+                                         f"(process_id={other.id}). Wait for it with process id={other.id} wait=600, "
+                                         "give this agent another folder, or use mode=read.")
         decision = policy.Decision("allow" if ctx.mode == "full" else "ask", "external_agent",
                                    [f"{ext.NAMES[agent]} (write) in {_rel(ctx, cwd)}: {task[:160]}"])
         if msg := await gate(ctx, {"tool": "external_agent", "agent": agent, "path": str(cwd)}, decision):
@@ -899,13 +955,24 @@ async def external_agent(ctx, args, body):
     out_dir = (ctx.session_dir or ctx.root / ".aiiq") / "agents"
     out_dir.mkdir(parents=True, exist_ok=True)
     out_file = str(out_dir / f"{agent}_{int(_time.time() * 1000)}.txt")
-    argv = ext.build(agent, task + lang_line, str(cwd), write, str(args.get("model") or ""), "", out_file)
+    # JSON output (2026-12-15): the answer plus the run's token usage; the Processes panel shows the readable part
+    argv = ext.build(agent, task + lang_line, str(cwd), write, str(args.get("model") or ""), "", out_file,
+                     structured=True)
     label = f"{ext.NAMES[agent]} ({'write' if write else 'read'}): {task[:120]}"
+    acc: dict = {}
+    adapter = _CLI_REGISTRY[agent]
+    t0 = _time.monotonic()
     info = await manager.start(argv, str(cwd), ext.child_env(agent), owner=ctx.owner or "user", background=True,
-                               label=label)
-    info.__dict__["result_fn"] = lambda: ext.result_text(agent, info, out_file)
-    info.lifetime = "session"
+                               label=label, line_fn=lambda line: adapter.sub_line(line, acc))
     model = str(args.get("model") or (ext._cfg().get(agent) or {}).get("model") or "default")
+    info.__dict__["result_fn"] = lambda: (_sub_head(agent, model, info, acc, _time.monotonic() - t0) + "\n"
+                                          + ext.result_text(agent, info, out_file, acc)[-5800:])
+    info.lifetime = "session"
+    if write:
+        info.__dict__["agent_write"] = str(cwd)
+    task_ = asyncio.create_task(_sub_account(ctx, agent, model, info, acc, t0))
+    _SUB_TASKS.add(task_)
+    task_.add_done_callback(_SUB_TASKS.discard)
     if str(args.get("wait", "true")).lower() in ("false", "0", "no"):
         info.job, info.notify = True, True
         manager._emit(info, "state", state=info.state, background=True, job=True)
@@ -926,12 +993,14 @@ async def external_agent(ctx, args, body):
             return ToolResult(False, f"{ext.NAMES[agent]} stopped after {int(limit // 60)} min without an answer."
                                      if not ctx.cancel.is_set() else "Stopped.", {"process_id": info.id})
     info.__dict__["reported"] = True
-    text = ext.result_text(agent, info, out_file)
-    ok = info.exit_code == 0 and bool(text)
-    head = f"[{ext.NAMES[agent]} · {model} · exit {info.exit_code}]"
+    text = ext.result_text(agent, info, out_file, acc)
+    ok = info.exit_code == 0 and bool(text) and not acc.get("error")
+    head = _sub_head(agent, model, info, acc, _time.monotonic() - t0)
+    data = {"process_id": info.id, "agent": agent, "model": acc.get("model") or model,
+            **({"usage": u} if (u := _sub_usage(agent, acc)) else {})}
     if not ok:
-        return ToolResult(False, clip(f"{head} failed.\n{text[-3000:]}"), {"process_id": info.id, "agent": agent})
-    return ToolResult(True, clip(f"{head}\n{text}"), {"process_id": info.id, "agent": agent, "model": model})
+        return ToolResult(False, clip(f"{head} failed.\n{(acc.get('error') or text)[-3000:]}"), data)
+    return ToolResult(True, clip(f"{head}\n{text}"), data)
 
 
 @tool("remember", '<tool name="remember" name="short title" type="user|feedback|project|reference" description="one line">the note</tool>',

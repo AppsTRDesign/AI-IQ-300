@@ -475,13 +475,20 @@ class BrowserAgent:
         return self.context is not None
 
     def status(self) -> dict:
-        size = 0
-        if PROFILE_DIR.exists():
-            for p in PROFILE_DIR.rglob("*"):
-                try:
-                    size += p.stat().st_size if p.is_file() else 0
-                except OSError:
-                    pass
+        # The profile's size: a walk over thousands of Chromium files, measured at most once a minute (the Settings
+        # card asks every few seconds while it is open)
+        cached = getattr(self, "_size_at", None)
+        if cached and time.monotonic() - cached[0] < 60:
+            size = cached[1]
+        else:
+            size = 0
+            if PROFILE_DIR.exists():
+                for p in PROFILE_DIR.rglob("*"):
+                    try:
+                        size += p.stat().st_size if p.is_file() else 0
+                    except OSError:
+                        pass
+            self._size_at = (time.monotonic(), size)
         return {"running": self.running(), "headless": self.headless, "channel": self.channel,
                 "tabs": [{"id": self.ids.get(p), "url": p.url, "active": p is self.active} for p in self.pages],
                 "profile": PROFILE_DIR.exists(), "profile_bytes": size}
@@ -586,6 +593,7 @@ class BrowserAgent:
     async def reset_profile(self) -> bool:
         """Forget every sign-in: close the window and delete the profile folder."""
         await self.close()
+        self._size_at = None
         await asyncio.sleep(0.3)
         if PROFILE_DIR.exists():
             await asyncio.to_thread(shutil.rmtree, PROFILE_DIR, True)

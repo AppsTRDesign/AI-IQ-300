@@ -354,6 +354,13 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
         if pool:
             parts.append(TEAM_GUIDE.format(models=", ".join(pool)))
             sizes["tools"] = sizes.get("tools", 0) + tokens.count(parts[-1])
+    if tools is None or not tools or tools & {"external_agent", "need_tools", "team"}:
+        # Codex CLI / Claude Code / Antigravity CLI switched on: every app model knows them (where, which model, how
+        # to call), not only the ones that happened to open the external group (2026-12-15).
+        from .. import external_agents as _ext
+        if section := _ext.prompt_section():
+            parts.append(section)
+            sizes["tools"] = sizes.get("tools", 0) + tokens.count(section)
     tail: list[str] = []  # what can change while a chat goes on: after everything static
     if not native and tools and extra_tools:
         tail.append("# More tools (opened for this request)\n" + tools_prompt(extra_tools, compact or lean, lean))

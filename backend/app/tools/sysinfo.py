@@ -293,6 +293,21 @@ def environment(work_root=None, mobile: bool = True, query: str = "") -> dict:
             env["working_folder"]["manifests"] = manifests
     env["shells"] = host.get("shells") or {}
     env["cli_tools_on_path"] = host.get("tools") or {}
+    try:  # 2026-12-15: the JDK 21 setup installs lives in the app's data folder, so only the system's Java 8 showed
+        # and a model reported "Java 1.8" although every run command gets the app's JDK
+        from . import mobile as _mob
+        if jh := _mob.java_home():
+            rel = (jh / "release").read_text(encoding="utf-8", errors="replace") if (jh / "release").is_file() else ""
+            ver = (re.search(r'JAVA_VERSION="([^"]+)"', rel) or [None, "?"])[1]
+            env["app_toolchain"] = {"jdk": {"version": ver, "home": str(jh), "note": (
+                "installed by this app's setup; every run command has it (JAVA_HOME, and first on the PATH when the "
+                "system's java has no javac). The system PATH's java may be an older runtime.")}}
+            if g := _mob.gradle_bin():
+                env["app_toolchain"]["gradle"] = {"path": str(g)}
+            if _mob.sdk_root().is_dir():
+                env["app_toolchain"]["android_sdk"] = {"path": str(_mob.sdk_root())}
+    except Exception:  # noqa: BLE001 - optional
+        pass
     # The whole package list (~6K characters) and every MCP tool went to the model on every call (P2-14,
     # 2026-12-09): a count and a few names by default, the matching ones with query=.
     q = (query or "").strip().lower()

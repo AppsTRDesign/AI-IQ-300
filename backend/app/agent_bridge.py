@@ -105,9 +105,19 @@ class Bridge:
         return {"ok": ok, "text": text}
 
 
+def _python() -> str:
+    """The app's Python without a console on Windows: python.exe started by a program that has no window of its own
+    (Antigravity, Codex) opened a console that flashed on screen at each task (2026-12-15). pythonw.exe talks over the
+    same stdio pipes."""
+    exe = Path(sys.executable)
+    if sys.platform == "win32" and (w := exe.with_name("pythonw.exe")).is_file():
+        return str(w)
+    return str(exe)
+
+
 def server_argv(bridge: Bridge) -> list[str]:
     """The command the program starts as its MCP server (the app's own Python, no other packages)."""
-    return [sys.executable, str(SCRIPT), str(bridge.port), bridge.token]
+    return [_python(), str(SCRIPT), str(bridge.port), bridge.token]
 
 
 def claude_mcp_config(bridge: Bridge) -> str:
@@ -122,7 +132,11 @@ def codex_config(bridge: Bridge) -> list[str]:
     return ["-c", f"mcp_servers.{SERVER}.command={lit(argv[0])}",
             "-c", f"mcp_servers.{SERVER}.args=[{', '.join(lit(a) for a in argv[1:])}]",
             "-c", f"mcp_servers.{SERVER}.startup_timeout_sec=30",
-            "-c", f"mcp_servers.{SERVER}.tool_timeout_sec=3600"]
+            "-c", f"mcp_servers.{SERVER}.tool_timeout_sec=3600",
+            # codex exec runs with approval_policy="never": every MCP call was refused ("MCP tool call requires
+            # approval, but approval policy is never", measured 2026-12-15), so Codex never reached this app's tools.
+            # Approving them here is safe: each call passes this app's own approvals in the bridge.
+            "-c", f'mcp_servers.{SERVER}.default_tools_approval_mode="approve"']
 
 
 async def decide(run_id: str, mode: str, root: Path, tool: str, data: dict) -> tuple[bool, str]:
@@ -162,16 +176,22 @@ async def agy_register(path: str) -> None:
     app's server is added there once, without a port or token - those come from agy_env on each task."""
     import asyncio as _a
     cfg = Path.home() / ".gemini" / "config" / "mcp_config.json"
-    want = [sys.executable, str(SCRIPT)]
+    want = [_python(), str(SCRIPT)]
     try:
         if cfg.is_file() and SERVER in (data := json.loads(cfg.read_text(encoding="utf-8") or "{}")).get(
                 "mcpServers", {}) and [data["mcpServers"][SERVER].get("command"),
                                        *data["mcpServers"][SERVER].get("args", [])] == want:
             return
+        if cfg.is_file() and SERVER in data.get("mcpServers", {}):
+            # registered before with another command (python.exe before pythonw.exe): updated in place
+            data["mcpServers"][SERVER].update({"command": want[0], "args": want[1:]})
+            cfg.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            return
     except (OSError, ValueError):
         pass
     proc = await _a.create_subprocess_exec(path, "mcp", "add", SERVER, *want, stdin=_a.subprocess.DEVNULL,
-                                           stdout=_a.subprocess.DEVNULL, stderr=_a.subprocess.DEVNULL)
+                                           stdout=_a.subprocess.DEVNULL, stderr=_a.subprocess.DEVNULL,
+                                           creationflags=0x08000000 if sys.platform == "win32" else 0)
     try:
         await _a.wait_for(proc.wait(), 30)
     except _a.TimeoutError:

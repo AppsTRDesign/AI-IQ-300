@@ -4,6 +4,24 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](PROJECT_STATE.md).
 
+## New in v1.4.2 (setup wizard, module manager, coding agents measured live)
+
+- **Setup wizard:** `install.bat`, `./install.sh` (Linux with a desktop) and `install.command` (macOS) make sure Python 3.12 is there and open a step-by-step wizard (standard library only, `setup_kit/wizard/`) in Turkish, English, Japanese, Chinese, Arabic (right to left), Portuguese and French: welcome and system check, required tools, features, summary, install, finish with first steps. It runs the same steps as the console setup (`installer.build_plan`), so both always agree.
+- **Required tools and optional ffmpeg:** Git, GitHub CLI and Node.js + npm are one required step installed by the wizard (winget / Homebrew / apt, dnf, pacman, zypper; a password asked once in the terminal on Linux); ffmpeg is now an optional Media module.
+- **Real progress:** downloaded / total, speed and time left come from the bytes the network adapters really receive (netstat on Windows and macOS, /proc/net/dev on Linux) together with each step's measured share; every step has its own bar and the log is one click away. A stopped setup continues where it stopped.
+- **Module manager:** Settings > Modules shows the required tools with their versions and every module as on or off (the voice packs counted), from `installer.py --status-json`; "Open the module manager" starts the same wizard in manager mode (127.0.0.1 only, a token per run). It never rebuilds the running app, keeps the console setup's resume choices and asks before a module that needs admin rights. The video studio (ffmpeg) and the PHP servers (WSL) say when their module is missing and open the manager.
+- **Console setup:** still there with `AIIQ_CONSOLE=1` or unattended (`AIIQ_PROFILE`, `AIIQ_MODULES`), now with the module picker for every part, SearXNG, Docker and the JDK registration, and found parts marked ("on this computer", "removed", "JDK installed but not on the Windows PATH").
+- **Coding agents measured live:** the context meter follows the turn instead of dropping to 0 until it ends (Claude Code and Antigravity from their stream, Codex from its session log every 3 s); read speed (ms per 1K new tokens) is learned from each request's wait, and the steps header shows tokens per second while the agent writes.
+- **Working memory for coding agents:** the chat's working memory goes to Codex CLI, Claude Code and Antigravity CLI as it goes to the app's own models, again only when it changed.
+- **The app's JDK in system info:** `software_info` lists the app's own JDK 21, Gradle and Android SDK; before, a model saw only the Java 8 on the PATH.
+- **Excel from data files:** make_doc builds a spreadsheet from CSV (separator found by itself) and from JSON written with a BOM, and drops control characters Excel rejects (a chat's report failed three times on these).
+- **Clean git status after a coding agent's turn:** the app's `.session/` and `.aiiq/` folders are listed in the repository's local exclude before and after the turn, as the app's own command tool does; a CLI agent's turn left `git status` unclean.
+- **Sign-in result page:** the sign-in tab the app opens for a coding agent ends on the app's own page in its language.
+- **SearXNG on this computer:** installed in Docker when it runs, else as a WSL2 Ubuntu service, with its own resolver list (WSL's DNS proxy returned 0 results); Settings > Web research > SearXNG controls status, install, safe search, language, timeouts, DNS and each of its 258 sources. SearXNG and the keyed APIs are the main search group; DDGS, the DuckDuckGo / Bing pages and Wikipedia step in on an error, a timeout or fewer than 5 results.
+- **Claude Code quota without Sync**, coding agents with the app's Python and toolchain, Antigravity read-only runs that no longer end empty, a remote-control tunnel shown as ready only when it answers, and dialogs no longer spread over the whole window.
+- **Benchmark harness:** a `cli` suite with four tasks for terminal agents (a git regression, a SQL report, a CI that treats deprecation warnings as errors, a PDF report with a chart), the `native` agent (a subscription agent alone), `--effort` for every agent, and report titles that name the agents really in the run. Runs are used to find problems and are not published.
+- 1149 tests pass.
+
 ## New in v1.4.1 (subscription agents in full sync: picker, effort, pictures, compression)
 
 - **Switched off means gone:** a subscription agent switched off in Providers (Codex CLI, Claude Code, Antigravity CLI) disappears from the model picker and the quota screen at once, and its quota is no longer read; switched on again, it comes back without a reload.

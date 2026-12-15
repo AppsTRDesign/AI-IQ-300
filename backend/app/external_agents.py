@@ -12,30 +12,22 @@ wake the chat when it ends (agents.jobs), so the main agent hands work over and 
 from __future__ import annotations
 
 import asyncio
-import glob
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import time
-import tomllib
 from pathlib import Path
 
-AGENTS = ("codex", "claude", "agy")
-NAMES = {"codex": "Codex CLI", "claude": "Claude Code", "agy": "Antigravity CLI"}
-AGY_EFFORTS = ["low", "medium", "high", "xhigh", "max"]
-EFFORT_LEVELS = ("minimal", "low", "medium", "high", "xhigh", "max", "ultra")  # the ones the effort menu names
-# Claude Code's own aliases for the latest model of each family, then full names it also takes.
-CLAUDE_MODELS = [
-    {"id": "fable", "name": "Fable (alias)"}, {"id": "opus", "name": "Opus (alias)"},
-    {"id": "sonnet", "name": "Sonnet (alias)"}, {"id": "haiku", "name": "Haiku (alias)"},
-    {"id": "claude-fable-5-2", "name": "Claude Fable 5.2"}, {"id": "claude-opus-5-5", "name": "Claude Opus 5.5"},
-    {"id": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5"}, {"id": "claude-haiku-5-5", "name": "Claude Haiku 5.5"},
-]
-CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"]
-READ_TOOLS = "Read,Grep,Glob"
-WRITE_TOOLS = "Read,Grep,Glob,Edit,Write"
+from .cli_agents import EFFORT_LEVELS, REGISTRY  # one adapter per program: cli_agents/<program>.py
+from .cli_agents.agy import AGY_EFFORTS, agy_models  # noqa: F401 - kept names
+from .cli_agents.claude import CLAUDE_EFFORTS, CLAUDE_MODELS, READ_TOOLS, WRITE_TOOLS, claude_default  # noqa: F401
+from .cli_agents.codex import codex_home as _codex_home, codex_models, codex_quota  # noqa: F401
+
+AGENTS = tuple(REGISTRY)
+NAMES = {a: ad.name for a, ad in REGISTRY.items()}
 MAX_PROMPT = 24000  # Windows command lines end at 32K characters
 _CACHE: dict = {"at": 0.0, "data": None}
 
@@ -45,9 +37,6 @@ def _cfg() -> dict:
     return load_settings().get("external_agents") or {}
 
 
-def _ver_key(p: str) -> tuple:
-    parts = [int(x) for x in re.findall(r"\d+", Path(p).parent.parent.name if "claude-code" in p else p)]
-    return tuple(parts) + (os.path.getmtime(p),)
 
 
 _FOUND: dict[str, tuple[float, str]] = {}
@@ -65,34 +54,33 @@ def find(agent: str) -> str:
 
 
 def _find(agent: str) -> str:
-    """The program's path: the one set in Settings, else the usual install places (newest version first)."""
+    """The program's path: the one set in Settings, else the usual install places of its adapter (best first)."""
     own = ((_cfg().get(agent) or {}).get("path") or "").strip()
     if own and Path(own).is_file():
         return own
     home = Path.home()
     local = os.environ.get("LOCALAPPDATA", str(home / "AppData" / "Local"))
     roaming = os.environ.get("APPDATA", str(home / "AppData" / "Roaming"))
-    cands: list[str] = []
-    if agent == "codex":
-        cands += sorted(glob.glob(os.path.join(local, "OpenAI", "Codex", "bin", "*", "codex.exe")),
-                        key=os.path.getmtime, reverse=True)
-        cands += [shutil.which("codex") or ""]
-    elif agent == "agy":
-        # Google's own installer puts it in ~/.local/bin; winget keeps it in its package folder
-        cands += [str(home / ".local" / "bin" / "agy.exe"), str(home / ".local" / "bin" / "agy")]
-        cands += glob.glob(os.path.join(local, "Microsoft", "WinGet", "Packages", "Google.AntigravityCLI*", "agy.exe"))
-        cands += glob.glob(os.path.join(local, "Microsoft", "WinGet", "Links", "agy.exe"))
-        cands += [shutil.which("agy") or ""]
-    else:
-        cands += [str(home / ".local" / "bin" / "claude.exe"), str(home / ".local" / "bin" / "claude")]
-        packaged = glob.glob(os.path.join(local, "Packages", "AnthropicPBC.Claude_*", "LocalCache", "Roaming",
-                                          "Claude", "claude-code", "*", "*", "claude.exe"))
-        packaged += glob.glob(os.path.join(roaming, "Claude", "claude-code", "*", "*", "claude.exe"))
-        cands += sorted(packaged, key=_ver_key, reverse=True)
-        # a .bat wrapper may point Claude Code somewhere else (a local model server): only the npm shim is taken
-        found = shutil.which("claude") or ""
-        cands += [found if not found.lower().endswith(".bat") else ""]
-    return next((c for c in cands if c and Path(c).is_file()), "")
+    found = next((c for c in REGISTRY[agent].candidates(home, local, roaming) if c and Path(c).is_file()), "")
+    return _unshim(found)
+
+
+_SHIM_EXE = re.compile(r'"%~?dp0%?\\?([^"%]+?\.exe)"', re.I)
+
+
+def _unshim(path: str) -> str:
+    """An npm .cmd shim that only starts the program's own .exe ("%dp0%\\node_modules\\...\\claude.exe" %*): the
+    .exe itself. Started through the shim, cmd.exe reads the command line: an argument with a line break ends it there
+    (measured 2026-12-15: a sub-agent prompt with a blank line dropped --output-format, --tools and --permission-mode
+    after it), and %, ^, & in a prompt are cmd syntax. A shim that runs node or anything else stays as it is."""
+    if not path.lower().endswith(".cmd"):
+        return path
+    try:
+        m = _SHIM_EXE.search(Path(path).read_text(encoding="utf-8", errors="replace")[:4000])
+    except OSError:
+        return path
+    exe = Path(path).parent / m.group(1).lstrip("\\") if m else None
+    return str(exe) if exe and exe.is_file() else path
 
 
 def child_env(agent: str = "") -> dict:
@@ -101,52 +89,32 @@ def child_env(agent: str = "") -> dict:
     env = {k: v for k, v in os.environ.items()
            if not (k.startswith(("CLAUDE", "ANTHROPIC_", "AIIQ_")) or k in ("CLAUDECODE",))}
     env["NO_COLOR"] = "1"
+    # the same Python and toolchain as this app's own commands (policy.minimal_env + the mobile toolchain): before,
+    # a coding agent got the bare system Python while the app's own models got the app's environment, so the agent
+    # spent requests installing pytest / fastapi the app already had (B11, 2026-12-15)
+    from . import policy
+    if policy.VENV_BIN:
+        parts = [p for p in env.get("PATH", "").split(os.pathsep) if p and p.rstrip("\\/") != policy.VENV_BIN]
+        env["PATH"] = os.pathsep.join([policy.VENV_BIN, *parts])
+        env["VIRTUAL_ENV"] = sys.prefix
+    try:
+        from .tools import mobile
+        mobile.add_to_run_env(env)
+    except Exception:  # noqa: BLE001 - optional
+        pass
+    env.setdefault("PYTHONUTF8", "1")
+    env.setdefault("PYTHONIOENCODING", "utf-8")
     # the app's tools on the MCP bridge (a team or a long browser check) may run for many minutes
     env.setdefault("MCP_TOOL_TIMEOUT", "3600000")
-    if agent == "claude" and (_cfg().get("claude") or {}).get("auth") == "api_key":
-        # Claude Code on the Anthropic API key saved in Settings > Providers (billed by the API), for a computer
-        # where Claude Code is not signed in with a subscription. The key goes only into the child's environment.
-        from .config import get_secret
-        if key := get_secret("anthropic_api_key"):
-            env["ANTHROPIC_API_KEY"] = key
+    if agent in REGISTRY:
+        REGISTRY[agent].child_env(env, _cfg().get(agent) or {})
     return env
 
 
-def _codex_home() -> Path:
-    return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
 
 
-def codex_models() -> tuple[list[dict], str, str]:
-    """(models, default model, default effort) from Codex's own model cache and config. Sign-in files are not read."""
-    home = _codex_home()
-    models: list[dict] = []
-    try:
-        data = json.loads((home / "models_cache.json").read_text(encoding="utf-8"))
-        rows = data.get("models") if isinstance(data, dict) else data
-        for m in sorted(rows or [], key=lambda m: m.get("priority", 99)):
-            if not isinstance(m, dict) or not m.get("slug"):
-                continue
-            efforts = [e.get("effort") if isinstance(e, dict) else e for e in m.get("supported_reasoning_levels") or []]
-            models.append({"id": m["slug"], "name": m.get("display_name") or m["slug"],
-                           "context": m.get("context_window") or m.get("max_context_window"),
-                           "efforts": [e for e in efforts if e], "default_effort": m.get("default_reasoning_level"),
-                           "description": (m.get("description") or "")[:200]})
-    except (OSError, ValueError):
-        pass
-    model = effort = ""
-    try:
-        conf = tomllib.loads((home / "config.toml").read_text(encoding="utf-8"))
-        model, effort = str(conf.get("model") or ""), str(conf.get("model_reasoning_effort") or "")
-    except (OSError, ValueError):
-        pass
-    return models, model, effort
 
 
-def claude_default() -> str:
-    try:
-        return str(json.loads((Path.home() / ".claude" / "settings.json").read_text(encoding="utf-8")).get("model") or "")
-    except (OSError, ValueError):
-        return ""
 
 
 async def _run_short(argv: list[str], timeout: float = 15, agent: str = "") -> tuple[int, str]:
@@ -160,13 +128,26 @@ async def _run_short(argv: list[str], timeout: float = 15, agent: str = "") -> t
         return -1, str(e) or "timeout"
 
 
+_INFLIGHT: dict = {}
+
+
 async def info(force: bool = False) -> dict:
-    """Both agents: found or not, path, version, sign-in state (as the program reports it), models."""
+    """All agents: found or not, path, version, sign-in state (as the program reports it), models."""
     if not force and _CACHE["data"] and time.time() - _CACHE["at"] < 60:
         return _CACHE["data"]
+    # The picker refreshes each agent's list on its own (three requests at once): they share one check
+    if (task := _INFLIGHT.get("task")) and not task.done():
+        return await asyncio.shield(task)
+    task = asyncio.ensure_future(_info())
+    _INFLIGHT["task"] = task
+    return await asyncio.shield(task)
+
+
+async def _info() -> dict:
     cfg = _cfg()
-    out: dict = {}
-    for agent in AGENTS:
+
+    async def one(agent: str) -> dict:
+        # 2026-12-15: the three programs are asked at the same time (one after another took ~17 s at start)
         path = find(agent)
         row: dict = {"id": agent, "name": NAMES[agent], "found": bool(path), "path": path,
                      **{k: (cfg.get(agent) or {}).get(k, d) for k, d in (("enabled", False), ("model", ""),
@@ -174,36 +155,52 @@ async def info(force: bool = False) -> dict:
         if path:
             code, ver = await _run_short([path, "--version"])
             row["version"] = ver.splitlines()[-1][:80] if code == 0 and ver else ""
-            if agent == "codex":
-                code, st = await _run_short([path, "login", "status"])
-                row["login"] = st.splitlines()[-1][:120] if st else ""
-                row["signed_in"] = code == 0 and "not logged" not in st.lower()
-                row["models"], row["default_model"], row["default_effort"] = codex_models()
-                order = ["minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
-                row["efforts"] = sorted({e for m in row["models"] for e in m["efforts"]},
-                                        key=lambda e: order.index(e) if e in order else 99)
-            elif agent == "agy":
-                row["efforts"], row["default_model"] = AGY_EFFORTS, ""
-                code, st = await _run_short([path, "models"], 40)
-                row["signed_in"] = code == 0 and "sign in" not in st.lower()
-                row["login"] = "" if row["signed_in"] else st.splitlines()[-1][:160] if st else ""
-                row["models"] = agy_models(st) if row["signed_in"] else []
-                if row["signed_in"]:
-                    code, us = await _run_short([path, "usage"], 40)
-                    row["usage"] = us[-1500:] if code == 0 else ""
-            else:
-                row["models"], row["default_model"], row["efforts"] = CLAUDE_MODELS, claude_default(), CLAUDE_EFFORTS
-                row["auth"] = (cfg.get("claude") or {}).get("auth") or "login"
-                code, st = await _run_short([path, "auth", "status"], agent="claude")
-                try:
-                    a = json.loads(st[st.index("{"):])
-                    row["signed_in"] = bool(a.get("loggedIn"))
-                    row["login"] = a.get("authMethod") or ""
-                except ValueError:
-                    row["signed_in"], row["login"] = None, st[-120:]
-        out[agent] = row
+            await REGISTRY[agent].probe(path, row, _run_short)
+        return row
+
+    rows = await asyncio.gather(*(one(a) for a in AGENTS))
+    out: dict = dict(zip(AGENTS, rows))
     _CACHE.update(at=time.time(), data=out)
+    _disk_save(out)
     return out
+
+
+def _disk_file() -> Path:
+    from .config import DATA_DIR
+    return DATA_DIR / "external_agents_cache.json"
+
+
+def _disk_save(data: dict) -> None:
+    """The last check on disk: the next start lists the agents at once (2026-12-15: the picker showed no
+    subscription agent for the first seconds after start, until the three programs had answered)."""
+    try:
+        _disk_file().write_text(json.dumps({"at": time.time(), "data": data}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _disk_load() -> None:
+    """Once per process, before the first live check: the last check of the previous run. Its time is kept at 0,
+    so the next info() asks the programs again (the background check at start does)."""
+    if _CACHE.get("disk_tried"):
+        return
+    _CACHE["disk_tried"] = True
+    try:
+        data = json.loads(_disk_file().read_text(encoding="utf-8")).get("data")
+        if isinstance(data, dict) and not _CACHE["data"]:
+            _CACHE.update(data={a: r for a, r in data.items() if a in AGENTS and isinstance(r, dict)}, at=0.0)
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
+def _invalidate() -> None:
+    """A sign-in or sign-out changed the state: the memory and the disk copy are dropped, asked again."""
+    _CACHE["data"] = None
+    _CACHE["disk_tried"] = True
+    try:
+        _disk_file().unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 def enabled() -> list[str]:
@@ -211,54 +208,53 @@ def enabled() -> list[str]:
     return [a for a in AGENTS if (cfg.get(a) or {}).get("enabled") and find(a)]
 
 
+_NAMED = re.compile(r"\b(" + "|".join(ad.named for ad in REGISTRY.values() if ad.named) + r")\b", re.I)
+
+
+def named_in(text: str) -> bool:
+    """The request names one of the subscription agents (the external group opens without a need_tools round)."""
+    return bool(_NAMED.search(text or ""))
+
+
+def prompt_section() -> str:
+    """What every app model (local or cloud) is told about the subscription agents the user switched on: which ones,
+    where the program is, its model, and how to reach it. Empty when none is on. Built from the settings and the
+    last check only (no program is started here), so the text stays the same between requests."""
+    on = enabled()
+    if not on:
+        return ""
+    cfg, seen = _cfg(), cached()
+    lines = []
+    for a in on:
+        row, c = seen.get(a) or {}, cfg.get(a) or {}
+        bits = [f"path {find(a)}"]
+        if row.get("version"):
+            bits.append(f"version {row['version']}")
+        bits.append(f"model {c.get('model') or row.get('default_model') or 'its default'}")
+        if row.get("signed_in") is False:
+            bits.append("NOT signed in (the user signs in under Settings > Providers > Subscription agents)")
+        lines.append(f"- {a} = {NAMES[a]}: " + ", ".join(bits))
+    return ("# Subscription agents on this computer (switched on by the user)\n" + "\n".join(lines) + "\n"
+            "Reach them with the external_agent tool (agent=codex|claude|agy, mode=read or write, wait=false for "
+            "background work): it runs the program in the task folder on the user's own subscription and returns its "
+            "answer. Use one when the user asks for it by name, for a second opinion / review, or for a part of the "
+            "work you hand off. Do not start these programs with run yourself (no login, no interactive screen) - "
+            "external_agent sets the right flags, approvals and output capture.")
+
+
 def build(agent: str, prompt: str, cwd: str, write: bool, model: str = "", effort: str = "",
-          out_file: str = "") -> list[str]:
-    """The command line for one non-interactive run. Read-only by default; write lets it edit files in cwd only."""
-    path = find(agent)
+          out_file: str = "", structured: bool = False) -> list[str]:
+    """The command line for one non-interactive run. Read-only by default; write lets it edit files in cwd only.
+    structured: JSON output with the answer and the token usage (read by the adapter's sub_line)."""
     cfg = _cfg().get(agent) or {}
-    model = (model or cfg.get("model") or "").strip()
-    effort = (effort or cfg.get("effort") or "").strip()
-    prompt = prompt[:MAX_PROMPT]
-    if agent == "codex":
-        argv = [path, "exec", "--skip-git-repo-check", "--ephemeral", "--color", "never",
-                "-s", "workspace-write" if write else "read-only", "-C", cwd]
-        if out_file:
-            argv += ["-o", out_file]
-        if model:
-            argv += ["-m", model]
-        if effort:
-            argv += ["-c", f'model_reasoning_effort="{effort}"']
-        return argv + [prompt]
-    if agent == "agy":
-        argv = [path, "-p", prompt, "--output-format", "text"]
-        if write:  # read: the default mode (in print mode a permission ask is refused); plan mode only writes a plan
-            argv += ["--dangerously-skip-permissions"]
-        if model:
-            argv += ["--model", model]
-        if effort:
-            argv += ["--effort", effort]
-        return argv
-    argv = [path, "-p", prompt, "--output-format", "text", "--no-session-persistence",
-            "--tools", WRITE_TOOLS if write else READ_TOOLS]
-    argv += ["--permission-mode", "acceptEdits"] if write else []
-    if model:
-        argv += ["--model", model]
-    if effort:
-        argv += ["--effort", effort]
-    return argv
+    return REGISTRY[agent].sub_argv(find(agent), prompt[:MAX_PROMPT], cwd, write,
+                                    (model or cfg.get("model") or "").strip(), (effort or cfg.get("effort") or "").strip(),
+                                    out_file, structured)
 
 
-def result_text(agent: str, info, out_file: str = "") -> str:
-    """The agent's final answer: Codex writes it to a file; Claude Code prints it (its stdout lines)."""
-    if agent == "codex" and out_file:
-        try:
-            text = Path(out_file).read_text(encoding="utf-8", errors="replace").strip()
-            if text:
-                return text
-        except OSError:
-            pass
-    lines = [ln for ln in info.tail if not ln.startswith("[stderr]")] if agent in ("claude", "agy") else list(info.tail)
-    return "\n".join(lines).strip()
+def result_text(agent: str, info, out_file: str = "", acc: dict | None = None) -> str:
+    """The agent's final answer (what its JSON said, its output tail, or the answer file Codex writes)."""
+    return REGISTRY[agent].sub_result(info, out_file, acc)
 
 
 async def test(agent: str, model: str = "", effort: str = "") -> dict:
@@ -273,21 +269,18 @@ async def test(agent: str, model: str = "", effort: str = "") -> dict:
     t0 = time.monotonic()
     code, out = await _run_short(argv, 180, agent)
     ms = int((time.monotonic() - t0) * 1000)
-    reply = ""
-    if agent == "codex":
-        try:
-            reply = Path(out_file).read_text(encoding="utf-8", errors="replace").strip()
-        except OSError:
-            pass
-    else:
-        reply = out.strip()
+    try:  # a program that writes its answer to a file (Codex -o), else its output
+        reply = Path(out_file).read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        reply = ""
+    reply = reply or out.strip()
     shutil.rmtree(tmp, ignore_errors=True)
     ok = code == 0 and "OK" in reply.upper()[:40]
     return {"ok": ok, "ms": ms, "reply": reply[:200], "error": "" if ok else (out[-600:] or f"exit {code}")}
 
 
 # ---- As the chat's main model (agents/external_main.py) -------------------------------------------------------------
-MAIN_PIDS = {"codex-cli": "codex", "claude-code": "claude", "antigravity-cli": "agy"}
+MAIN_PIDS = {ad.pid: a for a, ad in REGISTRY.items()}
 PID_OF = {v: k for k, v in MAIN_PIDS.items()}
 
 
@@ -305,6 +298,8 @@ def ready(row: dict) -> bool:
 
 
 def cached() -> dict:
+    if not _CACHE["data"]:
+        _disk_load()
     return _CACHE["data"] or {}
 
 
@@ -335,7 +330,7 @@ def picker_models(pid: str) -> dict:
         # and see pictures (Codex gets them with -i, Claude Code / Antigravity open the copy in the folder)
         # measured from Claude Code's own modelUsage.contextWindow (2026-12-14): haiku / sonnet / opus resolve to the
         # 5.5 models with a 1M window; others (Fable) show the window only after a run here records it
-        known = 1_000_000 if agent == "claude" and re.fullmatch(r"(?:claude-)?(?:opus|sonnet|haiku)(?:-5-5)?", m["id"]) else None
+        known = REGISTRY[agent].models_known_window(m["id"])
         models.append({"id": m["id"], "name": m.get("name") or m["id"],
                        "context": m.get("context") or seen.get(m["id"]) or known,
                        "tools": True, "vision": True, "thinking": True, "can_think": False, "agent": agent,
@@ -344,45 +339,13 @@ def picker_models(pid: str) -> dict:
             "error": None if models else "not signed in", "code": None if models else "unavailable"}
 
 
+
+
+
+
 def main_argv(agent: str, model: str, effort: str, mode: str, cwd: str, bridge, resume: str, system: str) -> list[str]:
-    """The command line of one main-model turn; the prompt goes to stdin (no command line length limit)."""
-    from . import agent_bridge
-    path = find(agent)
-    if agent == "codex":
-        sandbox = "danger-full-access" if mode == "full" else "workspace-write"
-        argv = [path, "exec"] + (["resume", resume] if resume else []) + [
-            "--json", "--skip-git-repo-check", "-c", f'sandbox_mode="{sandbox}"', "-c", 'approval_policy="never"']
-        if mode == "auto":
-            argv += ["-c", "sandbox_workspace_write.network_access=true"]
-        if not resume:
-            argv += ["-C", cwd]
-        if model:
-            argv += ["-m", model]
-        if effort and effort not in ("off", "on"):
-            argv += ["-c", f'model_reasoning_effort="{effort}"']
-        return argv + agent_bridge.codex_config(bridge) + ["-"]
-    if agent == "agy":
-        argv = [path, "-p", "--output-format", "stream-json"]  # MCP: agent_bridge.agy_register + agy_env
-        argv += ["--dangerously-skip-permissions"] if mode == "full" else ["--mode", "auto" if mode == "auto" else "accept-edits"]
-        if resume:
-            argv += ["--conversation", resume]
-        if model:
-            argv += ["--model", model]
-        if effort and effort not in ("off", "on", "minimal"):
-            argv += ["--effort", effort]
-        return argv
-    perm = {"full": "bypassPermissions", "auto": "acceptEdits"}.get(mode, "default")
-    argv = [path, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-            "--mcp-config", agent_bridge.claude_mcp_config(bridge), "--strict-mcp-config",
-            "--permission-mode", perm, "--permission-prompt-tool", f"mcp__{agent_bridge.SERVER}__{agent_bridge.APPROVE}",
-            "--allowedTools", f"mcp__{agent_bridge.SERVER}", "--append-system-prompt", system]
-    if resume:
-        argv += ["--resume", resume]
-    if model:
-        argv += ["--model", model]
-    if effort and effort not in ("off", "on", "minimal"):
-        argv += ["--effort", effort]
-    return argv
+    """The command line of one main-model turn (the adapter's; prompt on stdin or after -p, see prompt_via)."""
+    return REGISTRY[agent].main_argv(find(agent), model, effort, mode, cwd, bridge, resume, system)
 
 
 # ---- Sign in / out from the app (Settings > Providers > Subscription agents) ----------------------------------------
@@ -390,7 +353,6 @@ def main_argv(agent: str, model: str, effort: str, mode: str, cwd: str, bridge, 
 # it the code the user pastes. Passwords are typed on OpenAI's / Anthropic's own page, never in this app.
 LOGINS: dict[str, dict] = {}
 _URL = re.compile(r"https://\S+")
-_CODE = re.compile(r"\b[A-Z0-9]{4}-[A-Z0-9]{4,5}\b")
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
@@ -402,21 +364,8 @@ async def login_start(agent: str, remote: bool) -> dict:
         return {"ok": False, "error": "not found"}
     for old in [k for k, v in LOGINS.items() if v["agent"] == agent and v["state"] == "running"]:
         await login_cancel(old)
-    if agent == "agy":
-        if remote:
-            return {"ok": False, "error": "remote", "agent": agent}
-        # Antigravity signs in only in its own terminal screen: a console window opens on this computer
-        subprocess.Popen(["cmd", "/c", "start", "Antigravity CLI", path], env=child_env(""),
-                         creationflags=0x08000000 if os.name == "nt" else 0)
-        lid = os.urandom(6).hex()
-        LOGINS[lid] = {"id": lid, "agent": agent, "state": "console", "url": "", "code": "", "paste": False,
-                       "remote": False, "out": "", "proc": None, "started": time.time()}
-        _CACHE["data"] = None
-        return {"ok": True, **login_view(lid)}
-    if agent == "codex":
-        argv = [path, "login"] + (["--device-auth"] if remote else [])
-    else:
-        argv = [path, "auth", "login", "--claudeai"]
+    ad = REGISTRY[agent]
+    argv = ad.login_argv(path, remote)
     env = child_env("")
     if remote:
         env["BROWSER"] = "none"  # the page opens on the user's device, not on this computer
@@ -424,7 +373,8 @@ async def login_start(agent: str, remote: bool) -> dict:
                                                 stderr=asyncio.subprocess.STDOUT, env=env,
                                                 creationflags=0x08000000 if os.name == "nt" else 0)
     lid = os.urandom(6).hex()
-    item = {"id": lid, "agent": agent, "state": "running", "url": "", "code": "", "paste": agent == "claude",
+    item = {"id": lid, "agent": agent, "state": "running", "url": "", "code": "",
+            "paste": ad.login_paste(remote),
             "remote": remote, "out": "", "proc": proc, "started": time.time()}
     LOGINS[lid] = item
 
@@ -435,11 +385,11 @@ async def login_start(agent: str, remote: bool) -> dict:
             item["out"] = buf[-4000:]
             if not item["url"] and (m := _URL.search(buf)):
                 item["url"] = m.group(0).rstrip(".,)")
-            if agent == "codex" and not item["code"] and (m := _CODE.search(buf)):
+            if ad.login_code and not item["code"] and (m := ad.login_code.search(buf)):
                 item["code"] = m.group(0)
         code = await proc.wait()
         item["state"] = "done" if code == 0 else ("cancelled" if item["state"] == "cancelling" else "failed")
-        _CACHE["data"] = None  # the sign-in state changed: asked again
+        _invalidate()  # the sign-in state changed: asked again
         _FOUND.clear()
 
     item["task"] = asyncio.create_task(pump())
@@ -447,6 +397,8 @@ async def login_start(agent: str, remote: bool) -> dict:
         if item["url"] or item["state"] != "running":
             break
         await asyncio.sleep(0.25)
+    if item["state"] == "failed" and not remote and not item["url"] and ad.login_fallback(path, child_env("")):
+        item["state"] = "console"  # an older program without a sign-in command: its own screen opened
     return {"ok": True, **login_view(lid)}
 
 
@@ -492,14 +444,8 @@ async def logout(agent: str) -> dict:
     path = find(agent)
     if not path:
         return {"ok": False, "error": "not found"}
-    if agent == "agy":
-        # Antigravity has no sign-out command: its own screen opens on this computer, where /logout signs out
-        subprocess.Popen(["cmd", "/c", "start", "Antigravity CLI", path], env=child_env(""),
-                         creationflags=0x08000000 if os.name == "nt" else 0)
-        _CACHE["data"] = None
-        return {"ok": True, "console": True}
-    code, out = await _run_short([path, "logout"] if agent == "codex" else [path, "auth", "logout"], 30)
-    _CACHE["data"] = None
+    code, out = await _run_short(REGISTRY[agent].logout_argv(path), 30)
+    _invalidate()
     return {"ok": code == 0, "output": out[-400:]}
 
 
@@ -535,133 +481,34 @@ def plan_note(agent: str, **values) -> None:
         pass
 
 
-def agy_models(text: str) -> list[dict]:
-    """Model ids from `agy models` (one per line; headers and blank lines skipped)."""
-    out = []
-    for ln in text.splitlines():
-        ln = ln.strip().lstrip("-*• ").strip()
-        if not ln or ln.endswith(":") or ln.lower().startswith(("fetching", "available", "error", "usage")):
-            continue
-        mid = ln.split()[0].strip("`")
-        if re.fullmatch(r"[\w.:/-]{3,80}", mid):
-            out.append({"id": mid, "name": ln[:80], "efforts": AGY_EFFORTS})
-    return out
 
 
 async def agy_quota() -> dict:
-    """The Google plan's weekly use from `agy usage` ("Gemini Models<TAB>Weekly Limit Remaining<TAB>97%<TAB>..."):
-    Antigravity reports only the weekly window."""
-    path = find("agy")
-    if not path:
-        return {}
-    code, out = await _run_short([path, "usage"], 40)
-    m = re.search(r"Weekly[^\n]*?(\d+(?:\.\d+)?)%\s*(\S+)?", out or "") if code == 0 else None
-    if not m:
-        return {}
-    res = {"quota_week": 100 - float(m.group(1))}
-    try:  # the reset time follows the percentage ("2026-12-21T10:17:58Z")
-        from datetime import datetime
-        res["reset_week"] = datetime.fromisoformat((m.group(2) or "").replace("Z", "+00:00")).timestamp()
-    except ValueError:
-        pass
-    return res
+    return await REGISTRY["agy"].quota(_run_short, find)
 
 
-def codex_quota() -> dict:
-    """Codex's plan windows from the newest `token_count` in its own session logs: every Codex use counts there
-    (this app, the Codex app, a terminal), so the quota screen follows the real plan without asking the server."""
-    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "sessions"
-    files = sorted(glob.glob(str(home / "**" / "rollout-*.jsonl"), recursive=True), key=os.path.getmtime,
-                   reverse=True)[:5]
-    for f in files:
-        last = ""
-        try:
-            with open(f, encoding="utf-8", errors="replace") as fh:
-                for line in fh:
-                    if '"rate_limits"' in line and '"used_percent"' in line:
-                        last = line
-        except OSError:
-            continue
-        if not last:
-            continue
-        try:
-            lim = ((json.loads(last).get("payload") or {}).get("rate_limits")) or {}
-        except ValueError:
-            continue
-        out, now = {}, time.time()
-        for key, name in (("primary", "5h"), ("secondary", "week")):
-            w = lim.get(key) or {}
-            if w.get("used_percent") is None:
-                continue
-            reset = w.get("resets_at")
-            # a window whose reset time has passed starts again from zero
-            out[f"quota_{name}"] = 0.0 if reset and reset < now else float(w["used_percent"])
-            out[f"reset_{name}"] = reset if reset and reset >= now else None
-        return out
-    return {}
 
 
 async def claude_quota() -> dict:
-    """Claude Code reports its plan windows (rate_limit_event) only inside a request: a one-word request with its
-    smallest model is started and stopped as soon as that event arrives (the button "Sync" on the quota screen)."""
-    path = find("claude")
-    if not path or (_cfg().get("claude") or {}).get("auth") == "api_key":
-        return {}
-    argv = [path, "-p", ".", "--output-format", "stream-json", "--verbose", "--model", "haiku",
-            "--tools", "", "--no-session-persistence", "--strict-mcp-config"]
-    try:
-        proc = await asyncio.create_subprocess_exec(*argv, stdin=asyncio.subprocess.DEVNULL,
-                                                    stdout=asyncio.subprocess.PIPE,
-                                                    stderr=asyncio.subprocess.DEVNULL, env=child_env("claude"),
-                                                    cwd=str(Path.home()),
-                                                    creationflags=0x08000000 if os.name == "nt" else 0)
-    except OSError:
-        return {}
-    out: dict = {}
-    try:
-        async def read():
-            async for raw in proc.stdout:
-                try:
-                    ev = json.loads(raw)
-                except ValueError:
-                    continue
-                if ev.get("type") == "rate_limit_event":
-                    info_ = ev.get("rate_limit_info") or {}
-                    for k, w in (info_.get("unifiedWindows") or {}).items():
-                        if not isinstance(w, dict) or not isinstance(w.get("utilization"), (int, float)):
-                            continue
-                        name = "5h" if "five" in k else "week" if "seven" in k and "opus" not in k \
-                            and "sonnet" not in k else ""
-                        if name:
-                            u = w["utilization"]
-                            out[f"quota_{name}"] = u * 100 if u <= 1 else u
-                            out[f"reset_{name}"] = w.get("resetsAt")
-                    return
-                if ev.get("type") == "result":
-                    return
-        await asyncio.wait_for(read(), 60)
-    except (asyncio.TimeoutError, OSError):
-        pass
-    finally:
-        if proc.returncode is None:
-            proc.kill()
-    return out
+    return await REGISTRY["claude"].quota(_run_short, find)
 
 
 _SYNCED = {"at": 0.0}
 
 
 async def sync_quota(claude: bool = False) -> dict:
-    """Reads the plans' windows from the programs themselves (Codex logs, `agy usage`; Claude Code only when asked,
-    it costs a tiny request) and keeps them in the plan file. At most once a minute without `claude`."""
+    """Reads the plans' windows from the programs themselves (Codex logs, `agy usage`; a program whose quota costs a
+    request - Claude Code - only when asked) and keeps them in the plan file. At most once a minute without `claude`."""
     if not claude and time.time() - _SYNCED["at"] < 60:
         return plan_load()
     _SYNCED["at"] = time.time()
     # only the agents switched on in Settings (a switched-off one is not shown, so it is not asked either)
-    if listed("codex") and (q := await asyncio.to_thread(codex_quota)):
-        plan_note("codex", **q)
-    if listed("agy") and (q := await agy_quota()):
-        plan_note("agy", **q)
-    if claude and listed("claude") and (q := await claude_quota()):
-        plan_note("claude", **q)
+    for a, ad in REGISTRY.items():
+        if not (claude or not ad.quota_costs_request) or not listed(a):
+            continue
+        q = await ad.quota(_run_short, find)
+        if not q and claude and hasattr(ad, "quota_probe"):  # the Sync button on a program without a free reading
+            q = await ad.quota_probe(_run_short, find)
+        if q:
+            plan_note(a, **q)
     return plan_load()

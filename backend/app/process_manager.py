@@ -264,11 +264,16 @@ class ProcessManager:
 
     async def start(self, argv: list[str], cwd: str, env: dict[str, str], owner: str = "user",
                     timeout: float | None = None, background: bool = False, label: str = "",
-                    hard_timeout: float | None = None, keep_for: float | None = None) -> ProcInfo:
+                    hard_timeout: float | None = None, keep_for: float | None = None,
+                    line_fn=None) -> ProcInfo:
+        """line_fn: turns each stdout line into the text shown and kept (None or "" drops it) - a program that
+        writes JSON events (a subscription CLI sub-agent) shows its readable part and keeps the rest itself."""
         self._sem = self._sem or asyncio.Semaphore(MAX_CONCURRENT)
         info = ProcInfo(id=uuid.uuid4().hex[:12], argv=argv, cwd=cwd, owner=owner, background=background,
                         label=" ".join(label.split())[:160])
         info.keep_for = keep_for
+        if line_fn:
+            info.__dict__["line_fn"] = line_fn
         finished = [k for k, p in self.procs.items() if p.state in TERMINAL]
         for k in finished[:max(0, len(finished) - KEEP_FINISHED)]:  # oldest first (insertion order)
             del self.procs[k]
@@ -326,7 +331,8 @@ class ProcessManager:
                 *frames, buf = buf.split(b"\r")
                 if frame := next((f for f in reversed(frames) if f.strip()), b""):
                     self._progress(info, clean_line(_decode(frame[-4000:])))
-            if len(buf) > 65536:  # a line that never ends: keep only its latest part
+            if len(buf) > (2 ** 24 if info.__dict__.get("line_fn") else 65536):
+                # a line that never ends: keep only its latest part (a JSON event stream's final result may be long)
                 self._line(info, name, _decode(buf[-4000:]))
                 buf = b""
         if buf.strip():
@@ -348,6 +354,11 @@ class ProcessManager:
     def _line(self, info: ProcInfo, name: str, line: str) -> None:
         info.last_output = time.monotonic()
         line = clean_line(line)
+        if name == "stdout" and (fn := info.__dict__.get("line_fn")):
+            try:
+                line = fn(line) or ""
+            except Exception:  # noqa: BLE001 - a line it cannot read is shown as it came
+                pass
         if not line.strip():
             return
         stored = f"[stderr] {line}" if name == "stderr" else line

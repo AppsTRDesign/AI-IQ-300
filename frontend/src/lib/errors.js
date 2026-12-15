@@ -10,6 +10,9 @@ const KNOWN = new Set([
 // A service test's raw error (search engines, maps, image and photo services answer in English, with HTTP codes)
 // -> one of the codes above (or svc_*), so the user reads it in the app's language; the raw text stays as detail.
 const SERVICE_RULES = [
+  // the browser could not reach this app at all (it was closed or restarting) - not the service: 2026-12-15 three video
+  // tests read "service did not answer" while the services were RUNNING
+  [/^(TypeError: )?(failed to fetch|networkerror when attempting to fetch resource\.?|load failed)$/i, "svc_app_down"],
   [/exceeded your current quota|quota|credit|billing|insufficient.?balance|limit reached|monthly limit/i, "quota"],
   [/\b429\b|rate.?limit|too many requests/i, "rate_limit"],
   [/blocked|bot check|captcha|anomaly|challenge/i, "svc_blocked"],
@@ -50,6 +53,30 @@ export function serviceError(t, message) {
   const code = hit ? hit[1] : "";
   const title = !code ? t("service_test_failed") : code.startsWith("svc_") ? t(code) : t(`err_${code}`);
   return { code, title, detail: raw };
+}
+
+// Notification channels answer from the backend in English (notifier.NotifyError): the user reads them in the
+// app's language; the raw text stays as detail.
+const NOTIFY_RULES = [
+  [/no device has turned on push/i, "nt_err_no_push_device"],
+  [/subscriptions have expired/i, "nt_err_push_expired"],
+  [/not a push subscription/i, "nt_err_push_bad"],
+  [/discord webhook url/i, "nt_err_discord_url"],
+  [/^discord \d+/i, "nt_err_discord"],
+  [/telegram bot token/i, "nt_err_telegram_setup"],
+  [/save the bot token first/i, "nt_err_telegram_token"],
+  [/^telegram:/i, "nt_err_telegram"],
+  [/choose an sms provider/i, "nt_err_sms_provider"],
+  [/phone number to send/i, "nt_err_sms_phone"],
+  [/infobip base url/i, "nt_err_infobip_url"],
+  [/save the .* credentials/i, "nt_err_sms_creds"],
+  [/osascript is missing|notify-send is missing/i, "nt_err_desktop_missing"],
+  [/toast failed/i, "nt_err_toast"],
+];
+export function notifyError(t, message) {
+  const raw = String(message || "");
+  const hit = NOTIFY_RULES.find(([re]) => re.test(raw));
+  return hit ? t(hit[1]) : raw;
 }
 
 export function errorText(t, code, message) {

@@ -72,6 +72,8 @@ RUN_DIR: Path | None = None  # runs/<id>: state.json, AI IQ's data (_aiiq) and i
 # FINDINGS4: --keep-mcp github,... keeps these MCP servers of the user's AI IQ settings (with their sign-in from the
 # user's secrets, copied into the run's app data and removed at the end; the values are scrubbed from the run folder)
 KEEP_MCP: list[str] = []
+MODELS_OF_RUN: list[str] = []
+EFFORT = ""  # --effort: one reasoning effort for every model on both sides (subscription CLIs: their own flag)
 MCP_SECRETS: list[str] = []
 _SITE: dict = {}
 
@@ -434,6 +436,9 @@ def ends_with_question(text: str) -> bool:
 
 
 # ---------------------------------------------------------------------------------------------------------- AI IQ
+from cli_native import CLI_PIDS, aiiq_usage  # noqa: E402 - B11 (subscription CLI main models)
+
+
 class AIIQ:
     name = "ai-iq-300"
 
@@ -454,14 +459,16 @@ class AIIQ:
         # no real key on disk: the proxy puts the key of the run on every request (bench_proxy /_ctl/keys)
         (self.data / "secrets.json").write_text(json.dumps({f"{pid}_api_key": PLACEHOLDER_KEY for pid in providers}),
                                                 encoding="utf-8")
-        for pid in providers:
+        self.cli = {pid for pid in providers if pid in CLI_PIDS}  # B11: subscription CLIs, no proxy route
+        for pid in providers - self.cli:
             base = (settings["providers"].get(pid) or {}).get("base_url", "").rstrip("/")
             settings["providers"][pid]["base_url"] = proxy.route(f"aiiq-{pid}", base)
             settings["providers"][pid]["enabled"] = True
         settings.update({"permission_mode": "full", "cloud_fallback": False, "fallback_model": "", "rules": ""})
         settings["multi_model"] = {**settings.get("multi_model", {}), "enabled": False, "auto_switch": False,
                                    "delegate": False, "pool": [], "agents": {}}
-        settings["model_profiles"] = {}
+        # one effort for every model when the run asks for it (B11b: medium on both sides of the CLI comparison)
+        settings["model_profiles"] = {m: {"effort": EFFORT} for m in MODELS_OF_RUN} if EFFORT else {}
         settings["vision_model"] = ""
         # the same context window as every other agent: the RAM guard would make the window of a local model smaller
         # under memory pressure, and no other agent has one (a local model is loaded once, for one agent at a time)
@@ -498,7 +505,7 @@ class AIIQ:
             sys.exit(f"AI IQ 300 did not start; see {self.sp / 'app.log'}")
         self.version = httpx.get(f"{self.app}/api/health", timeout=5).json().get("version", "?")
         self.c = httpx.Client(timeout=120)
-        self.routes = {pid: settings["providers"][pid]["base_url"] for pid in providers}
+        self.routes = {pid: settings["providers"][pid]["base_url"] for pid in providers - self.cli}
 
     def check_config(self) -> None:
         """H4: before every task, the settings the run started with are still there - each provider of the run on and
@@ -579,6 +586,7 @@ class AIIQ:
                     "questions": int(ends_with_question(last.get("content") or "")),
                     "file_versions": w.versions, "net_cut": drop.info() if drop else None,
                     "agent_notes": [n for n in notes if n][:20], "proxy_id": None, "t0": t0,
+                    **({"usage": aiiq_usage(msgs)} if model.partition(":")[0] in CLI_PIDS else {}),
                     # X5: AI IQ's whole trace (turns, steps, app notes, how the task ended - closed_by) is kept next
                     # to the result; the data folder it came from is cleaned when the run ends
                     "_trace": {"runs": runs, "events": events, "messages": msgs}}
@@ -839,6 +847,10 @@ def one(agent, task, model, lang, rep, out: Path, proxy: Proxy, key_label: str, 
     recs = proxy.records(run["t0"] - 1, pid)
     cut_abs = (run["t0"] + run["net_cut"]["cut_at"]) if run.get("net_cut") and run["net_cut"].get("cut_at") else None
     run["net"] = net_summary(recs, cut_abs)
+    if u := run.get("usage"):  # B11: a subscription CLI does not go through the proxy - its own report counts
+        run["net"].update(prompt_tokens=int(u.get("input") or 0), completion_tokens=int(u.get("output") or 0),
+                          cached_tokens=int(u.get("cached") or 0), requests=int(u.get("model_calls") or 0),
+                          source="cli_usage")
     run["lang"] = lang
     # a command that stops processes by name hits every program of that name on the machine, not only its own
     run["kills_by_name"] = [json.dumps(st.get("args"), ensure_ascii=False)[:300] for st in run.get("steps") or []
@@ -963,10 +975,13 @@ def main() -> int:
                     help="give every Ollama model a fixed context window of this many tokens (a copy agb-<model>-<N>k)")
     ap.add_argument("--cooldown", type=float, default=0.0,
                     help="seconds of pause between two agents when they run one after another")
+    ap.add_argument("--effort", default="", help="reasoning effort for every model (low / medium / high): the app's "
+                    "model profile on the AI IQ side, the CLI's own flag on the native side; default: each one's own")
     ap.add_argument("--keep-mcp", default="", help="MCP servers of the user's AI IQ settings to keep (e.g. github); "
                     "default none")
     a = ap.parse_args()
-    global TIMEOUT_SCALE, COOLDOWN
+    global TIMEOUT_SCALE, COOLDOWN, EFFORT
+    EFFORT = a.effort.strip()
     KEEP_MCP[:] = [x.strip() for x in a.keep_mcp.split(",") if x.strip()]
     TIMEOUT_SCALE = a.timeout_scale
     COOLDOWN = max(0.0, a.cooldown)
@@ -978,11 +993,13 @@ def main() -> int:
     tasks = [BY_ID[i] for i in ids if not a.levels or str(BY_ID[i].level) in a.levels.split(",")]
     tasks.sort(key=lambda t: (t.level, ids.index(t.id)))  # easy to hard
     models = [m.strip() for m in a.models.split(",") if m.strip()]
+    MODELS_OF_RUN[:] = models
     langs = [x.strip() for x in a.langs.split(",") if x.strip()]
     ctx = {k: int(v) for k, v in (x.split("=") for x in a.ctx.split(",") if "=" in x)}
     providers = {m.partition(":")[0] for m in models}
     pcfg = app_settings()["providers"]
-    all_local = all((pcfg.get(p) or {}).get("local") or (pcfg.get(p) or {}).get("kind") == "ollama" for p in providers)
+    all_local = all((pcfg.get(p) or {}).get("local") or (pcfg.get(p) or {}).get("kind") == "ollama"
+                    or p in CLI_PIDS for p in providers)  # B11: a subscription CLI needs no key either
     sequential = a.sequential == "on" or (a.sequential == "auto" and all_local)
     if a.ollama_ctx and not a.dry_run:
         for i, m in enumerate(models):
@@ -1059,6 +1076,7 @@ def main() -> int:
                             models=list(dict.fromkeys((old.get("models") or []) + models)),
                             langs=langs, tasks=[t.id for t in tasks], reps=a.reps, timeout_scale=a.timeout_scale,
                             ctx=ctx, keys=len(keys), sequential=sequential, cooldown=COOLDOWN, finished=None, **({"note": a.note} if a.note else {}),
+                            **({"effort": EFFORT} if EFFORT else {}),
                             **({"code": {**(old.get("code") or {}), **dict(x.split("=", 1) for x in a.code if "=" in x)}}
                                if a.code else {}))
         for model in models:
@@ -1158,6 +1176,12 @@ def scrub_secrets(run: Path, keys: list[str]) -> list[str]:
 # Agents the runner can drive: key -> factory(proxy, args, providers, ctx). A new agent (opencode, ...) is one class
 # with the same interface as Cline (name, version, proxy_id, run, stop) and one line here; results land under
 # runs/<id>/results/<its name>/ and the report picks it up by itself.
+def _native(proxy, a, providers, ctx):
+    import cli_native
+    cli_native.br = sys.modules[__name__]
+    return cli_native.NativeCLI(proxy, providers, ctx)
+
+
 def _more(cls: str):
     """An agent of more_agents.py, built on this module (the running one, also when it runs as __main__)."""
     def make(proxy, a, providers, ctx):
@@ -1173,6 +1197,7 @@ AGENT_TYPES = {
     "opencode": _more("OpenCode"),
     "roo": _more("Roo"),
     "continue": _more("Continue"),
+    "native": _native,  # B11: a subscription CLI on its own (codex-cli: / claude-code: / antigravity-cli: models)
 }
 
 

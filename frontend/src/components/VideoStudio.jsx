@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ModuleNotice } from "./ModulesPane";
 import {
   Bot, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, FileAudio, Film, Image as ImageIcon, Loader2, Mic, Music2, Pause, Play,
   Plus, Redo2, RotateCcw, Send, SkipBack, Sparkles, Trash2, Type, Undo2, Upload, Wand2, X, ZoomIn, ZoomOut,
@@ -950,6 +951,7 @@ export default function VideoStudio() {
         <span className="font-semibold">{t("vs_title")}</span>
         <span className="hidden truncate font-mono text-[11px] text-subtle sm:inline">{project || tl.output}</span>
         <span className={`hidden text-[11px] sm:inline ${saved === "error" ? "text-danger" : "text-subtle"}`}>{t(`vs_${saved}`)}</span>
+        <ModuleNotice need="ffmpeg" className="ml-2 py-1" />
         {(aiBusy || agentRunning) && <span className="flex items-center gap-1 rounded-md bg-accent/10 px-1.5 py-0.5 text-[11px] text-accent"><Loader2 size={11} className="animate-spin" />{t("vs_ai_working")}</span>}
         <div className="ml-auto flex items-center gap-1">
           <button onClick={undo} className="rounded-lg p-1.5 text-muted hover:bg-hover" title={`${t("vs_undo")} (Ctrl+Z)`}><Undo2 size={16} /></button>

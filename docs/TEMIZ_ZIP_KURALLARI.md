@@ -1,0 +1,14 @@
+# Temiz zip kuralları / Clean zip rules
+
+Komut / command: `python docs/make_clean_zip.py [cikti.zip]` (varsayılan / default: `AI_IQ_300_v<VERSION>.zip` kökte)
+
+## Kurallar / Rules
+1. Zip kökü `AI IQ 300/` klasörüdür. / Zip root folder is `AI IQ 300/`.
+2. Kullanıcı geçmişi girmez: `data/`, `chat/`, `workspace/`. / No user history.
+3. İstisna: `data/wsl_env.json` korunur. / Exception: keep `data/wsl_env.json`.
+4. Nokta ile başlayan hiçbir klasör girmez (`.claude`, `.github`, `.playwright-mcp`, `.git` …). / No dot-folders.
+5. Girmez / excluded: `__pycache__`, `.pytest_cache`, `node_modules`, `venv/.venv`, eval `runs/` ve `reports/`, `*.zip`, `*.pyc`, `*.log`, `.env`, `settings.local.json`. İstisna: benchmark görev girdileri (`eval/agents-benchmark/tasks/`, `fixtures/`) içindeki `data/`, `reports/` ve `*.log` girer. / Exception: benchmark task inputs keep their `data/`, `reports/` and `*.log`.
+6. Tanıtım dosyaları girmez: kökteki `tanitim/` klasörü (tanıtım videoları, metinleri). / No promo files: the root `tanitim/` folder.
+7. Anahtar, token, şifre asla zipe girmez. / Never ship keys, tokens or passwords.
+8. Her düzeltme turundan sonra yeni temiz zip alınır. / Make a fresh clean zip after every fix round.
+9. Sürüm `VERSION` dosyasından okunur; önce `set_version.py` ile güncelle. / Version comes from `VERSION`.

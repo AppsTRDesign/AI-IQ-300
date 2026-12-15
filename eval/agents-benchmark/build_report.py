@@ -37,7 +37,10 @@ SLOTS = ["#00b894", "#f2a600", "#ee7fac"]  # slots 3-5 for an agent not named ab
 
 def colors_for(agents: list[str]) -> None:
     """A colour per agent: the two known ones keep theirs; new agents take the next free slot in order."""
-    free = [c for c in SLOTS if c not in COLOR.values()]
+    # free = palette colours no agent OF THIS REPORT uses (2026-12-15: counting every known agent left no slot, so a
+    # two-agent report with a new agent - native-cli - stopped with "more than 5 agents")
+    used = {COLOR[a] for a in agents if a in COLOR}
+    free = [c for c in [*SLOTS, COLOR["cline"]] if c not in used]
     for a in agents:
         if a not in COLOR:
             if not free:
@@ -667,7 +670,23 @@ def write_html(rows, models, agents, lang, svgs, out: Path) -> None:
 def texts_for(agents: list[str], sequential: bool) -> None:
     """Title and intro as the run really was: the agents in it, and whether they ran together or one after another."""
     names = [NAME[a] for a in agents]
-    if len(names) > 2:
+    # 2026-12-15: two-agent runs kept the first round's "AI IQ 300 vs Cline" whatever ran; the title names the agents
+    # of this run, and a subscription CLI run says what it compares (the same program alone and inside the app)
+    if "native-cli" in agents:
+        T["en"]["title"] = "CLI benchmark: each coding agent alone and inside AI IQ 300"
+        T["tr"]["title"] = "CLI karşılaştırması: her kodlama ajanı tek başına ve AI IQ 300 içinde"
+        T["en"]["intro"] = ("Each subscription coding agent (Claude Code, Codex CLI, Antigravity CLI) got the same task "
+                            "twice with the same model and effort: once on its own (Native CLI) and once as the main "
+                            "model of AI IQ 300 (with the app's tools over MCP). The two runs went one after another and "
+                            "the one that starts changes with every task. Nothing was corrected or retried: the first "
+                            "attempt is the result. Rules: METHODOLOGY.md.")
+        T["tr"]["intro"] = ("Her abonelik kodlama ajanı (Claude Code, Codex CLI, Antigravity CLI) aynı görevi aynı model "
+                            "ve çaba seviyesiyle iki kez aldı: bir kez tek başına (Native CLI), bir kez AI IQ 300'ün ana "
+                            "modeli olarak (uygulamanın araçları MCP ile). İki koşu sırayla yapıldı ve ilk başlayan her "
+                            "görevde değişti. Hiçbir şey düzeltilmedi ya da yeniden denenmedi: ilk deneme sonuçtur. "
+                            "Kurallar: METHODOLOGY.tr.md.")
+        return
+    if len(names) >= 2:
         T["en"]["title"] = "Agent benchmark: " + ", ".join(names[:-1]) + " and " + names[-1]
         T["tr"]["title"] = "Ajan karşılaştırması: " + ", ".join(names[:-1]) + " ve " + names[-1]
     if sequential:

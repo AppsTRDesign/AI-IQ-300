@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ModuleNotice } from "./ModulesPane";
 import {
   Archive, ArrowLeft, BellRing, Brain, ChevronRight, CircleCheck, Code2, Copy, Eye, EyeOff, Folder, FolderOpen, FolderPlus, Gauge,
   Globe, KeyRound, Laptop, Loader2, MonitorSmartphone, PanelLeft, PanelRight, Pencil, Play, Plus, RefreshCw, Server, Settings2, Sparkles,
@@ -12,7 +13,7 @@ import { FolderBrowser } from "./ProjectDialog";
 import { pickFolder } from "../lib/folders";
 import Markdown from "./Markdown";
 import { Button, Toggle, inputCls } from "./ui";
-import { bells, enablePush, notifyState, pushOn } from "../lib/notify";
+import { bells, enablePush, notifyState, pendingBell, pushOn } from "../lib/notify";
 
 // The Environment panel, laid out like Claude's: a short list on top (the workspace, its folder with a menu,
 // Instructions, Memory, Remote Control), then the context use and the files this chat made. Instructions, Memory and
@@ -715,7 +716,7 @@ function ServersSection({ list, reload }) {
     setBusy(""); reload();
   };
   if (!list) return <div className="py-1"><Loader2 size={14} className="animate-spin text-subtle" /></div>;
-  if (!list.length) return <p className="text-[12px] text-subtle">{t("env_no_servers")}</p>;
+  if (!list.length) return <><p className="text-[12px] text-subtle">{t("env_no_servers")}</p><ModuleNotice need="wsl" className="mt-2" /></>;
   return (
     <div>
       {list.map((s) => (
@@ -805,9 +806,11 @@ function RemoteToggle() {
 // This chat's bell: when a turn ends the app's server shows the operating system's own notification (Windows 10/11,
 // macOS, Linux) and pushes it to devices with push on - a phone in remote mode turns its push on with the bell.
 function BellToggle({ sid }) {
-  const [on, setOn] = useState(() => !!sid && bells.has(sid));
+  const [on, setOn] = useState(() => (sid ? bells.has(sid) : pendingBell.on));
   useEffect(() => {
-    if (!sid) { setOn(false); return; }
+    // a new chat has no id yet: the switch is remembered and applied when the chat is created (it was disabled)
+    if (!sid) { setOn(pendingBell.on); return; }
+    pendingBell.on = false;
     api.get("/api/notify/chats").then((r) => {
       bells.clear(); Object.keys(r.chats || {}).forEach((k) => bells.add(k));
       setOn(bells.has(sid));
@@ -815,6 +818,7 @@ function BellToggle({ sid }) {
   }, [sid]);
   const flip = async (v) => {
     setOn(v);
+    if (!sid) { pendingBell.on = v; return; }
     try {
       const r = await api.put(`/api/notify/chats/${sid}`, { on: v });
       bells.clear(); Object.keys(r.chats || {}).forEach((k) => bells.add(k));
@@ -824,7 +828,7 @@ function BellToggle({ sid }) {
       if (v && !here && !pushOn() && notifyState() !== "insecure") await enablePush(api).catch(() => {});
     } catch { setOn(!v); }
   };
-  return <span onClick={(e) => e.stopPropagation()}><Toggle checked={on} onChange={flip} disabled={!sid} /></span>;
+  return <span onClick={(e) => e.stopPropagation()}><Toggle checked={on} onChange={flip} /></span>;
 }
 
 export default function EnvironmentPanel({ mode = "dock" }) {

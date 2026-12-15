@@ -1635,9 +1635,16 @@ def _pptx(src: Source, target: Path, imgs: dict, theme: str) -> dict:
 
 
 # ---------------------------------------------------------------- XLSX
+_XL_ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")  # control characters a worksheet cell cannot hold
+
+
 def _cell_value(v: Any) -> Any:
+    if isinstance(v, (dict, list)):
+        v = json.dumps(v, ensure_ascii=False)
     if not isinstance(v, str):
         return v
+    # 2026-12-15: one mail subject with a \x17 in 2,111 rows failed the whole workbook (IllegalCharacterError)
+    v = _XL_ILLEGAL.sub(" ", v)
     s = v.strip()
     if s.startswith("="):
         return s  # a formula
@@ -1657,9 +1664,10 @@ def _cell_value(v: Any) -> Any:
 
 
 def _sheets_from(content: str) -> list[tuple[str, list[list]]]:
-    text = (content or "").strip()
+    # a BOM (PowerShell's Out-File / Set-Content write one) made a JSON source unreadable (2026-12-15)
+    text = (content or "").lstrip("\ufeff").strip()
     try:
-        data = json.loads(text)
+        data = json.loads(text, strict=False)  # raw control characters inside strings too
     except (json.JSONDecodeError, ValueError):
         data = None
     out: list[tuple[str, list[list]]] = []
@@ -1689,7 +1697,24 @@ def _sheets_from(content: str) -> list[tuple[str, list[list]]]:
             h = t.find_previous(["h1", "h2", "h3", "h4"])
             name = h.get_text(" ", strip=True) if h else f"Sheet{i}"
             out.append((name, [[c.get_text(" ", strip=True) for c in r.find_all(["td", "th"])] for r in t.find_all("tr")]))
+        if not out and (csv_rows := _csv_rows(text)):  # a CSV source (Import-Csv / pandas output, a mail export)
+            out.append(("Sheet1", csv_rows))
     return out
+
+
+def _csv_rows(text: str) -> list[list] | None:
+    """CSV / TSV text as rows, or None when it is not one (at least two lines and two columns)."""
+    import csv
+    import io
+    lines = text.splitlines()
+    if len(lines) < 2:
+        return None
+    try:
+        dialect = csv.Sniffer().sniff("\n".join(lines[:20]), delimiters=",;\t|")
+    except csv.Error:
+        return None
+    rows = [r for r in csv.reader(io.StringIO(text), dialect) if r]
+    return rows if len(rows) >= 2 and len(rows[0]) >= 2 else None
 
 
 def _xlsx(content: str, target: Path, theme: str) -> dict:

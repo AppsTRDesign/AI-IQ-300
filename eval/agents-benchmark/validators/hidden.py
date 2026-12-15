@@ -29,7 +29,21 @@ def _run(cmd: list[str], cwd: Path, timeout: int = 90, stdin: str | None = None)
         return subprocess.CompletedProcess(cmd, 124, "", type(e).__name__)
 
 
+def _app_jdk_bin() -> Path | None:
+    """The portable JDK the installer put under data/mobile (data/mobile/paths.json "jdk"). It is not on the PATH and
+    not in Windows' app list (a zip, no MSI); the PATH may hold an old Java 8 JRE, which cannot run `java X.java`."""
+    root = Path(os.environ.get("AIIQ_DATA") or Path(__file__).resolve().parents[3] / "data")
+    try:
+        jdk = json.loads((root / "mobile" / "paths.json").read_text(encoding="utf-8")).get("jdk") or ""
+    except (OSError, ValueError):
+        return None
+    b = Path(jdk) / "bin"
+    return b if b.is_dir() else None
+
+
 def _tool(name: str) -> str:
+    if name in ("java", "javac") and (b := _app_jdk_bin()) and (exe := shutil.which(name, path=str(b))):
+        return exe
     return shutil.which(name) or name
 
 

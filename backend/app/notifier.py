@@ -450,7 +450,10 @@ def chat_turn_finished(session: dict, status: str, text: str) -> None:
     body = " ".join(str(text or "").split())[:240] or (
         ("Tur bitti." if status == "ok" else "Tur tamamlanamadı.") if lang == "tr" else
         ("The turn finished." if status == "ok" else "The turn did not finish."))
-    chans = ["desktop"] + (["push"] if _subs() else [])
+    # the computer's own notification always (it needs no setup, also when the general notifications are off), push
+    # to devices that turned it on, and the channels switched on in Settings > Notifications (Telegram, Discord ...)
+    chans = list(dict.fromkeys(["desktop"] + (["push"] if _subs() else [])
+                               + [c for c in (config().get("channels") or []) if c in CHANNELS and c != "push"]))
     _fire(head, body, chans, url="/")
 
 

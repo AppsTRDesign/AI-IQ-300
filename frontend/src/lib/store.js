@@ -4,7 +4,7 @@ import { docKind, isAudio, isImage, isTextFile, isVideo, isWebPage } from "./fil
 // Static: the chat, settings and voice library import speech.js directly, so a dynamic import here split nothing off
 // and only made Vite warn on every build.
 import * as speech from "./speech";
-import { systemNotify, pushOn, bells } from "./notify";
+import { systemNotify, pushOn, bells, pendingBell } from "./notify";
 
 // The device's position for map searches (the browser asks the user's permission once; Wi-Fi/GPS through the OS).
 function answerLocation(id) {
@@ -72,6 +72,7 @@ export const useStore = create((set, get) => ({
   dict: cachedDict(loadPrefs().lang),
   settings: null,
   models: {},
+  cliAgents: [{ id: "codex", name: "Codex CLI" }, { id: "claude", name: "Claude Code" }, { id: "agy", name: "Antigravity CLI" }], // replaced by /api/external-agents/list
   modelStatus: null, // { model, state, message } for local model switching
   catalog: { skills: [], agents: [] },
   mcpTools: [], // [{name: "server/tool", description}] of the running MCP servers (the composer's # picker)
@@ -192,6 +193,7 @@ export const useStore = create((set, get) => ({
       api.patch("/api/settings", { language: lang }).then((s) => set((st) => ({ settings: { ...s, secrets: st.settings?.secrets } }))).catch(() => {});
     }
     get().loadModels().then(() => get().startSync());
+    api.get("/api/external-agents/list").then((l) => Array.isArray(l) && l.length && set({ cliAgents: l })).catch(() => {});
     get().loadCatalog();
     api.get("/api/processes").then((list) => set({ processes: Object.fromEntries(list.map((p) => [p.id, p])) }));
     if (projects[0]) set({ projectId: projects[0].id });
@@ -273,7 +275,12 @@ export const useStore = create((set, get) => ({
     const cur = get().currentModel();
     const all = Object.entries(get().models).sort(([, a], [, b]) => b.local - a.local)
       .flatMap(([pid, p]) => p.models.map((m) => `${pid}:${m.id}`));
-    if (!all.length || (cur && all.includes(cur))) return;
+    if (cur && all.includes(cur)) return;
+    if (!all.length) { // nothing usable: forget a remembered model of a provider that is off now
+      const stale = get().prefs.model;
+      if (stale && Object.keys(get().models).length && !get().models[stale.split(":")[0]]) get().setPref("model", "");
+      return;
+    }
     const [pid] = (cur || "").split(":");
     if (cur && get().models[pid]?.error) return; // provider temporarily down: keep the user's choice
     get().setPref("model", all[0]);
@@ -322,7 +329,12 @@ export const useStore = create((set, get) => ({
   },
   async refreshSettings() { set({ settings: await api.get("/api/settings") }); },
 
-  currentModel() { return get().prefs.model || get().settings?.active_model || ""; },
+  currentModel() {
+    const m = get().prefs.model || get().settings?.active_model || "";
+    // A model remembered from earlier whose provider is now off (or gone) is not offered: nothing asks for it
+    const models = get().models;
+    return m && Object.keys(models).length && !models[m.split(":")[0]] ? "" : m;
+  },
   async selectModel(model) {
     get().setPref("model", model);
     const pid = model.split(":")[0];
@@ -602,6 +614,10 @@ export const useStore = create((set, get) => ({
     if (get().sessionId) return get().sessionId;
     const { scope, projectId } = get();
     const s = await api.post("/api/sessions", { project_id: scope === "project" ? projectId : null });
+    if (pendingBell.on) { // the bell was switched on before the chat existed
+      pendingBell.on = false;
+      try { const r = await api.put(`/api/notify/chats/${s.id}`, { on: true }); Object.keys(r.chats || {}).forEach((k) => bells.add(k)); } catch { /* the toggle shows it off */ }
+    }
     set((st) => ({ sessionId: s.id, sessions: [s, ...st.sessions] }));
     return s.id;
   },
@@ -680,7 +696,7 @@ export const useStore = create((set, get) => ({
       const r = await api.post(`/api/sessions/${sid}/compress`, { model: get().currentModel() });
       get().dismiss(id);
       // a coding agent (Codex CLI / Claude Code / Antigravity) compacts its own session: its new size comes with the next answer
-      const msg = r.mode === "agent" ? t(r.agent === "claude" ? "ext_compressed_native" : "ext_compressed_summary")
+      const msg = r.mode === "agent" ? t((r.native ?? r.agent === "claude") ? "ext_compressed_native" : "ext_compressed_summary")
         : r.compressed ? t("compressed_result", { n: r.compressed, before: r.before, after: r.after }) : t("nothing_to_compress");
       get().notify(msg, r.compressed ? "ok" : "info");
       get().loadContext();

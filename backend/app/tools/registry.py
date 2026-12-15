@@ -163,12 +163,21 @@ def tool_schemas(names: set[str] | None = None, compact: bool = False, lean: boo
             for t in _pick(names)]
 
 
+# Other names models give a tool's main argument (2026-12-15: Claude Haiku sent external_agent `prompt=` instead of
+# `task=` three times and got "Empty task."). Used only when the main argument is missing and the tool has no
+# argument of that name.
+MAIN_ALIASES = ("prompt", "task", "query", "instruction", "instructions", "message", "input", "text", "content", "body")
+
+
 def split_args(name: str, arguments: dict) -> tuple[dict, str]:
     """Native call arguments -> (attribute args as strings, body) like the tag protocol."""
     spec = TOOLS[name]
     # 25b (2026-12-10): exactly the strings the tag protocol gives - a native True was "True", the tag's "true"
     args = {k: (v if isinstance(v, str) else json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list, bool))
                 else str(v)) for k, v in arguments.items() if v is not None}
+    if spec.main and not str(args.get(spec.main) or "").strip():
+        if k := next((k for k in MAIN_ALIASES if k not in spec.params and str(args.get(k) or "").strip()), None):
+            args[spec.main] = args.pop(k)
     body = args.pop(spec.main, "") if spec.main else ""
     data_file = re.search(r"\.(json|jsonl|ndjson|csv|tsv|txt|log)$|\.min\.", str(args.get("path") or ""), re.I)
     if name == "write_file" and body and "\n" not in body and body.count("\\n") >= 2 and len(body) > 80 \

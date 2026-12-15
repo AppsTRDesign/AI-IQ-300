@@ -79,7 +79,9 @@ def _speed_file():
 
 
 def _learn_speed(model: str, wait_ms: float, prompt_tokens: int) -> None:
-    if prompt_tokens < 1500 or wait_ms <= 0:
+    # 1000 (was 1500, 2026-12-15): with the prompt cache a cloud model's turns rarely read 1500 new tokens, so Settings >
+    # Models kept "Read / 1K" empty for them; below 1000 the connection time still dominates.
+    if prompt_tokens < 1000 or wait_ms <= 0 or not model:
         return  # a short prompt says little about reading speed (connection time dominates)
     per_k = wait_ms / prompt_tokens * 1000
     old = SPEED.get(model)

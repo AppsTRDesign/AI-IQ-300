@@ -101,6 +101,8 @@ async def lifespan(app: FastAPI):
     net = asyncio.create_task(netwatch.watch())  # internet drops / returns pushed to the UI; tasks wait and resume
     from .tools import wsl as _wsl
     sites = asyncio.create_task(_wsl.watch())  # WSL PHP sites stay reachable while the app runs
+    from .tools import searx_local
+    _bg(searx_local.warm())  # this app's own SearXNG (WSL / Docker) up before the first web research
     from .workflows import schedule as _wf_schedule
     flows = asyncio.create_task(_wf_schedule.watch())  # timed workflows (Workflow Studio) start on their own
     from . import remote
@@ -110,6 +112,7 @@ async def lifespan(app: FastAPI):
     await remote.stop()
     net.cancel()
     sites.cancel()
+    searx_local.stop()  # this app's WSL SearXNG ends with it (Docker's container is left to Docker)
     flows.cancel()
     from . import keepawake
     keepawake.release_all()  # Linux / macOS: the inhibitor child process ends with the app
@@ -424,6 +427,68 @@ def _env_where(sid: str | None, project_id: str | None) -> tuple[dict | None, st
             return workspace.get_project(rows[0]["project_id"]), sid
         sid = None
     return workspace.get_project(project_id), None
+
+
+# --- modules: what the setup wizard installed, and the wizard itself as the in-app package manager (2026-12-15) ---------
+# installer.py is the one source: `--status-json` gives the catalog with what is on this computer, `--wizard --manage`
+# serves the same wizard page the first install used, so the app and the wizard never disagree on a module.
+_MODULES: dict = {"at": 0.0, "data": None, "proc": None, "url": ""}
+_MODULES_LOCK = threading.Lock()
+
+
+def _installer_py() -> Path:
+    return Path(__file__).resolve().parents[2] / "installer.py"
+
+
+@app.get("/api/modules")
+def modules_status(fresh: bool = False):
+    import subprocess
+    with _MODULES_LOCK:
+        if _MODULES["data"] and not fresh and time.time() - _MODULES["at"] < 120:
+            return _MODULES["data"]
+    try:
+        out = subprocess.run([sys.executable, "-X", "utf8", str(_installer_py()), "--status-json"], capture_output=True,
+                             text=True, encoding="utf-8", errors="replace", timeout=180, stdin=subprocess.DEVNULL,
+                             cwd=str(_installer_py().parent), creationflags=0x08000000 if os.name == "nt" else 0)
+        line = next((ln for ln in reversed(out.stdout.splitlines()) if ln.startswith("{")), "")
+        data = json.loads(line)
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        raise HTTPException(503, f"installer.py --status-json: {e}") from e
+    with _MODULES_LOCK:
+        _MODULES.update(at=time.time(), data=data)
+    return data
+
+
+@app.post("/api/modules/manager")
+def modules_manager(request: Request):
+    """Starts the setup wizard in manager mode (127.0.0.1 only) and returns its address; the page opens it."""
+    import subprocess
+    host = request.client.host if request.client else ""
+    if host not in ("127.0.0.1", "::1", "localhost"):
+        raise HTTPException(403, "local only")
+    with _MODULES_LOCK:
+        p = _MODULES["proc"]
+        if p and p.poll() is None and _MODULES["url"]:
+            return {"url": _MODULES["url"]}
+        p = subprocess.Popen([sys.executable, "-X", "utf8", "-u", str(_installer_py()), "--wizard", "--manage", "--no-window"],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
+                             encoding="utf-8", errors="replace", cwd=str(_installer_py().parent),
+                             env={**os.environ, "AIIQ_LANG": str(load_settings().get("language") or "")},
+                             creationflags=0x08000000 if os.name == "nt" else 0)
+        url, t0 = "", time.time()
+        while time.time() - t0 < 90:
+            line = p.stdout.readline()
+            if not line:
+                break
+            if line.startswith("WIZARD_URL "):
+                url = line.split(" ", 1)[1].strip()
+                break
+        if not url:
+            p.kill()
+            raise HTTPException(500, "wizard did not start")
+        threading.Thread(target=lambda: [None for _ in p.stdout], daemon=True).start()  # keep its pipe drained
+        _MODULES.update(proc=p, url=url, at=0.0)  # a fresh status after the manager ran
+        return {"url": url}
 
 
 @app.get("/api/environment")
@@ -944,7 +1009,11 @@ async def session_context(sid: str, model: str):
     live = orchestrator.live_context(sid) if sess else None
     if live and live["model"]:
         model = live["model"]
-    info = await router.context_info(model)
+    try:
+        info = await router.context_info(model)
+    except router.ProviderError as e:
+        # A model remembered by the browser whose provider is now off or gone: a plain answer, no server traceback
+        raise HTTPException(409, f"{e.code}: {e}") from None
     used = live["used"] if live else (
         sess.get("context_used") or (orchestrator.estimate_tokens(orchestrator._history(sid)) if sess else 0))
     stats = (live or {}).get("stats") or (json.loads(sess["context_stats"]) if sess.get("context_stats") else {})
@@ -2174,7 +2243,7 @@ async def web_search_test(q: str):
     """Settings > Web: try the configured search engines with a query."""
     from .tools import web
     t0 = time.perf_counter()
-    web._CACHE.pop(" ".join(q.split()).lower(), None)  # a test always asks the engines
+    web._CACHE.pop(" ".join(sorted(q.lower().split())), None)  # a test always asks the engines (web.search's key)
     report: dict = {}
     results, engines = await web.search(q, report=report)
     return {"engines": engines, "count": len(results), "ms": int((time.perf_counter() - t0) * 1000), "results": results[:8],
@@ -2183,6 +2252,58 @@ async def web_search_test(q: str):
 
 class EngineTestIn(BaseModel):
     q: str = ""
+
+
+# ---------- this app's own SearXNG (Settings > Web research > SearXNG) ----------
+class SearxIn(BaseModel):
+    options: dict | None = None  # safe_search, default_lang, autocomplete, timeouts, retries, enable_http2
+    engines: dict[str, bool] | None = None  # engine name -> on
+    dns: list[str] | None = None  # WSL service only: the DNS servers of the SearXNG process
+
+
+_SEARX_JOB: dict = {}
+
+
+@app.get("/api/searxng")
+async def searxng_status():
+    from .tools import searx_local
+    return {**await searx_local.status(), "job": dict(_SEARX_JOB)}
+
+
+@app.put("/api/searxng")
+async def searxng_apply(body: SearxIn):
+    from .tools import searx_local
+    try:
+        return await searx_local.apply(body.options, body.engines, body.dns)
+    except searx_local.SearxError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@app.post("/api/searxng/restart")
+async def searxng_restart():
+    from .tools import searx_local
+    ok = await searx_local.restart() if searx_local.load().get("backend") else False
+    return {**await searx_local.status(), "restarted": ok}
+
+
+@app.post("/api/searxng/install")
+async def searxng_install():
+    """Installs it here (Docker when its engine runs, else the WSL Ubuntu): minutes; the panel polls the status."""
+    from .tools import searx_local
+    if _SEARX_JOB.get("state") == "running":
+        return dict(_SEARX_JOB)
+    _SEARX_JOB.clear()
+    _SEARX_JOB.update(state="running", frac=0.0, detail="")
+
+    async def job():
+        try:
+            await searx_local.setup(meter=lambda f, d: _SEARX_JOB.update(frac=round(f, 3), detail=d),
+                                    progress=lambda m: _SEARX_JOB.update(line=m[:160]))
+            _SEARX_JOB.update(state="done", frac=1.0)
+        except Exception as e:  # noqa: BLE001 - shown in the panel
+            _SEARX_JOB.update(state="error", error=str(e)[:400])
+    _bg(job())
+    return dict(_SEARX_JOB)
 
 
 @app.post("/api/web/test/{engine}")
@@ -3030,21 +3151,16 @@ async def _health_now() -> dict:
         except (ValueError, AttributeError, TypeError):
             names = []
         return True, str(hash(tuple(names)) & 0xFFFFFFFF)
-    # Every local server is watched, also one that is switched off: a server that starts (LM Studio ships off) is
-    # turned on by itself, unless the user switched it off.
-    local = {pid: cfg for pid, cfg in settings["providers"].items() if cfg.get("local")}
+    # Only the local servers the user turned on are watched (a switched-off one is never pinged).
+    local = {pid: cfg for pid, cfg in settings["providers"].items() if cfg.get("local") and cfg.get("enabled")}
     res = dict(zip(local, await asyncio.gather(*(ping(p, c) for p, c in local.items()))))
-    woke = [p for p, (up, _) in res.items() if up and not local[p].get("enabled") and not local[p].get("user_disabled")
-            and local[p].get("kind") != "llamacpp"]  # installed is not running: the user turns llama.cpp on
-    if woke:
-        save_settings({"providers": {p: {"enabled": True} for p in woke}})
-        for p in woke:
-            router.invalidate_models(p)
+    # 2026-12-15 (user decision): a local server that is running is no longer switched on by itself. Every provider
+    # stays off until the user turns it on, so a fresh install never picks a model that is not wanted.
     try:
         rev = SETTINGS_FILE.stat().st_mtime_ns
     except OSError:
         rev = 0
-    on = {p for p, c in local.items() if c.get("enabled") or p in woke}
+    on = {p for p, c in local.items() if c.get("enabled")}
     from . import external_agents as _ext  # signed-in subscription agents and their models (the picker's groups)
     agents_rev = str(hash(tuple(sorted((a, tuple(m["id"] for m in row.get("models") or []))
                                        for a, row in _ext.cached().items() if _ext.listed(a, row)))) & 0xFFFFFFFF)
@@ -3223,6 +3339,14 @@ async def local_runtime_restart(pid: str):
 async def models_suggest_tags(model: str):
     """Multi-model pool: the tags (capabilities and agent roles) a model's reported features suggest."""
     return {"model": model, "tags": await router.suggest_tags(model)}
+
+
+@app.get("/api/external-agents/list")
+async def external_agents_list():
+    """The subscription CLI programs the app knows (cli_agents registry), in screen order: id and name only, no
+    program is started (the settings screen, the multi-agent picker and the composer follow this list)."""
+    from .cli_agents import REGISTRY
+    return [{"id": a, "name": ad.name, "pid": ad.pid} for a, ad in REGISTRY.items()]
 
 
 @app.get("/api/external-agents")
@@ -3492,12 +3616,10 @@ async def mcp_oauth_start(sid: str, request: Request):
 
 @app.get("/api/mcp/oauth/callback")
 async def mcp_oauth_callback(state: str = "", code: str = "", error: str = "", error_description: str = ""):
-    from html import escape
-
     from . import mcp_client
     lang = load_settings().get("language") or "tr"
-    ok_txt = ("Bağlandı. Bu sekmeyi kapatabilirsiniz; MCP sunucusu kullanıma hazır." if lang == "tr"
-              else "Connected. You can close this tab; the MCP server is ready.")
+    ok_txt = ("MCP sunucusu bağlandı ve kullanıma hazır. Uygulamaya dönebilirsiniz." if lang == "tr"
+              else "The MCP server is connected and ready. You can go back to the app.")
     msg, ok = ok_txt, True
     if error or not code:
         msg, ok = f"{error or 'no code'}: {error_description}", False
@@ -3507,12 +3629,10 @@ async def mcp_oauth_callback(state: str = "", code: str = "", error: str = "", e
             await mcp_client.restart(sid)
         except Exception as e:  # noqa: BLE001
             msg, ok = str(e)[:300], False
-    color = "#16a34a" if ok else "#dc2626"
-    page = (f"<!doctype html><meta charset=utf-8><title>AI IQ 300 · MCP</title><body style=\"font-family:system-ui;"
-            f"display:grid;place-items:center;height:100vh;margin:0;background:#f7f7f8\"><div style=\"max-width:460px;"
-            f"padding:28px;border-radius:16px;background:#fff;box-shadow:0 8px 30px #0001;text-align:center\">"
-            f"<div style=\"font-size:40px;color:{color}\">{'✓' if ok else '✕'}</div><p>{escape(msg)}</p></div>"
-            f"<script>setTimeout(()=>window.close(),{2500 if ok else 60000})</script>")
+    from . import auth_page
+    fail_txt = ("MCP sunucusuna bağlanılamadı. Ayrıntı aşağıda; Ayarlar > MCP'den yeniden deneyebilirsiniz." if lang == "tr"
+                else "Could not connect the MCP server. Details below; try again from Settings > MCP.")
+    page = auth_page.render(ok, "MCP OAuth", ok_txt if ok else fail_txt, "" if ok else msg)
     return HTMLResponse(page, status_code=200 if ok else 400)
 
 
@@ -3638,11 +3758,10 @@ def connections_google(body: ConnIn, request: Request):
 
 @app.get("/api/connections/google/callback")
 async def connections_google_callback(state: str = "", code: str = "", error: str = ""):
-    from html import escape
-
     from . import connections
     tr = (load_settings().get("language") or "tr") == "tr"
-    ok, msg = True, ("Google bağlandı. Bu sekmeyi kapatabilirsiniz." if tr else "Google is connected. You can close this tab.")
+    ok, msg = True, ("Google hesabınız bağlandı; seçtiğiniz hizmetler kullanıma hazır." if tr
+                     else "Your Google account is connected; the services you chose are ready.")
     if error or not code:
         ok, msg = False, error or "no code"
     else:
@@ -3650,19 +3769,49 @@ async def connections_google_callback(state: str = "", code: str = "", error: st
             await connections.google_finish(state, code)
         except Exception as e:  # noqa: BLE001
             ok, msg = False, str(e)[:300]
-    color = "#16a34a" if ok else "#dc2626"
-    page = (f"<!doctype html><meta charset=utf-8><title>AI IQ 300 · Google</title><body style=\"font-family:system-ui;"
-            f"display:grid;place-items:center;height:100vh;margin:0;background:#f7f7f8\"><div style=\"max-width:460px;"
-            f"padding:28px;border-radius:16px;background:#fff;box-shadow:0 8px 30px #0001;text-align:center\">"
-            f"<div style=\"font-size:40px;color:{color}\">{'✓' if ok else '✕'}</div><p>{escape(msg)}</p></div>"
-            f"<script>setTimeout(()=>window.close(),{2500 if ok else 60000})</script>")
+    connections.google_login_result(ok, "" if ok else msg)
+    from . import auth_page
+    fail_txt = ("Google bağlanamadı. Ayrıntı aşağıda; Ayarlar > Bağlantılar'dan yeniden deneyebilirsiniz." if tr
+                else "Google could not be connected. Details below; try again from Settings > Connections.")
+    page = auth_page.render(ok, "Google Workspace", msg if ok else fail_txt, "" if ok else msg)
     return HTMLResponse(page, status_code=200 if ok else 400)
+
+
+@app.get("/api/auth/result")
+def auth_result(agent: str, ok: int = 1):
+    """The sign-in tab of a subscription agent (Codex CLI, Claude Code, Antigravity CLI) after the program finished
+    its sign-in. Their own callback pages (e.g. Antigravity's localhost:9951 "Sign-in complete") are the programs'
+    and stay untouched; the app opened that tab, so it moves it here once the login process says done or failed."""
+    from . import auth_page, external_agents
+    name = external_agents.NAMES.get(agent)
+    if not name:
+        raise fail(404, "unknown_agent", "Unknown agent")
+    tr = (load_settings().get("language") or "tr") == "tr"
+    msg = ((f"{name} hesabınız bağlandı; bu ajan artık sohbette ve ekiplerde kullanılabilir." if tr else
+            f"Your {name} account is connected; this agent can now be used in chats and teams.") if ok else
+           (f"{name} girişi tamamlanamadı. Ayarlar > Modeller > Abonelik ajanları'ndan yeniden deneyin." if tr else
+            f"{name} sign-in did not finish. Try again from Settings > Models > Subscription agents."))
+    return HTMLResponse(auth_page.render(bool(ok), name, msg))
 
 
 @app.delete("/api/connections/google")
 async def connections_google_off(forget_client: bool = False):
     from . import connections
     await connections.google_disconnect(forget_client)
+    return connections.status()
+
+
+@app.delete("/api/connections/google/login")
+def connections_google_cancel():
+    from . import connections
+    connections.google_cancel()
+    return connections.status()
+
+
+@app.delete("/api/connections/microsoft/login")
+def connections_microsoft_cancel():
+    from . import connections
+    connections.microsoft_cancel()
     return connections.status()
 
 

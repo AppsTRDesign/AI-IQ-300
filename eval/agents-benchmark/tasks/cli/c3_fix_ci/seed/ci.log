@@ -1,0 +1,34 @@
+Run python -m pytest
+============================= test session starts ==============================
+platform linux -- Python 3.12.8, pytest-8.3.4, pluggy-1.5.0
+rootdir: /home/runner/work/inventory/inventory
+configfile: pytest.ini
+testpaths: tests
+collected 7 items
+
+tests/test_models.py .F                                                  [ 28%]
+tests/test_report.py FF                                                  [ 57%]
+tests/test_stock.py FFF                                                  [100%]
+
+=================================== FAILURES ===================================
+__________________________ test_items_dedupe_in_a_set __________________________
+E       TypeError: unhashable type: 'Item'
+_______________________________ test_total_cents _______________________________
+E       TypeError: unhashable type: 'Item'
+____________________________ test_vat_rounds_half_up ___________________________
+E       TypeError: unhashable type: 'Item'
+____________________________ test_add_counts_levels ____________________________
+E       TypeError: unhashable type: 'Item'
+________________________ test_restock_logs_are_separate ________________________
+E       TypeError: unhashable type: 'Item'
+___________________________ test_restock_time_is_utc ___________________________
+E       TypeError: unhashable type: 'Item'
+=========================== short test summary info ============================
+FAILED tests/test_models.py::test_items_dedupe_in_a_set - TypeError: unhashable type: 'Item'
+FAILED tests/test_report.py::test_total_cents - TypeError: unhashable type: 'Item'
+FAILED tests/test_report.py::test_vat_rounds_half_up - TypeError: unhashable type: 'Item'
+FAILED tests/test_stock.py::test_add_counts_levels - TypeError: unhashable type: 'Item'
+FAILED tests/test_stock.py::test_restock_logs_are_separate - TypeError: unhashable type: 'Item'
+FAILED tests/test_stock.py::test_restock_time_is_utc - TypeError: unhashable type: 'Item'
+========================= 6 failed, 1 passed in 0.08s ==========================
+Error: Process completed with exit code 1.

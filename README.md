@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.4.1-2563eb" alt="version">
+  <img src="https://img.shields.io/badge/version-1.4.2-2563eb" alt="version">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -30,7 +30,7 @@ AI IQ 300 is a **software development and automation hub** that runs on your own
 ## ⚡ Quick start
 
 1. **Get it:** download the latest zip from [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases) and unzip it. You need Python 3.12 and Node 20+ ([Requirements](#-requirements)).
-2. **Install:** run `install.bat` on Windows or `./install.sh` on Linux / macOS. Pick the **AI Chat** profile for the smallest setup.
+2. **Install:** run `install.bat` on Windows, `./install.sh` on Linux or `install.command` on macOS. The setup wizard asks what to install; the **Chat** preset is the smallest.
 3. **Start:** run `run.bat` or `./run.sh`. The browser opens `http://127.0.0.1:8300`.
 4. **Pick a model:** run `ollama pull qwen3-coder:30b` for a local model, or add a cloud provider's key in Settings > Providers and press **Test**.
 5. **Ask:** create a project with **+** in the sidebar, then type what you want built. Keep the permission mode on **Ask for approval** until you trust it.
@@ -39,55 +39,25 @@ Details: [Installation](#️-installation) · [Usage](#-usage) · the in-app **G
 
 ## 🆕 What's new
 
-### v1.4.1 · Subscription agents in full sync
+### v1.4.2 · Setup wizard and module manager
 
-**v1.4.1 makes Codex CLI, Claude Code and Antigravity CLI follow the app's own features exactly:** the picker, effort, pictures and compression work with them like with any cloud model.
+**v1.4.2 replaces the console setup with a step-by-step wizard in seven languages and adds a module manager inside the app.** Missing features stay off and tell you what to install.
 
 | | Highlight |
 |---|---|
-| 🚫 | **Switched off means gone:** off in Providers, out of the picker and the quota screen at once |
-| 🧠 | **Every feature in the picker:** tools, vision, thinking and the measured context window |
-| 🎚️ | **Effort, all levels:** Codex up to ultra, Claude Code and Antigravity up to max, passed to the run |
-| 🖼️ | **Pictures:** all three see what you attach |
-| 🗜️ | **Compress:** Claude Code's own /compact; Codex and Antigravity continue from their own summary |
+| 🧙 | **Setup wizard:** Windows, Linux and macOS; Turkish, English, Japanese, Chinese, Arabic, Portuguese, French |
+| 📦 | **Pick what you need:** required tools first (Python, Git, GitHub CLI, Node.js + npm), then grouped modules with what each one is for |
+| ⏱️ | **Real progress:** downloaded / total, speed and time left from the bytes really received |
+| 🧩 | **Settings > Modules:** what is on or off, and the same wizard as the package manager |
+| 📈 | **Coding agents measured live:** context, read speed and tokens per second during the turn |
 
 Every version from v0.6 to today: **[CHANGELOG.md](CHANGELOG.md)** · Downloads: [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
-## 📊 Benchmark: AI IQ 300 vs Cline, OpenCode, Roo Code and Continue
+## 📊 Benchmark harness
 
-Every agent got the same task with the same model, through the same measuring proxy, one after another. Nothing was retried or corrected; the first attempt is the result. **Round 3** (2026-12-12) has 20 tasks no fix was tuned on: 12 new ones (a rate limiter, a race condition, flaky tests, a static site generator, a cron parser, a PDF report from web research, Word + Excel documents from data and more) and 8 hidden ones (Node.js, TypeScript, PHP, Java, CSV to SQLite, a bug in an unknown project and more). 200 runs: five agents × 20 tasks × two Nemotron models. AI IQ 300 1.2.0 against Cline 3.0.76, OpenCode 2.4.5, Roo Code 0.1.17 and Continue 1.5.47, each with its default settings.
+`eval/agents-benchmark/` runs the same coding tasks with AI IQ 300 and with other coding agents (Cline, OpenCode, Roo Code, Continue, or a subscription agent alone: Codex CLI, Claude Code, Antigravity CLI), the same model behind one measuring proxy, and scores every run with hidden tests and checks. The `cli` suite (v1.4.2) adds four tasks for terminal agents: finding a regression in a git history, a SQL report from a SQLite database, fixing a CI that treats deprecation warnings as errors, and a PDF report with a chart. The runs are used to find and fix problems in the app and are not published; what they found is in the findings files.
 
-<p align="center"><img src="eval/agents-benchmark/runs/2026-12-12_0043_r3-nvidia/report/charts/en/score_level.jpg" alt="Mean score per level, five agents, two Nemotron models, round 3" width="100%"></p>
-
-| Model | | AI IQ 300 | Cline | OpenCode | Roo Code | Continue |
-|---|---|---|---|---|---|---|
-| Nemotron 3.5 Super 120B | Mean score (0-100) | **95.2** | 88.7 | 76.0 | 77.5 | 81.4 |
-| | Fully successful (of 20) | 18 | **19** | 14 | 16 | 15 |
-| | Task wins | **9** | 1 | 2 | 1 | 7 |
-| | Total tokens | 2.47M | 15.51M | 3.62M | 6.95M | **2.32M** |
-| | Total time | 23.3 min | 53.6 min | 27.4 min | 45.6 min | **20.3 min** |
-| Nemotron 3 Ultra 550B | Mean score (0-100) | **89.3** | 58.5 | 73.9 | 87.6 | 81.8 |
-| | Fully successful (of 20) | 16 | 8 | 9 | **18** | 13 |
-| | Task wins | 6 | 1 | 1 | 3 | **7** |
-| | Total tokens | 5.61M | **5.26M** | 6.01M | 7.64M | 10.24M |
-| | Total time | **39.2 min** | 49.3 min | 59.4 min | 58.9 min | 77.4 min |
-
-AI IQ 300 has the highest mean score with both models and the most points per 100K tokens with 120B (77.2; next Continue 70.2). Cline finished one more task with 120B and Roo Code two more with 550B. On 550B the rivals shared two keys while AI IQ 300 had its own, so 550B times are not fully comparable (FINDINGS3 M3-1).
-
-**After the round-3 fixes**, the 10 tasks where something went wrong were run again with AI IQ 300 alone (2026-12-12): with 120B all 10 pass every check (9 of 10 in round 3) with the same input tokens as round 3 (1.65M against 1.63M); with 550B 6 of 10 pass (7 in round 3, 5 in the checks in between) with 37% fewer tokens (2.89M against 4.59M). Reports: [120B](eval/agents-benchmark/runs/2026-12-12_1916_f3-final-120b/report/REPORT.md) · [550B](eval/agents-benchmark/runs/2026-12-12_1917_f3-final-550b/report/REPORT.md)
-
-| Round | Date | Tasks | Model | AI IQ 300 | Best other agent |
-|---|---|---|---|---|---|
-| [Round 3](eval/agents-benchmark/runs/2026-12-12_0043_r3-nvidia/report/REPORT.md) | 2026-12-12 | 20, five agents | Nemotron 3.5 Super 120B | **95.2** | Cline 88.7 |
-| | | | Nemotron 3 Ultra 550B | **89.3** | Roo Code 87.6 |
-| [Round 3, EVREN](eval/agents-benchmark/runs/2026-12-12_0830_r3-evren/report/REPORT.md) (incomplete) | 2026-12-12 | 12 of 20, five agents | evren:auto | 89.3 | **OpenCode 92.9** |
-| [Round 2](eval/agents-benchmark/runs/2026-12-11_0641_full5-nvidia/report/REPORT.md) | 2026-12-11 | 17, five agents | Nemotron 3.5 Super 120B | **94.0** | Continue 93.6 |
-| | | | Nemotron 3 Ultra 550B | **92.8** | Continue 91.9 |
-| [Round 1, local](eval/agents-benchmark/runs/2026-12-10_2054_simple-cyber/report/REPORT.md) | 2026-12-10 | 8, with Cline | Cyber Coder (CPU) | **99.6** | Cline 79.4 |
-| [Run 4](eval/agents-benchmark/runs/2026-12-10_0420_after-findings-31-35/report/REPORT.md) | 2026-12-10 | 12, with Cline | Nemotron 3 Ultra 550B | **97.1** | Cline 87.9 |
-| | | | Nemotron 3.5 Super 120B | **99.8** | Cline 91.4 |
-
-Every run: [runs/INDEX.md](eval/agents-benchmark/runs/INDEX.md) · method: [METHODOLOGY.md](eval/agents-benchmark/METHODOLOGY.md) · how to run it: [eval/agents-benchmark](eval/agents-benchmark/README.md) · what each round found and how it was fixed: [FINDINGS.md](eval/agents-benchmark/FINDINGS.md) (rounds 1-2) · [FINDINGS2.md](eval/agents-benchmark/FINDINGS2.md) (round 2, five agents) · [FINDINGS3.md](eval/agents-benchmark/FINDINGS3.md) (round 3 and the final checks) · [FINDINGS4.md](eval/agents-benchmark/FINDINGS4.md) (v1.3.2: research evidence, prompt cache, background jobs; its `f4` runs show 1.3.1 because they ran on the v1.3.2 development code before the version number was raised)
+Method: [METHODOLOGY.md](eval/agents-benchmark/METHODOLOGY.md) · how to run it: [eval/agents-benchmark](eval/agents-benchmark/README.md) · findings and fixes: [FINDINGS.md](eval/agents-benchmark/FINDINGS.md) · [FINDINGS2.md](eval/agents-benchmark/FINDINGS2.md) · [FINDINGS3.md](eval/agents-benchmark/FINDINGS3.md) · [FINDINGS4.md](eval/agents-benchmark/FINDINGS4.md)
 
 ## 🎬 Promo video
 
@@ -356,7 +326,16 @@ With [Homebrew](https://brew.sh/): `brew install python@3.12 node git` · Ollama
 
 ## 🛠️ Installation
 
-`install.bat` / `install.sh` first ask for a **setup profile**: **AI Chat** (chat and research, the fewest dependencies), **Developer** (Git, GitHub CLI, PHP + MySQL in WSL2, mobile testing), **Creator** (FFmpeg, local voices, Turkish voice packs) or **Ultimate** (everything); run it again with a bigger profile to add only what is missing, or set `AIIQ_PROFILE=chat|developer|creator|ultimate` to skip the question. Then they set up automatically: the Python virtual environment (`.venv`), the `requirements.txt` packages (FastAPI, Uvicorn, httpx, Playwright, python-docx, openpyxl, reportlab, python-pptx…), Playwright Chromium, and the UI packages plus build. It then asks about the optional parts: local Turkish voice packs, the Android test environment and, on Windows, the **PHP / MySQL test server in WSL2** (Ubuntu + Apache + PHP + MySQL + phpMyAdmin; what is already installed is kept). `AIIQ_WSL=1` / `0` answers that question without a prompt.
+`install.bat` (Windows), `./install.sh` (Linux) or a double-click on `install.command` (macOS) makes sure Python 3.12 is there and opens the **setup wizard** in a window of its own, in Turkish, English, Japanese, Chinese, Arabic, Portuguese or French:
+
+1. **Welcome:** the install folder, free disk, NVIDIA GPU and internet connection.
+2. **Required tools:** Python 3.12, Git, GitHub CLI and Node.js + npm; the ones already here are skipped, the rest are installed (winget on Windows, Homebrew on macOS, apt / dnf / pacman / zypper on Linux).
+3. **Features:** a preset (Chat, Developer, Creator, Everything) or your own choice, grouped: **Media** (ffmpeg), **Local servers and search** (Windows PHP, the PHP / MySQL test server in WSL2, the SearXNG search engine, Docker Desktop), **Mobile development** (Android SDK + JDK 21 + Gradle, emulator, Maestro, the JDK registered with the system), **Voices** (local voices and each Turkish voice pack) and **Tools and agents** (llama.cpp, the coding agents). Each one says what it is for, its download size and whether it is already installed.
+4. **Summary:** total download, disk needed, estimated time; a warning when the disk is too small or a module needs admin rights.
+5. **Install:** downloaded / total, speed and time left from the bytes the computer really receives, each step with its own bar, and the details log.
+6. **Finish:** what worked, what gave a warning, first steps and a button that starts AI IQ 300.
+
+If setup stops (connection, restart), open the wizard again: finished steps are not repeated. Anything you skip can be added later in **Settings > Modules**, which opens the same wizard; a feature whose module is missing stays off and offers to install it. The console setup is still there: `AIIQ_CONSOLE=1`, or unattended with `AIIQ_PROFILE=chat|developer|creator|ultimate` or `AIIQ_MODULES="developer,-wsl,mobile,tts.seda"` (`AIIQ_WSL`, `AIIQ_MOBILE`, `AIIQ_SEARXNG`, `AIIQ_TTS` still work); a Linux server without a desktop uses it too.
 
 ### Windows
 
@@ -457,7 +436,7 @@ The full project state (vision, architecture and folder layout, every completed 
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 
-**Now:** v1.4.1 is complete: the subscription agents follow the app exactly (switched-off ones leave the picker, every feature and effort level, pictures, compression with their own session). Before it, v1.4.0: Antigravity CLI joins Codex CLI and Claude Code, setup installs all three, they get the whole app over MCP (task list, skills, memory, rules, teams) and every plan's quota shows under each answer. Before it, v1.3.7: Codex CLI and Claude Code can be the chat's main model, with this app's tools over MCP, sign-in from the app (also from a phone) and their tokens and plan quota in the quota and performance screens. Before it, v1.3.6: the installed Codex CLI and Claude Code work as agents with your own subscription, Multi-agent mode hands the parts of a task to pool models and these agents at the same time, agent roles are tags of the pool and every provider links to its API key page. Before it, v1.3.5: the in-app browser follows the page with back / forward and a console, previews open over the tunnel, buttons stay on one line and the app starts without raw keys. Before it, v1.3.4: a long download still working at the model's time limit keeps running, and files too large to read are recognised before anything is downloaded. Before it, v1.3.3: GitHub imports show their progress and can be cancelled or removed, remote control's settings follow its switch, and sign-in callbacks use the tunnel's https address. It builds on v1.3.2, where long downloads, installs and builds run as background jobs next to the task (Stop keeps them, Continue waits for them, a progress bar shows size, speed and time left), research answers are checked against their sources, and the prompt cache works from the first request on every provider. Before that came v1.3.1 and v1.3.0, a benchmark against four coding agents (Cline, OpenCode, Roo Code, Continue) in which AI IQ 300 had the highest mean score with both Nemotron models in round 3, with every finding of it fixed. Every earlier version is in [CHANGELOG.md](CHANGELOG.md).
+**Now:** v1.4.2 is complete: a step-by-step setup wizard in seven languages with real download progress, a module manager in Settings > Modules that opens the same wizard, features that stay off until their module is installed, and the coding agents' context, read speed and tokens per second shown live. Before it, v1.4.1: the subscription agents follow the app exactly (switched-off ones leave the picker, every feature and effort level, pictures, compression with their own session). Before it, v1.4.0: Antigravity CLI joins Codex CLI and Claude Code, setup installs all three, they get the whole app over MCP (task list, skills, memory, rules, teams) and every plan's quota shows under each answer. Before it, v1.3.7: Codex CLI and Claude Code can be the chat's main model, with this app's tools over MCP, sign-in from the app (also from a phone) and their tokens and plan quota in the quota and performance screens. Before it, v1.3.6: the installed Codex CLI and Claude Code work as agents with your own subscription, Multi-agent mode hands the parts of a task to pool models and these agents at the same time, agent roles are tags of the pool and every provider links to its API key page. Before it, v1.3.5: the in-app browser follows the page with back / forward and a console, previews open over the tunnel, buttons stay on one line and the app starts without raw keys. Before it, v1.3.4: a long download still working at the model's time limit keeps running, and files too large to read are recognised before anything is downloaded. Before it, v1.3.3: GitHub imports show their progress and can be cancelled or removed, remote control's settings follow its switch, and sign-in callbacks use the tunnel's https address. It builds on v1.3.2, where long downloads, installs and builds run as background jobs next to the task (Stop keeps them, Continue waits for them, a progress bar shows size, speed and time left), research answers are checked against their sources, and the prompt cache works from the first request on every provider. Before that came v1.3.1 and v1.3.0, a benchmark against four coding agents (Cline, OpenCode, Roo Code, Continue) in which AI IQ 300 had the highest mean score with both Nemotron models in round 3, with every finding of it fixed. Every earlier version is in [CHANGELOG.md](CHANGELOG.md).
 
 | Area | State |
 |---|---|

@@ -218,10 +218,49 @@ async def _tavily(c: httpx.AsyncClient, q: str, key: str) -> list[dict]:
     return [{"url": x["url"], "title": x.get("title", ""), "snippet": x.get("content", "")[:400]} for x in r.json().get("results", [])]
 
 
+SEARX_SEEN: dict[str, dict] = {}  # query -> the engines SearXNG used / that did not answer (for the search report)
+
+
+SEARX_START_WAIT = 4.0  # a stopped local SearXNG: this long for it, then the backup engines answer this search
+
+
 async def _searxng(c: httpx.AsyncClient, q: str, base: str) -> list[dict]:
-    r = await c.get(f"{base.rstrip('/')}/search", params={"q": q, "format": "json"})
+    try:
+        r = await c.get(f"{base.rstrip('/')}/search", params={"q": q, "format": "json"})
+    except (httpx.ConnectError, httpx.RemoteProtocolError):
+        # this app's own SearXNG (WSL service / Docker container) was stopped: it is started in the background (one
+        # shared start) and this search waits only a few seconds for it - the backup engines answer meanwhile instead
+        # of the search waiting up to 25 s for the start
+        from . import searx_local
+        if not searx_local.local_url(base):
+            raise
+        start = asyncio.ensure_future(searx_local.ensure(wait=60))
+        try:
+            up = await asyncio.wait_for(asyncio.shield(start), SEARX_START_WAIT)
+        except asyncio.TimeoutError:
+            up = False
+        if not up:
+            raise
+        r = await c.get(f"{base.rstrip('/')}/search", params={"q": q, "format": "json"})
     r.raise_for_status()
-    return [{"url": x["url"], "title": x.get("title", ""), "snippet": x.get("content", "")} for x in r.json().get("results", [])]
+    data = r.json()
+    rows = data.get("results", [])
+    used = sorted({e for x in rows for e in (x.get("engines") or [x.get("engine")]) if e})
+    down = sorted({str(u[0] if isinstance(u, (list, tuple)) else u) for u in data.get("unresponsive_engines") or []})
+    SEARX_SEEN[q] = {"used": used, "down": down}
+    if len(SEARX_SEEN) > 50:
+        SEARX_SEEN.pop(next(iter(SEARX_SEEN)))
+    return [{"url": x["url"], "title": x.get("title", ""), "snippet": x.get("content", "")} for x in rows]
+
+
+async def _searx_late(c: httpx.AsyncClient, q: str, base: str) -> list[dict]:
+    """In the backup group, when this app's own SearXNG was down for the primary group: its background start (begun
+    there) is awaited a little longer and, once up, it answers this search too (2026-12-15: it was back ~1 s after
+    the backups finished, which had taken 15 s mostly for ddgs time-outs)."""
+    from . import searx_local
+    if not await searx_local.ensure(wait=12):
+        return []
+    return await _searxng(c, q, base)
 
 
 def api_engines(query: str) -> list[tuple[str, object]]:
@@ -282,6 +321,12 @@ def _api_engines(query: str, cfg: dict, need_key: bool = True) -> list[tuple[str
 REST_SECONDS = 600
 BLOCK_REST = 120
 _RESTING: dict[str, float] = {}
+_FAILS: dict[str, int] = {}  # failures in a row (timeouts, connection errors): an engine that keeps failing rests
+QUORUM_ENGINES, QUORUM_RESULTS, QUORUM_GRACE = 2, 8, 1.5  # enough answers: the slower engines get 1.5 s more
+# How long one engine may take before its group goes on without it. SearXNG asks its own engines with a 3 s timeout
+# and answered in ~1 s (2026-12-15, 8 queries); 8 s leaves room for a slow moment and sends a hung one to the backups
+# sooner than the old 15 s did.
+ENGINE_WAIT = {"browser": 35, "ddgs": 9, "searxng": 8, "searx": 16}  # searx-late: a start (~15 s) + its answer
 _CACHE: dict[str, tuple[float, list[dict], list[str]]] = {}
 CACHE_SECONDS = 600
 
@@ -294,17 +339,46 @@ async def _run(engines: list, query: str, report: dict, terms: set[str]) -> list
             report[name] = "resting"
         else:
             live.append((name, fn))
+    # B9 (2026-12-15): the engines run at once and the search waited for the slowest - one that timed out every
+    # time (ddgs-google, 9 s) made every search 9 s although three others had answered in 2-3 s. Once two engines
+    # brought enough results about the question, the others get a short grace and are left out.
     async with httpx.AsyncClient(timeout=15, follow_redirects=True, headers=HEADERS) as c:
-        got = await asyncio.gather(*(asyncio.wait_for(fn(c), 35 if n.startswith("browser") else 9 if n.startswith("ddgs")
-                                                      else 15) for n, fn in live),
-                                   return_exceptions=True)
+        tasks = {asyncio.ensure_future(asyncio.wait_for(fn(c), ENGINE_WAIT.get(n.split("-")[0], 15))): n
+                 for n, fn in live}
+        results: dict[str, object] = {}
+        pending, grace_end = set(tasks), None
+        while pending:
+            timeout = None if grace_end is None else max(0.0, grace_end - time.monotonic())
+            done, pending = await asyncio.wait(pending, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+            for t in done:
+                results[tasks[t]] = t.exception() or t.result()
+            if not done and grace_end is not None:
+                break
+            # counted as _fuse keeps them (2 query words for longer queries); Wikipedia / Wikidata are reference
+            # pages added to every search, not web results (one Wikipedia hit made the quorum and the fused list
+            # then fell to the slow browser engines)
+            need = 1 if len(terms) < 3 else 2
+            ok = [r for n, r in results.items() if isinstance(r, list) and r and not n.startswith("wiki")]
+            if grace_end is None and len(ok) >= QUORUM_ENGINES and sum(
+                    1 for rs in ok for r in rs if not terms or _relevance(terms, r) >= need) >= QUORUM_RESULTS:
+                grace_end = time.monotonic() + QUORUM_GRACE
+        for t in pending:
+            t.cancel()
+            report[tasks[t]] = "skipped (slow, enough results)"
     out = []
-    for (name, _), res in zip(live, got):
+    for name, _ in live:
+        if name not in results:
+            continue
+        res = results[name]
         if isinstance(res, EngineBlocked):
             report[name] = "blocked"
             _RESTING[name] = now + BLOCK_REST  # usually a short rate limit
-        elif isinstance(res, Exception):
+        elif isinstance(res, BaseException):
             report[name] = "error: " + (str(res)[:120] or type(res).__name__)
+            # timeouts / refused connections in a row: rested 2, 4, 6, 8 min instead of costing every search its wait
+            _FAILS[name] = _FAILS.get(name, 0) + 1
+            if _FAILS[name] >= 2:
+                _RESTING[name] = now + BLOCK_REST * min(4, _FAILS[name])
         elif not res:
             report[name] = "empty"
         elif terms and sum(1 for r in res if _relevance(terms, r)) < max(1, len(res) * 0.3):
@@ -313,10 +387,16 @@ async def _run(engines: list, query: str, report: dict, terms: set[str]) -> list
                 _RESTING[name] = now + REST_SECONDS
         else:
             report[name] = f"ok ({len(res)})"
+            if name in ("searxng", "searx-late") and (seen := SEARX_SEEN.get(query)):
+                report[name] += (f" via {', '.join(seen['used'][:8])}" if seen["used"] else "") + (
+                    f"; not answering: {', '.join(seen['down'][:8])}" if seen["down"] else "")
             out.append((name, res))
+        if not isinstance(res, BaseException):
+            _FAILS.pop(name, None)
     return out
 
 
+SAME_ENGINE = {"bing-api": "bing", "brave": "brave", "google": "google", "yandex": "yandex"}  # API -> ddgs back end
 SCRAPERS = {"duckduckgo", "bing", "browser-duckduckgo", "browser-bing", "browser-brave", *(f"ddgs-{b}" for b in DDGS_BACKENDS)}
 _DDG_LOCK = asyncio.Lock()
 _DDG_LAST = [0.0]
@@ -351,12 +431,17 @@ async def _ddg_any(c: httpx.AsyncClient, q: str) -> list[dict]:
 
 
 async def search(query: str, limit: int = 8, report: dict | None = None) -> tuple[list[dict], list[str]]:
-    """Configured search APIs first; the built-in keyless engines (and Wikipedia/Wikidata) when there are none or
-    they found too little. Results are fused across engines: a page several engines return ranks higher, results
-    that share no topic word with the query are dropped. report (optional) gets each engine's state."""
+    """Order: 1) the primary group - the search APIs with a key and SearXNG, at once; 2) the backup group - ddgs'
+    back ends, DuckDuckGo/Bing pages, Wikipedia/Wikidata - only when the primary group is off, failed, timed out or
+    brought fewer than 5 results; 3) the background browser when everything is still thin. Measured 2026-12-15 on 8
+    queries: the local SearXNG gave 207 on-topic results from 178 sites in 7.5 s, ddgs 116 from 51 sites in 46 s - so
+    SearXNG leads and ddgs backs it up. Results are fused across engines: a page several engines return ranks higher,
+    results that share no topic word with the query are dropped. report (optional) gets each engine's state."""
     report = {} if report is None else report
     q = re.sub(r"\s+", " ", query).strip()
-    if (hit := _CACHE.get(q.lower())) and time.monotonic() - hit[0] < CACHE_SECONDS:
+    # the same words in another order ("2026 best laptops" / "best laptops 2026") are the same search
+    ckey = " ".join(sorted(q.lower().split()))
+    if (hit := _CACHE.get(ckey)) and time.monotonic() - hit[0] < CACHE_SECONDS:
         report["cache"] = "hit"
         return hit[1][: limit * 2], hit[2]
     terms = _terms(q)
@@ -372,7 +457,19 @@ async def search(query: str, limit: int = 8, report: dict | None = None) -> tupl
     # Configured APIs first: when they found enough, nothing else is asked (fast, and their quota is the user's choice).
     lists = await _run(apis, q, report, terms) if apis else []
     if sum(len(r) for _, r in lists) < 5:
-        lists += await _run(free + scrapers, q, report, terms)
+        # One remote engine is asked once: an engine whose API was just asked is not asked again through ddgs, and
+        # the Bing page is read directly only when ddgs cannot ask Bing (switched off or resting).
+        asked = {SAME_ENGINE[a] for a in report if a in SAME_ENGINE and not str(report[a]).startswith(("error", "resting"))}
+        fb = [e for e in free if e[0].removeprefix("ddgs-") not in asked or not e[0].startswith("ddgs-")]
+        bing_by_ddgs = any(n == "ddgs-bing" for n, _ in fb) and _RESTING.get("ddgs-bing", 0) <= time.monotonic()
+        late = []
+        base = (load_settings().get("search") or {}).get("searxng_url") or ""
+        if str(report.get("searxng", "")).startswith("error") and "searxng" not in off:
+            from . import searx_local
+            if searx_local.local_url(base) and searx_local.load().get("backend"):
+                late = [("searx-late", lambda c: _searx_late(c, q, base))]
+        lists += await _run(late + fb + [e for e in scrapers if not (e[0] == "bing" and (bing_by_ddgs or "bing" in asked))],
+                            q, report, terms)
     else:
         lists += await _run(free[-2:], q, report, terms)  # Wikipedia/Wikidata always add reference pages
     merged = _fuse(lists, terms)
@@ -383,7 +480,7 @@ async def search(query: str, limit: int = 8, report: dict | None = None) -> tupl
         merged = _fuse(lists, terms)
     used = [n for n, _ in lists]
     if merged:
-        _CACHE[q.lower()] = (time.monotonic(), merged, used)
+        _CACHE[ckey] = (time.monotonic(), merged, used)
         if len(_CACHE) > 300:
             _CACHE.pop(next(iter(_CACHE)))
     return merged[: limit * 2], used
@@ -411,6 +508,22 @@ def tidy_result(r: dict) -> dict:
     return {**r, "title": title[:160], "snippet": snip}
 
 
+_TRACKING = re.compile(r"^(utm_\w+|fbclid|gclid|dclid|msclkid|yclid|igshid|mc_cid|mc_eid|_ga|_gl|ref_src|spm|"
+                       r"srsltid|ved|ei)$", re.I)
+
+
+def url_key(url: str) -> str:
+    """One spelling of an address: no scheme, www, fragment, trailing slash or tracking parameters (utm_*, fbclid,
+    gclid, srsltid...), the other parameters in order. The same page found by two engines (one with a tracking
+    tail) or read twice is one source."""
+    u = urlparse((url or "").strip())
+    if not u.netloc:
+        return re.sub(r"^https?://(www\.)?", "", (url or "").strip().lower()).rstrip("/")
+    query = "&".join(sorted(p for p in u.query.split("&") if p and not _TRACKING.match(p.split("=", 1)[0])))
+    host = u.netloc.lower().removeprefix("www.")
+    return (host + u.path.rstrip("/") + ("?" + query if query else "")).lower()
+
+
 def _fuse(lists: list[tuple[str, list[dict]]], terms: set[str]) -> list[dict]:
     """Reciprocal rank fusion (a page several engines return ranks higher), then the relevance gate."""
     fused: dict[str, dict] = {}
@@ -419,7 +532,7 @@ def _fuse(lists: list[tuple[str, list[dict]]], terms: set[str]) -> list[dict]:
             if not r.get("url", "").startswith("http"):
                 continue
             r = tidy_result(r)
-            key = re.sub(r"^https?://(www\.)?|/$", "", r["url"]).lower()
+            key = url_key(r["url"])
             item = fused.setdefault(key, {**r, "engine": name, "engines": [], "score": 0.0})
             if name in item["engines"]:
                 continue
@@ -526,6 +639,30 @@ def _js_built(html: str) -> bool:
     head = html[:200_000]
     return bool(re.search(r'id=["\'](root|app|__next|__nuxt)["\']|<noscript|data-reactroot|ng-version', head, re.I)) \
         or len(re.findall(r"<script\b", head, re.I)) >= 8
+
+
+_API_LINK = re.compile(r"^https?://api\.|\{[/?&]?\w")
+
+
+def compact_json(text: str) -> str:
+    """A large JSON API answer for the model: without API link templates ("https://api.github.com/repos/x/y/
+    {archive_format}{/ref}", forty per repository), node ids and gravatar ids, and without indentation. Values with
+    information (names, numbers, dates, html_url, text) stay. Measured on api.github.com/repos/psf/requests:
+    6,676 -> 1,775 characters (2026-12-15)."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return text
+
+    def prune(v):
+        if isinstance(v, dict):
+            return {k: prune(x) for k, x in v.items()
+                    if not (k in ("node_id", "gravatar_id") or (k.endswith("_url") or k == "url")
+                            and isinstance(x, str) and _API_LINK.search(x))}
+        if isinstance(v, list):
+            return [prune(x) for x in v]
+        return v
+    return json.dumps(prune(data), ensure_ascii=False, separators=(",", ":"))
 
 
 def is_blocked(status: int, text: str) -> bool:
@@ -760,6 +897,8 @@ async def fetch(url: str, max_chars: int = 8000, query: str = "", start_index: i
                         "status": status, "blocked": False}
             if "html" not in ctype and "xml" not in ctype and ctype:
                 text = r.text if ctype.startswith("text") or "json" in ctype else ""
+                if "json" in ctype and len(text) > 3000 and status < 400:
+                    text = compact_json(text)
                 err_text = (f"HTTP {status}: {text[:300]}" if status >= 400 else
                             "" if text else f"Binary content ({ctype}); not readable as text")
                 if status in (403, 429) and "api.github.com" in url:
@@ -857,9 +996,8 @@ def _about_site(r: dict, site: str) -> bool:
 
 
 def _canon(url: str) -> str:
-    """One spelling of an address for "already read": no scheme, www, fragment or trailing slash."""
-    u = re.sub(r"^https?://(www\.)?", "", (url or "").strip().lower())
-    return re.sub(r"#.*$", "", u).rstrip("/")
+    """One spelling of an address for "already read" (url_key: no scheme, www, fragment, slash, tracking tail)."""
+    return url_key(url)
 
 
 def _by_weight(results: list[dict], terms: set[str]) -> tuple[list[dict], list[dict]]:

@@ -40,6 +40,9 @@ const KIND = {
   inspect: [ScanEye, "step_inspect"], speech: [AudioLines, "step_speech"], transcribe: [FileAudio, "step_transcribe"],
   // F1/F2 (audit 2026-12-09): browser actions and diagrams had no entry and showed the warning icon
   browser: [Globe, "step_browser"], diagram: [Network, "step_diagram"],
+  // 2026-12-15: these three showed their raw tool name (external_agent, need_tools, todo)
+  external: [Cpu, "step_external"], external_agent: [Cpu, "step_external"], tools_open: [Plug, "step_tools_open"],
+  need_tools: [Plug, "step_tools_open"], todo: [ListChecks, "step_todo"],
 };
 
 // F7: the four system tools read different things; the step says which
@@ -398,6 +401,10 @@ function TimingRow({ timing }) {
       t("timing_prompt_split", { fresh: (timing.fresh_tokens || 0).toLocaleString(), cached: (timing.cached_tokens || 0).toLocaleString() })],
     timing.tools_ms > 0 && [t("timing_tools"), `${sec(timing.tools_ms)} ${u}` + (tools.length ? " (" + tools.map(([k, v]) => `${k} ${sec(v.ms)}${v.n > 1 ? `×${v.n}` : ""}`).join(", ") + ")" : "")],
     timing.team_ms > 0 && [t("timing_team"), `${sec(timing.team_ms)} ${u}`],
+    timing.agents?.n > 0 && [t("timing_agents"), t("timing_agents_split", { n: timing.agents.n, input: (timing.agents.input || 0).toLocaleString(),
+      cached: (timing.agents.cached || 0).toLocaleString(), output: (timing.agents.output || 0).toLocaleString() })
+      + ` · ${sec(timing.agents.secs * 1000)} ${u}` + (timing.agents.cost ? ` · $${timing.agents.cost.toFixed(4)}` : "")
+      + (timing.agents.failed ? ` · ${t("timing_agents_failed", { n: timing.agents.failed })}` : "")],
     timing.side_ms > 0 && [t("timing_side"), `${sec(timing.side_ms)} ${u}`],
     timing.retry_ms > 0 && [t("timing_retry"), `${sec(timing.retry_ms)} ${u}`],
     [t("timing_app"), `${sec(timing.overhead_ms)} ${u}`],

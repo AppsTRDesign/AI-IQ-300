@@ -93,7 +93,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # a voice fails, engines switched off and the user's own reference clips for Chatterbox (with consent).
     "voice": {"defaults": {}, "rate": 1.0, "pitch": 0.0, "emotion": 0.5, "pause": 0.3, "studio": "natural",
               "room": False, "order": ["piper", "kokoro", "chatterbox", "edge"], "disabled": [], "quality": "fast"},
-    "stock": {"disabled": [], "unsplash_app_id": ""},  # photo services switched off (pexels, pixabay, unsplash)
+    "stock": {"disabled": []},  # photo services switched off (pexels, pixabay, unsplash)
     "fallback_model": "",  # cloud_fallback: the model used when the selected provider cannot be reached
     # Multi-model (cloud only): pool [{model, tags}], per-agent models, per-provider 5 h / weekly limits.
     "rules": "",  # global rules: added to every chat (project rules live in <project>/AIIQ.md)

@@ -258,7 +258,8 @@ def env() -> dict:
 
 def add_to_run_env(e: dict) -> None:
     """The toolchain the app keeps under data/mobile (Gradle, adb, emulator, sdkmanager, Maestro, the JDK) on the
-    PATH of every run command, AFTER the user's own PATH (their tools win). Without it a model ran 'gradle -version',
+    PATH of every run command, AFTER the user's own PATH (their tools win; one exception: a Java runtime without
+    javac on that PATH, then the JDK goes first). Without it a model ran 'gradle -version',
     got "not recognized" and reported that Gradle was missing."""
     root = sdk_root()
     jh = java_home()
@@ -269,8 +270,14 @@ def add_to_run_env(e: dict) -> None:
     cur = e.get(key, "")
     known = {p.lower().rstrip("\\/") for p in cur.split(os.pathsep) if p}
     add = [str(p) for p in extra if p.is_dir() and str(p).lower().rstrip("\\/") not in known]
-    if add:
-        e[key] = os.pathsep.join([cur, *add]) if cur else os.pathsep.join(add)
+    first = []
+    if jh and str(jh / "bin") in add and shutil.which("java", path=cur) and not shutil.which("javac", path=cur):
+        # the user's PATH has only a Java runtime (e.g. Oracle's Java 8 JRE shim, no javac): `java X.java` and
+        # Gradle need a JDK 17+, so this app's JDK goes in front (2026-12-15: a JRE 8 answered `java` first)
+        add.remove(str(jh / "bin"))
+        first = [str(jh / "bin")]
+    if add or first:
+        e[key] = os.pathsep.join([*first, cur, *add] if cur else [*first, *add])
     if root.is_dir():
         e.setdefault("ANDROID_HOME", str(root))
         e.setdefault("ANDROID_SDK_ROOT", str(root))
@@ -464,13 +471,20 @@ def _java_major(version_line: str) -> int:
     return int(m.group(2) or 0) if major == 1 else major  # "1.8.0" is Java 8
 
 
-async def setup(progress=None, meter=None) -> dict:
+MOBILE_PARTS = ("sdk", "emulator", "maestro")
+
+
+async def setup(progress=None, meter=None, parts=None) -> dict:
     """Android SDK + emulator + system image + AVD, Gradle and Maestro. Idempotent and frugal: an SDK already on the
     machine (Android Studio's, ANDROID_HOME) is used as it is - only missing packages are added and installed ones
     updated; a JDK 17+ already there (also Android Studio's jbr) is used; nothing is downloaded twice. The paths found
     are saved (data/mobile/paths.json) so `mobile_env status` reports them.
     progress(message): one line per phase. meter(fraction 0..1, detail): the live overall progress of the whole setup
-    (downloads by bytes, sdkmanager by its own percentages, weighted by size)."""
+    (downloads by bytes, sdkmanager by its own percentages, weighted by size).
+    parts: which of MOBILE_PARTS (default all) - the SDK (JDK, command-line tools, platform, build tools, Gradle) is
+    always there; "emulator" adds the emulator, the system image (~1.6 GB) and the AVD; "maestro" the test runner."""
+    parts = set(parts or MOBILE_PARTS) | {"sdk"}
+    emu = "emulator" in parts
     def say(msg):
         if progress:
             progress(msg)
@@ -483,17 +497,19 @@ async def setup(progress=None, meter=None) -> dict:
     tools = sdk / "cmdline-tools" / "latest"
     if not (tools / "bin" / f"sdkmanager{BAT}").exists() and (alt := sorted((sdk / "cmdline-tools").glob("*/bin/sdkmanager*"))):
         tools = alt[-1].parent.parent  # an older cmdline-tools version folder of an existing SDK
-    want = {"platform-tools": pre["platform_tools"], "emulator": pre["emulator"],
+    want = {"platform-tools": pre["platform_tools"],
             f"platforms;android-{API}": f"android-{API}" in pre["platforms"],
-            f"build-tools;{BUILD_TOOLS}": any(b.startswith(("36.", "37.")) for b in pre["build_tools"]),
-            IMAGE: IMAGE in pre["system_images"]}
+            f"build-tools;{BUILD_TOOLS}": any(b.startswith(("36.", "37.")) for b in pre["build_tools"])}
+    if emu:
+        want.update({"emulator": pre["emulator"], IMAGE: IMAGE in pre["system_images"]})
     missing = [p for p, have in want.items() if not have]
     avd_there = (Path.home() / ".android" / "avd" / f"{AVD_NAME}.avd").is_dir()
     # The plan with weights ~ download size in MB, so the bar moves at the real pace (the system image is ~1.6 GB)
     m = Meter(meter, {"jdk": 0 if jdk_ok else 190, "cmdline": 0 if (tools / "bin" / f"sdkmanager{BAT}").exists() else 150,
                       "licenses": 4, "packages": sum(PKG_MB.get(p.split(";")[0], 50) for p in missing),
                       "update": 120 if found else 0, "gradle": 0 if gradle_bin() else 135,
-                      "avd": 0 if avd_there else 8, "maestro": 0 if _which("maestro") else 60})
+                      "avd": 0 if avd_there or not emu else 8,
+                      "maestro": 0 if _which("maestro") or "maestro" not in parts else 60})
     say(f"Android SDK: {sdk} ({'found on this machine' if found else 'new, user-level'})")
     if jdk_ok:
         say(f"JDK: {jh} (found, kept)")
@@ -547,14 +563,14 @@ async def setup(progress=None, meter=None) -> dict:
         say(f"Gradle: {gradle_bin()} (found, kept)")
     save_paths(sdk=SDK_, jdk=jh, gradle=gradle_bin())
     avdm = str(tools / "bin" / f"avdmanager{BAT}")
-    if AVD_NAME not in (await status())["avds"]:
+    if emu and AVD_NAME not in (await status())["avds"]:
         say("creating the emulator (AVD)")
         m.start("avd", f"emulator {AVD_NAME}")
         code, out = await _run(avdm, "create", "avd", "-n", AVD_NAME, "-k", IMAGE, "-d", "pixel_6", "--force",
                                timeout=300, stdin="no\n")
         if code:
             raise RuntimeError(f"avdmanager failed: {out[-600:]}")
-    if not _which("maestro"):
+    if "maestro" in parts and not _which("maestro"):
         say("installing Maestro (UI test flows)")
         m.start("maestro", "Maestro")
         await install_maestro(on=m.emit)

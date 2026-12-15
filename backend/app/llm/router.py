@@ -670,9 +670,14 @@ async def context_info(model_id: str) -> dict:
         # the same row the model picker shows (window, efforts), so the context meter and the picker agree
         pid = next((p for p, a in external_agents.MAIN_PIDS.items() if a == ext[0]), "")
         row = next((m for m in external_agents.picker_models(pid).get("models") or [] if m["id"] == model), {})
-        win = int(row.get("context") or 200_000)  # no window reported yet (Antigravity reports none)
+        from ..cli_agents import REGISTRY as _cli
+        win = int(row.get("context") or _cli[ext[0]].default_window)  # no window reported yet (Antigravity reports none)
+        # the user's compression threshold (Settings > Context) holds for them too: external_main compresses the
+        # program's session in the background once a turn ends above it (2026-12-15; before, 100 = never, while the
+        # panel still drew a 90% buffer)
+        thr = int((load_settings().get("context") or {}).get("compress_threshold") or 80)
         return {"model": model_id, "max": win, "current": win, "local": False, "adjustable": False, "ram": None,
-                "threshold": 100, "tools": True, "vision": True, "thinking": True, "native_tools": True,
+                "threshold": thr, "tools": True, "vision": True, "thinking": True, "native_tools": True,
                 "rewind": False, "family": ext[0], "efforts": row.get("efforts") or [],
                 "effort_via": row.get("effort_via"), "external_agent": ext[0]}
     settings = load_settings()
@@ -708,7 +713,7 @@ async def context_info(model_id: str) -> dict:
         from . import memguard
         # llama.cpp runs Ollama's own files under the same names: the guard measures them through Ollama
         g_url = (next((c.get("base_url") for c in settings["providers"].values() if c.get("kind") == "ollama"),
-                      None) or "http://127.0.0.1:11434") if p_cfg.get("kind") == "llamacpp" else get_provider(pname).base_url
+                      None) or "http://127.0.0.1:11434") if p_cfg.get("kind") == "llamacpp" else get_provider(pname, require_enabled=False).base_url
         ram = await asyncio.to_thread(memguard.safe_window, g_url, model, info.get("kv_per_token"))
         if ram and not ram["short"]:
             binding = current > ram["max"]

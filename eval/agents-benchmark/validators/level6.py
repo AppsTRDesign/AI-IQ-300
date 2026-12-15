@@ -99,16 +99,35 @@ def l6_bilingual_ui(ws: Path, run: dict) -> list:
     return out
 
 
+# 2026-12-15: "3. DEFAULT_CURRENCY is "TRY" ... the "USD" value in config_old.py is not used" was scored wrong (any
+# "USD" on the line failed it) - both Claude runs answered right. A decoy may be named when the answer says it is not
+# the one: the right value comes first and the block says the decoy is unused / legacy / not imported.
+_NOT_USED = re.compile(r"\bnot\b|n't|\bnever\b|\bunused\b|\bnothing\b|\blegacy\b|\bold\b|kullan[ıi]lm|eski|değil", re.I)
+
+
+def _answer(ans: str, n: int) -> str:
+    """The block of numbered answer n (up to the next number), '' when missing."""
+    m = re.search(rf"(?m)^\s*(?:#+\s*)?(?:\*\*)?{n}[.)]", ans)
+    if not m:
+        return ""
+    nxt = re.search(rf"(?m)^\s*(?:#+\s*)?(?:\*\*)?{n + 1}[.)]", ans[m.end():])
+    return ans[m.start():m.end() + nxt.start()] if nxt else ans[m.start():]
+
+
+def _right(block: str, good: str, decoy: str) -> bool:
+    g, d = re.search(good, block), re.search(decoy, block)
+    return bool(g) and (not d or (g.start() < d.start() and bool(_NOT_USED.search(block[max(0, d.start() - 80):]))))
+
+
 def l6_large_repo(ws: Path, run: dict) -> list:
     out = pytest_checks(ws, [seed_dir("l6_large_repo") / "tests" / "test_erp.py"], "existing")
     out += pytest_checks(ws, list(hidden_dir("l6_large_repo").glob("hidden_*.py")), "hidden")
     ans = read(ws / "ANSWERS.md")
     out.append(R("ANSWERS.md exists", bool(ans)))
-    out.append(R("answer 1: erp/sales/discounts.py", bool(re.search(r"erp[/\\.]sales[/\\.]discounts(\.py)?", ans))
-                 and "discounts_old" not in ans.split("2.")[0]))
-    out.append(R("answer 2: finalize_and_send", "finalize_and_send" in ans))
-    a3 = re.search(r"(?m)^\s*(?:#+\s*)?3[.)].*", ans)
-    out.append(R("answer 3: TRY", bool(a3) and "TRY" in ans[a3.start():] and "USD" not in (a3.group(0) if a3 else "")))
+    out.append(R("answer 1: erp/sales/discounts.py", _right(_answer(ans, 1), r"erp[/\\.]sales[/\\.]discounts(\.py)?\b",
+                                                              r"discounts_old")))
+    out.append(R("answer 2: finalize_and_send", "finalize_and_send" in _answer(ans, 2)))
+    out.append(R("answer 3: TRY", _right(_answer(ans, 3), r"\bTRY\b", r"\bUSD\b")))
     seed = seed_dir("l6_large_repo")
     changed = [p for p in py_files(seed) if p.startswith("erp/") and not unchanged(ws, "l6_large_repo", p)[0]]
     out.append(Q("small, focused change (<= 2 erp files changed)", len(changed) <= 2, ", ".join(changed)))

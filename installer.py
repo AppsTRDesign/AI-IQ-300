@@ -4,9 +4,16 @@ Shows every step with what is being installed, a live progress bar, elapsed time
 in Turkish on a Turkish Windows and in English everywhere else. A full log goes to data/logs/install-*.log.
 
     python installer.py            (install.bat passes the Python 3.12 it found)
-Environment: AIIQ_MOBILE=1 / 0 answers the mobile question in advance; AIIQ_LANG=tr / en forces the language."""
+
+What to install is chosen in a checkbox tree (setup_kit/picker.py): a preset (the four profiles) first, then any
+module on or off - local servers (PHP, WSL PHP/MySQL, SearXNG, Docker), mobile parts (SDK, emulator, Maestro, JDK on
+the Windows PATH), voices (default voices and each Turkish pack) and tools (llama.cpp, coding agents).
+Environment (unattended installs): AIIQ_PROFILE=chat|developer|creator|ultimate picks the preset,
+AIIQ_MODULES="php,searxng,-wsl,mobile,tts.seda" changes it (see setup_kit/catalog.from_env); the older AIIQ_TTS /
+AIIQ_MOBILE / AIIQ_WSL / AIIQ_SEARXNG answers still work. AIIQ_LANG=tr / en forces the language."""
 from __future__ import annotations
 
+import hashlib
 import json
 import locale
 import os
@@ -19,6 +26,9 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+from setup_kit import catalog, picker  # noqa: E402 - standard library only, next to this file
+
 VENV_PY = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 LOG_DIR = ROOT / "data" / "logs"
 
@@ -45,7 +55,24 @@ T = {
     "sub": ("Yerel ve bulut LLM'lerle çalışan otonom yazılım geliştirme merkezi",
             "Autonomous software development center for local and cloud LLMs"),
     "plan": ("Kurulacaklar", "Install plan"),
-    "tools": ("Sistem araçları (ffmpeg, git, GitHub CLI, PHP)", "System tools (ffmpeg, git, GitHub CLI, PHP)"),
+    "pick_title": ("Kurulacak modüller - hazır seçim: {p}", "Modules to install - preset: {p}"),
+    "pick_keys": ("↑↓ gez · Boşluk seç · →/← grubu aç/kapa · A grubun hepsi · 1-4 hazır seçim · Enter devam · Esc değiştirmeden geç",
+                  "↑↓ move · Space toggle · →/← open/close group · A whole group · 1-4 preset · Enter continue · Esc keep the preset"),
+    "pick_total": ("Seçilenler:", "Chosen:"),
+    "pick_presets": ("1 AI Chat · 2 Developer · 3 Creator · 4 Ultimate", "1 AI Chat · 2 Developer · 3 Creator · 4 Ultimate"),
+    "pick_plain": ("Değiştirmek için numaralar (ör. 3 7), hazır seçim için p1-p4, Enter = devam: ",
+                   "Numbers to toggle (e.g. 3 7), p1-p4 for a preset, Enter = continue: "),
+    "pick_chosen": ("Seçilen modüller: {m}", "Chosen modules: {m}"),
+    "docker": ("Docker Desktop (konteyner motoru)", "Docker Desktop (container engine)"),
+    "java": ("JDK'yı Windows'a tanıtma (JAVA_HOME + kullanıcı PATH)", "Registering the JDK with Windows (JAVA_HOME + user PATH)"),
+    "java_none": ("JDK bulunamadı: önce mobil SDK modülü kurulmalı", "No JDK found: the mobile SDK module comes first"),
+    "java_shadow": ("Sistem PATH'indeki başka bir Java önce gelir: {p}. Uygulama kendi içinde JDK 21'i kullanır.",
+                    "Another Java on the system PATH comes first: {p}. The app uses JDK 21 inside itself."),
+    "java_where": ("Java (JDK, taşınabilir; Windows uygulama listesinde görünmez): {p}",
+                   "Java (JDK, portable; not in the Windows app list): {p}"),
+    "deps": ("Gerekli araçlar (Git, GitHub CLI, Node.js + npm)", "Required tools (Git, GitHub CLI, Node.js + npm)"),
+    "ffmpeg": ("ffmpeg (video ve ses)", "ffmpeg (video and audio)"),
+    "tools": ("PHP ve eklentileri", "PHP and extensions"),
     "venv": ("Python sanal ortamı", "Python virtual environment"),
     "pip": ("Python paketleri", "Python packages"),
     "browser": ("Tarayıcı motoru (Chromium)", "Browser engine (Chromium)"),
@@ -61,6 +88,28 @@ T = {
                "Coding agents (Codex CLI, Claude Code, Antigravity CLI)"),
     "agents_signin": ("giriş: uygulamada Ayarlar > Sağlayıcılar > Abonelik ajanları",
                       "sign in: in the app, Settings > Providers > Subscription agents"),
+    "searxng": ("SearXNG (kendi bilgisayarınızda özel web arama motoru, 127.0.0.1:8888)",
+                "Docker + SearXNG (a private web search engine on this computer, 127.0.0.1:8888)"),
+    "sx_title": ("SearXNG: web araştırmasında Google, Bing, DuckDuckGo ve 70'ten fazla kaynağı anahtarsız ve kotasız "
+                 "birlikte arar; sorgular yalnızca sizin bilgisayarınızdan çıkar. Docker ile çalışır.",
+                 "SearXNG: web research searches Google, Bing, DuckDuckGo and 70+ sources together, with no key and no "
+                 "quota; queries leave only from your computer. It runs in Docker."),
+    "sx_docker_have": ("Docker bu bilgisayarda kurulu: yalnızca SearXNG eklenir (~250 MB).",
+                       "Docker is installed on this computer: only SearXNG is added (~250 MB)."),
+    "sx_docker_new": ("Docker Desktop kurulur (~600 MB, yönetici izni ister; WSL2 kullanır, ilk kurulumda yeniden "
+                      "başlatma isteyebilir), sonra SearXNG eklenir (~250 MB).",
+                      "Docker Desktop is installed (~600 MB, asks for administrator permission; uses WSL2, may ask for "
+                      "a restart the first time), then SearXNG is added (~250 MB)."),
+    "sx_ready": ("SearXNG zaten çalışıyor", "SearXNG is already running"),
+    "sx_ask": ("Docker + SearXNG kurulsun mu? [e/H]: ", "Install Docker + SearXNG? [y/N]: "),
+    "sx_no_daemon": ("Docker çalışmıyor: Docker Desktop'ı açın (ilk açılışta lisansı kabul edin) ve install.bat'ı "
+                     "yeniden çalıştırın", "Docker is not running: open Docker Desktop (accept its terms the first "
+                     "time) and run install.bat again"),
+    "sx_restart": ("Docker Desktop kuruldu: Windows'u yeniden başlatıp install.bat'ı tekrar çalıştırın",
+                   "Docker Desktop installed: restart Windows and run install.bat again"),
+    "sx_no_docker": ("Docker bulunamadı: docs.docker.com/engine/install adresinden kurup install.sh'ı yeniden "
+                     "çalıştırın", "Docker not found: install it from docs.docker.com/engine/install and run "
+                     "install.sh again"),
     "elapsed": ("geçen", "elapsed"),
     "left": ("kalan", "left"),
     "step": ("Adım", "Step"),
@@ -93,8 +142,8 @@ T = {
                       "No Ubuntu yet: Ubuntu 24.04 is installed (~400 MB) and the packages added (~350 MB)."),
     "wsl_ask": ("PHP/MySQL test sunucusu kurulsun/tamamlansın mı? [E/h]: ",
                 "Set up / complete the PHP/MySQL test server? [Y/n]: "),
-    "wsl_restart": ("WSL açıldı: Windows'u yeniden başlatıp install.bat'ı tekrar çalıştırın",
-                    "WSL switched on: restart Windows and run install.bat again"),
+    "wsl_restart": ("WSL için yeniden başlatma bekleniyor. Windows'u yeniden başlatıp install.bat'ı tekrar çalıştırın",
+                    "WSL pending restart. restart Windows and run install.bat again"),
     "tts_title": ("Türkçe yerel ses paketleri (TTS) kurulsun mu? Her paket kendi ortamına kurulur; sonradan "
                   "Ayarlar > Sesler'den de eklenip silinebilir.",
                   "Install the local Turkish voice packs (TTS)? Each pack gets its own environment; they can also be "
@@ -215,6 +264,8 @@ G = ({"ok": "✓", "fail": "✗", "warn": "!", "skip": "–", "have": "✓", "mi
      {"ok": "+" if RASTER else "√", "fail": "x" if RASTER else "×", "warn": "!", "skip": "-",
       "have": "+" if RASTER else "√", "miss": "x" if RASTER else "×", "tl": "┌", "tr": "┐", "bl": "└", "br": "┘",
       "dot": "·"})
+if not FANCY:
+    G.update(ok="[OK]", fail="[X]", warn="[!]", have="+", miss="x")
 SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏" if FANCY else "|/-\\"
 
 
@@ -227,7 +278,8 @@ def banner() -> None:
     ver = (ROOT / "VERSION").read_text(encoding="utf-8").strip() if (ROOT / "VERSION").exists() else ""
     line = "─" * (WIDTH - 2)
     print(f"{C['cy']}{G['tl']}{line}{G['tr']}{C['r']}")
-    for text, style in ((f"  {tr('title')}  v{ver}", C["b"]), (f"  {tr('sub')}", C["d"])):
+    for text, style in ((f"  {tr('title')} {(' v' + ver) if ver else ''}", C["b"]), (f"  {tr('sub')}", C["d"])):
+        text = text[:WIDTH - 4]
         pad = WIDTH - 2 - len(text)
         print(f"{C['cy']}│{C['r']}{style}{text}{C['r']}{' ' * max(0, pad)}{C['cy']}│{C['r']}")
     print(f"{C['cy']}{G['bl']}{line}{G['br']}{C['r']}")
@@ -237,77 +289,136 @@ def banner() -> None:
 class Step:
     def __init__(self, key: str, weight: float, fn) -> None:
         self.key, self.weight, self.fn = key, weight, fn
+        self.children = []
         self.state, self.secs, self.note = "wait", 0.0, ""
 
 
 class UI:
-    """Two live lines under the plan: the overall bar with the current step, and the latest output line."""
+    """Live terminal dashboard. Keep redirected output readable and append-only."""
+    rows = 6
 
     def __init__(self, steps: list[Step]) -> None:
-        self.steps, self.t0, self.cur, self.sub, self.last = steps, time.time(), None, 0.0, ""
-        self.lock, self.stop = threading.Lock(), False
-        self.log = open(LOG_DIR / time.strftime("install-%Y%m%d-%H%M%S.log"), "w", encoding="utf-8")
+        self.steps, self.t0, self.cur = steps, time.monotonic(), None
+        self.lock, self.stop = threading.RLock(), False
+        self.log = open(LOG_DIR / (time.strftime("install-%Y%m%d-%H%M%S") + f"-{os.getpid()}.log"), "w", encoding="utf-8")
         self.drawn = False
-        self.err = ""
+        self.err = self.last = self.item = self.package = ""
+        self.sub = self.part = 0.0
+        self.history_file = LOG_DIR / "durations.json"
+        try:
+            data = json.loads(self.history_file.read_text(encoding="utf-8"))
+            self.history = {k: float(v) for k, v in data.items() if isinstance(v, (float, int)) and 2 <= v <= 86400}
+        except (OSError, ValueError, AttributeError):
+            self.history = {}
 
-    def eta(self) -> float:
-        done = [s for s in self.steps if s.state in ("ok", "warn", "fail", "skip")]
-        est_done = sum(s.weight for s in done if s.state != "skip") or 1
-        real_done = sum(s.secs for s in done if s.state != "skip")
-        speed = min(3.0, max(0.4, real_done / est_done)) if real_done > 20 else 1.0
-        left = sum(s.weight for s in self.steps if s.state == "wait")
-        cur_left = 0.0
-        if self.cur:  # the step under way: by its own measured pace when it reports progress, else by its estimate
-            spent = time.time() - self.cur_t
-            if self.sub >= 0.03 and spent > 8:
-                cur_left = spent / self.sub * (1 - self.sub)  # real seconds, not scaled by the speed guess
-            else:
-                left += self.cur.weight * (1 - self.sub) if self.sub else max(self.cur.weight * 0.05, self.cur.weight - spent)
-        return left * speed + cur_left
+    def begin(self, label: str, estimate: float = 0) -> None:
+        with self.lock:
+            self.item, self.item_t, self.part = label, time.monotonic(), 0.0
+            self.package = ""
+            self.budget = self.history.get(label, estimate)
+            self.last = ""
+            self.line("  > " + label)
 
-    def frac(self) -> float:
-        total = sum(s.weight for s in self.steps if s.state != "skip") or 1
-        done = sum(s.weight for s in self.steps if s.state in ("ok", "warn", "fail"))
-        if self.cur:
-            part = self.sub if self.sub else min(0.95, (time.time() - self.cur_t) / max(1.0, self.cur.weight))
-            done += self.cur.weight * part
-        return min(1.0, done / total)
+    def observe(self, text: str) -> None:
+        """A package download can restart at zero inside one longer command."""
+        with self.lock:
+            name = re.search(r"^(?:Downloading|Building wheel for|Fetching)\s+([^\s(]+)", text.strip(), re.I)
+            if name:
+                label = name[1].split("?")[0].rsplit("/", 1)[-1]
+                if label and label != self.package:
+                    self.package, self.package_t, self.part = label, time.monotonic(), 0.0
+            elif text.lstrip().startswith(("Installing collected", "Successfully installed", "Collecting ", "Using cached")):
+                self.package, self.part = "", 0.0
+            if m := re.search(r"(?<![\d.])(\d{1,3}(?:\.\d+)?)\s*%", text):
+                self.part = min(1.0, float(m[1]) / 100)
+            elif m := re.search(r"(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)\s*[KMG]i?B", text, re.I):
+                if float(m[2]):
+                    self.part = min(1.0, float(m[1]) / float(m[2]))
 
-    def draw(self, final: bool = False) -> None:
+    def finish(self, code: int) -> None:
+        with self.lock:
+            elapsed = time.monotonic() - self.item_t
+            if code == 0 and elapsed >= 2:
+                self.history[self.item] = round(elapsed, 1)
+            self.cur.children.append((self.item, elapsed, code))
+            if code and not self.err:
+                self.err = self.last or f"{self.item} · exit {code}"
+            self.line(f"  {self.item}  [{fmt(elapsed)}]  exit {code}")
+            self.item = self.package = ""
+
+    @staticmethod
+    def remaining(seconds, fraction, budget):
+        if seconds >= 2 and 0.01 <= fraction < 1:
+            return seconds * (1 - fraction) / fraction
+        if fraction >= 1:
+            return 0
+        return budget - seconds if budget > seconds else None
+
+    def draw(self) -> None:
         if not TTY:
             return
         with self.lock:
-            f = self.frac()
-            bar_w = WIDTH - 40
-            full = int(bar_w * f)
-            bar = f"{C['gr']}{'█' * full}{C['d']}{'░' * (bar_w - full)}{C['r']}"
-            spin = SPIN[int(time.time() * 10) % len(SPIN)] if not final else G["ok"]
-            n = sum(1 for s in self.steps if s.state != "skip")
-            k = sum(1 for s in self.steps if s.state in ("ok", "warn", "fail")) + (1 if self.cur else 0)
-            head = (f" {C['cy']}{spin}{C['r']} {bar} {C['b']}{int(f * 100):3d}%{C['r']}  "
-                    f"{C['d']}{tr('elapsed')}{C['r']} {fmt(time.time() - self.t0)}  "
-                    f"{C['d']}{tr('left')}{C['r']} ~{fmt(self.eta())}")
-            cur = ""
-            if self.cur:
-                name = f"   {C['b']}{tr('step')} {k}/{n}{C['r']} {G['dot']} {tr(self.cur.key)}"
-                if self.sub > 0:  # the step reports its own progress: a small bar of its own, in step with the big one
-                    sw = 18
-                    sf = int(sw * self.sub)
-                    name = (f"   {C['b']}{tr('step')} {k}/{n}{C['r']} {G['dot']} {tr(self.cur.key)[:WIDTH - 44]}  "
-                            f"{C['cy']}{'█' * sf}{C['d']}{'░' * (sw - sf)}{C['r']} {int(self.sub * 100):3d}%")
-                cur = name
-            out = (self.last[: WIDTH - 6]).replace("\x1b", "")
-            lines = [head, cur, f"   {C['d']}{out}{C['r']}"]
+            if not self.cur:
+                return
+            now = time.monotonic()
+            active = [s for s in self.steps if s.state != "skip"]
+            i = active.index(self.cur)
+            elapsed = now - self.cur_t
+            left = self.remaining(elapsed, self.sub, self.cur.weight)
+            future = sum(s.weight for s in active[i+1:])
+            overall = None if left is None else left + future
+            done = sum(s.weight for s in active[:i])
+            f = (done + self.cur.weight * self.sub) / sum(s.weight for s in active)
+            width = max(24, min(104, shutil.get_terminal_size((90, 20)).columns - 2))
+            spin = SPIN[int(now * 8) % len(SPIN)]
+            pending = "hesaplanıyor" if LANG == "tr" else "estimating"
+
+            def clean(text):
+                return re.sub(r"[\x00-\x1f\x7f]", "", re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", text))
+
+            def row(text, color):
+                return C[color] + clean(text)[:width] + C["r"]
+
+            def meter(name, frac, spent, eta, color):
+                tail = f" {fmt(spent)}  ETA " + (f"~{fmt(eta)}" if eta is not None else pending)
+                label = f" {name:<10}"
+                size = width - len(label + tail) - 6
+                if size < 5:
+                    return row(f"{name}{tail}", color)
+                n = int(size * frac)
+                bar = "█" * n + "░" * (size - n)
+                pct = f"{int(100 * frac):3d}%" if frac or name == total else f"  {spin} "
+                return row(f"{label}{bar} {pct}{tail}", color)
+
+            total = "Genel" if LANG == "tr" else "Overall"
+            child = "Alt görev" if LANG == "tr" else "Task"
+            age = now - self.item_t if self.item else 0
+            item_left = self.remaining(age, self.part, self.budget) if self.item else None
+            task = self.item or tr(self.cur.key)
+            if self.package:
+                age = now - self.package_t
+                task = self.package + "  ·  " + task
+                item_left = self.remaining(age, self.part, 0)
+            lines = [
+                meter(total, f, now - self.t0, overall, "gr"),
+                row(f" {spin}  {i+1:02}/{len(active):02}   {tr(self.cur.key)}", "b"),
+                meter(tr("step"), self.sub, elapsed, left, "cy"),
+                row(f"   └─ {task}", "b"),
+                meter(child, self.part, age, item_left, "cy"),
+                row("      " + self.last, "d"),
+            ]
             if self.drawn:
-                sys.stdout.write("\x1b[3F")
+                sys.stdout.write(f"\x1b[{self.rows}F")
             sys.stdout.write("".join(f"\x1b[2K{ln}\n" for ln in lines))
             sys.stdout.flush()
             self.drawn = True
 
     def clear(self) -> None:
         if TTY and self.drawn:
-            sys.stdout.write("\x1b[3F" + "\x1b[2K\n" * 3 + "\x1b[3F")
+            up = f"\x1b[{self.rows}F"
+            sys.stdout.write(up + "\x1b[2K\n" * self.rows + up)
             self.drawn = False
+
 
     def line(self, text: str) -> None:
         self.log.write(text + "\n")
@@ -319,38 +430,57 @@ class UI:
             print("   " + t[:WIDTH])
 
     def result(self, s: Step) -> None:
-        self.clear()
+        with self.lock:
+            self.clear()
         mark = {"ok": f"{C['gr']}{G['ok']}", "warn": f"{C['ye']}{G['warn']}", "fail": f"{C['re']}{G['fail']}",
                 "skip": f"{C['d']}{G['skip']}"}[s.state]
         word = tr({"ok": "ok", "warn": "warn", "fail": "fail", "skip": "skip"}[s.state])
         note = f"  {C['d']}{s.note}{C['r']}" if s.note else ""
         print(f" {mark}{C['r']} {tr(s.key):<58} {C['d']}{fmt(s.secs):>6}  {word}{C['r']}{note}")
 
-    def run(self) -> bool:
+        for label, elapsed, code in s.children:
+            status = f"exit {code}" if code else G["ok"]
+            print(f"   {C['d']}└─ {label}  {fmt(elapsed)}  {status}{C['r']}")
+
+    def run(self, state) -> bool:
         ticker = threading.Thread(target=self._tick, daemon=True)
         ticker.start()
-        ok = True
-        for s in self.steps:
-            if s.state == "skip":
-                self.result(s)
-                continue
-            self.cur, self.cur_t, self.sub, self.last = s, time.time(), 0.0, ""
-            self.line(f"== {tr(s.key)}")
-            try:
-                res = s.fn(self)
-                s.state = res if res in ("ok", "warn", "skip") else "ok"
-            except StepError as e:
-                s.state, s.note = "fail", str(e)
-            s.secs = time.time() - self.cur_t
-            self.cur = None
-            self.result(s)
-            if s.state == "fail":
-                ok = False
-                break
-        self.stop = True
-        ticker.join(1)
-        self.clear()
-        return ok
+        try:
+            for s in self.steps:
+                if s.state == "skip":
+                    continue
+                if s.state == "warn":
+                    self.line(f"[!] {s.note}")
+                    continue
+                with self.lock:
+                    self.cur_t, self.sub, self.last = time.monotonic(), 0.0, ""
+                    self.cur = s
+                    self.err = ""
+                self.line(f"== {tr(s.key)}")
+                try:
+                    res = s.fn(self)
+                    s.state = res if res in ("ok", "warn", "skip") else "ok"
+                except (StepError, OSError) as e:
+                    s.state, s.note = "fail", str(e)
+                if s.state in ("warn", "fail"):
+                    if self.err and self.err not in s.note and s.key not in ("agents", "wsl"):
+                        s.note = (s.note + " · " + self.err).strip(" ·")
+                    self.line(f"[{s.state}] {tr(s.key)} | {s.note or self.err}")
+                s.secs = time.monotonic() - self.cur_t
+                with self.lock:
+                    self.cur = None
+                    self.result(s)
+                if s.state == "fail":
+                    return False
+                if s.state == "ok":
+                    state["done"][s.key] = fingerprint(s.key)
+                    atomic_json(STATE, state)
+                atomic_json(self.history_file, self.history)
+            return True
+        finally:
+            self.stop = True
+            ticker.join()
+            self.clear()
 
     def _tick(self) -> None:
         while not self.stop:
@@ -365,7 +495,26 @@ class StepError(Exception):
 def sh(ui: UI, argv: list[str], *, cwd: Path = ROOT, total_lines: int = 0, count: re.Pattern | None = None,
        env: dict | None = None, ok_codes=(0,)) -> int:
     """Runs a command, streams its output into the log and the live line; sub-progress from matching lines."""
-    seen = 0
+    if argv[0] == "winget":
+        label = argv[argv.index("--id") + 1]
+    elif argv[0] in ("brew", "sudo", "pkexec", "apt-get", "dnf", "pacman", "zypper"):
+        label = " ".join(a for a in argv[:5] if not a.startswith("-"))
+    elif "--global" in argv:
+        label = "npm · " + argv[argv.index("--global") + 1]
+    elif Path(argv[0]).stem.lower() == "docker":
+        label = "docker " + " ".join(argv[1:3])
+    elif "-m" in argv:
+        label = " ".join(argv[2:5]) if argv[2] != "venv" else "python · venv"
+        if "requirements.txt" in argv:
+            label = "pip · requirements.txt"
+    else:
+        label = " ".join([Path(argv[1]).name, *argv[2:]]) if argv[1].endswith(".py") else "npm " + " ".join(argv[1:3])
+    estimate = ui.cur.weight
+    if label == "pip install --upgrade":
+        estimate = 15
+    elif ui.cur.key == "agents":
+        estimate /= max(1, len(AGENTS))
+    ui.begin(label, estimate)
     ui.err = ""
     try:
         p = subprocess.Popen(argv, cwd=str(cwd), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -374,8 +523,32 @@ def sh(ui: UI, argv: list[str], *, cwd: Path = ROOT, total_lines: int = 0, count
     except OSError as e:
         ui.line(f"{argv[0]}: {e}")
         ui.err = str(e)
+        ui.finish(127)
         return 127
-    for raw in iter(p.stdout.readline, b""):
+    try:
+        return consume(ui, p, total_lines, count)
+    except BaseException:
+        if p.poll() is None:
+            p.kill()
+            p.wait()
+        raise
+    finally:
+        p.stdout.close()
+
+
+def consume(ui, p, total_lines, count):
+    seen = 0
+    def records():
+        buffer = b""
+        while chunk := p.stdout.read1(8192):
+            *lines, buffer = re.split(br"[\r\n]", buffer + chunk)
+            yield from lines
+        if buffer:
+            yield buffer
+
+    for raw in records():
+        if not raw:
+            continue
         try:
             text = raw.decode("utf-8")
         except UnicodeDecodeError:
@@ -387,7 +560,8 @@ def sh(ui: UI, argv: list[str], *, cwd: Path = ROOT, total_lines: int = 0, count
             if part.startswith("PROGRESS "):  # "PROGRESS 0.4213 detail" from mobile_setup.py: the step's own progress
                 try:
                     frac, _, detail = part[9:].partition(" ")
-                    ui.sub = max(ui.sub, min(0.999, float(frac)))
+                    ui.package = ""
+                    ui.part = ui.sub = max(ui.sub, min(0.999, float(frac)))
                 except ValueError:
                     continue
                 ui.last = detail.strip()
@@ -395,13 +569,18 @@ def sh(ui: UI, argv: list[str], *, cwd: Path = ROOT, total_lines: int = 0, count
                     ui._logged = int(ui.sub * 20)
                     ui.log.write(f"{int(ui.sub * 100):3d}% {detail.strip()}\n")
                 continue
+            ui.observe(part)
             ui.line(part)
-            if ERR_LINE.search(part):
+            if ERR_LINE.search(part) or part.startswith(("[WARN]", "[ERROR]", "npm error")) or re.match(r"^\w+(Error|Exception):", part):
                 ui.err = part.strip()
             if total_lines and count and count.search(part):
                 seen += 1
-                ui.sub = min(0.97, seen / total_lines)
-    return p.wait()
+                ui.sub = min(0.90, seen / total_lines * 0.70)
+                if not ui.package:
+                    ui.part = ui.sub
+    code = p.wait()
+    ui.finish(code)
+    return code
 
 
 ERR_LINE = re.compile(r"^\s*(ERROR:|npm (ERR!|error)|error:|Error:)")
@@ -490,31 +669,129 @@ def _missing(err: str) -> str:
     return m.group(1) if m else ""
 
 
+
+# --- required tools (2026-12-15) ------------------------------------------------------------------------------------
+# Git, GitHub CLI and Node.js + npm are required; ffmpeg is an optional module (video, audio, voice). install.bat /
+# install.sh only make sure Python 3.12 is there; these steps install the rest, in the console installer and in the
+# setup wizard alike (setup_kit/wizard runs the same steps).
+DEPS = {  # name: (command, version arguments, winget id, Homebrew formula, Linux packages)
+    "git": ("git", ["--version"], "Git.Git", "git", "git"),
+    "gh": ("gh", ["--version"], "GitHub.cli", "gh", "gh"),
+    "node": ("node", ["--version"], "OpenJS.NodeJS.LTS", "node", "nodejs npm"),
+    "ffmpeg": ("ffmpeg", ["-version"], "Gyan.FFmpeg", "ffmpeg", "ffmpeg"),
+}
+REQUIRED = ("git", "gh", "node")
+
+
+def refresh_path() -> None:
+    """A tool winget / Homebrew just installed is on the PATH of new processes only: read the PATH again now."""
+    seen: list[str] = []
+    parts = [os.environ.get("PATH", "")]
+    if os.name == "nt":
+        try:
+            import winreg
+            for hive, sub in ((winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+                              (winreg.HKEY_CURRENT_USER, "Environment")):
+                try:
+                    with winreg.OpenKey(hive, sub) as key:
+                        parts.append(os.path.expandvars(winreg.QueryValueEx(key, "Path")[0]))
+                except OSError:
+                    pass
+        except ImportError:
+            pass
+        la, ad, pf = os.environ.get("LOCALAPPDATA", ""), os.environ.get("APPDATA", ""), os.environ.get("ProgramFiles", "")
+        parts += [rf"{la}\Microsoft\WindowsApps", rf"{la}\Microsoft\WinGet\Links", rf"{ad}\npm", rf"{pf}\nodejs",
+                  rf"{pf}\Git\cmd", rf"{pf}\GitHub CLI"]
+    else:
+        parts += ["/opt/homebrew/bin", "/usr/local/bin", str(Path.home() / ".local" / "bin")]
+    for chunk in parts:
+        for d in chunk.split(os.pathsep):
+            if d and d.lower() not in (x.lower() for x in seen):
+                seen.append(d)
+    os.environ["PATH"] = os.pathsep.join(seen)
+
+
+def dep_version(name: str) -> str:
+    """The tool's version line, or "" when it is missing or too old (Node.js 20+ with npm)."""
+    cmd, args = DEPS[name][0], DEPS[name][1]
+    exe = shutil.which(cmd)
+    if not exe:
+        return ""
+    try:
+        out = subprocess.run([exe, *args], capture_output=True, text=True, timeout=30, encoding="utf-8",
+                             errors="replace", stdin=subprocess.DEVNULL).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    first = (out.strip().splitlines() or [""])[0].strip()
+    if name == "node":
+        m = re.match(r"v(\d+)", first)
+        if not m or int(m[1]) < 20 or not shutil.which("npm"):
+            return ""
+    return first[:80]
+
+
+def _linux_install(ui, pkgs: str) -> int:
+    mgr = next((m for m in ("apt-get", "dnf", "pacman", "zypper") if shutil.which(m)), "")
+    if not mgr:
+        raise StepError(f"no package manager found - install: {pkgs}")
+    argv = {"apt-get": ["apt-get", "install", "-y"], "dnf": ["dnf", "install", "-y"],
+            "pacman": ["pacman", "-S", "--noconfirm"], "zypper": ["zypper", "--non-interactive", "install"]}[mgr]
+    argv += pkgs.split()
+    if os.geteuid() != 0:  # type: ignore[attr-defined]
+        if subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode == 0:
+            argv = ["sudo", "-n", *argv]
+        elif shutil.which("pkexec") and os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
+            argv = ["pkexec", *argv]  # the desktop's own password dialog
+        else:
+            raise StepError("sudo " + " ".join(argv))
+    return sh(ui, argv)
+
+
+def _pkg_install(ui, name: str) -> None:
+    _, _, wid, brew, apt = DEPS[name]
+    if os.name == "nt":
+        if not shutil.which("winget"):
+            raise StepError("WinGet (App Installer) is missing: https://aka.ms/getwinget")
+        sh(ui, ["winget", "install", "--id", wid, "--exact", "--source", "winget", "--silent",
+                "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"])
+    elif sys.platform == "darwin":
+        if not shutil.which("brew"):
+            raise StepError(f"Homebrew is needed (https://brew.sh), then: brew install {brew}")
+        sh(ui, ["brew", "install", brew])
+    else:
+        _linux_install(ui, apt)
+    refresh_path()
+    if not dep_version(name):
+        raise StepError(f"{name}: installed but not found on the PATH - open a new terminal and run setup again")
+
+
+def step_deps(ui) -> str:
+    refresh_path()
+    missing = [n for n in REQUIRED if not dep_version(n)]
+    for i, name in enumerate(missing):
+        ui.sub = i / max(1, len(missing))
+        _pkg_install(ui, name)
+    return "ok"
+
+
+def step_ffmpeg(ui) -> str:
+    refresh_path()
+    if not dep_version("ffmpeg"):
+        _pkg_install(ui, "ffmpeg")
+    return "ok"
+
+
 def step_tools(ui: UI) -> str:
-    if OFFLINE:
-        ui.steps[0].note = tr("offline")
+    if "php" not in PROFILES[PROFILE]["tools"]:
+        return "skip"
+    if not _php_exe() and not OFFLINE:
+        sh(ui, ["winget", "install", "--id", "PHP.PHP.8.4", "--exact", "--silent",
+                "--accept-source-agreements", "--accept-package-agreements"])
+    if not _php_exe():
+        ui.cur.note = "PHP"
         return "warn"
-    if not shutil.which("winget"):
-        ui.steps[0].note = tr("no_winget")
-        return "warn"
-    want = [(n, i) for n, i in (("ffmpeg", "Gyan.FFmpeg"), ("git", "Git.Git"), ("gh", "GitHub.cli"), ("php", "PHP.PHP.8.4"))
-            if n in PROFILES[PROFILE]["tools"]]
-    missing = [(n, i) for n, i in want if not shutil.which(n)]
-    have = [n for n, _ in want if shutil.which(n)]
-    for k, (name, wid) in enumerate(missing):
-        ui.sub = k / max(1, len(missing))
-        ui.line(f"winget install {wid}")
-        code = sh(ui, ["winget", "install", "--id", wid, "--exact", "--silent", "--accept-source-agreements",
-                       "--accept-package-agreements", "--scope", "user"])
-        if code != 0:
-            sh(ui, ["winget", "install", "--id", wid, "--exact", "--silent", "--accept-source-agreements",
-                    "--accept-package-agreements"])
-    got = [n for n, _ in want if shutil.which(n)]
-    if "php" in dict(want):
-        if php_note := _php_extensions(ui):
-            got = [*got, php_note] if "php" in got else got
-    ui.steps[0].note = ", ".join(got or have) or ""
-    return "ok" if len(got) >= len(have) else "warn"
+    ui.cur.note = _php_extensions(ui) or "PHP"
+    return "ok"
 
 
 def _php_exe() -> str:
@@ -554,8 +831,15 @@ def _php_extensions(ui: UI) -> str:
 
 
 def step_venv(ui: UI) -> str:
-    if VENV_PY.exists():
+    if intact("venv"):
         return "ok"
+    if (ROOT / ".venv").exists() and not (ROOT / ".venv" / "pyvenv.cfg").exists():
+        if any((ROOT / ".venv").iterdir()):
+            raise StepError("Incomplete .venv / Eksik .venv. Rename .venv and retry.")
+    if (ROOT / ".venv" / "pyvenv.cfg").exists():
+        cfg = (ROOT / ".venv" / "pyvenv.cfg").read_text(encoding="utf-8", errors="replace")
+        if not re.search(r"(?m)^version = 3\.12\.", cfg):
+            raise StepError(".venv uyumsuz / incompatible. Rename .venv and retry.")
     if sh(ui, [sys.executable, "-m", "venv", str(ROOT / ".venv")]) != 0:
         raise StepError("python -m venv")
     return "ok"
@@ -577,7 +861,9 @@ def step_pip(ui: UI) -> str:
 
 
 def _chromium_ready() -> bool:
-    base = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ms-playwright")
+    cache = Path(os.environ.get("LOCALAPPDATA", Path.home())) if os.name == "nt" else (
+        Path.home() / "Library/Caches" if sys.platform == "darwin" else Path(os.getenv("XDG_CACHE_HOME", Path.home() / ".cache")))
+    base = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or cache / "ms-playwright")
     return any(base.glob("chromium-*")) if base.is_dir() else False
 
 
@@ -607,42 +893,94 @@ def step_npm(ui: UI) -> str:
     return "ok"
 
 
-# The coding agents the app runs with the user's own subscription (Settings > Providers > Subscription agents):
-# each from its maker's own winget package. Signing in is done later, in the app (never here).
-AGENTS = [("Codex CLI", "OpenAI.Codex", ("codex",)), ("Claude Code", "Anthropic.ClaudeCode", ("claude",)),
-          ("Antigravity CLI", "Google.AntigravityCLI", ("agy",))]
+# Each CLI must actually launch. An orphaned npm shim is not an installation.
+AGENTS = (
+    ("Codex CLI", "codex", "OpenAI.Codex", "@openai/codex"),
+    ("Claude Code", "claude", "Anthropic.ClaudeCode", "@anthropic-ai/claude-code"),
+    ("Antigravity CLI", "agy", "Google.AntigravityCLI", None),
+)
 
 
-def _agent_found(cmds: tuple) -> bool:
-    home, local = Path.home(), Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
-    if any(shutil.which(c) and not str(shutil.which(c)).lower().endswith(".bat") for c in cmds):
-        return True
-    places = {"codex": [local / "OpenAI" / "Codex" / "bin"], "claude": [home / ".local" / "bin"],
-              "agy": [home / ".local" / "bin", local / "Microsoft" / "WinGet" / "Packages"]}
-    for c in cmds:
-        for base in places.get(c, []):
-            if base.is_dir() and next(base.rglob(f"{c}.exe"), None):
-                return True
-    return False
+def cli_candidates(cmd, wid):
+    home = Path.home()
+    local = Path(os.getenv("LOCALAPPDATA", home / "AppData/Local"))
+    roaming = Path(os.getenv("APPDATA", home / "AppData/Roaming"))
+    prefix = os.environ.get("NPM_CONFIG_PREFIX")
+    dirs = [home / ".local/bin", roaming / "npm", local / "Microsoft/WinGet/Links",
+            Path(os.getenv("ProgramFiles", "C:/Program Files")) / "WinGet/Links"]
+    if prefix:
+        dirs.append(Path(prefix))
+    for ext in (".exe", ".cmd"):
+        if hit := shutil.which(cmd + ext):
+            yield Path(hit)
+        for folder in dirs:
+            yield folder / (cmd + ext)
+    if cmd == "codex":
+        yield from (local / "OpenAI/Codex/bin").glob("*/codex.exe")
+    if cmd == "claude":
+        yield from (roaming / "Claude/claude-code").glob("*/*/claude.exe")
+        yield from (local / "Packages").glob("AnthropicPBC.Claude_*/LocalCache/Roaming/Claude/claude-code/*/*/claude.exe")
+    for base in (local / "Microsoft/WinGet/Packages", dirs[3].parent / "Packages"):
+        yield from base.glob(f"{wid}_*/**/{cmd}.exe")
+    if not prefix and cmd != "agy":
+        try:
+            result = subprocess.run([_npm(), "prefix", "-g"], capture_output=True, text=True, timeout=12)
+            if result.returncode == 0 and result.stdout.strip():
+                yield Path(result.stdout.strip()) / (cmd + ".cmd")
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            pass
+
+
+def find_cli(cmd, wid):
+    seen = set()
+    for path in cli_candidates(cmd, wid):
+        if path in seen or not path.is_file():
+            continue
+        seen.add(path)
+        try:
+            test = subprocess.run([str(path), "--version"], capture_output=True, timeout=15,
+                                  stdin=subprocess.DEVNULL, encoding="utf-8", errors="replace")
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        version = (test.stdout or test.stderr).strip()
+        if test.returncode == 0 and re.search(r"\d+\.\d+", version):
+            return path, version.splitlines()[0]
+    return None
 
 
 def step_agents(ui: UI) -> str:
-    step = next(s for s in ui.steps if s.key == "agents")
-    if OFFLINE:
-        step.note = tr("offline")
-        return "warn"
-    if not shutil.which("winget"):
-        step.note = tr("no_winget")
-        return "warn"
-    missing = [(n, wid) for n, wid, cmds in AGENTS if not _agent_found(cmds)]
-    for k, (name, wid) in enumerate(missing):
-        ui.sub = k / max(1, len(missing))
-        ui.line(f"winget install {wid}")
-        sh(ui, ["winget", "install", "--id", wid, "--exact", "--silent", "--accept-source-agreements",
-                "--accept-package-agreements", "--scope", "user"])
-    have = [n for n, _, cmds in AGENTS if _agent_found(cmds)]
-    step.note = (", ".join(have) + " · " + tr("agents_signin")) if have else ""
-    return "ok" if len(have) == len(AGENTS) else "warn"
+    failed, ready = [], []
+    for i, (name, cmd, wid, package) in enumerate(AGENTS):
+        ui.sub = i / len(AGENTS)
+        found = find_cli(cmd, wid)
+        attempts = []
+        if package and shutil.which("npm.cmd"):
+            attempts.append([_npm(), "install", "--global", package, "--no-fund", "--no-audit"])
+        if shutil.which("winget"):
+            attempts.append(["winget", "install", "--id", wid, "--exact", "--source", "winget",
+                             "--silent", "--disable-interactivity", "--accept-source-agreements",
+                             "--accept-package-agreements"])
+        reasons = []
+        for argv in attempts:
+            if found or OFFLINE:
+                break
+            code = sh(ui, argv)
+            found = find_cli(cmd, wid)
+            if not found:
+                detail = ui.err or ("--version failed" if not code else ui.last)
+                reasons.append(f"{Path(argv[0]).name} ({code}) {detail}")
+                if code == 0:  # Avoid installing a second copy after a successful package operation.
+                    break
+        if found:
+            path, version = found
+            ui.line(f"[OK] {name} | {version} | {path}")
+            ready.append(f"{name} · {version} · {path}")
+            os.environ["PATH"] = str(path.parent) + os.pathsep + os.environ["PATH"]
+        else:
+            reason = tr("offline") if OFFLINE else " / ".join(reasons) or "npm / WinGet unavailable"
+            failed.append(f"{name}: {reason}")
+    ui.cur.note = "\n    " + "\n    ".join(ready + failed)
+    return "warn" if failed else "ok"
 
 
 def step_build(ui: UI) -> str:
@@ -702,6 +1040,8 @@ def ask_tts() -> list[str]:
               "medium": ["light", "medium"], "3": ["all"], "all": ["all"], "5": ["all", "--force"],
               "force": ["all", "--force"]}
     if pre:
+        if pre == "all --force":
+            return ["all", "--force"]
         return choice.get(pre, [x for x in pre.split() if x in names or x == "--force"])
     gb = nvidia_gb()
     print(f"\n {C['b']}{tr('tts_title')}{C['r']}")
@@ -739,7 +1079,7 @@ def pack_table() -> dict:
         for e, p in packs.PACKS.items():
             f = packs.fit(e)
             nc = "" if p.get("commercial", True) else f", {tr('tts_nc')}"
-            out[e] = {"fit": f["state"], "label": f"{p['name']} ({p['mb'] / 1000:.1f} GB, {p['license']}{nc})"}
+            out[e] = {"fit": f["state"], "mb": p["mb"], "label": f"{p['name']} ({p['license']}{nc})"}
         return out
     except Exception:  # noqa: BLE001 - the venv is not ready yet: names alone still work
         return {}
@@ -751,10 +1091,28 @@ def step_mobile(ui: UI) -> str:
         me.note = tr("offline")
         return "warn"
     # mobile_setup.py reports "PROGRESS <0..1> <detail>" (bytes downloaded, sdkmanager's own %) -> live bars + ETA
-    code = sh(ui, [str(VENV_PY), str(ROOT / "backend" / "mobile_setup.py")])
+    if os.name != "nt":
+        java = shutil.which("java")
+        info = subprocess.run([java, "-version"], capture_output=True, text=True) if java else None
+        if not info or not re.search(r'version "(1[7-9]|[2-9]\d)', info.stderr + info.stdout):
+            for pm, args in (("brew", ["install", "--cask", "temurin@17"]),
+                             ("apt-get", ["install", "-y", "openjdk-17-jdk"]),
+                             ("dnf", ["install", "-y", "java-17-openjdk"]),
+                             ("pacman", ["-S", "--needed", "--noconfirm", "jdk17-openjdk"])):
+                if shutil.which(pm):
+                    prefix = ["sudo"] if pm != "brew" and os.geteuid() else []
+                    ui.begin("Java 17", 90)
+                    with ui.lock:
+                        ui.clear()
+                        ui.finish(subprocess.call(prefix + [pm, *args]))
+                    break
+    code = sh(ui, [str(VENV_PY), str(ROOT / "backend" / "mobile_setup.py"), "--parts", ",".join(MOBILE_PARTS or ["sdk"])])
     if code != 0:
         me.note = (ui.err or "")[:120]
     return "ok" if code == 0 else "warn"
+
+
+MOBILE_PARTS: list[str] = []  # the chosen parts of the mobile module (sdk / emulator / maestro)
 
 
 def step_llamacpp(ui: UI) -> str:
@@ -771,6 +1129,126 @@ def step_llamacpp(ui: UI) -> str:
     return "ok" if code == 0 else "warn"
 
 
+# --- Docker + SearXNG (optional) -----------------------------------------------------------------------------------
+# The app's web research uses SearXNG first when Settings > Web research has its address (backend/app/tools/web.py).
+SX_PORT = 8888
+SX_URL = f"http://127.0.0.1:{SX_PORT}"
+SX_NAME = "aiiq-searxng"
+SX_IMAGE = "searxng/searxng:latest"
+SX_DIR = ROOT / "data" / "searxng"
+
+
+def _docker() -> str:
+    found = shutil.which("docker")
+    if found:
+        return found
+    if os.name == "nt":  # installed in this run: not on this process's PATH yet
+        for base in (os.environ.get("ProgramFiles", r"C:\Program Files"),):
+            p = Path(base) / "Docker" / "Docker" / "resources" / "bin" / "docker.exe"
+            if p.is_file():
+                return str(p)
+    return ""
+
+
+def _docker_up(exe: str) -> bool:
+    try:
+        return subprocess.run([exe, "info", "--format", "{{.ServerVersion}}"], capture_output=True,
+                              timeout=20).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def searxng_ok() -> bool:
+    """SearXNG answers a JSON search on its port (the format the app asks for)."""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"{SX_URL}/search?q=test&format=json", timeout=6) as r:
+            return r.status == 200 and b"results" in r.read(200000)
+    except Exception:  # noqa: BLE001 - not there yet
+        return False
+
+
+SX_BACKEND = ["auto"]  # "docker" when the Docker module is chosen, else auto (Docker when it runs, else WSL)
+
+
+def sx_installed() -> bool:
+    """Installed by this app (data/searxng/state.json). It runs only while the app runs, so "answers now" is not
+    the test (the app starts it again by itself)."""
+    try:
+        return bool(json.loads((SX_DIR / "state.json").read_text(encoding="utf-8")).get("backend"))
+    except (OSError, ValueError):
+        return False
+
+
+def step_searxng(ui: UI) -> str:
+    """SearXNG in Docker or as a WSL2 Ubuntu service (backend/searxng_setup.py: PROGRESS lines -> live bar)."""
+    me = next(s for s in ui.steps if s.key == "searxng")
+    if OFFLINE:
+        me.note = tr("offline")
+        return "warn"
+    code = sh(ui, [str(VENV_PY), str(ROOT / "backend" / "searxng_setup.py"), "--backend", SX_BACKEND[0]])
+    if code != 0:
+        me.note = (ui.err or ui.last or f"exit {code}")[:160]
+        return "warn"
+    me.note = SX_URL
+    return "ok"
+
+
+def step_docker(ui: UI) -> str:
+    me = next(s for s in ui.steps if s.key == "docker")
+    if _docker():
+        me.note = tr("found")
+        return "ok"
+    if os.name != "nt":
+        me.note = tr("sx_no_docker")
+        return "warn"
+    if OFFLINE:
+        me.note = tr("offline")
+        return "warn"
+    sh(ui, ["winget", "install", "--id", "Docker.DockerDesktop", "--exact", "--silent",
+            "--accept-source-agreements", "--accept-package-agreements"])
+    if not _docker():
+        me.note = tr("sx_restart")
+        return "warn"
+    return "ok"
+
+
+def app_jdk() -> str:
+    try:
+        jdk = json.loads((ROOT / "data" / "mobile" / "paths.json").read_text(encoding="utf-8")).get("jdk") or ""
+    except (OSError, ValueError):
+        jdk = ""
+    return jdk if jdk and (Path(jdk) / "bin" / "java.exe").is_file() else ""
+
+
+def step_java(ui: UI) -> str:
+    """The portable JDK (data/mobile/jdk) on the user's PATH and as JAVA_HOME, so terminals outside the app see it
+    too. Only the user's own environment changes (HKCU), never the system's; nothing is removed."""
+    me = next(s for s in ui.steps if s.key == "java")
+    jdk = app_jdk()
+    if not jdk or os.name != "nt":
+        me.note = tr("java_none")
+        return "warn"
+    import ctypes
+    import winreg
+    bin_dir = str(Path(jdk) / "bin")
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_READ | winreg.KEY_WRITE) as key:
+        try:
+            path, kind = winreg.QueryValueEx(key, "Path")
+        except OSError:
+            path, kind = "", winreg.REG_EXPAND_SZ
+        parts = [x for x in path.split(";") if x]
+        if not any(x.rstrip("\\").lower() == bin_dir.lower() for x in parts):
+            winreg.SetValueEx(key, "Path", 0, kind, ";".join([bin_dir, *parts]))
+        winreg.SetValueEx(key, "JAVA_HOME", 0, winreg.REG_SZ, jdk)
+    ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x1A, 0, "Environment", 2, 5000, None)  # WM_SETTINGCHANGE
+    # Windows puts the system PATH before the user's: an older Java there still answers a bare "java"
+    other = next((x for x in os.environ.get("PATH", "").split(";") if x and (Path(x) / "java.exe").is_file()
+                  and Path(x).resolve() != Path(bin_dir).resolve()), "")
+    me.note = tr("java_shadow", p=other) if other else jdk
+    return "ok"
+
+
 def step_wsl(ui: UI) -> str:
     """WSL2 + Ubuntu + Apache + PHP + MySQL + phpMyAdmin (backend/wsl_setup.py: PROGRESS lines -> live bar + ETA).
     Exit 3: WSL was switched on and Windows must restart; a failure is a warning (the app works without it)."""
@@ -782,7 +1260,7 @@ def step_wsl(ui: UI) -> str:
     if code == 3:
         me.note = tr("wsl_restart")
     elif code != 0:
-        me.note = (ui.err or ui.last or "")[:120]
+        me.note = ui.err or ui.last or f"WSL exit {code}"
     return "ok" if code == 0 else "warn"
 
 
@@ -792,64 +1270,58 @@ def _wsl_out(argv: list[str], stdin: str | None = None, timeout: int = 90) -> tu
                            env={**os.environ, "WSL_UTF8": "1"})
     except (OSError, subprocess.TimeoutExpired):
         return 1, ""
-    raw = r.stdout or b""
+    raw = (r.stderr if r.returncode and r.stderr else r.stdout) or b""
     text = raw.decode("utf-16-le", "replace") if raw.count(b"\x00") > len(raw) // 4 else raw.decode("utf-8", "replace")
     return r.returncode, text.replace("\x00", "")
 
 
 def wsl_check() -> dict | None:
-    """What WSL has already (standard library only; the virtual environment may not exist yet). None: not Windows."""
     if os.name != "nt":
         return None
-    exe = shutil.which("wsl")
-    if not exe or _wsl_out([exe, "--status"])[0] != 0:
+    exe = shutil.which("wsl.exe")
+    if not exe:
         return {"wsl": False}
-    _, out = _wsl_out([exe, "-l", "-v"])
+    rc, out = _wsl_out([exe, "-l", "-v"], timeout=30)
     names = []
-    for line in out.splitlines()[1:]:
-        m = re.match(r"^\s*\*?\s*(\S+)\s+\S+\s+(\d)\s*$", line)
-        if m and m.group(1).lower().startswith("ubuntu") and m.group(2) == "2":
-            names.append(m.group(1))
+    if rc == 0:
+        for line in out.splitlines():
+            m = re.match(r"^\s*\*?\s*(Ubuntu\S*)\s+.+?\s+2\s*$", line, re.I)
+            if m:
+                names.append(m[1])
     if not names:
-        return {"wsl": True, "ubuntu": None}
+        status, detail = _wsl_out([exe, "--status"], timeout=30)
+        if status == 0 or rc == 0:
+            return {"wsl": True, "ubuntu": None}
+        import winreg
+        def exists(key):
+            try:
+                with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key):
+                    return True
+            except OSError:
+                return False
+        pending = exists(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending")
+        installed = any(exists("SYSTEM\\CurrentControlSet\\Services\\" + s) for s in ("WslService", "LxssManager"))
+        text = detail + "\n" + out
+        optional = "WSL_E_WSL_OPTIONAL_COMPONENT_REQUIRED" in text
+        if optional and pending:
+            return {"wsl": True, "blocked": tr("wsl_restart") + " [WSL_E_WSL_OPTIONAL_COMPONENT_REQUIRED]"}
+        if installed or not optional:
+            error = next((x for x in text.splitlines() if "Wsl/" in x), (detail or out).strip()[:240])
+            msg = ("WSL yanıt vermiyor. Otomatik kurulum atlandı." if LANG == "tr"
+                   else "WSL unavailable. Automatic reinstallation skipped.")
+            return {"wsl": installed, "blocked": f"{msg} {error or status}"}
+        return {"wsl": False}
     distro = sorted(names, reverse=True)[0]
-    probe = ("for c in php mysql apache2 composer; do command -v $c >/dev/null && echo HAVE=$c; done; "
+    probe = ("export PATH=/usr/sbin:/sbin:$PATH; "
+             "for c in php mysql apache2 composer; do command -v $c >/dev/null && echo HAVE=$c; done; "
              "[ -f /usr/share/phpmyadmin/index.php ] && echo HAVE=phpmyadmin; "
              "mysql --version 2>/dev/null | grep -qi mariadb && echo HAVE=mariadb; true\n")
-    _, have = _wsl_out([exe, "-d", distro, "-u", "root", "--", "bash", "-s"], probe, timeout=120)
-    found = set(re.findall(r"HAVE=(\w+)", have))
-    return {"wsl": True, "ubuntu": distro, "have": found}
-
-
-def ask_wsl(info: dict | None) -> bool:
-    if info is None:  # not Windows
-        return False
-    pre = os.environ.get("AIIQ_WSL", "").strip().lower()
-    if pre in ("1", "y", "e", "yes", "evet"):
-        return True
-    if pre in ("0", "n", "h", "no", "hayir", "hayır"):
-        return False
-    print(f"\n {C['b']}{tr('wsl_title')}{C['r']}")
-    if not info.get("wsl"):
-        print(f"   {C['ye']}{tr('wsl_no_wsl')}{C['r']}")
-    elif not info.get("ubuntu"):
-        print(f"   {C['d']}{tr('wsl_no_ubuntu')}{C['r']}")
-    else:
-        have = info.get("have") or set()
-        print(f"   {C['d']}{tr('wsl_found')}{C['r']}")
-        rows = [("WSL2 Ubuntu", info["ubuntu"]), ("PHP", "php" in have), ("Apache", "apache2" in have),
-                ("MariaDB" if "mariadb" in have else "MySQL", "mysql" in have), ("phpMyAdmin", "phpmyadmin" in have),
-                ("Composer", "composer" in have)]
-        for name, val in rows:
-            mark = f"{C['gr']}{G['have']}{C['r']}" if val else f"{C['re']}{G['miss']}{C['r']}"
-            print(f"   {mark} {name:<12} {C['d']}{val if isinstance(val, str) else tr('found') if val else tr('missing')}{C['r']}")
-    if not sys.stdin or not sys.stdin.isatty():
-        return False
-    try:
-        ans = input(" " + tr("wsl_ask")).strip().lower()
-    except EOFError:
-        return False
-    return ans in ("", "e", "y", "evet", "yes")
+    code, output = _wsl_out([exe, "-d", distro, "-u", "root", "--", "bash", "-s"], probe, timeout=120)
+    if code:
+        return {"wsl": True, "ubuntu": distro, "blocked": f"{distro} · exit {code} · {output[-250:]}"}
+    found = set(re.findall(r"HAVE=(\w+)", output))
+    ready = {"php", "mysql", "apache2", "composer", "phpmyadmin"} <= found
+    return {"wsl": True, "ubuntu": distro, "have": found, "ready": ready}
 
 
 def _dirs(p: Path) -> list[str]:
@@ -894,42 +1366,15 @@ def mobile_check() -> dict:
             "maestro": str(home / ".maestro" / "bin") if (home / ".maestro" / "bin").is_dir() else shutil.which("maestro")}
 
 
-def ask_mobile(info: dict | None) -> bool:
-    pre = os.environ.get("AIIQ_MOBILE", "").strip().lower()
-    if pre in ("1", "y", "e", "yes", "evet"):
-        return True
-    if pre in ("0", "n", "h", "no", "hayir", "hayır"):
-        return False
-    print()
-    if info and (info.get("sdk_found") or info.get("jdk")):
-        print(f" {C['b']}{tr('mob_found')}{C['r']}")
-        rows = [("Android SDK", info.get("sdk")), ("JDK", info.get("jdk")), ("Gradle", info.get("gradle")),
-                ("Platforms", ", ".join(info.get("platforms") or [])), ("Build-tools", ", ".join(info.get("build_tools") or [])),
-                ("Images", ", ".join(info.get("images") or [])),
-                ("Maestro", info.get("maestro"))]
-        for name, val in rows:
-            mark = f"{C['gr']}{G['have']}{C['r']}" if val else f"{C['re']}{G['miss']}{C['r']}"
-            print(f"   {mark} {name:<12} {C['d']}{val or tr('missing')}{C['r']}")
-    else:
-        print(f" {C['d']}{tr('mob_new')}{C['r']}")
-    if not sys.stdin or not sys.stdin.isatty():
-        return False
-    try:
-        ans = input(" " + tr("mob_ask")).strip().lower()
-    except EOFError:
-        return False
-    return ans in ("", "e", "y", "evet", "yes")
-
-
 # --- setup profiles -----------------------------------------------------------------------------------------------
 # What each profile installs. The core (Python packages, browser engine, the interface) is always there; the rest is
 # per profile. Re-running install.bat with a bigger profile adds only what is missing.
 CORE = {"tools", "venv", "pip", "browser", "npm", "build", "llamacpp", "agents"}
 PROFILES = {
-    "chat": {"steps": CORE, "tools": ("git",)},
-    "developer": {"steps": CORE | {"mobile", "wsl"}, "tools": ("git", "gh", "php")},
-    "creator": {"steps": CORE | {"voices", "tts"}, "tools": ("ffmpeg", "git")},
-    "ultimate": {"steps": CORE | {"voices", "tts", "mobile", "wsl"}, "tools": ("ffmpeg", "git", "gh", "php")},
+    "chat": {"steps": CORE | {"searxng"}, "tools": ("git",)},
+    "developer": {"steps": CORE | {"mobile", "wsl", "searxng"}, "tools": ("git", "gh", "php")},
+    "creator": {"steps": CORE | {"voices", "tts", "searxng"}, "tools": ("ffmpeg", "git")},
+    "ultimate": {"steps": CORE | {"voices", "tts", "mobile", "wsl", "searxng"}, "tools": ("ffmpeg", "git", "gh", "php")},
 }
 PROFILE_ORDER = ["chat", "developer", "creator", "ultimate"]
 PROFILE_FILE = ROOT / "data" / "install_profile.json"
@@ -977,8 +1422,337 @@ def ask_profile() -> str:
     return ans if ans in PROFILES else default
 
 
+def detect() -> dict:
+    """What is already on this computer, for the notes beside each module (found / ready / missing parts are added)."""
+    data = Path(os.getenv("AIIQ_DATA") or ROOT / "data")
+    nt = os.name == "nt"
+    marked = {p.name.removesuffix(".ready.json") for p in (data / "tts").glob("*/*.ready.json")}
+    docker = _docker()
+    java_env = False
+    if nt and (jdk := app_jdk()):
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+                java_env = Path(winreg.QueryValueEx(key, "JAVA_HOME")[0]).resolve() == Path(jdk).resolve()
+        except OSError:
+            pass
+    return {"core": VENV_PY.exists() and (FRONT / "node_modules" / "vite").is_dir(),
+            "php": bool(_php_exe()) and (data / "bin/php.ini").is_file(), "wsl": (wsl_check() or {}) if nt else {},
+            "searxng": sx_installed(), "docker": bool(docker), "docker_up": bool(docker) and _docker_up(docker),
+            "docker_left": nt and not docker and (Path(os.environ.get("APPDATA", "")) / "Docker").is_dir(),
+            "java_env": java_env, "mobile": mobile_check() if nt else {},
+            "voices": any((data / "tts/piper").glob("*.onnx")), "tts": marked,
+            "llamacpp": (data / "bin/llama.cpp/llama-server.exe").is_file()}
+
+
+def _legacy(mods: set[str], names: list[str]) -> tuple[set[str], bool]:
+    """The older one-question answers (AIIQ_TTS / MOBILE / WSL / SEARXNG) applied to a module set."""
+    yes, no = ("1", "y", "e", "yes", "evet"), ("0", "n", "h", "no", "hayir", "hayır")
+    used = False
+    if os.environ.get("AIIQ_TTS", "").strip():
+        used = True
+        mods = {m for m in mods if not m.startswith("tts.")}
+        pick = ask_tts()
+        tiers = catalog.tts_tiers(names)
+        want = set()
+        for x in pick:
+            if x == "all":
+                want |= {n for n, t in tiers.items() if t != "gpu" or "--force" in pick or nvidia_gb()}
+            elif x in ("light", "medium"):
+                want |= {n for n, t in tiers.items() if t == x}
+            elif x in names:
+                want.add(x)
+        mods |= {f"tts.{n}" for n in want}
+    for env, group in (("AIIQ_MOBILE", {"mobile.sdk", "mobile.emulator", "mobile.maestro"}), ("AIIQ_WSL", {"wsl"}),
+                       ("AIIQ_SEARXNG", {"searxng"})):
+        v = os.environ.get(env, "").strip().lower()
+        if v in yes:
+            mods, used = mods | group, True
+        elif v in no:
+            mods, used = mods - group, True
+    return mods, used
+
+
+def choose_modules(profile: str) -> set[str]:
+    names = tr("tts_names").split()
+    info = detect()
+    gb = nvidia_gb()
+    sets = catalog.presets(PROFILES, names, bool(gb))
+    chosen = set(sets.get(profile, sets["ultimate"]))
+    raw = os.environ.get("AIIQ_MODULES", "").strip()
+    if raw:
+        first = raw.replace(" ", ",").split(",")[0].lower()
+        base = set(sets[first]) if first in sets else chosen
+        return catalog.from_env(raw.split(",", 1)[1] if first in sets and "," in raw else "" if first in sets else raw,
+                                names, base)
+    chosen, used = _legacy(chosen, names)
+    if used or not (sys.stdin and sys.stdin.isatty()):
+        return chosen
+    groups = catalog.build(LANG, names, pack_table(), info)
+    chosen |= {m for m, ok in (("docker", info["docker"]), ("java.env", info["java_env"])) if ok}
+    if not gb:  # GPU packs stay visible (licence / size) but are not part of a preset on a machine without NVIDIA
+        chosen -= {f"tts.{n}" for n, t in catalog.tts_tiers(names).items() if t == "gpu"} - set(sets.get(profile, ()))
+    text = {"title": tr("pick_title", p=tr("prof_" + profile).split(" - ")[0]), "keys": tr("pick_keys"),
+            "total": tr("pick_total"), "presets": tr("pick_presets"), "plain_ask": tr("pick_plain")}
+    ui = picker.Picker(groups, chosen, {k: sets[k] for k in PROFILE_ORDER}, text, C, LANG)
+    print()
+    return ui.run() if picker.interactive() else ui.run_plain()
+
+
+STATE = ROOT / "data" / "install-resume.json"
+
+
+def atomic_json(path: Path, data: dict) -> None:
+    temp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    with temp.open("w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    temp.replace(path)
+
+
+def previous() -> dict:
+    if os.environ.get("AIIQ_FRESH") == "1":
+        return {}
+    try:
+        state = json.loads(STATE.read_text(encoding="utf-8"))
+        if (isinstance(state, dict) and state.get("platform") == sys.platform
+                and isinstance(state.get("done"), dict) and isinstance(state.get("choices"), dict)):
+            return state
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def fingerprint(key: str) -> str:
+    digest = hashlib.sha256(f"{sys.version}|{ROOT}|{key}".encode())
+    # UI edits must not invalidate hours of model downloads.
+    paths = []
+    inputs = {"mobile": "mobile_setup.py", "voices": "voice_setup.py", "tts": "voice_packs.py",
+              "llamacpp": "llamacpp_setup.py", "wsl": "wsl_setup.py"}
+    if key in inputs:
+        paths.append(ROOT / "backend" / inputs[key])
+    if key == "tts":
+        digest.update(json.dumps(TTS_PICK).encode())
+    if key == "mobile":
+        digest.update(json.dumps(MOBILE_PARTS).encode())
+    if key in {"venv", "pip", "browser", "tts", "mobile", "voices", "llamacpp"} and VENV_PY.exists():
+        digest.update(str(VENV_PY.stat().st_mtime_ns).encode())
+    if key in {"npm", "build"}:
+        paths += [FRONT / name for name in ("package.json", "package-lock.json", ".npmrc")]
+        if key == "build":
+            paths += sorted(p for p in FRONT.iterdir() if p.is_file())
+            for folder in ("src", "public"):
+                paths += sorted(p for p in (FRONT / folder).rglob("*") if p.is_file())
+    elif key in {"pip", "browser"}:
+        paths += sorted(ROOT.glob("requirements*.txt"))
+    for path in paths:
+        if path.is_file():
+            digest.update(str(path).encode())
+            digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+FRONT = ROOT / "frontend"
+
+
+def intact(key: str) -> bool:
+    if key in ("venv", "pip"):
+        try:
+            return subprocess.run([str(VENV_PY), "-I", "-c",
+                                   "import sys, pip; sys.exit(sys.version_info[:2] != (3,12))"],
+                                  capture_output=True, timeout=15).returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+    if key == "npm":
+        return (FRONT / "node_modules" / "vite").is_dir()
+    if key == "build":
+        return (FRONT / "dist" / "index.html").is_file()
+    if key == "browser":
+        return _chromium_ready()
+    data = Path(os.getenv("AIIQ_DATA") or ROOT / "data")
+    if key == "tools":
+        return bool(_php_exe()) and (data / "bin/php.ini").is_file()
+    if key == "llamacpp":
+        return (data / "bin/llama.cpp/llama-server.exe").is_file()
+    if key == "mobile":
+        m = mobile_check()
+        return m["sdk_found"] and ("emulator" not in MOBILE_PARTS or bool(m["images"])) and (
+            "maestro" not in MOBILE_PARTS or bool(m["maestro"]))
+    if key == "voices":
+        return any((data / "tts/piper").glob("*.onnx")) and any((data / "tts/kokoro").glob("*.onnx"))
+    if key == "tts":
+        marked = {p.name.removesuffix(".ready.json") for p in (data / "tts").glob("*/*.ready.json")}
+        selected = set(TTS_PICK) - {"--force"}
+        if "all" in selected:
+            selected = set(tr("tts_names").split()) if "--force" in TTS_PICK else set(tr("tts_names").split()[:13])
+        elif "light" in selected:
+            selected = set(tr("tts_names").split()[:13 if "medium" in selected else 6])
+        return bool(marked) and selected <= marked
+    if key in {"agents", "wsl", "java", "docker"}:
+        return False  # Re-probe external tools, never trust a stale record.
+    if key == "searxng":
+        return sx_installed()
+    return True
+
+
+def restore(steps, choices):
+    old = previous()
+    done = old.get("done", {})
+    active = {step.key for step in steps if step.state != "skip"}
+    valid = {k: v for k, v in done.items() if k not in active}
+    for s in steps:
+        if s.state == "skip":
+            continue
+        if s.key in {"pip", "browser", "tts", "mobile", "voices", "llamacpp"} and "venv" not in valid:
+            continue
+        if s.key == "browser" and "pip" not in valid:
+            continue
+        if s.key == "build" and "npm" not in valid:
+            continue
+        if s.key == "agents":
+            continue
+        stamp = fingerprint(s.key)
+        if (done.get(s.key) == stamp or (s.key in {"venv", "tts", "voices", "llamacpp"}
+                                       and os.getenv("AIIQ_FRESH") != "1")) and intact(s.key):
+            valid[s.key] = stamp
+            s.state = "skip"
+            s.note = "önceki kurulum" if LANG == "tr" else "resumed"
+    skipped = [step.key for step in steps if step.note and step.state == "skip"]
+    if skipped:
+        print((" Kurulu · " if LANG == "tr" else " Already installed · ") + ", ".join(skipped))
+    state = {"platform": sys.platform, "choices": choices, "done": valid}
+    atomic_json(STATE, state)
+    return state
+
+
+def build_plan(chosen: set[str], profile: str = "ultimate") -> tuple[list, dict, list[str], list[str]]:
+    """The steps for a chosen module set, with the resume state: (steps, choices, verified agents, notes). The
+    console installer (main) and the setup wizard (setup_kit/wizard) both run exactly these steps."""
+    global PROFILE
+    PROFILE = profile
+    notes: list[str] = []
+    steps = [Step("deps", 90, step_deps), Step("ffmpeg", 60, step_ffmpeg),
+             Step("tools", 60, step_tools), Step("venv", 15, step_venv), Step("pip", 240, step_pip),
+             Step("browser", 90, step_browser), Step("npm", 120, step_npm), Step("build", 45, step_build),
+             Step("llamacpp", 30, step_llamacpp), Step("voices", 90, step_voices), Step("tts", 900, step_tts), Step("mobile", 600, step_mobile),
+             Step("java", 2, step_java), Step("wsl", 600, step_wsl), Step("docker", 600, step_docker),
+             Step("searxng", 300, step_searxng), Step("agents", 120, step_agents)]
+    wanted = catalog.steps_for(chosen)
+    if os.name != "nt":
+        wanted -= {"tools", "agents", "wsl", "llamacpp", "voices", "docker", "java"}
+    deps_step = next(s for s in steps if s.key == "deps")
+    missing = [n for n in REQUIRED if not dep_version(n)]
+    deps_step.weight = 75 * len(missing)
+    if not missing:
+        deps_step.state, deps_step.note = "skip", "verified"
+    for s in steps:
+        if s.key not in wanted and s.state != "skip":
+            s.state = "skip"
+    names = tr("tts_names").split()
+    TTS_PICK[:] = [n for n in names if f"tts.{n}" in chosen]
+    if TTS_PICK and not nvidia_gb() and any(catalog.tts_tiers(names)[n] == "gpu" for n in TTS_PICK):
+        TTS_PICK.append("--force")  # a GPU pack chosen by hand on a machine without NVIDIA: the user's choice
+    tts_step = next(s for s in steps if s.key == "tts")
+    if not TTS_PICK:
+        tts_step.state = "skip"
+    else:  # the weight follows the download (~3 s per 10 MB)
+        tts_step.weight = max(300, sum(catalog.TIER_MB[catalog.tts_tiers(names)[n]] for n in TTS_PICK if n in names) * 0.3)
+    MOBILE_PARTS[:] = [p for p in ("sdk", "emulator", "maestro") if f"mobile.{p}" in chosen]
+    info = mobile_check() if "mobile" in wanted and os.name == "nt" else None
+    mobile = "mobile" in wanted
+    mobile_step = next(s for s in steps if s.key == "mobile")
+    if mobile and info and info.get("sdk_found"):
+        mobile_step.weight = 120  # an SDK is there: only updates and missing parts
+    elif mobile and "emulator" not in MOBILE_PARTS:
+        mobile_step.weight = 300
+    winfo = wsl_check() if "wsl" in wanted else None
+    wsl_step = next(s for s in steps if s.key == "wsl")
+    if winfo and winfo.get("ready"):
+        notes.append(f"[OK] WSL2 · {winfo['ubuntu']} · PHP / MySQL / Apache / Composer / phpMyAdmin")
+        wsl_step.state = "skip"
+    elif winfo and winfo.get("blocked"):
+        wsl_step.note = winfo["blocked"]
+        wsl_step.state = "warn"
+        wsl_step.weight = 0
+    elif "wsl" in wanted:  # the weight follows the work left: a new Ubuntu, only packages, or only the settings
+        have = (winfo or {}).get("have") or set()
+        wsl_step.weight = 900 if not (winfo or {}).get("ubuntu") else 60 if {"php", "apache2", "mysql", "phpmyadmin"} <= have else 420
+    SX_BACKEND[0] = "auto"
+    sx_step = next(s for s in steps if s.key == "searxng")
+    if "searxng" in wanted and sx_installed():
+        notes.append(f"[OK] SearXNG · {SX_URL}")
+        sx_step.state, sx_step.note = "skip", tr("sx_ready")
+    choices = {"PROFILE": profile, "MODULES": ",".join(sorted(chosen)), "TTS": " ".join(TTS_PICK) or "0",
+               "MOBILE": str(int(mobile)), "WSL": str(int(wsl_step.state != "skip")),
+               "SEARXNG": str(int("searxng" in wanted))}
+    verified = []
+    if "agents" in wanted:
+        agents_step = next(s for s in steps if s.key == "agents")
+        for name, cmd, wid, _ in AGENTS:
+            if hit := find_cli(cmd, wid):
+                verified.append(f"[OK] {name} · {hit[1]} · {hit[0]}")
+        if len(verified) == len(AGENTS):
+            agents_step.state, agents_step.note = "skip", "verified"
+    return steps, choices, verified, notes
+
+
 def main() -> int:
     global OFFLINE
+    if sys.argv[1:] == ["--check-extras"]:
+        warnings = 0
+        for name, cmd, wid, _ in AGENTS:
+            hit = find_cli(cmd, wid)
+            if hit:
+                print(f"[OK] {name} · {hit[1]} · {hit[0]}")
+            else:
+                print(f"[!] {name} · {cmd} --version")
+                warnings += 1
+        if sx_installed() or searxng_ok():
+            print(f"[OK] SearXNG · {SX_URL}")
+        info = wsl_check()
+        if info:
+            if info.get("blocked"):
+                print("[!] " + info["blocked"])
+                warnings += 1
+            elif info.get("wsl"):
+                print("[OK] WSL · " + (info.get("ubuntu") or "WSL2 Ubuntu yok / no WSL2 Ubuntu"))
+            else:
+                print("[!] WSL")
+                warnings += 1
+        return 4 if warnings else 0
+    if sys.argv[1:2] == ["--status-json"]:  # the app's Modules page: what is installed, as JSON
+        from setup_kit.wizard import server as wizard
+        st = wizard.catalog_state(sys.modules[__name__], True)
+        print(json.dumps(st, ensure_ascii=False))
+        return 0
+    if sys.argv[1:2] == ["--wizard"]:  # the setup wizard (install.bat / install.sh / the app's module manager)
+        if sys.version_info[:2] != (3, 12):
+            print("Python 3.12 required")
+            return 1
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        from setup_kit.wizard import server as wizard
+        return wizard.serve(sys.modules[__name__], manage="--manage" in sys.argv, open_window="--no-window" not in sys.argv)
+    if os.environ.pop("AIIQ_READY", "") != "1":
+        if sys.argv[1:] not in ([], ["--check"], ["--deps-only"]):
+            print("installer.py [--check | --deps-only]")
+            return 2
+        cmd = ["cmd.exe", "/d", "/c", "install.bat"] if os.name == "nt" else ["bash", "install.sh"]
+        return subprocess.call(cmd + sys.argv[1:], cwd=ROOT, env={**os.environ, "AIIQ_NO_PAUSE":"1"})
+    if sys.version_info[:2] != (3, 12):
+        print("Python 3.12 required")
+        return 1
+    for path in (ROOT / "requirements.txt", FRONT / "package.json"):
+        if not path.is_file():
+            print(f"[X] Proje dosyası eksik / Missing project file: {path}")
+            return 1
+    record = previous()
+    prior = {} if record.get("complete") else record.get("choices", {})
+    if os.getenv("AIIQ_PROFILE", prior.get("PROFILE")) != prior.get("PROFILE"):
+        prior = {}
+    for key in ("PROFILE", "MODULES", "TTS", "MOBILE", "WSL", "SEARXNG"):
+        if isinstance(prior.get(key), str):
+            os.environ.setdefault("AIIQ_" + key, prior[key])
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     banner()
     print(f" {C['d']}{tr('net_check')}{C['r']}", end="\r", flush=True)
@@ -990,63 +1764,79 @@ def main() -> int:
     else:
         print(f" {C['gr']}{G['ok']}{C['r']} {tr('net_ok')}")
         if NET_ENV:
-            print(f"   {C['d']}{tr('net_proxy', px=next(iter(NET_ENV.values())))}{C['r']}")
-    steps = [Step("tools", 60, step_tools), Step("venv", 15, step_venv), Step("pip", 240, step_pip),
-             Step("browser", 90, step_browser), Step("npm", 120, step_npm), Step("build", 45, step_build),
-             Step("llamacpp", 30, step_llamacpp), Step("voices", 90, step_voices), Step("tts", 900, step_tts), Step("mobile", 600, step_mobile),
-             Step("wsl", 600, step_wsl), Step("agents", 120, step_agents)]
+            print(f"   {C['d']}{tr('net_proxy', px='***')}{C['r']}")
     global PROFILE
-    PROFILE = ask_profile()
-    print(f" {C['gr']}{G['ok']}{C['r']} {tr('prof_chosen', p=tr('prof_' + PROFILE).split(' - ')[0])}")
-    wanted = PROFILES[PROFILE]["steps"]
-    for s in steps:
-        if s.key not in wanted:
-            s.state = "skip"
-    TTS_PICK[:] = ask_tts() if "tts" in wanted else []
-    tts_step = next(s for s in steps if s.key == "tts")
-    if not TTS_PICK:
-        tts_step.state = "skip"
-    else:  # the weight follows the download: about 3 GB light, 17 GB with medium, 53 GB with everything
-        tts_step.weight = 900 if TTS_PICK == ["light"] else 3600 if "all" not in TTS_PICK else 9000
-    info = mobile_check() if "mobile" in wanted else None
-    mobile = "mobile" in wanted and ask_mobile(info)
-    mobile_step = next(s for s in steps if s.key == "mobile")
-    if not mobile:
-        mobile_step.state = "skip"
-    elif info and info.get("sdk_found"):
-        mobile_step.weight = 120  # an SDK is there: only updates and missing parts
-    winfo = wsl_check() if "wsl" in wanted else None
-    wsl_step = next(s for s in steps if s.key == "wsl")
-    if "wsl" not in wanted or not ask_wsl(winfo):
-        wsl_step.state = "skip"
-    else:  # the weight follows the work left: a new Ubuntu, only packages, or only the settings
-        have = (winfo or {}).get("have") or set()
-        wsl_step.weight = 900 if not (winfo or {}).get("ubuntu") else 60 if {"php", "apache2", "mysql", "phpmyadmin"} <= have else 420
-    print(f"\n {C['b']}{tr('plan')}{C['r']}")
-    for i, s in enumerate(x for x in steps if x.state != "skip"):
-        print(f"   {C['d']}{i + 1}.{C['r']} {tr(s.key)}")
+    PROFILE = ask_profile() if os.name == "nt" else "ultimate"
+    if os.name == "nt":
+        print(f" {C['gr']}{G['ok']}{C['r']} {tr('prof_chosen', p=tr('prof_' + PROFILE).split(' - ')[0])}")
+    chosen = choose_modules(PROFILE) if os.name == "nt" else catalog.from_env(
+        os.environ.get("AIIQ_MODULES", ""), tr("tts_names").split(), catalog.presets(PROFILES, tr("tts_names").split(), True)["ultimate"])
+    if os.name == "nt":
+        shown = sorted(m for m in chosen if m != "core" and not m.startswith("tts."))
+        packs = sum(m.startswith("tts.") for m in chosen)
+        print(f" {C['gr']}{G['ok']}{C['r']} " + tr("pick_chosen", m=", ".join(shown + ([f"tts ×{packs}"] if packs else [])) or "-"))
+    steps, choices, verified, notes = build_plan(chosen, PROFILE)
+    for n in notes:
+        print(" " + n)
+    wanted = catalog.steps_for(chosen)
+    if os.name != "nt":
+        wanted -= {"tools", "agents", "wsl", "llamacpp", "voices", "docker", "java"}
+    state = restore(steps, choices)
+    pending = [s for s in steps if s.state == "wait"]
+    if pending:
+        print(f"\n {C['b']}{tr('plan')}{C['r']}")
+    else:
+        print(" Kurulacak yeni paket yok." if LANG == "tr" else " No new packages to install.")
+    for i, s in enumerate(pending):
+        print(f"   {C['cy']}{i + 1:02}{C['r']}  {tr(s.key)}  {C['d']}~{fmt(s.weight)}{C['r']}")
     print()
     ui = UI(steps)
-    ui.line(f"network: {'OFFLINE - ' + why if why else 'ok'}; proxy: {next(iter(NET_ENV.values()), '-')}; "
+    for message in verified:
+        print(" " + message)
+        ui.log.write(message + "\n")
+    ui.line(f"network: {'OFFLINE - ' + why if why else 'ok'}; proxy: {bool(NET_ENV)}; "
             f"python: {sys.version.split()[0]}; lang: {LANG}")
     t0 = time.time()
-    ok = ui.run()
-    if ok:
+    try:
+        ok = ui.run(state)
+    finally:
+        ui.log.close()
+    if ok and os.name == "nt":
         save_profile(PROFILE)
     warn = any(s.state == "warn" for s in steps)
+    if ok:
+        count_ok = sum(s.state == "ok" for s in steps)
+        resumed = sum(s.state == "skip" and bool(s.note) for s in steps)
+        warnings = sum(s.state == "warn" for s in steps)
+        summary = (f"{resumed} zaten kurulu   ·   {count_ok} tamamlandı   ·   {warnings} uyarı" if LANG == "tr"
+                   else f"{resumed} already installed   ·   {count_ok} completed   ·   {warnings} warnings")
+        print(f"\n {C['cy']}{'─' * (WIDTH - 2)}{C['r']}\n {C['b']}{summary}{C['r']}")
     color = C["gr"] if ok and not warn else C["ye"] if ok else C["re"]
     title = tr("done") if ok and not warn else tr("done_warn") if ok else tr("failed")
     print(f"\n {color}{C['b']}{title}{C['r']}  ·  {tr('total')} {fmt(time.time() - t0)}")
+    for step in steps:
+        if step.state in ("warn", "fail"):
+            print(f" [{step.state.upper()}] {tr(step.key)}\n    {step.note or 'See log'}")
+    if (jdk := app_jdk()) and "mobile" in wanted:
+        print(" " + tr("java_where", p=jdk))
     print(f" {C['d']}{tr('log')}: {ui.log.name}{C['r']}")
     if ok:
-        print(f"\n {C['cy']}{C['b']}{tr('start')}{C['r']}\n")
-    ui.log.close()
-    return 0 if ok else 1
+        print(f"\n {C['cy']}{C['b']}{tr('start') if os.name == 'nt' else './run.sh'}{C['r']}\n")
+    if not ok or warn:
+        print(" Sorunu giderdikten sonra tekrar çalıştırın. Yeni seçimler için AIIQ_FRESH=1." if LANG == "tr"
+              else " Resolve the issue before retrying. Set AIIQ_FRESH=1 to choose again.")
+    if ok and not warn:
+        state["complete"] = True
+        atomic_json(STATE, state)
+    return (4 if warn else 0) if ok else 1
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
+    except OSError as exc:
+        print(f"[X] {exc}", file=sys.stderr)
+        sys.exit(1)
     except KeyboardInterrupt:
-        print(f"\n{C['r']}")
+        print(f"\n{C['r']}Kurulum durduruldu / Setup interrupted. Run again to resume.")
         sys.exit(130)

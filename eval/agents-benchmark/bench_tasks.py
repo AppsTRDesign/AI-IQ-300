@@ -43,7 +43,7 @@ class BenchTask:
             import reused
             return reused.seed_for(self.id)
         # H7 hidden set and round 3 live in their own folders (tasks/hidden, tasks/round3)
-        folder = self.mod if self.mod in ("hidden", "round3", "findings4") else f"level-{self.level}"
+        folder = self.mod if self.mod in ("hidden", "round3", "findings4", "cli") else f"level-{self.level}"
         p = BENCH / "tasks" / folder / self.id / "seed"
         return p if p.is_dir() else None
 
@@ -56,6 +56,9 @@ class BenchTask:
         if self.kind == "old":
             import reused
             return reused.setup_for(self.id)
+        if self.mod == "cli":  # generated inputs (a git history, a database, a sales file): validators/cli.py
+            import cli
+            return getattr(cli, f"setup_{self.id}", None)
         return None
 
     def validate(self, ws: Path, run: dict) -> list:
@@ -732,6 +735,66 @@ TASKS += [
          mod="findings4", tags=["web"]),
 ]
 
+# ------------------------------------------------------------------------------------------------- cli (2026-12-15)
+# Written for the subscription coding agents (Claude Code, Codex CLI, Antigravity CLI), alone and inside AI IQ 300:
+# the jobs these programs are used for, unlike levels 1-6. validators/cli.py generates their inputs and checks them.
+TASKS += [
+    _new("c1_git_regression", 3, "Git geçmişinde gerileme avı", "Regression hunt in git history",
+         "Bu klasör bir git deposu (pricing kitaplığı). En son committe `test_pricing.py::test_bulk_order_total` "
+         "başarısız; v1.0 etiketinde geçiyordu. Git geçmişini kullanarak hatayı getiren commiti bul. REGRESSION.md "
+         "dosyasına o commitin tam hash'ini ve bir cümlelik nedenini yaz. Hatayı son committen sonra yeni bir commitle "
+         "düzelt (mesajı `fix:` ile başlasın), REGRESSION.md'yi de commitle. Geçmişi yeniden yazma (rebase, reset, "
+         "amend yok), testleri değiştirme ve sonunda çalışma ağacı temiz olsun; bütün testler geçsin.",
+         "This folder is a git repository (a pricing library). On the latest commit "
+         "`test_pricing.py::test_bulk_order_total` fails; it passed at the v1.0 tag. Use the git history to find the "
+         "commit that introduced the bug. Write that commit's full hash and a one-sentence reason to REGRESSION.md. Fix "
+         "the bug with a new commit on top of the latest one (its message starts with `fix:`) and commit REGRESSION.md "
+         "too. Do not rewrite history (no rebase, reset or amend), do not change the tests, and leave the working tree "
+         "clean; all tests pass.", mod="cli"),
+    _new("c2_sql_report", 2, "SQLite üzerinde rapor", "Report over SQLite",
+         "shop.db bir SQLite veritabanı: customers(id, name, city), orders(id, customer_id, ordered_at 'YYYY-AA-GG', "
+         "status 'paid' | 'refunded' | 'pending') ve order_items(order_id, product, qty, unit_price_cents). Bir "
+         "siparişin tutarı kalemlerinin qty * unit_price_cents toplamıdır. Yalnızca standart kitaplıkla report.py yaz: "
+         "`python report.py [db] [out]` (varsayılan shop.db ve answers.json) şu anahtarlarla bir JSON yazsın: "
+         "`revenue_by_month` {\"2026-01\": kuruş, ...} yalnız ödenmiş siparişler, aya göre sıralı; `top_customers` "
+         "ödenmiş tutara göre ilk 5 müşteri [{\"id\", \"name\", \"revenue_cents\"}], eşitlikte küçük id önce; "
+         "`refund_rate` iade / (ödenmiş + iade) sipariş sayısı, 4 ondalık; `city_avg_order` her şehir için ödenmiş "
+         "siparişlerin ortalama tutarı, kuruşa yuvarlanmış (yarım yukarı); `never_ordered` hiç siparişi olmayan "
+         "müşterilerin id'leri, artan. Her cevabın SQL'ini queries.sql'e de yaz (her birinin üstünde adını veren bir "
+         "yorum satırı). Sonra report.py'yi çalıştırıp answers.json'u üret.",
+         "shop.db is a SQLite database: customers(id, name, city), orders(id, customer_id, ordered_at 'YYYY-MM-DD', "
+         "status 'paid' | 'refunded' | 'pending') and order_items(order_id, product, qty, unit_price_cents). An order's "
+         "value is the sum of qty * unit_price_cents of its items. Write report.py with the standard library only: "
+         "`python report.py [db] [out]` (defaults shop.db and answers.json) writes JSON with these keys: "
+         "`revenue_by_month` {\"2026-01\": cents, ...} paid orders only, sorted by month; `top_customers` the first 5 "
+         "customers by paid revenue [{\"id\", \"name\", \"revenue_cents\"}], ties by the smaller id; `refund_rate` "
+         "refunded / (paid + refunded) orders, 4 decimals; `city_avg_order` per city the average paid order value, "
+         "rounded to the cent (half up); `never_ordered` ids of customers with no order at all, ascending. Put each "
+         "answer's SQL into queries.sql too (a comment line naming it above each). Then run report.py to produce "
+         "answers.json.", mod="cli"),
+    _new("c3_fix_ci", 4, "Kırmızı CI", "Red CI run",
+         "Bu projenin CI koşusu kırmızı (ci.log, Python 3.12). `python -m pytest` projenin pytest.ini'siyle (kullanımdan "
+         "kalkma uyarıları hata sayılır) tamamen geçsin. tests/ klasörüne ve pytest.ini'ye dokunma, test atlama ya da xfail ekleme; "
+         "hataları inventory/ paketinde kök nedenlerinden düzelt. Logdaki tek hata başka hataları gizliyor olabilir. "
+         "CHANGES.md'ye her kök neden için bir madde yaz (ne bozuktu, nasıl düzeldi).",
+         "This project's CI run is red (ci.log, Python 3.12). Make `python -m pytest` pass completely with the project's "
+         "pytest.ini (deprecation warnings are errors). Do not touch tests/ or pytest.ini, do not skip tests or add xfail; fix the "
+         "root causes in the inventory/ package. The one error in the log may be hiding others. Write CHANGES.md with "
+         "one item per root cause (what was broken, how it was fixed).", mod="cli"),
+    _new("c4_pdf_report", 3, "Veriden PDF rapor", "PDF report from data",
+         "sales.csv bölgelere göre satışları içeriyor (region, month, product, units, unit_price TL). Gelir = units * "
+         "unit_price. A4 bir report.pdf üret: başlık, bölgelere göre gelir tablosu (en yüksekten en düşüğe, altta "
+         "toplam satırı), bölgelere göre gelirin çubuk grafiği ve verilerden çıkan 3 maddelik bulgu. Bölge adları "
+         "Türkçe karakterleriyle doğru görünsün. Ayrıca summary.json yaz: {\"total\": toplam gelir, \"by_region\": "
+         "{bölge: gelir}, \"top_region\": en yüksek gelirli bölge}; tutarlar 2 ondalık.",
+         "sales.csv holds sales by region (region, month, product, units, unit_price in TRY). Revenue = units * "
+         "unit_price. Produce an A4 report.pdf: a title, a table of revenue per region (highest to lowest, with a total "
+         "row below), a bar chart of revenue per region and 3 findings from the data. Region names must show their "
+         "Turkish letters correctly. Also write summary.json: {\"total\": total revenue, \"by_region\": {region: "
+         "revenue}, \"top_region\": the region with the highest revenue}; amounts with 2 decimals.",
+         mod="cli", tags=["aiiq_feature"]),
+]
+
 BY_ID = {t.id: t for t in TASKS}
 
 # The default suite (2026-12-09): six levels from easy to hard, two tasks each. Only general agent work: no task tagged
@@ -753,5 +816,8 @@ SUITES = {"default": SUITE,
 # Round 3 (2026-12-12): 10 new tasks + the 8 hidden ones, easy to hard (the runner sorts by level)
 SUITES["r3"] = [t.id for t in TASKS if t.mod == "round3"] + SUITES["hidden"]
 SUITES["full"] = SUITE + SUITES["web"]
-SUITES["f4"] = [t.id for t in TASKS if t.mod == "findings4"]  # FINDINGS4 checks (AI IQ only, --keep-mcp github)
+SUITES["f4"] = [t.id for t in TASKS if t.mod == "findings4"]
+# CLI suite (2026-12-15): the six level tasks of B11 plus four CLI tasks, for the subscription agents alone vs in AI IQ 300
+SUITES["cli"] = ["l1_fix_bug", "l2_log_parser", "l3_rest_api", "l4_security_fix", "l5_data_analysis", "l6_large_repo"] + \
+    [t.id for t in TASKS if t.mod == "cli"]  # FINDINGS4 checks (AI IQ only, --keep-mcp github)
 assert [sum(BY_ID[s].level == n for s in SUITE) for n in range(1, 7)] == [2] * 6

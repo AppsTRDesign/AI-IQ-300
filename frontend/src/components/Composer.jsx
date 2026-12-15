@@ -742,11 +742,12 @@ function TeamPicker({ value, onClose, onPick }) {
   const settings = useStore((s) => s.settings);
   const mm = settings?.multi_model || {};
   const ext = settings?.external_agents || {};
+  const cliAgents = useStore((x) => x.cliAgents);
   const options = [
     ...(mm.enabled ? (mm.pool || []).map((e) => (typeof e === "string" ? { model: e, tags: [] } : e)).filter((e) => e.model)
       .map((e) => ({ id: e.model, label: e.model.split(":").slice(1).join(":") || e.model, sub: e.model.split(":")[0], tags: e.tags || [], icon: Cloud }))
       : []),
-    ...["codex", "claude", "agy"].filter((a) => ext[a]?.enabled).map((a) => ({ id: a, label: ({ codex: "Codex CLI", claude: "Claude Code", agy: "Antigravity CLI" })[a],
+    ...cliAgents.filter((c) => ext[c.id]?.enabled).map(({ id: a, name }) => ({ id: a, label: name,
       sub: ext[a]?.model || t("ext_program_default"), tags: [], icon: Terminal })),
   ];
   const [sel, setSel] = useState(() => new Set(value?.members || options.map((o) => o.id)));

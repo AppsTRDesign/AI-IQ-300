@@ -54,7 +54,8 @@ class _Labels(dict):
         return key.replace("-", " ").title()
 
 
-LABEL = _Labels({"ai-iq-300": "AI IQ 300", "cline": "Cline", "opencode": "OpenCode", "roo": "Roo Code", "continue": "Continue"})
+LABEL = _Labels({"ai-iq-300": "AI IQ 300", "cline": "Cline", "opencode": "OpenCode", "roo": "Roo Code", "continue": "Continue",
+                 "native-cli": "Native CLI"})
 
 
 def label(agent: str) -> str:

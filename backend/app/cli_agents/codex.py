@@ -1,0 +1,310 @@
+"""Codex CLI (OpenAI): `codex exec --json`, resumed with `codex exec resume <thread>`.
+
+Models and the default model come from Codex's own files (~/.codex/models_cache.json, config.toml; sign-in files are
+never read). Its turn.completed usage is the running total of the session (measured 2026-12-15). The plan windows are
+in its session logs (rollout-*.jsonl token_count), which every Codex use writes (this app, the Codex app, a terminal).
+"""
+from __future__ import annotations
+
+import asyncio
+import glob
+import json
+import os
+import re
+import shutil
+import time
+import tomllib
+import uuid
+from pathlib import Path
+
+from .base import CliAgent
+
+
+def codex_home() -> Path:
+    return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+
+
+def codex_models() -> tuple[list[dict], str, str]:
+    """(models, default model, default effort) from Codex's own model cache and config. Sign-in files are not read."""
+    home = codex_home()
+    models: list[dict] = []
+    try:
+        data = json.loads((home / "models_cache.json").read_text(encoding="utf-8"))
+        rows = data.get("models") if isinstance(data, dict) else data
+        for m in sorted(rows or [], key=lambda m: m.get("priority", 99)):
+            if not isinstance(m, dict) or not m.get("slug"):
+                continue
+            efforts = [e.get("effort") if isinstance(e, dict) else e for e in m.get("supported_reasoning_levels") or []]
+            models.append({"id": m["slug"], "name": m.get("display_name") or m["slug"],
+                           "context": m.get("context_window") or m.get("max_context_window"),
+                           "efforts": [e for e in efforts if e], "default_effort": m.get("default_reasoning_level"),
+                           "description": (m.get("description") or "")[:200]})
+    except (OSError, ValueError):
+        pass
+    model = effort = ""
+    try:
+        conf = tomllib.loads((home / "config.toml").read_text(encoding="utf-8"))
+        model, effort = str(conf.get("model") or ""), str(conf.get("model_reasoning_effort") or "")
+    except (OSError, ValueError):
+        pass
+    return models, model, effort
+
+
+def codex_quota() -> dict:
+    """Codex's plan windows from the newest `token_count` in its own session logs: every Codex use counts there
+    (this app, the Codex app, a terminal), so the quota screen follows the real plan without asking the server."""
+    home = codex_home() / "sessions"
+    files = sorted(glob.glob(str(home / "**" / "rollout-*.jsonl"), recursive=True), key=os.path.getmtime,
+                   reverse=True)[:5]
+    for f in files:
+        last = ""
+        try:
+            with open(f, encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    if '"rate_limits"' in line and '"used_percent"' in line:
+                        last = line
+        except OSError:
+            continue
+        if not last:
+            continue
+        try:
+            lim = ((json.loads(last).get("payload") or {}).get("rate_limits")) or {}
+        except ValueError:
+            continue
+        out, now = {}, time.time()
+        for key, name in (("primary", "5h"), ("secondary", "week")):
+            w = lim.get(key) or {}
+            if w.get("used_percent") is None:
+                continue
+            reset = w.get("resets_at")
+            # a window whose reset time has passed starts again from zero
+            out[f"quota_{name}"] = 0.0 if reset and reset < now else float(w["used_percent"])
+            out[f"reset_{name}"] = reset if reset and reset >= now else None
+        return out
+    return {}
+
+
+class Codex(CliAgent):
+    id, name, pid = "codex", "Codex CLI", "codex-cli"
+    aliases = ("openai", "codex-cli")
+    named = r"codex"
+    system_in_prompt = True  # no system-prompt flag in exec mode
+    default_window = 272_000
+    login_code = re.compile(r"\b[A-Z0-9]{4}-[A-Z0-9]{4,5}\b")
+
+    def candidates(self, home, local, roaming):
+        return sorted(glob.glob(os.path.join(local, "OpenAI", "Codex", "bin", "*", "codex.exe")),
+                      key=os.path.getmtime, reverse=True) + [shutil.which("codex") or ""]
+
+    async def probe(self, path, row, run_short):
+        code, st = await run_short([path, "login", "status"])
+        row["login"] = st.splitlines()[-1][:120] if st else ""
+        row["signed_in"] = code == 0 and "not logged" not in st.lower()
+        row["models"], row["default_model"], row["default_effort"] = codex_models()
+        order = ["minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
+        row["efforts"] = sorted({e for m in row["models"] for e in m["efforts"]},
+                                key=lambda e: order.index(e) if e in order else 99)
+
+    def sub_argv(self, path, prompt, cwd, write, model, effort, out_file, structured=False):
+        argv = [path, "exec"] + (["--json"] if structured else []) + ["--skip-git-repo-check", "--ephemeral", "--color", "never",
+                "-s", "workspace-write" if write else "read-only", "-C", cwd]
+        if out_file:
+            argv += ["-o", out_file]
+        if model:
+            argv += ["-m", model]
+        if effort:
+            argv += ["-c", f'model_reasoning_effort="{effort}"']
+        return argv + [prompt]
+
+    def sub_line(self, line, acc):
+        # exec --json: thread.started, item.started / item.completed (agent_message, command_execution, file_change,
+        # web_search, mcp_tool_call, reasoning), turn.completed (usage), turn.failed / error (measured 2026-12-15)
+        ev = self._json(line)
+        if ev is None:
+            return line
+        typ, item = ev.get("type"), ev.get("item") or {}
+        kind = item.get("type")
+        if typ == "thread.started":
+            acc["session"] = ev.get("thread_id") or ""
+        elif typ == "turn.completed":
+            acc["usage"] = ev.get("usage") or {}
+        elif typ in ("turn.failed", "error"):
+            acc["error"] = str(ev.get("message") or (ev.get("error") or {}).get("message") or "error")
+            return "[error] " + acc["error"]
+        elif typ == "item.started" and kind == "command_execution":
+            return "$ " + str(item.get("command") or "")[:400]
+        elif typ == "item.completed" and kind == "agent_message":
+            acc["text"] = item.get("text") or acc.get("text", "")
+            return acc["text"]
+        elif typ == "item.completed" and kind == "file_change":
+            return "~ " + ", ".join(f"{c.get('kind', '')} {c.get('path', '')}".strip()
+                                    for c in item.get("changes") or [] if isinstance(c, dict))[:400]
+        elif typ == "item.completed" and kind == "web_search":
+            return "search: " + str(item.get("query") or "")[:200]
+        elif typ == "item.completed" and kind == "mcp_tool_call":
+            return f"tool: {item.get('server', '')}/{item.get('tool', '')}"
+        return ""
+
+    def sub_result(self, info, out_file, acc=None):
+        if acc and acc.get("text"):
+            return acc["text"].strip()
+        if out_file:  # Codex writes its final answer to the -o file
+            try:
+                if text := Path(out_file).read_text(encoding="utf-8", errors="replace").strip():
+                    return text
+            except OSError:
+                pass
+        return "\n".join(info.tail).strip()
+
+    def attach_images(self, argv, pics):
+        for x in pics:
+            argv[-1:-1] = ["-i", x]  # before the final "-" (the prompt on stdin)
+        return True
+
+    def main_argv(self, path, model, effort, mode, cwd, bridge, resume, system):
+        from .. import agent_bridge
+        sandbox = "danger-full-access" if mode == "full" else "workspace-write"
+        argv = [path, "exec"] + (["resume", resume] if resume else []) + [
+            "--json", "--skip-git-repo-check", "-c", f'sandbox_mode="{sandbox}"', "-c", 'approval_policy="never"']
+        if mode == "auto":
+            argv += ["-c", "sandbox_workspace_write.network_access=true"]
+        if not resume:
+            argv += ["-C", cwd]
+        if model:
+            argv += ["-m", model]
+        if effort and effort not in ("off", "on"):
+            argv += ["-c", f'model_reasoning_effort="{effort}"']
+        return argv + agent_bridge.codex_config(bridge) + ["-"]
+
+    def parse(self, turn, ev):
+        from .. import agent_bridge
+        from ..agents.runstate import TOOL_TITLES, _emit, _step  # noqa: F401
+        t = ev.get("type")
+        if t == "thread.started":
+            turn.session_id = ev.get("thread_id") or ""
+        elif t in ("item.started", "item.updated", "item.completed"):
+            it = ev.get("item") or {}
+            done = t == "item.completed"
+            kind, key = it.get("type"), str(it.get("id") or uuid.uuid4().hex)
+            if kind == "agent_message" and done:
+                if it.get("phase") in (None, "final_answer"):
+                    turn.answer = (turn.answer + "\n\n" if turn.answer else "") + (it.get("text") or "")
+                    turn.text(it.get("text") or "")
+                else:
+                    _step(turn.run, "note", "agent", "done", it.get("text") or "")
+            elif kind == "reasoning" and (it.get("text") or "").strip():
+                turn.step(key, "thinking", "thinking", "done" if done else "running", it.get("text") or "")
+            elif kind == "command_execution":
+                cmd = str(it.get("command") or "")
+                status = "running" if not done else ("done" if (it.get("exit_code") in (0, None)
+                                                                 and it.get("status") != "failed") else "error")
+                turn.step(key, TOOL_TITLES["run"], cmd, status, str(it.get("aggregated_output") or ""),
+                          {"tool": "run", "args": {"command": cmd[:2000]}, "command": cmd,
+                           "output": str(it.get("aggregated_output") or "")[:4000],
+                           "exit_code": it.get("exit_code")})
+                if done:
+                    turn.ctx.commands.append(cmd[:300])
+            elif kind == "file_change":
+                for i, ch in enumerate(it.get("changes") or []):
+                    path = str(ch.get("path") or "")
+                    try:
+                        rel = str(Path(path).relative_to(turn.ctx.root)) if Path(path).is_absolute() else path
+                    except ValueError:
+                        rel = path
+                    k = ch.get("kind") or "update"
+                    turn.step(f"{key}:{i}", TOOL_TITLES["write_file" if k == "add" else "delete_file" if k == "delete"
+                                                    else "edit_file"], rel, "done" if done else "running", "",
+                              {"tool": "write_file" if k == "add" else "delete_file" if k == "delete" else "edit_file",
+                               "path": rel, "args": {"path": rel}, "native": "file_change"})
+                    if done and rel not in turn.ctx.files_changed:
+                        turn.ctx.files_changed.append(rel)
+            elif kind == "mcp_tool_call":
+                if it.get("server") != agent_bridge.SERVER:  # the app's own tools are steps already
+                    res = it.get("result") or it.get("error") or ""
+                    turn.step(key, "mcp", f"{it.get('server')}/{it.get('tool')}", "running" if not done else
+                              "error" if it.get("status") == "failed" else "done", json.dumps(res)[:4000]
+                              if not isinstance(res, str) else res, {"tool": "mcp"})
+            elif kind == "web_search":
+                turn.step(key, "search", str(it.get("query") or "web"), "done" if done else "running", "",
+                          {"tool": "web_search"})
+            elif kind == "todo_list" and done:
+                turn.run.todos = [{"content": str(x.get("text") or ""), "status": "completed" if x.get("completed")
+                                   else "pending"} for x in it.get("items") or []]
+                _emit(turn.run, "todos", todos=turn.run.todos)
+            elif kind == "error":
+                _step(turn.run, "note", "agent", "done", str(it.get("message") or ""))
+        elif t == "turn.completed":
+            turn.usage = ev.get("usage") or {}
+        elif t in ("turn.failed", "error"):
+            turn.error = str((ev.get("error") or {}).get("message") if isinstance(ev.get("error"), dict)
+                             else ev.get("message") or ev.get("error") or "error")
+
+    def turn_usage(self, raw, prev):
+        # turn.completed: the session's running totals; input_tokens includes the cached part, reasoning is inside
+        # output_tokens (not added again)
+        if not raw:
+            return {}, None
+        keys = {"in": "input_tokens", "cached": "cached_input_tokens", "cw": "cache_write_input_tokens",
+                "out": "output_tokens", "rs": "reasoning_output_tokens"}
+        cum = {k: int(raw.get(v) or 0) for k, v in keys.items()}
+        prev = prev if prev and all(cum[k] >= int(prev.get(k) or 0) for k in cum) else {}
+        d = {k: cum[k] - int(prev.get(k) or 0) for k in cum}
+        return {"input": d["in"], "fresh": max(0, d["in"] - d["cached"]), "cached": d["cached"],
+                "cache_write": d["cw"] or None, "output": d["out"], "reasoning": d["rs"] or None}, cum
+
+    def request_meter(self, session_id):
+        """The last request's size, the model's window and the plan's quota, from Codex's own log of this session."""
+        files = glob.glob(str(codex_home() / "sessions" / "**" / f"rollout-*{session_id}.jsonl"), recursive=True)
+        if not files:
+            return {}
+        last: dict = {}
+        calls = 0  # one token_count with usage per model response
+        first = 0  # the session's first request: its fixed part (system, tools) plus the first prompt
+        try:
+            with open(files[0], encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    if '"token_count"' in line:
+                        try:
+                            last = json.loads(line)
+                        except ValueError:
+                            continue
+                        if ((last.get("payload") or last).get("info") or {}).get("last_token_usage"):
+                            calls += 1
+                        if not first:
+                            lu0 = ((last.get("payload") or last).get("info") or {}).get("last_token_usage") or {}
+                            first = int(lu0.get("input_tokens") or 0)
+        except OSError:
+            return {}
+        p = last.get("payload") or last
+        info, limits = p.get("info") or {}, p.get("rate_limits") or {}
+        lu = info.get("last_token_usage") or {}
+        out = {"used": lu.get("input_tokens"), "window": info.get("model_context_window"), "first": first,
+               "calls": calls}
+        if (prim := limits.get("primary") or {}).get("used_percent") is not None:
+            out["quota_5h"], out["reset_5h"] = prim["used_percent"], prim.get("resets_at")
+        if (sec := limits.get("secondary") or {}).get("used_percent") is not None:
+            out["quota_week"], out["reset_week"] = sec["used_percent"], sec.get("resets_at")
+        return out
+
+    def compress_argv(self, path, session_id, model, ask):
+        # no compaction in exec mode ("/compact" went in as text): the program writes a summary in its session
+        return [path, "exec", "resume", session_id, "--json", "--skip-git-repo-check"] + \
+            (["-m", model] if model else []) + ["-"], ask.encode("utf-8")
+
+    def compress_event(self, ev, acc):
+        if ev.get("type") == "item.completed" and (ev.get("item") or {}).get("type") == "agent_message":
+            acc["text"] = ev["item"].get("text") or acc.get("text", "")
+        elif ev.get("type") in ("error", "turn.failed"):
+            acc["error"] = str(ev.get("message") or (ev.get("error") or {}).get("message") or "error")
+
+    def login_argv(self, path, remote):
+        return [path, "login"] + (["--device-auth"] if remote else [])
+
+    def logout_argv(self, path):
+        return [path, "logout"]
+
+    async def quota(self, run_short, find):
+        return await asyncio.to_thread(codex_quota)
+
+
+_ = uuid  # used by the parser (item ids)

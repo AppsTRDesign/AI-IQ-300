@@ -231,7 +231,8 @@ class _State:
     port = 0
     error = ""
     tunnel = None  # subprocess
-    tunnel_url = ""
+    tunnel_url = ""  # published only once the address really answers (see _tunnel_verify)
+    tunnel_pending = ""  # the address cloudflared printed, still being checked
     tunnel_error = ""
     awake: threading.Event | None = None
 
@@ -319,20 +320,60 @@ async def tunnel_start() -> None:
             line = await proc.stderr.readline()
             if not line:
                 break
-            if not S.tunnel_url and (m := TUNNEL_RX.search(line.decode("utf-8", "replace"))):
-                S.tunnel_url = m.group(0)
+            if not S.tunnel_pending and (m := TUNNEL_RX.search(line.decode("utf-8", "replace"))):
+                S.tunnel_pending = m.group(0)
+                asyncio.create_task(_tunnel_verify(proc, S.tunnel_pending))
         if S.tunnel is proc:  # cloudflared ended by itself: no stale address stays on the page or in callbacks
-            S.tunnel, S.tunnel_url, S.tunnel_error = None, "", "tunnel_failed"
+            S.tunnel, S.tunnel_url, S.tunnel_pending, S.tunnel_error = None, "", "", "tunnel_failed"
 
     asyncio.create_task(read())
-    for _ in range(60):  # the address usually comes within 5-15 s
-        if S.tunnel_url or S.tunnel_error:
+    for _ in range(60):  # the address usually comes within 5-15 s (then it is checked in the background)
+        if S.tunnel_pending or S.tunnel_error:
             break
         await asyncio.sleep(0.5)
 
 
+TUNNEL_VERIFY_SECONDS = 150
+
+
+async def _tunnel_verify(proc, url: str) -> None:
+    """2026-12-15: the address cloudflared prints is not reachable at once - its DNS name is published a little
+    later, and a browser that asked too early got DNS_PROBE_FINISHED_NXDOMAIN (and Windows then caches that "no such
+    name" for a while). The address is shown, put in the pairing QR and used for sign-in callbacks only after
+    1) Cloudflare's own DNS-over-HTTPS knows the name (asking it leaves this computer's DNS cache alone), then
+    2) a request through the system's DNS reaches this app over the tunnel. After TUNNEL_VERIFY_SECONDS it is shown
+    anyway, marked as not verified."""
+    import httpx
+    host = url.split("//", 1)[1].strip("/")
+    t_end = time.monotonic() + TUNNEL_VERIFY_SECONDS
+    resolved = False
+    doh_fails = 0
+    async with httpx.AsyncClient(timeout=8, follow_redirects=False) as c:
+        while S.tunnel is proc and S.tunnel_pending == url and time.monotonic() < t_end:
+            if not resolved:
+                try:
+                    r = await c.get("https://cloudflare-dns.com/dns-query", params={"name": host, "type": "A"},
+                                    headers={"accept": "application/dns-json"})
+                    resolved = r.status_code == 200 and r.json().get("Status") == 0 and bool(r.json().get("Answer"))
+                except (httpx.HTTPError, ValueError):
+                    doh_fails += 1
+                    resolved = doh_fails >= 3  # DoH unreachable from here (blocked network): go on to the real check
+            if resolved:
+                try:
+                    r = await c.get(f"{url}/")
+                    # 502/530 (and Cloudflare's 1033 page) mean the edge has no route to this app yet
+                    if r.status_code not in (502, 503, 530) and "error code: 1033" not in r.text[:400]:
+                        S.tunnel_url, S.tunnel_error = url, ""
+                        return
+                except httpx.HTTPError:
+                    pass
+            await asyncio.sleep(2)
+    if S.tunnel is proc and S.tunnel_pending == url and not S.tunnel_url:
+        S.tunnel_url, S.tunnel_error = url, "tunnel_unverified"
+
+
 async def tunnel_stop() -> None:
-    p, S.tunnel, S.tunnel_url = S.tunnel, None, ""
+    p, S.tunnel, S.tunnel_url, S.tunnel_pending = S.tunnel, None, "", ""
     if p and p.returncode is None:
         p.terminate()
         try:
@@ -364,6 +405,7 @@ def status() -> dict:
     urls = [f"http://{ip}:{port}/" for ip in lan_ips()] if running() else []
     c["tunnel"] = bool(c.get("tunnel") and c.get("enabled"))  # the tunnel only exists with remote control on
     return {**c, "running": running(), "error": S.error, "urls": urls, "tunnel_url": S.tunnel_url,
+            "tunnel_checking": S.tunnel_pending if S.tunnel and not S.tunnel_url else "",
             "tunnel_error": S.tunnel_error, "cloudflared": bool(cloudflared()), "devices": devices(),
             "code": {"code": _CODE["code"], "expires": _CODE["expires"]} if _CODE.get("code") and time.time() < _CODE.get("expires", 0) else None}
 

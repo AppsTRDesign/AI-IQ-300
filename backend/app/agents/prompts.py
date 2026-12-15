@@ -74,7 +74,7 @@ CAPABILITIES = CAP_HEAD + """
   failures, environment), save_catalog (create skills and agents)
 - project: symbols and impact (code map of the project)
 - team: an agent team on several cloud models, ask_model (another model answers)
-- external: external_agent (Codex CLI / Claude Code on this computer: review, second opinion, or a part of the work, also in the background)
+- external: external_agent (Codex CLI / Claude Code / Antigravity CLI on this computer: review, second opinion, or a part of the work, also in the background)
 - mcp: tools of connected MCP servers; mcp_setup: mcp_search finds a server for any service (official registry, npm,
   GitHub, with ready arguments) and mcp_add connects it (npx/uvx/docker/URL) - do it yourself when a task needs a
   service you have no tool for (a database, Notion, Slack, Figma...); a server needing a sign-in: ask the user to click

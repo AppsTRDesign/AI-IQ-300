@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle, AlertTriangle, Bot, Check, CheckCircle2, ChevronDown, Cloud, Cpu, Eye, EyeOff, FileText, Gauge, Globe,
   Info, KeyRound, Languages, Loader2, Monitor, Moon, Palette, Plus, RefreshCw, Save, Search, Server, ShieldCheck, Sun,
@@ -8,6 +8,7 @@ import VoicesPane from "./VoicesPane";
 import ConnectionsPane from "./ConnectionsPane";
 import RemotePane from "./RemotePane";
 import NotifyPane from "./NotifyPane";
+import ModulesPane from "./ModulesPane";
 import { GenderIcon } from "./VoiceLibrary";
 import { edgeVoices, speak, speechOpts, speechSupported, voicesFor } from "../lib/speech";
 import { useStore, useT } from "../lib/store";
@@ -35,6 +36,7 @@ const TABS = [
   { id: "security", icon: ShieldCheck, key: "set_security" },
   { id: "remote", icon: Smartphone, key: "set_remote" },
   { id: "notify", icon: Bell, key: "set_notify" },
+  { id: "modules", icon: HardDrive, key: "set_modules" },
   { id: "languages", icon: Languages, key: "set_languages" },
 ];
 
@@ -1195,7 +1197,8 @@ function BrowserAgentCard() {
   const [busy, setBusy] = useState("");
   const cfg = s.browser || { visible: true, channel: "" };
   const load = () => api.get("/api/browser/status").then(setStatus).catch(() => setStatus(null));
-  useEffect(() => { load(); const i = setInterval(load, 4000); return () => clearInterval(i); }, []);
+  // Open / closed window and its tabs: every 10 s while this card is on screen and the page is visible
+  useEffect(() => { load(); const i = setInterval(() => !document.hidden && load(), 10000); return () => clearInterval(i); }, []);
   const act = async (name, fn) => {
     setBusy(name);
     try { await fn(); await load(); st.notify(t(name === "reset" ? "browser_reset_done" : "browser_closed"), "ok"); }
@@ -1356,14 +1359,181 @@ function ModelPick({ kind, section, sid }) {
 const STOCK_SERVICES = [
   { id: "pexels", name: "Pexels", secret: "pexels_api_key", ph: "API key", desc: "pexels_desc", doc: "https://www.pexels.com/api/" },
   { id: "pixabay", name: "Pixabay", secret: "pixabay_api_key", ph: "12345678-…", desc: "pixabay_desc", doc: "https://pixabay.com/api/docs/" },
-  { id: "unsplash", name: "Unsplash", secret: "unsplash_api_key", ph: "Access Key", desc: "unsplash_desc",
-    fields: [{ field: "unsplash_app_id", label: "unsplash_app_id", ph: "1126212", optional: true }], doc: "https://unsplash.com/developers" },
+  { id: "unsplash", name: "Unsplash", secret: "unsplash_api_key", ph: "Access Key", desc: "unsplash_desc", doc: "https://unsplash.com/developers" },
 ];
 const MAP_SERVICES = [
   { id: "google", name: "Google Places API", secret: "google_maps_key", ph: "AIza…", desc: "google_maps_desc", doc: "https://developers.google.com/maps/documentation/places/web-service" },
   { id: "yandex", name: "Yandex Places API", secret: "yandex_maps_key", ph: "…", desc: "yandex_maps_desc", doc: "https://yandex.com/dev/maps/geosearch/" },
   { id: "osm", name: "OpenStreetMap (Nominatim + Overpass)", desc: "osm_desc", free: true },
 ];
+
+// This app's own SearXNG (installer / Install button): its state, the main search settings and every engine switch,
+// saved into SearXNG's own settings file (data/searxng/settings.yml) and applied by a restart.
+const SX_LANGS = ["auto", "tr", "en", "de", "fr", "es", "it", "pt", "nl", "ru", "ar", "fa", "ja", "zh", "ko"];
+const SX_AUTOCOMPLETE = ["", "duckduckgo", "google", "brave", "qwant", "wikipedia", "startpage", "yandex", "swisscows"];
+const SX_CATS = { general: "sx_cat_general", news: "sx_cat_news", images: "sx_cat_images", videos: "sx_cat_videos",
+  science: "sx_cat_science", it: "sx_cat_it", map: "sx_cat_map", music: "sx_cat_music", files: "sx_cat_files",
+  "social media": "sx_cat_social", other: "sx_cat_other", web: "sx_cat_web", packages: "sx_cat_packages",
+  repos: "sx_cat_repos", dictionaries: "sx_cat_dictionaries", translate: "sx_cat_translate", weather: "sx_cat_weather",
+  movies: "sx_cat_movies", books: "sx_cat_books", shopping: "sx_cat_shopping", apps: "sx_cat_apps", radio: "sx_cat_radio",
+  lyrics: "sx_cat_lyrics", currency: "sx_cat_currency", "scientific publications": "sx_cat_scipub", "q&a": "sx_cat_qa",
+  icons: "sx_cat_icons", "stock images": "sx_cat_stock", "software wikis": "sx_cat_swwiki", blogs: "sx_cat_blogs",
+  define: "sx_cat_define", cargo: "sx_cat_cargo", wikimedia: "sx_cat_wikimedia" };
+const SX_EMPTY = { options: {}, engines: {}, dns: null };
+
+function SearxPanel() {
+  const t = useT();
+  const [d, setD] = useState(null);
+  const [busy, setBusy] = useState("");
+  const [draft, setDraft] = useState(SX_EMPTY);
+  const [q, setQ] = useState("");
+  const [cat, setCat] = useState("general");
+  const load = () => api.get("/api/searxng").then(setD).catch((e) => setD({ error: e.message }));
+  useEffect(() => { load(); }, []);
+  const running = d?.job?.state === "running";
+  useEffect(() => {
+    if (!running) return undefined;
+    const id = setInterval(load, 2000);
+    return () => clearInterval(id);
+  }, [running]);
+  const engines = d?.engines || [];
+  const cats = useMemo(() => {
+    const n = {};
+    for (const e of engines) for (const c of e.categories.length ? e.categories : ["other"]) n[c] = (n[c] || 0) + 1;
+    return Object.entries(n).sort((a, b) => b[1] - a[1]).map(([c]) => c);
+  }, [engines]);
+  if (!d) return <div className="flex items-center gap-2 text-xs text-subtle"><Loader2 size={13} className="animate-spin" />{t("loading")}</div>;
+  const act = async (name, fn) => {
+    setBusy(name);
+    try {
+      const r = await fn();
+      setD((x) => ({ ...x, ...r }));
+      if (name === "save") { setDraft(SX_EMPTY); useStore.getState().notify(t("sx_saved"), "ok"); }
+    } catch (e) { useStore.getState().notify(errorText(t, e), "error"); }
+    setBusy("");
+  };
+  const job = d.job || {};
+  if (!d.installed) {
+    return (
+      <div className="grid gap-2 rounded-xl border border-border p-3 text-xs">
+        <div className="font-semibold text-fg">{t("sx_title")}</div>
+        <p className="text-muted">{t("sx_not_installed")}</p>
+        {running ? (
+          <div className="grid gap-1">
+            <div className="h-1.5 overflow-hidden rounded-full bg-hover"><div className="h-full bg-accent transition-all" style={{ width: `${Math.round((job.frac || 0) * 100)}%` }} /></div>
+            <span className="text-subtle">{t("sx_installing", { pct: Math.round((job.frac || 0) * 100) })} · {job.detail}</span>
+          </div>
+        ) : <div><Button variant="primary" className="!px-2.5 !py-1" onClick={() => act("install", () => api.post("/api/searxng/install"))} disabled={!!busy}><Server size={13} />{t("sx_install")}</Button></div>}
+        {job.state === "error" && <div className="break-words text-danger">{job.error}</div>}
+      </div>
+    );
+  }
+  const opt = { ...d.options, ...draft.options };
+  const setOpt = (k, v) => setDraft((x) => ({ ...x, options: { ...x.options, [k]: v } }));
+  const on = (e) => draft.engines[e.name] ?? e.enabled;
+  const setOn = (names, v) => setDraft((x) => ({ ...x, engines: { ...x.engines, ...Object.fromEntries(names.map((n) => [n, v])) } }));
+  const shown = engines.filter((e) => (cat === "*" || (e.categories.length ? e.categories : ["other"]).includes(cat))
+    && (!q || e.name.toLowerCase().includes(q.toLowerCase()) || (e.shortcut || "").toLowerCase() === q.toLowerCase()));
+  const dirty = Object.keys(draft.options).length > 0 || Object.keys(draft.engines).length > 0 || draft.dns !== null;
+  const catLabel = (c) => (SX_CATS[c] ? t(SX_CATS[c]) : c);
+  const numField = (k, label, step) => (
+    <label className="text-xs text-muted">{t(label)}
+      <input type="number" step={step} min="0" className={`${inputCls} mt-1`} value={opt[k] ?? ""}
+        onChange={(e) => setOpt(k, e.target.value === "" ? "" : Number(e.target.value))} />
+    </label>
+  );
+  return (
+    <div className="grid gap-3 rounded-xl border border-border p-3">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className={`h-2 w-2 rounded-full ${d.running ? "bg-ok" : "bg-warn"}`} />
+        <span className="font-semibold text-fg">{t("sx_title")}</span>
+        <span className="rounded-md bg-hover px-1.5 py-0.5 text-muted">{d.running ? t("sx_running") : t("sx_stopped")}</span>
+        <span className="rounded-md bg-hover px-1.5 py-0.5 font-mono text-muted">{d.backend === "docker" ? "Docker" : `WSL · ${d.distro}`}</span>
+        <span className="font-mono text-subtle">{d.url}</span>
+        <Button className="ml-auto !px-2.5 !py-1" onClick={() => act("restart", () => api.post("/api/searxng/restart"))} disabled={!!busy}>
+          {busy === "restart" ? <Loader2 size={13} className="animate-spin" /> : d.running ? <RefreshCw size={13} /> : <Play size={13} />}{d.running ? t("sx_restart") : t("sx_start")}</Button>
+      </div>
+      <div className="grid gap-2">
+        <div className="text-[12px] font-semibold text-fg">{t("sx_settings")}</div>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <label className="text-xs text-muted">{t("sx_safe")}
+            <div className="mt-1"><Select value={String(opt.safe_search ?? 0)} ariaLabel={t("sx_safe")} onChange={(v) => setOpt("safe_search", Number(v))}
+              options={[0, 1, 2].map((n) => ({ value: String(n), label: t(`sx_safe_${n}`) }))} /></div>
+          </label>
+          <label className="text-xs text-muted">{t("sx_lang")}
+            <div className="mt-1"><Select value={opt.default_lang || "auto"} ariaLabel={t("sx_lang")} onChange={(v) => setOpt("default_lang", v)}
+              options={SX_LANGS.map((l) => ({ value: l, label: l === "auto" ? t("sx_lang_auto") : l }))} /></div>
+          </label>
+          <label className="text-xs text-muted">{t("sx_autocomplete")}
+            <div className="mt-1"><Select value={opt.autocomplete || ""} ariaLabel={t("sx_autocomplete")} onChange={(v) => setOpt("autocomplete", v)}
+              options={SX_AUTOCOMPLETE.map((a) => ({ value: a, label: a || t("sx_off") }))} /></div>
+          </label>
+          {numField("request_timeout", "sx_timeout", "0.5")}
+          {numField("max_request_timeout", "sx_max_timeout", "0.5")}
+          {numField("retries", "sx_retries", "1")}
+          <label className="flex items-center justify-between gap-2 text-xs text-muted">{t("sx_http2")}
+            <Toggle checked={!!opt.enable_http2} label={t("sx_http2")} onChange={(v) => setOpt("enable_http2", v)} /></label>
+          {d.backend === "wsl" && (
+            <label className="text-xs text-muted sm:col-span-2">{t("sx_dns")}<span className="text-subtle"> · {t("sx_dns_desc")}</span>
+              <input className={`${inputCls} mt-1 font-mono`} value={draft.dns ?? (d.dns || []).join(", ")}
+                onChange={(e) => setDraft((x) => ({ ...x, dns: e.target.value }))} placeholder="1.1.1.1, 8.8.8.8" />
+            </label>
+          )}
+        </div>
+      </div>
+      <div className="grid gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[12px] font-semibold text-fg">{t("sx_engines")}</span>
+          <span className="text-[11px] text-subtle">{t("sx_engines_count", { on: engines.filter(on).length, n: engines.length })}</span>
+          <div className="relative ml-auto w-full sm:w-52">
+            <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-subtle" />
+            <input className={`${inputCls} !py-1 pl-6 text-xs`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("sx_search_ph")} />
+          </div>
+        </div>
+        {!d.running ? <p className="text-xs text-subtle">{t("sx_no_engines")}</p> : (<>
+          <div className="flex flex-wrap gap-1">
+            {["*", ...cats].map((c) => {
+              const list = c === "*" ? engines : engines.filter((e) => (e.categories.length ? e.categories : ["other"]).includes(c));
+              return (
+                <button key={c} onClick={() => setCat(c)}
+                  className={`rounded-md px-2 py-0.5 text-[11px] ${cat === c ? "bg-accent text-white" : "bg-hover text-muted hover:text-fg"}`}>
+                  {c === "*" ? t("sx_cat_all") : catLabel(c)} <span className="opacity-70">{list.filter(on).length}/{list.length}</span></button>
+              );
+            })}
+          </div>
+          <div className="flex gap-2 text-[11px]">
+            <button className="text-accent hover:underline" onClick={() => setOn(shown.map((e) => e.name), true)}>{t("sx_all_on")}</button>
+            <button className="text-accent hover:underline" onClick={() => setOn(shown.map((e) => e.name), false)}>{t("sx_all_off")}</button>
+          </div>
+          <div className="grid max-h-80 gap-x-4 overflow-y-auto pr-1 sm:grid-cols-2">
+            {shown.map((e) => (
+              <div key={e.name} className="flex items-center gap-2 border-b border-border/50 py-1.5">
+                <span className={`min-w-0 flex-1 truncate text-xs ${on(e) ? "text-fg" : "text-subtle"}`}>{e.name}
+                  {e.shortcut && <span className="ml-1.5 rounded bg-hover px-1 font-mono text-[10px] text-muted">!{e.shortcut}</span>}
+                  {(draft.engines[e.name] !== undefined || e.changed) && <span className="ml-1.5 text-[10px] text-warn">{t("sx_changed")}</span>}
+                </span>
+                <Toggle checked={on(e)} label={e.name} onChange={(v) => setOn([e.name], v)} />
+              </div>
+            ))}
+          </div>
+        </>)}
+      </div>
+      {d.settings_file && <div className="truncate font-mono text-[10.5px] text-subtle" title={d.settings_file}>{t("sx_file")}: {d.settings_file}</div>}
+      {dirty && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button variant="ghost" className="!px-2.5 !py-1" onClick={() => setDraft(SX_EMPTY)} disabled={!!busy}>{t("sx_discard")}</Button>
+          <Button variant="primary" className="!px-2.5 !py-1" disabled={!!busy}
+            onClick={() => act("save", () => api.put("/api/searxng", {
+              options: Object.keys(draft.options).length ? draft.options : null,
+              engines: Object.keys(draft.engines).length ? draft.engines : null,
+              dns: draft.dns === null ? null : draft.dns.split(/[\s,]+/).filter(Boolean),
+            }))}>
+            {busy === "save" ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}{t("sx_save")}</Button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 const NO_CONF = {};
 function ServiceCard({ svc, section, kind, status, onTested }) {
@@ -1460,6 +1630,7 @@ function ServiceCard({ svc, section, kind, status, onTested }) {
               </div>
             </label>
           ))}
+          {svc.id === "searxng" && <SearxPanel />}
           {test && (
             <div className={`fade-in rounded-xl px-3 py-2 text-xs ${test.ok ? "bg-ok/10 text-ok" : "bg-danger/10 text-danger"}`}>
               {test.ok ? <>✓ {t("service_test_ok", { n: test.count, ms: test.ms })}</> : <><div className="font-medium">✕ {serviceError(t, test.error).title}</div>
@@ -2018,7 +2189,8 @@ function MultiModel() {
 function ExternalAgentsLink() {
   const t = useT();
   const ext = useStore((x) => x.settings.external_agents) || {};
-  const on = ["codex", "claude", "agy"].filter((a) => ext[a]?.enabled).map((a) => ({ codex: "Codex CLI", claude: "Claude Code", agy: "Antigravity CLI" })[a]);
+  const cliAgents = useStore((x) => x.cliAgents);
+  const on = cliAgents.filter((c) => ext[c.id]?.enabled).map((c) => c.name);
   return (
     <Card title={t("ext_title")} desc={t("ext_mm_desc")}
       action={<Button className="text-xs" onClick={() => useStore.setState({ settingsTab: "providers" })}><Server size={14} /> {t("ext_manage")}</Button>}>
@@ -2029,10 +2201,11 @@ function ExternalAgentsLink() {
   );
 }
 
-// Codex CLI / Claude Code installed on this computer: run as agents with the user's own subscription.
+// The subscription CLI programs installed on this computer (cli_agents registry): run as agents with the user's own subscription.
 function ExternalAgents() {
   const t = useT();
   const ext = useStore((x) => x.settings.external_agents) || {};
+  const cliAgents = useStore((x) => x.cliAgents);
   const st = useStore.getState();
   const [data, setData] = useState(null);
   const [tests, setTests] = useState({});
@@ -2048,7 +2221,7 @@ function ExternalAgents() {
     <Card title={t("ext_title")} desc={t("ext_desc")}
       action={<button onClick={() => load(true)} title={t("refresh")} className="rounded-lg p-1.5 text-muted hover:bg-hover"><RefreshCw size={15} /></button>}>
       {!data && <div className="flex justify-center px-5 py-6"><Loader2 size={16} className="animate-spin text-accent" /></div>}
-      {data && ["codex", "claude", "agy"].map((a) => {
+      {data && cliAgents.map(({ id: a }) => {
         const d = data[a] || { found: false };
         const cfg = ext[a] || {};
         const tr = tests[a];
@@ -2111,12 +2284,27 @@ function AgentLogin({ agent, d, apiKey, onChange }) {
   const [lg, setLg] = useState(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  // The sign-in tab this page opened: the program's own callback page ("Sign-in complete. You can close this tab",
+  // English only) is replaced by the app's page in the user's language once the login process ends. Navigating a
+  // window we opened is allowed for any site; its own page and OAuth flow are not touched.
+  const tab = useRef(null);
+  const finishTab = (ok) => {
+    const w = tab.current;
+    tab.current = null;
+    try { if (w && !w.closed) w.location.href = `/api/auth/result?agent=${encodeURIComponent(agent)}&ok=${ok ? 1 : 0}`; } catch { /* closed */ }
+  };
+  const openTab = (e) => {
+    e.preventDefault();
+    const w = window.open(lg.url, "_blank");
+    if (w) { try { w.opener = null; } catch { /* cross-origin */ } tab.current = w; } else window.location.assign(lg.url);
+  };
   useEffect(() => {
     if (!lg?.id || lg.state !== "running") return undefined;
     const h = setInterval(async () => {
       try {
         const r = await api.get(`/api/external-agents/login/${lg.id}`);
         setLg(r);
+        if (r.state === "done" || r.state === "failed") finishTab(r.state === "done");
         if (r.state === "done") { onChange(); st.notify(t("ext_login_done", { name: d.name }), "ok"); }
       } catch { /* backend restarting */ }
     }, 2000);
@@ -2126,12 +2314,11 @@ function AgentLogin({ agent, d, apiKey, onChange }) {
     if (d.signed_in && !(await st.confirm({ title: t("ext_relogin_title"), message: t("ext_relogin_confirm", { name: d.name }), confirmLabel: t("ext_login") }))) return;
     setBusy(true);
     try { setLg(await api.post("/api/external-agents/login", { agent, remote: isRemotePage() })); } catch (e) { st.notify(e.message, "error"); }
-    // Antigravity has no sign-out command: its own screen does it
     setBusy(false);
   };
   const sendCode = async () => {
     setBusy(true);
-    try { const r = await api.post(`/api/external-agents/login/${lg.id}/code`, { code }); setLg(r); if (r.state === "done") { onChange(); st.notify(t("ext_login_done", { name: d.name }), "ok"); } }
+    try { const r = await api.post(`/api/external-agents/login/${lg.id}/code`, { code }); setLg(r); if (r.state === "done" || r.state === "failed") finishTab(r.state === "done"); if (r.state === "done") { onChange(); st.notify(t("ext_login_done", { name: d.name }), "ok"); } }
     catch (e) { st.notify(e.message, "error"); }
     setBusy(false);
   };
@@ -2158,7 +2345,7 @@ function AgentLogin({ agent, d, apiKey, onChange }) {
         <div className="flex flex-wrap items-center gap-2 text-[11px] text-subtle">
           <span className="min-w-0 flex-1 truncate">{d.login}</span>
           <button onClick={start} disabled={busy} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-hover hover:text-fg"><LogIn size={12} />{t("ext_relogin")}</button>
-          {!(agent === "agy" && isRemotePage()) && <button onClick={logout} disabled={busy} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-hover hover:text-danger"><LogOut size={12} />{t("ext_logout")}</button>}
+          {<button onClick={logout} disabled={busy} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-hover hover:text-danger"><LogOut size={12} />{t("ext_logout")}</button>}
         </div>
       )}
       {lg && lg.state === "console" && (
@@ -2172,7 +2359,7 @@ function AgentLogin({ agent, d, apiKey, onChange }) {
       {waiting && (
         <div className="space-y-2 rounded-xl border border-accent/30 bg-accent/5 px-3 py-2.5 text-xs">
           <div className="font-medium">{t(lg.remote ? "ext_login_remote" : "ext_login_local", { name: d.name })}</div>
-          {lg.url && <a href={lg.url} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 break-all text-accent hover:underline"><ExternalLink size={12} className="shrink-0" />{t("ext_login_open")}</a>}
+          {lg.url && <a href={lg.url} onClick={openTab} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 break-all text-accent hover:underline"><ExternalLink size={12} className="shrink-0" />{t("ext_login_open")}</a>}
           {lg.code && <div>{t("ext_login_code")} <span className="select-all rounded-md bg-surface px-2 py-0.5 font-mono text-[13px] font-semibold tracking-wider">{lg.code}</span></div>}
           {lg.paste && (
             <div className="flex gap-2">
@@ -2614,7 +2801,7 @@ function McpServers() {
 
 
 
-const PANES = { general: General, models: Models, multi: MultiModel, providers: Providers, context: Context, web: Web, voices: Voices, connections: ConnectionsPane, mcp: McpServers, security: Security, remote: RemotePane, notify: NotifyPane, languages: LanguagesTab };
+const PANES = { general: General, models: Models, multi: MultiModel, providers: Providers, context: Context, web: Web, voices: Voices, connections: ConnectionsPane, mcp: McpServers, security: Security, remote: RemotePane, notify: NotifyPane, modules: ModulesPane, languages: LanguagesTab };
 
 export default function SettingsView() {
   const t = useT();

@@ -463,6 +463,7 @@ GOOGLE_BASE_API = {"gmail": "gmail.googleapis.com", "drive": "drive.googleapis.c
                    "calendar": "calendar-json.googleapis.com", "chat": "chat.googleapis.com",
                    "people": "people.googleapis.com"}
 _GOOGLE_PENDING: dict[str, dict] = {}
+_GOOGLE_LOGIN: dict = {}  # the last sign-in from this app: waiting / done / error (+ Google's message)
 
 
 def google_apis(services: list[str]) -> list[str]:
@@ -489,6 +490,7 @@ def google_status() -> dict:
     d = _load("google")
     services = d.get("services") or GOOGLE_DEFAULT
     return {"connected": bool(d.get("refresh_token")), "email": d.get("email"), "client_set": bool(d.get("client_id")),
+            "login": dict(_GOOGLE_LOGIN),
             "client_id": (d.get("client_id") or "")[:12] + "…" if d.get("client_id") else "",
             "services": services, "at": d.get("at"),
             "enable_url": google_enable_url(d.get("client_id") or "", services),
@@ -520,11 +522,25 @@ def google_start(redirect_uri: str, services: list[str]) -> str:
     state = secrets.token_urlsafe(18)
     for k in [k for k, v in _GOOGLE_PENDING.items() if time.time() - v["at"] > 900]:
         _GOOGLE_PENDING.pop(k, None)
+    _GOOGLE_LOGIN.clear()
+    _GOOGLE_LOGIN.update({"state": "waiting", "at": time.time()})
     _GOOGLE_PENDING[state] = {"verifier": verifier, "redirect_uri": redirect_uri, "services": services, "at": time.time()}
     return GOOGLE_AUTH + "?" + urlencode({
         "client_id": d["client_id"], "redirect_uri": redirect_uri, "response_type": "code", "scope": " ".join(scopes),
         "access_type": "offline", "prompt": "consent", "include_granted_scopes": "true", "state": state,
         "code_challenge": challenge, "code_challenge_method": "S256"})
+
+
+def google_login_result(ok: bool, error: str = "") -> None:
+    """The callback's outcome (also a refusal on Google's page): the waiting button in the app stops at once."""
+    _GOOGLE_LOGIN.clear()
+    _GOOGLE_LOGIN.update({"state": "done" if ok else "error", "error": error[:300], "at": time.time()})
+
+
+def google_cancel() -> dict:
+    _GOOGLE_PENDING.clear()
+    _GOOGLE_LOGIN.clear()
+    return google_status()
 
 
 async def google_finish(state: str, code: str) -> dict:
@@ -742,7 +758,7 @@ _MS: dict = {"state": "idle"}
 def microsoft_status() -> dict:
     d = _load("microsoft")
     return {"connected": bool(d.get("connected")), "org": bool(d.get("org")), "node": bool(shutil.which("npx")),
-            "login": {k: _MS.get(k) for k in ("state", "url", "code", "error")}}
+            "login": {k: _MS.get(k) for k in ("state", "url", "code", "error", "expires")}}
 
 
 def _ms_args(org: bool) -> list[str]:
@@ -771,11 +787,17 @@ async def microsoft_connect(org: bool = False) -> dict:
         while line := await p.stdout.readline():
             _MS["out"] = (_MS["out"] + line.decode("utf-8", "replace"))[-4000:]
             url = re.search(r"https://\S*(?:devicelogin|/device)\S*", _MS["out"], re.I)
-            code = re.search(r"\b(?:code|kod)\b\D{0,20}([A-Z0-9]{8,9})\b", _MS["out"], re.I)
+            # Microsoft's own sentence: "... and enter the code GX8W3ZB4K to authenticate." Upper case only (a
+            # case-blind match took parts of other words), the whole token (8-12 characters).
+            code = (re.search(r"enter the code\s+([A-Z0-9]{6,12})(?![A-Za-z0-9])", _MS["out"])
+                    or re.search(r"\bcode\b\D{0,20}?\b([A-Z0-9]{8,12})(?![A-Za-z0-9])", _MS["out"]))
             if url and code and not got.is_set():
-                _MS.update({"state": "waiting", "url": url.group(0).rstrip(".,)"), "code": code.group(1)})
+                _MS.update({"state": "waiting", "url": url.group(0).rstrip(".,)"), "code": code.group(1),
+                            "expires": time.time() + 900})  # Microsoft's device codes last 15 minutes
                 got.set()
         rc = await p.wait()
+        if _MS.get("proc") is not p:  # cancelled (or a newer sign-in took over): nothing to record
+            return
         if rc == 0 and not re.search(r"\b(error|failed|expired)\b", _MS["out"][-600:], re.I):
             _store("microsoft", {"connected": True, "org": org, "at": time.time()})
             await _set_mcp("microsoft-365", {"name": "Microsoft 365", "transport": "stdio", "command": "npx",
@@ -790,6 +812,16 @@ async def microsoft_connect(org: bool = False) -> dict:
         await asyncio.wait_for(got.wait(), 180)  # the first npx run downloads the package
     except asyncio.TimeoutError:
         _MS.update({"state": "error", "error": "No sign-in code within 3 minutes: " + _MS["out"][-300:]})
+    return microsoft_status()
+
+
+def microsoft_cancel() -> dict:
+    """Stops a sign-in that is waiting for its code (the button is free again; a new code can be asked)."""
+    p = _MS.get("proc")
+    if p and p.returncode is None:
+        _kill_tree(p)
+    _MS.clear()
+    _MS["state"] = "idle"
     return microsoft_status()
 
 

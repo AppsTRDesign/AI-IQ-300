@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/sürüm-1.4.1-2563eb" alt="sürüm">
+  <img src="https://img.shields.io/badge/sürüm-1.4.2-2563eb" alt="sürüm">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="platform">
@@ -30,7 +30,7 @@ AI IQ 300, bilgisayarınızda çalışan ve ChatGPT/Claude tarzı sade bir sohbe
 ## ⚡ Hızlı başlangıç
 
 1. **İndirin:** son zip'i [GitHub sürümlerinden](https://github.com/AppsTRDesign/AI-IQ-300/releases) indirip açın. Python 3.12 ve Node 20+ gerekir ([Gereksinimler](#-gereksinimler)).
-2. **Kurun:** Windows'ta `install.bat`, Linux / macOS'ta `./install.sh` çalıştırın. En küçük kurulum için **AI Chat** profilini seçin.
+2. **Kurun:** Windows'ta `install.bat`, Linux'ta `./install.sh`, macOS'te `install.command` çalıştırın. Kurulum sihirbazı neyin kurulacağını sorar; en küçüğü **Sohbet** hazır seçimidir.
 3. **Başlatın:** `run.bat` ya da `./run.sh` çalıştırın. Tarayıcı `http://127.0.0.1:8300` adresini açar.
 4. **Model seçin:** yerel model için `ollama pull qwen3-coder:30b` çalıştırın, ya da Ayarlar > Sağlayıcılar'dan bir bulut sağlayıcının anahtarını girip **Test**'e basın.
 5. **İsteyin:** kenar çubuğundaki **+** ile bir proje açın, sonra ne yapılmasını istediğinizi yazın. Güvenene kadar izin modunu **Onay iste**'de bırakın.
@@ -39,55 +39,25 @@ Ayrıntılar: [Kurulum](#️-kurulum) · [Kullanım](#-kullanım) · uygulamadak
 
 ## 🆕 Yenilikler
 
-### v1.4.1 · Abonelik ajanları tam senkron
+### v1.4.2 · Kurulum sihirbazı ve modül yöneticisi
 
-**v1.4.1, Codex CLI, Claude Code ve Antigravity CLI'yi uygulamanın kendi özelliklerine birebir uyduruyor:** seçici, çaba, resimler ve sıkıştırma onlarla da her bulut modelindeki gibi çalışıyor.
+**v1.4.2 konsol kurulumunun yerine yedi dilde adım adım bir sihirbaz getiriyor ve uygulamanın içine bir modül yöneticisi ekliyor.** Eksik özellikler kapalı kalıyor ve neyin kurulması gerektiğini söylüyor.
 
-| | Öne çıkanlar |
+| | Öne çıkan |
 |---|---|
-| 🚫 | **Kapalıysa görünmez:** Sağlayıcılar'da kapalıysa seçiciden ve kota ekranından hemen kalkar |
-| 🧠 | **Seçicide bütün özellikler:** araç, görsel, düşünme ve ölçülen bağlam penceresi |
-| 🎚️ | **Çaba, bütün seviyeler:** Codex ultraya, Claude Code ve Antigravity en yükseğe kadar; çalışmaya iletilir |
-| 🖼️ | **Resimler:** eklediklerinizi üçü de görür |
-| 🗜️ | **Sıkıştır:** Claude Code'un kendi /compact'ı; Codex ve Antigravity kendi özetleriyle sürer |
+| 🧙 | **Kurulum sihirbazı:** Windows, Linux ve macOS; Türkçe, İngilizce, Japonca, Çince, Arapça, Portekizce, Fransızca |
+| 📦 | **Gerekeni seçin:** önce zorunlu araçlar (Python, Git, GitHub CLI, Node.js + npm), sonra ne işe yaradığı yazan gruplu modüller |
+| ⏱️ | **Gerçek ilerleme:** gerçekten alınan baytlara göre indirilen / toplam, hız ve kalan süre |
+| 🧩 | **Ayarlar > Modüller:** neyin açık neyin kapalı olduğu ve paket yöneticisi olarak aynı sihirbaz |
+| 📈 | **Kodlama ajanları canlı ölçülüyor:** tur sürerken bağlam, okuma hızı ve saniyedeki token |
 
-v0.6'dan bugüne her sürüm: **[CHANGELOG.tr.md](CHANGELOG.tr.md)** · İndirmeler: [GitHub sürümleri](https://github.com/AppsTRDesign/AI-IQ-300/releases)
+v0.6'dan bugüne her sürüm: **[CHANGELOG.tr.md](CHANGELOG.tr.md)** · İndirme: [GitHub sürümleri](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
-## 📊 Benchmark: AI IQ 300, Cline, OpenCode, Roo Code ve Continue
+## 📊 Benchmark düzeneği
 
-Her ajan aynı görevi aynı modelle, aynı ölçüm proxy'si üzerinden, sırayla aldı. Hiçbir şey tekrar denenmedi ya da düzeltilmedi; ilk deneme sonuçtur. **3. tur** (2026-12-12) hiçbir düzeltmenin göre ayarlanmadığı 20 görevden oluşuyor: 12 yeni görev (hız sınırlayıcı, yarış durumu, kararsız testler, statik site üreticisi, cron ayrıştırıcı, web araştırmasından PDF rapor, veriden Word + Excel belgeleri ve daha fazlası) ve 8 gizli görev (Node.js, TypeScript, PHP, Java, CSV'den SQLite'a, bilinmeyen bir projede hata ve daha fazlası). 200 çalıştırma: beş ajan × 20 görev × iki Nemotron modeli. AI IQ 300 1.2.0; varsayılan ayarlarıyla Cline 3.0.76, OpenCode 2.4.5, Roo Code 0.1.17 ve Continue 1.5.47'ye karşı.
+`eval/agents-benchmark/` aynı kodlama görevlerini AI IQ 300 ile ve başka kodlama ajanlarıyla (Cline, OpenCode, Roo Code, Continue ya da tek başına bir abonelik ajanı: Codex CLI, Claude Code, Antigravity CLI) aynı model ve tek bir ölçüm vekili üzerinden çalıştırıyor ve her koşuyu gizli testler ve denetimlerle puanlıyor. `cli` takımı (v1.4.2) terminal ajanları için dört görev ekliyor: git geçmişinde bir gerilemeyi bulmak, SQLite veritabanından SQL raporu, kullanımdan kalkma uyarılarını hata sayan bir CI'ı onarmak ve grafikli PDF raporu. Koşular uygulamadaki sorunları bulup düzeltmek için kullanılıyor ve yayımlanmıyor; bulunanlar bulgu dosyalarında.
 
-<p align="center"><img src="eval/agents-benchmark/runs/2026-12-12_0043_r3-nvidia/report/charts/tr/score_level.jpg" alt="Seviye başına ortalama puan, beş ajan, iki Nemotron modeli, 3. tur" width="100%"></p>
-
-| Model | | AI IQ 300 | Cline | OpenCode | Roo Code | Continue |
-|---|---|---|---|---|---|---|
-| Nemotron 3.5 Super 120B | Ortalama puan (0-100) | **95,2** | 88,7 | 76,0 | 77,5 | 81,4 |
-| | Tam başarılı (20 görevde) | 18 | **19** | 14 | 16 | 15 |
-| | Kazanılan görev | **9** | 1 | 2 | 1 | 7 |
-| | Toplam token | 2,47M | 15,51M | 3,62M | 6,95M | **2,32M** |
-| | Toplam süre | 23,3 dk | 53,6 dk | 27,4 dk | 45,6 dk | **20,3 dk** |
-| Nemotron 3 Ultra 550B | Ortalama puan (0-100) | **89,3** | 58,5 | 73,9 | 87,6 | 81,8 |
-| | Tam başarılı (20 görevde) | 16 | 8 | 9 | **18** | 13 |
-| | Kazanılan görev | 6 | 1 | 1 | 3 | **7** |
-| | Toplam token | 5,61M | **5,26M** | 6,01M | 7,64M | 10,24M |
-| | Toplam süre | **39,2 dk** | 49,3 dk | 59,4 dk | 58,9 dk | 77,4 dk |
-
-AI IQ 300 iki modelde de en yüksek ortalama puana, 120B'de 100K token başına en çok puana sahip (77,2; sonraki Continue 70,2). 120B'de Cline bir, 550B'de Roo Code iki görevi daha tam bitirdi. 550B'de rakipler iki anahtarı paylaşırken AI IQ 300'ün kendi anahtarı vardı; bu yüzden 550B süreleri tam karşılaştırılamaz (FINDINGS3 M3-1).
-
-**3. turun düzeltmelerinden sonra**, bir şeyin ters gittiği 10 görev yalnızca AI IQ 300 ile yeniden koşuldu (2026-12-12): 120B'de 10 görevin hepsi bütün denetimleri geçiyor (3. turda 10'da 9), girdi tokeni 3. turla aynı (1,63M'ye karşı 1,65M); 550B'de 10'da 6 geçiyor (3. turda 7, aradaki denetimlerde 5), %37 daha az tokenle (4,59M'ye karşı 2,89M). Raporlar: [120B](eval/agents-benchmark/runs/2026-12-12_1916_f3-final-120b/report/REPORT.tr.md) · [550B](eval/agents-benchmark/runs/2026-12-12_1917_f3-final-550b/report/REPORT.tr.md)
-
-| Tur | Tarih | Görev | Model | AI IQ 300 | En iyi diğer ajan |
-|---|---|---|---|---|---|
-| [3. tur](eval/agents-benchmark/runs/2026-12-12_0043_r3-nvidia/report/REPORT.tr.md) | 2026-12-12 | 20, beş ajan | Nemotron 3.5 Super 120B | **95,2** | Cline 88,7 |
-| | | | Nemotron 3 Ultra 550B | **89,3** | Roo Code 87,6 |
-| [3. tur, EVREN](eval/agents-benchmark/runs/2026-12-12_0830_r3-evren/report/REPORT.tr.md) (yarım) | 2026-12-12 | 20'de 12, beş ajan | evren:auto | 89,3 | **OpenCode 92,9** |
-| [2. tur](eval/agents-benchmark/runs/2026-12-11_0641_full5-nvidia/report/REPORT.tr.md) | 2026-12-11 | 17, beş ajan | Nemotron 3.5 Super 120B | **94,0** | Continue 93,6 |
-| | | | Nemotron 3 Ultra 550B | **92,8** | Continue 91,9 |
-| [1. tur, yerel](eval/agents-benchmark/runs/2026-12-10_2054_simple-cyber/report/REPORT.tr.md) | 2026-12-10 | 8, Cline ile | Cyber Coder (CPU) | **99,6** | Cline 79,4 |
-| [Koşu 4](eval/agents-benchmark/runs/2026-12-10_0420_after-findings-31-35/report/REPORT.tr.md) | 2026-12-10 | 12, Cline ile | Nemotron 3 Ultra 550B | **97,1** | Cline 87,9 |
-| | | | Nemotron 3.5 Super 120B | **99,8** | Cline 91,4 |
-
-Bütün koşular: [runs/INDEX.tr.md](eval/agents-benchmark/runs/INDEX.tr.md) · yöntem: [METHODOLOGY.tr.md](eval/agents-benchmark/METHODOLOGY.tr.md) · nasıl çalıştırılır: [eval/agents-benchmark](eval/agents-benchmark/README.tr.md) · her turun bulguları ve onarımları: [FINDINGS.tr.md](eval/agents-benchmark/FINDINGS.tr.md) (1-2. turlar) · [FINDINGS2.tr.md](eval/agents-benchmark/FINDINGS2.tr.md) (beş ajanlı 2. tur) · [FINDINGS3.tr.md](eval/agents-benchmark/FINDINGS3.tr.md) (3. tur ve son denetimler) · [FINDINGS4.tr.md](eval/agents-benchmark/FINDINGS4.tr.md) (v1.3.2: araştırma kanıtı, istem önbelleği, arka plan işleri; `f4` koşuları 1.3.1 gösterir, çünkü sürüm numarası yükseltilmeden önce v1.3.2 geliştirme koduyla koştular)
+Yöntem: [METHODOLOGY.tr.md](eval/agents-benchmark/METHODOLOGY.tr.md) · nasıl çalıştırılır: [eval/agents-benchmark](eval/agents-benchmark/README.tr.md) · bulgular ve düzeltmeler: [FINDINGS.tr.md](eval/agents-benchmark/FINDINGS.tr.md) · [FINDINGS2.tr.md](eval/agents-benchmark/FINDINGS2.tr.md) · [FINDINGS3.tr.md](eval/agents-benchmark/FINDINGS3.tr.md) · [FINDINGS4.tr.md](eval/agents-benchmark/FINDINGS4.tr.md)
 
 ## 🎬 Tanıtım videosu
 
@@ -356,7 +326,16 @@ docker run hello-world
 
 ## 🛠️ Kurulum
 
-`install.bat` / `install.sh` önce bir **kurulum profili** sorar: **AI Chat** (sohbet ve araştırma, en az bağımlılık), **Developer** (Git, GitHub CLI, WSL2'de PHP + MySQL, mobil test), **Creator** (FFmpeg, yerel sesler, Türkçe ses paketleri) ya da **Ultimate** (hepsi); daha büyük bir profille yeniden çalıştırınca yalnızca eksikler eklenir, `AIIQ_PROFILE=chat|developer|creator|ultimate` soruyu atlar. Ardından şunları otomatik yapar: Python sanal ortamı (`.venv`), `requirements.txt` bağımlılıkları (FastAPI, Uvicorn, httpx, Playwright, python-docx, openpyxl, reportlab, python-pptx…), Playwright Chromium, arayüz paketleri ve derleme. Ardından isteğe bağlı parçaları sorar: yerel Türkçe ses paketleri, Android test ortamı ve Windows'ta **WSL2 PHP / MySQL test sunucusu** (Ubuntu + Apache + PHP + MySQL + phpMyAdmin; kurulu olanlar korunur). `AIIQ_WSL=1` / `0` bu soruyu sormadan yanıtlar.
+`install.bat` (Windows), `./install.sh` (Linux) ya da `install.command` dosyasına çift tıklama (macOS) önce Python 3.12'nin olduğundan emin oluyor, sonra **kurulum sihirbazını** kendi penceresinde açıyor; Türkçe, İngilizce, Japonca, Çince, Arapça, Portekizce ya da Fransızca:
+
+1. **Hoş geldiniz:** kurulum klasörü, boş disk, NVIDIA GPU ve internet bağlantısı.
+2. **Gerekli araçlar:** Python 3.12, Git, GitHub CLI ve Node.js + npm; bilgisayarda olanlar atlanıyor, eksikler kuruluyor (Windows'ta winget, macOS'te Homebrew, Linux'ta apt / dnf / pacman / zypper).
+3. **Özellikler:** hazır bir seçim (Sohbet, Geliştirici, İçerik üretici, Hepsi) ya da kendi seçiminiz, gruplu: **Medya** (ffmpeg), **Yerel sunucular ve arama** (Windows PHP, WSL2'de PHP / MySQL test sunucusu, SearXNG arama motoru, Docker Desktop), **Mobil geliştirme** (Android SDK + JDK 21 + Gradle, emülatör, Maestro, JDK'nın sisteme tanıtılması), **Sesler** (yerel sesler ve her Türkçe ses paketi) ve **Araçlar ve ajanlar** (llama.cpp, kodlama ajanları). Her biri ne işe yaradığını, indirme boyutunu ve kurulu olup olmadığını gösteriyor.
+4. **Özet:** toplam indirme, gereken disk, tahmini süre; disk yetmezse ya da bir modül yönetici izni isterse uyarı.
+5. **Kurulum:** bilgisayarın gerçekten aldığı baytlara göre indirilen / toplam, hız ve kalan süre, her adımın kendi çubuğu ve ayrıntı günlüğü.
+6. **Bitti:** neyin çalıştığı, neyin uyarı verdiği, ilk adımlar ve AI IQ 300'ü başlatan düğme.
+
+Kurulum yarıda kalırsa (bağlantı, yeniden başlatma) sihirbazı yeniden açın: biten adımlar tekrarlanmaz. Atladıklarınızı sonradan aynı sihirbazı açan **Ayarlar > Modüller**'den ekleyebilirsiniz; modülü eksik bir özellik kapalı kalır ve kurmayı önerir. Konsol kurulumu da duruyor: `AIIQ_CONSOLE=1`, ya da soru sormadan `AIIQ_PROFILE=chat|developer|creator|ultimate` veya `AIIQ_MODULES="developer,-wsl,mobile,tts.seda"` ile (`AIIQ_WSL`, `AIIQ_MOBILE`, `AIIQ_SEARXNG`, `AIIQ_TTS` hâlâ çalışıyor); masaüstü olmayan bir Linux sunucusu da onu kullanıyor.
 
 ### Windows
 
@@ -457,7 +436,7 @@ Projenin tam durumu iki dilde tutuluyor: vizyon, mimari ve klasör yapısı, sü
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 
-**Şu an:** v1.4.1 tamamlandı: abonelik ajanları uygulamaya birebir uyuyor (kapalı olanlar seçiciden kalkıyor, bütün özellikler ve çaba seviyeleri, resimler, kendi oturumlarıyla sıkıştırma). Ondan önce v1.4.0: Antigravity CLI, Codex CLI ve Claude Code'un yanına geldi; kurulum üçünü de yüklüyor, MCP ile uygulamanın tamamını (yapılacaklar, yetenekler, hafıza, kurallar, ekipler) kullanıyorlar ve her planın kotası her cevabın altında. Ondan önce v1.3.7: Codex CLI ve Claude Code sohbetin ana modeli olabiliyor; MCP ile bu uygulamanın araçları, uygulamadan giriş (telefondan da) ve token ile plan kotaları kota ve performans ekranlarında. Ondan önce v1.3.6: kurulu Codex CLI ve Claude Code kendi aboneliğinizle ajan olarak çalışıyor, Çoklu ajan modu bir görevin parçalarını havuz modellerine ve bu ajanlara aynı anda veriyor, ajan rolleri havuzun etiketleri ve her sağlayıcı API anahtarı sayfasına bağlanıyor. Ondan önce v1.3.5: uygulama içi tarayıcı sayfayı geri / ileri ve bir konsolla izliyor, önizlemeler tünelden açılıyor, butonlar tek satırda kalıyor ve uygulama ham anahtar olmadan açılıyor. Ondan önce v1.3.4: modelin süre sınırında hâlâ çalışan uzun bir indirme sürüyor ve okunamayacak kadar büyük dosyalar hiçbir şey indirilmeden tanınıyor. Ondan önce v1.3.3: GitHub içe aktarmaları ilerlemesini gösteriyor, iptal edilip kaldırılabiliyor, uzaktan kontrol ayarları anahtarına uyuyor ve oturum açma geri dönüşleri tünelin https adresini kullanıyor. v1.3.2'nin üzerine kuruludur: orada uzun indirme, kurulum ve derlemeler görevin yanında arka plan işi olarak çalışıyor (Durdur onları korur, Devam et onları bekler, ilerleme çubuğu boyut, hız ve kalan süreyi gösterir), araştırma cevapları kaynaklarına göre denetleniyor ve istem önbelleği her sağlayıcıda ilk istekten itibaren çalışıyor. Ondan önce v1.3.1 ve v1.3.0 geldi: dört kodlama ajanına (Cline, OpenCode, Roo Code, Continue) karşı bir benchmark (3. turda AI IQ 300 iki Nemotron modelinde de en yüksek ortalama puanı aldı) ve onun bütün bulgularının onarımı. Önceki tüm sürümler [CHANGELOG.tr.md](CHANGELOG.tr.md) dosyasında.
+**Şu an:** v1.4.2 tamamlandı: yedi dilde, gerçek indirme ilerlemesi gösteren adım adım kurulum sihirbazı, aynı sihirbazı açan Ayarlar > Modüller yöneticisi, modülü kurulana kadar kapalı kalan özellikler ve kodlama ajanlarının bağlamı, okuma hızı ve saniyedeki tokeninin canlı gösterimi. Ondan önce v1.4.1: abonelik ajanları uygulamaya birebir uyuyor (kapalı olanlar seçiciden kalkıyor, bütün özellikler ve çaba seviyeleri, resimler, kendi oturumlarıyla sıkıştırma). Ondan önce v1.4.0: Antigravity CLI, Codex CLI ve Claude Code'un yanına geldi; kurulum üçünü de yüklüyor, MCP ile uygulamanın tamamını (yapılacaklar, yetenekler, hafıza, kurallar, ekipler) kullanıyorlar ve her planın kotası her cevabın altında. Ondan önce v1.3.7: Codex CLI ve Claude Code sohbetin ana modeli olabiliyor; MCP ile bu uygulamanın araçları, uygulamadan giriş (telefondan da) ve token ile plan kotaları kota ve performans ekranlarında. Ondan önce v1.3.6: kurulu Codex CLI ve Claude Code kendi aboneliğinizle ajan olarak çalışıyor, Çoklu ajan modu bir görevin parçalarını havuz modellerine ve bu ajanlara aynı anda veriyor, ajan rolleri havuzun etiketleri ve her sağlayıcı API anahtarı sayfasına bağlanıyor. Ondan önce v1.3.5: uygulama içi tarayıcı sayfayı geri / ileri ve bir konsolla izliyor, önizlemeler tünelden açılıyor, butonlar tek satırda kalıyor ve uygulama ham anahtar olmadan açılıyor. Ondan önce v1.3.4: modelin süre sınırında hâlâ çalışan uzun bir indirme sürüyor ve okunamayacak kadar büyük dosyalar hiçbir şey indirilmeden tanınıyor. Ondan önce v1.3.3: GitHub içe aktarmaları ilerlemesini gösteriyor, iptal edilip kaldırılabiliyor, uzaktan kontrol ayarları anahtarına uyuyor ve oturum açma geri dönüşleri tünelin https adresini kullanıyor. v1.3.2'nin üzerine kuruludur: orada uzun indirme, kurulum ve derlemeler görevin yanında arka plan işi olarak çalışıyor (Durdur onları korur, Devam et onları bekler, ilerleme çubuğu boyut, hız ve kalan süreyi gösterir), araştırma cevapları kaynaklarına göre denetleniyor ve istem önbelleği her sağlayıcıda ilk istekten itibaren çalışıyor. Ondan önce v1.3.1 ve v1.3.0 geldi: dört kodlama ajanına (Cline, OpenCode, Roo Code, Continue) karşı bir benchmark (3. turda AI IQ 300 iki Nemotron modelinde de en yüksek ortalama puanı aldı) ve onun bütün bulgularının onarımı. Önceki tüm sürümler [CHANGELOG.tr.md](CHANGELOG.tr.md) dosyasında.
 
 | Alan | Durum |
 |---|---|

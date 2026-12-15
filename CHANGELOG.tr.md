@@ -4,6 +4,24 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md) dosyasında.
 
+## v1.4.2 ile gelenler (kurulum sihirbazı, modül yöneticisi, kodlama ajanları canlı ölçülüyor)
+
+- **Kurulum sihirbazı:** `install.bat`, `./install.sh` (masaüstlü Linux) ve `install.command` (macOS) Python 3.12'nin olduğundan emin olup adım adım bir sihirbaz açıyor (yalnız standart kitaplık, `setup_kit/wizard/`); Türkçe, İngilizce, Japonca, Çince, Arapça (sağdan sola), Portekizce ve Fransızca: hoş geldiniz ve sistem denetimi, gerekli araçlar, özellikler, özet, kurulum, ilk adımlarla bitiş. Konsol kurulumuyla aynı adımları çalıştırıyor (`installer.build_plan`), ikisi hep aynı şeyi söylüyor.
+- **Zorunlu araçlar ve seçmeli ffmpeg:** Git, GitHub CLI ve Node.js + npm sihirbazın kurduğu tek zorunlu adım (winget / Homebrew / apt, dnf, pacman, zypper; Linux'ta parola terminalde bir kez soruluyor); ffmpeg artık seçmeli Medya modülü.
+- **Gerçek ilerleme:** indirilen / toplam, hız ve kalan süre ağ bağdaştırıcılarının gerçekten aldığı baytlardan (Windows ve macOS'te netstat, Linux'ta /proc/net/dev) ve her adımın ölçülen payından geliyor; her adımın kendi çubuğu var, günlük bir tık uzakta. Yarıda kalan kurulum kaldığı yerden devam ediyor.
+- **Modül yöneticisi:** Ayarlar > Modüller zorunlu araçları sürümleriyle ve her modülü açık / kapalı olarak gösteriyor (ses paketleri sayılıyor), kaynak `installer.py --status-json`; "Modül yöneticisini aç" aynı sihirbazı yönetici kipinde başlatıyor (yalnız 127.0.0.1, her çalışmada bir token). Çalışan uygulamayı yeniden derlemiyor, konsol kurulumunun devam seçimlerini koruyor ve yönetici izni isteyen modülden önce onay soruyor. Video stüdyosu (ffmpeg) ve PHP sunucuları (WSL) modülleri eksikse bunu söylüyor ve yöneticiyi açıyor.
+- **Konsol kurulumu:** `AIIQ_CONSOLE=1` ile ya da soru sormadan (`AIIQ_PROFILE`, `AIIQ_MODULES`) duruyor; her parça için modül seçici, SearXNG, Docker ve JDK kaydıyla, bulunan parçalar işaretli ("bu bilgisayarda var", "kaldırılmış", "JDK kurulu ama Windows PATH'inde değil").
+- **Kodlama ajanları canlı ölçülüyor:** bağlam ölçeri tur bitene kadar 0'a düşmek yerine turu izliyor (Claude Code ve Antigravity akışlarından, Codex 3 sn'de bir oturum kaydından); okuma hızı (1K yeni token başına ms) her isteğin bekleyişinden öğreniliyor ve adım başlığı ajan yazarken saniyedeki tokeni gösteriyor.
+- **Kodlama ajanlarına çalışma belleği:** sohbetin çalışma belleği uygulamanın kendi modellerine gittiği gibi Codex CLI, Claude Code ve Antigravity CLI'ya da gidiyor; yalnız değiştiğinde yeniden.
+- **Sistem bilgisinde uygulamanın JDK'sı:** `software_info` uygulamanın kendi JDK 21, Gradle ve Android SDK'sını listeliyor; önceden model yalnız PATH'teki Java 8'i görüyordu.
+- **Veri dosyasından Excel:** make_doc CSV'den (ayırıcıyı kendisi buluyor) ve BOM'la yazılmış JSON'dan tablo kuruyor, Excel'in kabul etmediği denetim karakterlerini atıyor (bir sohbetin raporu bunlarda üç kez düşmüştü).
+- **Kodlama ajanı turundan sonra temiz git durumu:** uygulamanın `.session/` ve `.aiiq/` klasörleri, uygulamanın kendi komut aracının yaptığı gibi turdan önce ve sonra deponun yerel hariç tutma listesine yazılıyor; CLI ajanının turu `git status`'u kirli bırakıyordu.
+- **Giriş sonuç sayfası:** uygulamanın kodlama ajanı için açtığı giriş sekmesi uygulamanın kendi dilindeki sayfasında bitiyor.
+- **Bu bilgisayarda SearXNG:** Docker çalışıyorsa Docker'a, değilse WSL2 Ubuntu servisi olarak kuruluyor, kendi çözümleyici listesiyle (WSL'in DNS vekili 0 sonuç döndürüyordu); Ayarlar > Web araştırması > SearXNG durumu, kurulumu, güvenli aramayı, dili, zaman aşımlarını, DNS'i ve 258 kaynağın her birini yönetiyor. SearXNG ve anahtarlı API'ler ana arama grubu; DDGS, DuckDuckGo / Bing sayfaları ve Wikipedia hata, zaman aşımı ya da 5'ten az sonuçta devreye giriyor.
+- **Senkronize etmeden Claude Code kotası**, uygulamanın Python'u ve araç zinciriyle çalışan kodlama ajanları, artık boş bitmeyen Antigravity salt okuma çalışmaları, yalnız yanıt verdiğinde hazır gösterilen uzaktan kontrol tüneli ve artık tüm ekrana yayılmayan pencereler.
+- **Benchmark düzeneği:** terminal ajanları için dört görevli `cli` takımı (git gerilemesi, SQL raporu, kullanımdan kalkma uyarılarını hata sayan CI, grafikli PDF raporu), `native` ajanı (tek başına abonelik ajanı), her ajan için `--effort` ve koşudaki ajanları adlandıran rapor başlıkları. Koşular sorun bulmak için kullanılıyor ve yayımlanmıyor.
+- 1149 test geçiyor.
+
 ## v1.4.1 ile gelenler (abonelik ajanları tam senkron: seçici, çaba, resimler, sıkıştırma)
 
 - **Kapalıysa görünmez:** Sağlayıcılar'da kapatılan bir abonelik ajanı (Codex CLI, Claude Code, Antigravity CLI) model seçiciden ve kota ekranından hemen kalkıyor, kotası da okunmuyor; yeniden açılınca sayfa yenilenmeden geri geliyor.

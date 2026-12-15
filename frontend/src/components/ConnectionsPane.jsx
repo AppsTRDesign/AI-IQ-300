@@ -375,11 +375,19 @@ function GoogleCard({ s, reload, cb }) {
       clearInterval(poll.current);
       poll.current = setInterval(async () => {
         const r = await api.get("/api/connections").catch(() => null);
-        if ((r?.google?.connected && r.google.at !== s.at) || Date.now() - t0 > 300000) {
+        const l = r?.google?.login;
+        // Done, refused on Google's page (the callback reports it), cancelled or 5 minutes: the button is free again
+        if ((r?.google?.connected && r.google.at !== s.at) || l?.state === "done" || l?.state === "error"
+            || (r && !l?.state) || Date.now() - t0 > 300000) {
           clearInterval(poll.current); setBusy(false); reload();
+          if (l?.state === "error") setErr(l.error || "Google");
         }
       }, 2500);
     } catch (e) { setErr(e.message); setBusy(false); }
+  };
+  const cancel = async () => {
+    clearInterval(poll.current); setBusy(false);
+    await api.del("/api/connections/google/login").catch(() => {}); reload();
   };
   const off = async () => {
     if (!(await st.confirm({ title: t("conn_disconnect"), message: t("conn_disconnect_q", { name: "Google" }), confirmLabel: t("conn_disconnect"), danger: true }))) return;
@@ -405,6 +413,7 @@ function GoogleCard({ s, reload, cb }) {
             {busy ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}{t(s.connected ? "conn_google_reconnect" : "conn_google_connect")}
           </Button>
           {busy && <span className="text-[11.5px] text-subtle">{t("conn_browser_waiting")}</span>}
+          {busy && <Button className="!px-2.5 !py-1" onClick={cancel}><X size={13} />{t("cancel")}</Button>}
           <span className="font-mono text-[10.5px] text-subtle">{s.client_id}</span>
           {s.connected && <Button variant="danger" className="ml-auto !px-2.5 !py-1" onClick={off}><LogOut size={13} />{t("conn_disconnect")}</Button>}
         </div>
@@ -467,10 +476,11 @@ function MicrosoftCard({ s, reload }) {
     poll.current = setInterval(async () => {
       const r = await api.get("/api/connections").catch(() => null);
       const l = r?.microsoft?.login;
-      if (!l || l.state === "done" || l.state === "error") {
+      if (l?.state === "waiting" && l.expires && Date.now() / 1000 > l.expires) { cancel(); setErr(t("conn_ms_expired")); return; }
+      if ((r && !l) || l?.state === "done" || l?.state === "error" || l?.state === "idle") {
         clearInterval(poll.current); setLogin(null);
         if (l?.state === "error") setErr(l.error);
-        else st.notify(t("conn_connected", { name: "Microsoft 365" }), "ok");
+        else if (l?.state === "done") st.notify(t("conn_connected", { name: "Microsoft 365" }), "ok");
         reload();
       }
     }, 3000);
@@ -485,6 +495,10 @@ function MicrosoftCard({ s, reload }) {
       else reload();
     } catch (e) { setErr(e.message); }
     setBusy(false);
+  };
+  const cancel = async () => {
+    clearInterval(poll.current); setLogin(null); setBusy(false);
+    await api.del("/api/connections/microsoft/login").catch(() => {}); reload();
   };
   const off = async () => {
     if (!(await st.confirm({ title: t("conn_disconnect"), message: t("conn_disconnect_q", { name: "Microsoft 365" }), confirmLabel: t("conn_disconnect"), danger: true }))) return;
@@ -513,6 +527,7 @@ function MicrosoftCard({ s, reload }) {
                 <span className="rounded-lg bg-elev px-3 py-1.5 font-mono text-lg font-semibold tracking-widest">{login.code}</span>
                 <Button className="!px-2.5 !py-1" onClick={() => navigator.clipboard?.writeText(login.code)}><Copy size={13} />{t("copy")}</Button>
                 <Button className="!px-2.5 !py-1" onClick={() => openUrl(login.url)}><ExternalLink size={13} />{t("conn_ms_open")}</Button>
+                <Button className="!px-2.5 !py-1" onClick={cancel}><X size={13} />{t("cancel")}</Button>
               </div>
               <div className="flex items-center gap-1.5 text-[11px] text-subtle"><Loader2 size={12} className="animate-spin" />{t("conn_browser_waiting")}</div>
             </div>

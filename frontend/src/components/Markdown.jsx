@@ -115,14 +115,19 @@ const makeComponents = (chips) => ({
   },
   a({ href, children }) {
     if (href?.startsWith("#mention-")) return <MentionChip token={decodeURIComponent(href.slice(9))} />;
+    // A file written with its full path (file:///D:/x/report.pdf, D:\x\report.pdf: what the CLI agents write): "D:"
+    // read as a URL scheme and the link went to a new browser tab. The file API takes a full path inside the chat folder.
+    const full = (href || "").replace(/^file:\/\/\/?/i, "");
+    const abs = /^[a-z]:[\\/]/i.test(full) || (/^file:/i.test(href || "") && full.startsWith("/"));
+    if (abs) href = full.replace(/\\/g, "/");
     // Local dev servers (http://localhost:3000) open in the in-app browser.
     if (/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(href || "")) {
       return <a href={href} onClick={(e) => { e.preventDefault(); useStore.getState().browse({ url: href }); }}>{children}</a>;
     }
     // A file of the chat folder (screenshots/home.png, docs/report.pdf): as a plain link the browser went to
     // <app>/screenshots/home.png, the app answered with its own page and the chat "reloaded". Open it in the app.
-    if (href && !/^([a-z][a-z0-9+.-]*:|#|\/\/|\/api\/)/i.test(href)) {
-      const path = decodeURIComponent(href.replace(/^\.?\//, "").split(/[?#]/)[0]);
+    if (href && (abs || !/^([a-z][a-z0-9+.-]*:|#|\/\/|\/api\/)/i.test(href))) {
+      const path = decodeURIComponent((abs ? href : href.replace(/^\.?\//, "")).split(/[?#]/)[0]);
       const open = (e) => {
         e.preventDefault();
         e.stopPropagation();

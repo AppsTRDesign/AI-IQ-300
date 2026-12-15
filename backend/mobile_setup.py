@@ -3,7 +3,8 @@ Android SDK + emulator + Pixel AVD + Gradle + JDK + Maestro. What the machine al
 JDK, ANDROID_HOME, an earlier install) is used and only updated; only missing parts are downloaded.
 
     python backend/mobile_setup.py            # set up (progress lines start with '  - ')
-    python backend/mobile_setup.py --check    # only report what is there (JSON), install nothing"""
+    python backend/mobile_setup.py --check    # only report what is there (JSON), install nothing
+    python backend/mobile_setup.py --parts sdk,emulator,maestro   # only these parts (the SDK is always there)"""
 import asyncio
 import json
 import sys
@@ -39,7 +40,10 @@ async def main() -> int:
             last[0], last[1] = frac, detail.split(" · ")[0]
             print(f"PROGRESS {frac:.4f} {detail}", flush=True)
     try:
-        st = await mobile.setup(progress=lambda m: print("  -", m, flush=True), meter=meter)
+        parts = None
+        if "--parts" in sys.argv[:-1]:
+            parts = [x for x in sys.argv[sys.argv.index("--parts") + 1].split(",") if x in mobile.MOBILE_PARTS]
+        st = await mobile.setup(progress=lambda m: print("  -", m, flush=True), meter=meter, parts=parts)
     except Exception as e:  # noqa: BLE001
         print("[WARN] mobile test setup failed:", e, flush=True)
         return 1

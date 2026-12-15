@@ -186,6 +186,13 @@ def _timing(run: "Run") -> dict:
             "tools_ms": r(tools_ms), "tools_sum_ms": r(tools_sum), "approval_ms": r(p.get("approval_ms") or 0.0), "tools": {k: {**v, "ms": r(v["ms"]), "max_ms": r(v["max_ms"])} for k, v in tools.items()},
             "team_ms": r(tools.get("team", {}).get("ms", 0.0)), "side_ms": r(p["side_ms"]),
             "retry_ms": r(p.get("retry_ms", 0.0)),  # waiting after provider errors (rate limits, overload)
+            # B8 (2026-12-15): the subscription CLI sub-agents this task started - their own tokens, kept apart from
+            # the main model's and added up here
+            **({"agents": {"n": len(p["agents"]), "failed": sum(1 for a in p["agents"] if not a.get("ok")),
+                           **{k: sum(int(a.get(k) or 0) for a in p["agents"]) for k in ("input", "cached", "output")},
+                           "secs": round(sum(float(a.get("secs") or 0) for a in p["agents"]), 1),
+                           "cost": round(sum(float(a.get("cost") or 0) for a in p["agents"]), 4) or None,
+                           "runs": p["agents"][-12:]}} if p.get("agents") else {}),
             # H1: prompt tokens served from the cache vs read again, over the whole task
             "cached_tokens": sum(int(t.get("cached_tokens") or 0) for t in p["turns"]) or None,
             "fresh_tokens": sum(int(t.get("fresh_tokens") or 0) for t in p["turns"]) or None,
@@ -247,8 +254,9 @@ TOOL_TITLES = {"render_diagram": "diagram", "write_file": "file", "read_file": "
                "make_doc": "document", "doc_template": "document", "delete_file": "delete", "use_skill": "skill", "edit_file": "edit",
                "search_code": "grep", "symbols": "grep", "ask_model": "delegate", "remember": "memory", "recall": "memory",
                "impact": "grep", "mcp": "mcp", "mcp_add": "mcp", "google": "google", "team": "team", "web_screenshot": "screenshot", "stock_photo": "photo", "generate_image": "image_gen", "edit_video": "video_edit", "animate_image": "video_gen", "generate_video": "video_gen", "mobile_env": "command", "wsl_env": "command", "mcp_search": "mcp", "inspect_media": "inspect", "speech_to_text": "transcribe", "text_to_speech": "speech","save_catalog": "catalog",
-               "places": "places", **{n: "browser" for n in BROWSER_TOOLS}}
+               "places": "places", "external_agent": "external", "need_tools": "tools_open", "todo": "todo",
+               **{n: "browser" for n in BROWSER_TOOLS}}
 
 
 # Step kinds that are actions worth remembering in later turns (see _history).
-ACTION_KINDS = {"photo", "image_gen", "video_gen", "video_edit", "inspect", "speech", "transcribe", "file", "edit", "delegate", "memory", "mcp", "google", "team", "command", "process", "document", "delete", "skill", "search", "fetch", "visual", "screenshot", "catalog", "browser"}
+ACTION_KINDS = {"photo", "image_gen", "video_gen", "video_edit", "inspect", "speech", "transcribe", "file", "edit", "delegate", "memory", "mcp", "google", "team", "command", "process", "document", "delete", "skill", "search", "fetch", "visual", "screenshot", "catalog", "browser", "external"}

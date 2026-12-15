@@ -1475,6 +1475,8 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     selected.add("mcp")
                 if project:
                     selected.add("project")
+                if "external" in ctx.tool_groups and external_agents.named_in(user_text):
+                    selected.add("external")  # "ask Codex", "Claude Code ile incele": its tool is there at once
                 for group, names in ctx.tool_groups.items():
                     if group in selected or names & used_now:
                         offer |= names

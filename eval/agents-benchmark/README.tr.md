@@ -57,7 +57,9 @@ $env:AGB_KEY_1 = "<birinci API anahtarı>"; $env:AGB_KEY_2 = "<ikinci API anahta
 - `setup_agents.py` Cline, OpenCode, Roo Code ve Continue'yu denetler; eksik olanları kurar.
 - Yerel modelde anahtar gerekmez ve ajanlar sırayla koşar; `--ollama-ctx` hepsine aynı bağlam penceresini verir.
   Ayrıntı: [METHODOLOGY.tr.md](METHODOLOGY.tr.md).
-- `--suite`: `default`, `simple`, `web`, `full`, `hidden`, `r3`.
+- `--suite`: `default`, `simple`, `web`, `full`, `hidden`, `r3`, `cli` (altı seviye görevi + dört terminal ajanı görevi: c1_git_regression, c2_sql_report, c3_fix_ci, c4_pdf_report).
+- `codex-cli:`, `claude-code:` ya da `antigravity-cli:` modeliyle `--agents native,aiiq` abonelik ajanını tek başına ve AI IQ 300 içinde karşılaştırıyor; `--effort low|medium|high` iki tarafın akıl yürütme düzeyini belirliyor.
+- Koşular bu bilgisayarda kalıyor (`runs/` depoya girmiyor): sorun bulup düzeltmek için, yayımlamak için değil.
 - `r3` (3. tur, 2026-12-12): hiçbir düzeltmenin ayarlanmadığı 20 görev. 12 yeni görev (`tasks/round3/`, denetimler
   `validators/round3.py`): birim çevirici, INI'den tipli JSON'a, hız sınırlayıcı, bir betiği pakete bölme, yarış
   durumu, kararsız testler, statik site üreteci, eski kodu Python 3.12'ye güncelleme, cron çözümleyici, web'den destek

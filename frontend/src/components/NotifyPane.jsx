@@ -3,6 +3,7 @@ import { Bell, BellRing, Coffee, Loader2, MessageSquare, Monitor, Send, Smartpho
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
 import { disablePush, enablePush, notifyState, pushOn } from "../lib/notify";
+import { notifyError } from "../lib/errors";
 import { Button, Toggle, inputCls } from "./ui";
 import Select from "./Select";
 
@@ -63,8 +64,8 @@ export default function NotifyPane() {
     setTesting(channel);
     try {
       const r = await api.post("/api/notify/test", { channel });
-      r.result === "ok" ? notify(t("nt_test_ok"), "ok") : notify(t("nt_test_failed"), "error", r.result);
-    } catch (e) { notify(t("nt_test_failed"), "error", e.message); }
+      r.result === "ok" ? notify(t("nt_test_ok"), "ok") : notify(t("nt_test_failed"), "error", notifyError(t, r.result));
+    } catch (e) { notify(t("nt_test_failed"), "error", notifyError(t, e.message)); }
     setTesting("");
   };
   const TestBtn = ({ ch }) => (

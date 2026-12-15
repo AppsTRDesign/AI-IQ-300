@@ -58,7 +58,9 @@ $env:AGB_KEY_1 = "<first API key>"; $env:AGB_KEY_2 = "<second API key>"
 - `setup_agents.py` checks Cline, OpenCode, Roo Code and Continue; installs the missing ones.
 - On a local model no key is needed and the agents run one after another; `--ollama-ctx` gives all of them the same
   context window. Details: [METHODOLOGY.md](METHODOLOGY.md).
-- `--suite`: `default`, `simple`, `web`, `full`, `hidden`, `r3`.
+- `--suite`: `default`, `simple`, `web`, `full`, `hidden`, `r3`, `cli` (six level tasks + four terminal-agent tasks: c1_git_regression, c2_sql_report, c3_fix_ci, c4_pdf_report).
+- `--agents native,aiiq` with a `codex-cli:`, `claude-code:` or `antigravity-cli:` model compares the subscription agent alone with the same agent inside AI IQ 300; `--effort low|medium|high` sets the reasoning effort for both sides.
+- Runs stay on this computer (`runs/` is not committed): they are for finding and fixing problems, not for publishing.
 - `r3` (round 3, 2026-12-12): 20 tasks no fix was tuned on. 12 new ones (`tasks/round3/`, checks in
   `validators/round3.py`): unit converter, INI to typed JSON, rate limiter, splitting a script into a package, a race
   condition, flaky tests, a static site generator, upgrading legacy code to Python 3.12, a cron parser, end-of-life

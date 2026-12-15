@@ -23,6 +23,8 @@ export function registerWorker() {
 const PUSH_FLAG = "aiiq_push_on";
 // Chats whose bell is on (right panel): the server notifies their finished turns, so the page does not add its own.
 export const bells = new Set();
+// The bell switched on in a new chat that has no id yet: applied when the chat is created (store.ensureSession).
+export const pendingBell = { on: false };
 export const pushOn = () => { try { return localStorage.getItem(PUSH_FLAG) === "1"; } catch { return false; } };
 
 function keyBytes(b64) {

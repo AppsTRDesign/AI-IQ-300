@@ -125,7 +125,9 @@ export function Modal({ title, onClose, children, footer, width = "max-w-lg" }) 
     <div role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`fade-in flex max-h-[90vh] w-full max-w-[100vw] ${width} flex-col overflow-hidden rounded-t-3xl border border-line bg-elev shadow-2xl sm:rounded-3xl`}>
+      {/* the width class alone: "max-w-[100vw]" next to it won in the built CSS and every dialog spread over the
+          whole window (2026-12-15, MCP tool test); w-full inside the padded overlay already keeps it on screen */}
+      <div className={`fade-in flex max-h-[90vh] w-full ${width} flex-col overflow-hidden rounded-t-3xl border border-line bg-elev shadow-2xl sm:rounded-3xl`}>
         <div className="flex items-center justify-between gap-3 px-5 pb-2 pt-4">
           <h2 className="min-w-0 break-words text-[15px] font-semibold [overflow-wrap:anywhere]">{title}</h2>
           <button onClick={onClose} className="shrink-0 rounded-lg p-1 text-muted hover:bg-hover"><X size={18} /></button>
@@ -147,9 +149,9 @@ export function Button({ variant = "default", className = "", ...p }) {
   return <button {...p} className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-[13px] font-medium transition ${v} ${className}`} />;
 }
 
-export function Toggle({ checked, onChange, disabled }) {
+export function Toggle({ checked, onChange, disabled, label }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}
       className={`relative h-5 w-9 shrink-0 rounded-full transition ${checked ? "bg-accent" : "bg-active"} disabled:opacity-50`}>
       <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${checked ? "left-[18px]" : "left-0.5"}`} />
     </button>

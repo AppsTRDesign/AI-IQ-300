@@ -183,7 +183,7 @@ async def distros() -> list[dict]:
         return []
     rows = []
     for line in out.splitlines()[1:]:
-        m = re.match(r"^\s*(\*?)\s*(\S+)\s+(\S+)\s+(\d)\s*$", line)
+        m = re.match(r"^\s*(\*?)\s*(\S+)\s+(.+?)\s+(\d)\s*$", line)
         if m:
             rows.append({"name": m.group(2), "state": m.group(3), "version": int(m.group(4)), "default": bool(m.group(1))})
     return rows
@@ -273,11 +273,11 @@ def db_info(st: dict | None = None) -> dict:
 async def _install_wsl(note) -> None:
     """WSL itself (Windows feature + kernel): needs admin (a UAC prompt) and then a restart of Windows."""
     note("WSL is not installed: switching it on (Windows asks for administrator permission)")
-    ps = ("$p = Start-Process -FilePath wsl.exe -ArgumentList '--install','--no-distribution' -Verb RunAs -Wait "
-          "-PassThru; exit $p.ExitCode")
+    ps = ("$ErrorActionPreference='Stop'; try { $p = Start-Process -FilePath wsl.exe -ArgumentList '--install','--no-distribution' -Verb RunAs -Wait "
+          "-PassThru; exit $p.ExitCode } catch { Write-Output $_.Exception.Message; exit 1 }")
     code, out = await _exec(["powershell", "-NoProfile", "-Command", ps], timeout=1800, on_line=note)
-    if code != 0:
-        raise WslError(f"WSL could not be switched on (code {code}). {out[-300:]}")
+    if code not in (0, 3010):
+        raise WslError(f"WSL could not be switched on (code {code}). {out[-600:]}")
     raise NeedsRestart("WSL was switched on. Restart Windows, then run the setup again (install.bat or wsl_env action=setup).")
 
 
@@ -348,25 +348,30 @@ async def setup(meter=None, progress=None) -> dict:
     if not windows():
         raise WslError("WSL is a Windows feature")
     meter(0.01, "checking WSL")
-    if not wsl_exe() or not await _wsl_works():
-        await _install_wsl(note)
     rows = await distros()
+    if not rows and not await _wsl_works():
+        await _install_wsl(note)
     distro = pick(rows)
     if not distro:
         distro = await _install_distro(meter, note)
     st = load()
     st["distro"] = distro
     save(st)
-    meter(0.2, f"{distro}: package lists")
-    code, out = await sh("apt-get update -q", distro, timeout=1800, on_line=note)
-    if code != 0:
-        raise WslError(f"apt-get update failed: {out[-400:]}")
-    _, have = await sh(HAS_DB, distro, timeout=120)
-    pkgs = [p for p in PACKAGES if not (p == "mysql-server" and "HAVE=" in have)]
+    meter(0.2, f"{distro}: package check")
+    check = HAS_DB.replace("mariadb-server mysql-server", "mariadb-server " + " ".join(PACKAGES))
+    code, have = await sh(check, distro, timeout=120)
+    if code:
+        raise WslError(f"dpkg-query failed: {have[-400:]}")
+    installed = set(re.findall(r"^HAVE=(\S+)", have, re.M))
+    pkgs = [p for p in PACKAGES if p not in installed and not (p == "mysql-server" and "mariadb-server" in installed)]
+    if pkgs:
+        code, out = await sh("apt-get update -q", distro, timeout=1800, on_line=note)
+        if code != 0:
+            raise WslError(f"apt-get update failed: {out[-400:]}")
     if "HAVE=mariadb-server" in have:
         note("MariaDB is already installed: it is used, MySQL is not installed next to it")
     # how many packages the install brings: 'Unpacking' + 'Setting up' of each one are the progress
-    code, sim = await sh(PRESEED + "apt-get install -s -y " + " ".join(pkgs), distro, timeout=600)
+    code, sim = (await sh(PRESEED + "apt-get install -s -y " + " ".join(pkgs), distro, timeout=600)) if pkgs else (0, "")
     if code != 0:
         raise WslError(f"apt cannot plan the install: {sim[-400:]}")
     total = max(1, len(re.findall(r"^Inst ", sim, re.M)))
@@ -407,8 +412,25 @@ async def setup(meter=None, progress=None) -> dict:
 
 
 async def _wsl_works() -> bool:
-    code, _ = await _exec([wsl_exe(), "--status"], timeout=60)
-    return code == 0
+    exe = wsl_exe()
+    if not exe:
+        return False
+    code, out = await _exec([exe, "--status"], timeout=60)
+    if code == 0:
+        return True
+    import winreg
+    def exists(path):
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path):
+                return True
+        except OSError:
+            return False
+    if "WSL_E_WSL_OPTIONAL_COMPONENT_REQUIRED" in out:
+        if exists(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending"):
+            raise NeedsRestart("Windows restart pending. WSL setup skipped.")
+        if not any(exists("SYSTEM\\CurrentControlSet\\Services\\" + s) for s in ("WslService", "LxssManager")):
+            return False
+    raise WslError(f"WSL status failed ({code}). No reinstall attempted. {out[:500]}")
 
 
 async def ensure(distro: str | None = None) -> str:
