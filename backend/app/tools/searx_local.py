@@ -398,6 +398,32 @@ def stop() -> None:
     _PROC = None
 
 
+async def uninstall() -> str:
+    """Removes what setup() made (module manager, FINDINGS5 E16): the Docker container, or in WSL only this app's
+    folder (WSL_HOME) and its `searxng` user - the distro, its packages and other users' data stay. Then the state
+    file, so the app no longer starts it. Returns a short note."""
+    st = load()
+    stop()
+    note = "nothing installed"
+    if st.get("backend") == "docker" and (exe := docker_exe()):
+        code, out = await _run([exe, "rm", "-f", DOCKER_NAME], 120)
+        if code and "No such container" not in out:
+            raise SearxError(f"docker rm failed: {out[-300:]}")
+        note = f"docker container {DOCKER_NAME} removed"
+    elif st.get("backend") == "wsl" and st.get("distro"):
+        from . import wsl
+        code, out = await wsl.sh(f"pkill -f '{WSL_HOME}/venv/bin/python' || true\nrm -rf {WSL_HOME}\n"
+                                 "id searxng >/dev/null 2>&1 && userdel searxng || true\n", st["distro"], timeout=180)
+        if code:
+            raise SearxError(f"WSL removal failed: {out[-300:]}")
+        note = f"{st['distro']}: {WSL_HOME} removed"
+    try:
+        STATE_FILE.unlink()
+    except OSError:
+        pass
+    return note
+
+
 async def restart(wait: float = 60) -> bool:
     """New settings take effect: SearXNG reads its settings file only when it starts."""
     st = load()

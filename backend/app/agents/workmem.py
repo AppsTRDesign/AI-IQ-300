@@ -335,6 +335,25 @@ def attach(msgs: list[dict], note: str) -> list[dict]:
     return msgs[:-1] + [new]
 
 
+def task_note(request: str, answer: str, files: list[str], lang: str) -> str:
+    """The memory line of a finished task: what came out (the answer's first sentence), not the user's raw request
+    (FINDINGS5 E12: the chat history kept "…kaldırabilir misin" instead of what was removed). The request is used only
+    when the answer has no text."""
+    from .checks import ui_text
+    text = re.sub(r"```.*?```", " ", answer or "", flags=re.S)
+    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)  # links -> their text
+    first = ""
+    for line in text.splitlines():
+        line = re.sub(r"^[#>*\-\s\d.|]+", "", line).replace("**", "").replace("`", "").strip()
+        if len(line) >= 12:
+            first = re.split(r"(?<=[.!?])\s", line, maxsplit=1)[0]
+            break
+    head = " ".join((first or request).split())[:160]
+    if not files:
+        return head
+    return head + " → " + ui_text(lang, "ai_mem_files", "{n} files: {list}", n=len(files), list=", ".join(files[:5]))
+
+
 _URL = re.compile(r"https?://(?:localhost|127\.0\.0\.1)(?::\d+)?[^\s'\"<>)\]]*")
 
 

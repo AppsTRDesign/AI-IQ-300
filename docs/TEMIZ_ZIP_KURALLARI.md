@@ -9,6 +9,7 @@ Komut / command: `python docs/make_clean_zip.py [cikti.zip]` (varsayılan / defa
 4. Nokta ile başlayan hiçbir klasör girmez (`.claude`, `.github`, `.playwright-mcp`, `.git` …). / No dot-folders.
 5. Girmez / excluded: `__pycache__`, `.pytest_cache`, `node_modules`, `venv/.venv`, eval `runs/` ve `reports/`, `*.zip`, `*.pyc`, `*.log`, `.env`, `settings.local.json`. İstisna: benchmark görev girdileri (`eval/agents-benchmark/tasks/`, `fixtures/`) içindeki `data/`, `reports/` ve `*.log` girer. / Exception: benchmark task inputs keep their `data/`, `reports/` and `*.log`.
 6. Tanıtım dosyaları girmez: kökteki `tanitim/` klasörü (tanıtım videoları, metinleri). / No promo files: the root `tanitim/` folder.
-7. Anahtar, token, şifre asla zipe girmez. / Never ship keys, tokens or passwords.
-8. Her düzeltme turundan sonra yeni temiz zip alınır. / Make a fresh clean zip after every fix round.
-9. Sürüm `VERSION` dosyasından okunur; önce `set_version.py` ile güncelle. / Version comes from `VERSION`.
+7. Kurulum paketleri girmez: kökteki `packages/` klasörü (`packaging/build.py` çıktısı: exe, deb, run, pkg, dmg). / No installer packages: the root `packages/` folder.
+8. Anahtar, token, şifre asla zipe girmez. / Never ship keys, tokens or passwords.
+9. Her düzeltme turundan sonra yeni temiz zip alınır. / Make a fresh clean zip after every fix round.
+10. Sürüm `VERSION` dosyasından okunur; önce `set_version.py` ile güncelle. / Version comes from `VERSION`.

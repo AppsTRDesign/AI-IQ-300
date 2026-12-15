@@ -29,8 +29,8 @@ AI IQ 300, bilgisayarınızda çalışan ve ChatGPT/Claude tarzı sade bir sohbe
 
 ## ⚡ Hızlı başlangıç
 
-1. **İndirin:** son zip'i [GitHub sürümlerinden](https://github.com/AppsTRDesign/AI-IQ-300/releases) indirip açın. Python 3.12 ve Node 20+ gerekir ([Gereksinimler](#-gereksinimler)).
-2. **Kurun:** Windows'ta `install.bat`, Linux'ta `./install.sh`, macOS'te `install.command` çalıştırın. Kurulum sihirbazı neyin kurulacağını sorar; en küçüğü **Sohbet** hazır seçimidir.
+1. **İndirin:** [GitHub sürümlerinden](https://github.com/AppsTRDesign/AI-IQ-300/releases) sisteminize uygun kurulum paketini (`AI-IQ-300-Setup-<sürüm>.exe`, `ai-iq-300_<sürüm>_all.deb`, `AI-IQ-300-<sürüm>-linux.run` ya da `AI-IQ-300-<sürüm>.dmg`) veya zip'i indirin.
+2. **Kurun:** paketi açın (zip ile: Windows'ta `install.bat`, Linux'ta `./install.sh`, macOS'te `install.command`). Kurulum sihirbazı Python 3.12, Git ve Node.js'i getirir ve neyin kurulacağını sorar; en küçüğü **Sohbet** hazır seçimidir.
 3. **Başlatın:** `run.bat` ya da `./run.sh` çalıştırın. Tarayıcı `http://127.0.0.1:8300` adresini açar.
 4. **Model seçin:** yerel model için `ollama pull qwen3-coder:30b` çalıştırın, ya da Ayarlar > Sağlayıcılar'dan bir bulut sağlayıcının anahtarını girip **Test**'e basın.
 5. **İsteyin:** kenar çubuğundaki **+** ile bir proje açın, sonra ne yapılmasını istediğinizi yazın. Güvenene kadar izin modunu **Onay iste**'de bırakın.
@@ -39,17 +39,17 @@ Ayrıntılar: [Kurulum](#️-kurulum) · [Kullanım](#-kullanım) · uygulamadak
 
 ## 🆕 Yenilikler
 
-### v1.4.2 · Kurulum sihirbazı ve modül yöneticisi
+### v1.4.2 · Kurulum paketleri, kurulum sihirbazı ve modül yöneticisi
 
-**v1.4.2 konsol kurulumunun yerine yedi dilde adım adım bir sihirbaz getiriyor ve uygulamanın içine bir modül yöneticisi ekliyor.** Eksik özellikler kapalı kalıyor ve neyin kurulması gerektiğini söylüyor.
+**v1.4.2 AI IQ 300'ü her sistemde tek tıkla kurulum paketi olarak getiriyor, konsol kurulumunun yerine yedi dilde adım adım bir sihirbaz koyuyor ve uygulamanın içine modül ekleyip kaldıran bir modül yöneticisi ekliyor.** Eksik özellikler kapalı kalıyor ve neyin kurulması gerektiğini söylüyor.
 
 | | Öne çıkan |
 |---|---|
+| 📥 | **Kurulum paketleri:** Windows `AI-IQ-300-Setup-1.4.2.exe` (yönetici izni yok, kısayollar, sohbetlerinizi ve anahtarlarınızı koruyan kaldırıcı), Linux `.deb` ve `.run`, macOS `.dmg` / `.pkg` |
 | 🧙 | **Kurulum sihirbazı:** Windows, Linux ve macOS; Türkçe, İngilizce, Japonca, Çince, Arapça, Portekizce, Fransızca |
-| 📦 | **Gerekeni seçin:** önce zorunlu araçlar (Python, Git, GitHub CLI, Node.js + npm), sonra ne işe yaradığı yazan gruplu modüller |
 | ⏱️ | **Gerçek ilerleme:** gerçekten alınan baytlara göre indirilen / toplam, hız ve kalan süre |
-| 🧩 | **Ayarlar > Modüller:** neyin açık neyin kapalı olduğu ve paket yöneticisi olarak aynı sihirbaz |
-| 📈 | **Kodlama ajanları canlı ölçülüyor:** tur sürerken bağlam, okuma hızı ve saniyedeki token |
+| 🧩 | **Ayarlar > Modüller:** neyin açık neyin kapalı olduğu; aynı sihirbaz modül ekler ya da kaldırır (işareti kaldırıp onaylayın) |
+| 📈 | **Kodlama ajanları canlı ölçülüyor:** tur sürerken bağlam, okuma hızı ve saniyedeki token; büyük araç sonuçları sohbet klasörüne kaydediliyor |
 
 v0.6'dan bugüne her sürüm: **[CHANGELOG.tr.md](CHANGELOG.tr.md)** · İndirme: [GitHub sürümleri](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
@@ -57,7 +57,7 @@ v0.6'dan bugüne her sürüm: **[CHANGELOG.tr.md](CHANGELOG.tr.md)** · İndirme
 
 `eval/agents-benchmark/` aynı kodlama görevlerini AI IQ 300 ile ve başka kodlama ajanlarıyla (Cline, OpenCode, Roo Code, Continue ya da tek başına bir abonelik ajanı: Codex CLI, Claude Code, Antigravity CLI) aynı model ve tek bir ölçüm vekili üzerinden çalıştırıyor ve her koşuyu gizli testler ve denetimlerle puanlıyor. `cli` takımı (v1.4.2) terminal ajanları için dört görev ekliyor: git geçmişinde bir gerilemeyi bulmak, SQLite veritabanından SQL raporu, kullanımdan kalkma uyarılarını hata sayan bir CI'ı onarmak ve grafikli PDF raporu. Koşular uygulamadaki sorunları bulup düzeltmek için kullanılıyor ve yayımlanmıyor; bulunanlar bulgu dosyalarında.
 
-Yöntem: [METHODOLOGY.tr.md](eval/agents-benchmark/METHODOLOGY.tr.md) · nasıl çalıştırılır: [eval/agents-benchmark](eval/agents-benchmark/README.tr.md) · bulgular ve düzeltmeler: [FINDINGS.tr.md](eval/agents-benchmark/FINDINGS.tr.md) · [FINDINGS2.tr.md](eval/agents-benchmark/FINDINGS2.tr.md) · [FINDINGS3.tr.md](eval/agents-benchmark/FINDINGS3.tr.md) · [FINDINGS4.tr.md](eval/agents-benchmark/FINDINGS4.tr.md)
+Yöntem: [METHODOLOGY.tr.md](eval/agents-benchmark/METHODOLOGY.tr.md) · nasıl çalıştırılır: [eval/agents-benchmark](eval/agents-benchmark/README.tr.md) · bulgular ve düzeltmeler: [FINDINGS.tr.md](eval/agents-benchmark/FINDINGS.tr.md) · [FINDINGS2.tr.md](eval/agents-benchmark/FINDINGS2.tr.md) · [FINDINGS3.tr.md](eval/agents-benchmark/FINDINGS3.tr.md) · [FINDINGS4.tr.md](eval/agents-benchmark/FINDINGS4.tr.md) · [FINDINGS5.md](eval/agents-benchmark/FINDINGS5.md)
 
 ## 🎬 Tanıtım videosu
 
@@ -326,6 +326,17 @@ docker run hello-world
 
 ## 🛠️ Kurulum
 
+**Kurulum paketleri** (GitHub sürümlerinde; `python packaging/build.py` ile derlenir, bkz. [packaging/README.tr.md](packaging/README.tr.md)):
+
+| Sistem | Dosya | Ne yapar |
+|---|---|---|
+| Windows 10 / 11 | `AI-IQ-300-Setup-<sürüm>.exe` | Kullanıcınız için `%LOCALAPPDATA%\Programs\AI IQ 300` klasörüne kurar (yönetici izni yok), Başlat menüsü / masaüstü kısayolları ve kaldırıcı ekler, sonra kurulum sihirbazını açar |
+| Debian / Ubuntu | `ai-iq-300_<sürüm>_all.deb` | `sudo apt install ./ai-iq-300_<sürüm>_all.deb`, sonra menüden **AI IQ 300** ya da `ai-iq-300`; uygulama `~/.local/share/ai-iq-300` klasöründen çalışır |
+| Her Linux | `AI-IQ-300-<sürüm>-linux.run` | `sh AI-IQ-300-<sürüm>-linux.run`: root gerekmez, menü girişiyle `~/.local/share/ai-iq-300` klasörüne kurar |
+| macOS 12+ | `AI-IQ-300-<sürüm>.dmg` / `.pkg` | **AI IQ 300**'ü Uygulamalar'a sürükleyin (ya da .pkg'yi açın); henüz imzalı değil, ilk açılışta sağ tık > Aç |
+
+Zip ile aşağıdaki betikler aynı işi yapar:
+
 `install.bat` (Windows), `./install.sh` (Linux) ya da `install.command` dosyasına çift tıklama (macOS) önce Python 3.12'nin olduğundan emin oluyor, sonra **kurulum sihirbazını** kendi penceresinde açıyor; Türkçe, İngilizce, Japonca, Çince, Arapça, Portekizce ya da Fransızca:
 
 1. **Hoş geldiniz:** kurulum klasörü, boş disk, NVIDIA GPU ve internet bağlantısı.
@@ -335,7 +346,7 @@ docker run hello-world
 5. **Kurulum:** bilgisayarın gerçekten aldığı baytlara göre indirilen / toplam, hız ve kalan süre, her adımın kendi çubuğu ve ayrıntı günlüğü.
 6. **Bitti:** neyin çalıştığı, neyin uyarı verdiği, ilk adımlar ve AI IQ 300'ü başlatan düğme.
 
-Kurulum yarıda kalırsa (bağlantı, yeniden başlatma) sihirbazı yeniden açın: biten adımlar tekrarlanmaz. Atladıklarınızı sonradan aynı sihirbazı açan **Ayarlar > Modüller**'den ekleyebilirsiniz; modülü eksik bir özellik kapalı kalır ve kurmayı önerir. Konsol kurulumu da duruyor: `AIIQ_CONSOLE=1`, ya da soru sormadan `AIIQ_PROFILE=chat|developer|creator|ultimate` veya `AIIQ_MODULES="developer,-wsl,mobile,tts.seda"` ile (`AIIQ_WSL`, `AIIQ_MOBILE`, `AIIQ_SEARXNG`, `AIIQ_TTS` hâlâ çalışıyor); masaüstü olmayan bir Linux sunucusu da onu kullanıyor.
+Kurulum yarıda kalırsa (bağlantı, yeniden başlatma) sihirbazı yeniden açın: biten adımlar tekrarlanmaz. Atladıklarınızı sonradan aynı sihirbazı açan **Ayarlar > Modüller**'den ekleyebilirsiniz; orada kurulu bir modülün işaretini kaldırırsanız kaldırılır (çekirdek ve veritabanlarınızı tutan WSL Ubuntu orada hiç kaldırılmaz); modülü eksik bir özellik kapalı kalır ve kurmayı önerir. Konsol kurulumu da duruyor: `AIIQ_CONSOLE=1`, ya da soru sormadan `AIIQ_PROFILE=chat|developer|creator|ultimate` veya `AIIQ_MODULES="developer,-wsl,mobile,tts.seda"` ile (`AIIQ_WSL`, `AIIQ_MOBILE`, `AIIQ_SEARXNG`, `AIIQ_TTS` hâlâ çalışıyor); masaüstü olmayan bir Linux sunucusu da onu kullanıyor.
 
 ### Windows
 
@@ -436,7 +447,7 @@ Projenin tam durumu iki dilde tutuluyor: vizyon, mimari ve klasör yapısı, sü
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 
-**Şu an:** v1.4.2 tamamlandı: yedi dilde, gerçek indirme ilerlemesi gösteren adım adım kurulum sihirbazı, aynı sihirbazı açan Ayarlar > Modüller yöneticisi, modülü kurulana kadar kapalı kalan özellikler ve kodlama ajanlarının bağlamı, okuma hızı ve saniyedeki tokeninin canlı gösterimi. Ondan önce v1.4.1: abonelik ajanları uygulamaya birebir uyuyor (kapalı olanlar seçiciden kalkıyor, bütün özellikler ve çaba seviyeleri, resimler, kendi oturumlarıyla sıkıştırma). Ondan önce v1.4.0: Antigravity CLI, Codex CLI ve Claude Code'un yanına geldi; kurulum üçünü de yüklüyor, MCP ile uygulamanın tamamını (yapılacaklar, yetenekler, hafıza, kurallar, ekipler) kullanıyorlar ve her planın kotası her cevabın altında. Ondan önce v1.3.7: Codex CLI ve Claude Code sohbetin ana modeli olabiliyor; MCP ile bu uygulamanın araçları, uygulamadan giriş (telefondan da) ve token ile plan kotaları kota ve performans ekranlarında. Ondan önce v1.3.6: kurulu Codex CLI ve Claude Code kendi aboneliğinizle ajan olarak çalışıyor, Çoklu ajan modu bir görevin parçalarını havuz modellerine ve bu ajanlara aynı anda veriyor, ajan rolleri havuzun etiketleri ve her sağlayıcı API anahtarı sayfasına bağlanıyor. Ondan önce v1.3.5: uygulama içi tarayıcı sayfayı geri / ileri ve bir konsolla izliyor, önizlemeler tünelden açılıyor, butonlar tek satırda kalıyor ve uygulama ham anahtar olmadan açılıyor. Ondan önce v1.3.4: modelin süre sınırında hâlâ çalışan uzun bir indirme sürüyor ve okunamayacak kadar büyük dosyalar hiçbir şey indirilmeden tanınıyor. Ondan önce v1.3.3: GitHub içe aktarmaları ilerlemesini gösteriyor, iptal edilip kaldırılabiliyor, uzaktan kontrol ayarları anahtarına uyuyor ve oturum açma geri dönüşleri tünelin https adresini kullanıyor. v1.3.2'nin üzerine kuruludur: orada uzun indirme, kurulum ve derlemeler görevin yanında arka plan işi olarak çalışıyor (Durdur onları korur, Devam et onları bekler, ilerleme çubuğu boyut, hız ve kalan süreyi gösterir), araştırma cevapları kaynaklarına göre denetleniyor ve istem önbelleği her sağlayıcıda ilk istekten itibaren çalışıyor. Ondan önce v1.3.1 ve v1.3.0 geldi: dört kodlama ajanına (Cline, OpenCode, Roo Code, Continue) karşı bir benchmark (3. turda AI IQ 300 iki Nemotron modelinde de en yüksek ortalama puanı aldı) ve onun bütün bulgularının onarımı. Önceki tüm sürümler [CHANGELOG.tr.md](CHANGELOG.tr.md) dosyasında.
+**Şu an:** v1.4.2 tamamlandı: kurulum sihirbazını açan tek tıkla kurulum paketleri (Windows `.exe`, Linux `.deb` ve `.run`, macOS `.dmg` / `.pkg`), modül yöneticisinde modül kaldırma, yedi dilde, gerçek indirme ilerlemesi gösteren adım adım kurulum sihirbazı, aynı sihirbazı açan Ayarlar > Modüller yöneticisi, modülü kurulana kadar kapalı kalan özellikler ve kodlama ajanlarının bağlamı, okuma hızı ve saniyedeki tokeninin canlı gösterimi. Ondan önce v1.4.1: abonelik ajanları uygulamaya birebir uyuyor (kapalı olanlar seçiciden kalkıyor, bütün özellikler ve çaba seviyeleri, resimler, kendi oturumlarıyla sıkıştırma). Ondan önce v1.4.0: Antigravity CLI, Codex CLI ve Claude Code'un yanına geldi; kurulum üçünü de yüklüyor, MCP ile uygulamanın tamamını (yapılacaklar, yetenekler, hafıza, kurallar, ekipler) kullanıyorlar ve her planın kotası her cevabın altında. Ondan önce v1.3.7: Codex CLI ve Claude Code sohbetin ana modeli olabiliyor; MCP ile bu uygulamanın araçları, uygulamadan giriş (telefondan da) ve token ile plan kotaları kota ve performans ekranlarında. Ondan önce v1.3.6: kurulu Codex CLI ve Claude Code kendi aboneliğinizle ajan olarak çalışıyor, Çoklu ajan modu bir görevin parçalarını havuz modellerine ve bu ajanlara aynı anda veriyor, ajan rolleri havuzun etiketleri ve her sağlayıcı API anahtarı sayfasına bağlanıyor. Ondan önce v1.3.5: uygulama içi tarayıcı sayfayı geri / ileri ve bir konsolla izliyor, önizlemeler tünelden açılıyor, butonlar tek satırda kalıyor ve uygulama ham anahtar olmadan açılıyor. Ondan önce v1.3.4: modelin süre sınırında hâlâ çalışan uzun bir indirme sürüyor ve okunamayacak kadar büyük dosyalar hiçbir şey indirilmeden tanınıyor. Ondan önce v1.3.3: GitHub içe aktarmaları ilerlemesini gösteriyor, iptal edilip kaldırılabiliyor, uzaktan kontrol ayarları anahtarına uyuyor ve oturum açma geri dönüşleri tünelin https adresini kullanıyor. v1.3.2'nin üzerine kuruludur: orada uzun indirme, kurulum ve derlemeler görevin yanında arka plan işi olarak çalışıyor (Durdur onları korur, Devam et onları bekler, ilerleme çubuğu boyut, hız ve kalan süreyi gösterir), araştırma cevapları kaynaklarına göre denetleniyor ve istem önbelleği her sağlayıcıda ilk istekten itibaren çalışıyor. Ondan önce v1.3.1 ve v1.3.0 geldi: dört kodlama ajanına (Cline, OpenCode, Roo Code, Continue) karşı bir benchmark (3. turda AI IQ 300 iki Nemotron modelinde de en yüksek ortalama puanı aldı) ve onun bütün bulgularının onarımı. Önceki tüm sürümler [CHANGELOG.tr.md](CHANGELOG.tr.md) dosyasında.
 
 | Alan | Durum |
 |---|---|

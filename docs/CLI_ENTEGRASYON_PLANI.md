@@ -1,10 +1,10 @@
 # CLI entegrasyon planı / CLI integration plan (2026-12-15)
 
 Kapsam: Codex CLI, Claude Code ve Antigravity CLI'ı (agy) ana model veya alt ajan olarak AI IQ 300'e tam bağlamak.
-Bulut ve yerel modellerin ayarlarına ve davranışına dokunulmaz. Bulgular ve ölçümler: `docs/FINDINGS5.md`.
+Bulut ve yerel modellerin ayarlarına ve davranışına dokunulmaz. Bulgular ve ölçümler: `eval/agents-benchmark/FINDINGS5.md`.
 
 Scope: fully integrate Codex CLI, Claude Code and Antigravity CLI (agy) into AI IQ 300 as the main model or a
-sub-agent. Cloud and local models' settings and behaviour stay unchanged. Findings and measurements: `docs/FINDINGS5.md`.
+sub-agent. Cloud and local models' settings and behaviour stay unchanged. Findings and measurements: `eval/agents-benchmark/FINDINGS5.md`.
 
 ## 1. İlkeler / Principles
 
@@ -96,5 +96,5 @@ backend/app/cli_agents/
 
 ## 5. Açık işler / Open items
 
-- TR: B8, B9 ve B11 tamamlandı (bkz. `docs/FINDINGS5.md` B ve D bölümleri): agy salt okuma kipinde tam komut kuralları, SearXNG bu makinede canlı, B11 iki koşuda ölçüldü. Açık: agy L5/L6 benchmark'ı (agy kotası dolu, yenilenince).
-- EN: B8, B9 and B11 are done (see `docs/FINDINGS5.md` sections B and D): exact command rules for agy read mode, SearXNG live on this machine, B11 measured in two runs. Open: agy L5/L6 benchmark (agy quota exhausted, after the reset).
+- TR: B8, B9 ve B11 tamamlandı (bkz. `eval/agents-benchmark/FINDINGS5.md` B ve D bölümleri): agy salt okuma kipinde tam komut kuralları, SearXNG bu makinede canlı, B11 iki koşuda ölçüldü. Açık: agy L5/L6 benchmark'ı (agy kotası dolu, yenilenince).
+- EN: B8, B9 and B11 are done (see `eval/agents-benchmark/FINDINGS5.md` sections B and D): exact command rules for agy read mode, SearXNG live on this machine, B11 measured in two runs. Open: agy L5/L6 benchmark (agy quota exhausted, after the reset).

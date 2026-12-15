@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=AI IQ 300
+GenericName=AI development hub
+GenericName[tr]=Yapay zekâ geliştirme merkezi
+Comment=Autonomous AI command center with local and cloud models
+Comment[tr]=Yerel ve bulut modellerle çalışan otonom yapay zekâ merkezi
+Exec=ai-iq-300
+Icon=ai-iq-300
+Terminal=true
+Categories=Development;IDE;
+Keywords=AI;LLM;agent;coding;
+Actions=setup;
+
+[Desktop Action setup]
+Name=Setup and modules
+Name[tr]=Kurulum ve modüller
+Exec=ai-iq-300 --setup

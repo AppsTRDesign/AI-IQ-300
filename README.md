@@ -29,8 +29,8 @@ AI IQ 300 is a **software development and automation hub** that runs on your own
 
 ## ⚡ Quick start
 
-1. **Get it:** download the latest zip from [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases) and unzip it. You need Python 3.12 and Node 20+ ([Requirements](#-requirements)).
-2. **Install:** run `install.bat` on Windows, `./install.sh` on Linux or `install.command` on macOS. The setup wizard asks what to install; the **Chat** preset is the smallest.
+1. **Get it:** from [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases) download the installer for your system (`AI-IQ-300-Setup-<version>.exe`, `ai-iq-300_<version>_all.deb`, `AI-IQ-300-<version>-linux.run` or `AI-IQ-300-<version>.dmg`), or the zip.
+2. **Install:** open the installer (with the zip: `install.bat` on Windows, `./install.sh` on Linux, `install.command` on macOS). The setup wizard brings Python 3.12, Git and Node.js and asks what to install; the **Chat** preset is the smallest.
 3. **Start:** run `run.bat` or `./run.sh`. The browser opens `http://127.0.0.1:8300`.
 4. **Pick a model:** run `ollama pull qwen3-coder:30b` for a local model, or add a cloud provider's key in Settings > Providers and press **Test**.
 5. **Ask:** create a project with **+** in the sidebar, then type what you want built. Keep the permission mode on **Ask for approval** until you trust it.
@@ -39,17 +39,17 @@ Details: [Installation](#️-installation) · [Usage](#-usage) · the in-app **G
 
 ## 🆕 What's new
 
-### v1.4.2 · Setup wizard and module manager
+### v1.4.2 · Installers, setup wizard and module manager
 
-**v1.4.2 replaces the console setup with a step-by-step wizard in seven languages and adds a module manager inside the app.** Missing features stay off and tell you what to install.
+**v1.4.2 ships AI IQ 300 as a one-click installer on every system, replaces the console setup with a step-by-step wizard in seven languages and adds a module manager inside the app that adds and removes modules.** Missing features stay off and tell you what to install.
 
 | | Highlight |
 |---|---|
+| 📥 | **Installers:** Windows `AI-IQ-300-Setup-1.4.2.exe` (no admin rights, shortcuts, uninstaller that keeps your chats and keys), Linux `.deb` and `.run`, macOS `.dmg` / `.pkg` |
 | 🧙 | **Setup wizard:** Windows, Linux and macOS; Turkish, English, Japanese, Chinese, Arabic, Portuguese, French |
-| 📦 | **Pick what you need:** required tools first (Python, Git, GitHub CLI, Node.js + npm), then grouped modules with what each one is for |
 | ⏱️ | **Real progress:** downloaded / total, speed and time left from the bytes really received |
-| 🧩 | **Settings > Modules:** what is on or off, and the same wizard as the package manager |
-| 📈 | **Coding agents measured live:** context, read speed and tokens per second during the turn |
+| 🧩 | **Settings > Modules:** what is on or off; the same wizard adds a module or removes one (untick it, confirm) |
+| 📈 | **Coding agents measured live:** context, read speed and tokens per second during the turn; large tool results saved in the chat folder |
 
 Every version from v0.6 to today: **[CHANGELOG.md](CHANGELOG.md)** · Downloads: [GitHub releases](https://github.com/AppsTRDesign/AI-IQ-300/releases)
 
@@ -57,7 +57,7 @@ Every version from v0.6 to today: **[CHANGELOG.md](CHANGELOG.md)** · Downloads:
 
 `eval/agents-benchmark/` runs the same coding tasks with AI IQ 300 and with other coding agents (Cline, OpenCode, Roo Code, Continue, or a subscription agent alone: Codex CLI, Claude Code, Antigravity CLI), the same model behind one measuring proxy, and scores every run with hidden tests and checks. The `cli` suite (v1.4.2) adds four tasks for terminal agents: finding a regression in a git history, a SQL report from a SQLite database, fixing a CI that treats deprecation warnings as errors, and a PDF report with a chart. The runs are used to find and fix problems in the app and are not published; what they found is in the findings files.
 
-Method: [METHODOLOGY.md](eval/agents-benchmark/METHODOLOGY.md) · how to run it: [eval/agents-benchmark](eval/agents-benchmark/README.md) · findings and fixes: [FINDINGS.md](eval/agents-benchmark/FINDINGS.md) · [FINDINGS2.md](eval/agents-benchmark/FINDINGS2.md) · [FINDINGS3.md](eval/agents-benchmark/FINDINGS3.md) · [FINDINGS4.md](eval/agents-benchmark/FINDINGS4.md)
+Method: [METHODOLOGY.md](eval/agents-benchmark/METHODOLOGY.md) · how to run it: [eval/agents-benchmark](eval/agents-benchmark/README.md) · findings and fixes: [FINDINGS.md](eval/agents-benchmark/FINDINGS.md) · [FINDINGS2.md](eval/agents-benchmark/FINDINGS2.md) · [FINDINGS3.md](eval/agents-benchmark/FINDINGS3.md) · [FINDINGS4.md](eval/agents-benchmark/FINDINGS4.md) · [FINDINGS5.md](eval/agents-benchmark/FINDINGS5.md)
 
 ## 🎬 Promo video
 
@@ -326,6 +326,17 @@ With [Homebrew](https://brew.sh/): `brew install python@3.12 node git` · Ollama
 
 ## 🛠️ Installation
 
+**Installers** (on GitHub releases; built with `python packaging/build.py`, see [packaging/README.md](packaging/README.md)):
+
+| System | File | What it does |
+|---|---|---|
+| Windows 10 / 11 | `AI-IQ-300-Setup-<version>.exe` | Installs for your user in `%LOCALAPPDATA%\Programs\AI IQ 300` (no admin rights), adds Start menu / desktop shortcuts and an uninstaller, then opens the setup wizard |
+| Debian / Ubuntu | `ai-iq-300_<version>_all.deb` | `sudo apt install ./ai-iq-300_<version>_all.deb`, then start **AI IQ 300** from the menu or with `ai-iq-300`; the app runs from `~/.local/share/ai-iq-300` |
+| Any Linux | `AI-IQ-300-<version>-linux.run` | `sh AI-IQ-300-<version>-linux.run`: no root, installs into `~/.local/share/ai-iq-300` with a menu entry |
+| macOS 12+ | `AI-IQ-300-<version>.dmg` / `.pkg` | Drag **AI IQ 300** into Applications (or open the .pkg); not signed yet, so the first time right-click > Open |
+
+With the zip, the scripts below do the same:
+
 `install.bat` (Windows), `./install.sh` (Linux) or a double-click on `install.command` (macOS) makes sure Python 3.12 is there and opens the **setup wizard** in a window of its own, in Turkish, English, Japanese, Chinese, Arabic, Portuguese or French:
 
 1. **Welcome:** the install folder, free disk, NVIDIA GPU and internet connection.
@@ -335,7 +346,7 @@ With [Homebrew](https://brew.sh/): `brew install python@3.12 node git` · Ollama
 5. **Install:** downloaded / total, speed and time left from the bytes the computer really receives, each step with its own bar, and the details log.
 6. **Finish:** what worked, what gave a warning, first steps and a button that starts AI IQ 300.
 
-If setup stops (connection, restart), open the wizard again: finished steps are not repeated. Anything you skip can be added later in **Settings > Modules**, which opens the same wizard; a feature whose module is missing stays off and offers to install it. The console setup is still there: `AIIQ_CONSOLE=1`, or unattended with `AIIQ_PROFILE=chat|developer|creator|ultimate` or `AIIQ_MODULES="developer,-wsl,mobile,tts.seda"` (`AIIQ_WSL`, `AIIQ_MOBILE`, `AIIQ_SEARXNG`, `AIIQ_TTS` still work); a Linux server without a desktop uses it too.
+If setup stops (connection, restart), open the wizard again: finished steps are not repeated. Anything you skip can be added later in **Settings > Modules**, which opens the same wizard; untick an installed module there to remove it (the core and the WSL Ubuntu with your databases are never removed there); a feature whose module is missing stays off and offers to install it. The console setup is still there: `AIIQ_CONSOLE=1`, or unattended with `AIIQ_PROFILE=chat|developer|creator|ultimate` or `AIIQ_MODULES="developer,-wsl,mobile,tts.seda"` (`AIIQ_WSL`, `AIIQ_MOBILE`, `AIIQ_SEARXNG`, `AIIQ_TTS` still work); a Linux server without a desktop uses it too.
 
 ### Windows
 
@@ -436,7 +447,7 @@ The full project state (vision, architecture and folder layout, every completed 
 - 🇬🇧 **English:** [PROJECT_STATE.md](PROJECT_STATE.md)
 - 🇹🇷 **Türkçe:** [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md)
 
-**Now:** v1.4.2 is complete: a step-by-step setup wizard in seven languages with real download progress, a module manager in Settings > Modules that opens the same wizard, features that stay off until their module is installed, and the coding agents' context, read speed and tokens per second shown live. Before it, v1.4.1: the subscription agents follow the app exactly (switched-off ones leave the picker, every feature and effort level, pictures, compression with their own session). Before it, v1.4.0: Antigravity CLI joins Codex CLI and Claude Code, setup installs all three, they get the whole app over MCP (task list, skills, memory, rules, teams) and every plan's quota shows under each answer. Before it, v1.3.7: Codex CLI and Claude Code can be the chat's main model, with this app's tools over MCP, sign-in from the app (also from a phone) and their tokens and plan quota in the quota and performance screens. Before it, v1.3.6: the installed Codex CLI and Claude Code work as agents with your own subscription, Multi-agent mode hands the parts of a task to pool models and these agents at the same time, agent roles are tags of the pool and every provider links to its API key page. Before it, v1.3.5: the in-app browser follows the page with back / forward and a console, previews open over the tunnel, buttons stay on one line and the app starts without raw keys. Before it, v1.3.4: a long download still working at the model's time limit keeps running, and files too large to read are recognised before anything is downloaded. Before it, v1.3.3: GitHub imports show their progress and can be cancelled or removed, remote control's settings follow its switch, and sign-in callbacks use the tunnel's https address. It builds on v1.3.2, where long downloads, installs and builds run as background jobs next to the task (Stop keeps them, Continue waits for them, a progress bar shows size, speed and time left), research answers are checked against their sources, and the prompt cache works from the first request on every provider. Before that came v1.3.1 and v1.3.0, a benchmark against four coding agents (Cline, OpenCode, Roo Code, Continue) in which AI IQ 300 had the highest mean score with both Nemotron models in round 3, with every finding of it fixed. Every earlier version is in [CHANGELOG.md](CHANGELOG.md).
+**Now:** v1.4.2 is complete: one-click installers (Windows `.exe`, Linux `.deb` and `.run`, macOS `.dmg` / `.pkg`) that open the setup wizard, module removal in the module manager, the step-by-step setup wizard in seven languages with real download progress, a module manager in Settings > Modules that opens the same wizard, features that stay off until their module is installed, and the coding agents' context, read speed and tokens per second shown live. Before it, v1.4.1: the subscription agents follow the app exactly (switched-off ones leave the picker, every feature and effort level, pictures, compression with their own session). Before it, v1.4.0: Antigravity CLI joins Codex CLI and Claude Code, setup installs all three, they get the whole app over MCP (task list, skills, memory, rules, teams) and every plan's quota shows under each answer. Before it, v1.3.7: Codex CLI and Claude Code can be the chat's main model, with this app's tools over MCP, sign-in from the app (also from a phone) and their tokens and plan quota in the quota and performance screens. Before it, v1.3.6: the installed Codex CLI and Claude Code work as agents with your own subscription, Multi-agent mode hands the parts of a task to pool models and these agents at the same time, agent roles are tags of the pool and every provider links to its API key page. Before it, v1.3.5: the in-app browser follows the page with back / forward and a console, previews open over the tunnel, buttons stay on one line and the app starts without raw keys. Before it, v1.3.4: a long download still working at the model's time limit keeps running, and files too large to read are recognised before anything is downloaded. Before it, v1.3.3: GitHub imports show their progress and can be cancelled or removed, remote control's settings follow its switch, and sign-in callbacks use the tunnel's https address. It builds on v1.3.2, where long downloads, installs and builds run as background jobs next to the task (Stop keeps them, Continue waits for them, a progress bar shows size, speed and time left), research answers are checked against their sources, and the prompt cache works from the first request on every provider. Before that came v1.3.1 and v1.3.0, a benchmark against four coding agents (Cline, OpenCode, Roo Code, Continue) in which AI IQ 300 had the highest mean score with both Nemotron models in round 3, with every finding of it fixed. Every earlier version is in [CHANGELOG.md](CHANGELOG.md).
 
 | Area | State |
 |---|---|

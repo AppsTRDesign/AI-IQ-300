@@ -4,7 +4,8 @@ Settings > Web research gets its address; the app starts it again when it is dow
 
     python backend/searxng_setup.py                    # set up ("PROGRESS <0..1> <detail>" lines feed the installer)
     python backend/searxng_setup.py --backend wsl      # docker | wsl | auto (default)
-    python backend/searxng_setup.py --check            # only report what is there (JSON), install nothing"""
+    python backend/searxng_setup.py --check            # only report what is there (JSON), install nothing
+    python backend/searxng_setup.py --remove           # remove what this app set up (container / its WSL folder)"""
 import asyncio
 import json
 import sys
@@ -24,6 +25,13 @@ async def main() -> int:
         print(json.dumps({"url": searx_local.URL, "ready": searx_local.answers(4), **searx_local.load(),
                           "docker": bool(searx_local.docker_exe()), "docker_up": searx_local.docker_up()}))
         return 0
+    if "--remove" in sys.argv:  # the module manager: what this app set up goes, the distro / Docker stay
+        try:
+            print("[OK] SearXNG:", await searx_local.uninstall(), flush=True)
+            return 0
+        except Exception as e:  # noqa: BLE001
+            print("[WARN] SearXNG removal failed:", e, flush=True)
+            return 1
     backend = sys.argv[sys.argv.index("--backend") + 1] if "--backend" in sys.argv else "auto"
     last = [-1.0, ""]
 

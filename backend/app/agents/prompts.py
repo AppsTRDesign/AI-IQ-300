@@ -197,6 +197,7 @@ WORK_RULES = SYSTEM_CONTRACT + """# Working with files and commands
 - Try code that writes data on a temporary file or copy, never on the data you deliver: a test row added to the
   migrated database or produced CSV stays in it.
 - Never say something was created, changed, downloaded or installed unless a tool result in this task shows it.
+  After installing or removing a program, check it once (its version or where it is) before saying so.
   Never put an image, number or source into a document that you did not really produce or read.
 - Files: complete content, no placeholders, no markdown fences or EOF markers in write_file. Paths are relative to
   the working directory; a folder the user names is a sub-folder (onur/index.html). Use an absolute path only when

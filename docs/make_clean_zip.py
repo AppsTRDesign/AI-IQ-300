@@ -5,7 +5,7 @@ VER = open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip()
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, f"AI_IQ_300_v{VER}.zip")
 SKIP_DIRS = {"data", "chat", "workspace", ".git", "__pycache__", ".pytest_cache",
              "node_modules", ".venv", "venv", "runs", "reports"}
-TOP_SKIP = {"tanitim"}  # tanitim/ (tanitim videolari, ~390 MB) yalniz kok dizinde atlanir / promo files, root only
+TOP_SKIP = {"tanitim", "packages"}  # tanitim/ (tanitim videolari, ~390 MB) yalniz kok dizinde atlanir / promo files, root only
 KEEP_DATA = {"data/wsl_env.json"}
 # Benchmark seed folders are task inputs, not user data: their data/, reports/ and .log files stay (2026-12-15: a zip
 # without them lost 14 seed files - l2_log_parser, l5_data_analysis, l6_large_repo ... ran without their inputs)

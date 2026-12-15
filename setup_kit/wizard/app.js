@@ -51,16 +51,19 @@
   const title = (it) => (it.id.startsWith("tts.") ? it.pack || it.id.slice(4) : t(`m.${it.id}`));
   const desc = (it) => (it.id.startsWith("tts.") ? `${t("m.tts_d")} · ${t(`tier_${it.tier}`)}` : t(`m.${it.id}_d`));
   const pending = () => items().filter((it) => chosen.has(it.id) && !installed(it.id));
+  // the module manager removes what is installed and unticked (only what the server can remove: never core / deps / wsl)
+  const canRemove = (id) => MANAGE && installed(id) && (S.removable || []).includes(id);
+  const removals = () => items().filter((it) => canRemove(it.id) && !chosen.has(it.id));
 
   function toggle(id, on) {
     const it = byId(id);
-    if (!it || it.locked || (MANAGE && installed(id))) return;
+    if (!it || it.locked || (MANAGE && installed(id) && !canRemove(id))) return;
     if (on) {
       chosen.add(id);
       (it.needs || []).forEach((n) => chosen.add(n));
     } else {
       chosen.delete(id);
-      items().forEach((x) => { if ((x.needs || []).includes(id)) chosen.delete(x.id); });
+      items().forEach((x) => { if ((x.needs || []).includes(id) && (!MANAGE || !installed(x.id) || canRemove(x.id))) chosen.delete(x.id); });
     }
     preset = "";
   }
@@ -104,14 +107,16 @@
         const rows = g.items.map((it) => {
           const have = installed(it.id);
           const on = chosen.has(it.id) || it.locked;
+          const gone = canRemove(it.id) && !chosen.has(it.id);
           const badges = [
-            have ? `<span class="badge ok">✓ ${esc(t("installed"))}</span>` : "",
+            gone ? `<span class="badge bad">${esc(t("rm_badge"))}</span>` : have ? `<span class="badge ok">✓ ${esc(t("installed"))}</span>` : "",
+            MANAGE && have && !it.locked && !canRemove(it.id) ? `<span class="badge">${esc(t("rm_fixed"))}</span>` : "",
             S.admin_needed.includes(it.id) && !have ? `<span class="badge warn">${esc(t("admin"))}</span>` : "",
             it.tier === "gpu" && !S.nvidia_gb ? `<span class="badge warn">${esc(t("gpu_only"))}</span>` : "",
             (it.needs || []).length ? `<span class="badge">${esc(t("needs", { x: it.needs.map((n) => title(byId(n) || { id: n })).join(", ") }))}</span>` : "",
           ].join("");
-          const fixed = it.locked || (MANAGE && have);  // the manager adds; it does not remove (no uninstall yet)
-          return `<label class="item ${fixed ? "locked" : ""}"><input type="checkbox" data-mod="${esc(it.id)}" ${on || fixed ? "checked" : ""} ${fixed ? "disabled" : ""}>
+          const fixed = it.locked || (MANAGE && have && !canRemove(it.id));
+          return `<label class="item ${fixed ? "locked" : ""}"><input type="checkbox" data-mod="${esc(it.id)}" ${(on || fixed) && !gone ? "checked" : ""} ${fixed ? "disabled" : ""}>
             <div class="txt"><div class="t">${esc(title(it))} ${badges}</div><div class="d">${esc(desc(it))}</div></div>
             <div class="size">${have || !it.mb ? "—" : size(it.mb)}</div></label>`;
         }).join("");
@@ -130,19 +135,22 @@
       const low = needGb > S.free_gb;
       const admin = list.some((it) => S.admin_needed.includes(it.id));
       const rows = list.map((it) => `<div class="row"><div class="ico">+</div><div class="txt"><div class="t">${esc(title(it))}</div><div class="d">${esc(desc(it))}</div></div><div class="right">${it.mb ? size(it.mb) : "—"}</div></div>`).join("");
+      const gone = removals();
+      const rmRows = gone.map((it) => `<div class="row"><div class="ico" style="color:var(--bad)">−</div><div class="txt"><div class="t">${esc(title(it))}</div><div class="d">${esc(desc(it))}</div></div></div>`).join("");
       return `<div class="grid2" style="margin-bottom:14px">
           <div class="card" style="margin:0"><div class="k" style="color:var(--muted);font-size:12px">${esc(t("sum_download"))}</div><div style="font-size:22px;font-weight:700">${size(mb)}</div></div>
           <div class="card" style="margin:0"><div style="color:var(--muted);font-size:12px">${esc(t("sum_time"))}</div><div style="font-size:22px;font-weight:700">${esc(t("approx"))} ${clock(minutes * 60)}</div></div>
           <div class="card" style="margin:0"><div style="color:var(--muted);font-size:12px">${esc(t("sum_disk"))}</div><div style="font-size:22px;font-weight:700">${esc(nf().format(needGb))} GB</div></div></div>
         ${low ? `<div class="alert bad">${esc(t("sum_low", { free: nf().format(S.free_gb) + " GB", need: nf().format(needGb) + " GB" }))}</div>` : ""}
         ${admin ? `<div class="alert warn">${esc(t("sum_admin"))}</div>` : ""}
-        ${list.length ? `<div class="card"><h3>${esc(t("sum_items"))}</h3>${rows}</div>` : `<div class="alert info">${esc(t("sum_nothing"))}</div>`}`;
+        ${list.length ? `<div class="card"><h3>${esc(t("sum_items"))}</h3>${rows}</div>` : gone.length ? "" : `<div class="alert info">${esc(t("sum_nothing"))}</div>`}
+        ${gone.length ? `<div class="alert warn">${esc(t("rm_confirm"))}</div><div class="card"><h3>${esc(t("sum_remove"))}</h3>${rmRows}</div>` : ""}`;
     },
     install() {
       const p = prog || {};
       const frac = p.fraction || 0;
       const cur = p.current;
-      const stepTitle = (k) => t("s." + k);
+      const stepTitle = (k) => (k.startsWith("rm:") ? t("s.rm", { x: title(byId(k.slice(3)) || { id: k.slice(3) }) }) : t("s." + k));
       const stat = (k, v) => `<div class="stat"><div class="k">${esc(t(k))}</div><div class="v">${v}</div></div>`;
       const dl = p.measured ? `${size(p.downloaded_mb || 0)} / ${size(Math.max(p.total_mb || 0, p.downloaded_mb || 0))}` : `${size(p.done_mb || 0)} / ${size(p.total_mb || 0)}`;
       const steps = (p.steps || []).filter((s) => !(s.state === "skip" && !s.note)).map((s) => {
@@ -173,7 +181,7 @@
       const warns = (p.steps || []).filter((s) => s.state === "warn" || s.state === "fail");
       const head = ok && !warns.length ? "fin_p_ok" : ok ? "fin_p_warn" : "fin_p_fail";
       const issues = warns.map((s) => `<div class="row"><div class="ico" style="color:var(--${s.state === "fail" ? "bad" : "warn"})">${s.state === "fail" ? "×" : "!"}</div>
-        <div class="txt"><div class="t">${esc(t("s." + s.key))}</div><div class="d ltr">${esc(s.note)}</div></div></div>`).join("");
+        <div class="txt"><div class="t">${esc(s.key.startsWith("rm:") ? t("s.rm", { x: title(byId(s.key.slice(3)) || { id: s.key.slice(3) }) }) : t("s." + s.key))}</div><div class="d ltr">${esc(s.note)}</div></div></div>`).join("");
       return `<div class="alert ${ok && !warns.length ? "info" : ok ? "warn" : "bad"}">${esc(t(head))}</div>
         ${issues ? `<div class="card">${issues}</div>` : ""}
         <div class="card"><h3>${esc(t("guide_h"))}</h3><ol class="bullets">${[1, 2, 3, 4, 5].map((i) => `<li>${esc(t("guide_" + i))}</li>`).join("")}</ol></div>
@@ -212,11 +220,11 @@
     back.textContent = t("back");
     back.style.visibility = page > 0 && !["install", "finish"].includes(name) ? "visible" : "hidden";
     next.disabled = false;
-    if (name === "summary") next.textContent = t("install");
+    if (name === "summary") next.textContent = !pending().length && removals().length ? t("apply") : t("install");
     else if (name === "install") { next.textContent = t("next"); next.disabled = !prog || prog.state === "running"; }
     else if (name === "finish") next.textContent = prog && prog.state === "done" ? t("launch") : t("close");
     else next.textContent = t("next");
-    $("foot-note").textContent = name === "install" && prog && prog.state === "running" ? t("keep_open") : name === "features" ? `${t("sum_download")}: ${size(pending().reduce((a, it) => a + (it.mb || 0), 0))}` : "";
+    $("foot-note").textContent = name === "install" && prog && prog.state === "running" ? t("keep_open") : name === "features" ? `${t("sum_download")}: ${size(pending().reduce((a, it) => a + (it.mb || 0), 0))}${removals().length ? ` · ${t("sum_remove")}: ${removals().length}` : ""}` : "";
     bindBody();
   }
 
@@ -252,9 +260,11 @@
     if (name === "summary") {
       const admin = pending().filter((it) => S.admin_needed.includes(it.id));
       if (admin.length && !window.confirm(`${t("sum_admin")}\n\n${admin.map(title).join(", ")}`)) return;
+      const gone = removals();
+      if (gone.length && !window.confirm(`${t("rm_confirm")}\n\n${gone.map(title).join(", ")}`)) return;
       $("next").disabled = true;
       try {
-        await api("/api/install", { modules: [...chosen], profile: preset || S.profile, lang: lang === "tr" ? "tr" : "en" });
+        await api("/api/install", { modules: [...chosen], remove: gone.map((it) => it.id), profile: preset || S.profile, lang: lang === "tr" ? "tr" : "en" });
       } catch { $("next").disabled = false; return; }
       page += 1;
       render();

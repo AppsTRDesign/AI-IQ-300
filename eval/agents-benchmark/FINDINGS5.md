@@ -224,7 +224,8 @@ Durum işaretleri / status: `[x]` otomatik kontrol + canlı doğrulama tamam · 
     Codex +22K); uzun görevlerde (Claude L3, agy L3) AI IQ daha az token ve süre kullandı.
   - Not: AI IQ tarafında istek sayısı 1 görünüyor (CLI kendi model çağrılarını sayıyor, uygulama tek tur görüyor);
     token sayıları CLI'ların kendi kullanım alanlarından (`usage`, kaynak `cli_usage`).
-  - Açık / open: agy L5, L6 (kota yenilenince).
+  - Açık / open: agy L5, L6. Engel: Antigravity kotası dolu (429 RESOURCE_EXHAUSTED, ~2026-12-21'de yenileniyor);
+    kodda yapılacak iş yok, koşu kota yenilenince yapılacak. / Blocked by the agy quota until ~2026-12-21.
 
 ## D. Bu turun ek istekleri / this round's extra requests (2026-12-15)
 
@@ -352,18 +353,26 @@ Durum işaretleri / status: `[x]` otomatik kontrol + canlı doğrulama tamam · 
     beceri listesi ~270 token, çalışma belleği).
   - En büyük sabit yük: CLI'ya sunulan 64 araç şeması ≈ 10.900 token (en büyükleri doc_template 528, text_to_speech
     412, browser_click 389, todo 388). Önbellekte kaldığı için toplamda görünmüyor.
-  - [ ] Sorun: şemalar her istekte. Çözüm önerisi (onay bekliyor; "tüm araçlar sunulsun" kararı 2026-12-14): CLI'nın
-    kendi dosya / kabuk araçlarıyla örtüşenleri (read_file, write_file, edit_file, list_dir, search, run) varsayılanda
-    gizlemek ya da en büyük 10 şemanın açıklamasını kısaltmak (~2,5K token).
-- [ ] **E12. Sohbet geçmişi denetimi (8300)** / chat history audit
-  - [ ] Sorun: Claude Code büyük MCP sonucunu birkaç yerde aradı (`.tool-results`, `~/.claude/projects/.../tool-results`).
-    Çözüm: köprü büyük sonuçları sohbet klasöründe sabit bir yola yazıp yolunu sonuçta vermeli.
-  - [ ] Sorun: "Test (2 satır)" xlsx hedef dosya adının üstüne yazıldı. Çözüm: make_doc var olan hedefi deneme
-    çıktısıyla ezmeden önce sormalı ya da yeni ad vermeli.
-  - [ ] Sorun: npm kaldırma sonrası model doğrulama yapmadı. Çözüm: kaldırma komutundan sonra `which` / sürüm denetimi
-    kuralı.
-  - [ ] Sorun: otomatik bellek "Sohbet geçmişi" kullanıcının ham isteğini yazdı ("…kaldırabilir misin"), sonucu değil.
-    Çözüm: sohbet özeti notu turun sonucundan üretilmeli.
+  - [x] Şemalar her istekte (2026-12-15 kapatıldı). Ölçüm: açıklamalar zaten kısa (en büyüğü 159 karakter); yükün
+    çoğu parametre tanımları. Çakışan altı aracın (read_file, write_file, edit_file, list_dir, search_code, run) toplamı
+    yalnız ≈ 826 token (%8): gizlemek korumaları (kısmi yazma, doğrulama) kaybettirir ve 2026-12-14 "tüm araçlar"
+    kararına aykırı, yapılmadı. Yapılan: köprü (`agent_bridge._lean`) enum'u tekrar eden ("left or right"), "Optional:"
+    önekli ve "e.g." ile kesik kalmış parametre açıklamalarını atıyor: 10.080 → 9.944 token. Kalan yük önbellekte
+    (B2) ve CLI'ların kendi sabit yükünün (B3) yanında küçük. / Closed: hiding the overlapping tools saves only ~826
+    tokens and breaks the "all tools" decision; the lean pass drops repeated / dangling parameter text.
+- [x] **E12. Sohbet geçmişi denetimi (8300)** / chat history audit
+  - [x] Claude Code büyük MCP sonucunu birkaç yerde aradı. Çözüm: 60.000 karakteri aşan araç sonucu
+    `<sohbet>/.aiiq/tool-results/<araç>-<saat>-<boyut>.txt` dosyasına yazılıyor, CLI ilk 6.000 karakteri ve göreli yolu
+    alıyor (`external_main._big_result`; `.aiiq/` git'e girmiyor). / Large results go to a fixed file in the chat folder.
+  - [x] "Test (2 satır)" xlsx hedef dosyanın üstüne yazıldı. Çözüm: make_doc, bu görevden önce var olan bir dosyayı
+    istek o dosyayı adlandırmıyorsa ezmiyor; belge sıradaki boş adla (`rapor-2.xlsx`) kaydediliyor ve sonuç bunu
+    söylüyor (`doc_tools._keep_earlier`). / make_doc keeps an earlier file the request does not name.
+  - [x] npm kaldırma sonrası doğrulama yoktu. Çözüm: CLI kuralları (5) ve uygulamanın iş kurallarına tek satır:
+    program kurduktan ya da kaldırdıktan sonra bir kez sürüm / konum denetimi.
+  - [x] Otomatik bellek ham isteği yazıyordu. Çözüm: `workmem.task_note` notu cevabın ilk cümlesinden (link ve kod
+    temizlenmiş) + dosya sayısından üretiyor, cevap boşsa istek; "dosya / files" dil dosyasından (`ai_mem_files`).
+    Hem uygulamanın kendi döngüsü hem CLI yolu aynı işlevi kullanıyor.
+  - Doğrulama: işlevler betikle denendi (ruff temiz, test takımı); canlı model koşusu (eval) bu turda yapılmadı.
   - [x] make_doc xlsx (E7) ve Java 8 (E6) düzeltildi; dosyası olmayan sohbette çalışma belleğinin boş dönmesi doğru
     davranış (gösterecek dosya yok).
 
@@ -386,9 +395,26 @@ Durum işaretleri / status: `[x]` otomatik kontrol + canlı doğrulama tamam · 
   - Kök neden: sayfa yönetici kipinde kurulu modülleri de seçili gönderiyordu; özet yalnız yeniyi gösterdiği hâlde plan
     hepsini çalıştırıyordu. Çözüm: sunucu yönetici kipinde kurulu modülleri plandan çıkarıyor; sayfada kurulu modüller
     kilitli. Ölçüm (`build_plan`, kurmadan): ajan eklemek önce 13 adım, şimdi yalnız yeni modülün adımı.
-  - [ ] Sorun: modül kaldırma yok (işaret kaldırmak hiçbir şey silmiyordu). Çözüm önerisi: modül başına kaldırma adımı
-    (veri klasöründekiler: ses paketleri, llama.cpp, PHP; paketler: ffmpeg, ajanlar, Docker winget/npm ile); WSL Ubuntu ve
-    Android SDK yalnız açık onayla (kullanıcı verisi / MariaDB içerir).
+  - [x] Modül kaldırma (2026-12-15). Yöneticide kurulu bir modülün işareti kaldırılınca "kaldırılacak" olur; özet
+    "Kaldırılacaklar" listesini ve uyarıyı gösterir, düğme yalnız kaldırma varsa "Uygula"; onay penceresi zorunlu.
+    Adımlar (`installer.removal_steps` / `remove_module`, önce bağımlılar): ses paketleri `voice_packs.py --remove`,
+    yerel sesler / llama.cpp / PHP ayarları yalnız uygulamanın veri klasöründen silinir (dışarısı reddedilir); ffmpeg,
+    PHP, Docker, ajanlar winget / npm (macOS brew) ile; SearXNG `searxng_setup.py --remove` (Docker kapsayıcısı ya da
+    WSL'de yalnız `/opt/aiiq-searxng` ve `searxng` kullanıcısı); JDK kaydı kullanıcı ortamından; Android SDK ve
+    emülatör yalnız uygulamanın kurduğu klasördeyse (Android Studio SDK'sına dokunulmaz). Kaldırılamaz: çekirdek,
+    gerekli araçlar ve WSL Ubuntu (kullanıcının veritabanları; "buradan kaldırılamaz" rozeti). Kaldırma devam kaydına
+    yazılmıyor. Doğrulama: geçici veri klasöründe llama.cpp + yerel sesler silindi (salt okunur dosya dahil); sayfa
+    Türkçe olarak özet sayfasına kadar denendi (rozet, liste, "Uygula", konsol hatasız). Gerçek bir kaldırma bu
+    bilgisayarda çalıştırılmadı (kurulu modüller kullanılıyor). 7 dilde metin. / Module removal in the manager.
+
+- [x] **E17. Kullanıcı isteği: tek tıkla kurulum paketleri (Windows exe, Linux, macOS)** / one-click installers
+  - `packaging/build.py` (yalnız standart kitaplık) temiz sürümden derliyor: Windows `AI-IQ-300-Setup-<s>.exe` (Inno
+    Setup 6, kullanıcıya özel, yönetici izni yok, kısayollar, sonunda sihirbaz, verileri soran kaldırıcı), Linux
+    `.deb` (`/opt` + `ai-iq-300` başlatıcısı, uygulama `~/.local/share` içinde çalışıyor) ve `.run` (root yok), macOS
+    `.app` içeren `.pkg` / `.dmg`. İlerleme, hız ve kalan süre aynı kurulum sihirbazında. CI: `packages.yml` etikette
+    üçünü derleyip sürüme ekliyor. Ayrıntı ve denetimler: `packaging/README.md`.
+  - Ölçüm: exe sessiz kurulum 1213 dosya + 3 kısayol, sessiz kaldırma temiz (`data/` korundu); deb `dpkg-deb -I/-c`
+    doğru sahip / izin; .run ve deb başlatıcısı geçici ev klasöründe denendi. macOS paketi burada derlenmedi (Mac yok).
 
 ## C. Optimizasyon öncesi referanslar (Plan §16, korunuyor)
 

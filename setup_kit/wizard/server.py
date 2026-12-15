@@ -165,7 +165,8 @@ def step_mb(I, key: str, chosen: set[str], sizes: dict[str, float]) -> float:  #
     return sum(sizes.get(m, 0) for m in by_step.get(key, []))
 
 
-def start_install(I, run: Run, chosen: set[str], profile: str, manage: bool, sizes: dict[str, float]) -> None:  # noqa: N803
+def start_install(I, run: Run, chosen: set[str], profile: str, manage: bool, sizes: dict[str, float],  # noqa: N803
+                  remove: list[str] | None = None) -> None:
     I.LOG_DIR.mkdir(parents=True, exist_ok=True)
     steps, choices, verified, notes = I.build_plan(chosen, profile)
     info_core = sizes.get("core", 1) == 0
@@ -175,6 +176,8 @@ def start_install(I, run: Run, chosen: set[str], profile: str, manage: bool, siz
                 s.state, s.note = "skip", "app"
     before = I.previous()
     state = I.restore(steps, choices)
+    if remove:  # the module manager's removals run first, after restore (a removal is never "already done")
+        steps[:0] = I.removal_steps(remove)
     if manage:  # the module manager adds to an install: the console installer's resume choices stay as they were
         if before.get("choices"):
             state["choices"] = before["choices"]
@@ -312,7 +315,8 @@ def catalog_state(I, manage: bool) -> dict:  # noqa: N803
         "platform": "windows" if os.name == "nt" else "macos" if sys.platform == "darwin" else "linux",
         "version": (I.ROOT / "VERSION").read_text(encoding="utf-8").strip() if (I.ROOT / "VERSION").exists() else "",
         "root": str(I.ROOT), "free_gb": round(disk.free / 1e9, 1), "nvidia_gb": gb, "manage": manage,
-        "deps": deps, "groups": out_groups, "installed": sorted(installed), "profile": prof or "ultimate",
+        "deps": deps, "groups": out_groups, "installed": sorted(installed),
+        "removable": sorted(m for m in installed if I.removable(m)), "profile": prof or "ultimate",
         "presets": {k: sorted(v) for k, v in sets.items()}, "profile_order": list(I.PROFILE_ORDER),
         "offline": bool(I.net_problem(1)), "lang": I.LANG,
         "admin_needed": ["wsl", "docker"] if os.name == "nt" else [],
@@ -414,7 +418,11 @@ def serve(I, manage: bool = False, open_window: bool = True) -> int:  # noqa: N8
                     I.LANG = body["lang"]
                 sizes = {it["id"]: (0 if it["id"] in st["installed"] else it["mb"])
                          for g in st["groups"] for it in g["items"]}
-                start_install(I, run, chosen, profile, manage, sizes)
+                remove = []
+                if manage:  # only installed modules this app can remove (never core, deps, wsl)
+                    remove = [m for m in body.get("remove") or [] if m in st["installed"] and I.removable(m)]
+                    chosen -= set(remove)
+                start_install(I, run, chosen, profile, manage, sizes, remove)
                 cache.pop("state", None)
                 return self._json({"ok": True})
             if path == "/api/launch":

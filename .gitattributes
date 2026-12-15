@@ -7,3 +7,9 @@
 *.zip binary
 *.png binary
 *.jpg binary
+*.command text eol=lf
+packaging/linux/* text eol=lf
+packaging/macos/* text eol=lf
+*.ico binary
+*.icns binary
+*.bmp binary

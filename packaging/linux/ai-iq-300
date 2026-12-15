@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# AI IQ 300 launcher (Linux .deb / .run). The app keeps data/, .venv and node_modules next to its own files, so it
+# runs from a folder the user owns: the .deb's read-only copy in /opt is copied there on the first start and after
+# every update (data/, chat/, workspace/, .venv stay). The .run installs straight into that folder.
+#   ai-iq-300            start the app (opens the setup wizard first when setup has not finished)
+#   ai-iq-300 --setup    the setup wizard / module manager
+set -euo pipefail
+SRC="@SRC@"   # /opt/ai-iq-300 in the .deb, empty in the .run
+APP="${XDG_DATA_HOME:-$HOME/.local/share}/ai-iq-300"
+if [ -n "$SRC" ] && [ -d "$SRC" ]; then
+  want=$(cat "$SRC/VERSION" 2>/dev/null || echo 0)
+  have=$(cat "$APP/VERSION" 2>/dev/null || echo none)
+  if [ "$want" != "$have" ]; then
+    echo "AI IQ 300 $want -> $APP"
+    mkdir -p "$APP"
+    cp -a "$SRC/." "$APP/"
+  fi
+fi
+cd "$APP"
+if [ "${1:-}" = "--setup" ] || [ "${1:-}" = "--modules" ]; then
+  exec bash install.sh
+fi
+if [ ! -x .venv/bin/python ] || [ ! -f frontend/dist/index.html ]; then
+  bash install.sh || exit $?
+fi
+exec bash run.sh

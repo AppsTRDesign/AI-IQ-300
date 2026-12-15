@@ -13,7 +13,8 @@ ajan sırayla koşuyor; 3. tur (`r3`, 2026-12-12) hiçbir düzeltmenin göre aya
 - **Bulgular:** her turun bulduğu ve nasıl düzeltildiği, İngilizce ve Türkçe:
   [FINDINGS.tr.md](FINDINGS.tr.md) (1-2. turlar, 1-35. maddeler), [FINDINGS2.tr.md](FINDINGS2.tr.md) (beş ajanlı
   2. tur), [FINDINGS3.tr.md](FINDINGS3.tr.md) (3. tur ve son denetimler), [FINDINGS4.tr.md](FINDINGS4.tr.md) (araştırma
-  kanıtı, istem önbelleği, arka plan işleri; `f4` paketi). 2026-12-12 / 13 tarihli `f4` koşuları AI IQ 300 1.3.1
+  kanıtı, istem önbelleği, arka plan işleri; `f4` paketi), [FINDINGS5.md](FINDINGS5.md) (ana model olarak kodlama
+  ajanları: bağlam, bellek, token sayımı, yerel CLI karşılaştırması, kurulum sihirbazı ve modül yöneticisi). 2026-12-12 / 13 tarihli `f4` koşuları AI IQ 300 1.3.1
   gösterir: sürüm numarası yükseltilmeden önce, v1.3.2'ye dönüşen geliştirme koduyla koştular
 
 ## Çalıştırma

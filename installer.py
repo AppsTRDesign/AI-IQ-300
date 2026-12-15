@@ -214,6 +214,8 @@ T = {
 
 
 def tr(key: str, **kw) -> str:
+    if key.startswith("rm:") and key not in T:  # a removal step of the module manager: "Remove: <module>"
+        return ("Kaldır: " if LANG == "tr" else "Remove: ") + key[3:]
     s = T[key][0 if LANG == "tr" else 1]
     return s.format(**kw) if kw else s
 
@@ -472,7 +474,7 @@ class UI:
                     self.result(s)
                 if s.state == "fail":
                     return False
-                if s.state == "ok":
+                if s.state == "ok" and not s.key.startswith("rm:"):  # a removal is no install to resume
                     state["done"][s.key] = fingerprint(s.key)
                     atomic_json(STATE, state)
                 atomic_json(self.history_file, self.history)
@@ -1638,6 +1640,189 @@ def restore(steps, choices):
     state = {"platform": sys.platform, "choices": choices, "done": valid}
     atomic_json(STATE, state)
     return state
+
+
+# --- module removal (the in-app module manager, FINDINGS5 E16) ------------------------------------------------------
+# What each module removes. Folders are deleted only inside this app's data folder; a program the module installed
+# with a package manager is uninstalled with the same one. Never removable here: core, deps (the app itself) and wsl
+# (the Ubuntu distro holds the user's databases and sites - Windows' own "wsl --unregister" is the user's call).
+REMOVABLE = ("ffmpeg", "php", "searxng", "docker", "mobile.sdk", "mobile.emulator", "mobile.maestro", "java.env",
+             "voices", "llamacpp", "agents")
+
+
+def removable(mid: str) -> bool:
+    return mid in REMOVABLE or mid.startswith("tts.")
+
+
+def _data() -> Path:
+    return Path(os.getenv("AIIQ_DATA") or ROOT / "data")
+
+
+def _inside(p: Path | str | None, base: Path) -> bool:
+    try:
+        return bool(p) and Path(p).resolve().is_relative_to(base.resolve())
+    except (OSError, ValueError):
+        return False
+
+
+def _rmtree(ui, p: Path) -> bool:
+    """Deletes a folder of this app's data (read-only files too). False when it was not there."""
+    if not p.exists():
+        return False
+    if not _inside(p, _data()) and not _inside(p, Path.home() / ".maestro"):
+        raise StepError(f"refused: {p} is outside the app's data folder")
+
+    def unlock(fn, path, _exc):
+        os.chmod(path, 0o700)
+        fn(path)
+    ui.line(f"  - {p}")
+    shutil.rmtree(p, onexc=unlock) if sys.version_info >= (3, 12) else shutil.rmtree(p, onerror=unlock)
+    return True
+
+
+def _pkg_remove(ui, wid: str, brew: str = "") -> int:
+    if os.name == "nt" and shutil.which("winget"):
+        return sh(ui, ["winget", "uninstall", "--id", wid, "--exact", "--silent", "--disable-interactivity",
+                       "--accept-source-agreements"])
+    if sys.platform == "darwin" and brew and shutil.which("brew"):
+        return sh(ui, ["brew", "uninstall", brew])
+    raise StepError("remove it with your system's package manager")
+
+
+def _user_env(drop_var: str = "", drop_path: str = "") -> None:
+    """HKCU only (what step_java / the PHP setup wrote): one variable and one PATH entry go."""
+    if os.name != "nt":
+        return
+    import ctypes
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_READ | winreg.KEY_WRITE) as key:
+        if drop_var:
+            try:
+                winreg.DeleteValue(key, drop_var)
+            except OSError:
+                pass
+        if drop_path:
+            try:
+                path, kind = winreg.QueryValueEx(key, "Path")
+                parts = [x for x in path.split(";") if x and x.rstrip("\\").lower() != drop_path.rstrip("\\").lower()]
+                winreg.SetValueEx(key, "Path", 0, kind, ";".join(parts))
+            except OSError:
+                pass
+    ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x1A, 0, "Environment", 2, 5000, None)  # WM_SETTINGCHANGE
+
+
+def remove_module(ui, mid: str) -> str:
+    """One module's removal; the note says what went. 'warn' when something stays (said in the note)."""
+    me = ui.cur
+    data = _data()
+    if mid.startswith("tts."):
+        code = sh(ui, [str(VENV_PY), str(ROOT / "backend" / "voice_packs.py"), "--remove", mid[4:]])
+        if code:
+            raise StepError(f"voice_packs.py --remove {mid[4:]}: exit {code}")
+        me.note = mid[4:]
+        return "ok"
+    if mid == "voices":
+        gone = [n for n in ("piper", "kokoro") if _rmtree(ui, data / "tts" / n)]
+        me.note = ", ".join(gone) or "—"
+        return "ok"
+    if mid == "llamacpp":
+        _rmtree(ui, data / "bin" / "llama.cpp")
+        return "ok"
+    if mid == "searxng":
+        code = sh(ui, [str(VENV_PY), str(ROOT / "backend" / "searxng_setup.py"), "--remove"])
+        if code:
+            raise StepError(ui.err or ui.last or f"exit {code}")
+        me.note = ui.last.removeprefix("[OK] ")[:160]
+        return "ok"
+    if mid == "php":
+        exe = _php_exe()
+        if exe and _inside(exe, data):
+            _rmtree(ui, Path(exe).parent)
+        elif exe:
+            _pkg_remove(ui, "PHP.PHP.8.4")
+        for p in (data / "bin" / "php.d",):
+            _rmtree(ui, p)
+        (data / "bin" / "php.ini").unlink(missing_ok=True)
+        _user_env(drop_var="PHP_INI_SCAN_DIR")
+        refresh_path()
+        if _php_exe():
+            me.note = f"php is still on the PATH: {_php_exe()} (not installed by this app)"
+            return "warn"
+        return "ok"
+    if mid == "ffmpeg":
+        _pkg_remove(ui, "Gyan.FFmpeg", "ffmpeg")
+        refresh_path()
+        if dep_version("ffmpeg"):
+            me.note = f"ffmpeg is still on the PATH: {shutil.which('ffmpeg')} (another copy)"
+            return "warn"
+        return "ok"
+    if mid == "docker":
+        _pkg_remove(ui, "Docker.DockerDesktop")
+        if _docker():
+            me.note = tr("sx_restart")
+            return "warn"
+        return "ok"
+    if mid == "agents":
+        left = []
+        for name, cmd, wid, package in AGENTS:
+            if not find_cli(cmd, wid):
+                continue
+            if package and shutil.which("npm.cmd" if os.name == "nt" else "npm"):
+                sh(ui, [_npm(), "uninstall", "--global", package])
+            if find_cli(cmd, wid) and os.name == "nt" and shutil.which("winget"):
+                sh(ui, ["winget", "uninstall", "--id", wid, "--exact", "--silent", "--disable-interactivity",
+                        "--accept-source-agreements"])
+            if hit := find_cli(cmd, wid):
+                left.append(f"{name}: {hit[0]}")
+        if left:
+            me.note = "still here (installed another way): " + "; ".join(left)
+            return "warn"
+        return "ok"
+    if mid == "java.env":
+        jdk = app_jdk()
+        if jdk:
+            _user_env(drop_var="JAVA_HOME", drop_path=str(Path(jdk) / "bin"))
+        return "ok"
+    mob = mobile_check()
+    sdk = mob.get("sdk")
+    if mid == "mobile.maestro":
+        if not _rmtree(ui, Path.home() / ".maestro") and mob.get("maestro"):
+            me.note = f"not installed by this app: {mob['maestro']}"
+            return "warn"
+        return "ok"
+    if mid == "mobile.emulator":
+        if sdk and not _inside(sdk, data):
+            me.note = f"the Android SDK is not this app's ({sdk}): left as it is"
+            return "warn"
+        for sub in ("system-images", "emulator"):
+            _rmtree(ui, Path(sdk) / sub) if sdk else None
+        avd = Path.home() / ".android" / "avd"
+        for p in (avd / "aiiq_pixel.avd", avd / "aiiq_pixel.ini"):
+            if p.is_dir():
+                shutil.rmtree(p, ignore_errors=True)
+            elif p.is_file():
+                p.unlink(missing_ok=True)
+        return "ok"
+    if mid == "mobile.sdk":
+        jdk = app_jdk()
+        if jdk:
+            _user_env(drop_var="JAVA_HOME", drop_path=str(Path(jdk) / "bin"))
+        _rmtree(ui, data / "mobile")
+        if sdk and not _inside(sdk, data):
+            me.note = f"the Android SDK at {sdk} is not this app's: left as it is"
+            return "warn"
+        return "ok"
+    raise StepError(f"{mid} cannot be removed here")
+
+
+def removal_steps(mods: list[str]) -> list:
+    """Steps for the module manager, dependents first (the emulator before the SDK it lives in)."""
+    order = {"mobile.emulator": 0, "mobile.maestro": 0, "java.env": 0, "mobile.sdk": 1}
+    out = []
+    for mid in sorted((m for m in mods if removable(m)), key=lambda m: (order.get(m, 0), m)):
+        out.append(Step(f"rm:{mid}", 120 if mid in ("docker", "agents", "ffmpeg", "php") else 20,
+                        lambda ui, m=mid: remove_module(ui, m)))
+    return out
 
 
 def build_plan(chosen: set[str], profile: str = "ultimate") -> tuple[list, dict, list[str], list[str]]:

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import secrets
 import sys
 from pathlib import Path
@@ -33,6 +34,30 @@ SCRIPT = Path(__file__).with_name("agent_mcp.py")
 def offered() -> list[str]:
     from .tools.registry import TOOLS
     return [n for n in TOOLS if n not in SKIP]
+
+
+_CUT = re.compile(r"[\s,;:]*\(?\b(?:e\.g|i\.e)\.?$|[\s,;:]+$")
+
+
+def _lean(node):
+    """The schemas sent to a CLI without words the schema already says (FINDINGS5 E11: 64 schemas ≈ 10.9K tokens in
+    every request): a description that only repeats its enum ("left or right", "list | inspect") or names the type
+    ("Item state"), the "Optional: " prefix (required says it), and an "e.g." left dangling by the compact cut."""
+    if isinstance(node, list):
+        return [_lean(x) for x in node]
+    if not isinstance(node, dict):
+        return node
+    out = {k: _lean(v) for k, v in node.items()}
+    d = out.get("description")
+    if isinstance(d, str) and "properties" not in out:
+        d = _CUT.sub("", d.removeprefix("Optional: ")).strip()
+        words = set(re.findall(r"[a-z0-9_]+", d.lower()))
+        enum = {str(x).lower() for x in out.get("enum") or []}
+        if not d or (enum and words <= enum | {"or", "true", "false", "only"}) or d.lower() in {"item state", "finish"}:
+            out.pop("description", None)
+        else:
+            out["description"] = d
+    return out
 
 
 class Bridge:
@@ -63,7 +88,7 @@ class Bridge:
     def schemas(self) -> list[dict]:
         from .tools.registry import tool_schemas
         out = [{"name": s["name"], "description": s["description"],
-                "inputSchema": {"type": "object", **{k: v for k, v in s["parameters"].items() if k != "type"}}}
+                "inputSchema": _lean({"type": "object", **{k: v for k, v in s["parameters"].items() if k != "type"}})}
                for s in tool_schemas(set(self.names), compact=True)]
         out.append({"name": APPROVE, "description": "Permission check of this app (used by Claude Code itself).",
                     "inputSchema": {"type": "object", "properties": {"tool_name": {"type": "string"},

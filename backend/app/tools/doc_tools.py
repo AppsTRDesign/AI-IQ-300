@@ -140,7 +140,25 @@ def _doc_name(args: dict, body: str) -> str:
     return f"{slug}.{kind}"
 
 
-@tool("make_doc", '<tool name="make_doc" type="pdf|docx|pptx|xlsx|html" path="docs/report.pdf" theme="corporate">'
+def _keep_earlier(ctx, target: Path) -> tuple[Path, str]:
+    """A file made before this task is not overwritten unless the request names it (FINDINGS5 E12: a two-row test
+    workbook replaced the user's xlsx of the same name). Then the document gets the next free name (report-2.xlsx).
+    Returns (path to write, the kept file's relative path or '')."""
+    try:
+        if not target.is_file() or target.stat().st_mtime >= getattr(ctx, "started", 0):
+            return target, ""
+    except OSError:
+        return target, ""
+    goal = (getattr(ctx, "goal", "") or "").casefold()
+    if target.name.casefold() in goal or (len(target.stem) >= 4 and target.stem.casefold() in goal):
+        return target, ""  # the user asked for this file: it is updated
+    n = 2
+    while (alt := target.with_name(f"{target.stem}-{n}{target.suffix}")).exists():
+        n += 1
+    return alt, _rel(ctx, target)
+
+
+@tool("make_doc",'<tool name="make_doc" type="pdf|docx|pptx|xlsx|html" path="docs/report.pdf" theme="corporate">'
       'the whole document: HTML, Markdown, or JSON rows for xlsx</tool>',
       # Sorun 9 (2026-12-09): short, and no word about verification - it made models check and rebuild
       "Make a designed pdf/docx/pptx/xlsx/html document from the WHOLE text: content= (or the body), or source= a "
@@ -237,6 +255,7 @@ async def make_doc(ctx, args, body):
     # Where the time goes (approval wait / render / read-back check), in the result: one make_doc took 130 s and
     # another 15 s for the same source, and the step's single number could not say why (2026-12-09).
     timing: dict[str, int] = {}
+    target, renamed = _keep_earlier(ctx, target)
     t_gate = time.monotonic()
     if msg := await gate(ctx, {"tool": "make_doc", "path": str(target)}, policy.decide_file_write(target, ctx.root, ctx.mode)):
         return ToolResult(False, msg)
@@ -313,6 +332,9 @@ async def make_doc(ctx, args, body):
     if miss := info.get("missing_images"):
         # measured: these image files do not exist, so the document has no such picture
         notes.append(f"{len(miss)} image(s) were not included because the file does not exist: {', '.join(miss)}")
+    if renamed:
+        notes.append(f"{renamed} existed before this task and was kept; this document was saved as {rel}. Use {rel} "
+                     "in the answer")
     if res.status == "FAILED":  # measured workbook errors only (error values, formulas to missing sheets)
         notes.append("the workbook has errors: " + "; ".join(problems[:4]))
     for f in res.findings:

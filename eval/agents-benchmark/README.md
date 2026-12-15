@@ -13,7 +13,8 @@ run one after another on each task; round 3 (`r3`, 2026-12-12) has 20 tasks no f
 - **Findings:** what each round found and how it was fixed, in English and Turkish:
   [FINDINGS.md](FINDINGS.md) (rounds 1-2, items 1-35), [FINDINGS2.md](FINDINGS2.md) (round 2 with five agents),
   [FINDINGS3.md](FINDINGS3.md) (round 3 and the final checks), [FINDINGS4.md](FINDINGS4.md) (research evidence,
-  prompt cache, background jobs; the `f4` suite). The `f4` runs of 2026-12-12 / 13 show AI IQ 300 1.3.1: they ran on
+  prompt cache, background jobs; the `f4` suite), [FINDINGS5.md](FINDINGS5.md) (coding agents as the main model:
+  context, memory, token accounting, the native CLI comparison, setup wizard and module manager). The `f4` runs of 2026-12-12 / 13 show AI IQ 300 1.3.1: they ran on
   the development code that became v1.3.2, before the version number was raised
 
 ## Run it

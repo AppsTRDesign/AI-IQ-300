@@ -3259,9 +3259,8 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                             # only files still on disk: a deleted stray copy is no file this task made
                             files = [f for f in dict.fromkeys(ctx.files_changed)
                                      if (Path(f) if Path(f).is_absolute() else root / f).exists()]
-                            _memory.log_event(project["id"] if project else None, " ".join(clean_text.split())[:140]
-                                              + (f" → {len(files)} " + ("dosya" if lang == "tr" else "files")
-                                                 + (": " + ", ".join(files[:5]) if files else "") if files else "")
+                            _memory.log_event(project["id"] if project else None,
+                                              _workmem.task_note(clean_text, answer, files, lang)
                                               + (" [factory]" if run.factory else ""), lang,
                                               session_id=None if project else session["id"])
                     except Exception:  # noqa: BLE001 - memory never breaks a task
