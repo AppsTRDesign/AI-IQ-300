@@ -367,6 +367,29 @@ Durum işaretleri / status: `[x]` otomatik kontrol + canlı doğrulama tamam · 
   - [x] make_doc xlsx (E7) ve Java 8 (E6) düzeltildi; dosyası olmayan sohbette çalışma belleğinin boş dönmesi doğru
     davranış (gösterecek dosya yok).
 
+- [x] **E13. Kullanıcı bildirimi: ETA / indirme senkron değil** / wizard ETA and download out of sync
+  - Kök neden: `netstat -e` 32 bit sayaç (bu makinede 2,96 GB'tan başlıyordu); 600 MB Docker indirmesinde 4,29 GB'ı geçince
+    fark eksiye düştü, `max(0, …)` 0 yaptı: "0 MB / 600 MB", hız "—". winget yüzde yazmadığı için adım kesri 0'da kaldı.
+    Çözüm: örnek örnek toplama (başa sarma +2^32), adımın aldığı bayt kesre (en çok %90) ve kalan bayta katılıyor.
+    Ölçüm: sahte sayaçla 4,0→4,2→0,1→0,4 GB dizisi 694,97 MB verdi (doğru).
+- [x] **E14. Kullanıcı bildirimi: kodlama ajanları kurulu iken "kapalı · 150 MB"** / coding agents shown as missing
+  - Kök neden: `agents` öğesinin durum denetimi yoktu. Çözüm: `installer.agents_here()` (dosya denetimi), katalog ve
+    `installed_modules`. Ölçüm: `--status-json` bu makinede `agents` kurulu, 0 MB.
+- [x] **E15. Kullanıcı bildirimi: port 8300 doluyken başlat; kurulum konsolu kapanmıyor** / start with 8300 taken; console stays
+  - Çözüm: başlatıcı `data/app_control.json` (PID, port, anahtar) yazar; yeni başlatma eski uygulamaya
+    `POST /api/app/quit` (127.0.0.1 + anahtar) gönderir, 20 sn içinde kapanmazsa PID ile kapatır; dosyası olmayan eski
+    sürüm `/api/health` yanıtı + portu dinleyen PID ile tanınır. Başka program: dokunulmaz, ileti. Ölçüm (geçici veri,
+    port 8253): ikinci başlatma ilkini düzgün kapattı (shutdown complete), yerine açıldı; yanlış / eksik anahtar 403.
+    `install.bat` sihirbaz 0 ile bitince 10 döner ve "tuşa basın" beklemeden kapanır.
+
+- [x] **E16. Kullanıcı bildirimi: yönetici yalnız seçileni kurmuyor, baştan denetleyip kuruyor** / manager re-ran everything
+  - Kök neden: sayfa yönetici kipinde kurulu modülleri de seçili gönderiyordu; özet yalnız yeniyi gösterdiği hâlde plan
+    hepsini çalıştırıyordu. Çözüm: sunucu yönetici kipinde kurulu modülleri plandan çıkarıyor; sayfada kurulu modüller
+    kilitli. Ölçüm (`build_plan`, kurmadan): ajan eklemek önce 13 adım, şimdi yalnız yeni modülün adımı.
+  - [ ] Sorun: modül kaldırma yok (işaret kaldırmak hiçbir şey silmiyordu). Çözüm önerisi: modül başına kaldırma adımı
+    (veri klasöründekiler: ses paketleri, llama.cpp, PHP; paketler: ffmpeg, ajanlar, Docker winget/npm ile); WSL Ubuntu ve
+    Android SDK yalnız açık onayla (kullanıcı verisi / MariaDB içerir).
+
 ## C. Optimizasyon öncesi referanslar (Plan §16, korunuyor)
 
 | Görev | Input | Cached | Output | Not |

@@ -19,6 +19,7 @@ set "rc=%errorlevel%"
 :endsetup
 popd
 :finish
+if "%rc%"=="10" exit /b 0
 echo.
 if "%rc%"=="0" (
   echo [OK] Islem basariyla tamamlandi / Completed successfully.
@@ -172,6 +173,7 @@ function Start-Setup {
     if ($wizard) {
         Write-Host (Message 'Kurulum sihirbazi aciliyor...' 'Opening the setup wizard...')
         & $script:pythonExe -X utf8 installer.py --wizard
+        if ($LASTEXITCODE -eq 0) { exit 10 }  # the wizard finished or was closed: no "press a key" window left behind
     } else {
         & $script:pythonExe -X utf8 installer.py
     }

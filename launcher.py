@@ -32,9 +32,14 @@ def ui_lang() -> str:
 
 LANG = ui_lang()
 TXT = {"tr": {"ready": "Hazır", "open": "Tarayıcıda aç", "data": "Veri klasörü", "stop": "Durdurmak için Ctrl+C",
-              "log": "Kayıt", "quiet": "(sık yoklamalar gizli; tümü için: run.bat --verbose)"},
+              "log": "Kayıt", "quiet": "(sık yoklamalar gizli; tümü için: run.bat --verbose)",
+              "old": "Açık olan eski AI IQ 300 kapatılıyor",
+              "busy": "Port {port} başka bir program tarafından kullanılıyor. O programı kapatın ya da "
+                      "başka bir port seçin: run.bat 8310"},
        "en": {"ready": "Ready", "open": "Open in the browser", "data": "Data folder", "stop": "Press Ctrl+C to stop",
-              "log": "Log", "quiet": "(frequent polling hidden; everything: run.bat --verbose)"}}[LANG]
+              "log": "Log", "quiet": "(frequent polling hidden; everything: run.bat --verbose)",
+              "old": "Closing the older AI IQ 300 that is still open",
+              "busy": "Port {port} is used by another program. Close it or pick another port: run.bat 8310"}}[LANG]
 
 # Requests that come every few seconds (health, active run, static files): hidden in the normal log
 QUIET = re.compile(r'"(?:GET|HEAD) (?:/api/models/health|/api/sessions/[^/ ]+/active|/api/health|/assets/|/favicon|'
@@ -100,6 +105,93 @@ def open_when_ready(url: str, port: int, host: str = "127.0.0.1", limit: float =
     webbrowser.open(url)  # very slow start: open anyway, the page retries by itself
 
 
+def port_busy(host: str, port: int) -> bool:
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.5)
+        return s.connect_ex(("127.0.0.1" if host in ("0.0.0.0", "::", "") else host, port)) == 0
+
+
+def control_file() -> Path:
+    return Path(os.environ.get("AIIQ_DATA") or ROOT / "data") / "app_control.json"
+
+
+def older_app_pid(port: int) -> int | None:
+    """The PID listening on this port, only when /api/health there answers as AI IQ 300; None for any other program."""
+    import json
+    import subprocess
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=3) as r:
+            body = json.loads(r.read().decode("utf-8"))
+        if not (body.get("ok") and "install_profile" in body and "processes" in body):
+            return None
+        if os.name == "nt":
+            out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, timeout=8).stdout
+            for line in out.splitlines():
+                cols = line.split()
+                if len(cols) >= 5 and cols[1].endswith(f":{port}") and cols[3].upper() in ("LISTENING", "DINLEME"):
+                    return int(cols[4])
+            return None
+        out = subprocess.run(["lsof", "-t", "-sTCP:LISTEN", f"-iTCP:{port}"], capture_output=True, text=True, timeout=8).stdout
+        return int(out.split()[0]) if out.split() else None
+    except Exception:  # noqa: BLE001 - no answer, not ours, or no netstat / lsof: leave the port alone
+        return None
+
+
+def close_old(host: str, port: int) -> bool:
+    """An older AI IQ 300 on this port (from this data folder) is asked to stop, then stopped by its PID; anything
+    else on the port is left alone. True when the port is free."""
+    import json
+    import subprocess
+    import urllib.request
+    if not port_busy(host, port):
+        return True
+    try:
+        ctl = json.loads(control_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        ctl = {}
+    if ctl.get("port") != port or not ctl.get("pid"):
+        ctl = {"pid": older_app_pid(port), "port": port}  # an AI IQ 300 from before app_control.json (v1.4.1 and older)
+        if not ctl["pid"]:
+            return False
+    print(f"  {TXT['old']} (PID {ctl['pid']})", flush=True)
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/app/quit", data=b"{}", method="POST",
+                                     headers={"X-AIIQ-Control": ctl.get("token", ""), "Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=5).read()
+    except Exception:  # noqa: BLE001 - an app too old for /api/app/quit or one that does not answer: its PID below
+        pass
+    end = time.time() + (20 if ctl.get("token") else 0)  # no token: an older app without /api/app/quit
+    while time.time() < end and port_busy(host, port):
+        time.sleep(0.5)
+    if port_busy(host, port):  # still there: stop that process (it is the one our control file names)
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(int(ctl["pid"])), "/T", "/F"], capture_output=True)
+        else:
+            try:
+                os.kill(int(ctl["pid"]), 15)
+            except OSError:
+                pass
+        end = time.time() + 10
+        while time.time() < end and port_busy(host, port):
+            time.sleep(0.5)
+    return not port_busy(host, port)
+
+
+def write_control(port: int) -> None:
+    import json
+    import secrets
+    token = secrets.token_urlsafe(24)
+    os.environ["AIIQ_CONTROL_TOKEN"] = token
+    try:
+        f = control_file()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"pid": os.getpid(), "port": port, "token": token}), encoding="utf-8")
+    except OSError:
+        pass
+
+
 def main() -> None:
     for s in (sys.stdout, sys.stderr):  # Windows consoles (cp1254 / cp437) cannot print every log line's symbols
         try:
@@ -112,6 +204,10 @@ def main() -> None:
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--verbose", action="store_true", help="Log every request, also the frequent polling")
     args = parser.parse_args()
+    if not close_old(args.host, args.port):
+        print(f"{C['re']}  {TXT['busy'].format(port=args.port)}{C['r']}", flush=True)
+        sys.exit(3)
+    write_control(args.port)
 
     import uvicorn
 

@@ -1442,7 +1442,21 @@ def detect() -> dict:
             "docker_left": nt and not docker and (Path(os.environ.get("APPDATA", "")) / "Docker").is_dir(),
             "java_env": java_env, "mobile": mobile_check() if nt else {},
             "voices": any((data / "tts/piper").glob("*.onnx")), "tts": marked,
-            "llamacpp": (data / "bin/llama.cpp/llama-server.exe").is_file()}
+            "llamacpp": (data / "bin/llama.cpp/llama-server.exe").is_file(), "agents": agents_here()}
+
+
+def agents_here() -> list[str]:
+    """The coding agents (Codex CLI, Claude Code, Antigravity CLI) found on this computer: a file check, no run."""
+    found = []
+    for name, cmd, wid, _ in AGENTS:
+        for path in cli_candidates(cmd, wid):
+            try:
+                if path.is_file():
+                    found.append(name)
+                    break
+            except OSError:
+                continue
+    return found
 
 
 def _legacy(mods: set[str], names: list[str]) -> tuple[set[str], bool]:

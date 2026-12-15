@@ -60,16 +60,23 @@ def rx_bytes() -> int | None:
 
 
 class Meter:
-    """Bytes downloaded since start() and the speed over the last ~8 s."""
+    """Bytes downloaded since start() and the speed over the last ~8 s.
+
+    The counters are summed sample by sample: Windows `netstat -e` gives a 32-bit counter that starts again at 0 after
+    4.29 GB (a 600 MB Docker download on a machine at 3 GB showed "0 MB" and no speed for the whole step)."""
+
+    WRAP = 2 ** 32
 
     def __init__(self) -> None:
         self.base = None
+        self.last = None
         self.now = 0
         self.samples: list[tuple[float, int]] = []
         self.on = False
 
     def start(self) -> None:
-        self.base = rx_bytes()
+        self.base = self.last = rx_bytes()
+        self.now = 0
         self.samples = [(time.monotonic(), 0)]
         self.on = self.base is not None
         if self.on:
@@ -79,9 +86,13 @@ class Meter:
         while self.on:
             time.sleep(1)
             v = rx_bytes()
-            if v is None or self.base is None:
+            if v is None or self.last is None:
                 continue
-            self.now = max(0, v - self.base)
+            step = v - self.last
+            if step < 0:  # a 32-bit counter went round; a reset adapter (step far below -WRAP/2) adds nothing
+                step = step + self.WRAP if self.last < self.WRAP and -step > self.WRAP // 2 else 0
+            self.last = v
+            self.now += step
             self.samples.append((time.monotonic(), self.now))
             self.samples = [s for s in self.samples if s[0] >= time.monotonic() - 8]
 
@@ -107,6 +118,8 @@ class Run:
         self.t1 = 0.0
         self.total_mb = 0.0
         self.log_file = ""
+        self.step_key = ""  # the step the byte mark below belongs to
+        self.step_mark = 0  # meter bytes when that step started
 
 
 def make_ui(I, run: Run):  # noqa: N803 - the installer module
@@ -208,21 +221,30 @@ def progress(I, run: Run) -> dict:  # noqa: N803
         now = time.monotonic()
         active = [s for s in steps if s.state != "skip"] or steps
         cur = ui.cur
+        if cur and run.step_key != cur.key:
+            run.step_key, run.step_mark = cur.key, run.meter.now
+        step_mb_got = (run.meter.now - run.step_mark) / 1e6 if cur else 0.0
+        cur_mb = run.mb.get(cur.key, 0) if cur else 0
+        # winget / npm often print no percentage: a download step then moves with the bytes it has received
+        # (up to 90 %, the rest is the install itself)
+        sub = ui.sub if cur else 0.0
+        if cur and cur_mb >= 5 and step_mb_got > 0.5:
+            sub = max(sub, min(0.9, step_mb_got / cur_mb * 0.9))
         total_w = sum(s.weight for s in active) or 1
         done_w = sum(s.weight for s in active if s.state in ("ok", "warn", "fail"))
-        frac = (done_w + (cur.weight * ui.sub if cur else 0)) / total_w
+        frac = (done_w + (cur.weight * sub if cur else 0)) / total_w
         elapsed_step = now - ui.cur_t if cur else 0
-        left = I.UI.remaining(elapsed_step, ui.sub, cur.weight) if cur else 0
+        left = I.UI.remaining(elapsed_step, sub, cur.weight) if cur else 0
         future = sum(s.weight for s in active if s.state == "wait" and s is not cur)
         eta_w = None if left is None else left + future
         got_mb = run.meter.now / 1e6
         speed = run.meter.speed()
         done_mb = sum(run.mb.get(s.key, 0) for s in active if s.state in ("ok", "warn"))
-        cur_mb = run.mb.get(cur.key, 0) if cur else 0
         total = max(run.total_mb, got_mb)
-        # bytes left: what the steps still to come bring, plus the unfinished part of the current step
+        # bytes left: what the steps still to come bring, plus what the current step has not received yet
+        cur_left = max(0.0, cur_mb - step_mb_got) if step_mb_got > 0.5 else cur_mb * (1 - (ui.part if ui.package else sub))
         bytes_left = max(0.0, sum(run.mb.get(s.key, 0) for s in active if s.state == "wait" and s is not cur)
-                         + max(0.0, cur_mb * (1 - (ui.part if ui.package else ui.sub))))
+                         + max(0.0, cur_left))
         eta_b = bytes_left * 1e6 / speed if speed > 50_000 else None
         eta = max(x for x in (eta_w, eta_b) if x is not None) if (eta_w is not None or eta_b is not None) else None
         if run.state != "running":
@@ -232,7 +254,8 @@ def progress(I, run: Run) -> dict:  # noqa: N803
             "eta": None if eta is None else round(eta), "downloaded_mb": round(got_mb, 1),
             "total_mb": round(total, 1), "done_mb": round(done_mb, 1), "speed_mbs": round(speed / 1e6, 2),
             "measured": run.meter.base is not None,
-            "current": None if not cur else {"key": cur.key, "title": I.tr(cur.key), "sub": round(ui.sub, 4),
+            "current": None if not cur else {"key": cur.key, "title": I.tr(cur.key), "sub": round(sub, 4),
+                                            "got_mb": round(step_mb_got, 1), "mb": round(cur_mb),
                                             "part": round(ui.part, 4), "item": ui.item, "package": ui.package,
                                             "last": ui.last[:240], "eta": None if left is None else round(left)},
             "steps": [{"key": s.key, "title": I.tr(s.key), "state": s.state, "note": s.note, "secs": round(s.secs),
@@ -304,7 +327,7 @@ def installed_modules(info: dict, names: list[str]) -> set[str]:
                     ("searxng", info.get("searxng")), ("docker", info.get("docker")), ("java.env", info.get("java_env")),
                     ("voices", info.get("voices")), ("llamacpp", info.get("llamacpp")), ("ffmpeg", info.get("ffmpeg")),
                     ("mobile.sdk", mob.get("sdk_found") and mob.get("jdk")), ("mobile.emulator", mob.get("images")),
-                    ("mobile.maestro", mob.get("maestro"))):
+                    ("mobile.maestro", mob.get("maestro")), ("agents", info.get("agents"))):
         if ok:
             have.add(key)
     have |= {f"tts.{n}" for n in (info.get("tts") or set())}
@@ -384,6 +407,8 @@ def serve(I, manage: bool = False, open_window: bool = True) -> int:  # noqa: N8
                 st = cache.get("state") or catalog_state(I, manage)
                 known = {it["id"] for g in st["groups"] for it in g["items"]}
                 chosen = {m for m in body.get("modules") or [] if m in known} | {"core", "deps"}
+                if manage:  # the manager installs only what is new: installed modules are not checked or run again
+                    chosen = {m for m in chosen if m not in st["installed"]} | {"core", "deps"}
                 profile = body.get("profile") if body.get("profile") in I.PROFILE_ORDER else "ultimate"
                 if body.get("lang") in ("tr", "en"):
                     I.LANG = body["lang"]

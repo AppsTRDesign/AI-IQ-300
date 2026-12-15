@@ -135,7 +135,12 @@ def build(lang: str, names: list[str], packs: dict, info: dict) -> list[Group]:
                                       *tts_items], open=False),
         Group("tools", t("g_tools"), [Item("llamacpp", t("llamacpp"), t("llamacpp_d"), 0 if info.get("llamacpp") else 25, 0.3,
                                            note=have(info.get("llamacpp"))),
-                                      Item("agents", t("agents"), t("agents_d"), 150, 2)]),
+                                      Item("agents", t("agents"), t("agents_d"),
+                                           max(0, 3 - len(info.get("agents") or ())) * 50,
+                                           0.2 if len(info.get("agents") or ()) >= 3 else 2,
+                                           note=(t("found") if len(info.get("agents") or ()) >= 3
+                                                 else t("partial") if info.get("agents") else "")
+                                           + (" · " + ", ".join(info["agents"]) if info.get("agents") else ""))]),
     ]
 
 

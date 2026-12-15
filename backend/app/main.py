@@ -459,6 +459,21 @@ def modules_status(fresh: bool = False):
     return data
 
 
+@app.post("/api/app/quit")
+def app_quit(request: Request):
+    """Stops this app (the next run.bat closes an older one that still holds the port). 127.0.0.1 only, and only with
+    the token launcher.py wrote into data/app_control.json, so a web page cannot stop the app."""
+    import secrets
+    import signal
+    host = request.client.host if request.client else ""
+    token = os.environ.get("AIIQ_CONTROL_TOKEN", "")
+    if host not in ("127.0.0.1", "::1", "localhost") or not token \
+            or not secrets.compare_digest(request.headers.get("x-aiiq-control", ""), token):
+        raise HTTPException(403, "local launcher only")
+    threading.Thread(target=lambda: (time.sleep(0.3), signal.raise_signal(signal.SIGINT)), daemon=True).start()
+    return {"ok": True, "pid": os.getpid()}
+
+
 @app.post("/api/modules/manager")
 def modules_manager(request: Request):
     """Starts the setup wizard in manager mode (127.0.0.1 only) and returns its address; the page opens it."""

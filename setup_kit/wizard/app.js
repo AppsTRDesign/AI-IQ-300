@@ -54,7 +54,7 @@
 
   function toggle(id, on) {
     const it = byId(id);
-    if (!it || it.locked) return;
+    if (!it || it.locked || (MANAGE && installed(id))) return;
     if (on) {
       chosen.add(id);
       (it.needs || []).forEach((n) => chosen.add(n));
@@ -110,7 +110,8 @@
             it.tier === "gpu" && !S.nvidia_gb ? `<span class="badge warn">${esc(t("gpu_only"))}</span>` : "",
             (it.needs || []).length ? `<span class="badge">${esc(t("needs", { x: it.needs.map((n) => title(byId(n) || { id: n })).join(", ") }))}</span>` : "",
           ].join("");
-          return `<label class="item ${it.locked ? "locked" : ""}"><input type="checkbox" data-mod="${esc(it.id)}" ${on ? "checked" : ""} ${it.locked ? "disabled" : ""}>
+          const fixed = it.locked || (MANAGE && have);  // the manager adds; it does not remove (no uninstall yet)
+          return `<label class="item ${fixed ? "locked" : ""}"><input type="checkbox" data-mod="${esc(it.id)}" ${on || fixed ? "checked" : ""} ${fixed ? "disabled" : ""}>
             <div class="txt"><div class="t">${esc(title(it))} ${badges}</div><div class="d">${esc(desc(it))}</div></div>
             <div class="size">${have || !it.mb ? "—" : size(it.mb)}</div></label>`;
         }).join("");
