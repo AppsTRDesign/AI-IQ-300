@@ -2972,9 +2972,9 @@
   "sx_cat_cargo": "Parcel 跟踪",
   "sx_cat_wikimedia": "维基媒体",
   "svc_app_down": "无法到达 AI IQ 300 服务器( 应用程序已关闭或重新启动) 。 不是服务本身 : 一旦应用程序启动, 请再试一次 。",
-  "rc_tunnel_checking": "地址已收到; DNS 正在扩散, 请检查答案... 等它准备好后, 将会被告知 。",
+  "rc_tunnel_checking": "已收到地址；Cloudflare 正在发布该名称，正在检查能否访问… 新名称有时需要 4–8 分钟；准备好后会通知您。",
   "rc_tunnel_ready": "地道已就绪:地址现在也从手机上打开.",
-  "rc_tunnel_unverified": "隧道地址在2.5分钟内无法核实;如果无法打开,请稍稍等待并重试,或者关闭隧道并打开.",
+  "rc_tunnel_unverified": "Cloudflare 尚未发布此名称，地址可能还打不开。检查会在后台继续，一旦可以访问会立即通知您；请不要关闭再打开隧道（等待会重新开始）。",
   "auth_ok_title": "签名完成",
   "auth_fail_title": "签名未完成",
   "auth_close_in": "此标签关闭于 {s} 秒数。",
@@ -3031,5 +3031,10 @@
   "mod_agent_agy": "Antigravity CLI (谷歌声)",
   "mod_agent_agy_d": "一个用你的Google账户运行的编码代理商.",
   "mod_bundled": "带着它来 {a} 应用",
-  "mod_bundled_why": "它从里面进来了 {a} 桌面应用程序; 而 {a} 已安装模块管理器,无法删除。"
+  "mod_bundled_why": "它从里面进来了 {a} 桌面应用程序; 而 {a} 已安装模块管理器,无法删除。",
+  "rc_tunnel_waited": "已等待 {t}",
+  "rc_tunnel_renewed": "第一个名称一直未发布；已获取新的隧道地址。",
+  "ext_login_manual": "使用代码登录",
+  "ext_login_manual_hint": "该标签页由 {name} 自己打开；完成后关闭它，结果会显示在这里。若希望在应用自己的标签页中完成登录，请使用代码登录。",
+  "ext_login_manual_steps": "在打开的标签页中登录 {name}，复制页面给出的代码并粘贴到下方。之后该标签页会转到应用的结果页面。"
 }

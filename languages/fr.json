@@ -2972,9 +2972,9 @@
   "sx_cat_cargo": "Suivi des parcelles",
   "sx_cat_wikimedia": "Wikimedia",
   "svc_app_down": "Impossible d'atteindre le AI IQ 300 serveur (l'application est fermée ou redémarrée). Pas le service lui-même : essayez à nouveau une fois l'application mise en place.",
-  "rc_tunnel_checking": "Adresse reçue; DNS se répand, en vérifiant les réponses... On vous dira quand il sera prêt.",
+  "rc_tunnel_checking": "Adresse reçue ; Cloudflare publie le nom, vérification de l'accès… Les nouveaux noms prennent parfois 4 à 8 minutes ; vous serez prévenu dès qu'il est prêt.",
   "rc_tunnel_ready": "Le tunnel est prêt : l'adresse s'ouvre depuis le téléphone.",
-  "rc_tunnel_unverified": "L'adresse du tunnel n'a pas pu être vérifiée en 2,5 minutes; si elle ne s'ouvre pas, attendez un peu et réessayez, ou éteignez le tunnel.",
+  "rc_tunnel_unverified": "Cloudflare n'a pas encore publié ce nom, l'adresse peut ne pas s'ouvrir. La vérification continue en arrière-plan et vous serez prévenu dès qu'elle s'ouvre ; n'éteignez pas et ne rallumez pas le tunnel (l'attente recommencerait).",
   "auth_ok_title": "Inscription terminée",
   "auth_fail_title": "L'inscription n'a pas fini",
   "auth_close_in": "Cet onglet se termine dans {s} secondes.",
@@ -3031,5 +3031,10 @@
   "mod_agent_agy": "Antigravity CLI (Google)",
   "mod_agent_agy_d": "Un agent de codage qui fonctionne avec votre compte Google.",
   "mod_bundled": "vient avec le {a} app",
-  "mod_bundled_why": "Il vient à l'intérieur du {a} application de bureau; pendant {a} est installé le gestionnaire de module ne peut pas le supprimer."
+  "mod_bundled_why": "Il vient à l'intérieur du {a} application de bureau; pendant {a} est installé le gestionnaire de module ne peut pas le supprimer.",
+  "rc_tunnel_waited": "en attente depuis {t}",
+  "rc_tunnel_renewed": "Le premier nom n'a jamais été publié ; une nouvelle adresse de tunnel a été obtenue.",
+  "ext_login_manual": "Se connecter avec un code",
+  "ext_login_manual_hint": "{name} a ouvert cet onglet lui-même ; fermez-le une fois terminé, le résultat s'affichera ici. Pour terminer la connexion dans l'onglet de l'application, connectez-vous avec un code.",
+  "ext_login_manual_steps": "Connectez-vous à {name} dans l'onglet ouvert, copiez le code affiché et collez-le ci-dessous. L'onglet passe ensuite à la page de résultat de l'application."
 }

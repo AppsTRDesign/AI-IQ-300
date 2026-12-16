@@ -3388,6 +3388,7 @@ async def external_agents_test(body: ExternalTest):
 class ExternalLogin(BaseModel):
     agent: str
     remote: bool = False  # the page asking is on another device (phone, another computer)
+    manual: bool = False  # sign in with a code: the app opens the link itself, so its tab ends on the app's page
 
 
 @app.post("/api/external-agents/login")
@@ -3396,7 +3397,8 @@ async def external_agents_login(body: ExternalLogin, request: Request):
     from . import external_agents
     if body.agent not in external_agents.AGENTS:
         raise HTTPException(404, "unknown agent")
-    return await external_agents.login_start(body.agent, body.remote or bool(request.scope.get("aiiq_remote")))
+    return await external_agents.login_start(body.agent, body.remote or bool(request.scope.get("aiiq_remote")),
+                                             manual=body.manual)
 
 
 @app.get("/api/external-agents/login/{lid}")

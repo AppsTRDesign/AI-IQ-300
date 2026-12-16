@@ -2972,9 +2972,9 @@
   "sx_cat_cargo": "Seguimento de parcels",
   "sx_cat_wikimedia": "Wikimedia",
   "svc_app_down": "Não foi possível alcançar o AI IQ 300 servidor (o aplicativo está fechado ou reiniciando). Não o próprio serviço: tente novamente uma vez que o aplicativo está acima.",
-  "rc_tunnel_checking": "Endereço recebido; DNS está se espalhando, verificando as respostas... Você será informado quando estiver pronto.",
+  "rc_tunnel_checking": "Endereço recebido; a Cloudflare está publicando o nome, verificando o acesso… Nomes novos às vezes levam 4–8 minutos; você será avisado quando estiver pronto.",
   "rc_tunnel_ready": "O túnel está pronto: o endereço agora abre do telefone também.",
-  "rc_tunnel_unverified": "O endereço do túnel não pôde ser verificado em 2,5 minutos; se ele não abrir, espere um pouco e tente novamente, ou desligue o túnel e ligue.",
+  "rc_tunnel_unverified": "A Cloudflare ainda não publicou este nome, então o endereço pode não abrir. A verificação continua em segundo plano e você será avisado assim que abrir; não desligue e ligue o túnel (a espera recomeça).",
   "auth_ok_title": "Inscrição completa",
   "auth_fail_title": "O registo não terminou",
   "auth_close_in": "Esta página fecha em {s} segundos.",
@@ -3031,5 +3031,10 @@
   "mod_agent_agy": "Antigravity CLI (Google)",
   "mod_agent_agy_d": "Um agente de codificação que funciona com a sua conta Google.",
   "mod_bundled": "vem com o {a} app",
-  "mod_bundled_why": "Vem dentro do {a} app desktop; enquanto {a} é instalado o gerenciador de módulos não pode removê-lo."
+  "mod_bundled_why": "Vem dentro do {a} app desktop; enquanto {a} é instalado o gerenciador de módulos não pode removê-lo.",
+  "rc_tunnel_waited": "aguardando há {t}",
+  "rc_tunnel_renewed": "O primeiro nome nunca foi publicado; um novo endereço de túnel foi obtido.",
+  "ext_login_manual": "Entrar com um código",
+  "ext_login_manual_hint": "{name} abriu essa aba sozinho; feche-a quando terminar e o resultado aparecerá aqui. Para concluir o login na aba do próprio app, entre com um código.",
+  "ext_login_manual_steps": "Entre no {name} na aba que abriu, copie o código que a página mostra e cole abaixo. Depois a aba vai para a página de resultado do app."
 }

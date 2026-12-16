@@ -392,6 +392,22 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
     lane = caller.pop("lane", "main")
     retired_retry = caller.pop("_retired_retry", False)  # already the successor of a retired model: no second hop
     opts = dict(caller)
+    from .. import external_agents
+    if ext := external_agents.main_agent(model_id):
+        # Codex CLI / Claude Code / Antigravity CLI picked for a side call (a workflow drafted from a sentence, a
+        # workflow step, a summary, a helper or planner model): one read-only run of the program itself. They are no
+        # API provider, so this router had none for them ("Unknown provider: claude-code", 2026-12-16). A chat turn
+        # with them never comes here (agents/external_main.py), and the app's tool schemas do not apply to them.
+        try:
+            res = await external_agents.ask(ext[0], ext[1], messages, cancel)
+        except RuntimeError as e:
+            raise ProviderError("cli_error", str(e)) from None
+        u = res.get("usage") or {}
+        yield {"type": "text", "text": res["text"]}
+        yield {"type": "usage", "input": u.get("input_tokens") or u.get("prompt_tokens") or 0,
+               "output": u.get("output_tokens") or u.get("completion_tokens") or 0}
+        yield {"type": "done"}
+        return
     pname, model = split_model_id(model_id)
     if "num_ctx" not in opts and (n := load_settings()["context"]["num_ctx"].get(model_id)):
         opts["num_ctx"] = n

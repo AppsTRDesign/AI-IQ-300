@@ -234,6 +234,9 @@ class _State:
     tunnel_url = ""  # published only once the address really answers (see _tunnel_verify)
     tunnel_pending = ""  # the address cloudflared printed, still being checked
     tunnel_error = ""
+    tunnel_since = 0.0  # when this tunnel's address came (the page shows how long the check has run)
+    tunnel_ok_at = 0.0
+    tunnel_renewed = False  # one new quick tunnel per start when Cloudflare never publishes the first name
     awake: threading.Event | None = None
 
 
@@ -301,8 +304,9 @@ def cloudflared() -> str | None:
 TUNNEL_RX = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 
 
-async def tunnel_start() -> None:
+async def tunnel_start(renew: bool = False) -> None:
     await tunnel_stop()
+    S.tunnel_renewed = renew
     exe = cloudflared()
     if not exe:
         S.tunnel_error = "cloudflared_missing"
@@ -321,7 +325,7 @@ async def tunnel_start() -> None:
             if not line:
                 break
             if not S.tunnel_pending and (m := TUNNEL_RX.search(line.decode("utf-8", "replace"))):
-                S.tunnel_pending = m.group(0)
+                S.tunnel_pending, S.tunnel_since = m.group(0), time.time()
                 asyncio.create_task(_tunnel_verify(proc, S.tunnel_pending))
         if S.tunnel is proc:  # cloudflared ended by itself: no stale address stays on the page or in callbacks
             S.tunnel, S.tunnel_url, S.tunnel_pending, S.tunnel_error = None, "", "", "tunnel_failed"
@@ -333,43 +337,61 @@ async def tunnel_start() -> None:
         await asyncio.sleep(0.5)
 
 
-TUNNEL_VERIFY_SECONDS = 150
+TUNNEL_VERIFY_SECONDS = 150  # then the address is shown, marked as not yet verified, and checking goes on
+TUNNEL_CHECK_SECONDS = 20 * 60  # how long the check goes on in the background
+TUNNEL_RENEW_SECONDS = 10 * 60  # still no DNS record: one new quick tunnel (a new name, so the wait starts again)
 
 
 async def _tunnel_verify(proc, url: str) -> None:
-    """2026-12-15: the address cloudflared prints is not reachable at once - its DNS name is published a little
-    later, and a browser that asked too early got DNS_PROBE_FINISHED_NXDOMAIN (and Windows then caches that "no such
-    name" for a while). The address is shown, put in the pairing QR and used for sign-in callbacks only after
-    1) Cloudflare's own DNS-over-HTTPS knows the name (asking it leaves this computer's DNS cache alone), then
-    2) a request through the system's DNS reaches this app over the tunnel. After TUNNEL_VERIFY_SECONDS it is shown
-    anyway, marked as not verified."""
+    """2026-12-15: the address cloudflared prints is not reachable at once - its DNS name is published later, and a
+    browser that asked too early got DNS_PROBE_FINISHED_NXDOMAIN (and Windows then caches that "no such name").
+    The address is shown, put in the pairing QR and used for sign-in callbacks only once
+    1) Cloudflare's own DNS-over-HTTPS knows the name, and
+    2) a request reaches this app over the tunnel. It goes to the address DoH gave, with the name in TLS (SNI) and the
+       Host header, so this computer's DNS cache - which may still hold the early "no such name" - plays no part.
+    2026-12-16 ("it used to come up later, now it never does"): Cloudflare publishes new quick-tunnel names only
+    after 4-8 minutes these days (cloudflared issue #1835). The check no longer ends at 2.5 minutes: from then on the
+    address is shown as "not verified yet" and the check goes on for TUNNEL_CHECK_SECONDS, turning it into a verified
+    address by itself. A name with no DNS record after TUNNEL_RENEW_SECONDS gets one new tunnel (some never resolve)."""
     import httpx
     host = url.split("//", 1)[1].strip("/")
-    t_end = time.monotonic() + TUNNEL_VERIFY_SECONDS
-    resolved = False
-    doh_fails = 0
+    t0 = time.monotonic()
+    ip = ""
+    doh_fails = doh_turn = 0
     async with httpx.AsyncClient(timeout=8, follow_redirects=False) as c:
-        while S.tunnel is proc and S.tunnel_pending == url and time.monotonic() < t_end:
-            if not resolved:
+        while S.tunnel is proc and S.tunnel_pending == url and time.monotonic() - t0 < TUNNEL_CHECK_SECONDS:
+            if not ip:
                 try:
-                    r = await c.get("https://cloudflare-dns.com/dns-query", params={"name": host, "type": "A"},
-                                    headers={"accept": "application/dns-json"})
-                    resolved = r.status_code == 200 and r.json().get("Status") == 0 and bool(r.json().get("Answer"))
-                except (httpx.HTTPError, ValueError):
+                    doh = ("https://cloudflare-dns.com/dns-query", "https://dns.google/resolve")[doh_turn % 2]
+                    doh_turn += 1  # two resolvers in turn: one that is slow to see the new name does not hold it up
+                    r = await c.get(doh, params={"name": host, "type": "A"}, headers={"accept": "application/dns-json"})
+                    d = r.json() if r.status_code == 200 else {}
+                    ip = next((a["data"] for a in d.get("Answer") or [] if a.get("type") == 1), "")                         if d.get("Status") == 0 else ""
+                except (httpx.HTTPError, ValueError, KeyError):
                     doh_fails += 1
-                    resolved = doh_fails >= 3  # DoH unreachable from here (blocked network): go on to the real check
-            if resolved:
+                    if doh_fails >= 3:  # DoH unreachable from here (blocked network): the system's DNS is all there is
+                        ip = "-"
+            if ip:
                 try:
-                    r = await c.get(f"{url}/")
+                    if ip == "-":
+                        r = await c.get(f"{url}/")
+                    else:
+                        r = await c.get(f"https://{ip}/", headers={"host": host}, extensions={"sni_hostname": host})
                     # 502/530 (and Cloudflare's 1033 page) mean the edge has no route to this app yet
                     if r.status_code not in (502, 503, 530) and "error code: 1033" not in r.text[:400]:
                         S.tunnel_url, S.tunnel_error = url, ""
+                        S.tunnel_ok_at = time.time()
                         return
                 except httpx.HTTPError:
                     pass
-            await asyncio.sleep(2)
-    if S.tunnel is proc and S.tunnel_pending == url and not S.tunnel_url:
-        S.tunnel_url, S.tunnel_error = url, "tunnel_unverified"
+            waited = time.monotonic() - t0
+            if waited >= TUNNEL_VERIFY_SECONDS and not S.tunnel_url:
+                S.tunnel_url, S.tunnel_error = url, "tunnel_unverified"  # shown; the check goes on
+            if not ip and waited >= TUNNEL_RENEW_SECONDS and not S.tunnel_renewed:
+                S.tunnel_renewed = True
+                asyncio.create_task(tunnel_start(renew=True))
+                return
+            await asyncio.sleep(3 if waited < 60 else 6)
 
 
 async def tunnel_stop() -> None:
@@ -406,6 +428,7 @@ def status() -> dict:
     c["tunnel"] = bool(c.get("tunnel") and c.get("enabled"))  # the tunnel only exists with remote control on
     return {**c, "running": running(), "error": S.error, "urls": urls, "tunnel_url": S.tunnel_url,
             "tunnel_checking": S.tunnel_pending if S.tunnel and not S.tunnel_url else "",
+            "tunnel_since": S.tunnel_since if S.tunnel_pending else 0, "tunnel_renewed": S.tunnel_renewed,
             "tunnel_error": S.tunnel_error, "cloudflared": bool(cloudflared()), "devices": devices(),
             "code": {"code": _CODE["code"], "expires": _CODE["expires"]} if _CODE.get("code") and time.time() < _CODE.get("expires", 0) else None}
 

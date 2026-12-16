@@ -18,7 +18,9 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
+import types
 from pathlib import Path
 
 from .cli_agents import EFFORT_LEVELS, REGISTRY  # one adapter per program: cli_agents/<program>.py
@@ -279,6 +281,85 @@ async def test(agent: str, model: str = "", effort: str = "") -> dict:
     return {"ok": ok, "ms": ms, "reply": reply[:200], "error": "" if ok else (out[-600:] or f"exit {code}")}
 
 
+def flatten(messages: list[dict]) -> str:
+    """A chat request as one prompt for a program that takes a single prompt (no roles of its own)."""
+    parts = []
+    for m in messages:
+        c = m.get("content")
+        if isinstance(c, list):  # content blocks: their text only
+            c = "\n".join(str(b.get("text") or "") for b in c if isinstance(b, dict))
+        c = str(c or "").strip()
+        if not c:
+            continue
+        role = m.get("role")
+        parts.append(c if role == "user" and len(messages) <= 2 else
+                     {"system": "[Instructions]", "assistant": "[Your earlier answer]", "tool": "[Tool result]"}
+                     .get(role, "[User]") + "\n" + c)
+    return "\n\n".join(parts)
+
+
+async def ask(agent: str, model: str, messages: list[dict], cancel: asyncio.Event | None = None,
+              timeout: float = 900) -> dict:
+    """One read-only, one-shot answer from Codex CLI / Claude Code / Antigravity CLI for the app's side calls that
+    are no chat turn of their own: a workflow drafted from a sentence, a workflow's model step, titles, summaries,
+    a helper model, a planner. Before (2026-12-16) these went to the API router, which has no such provider:
+    "Unknown provider: claude-code". Runs in an empty temporary folder; returns {"text", "usage"}; raises
+    RuntimeError with the program's own message when it fails."""
+    path = find(agent)
+    if not path:
+        raise RuntimeError(f"{NAMES.get(agent, agent)} was not found on this computer")
+    ad = REGISTRY[agent]
+    tmp = Path(tempfile.mkdtemp(prefix=f"aiiq_ask_{agent}_"))
+    out_file = str(tmp / "answer.txt")
+    prompt = flatten(messages)
+    if len(prompt) > MAX_PROMPT:  # Windows command lines end at 32K characters: the start (instructions) and the end
+        prompt = prompt[:MAX_PROMPT // 3] + "\n[...]\n" + prompt[-(MAX_PROMPT * 2 // 3 - 10):]
+    argv = build(agent, prompt, str(tmp), False, model, "", out_file, structured=True)
+    async with _ASK_SLOTS.setdefault(agent, asyncio.Semaphore(2)):  # a workflow fan-out does not burn the quota at once
+        return await _ask_run(agent, ad, argv, tmp, out_file, cancel, timeout)
+
+
+_ASK_SLOTS: dict[str, asyncio.Semaphore] = {}
+
+
+async def _ask_run(agent, ad, argv, tmp, out_file, cancel, timeout) -> dict:
+    proc = await asyncio.create_subprocess_exec(*argv, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
+                                                stderr=asyncio.subprocess.PIPE, cwd=str(tmp), env=child_env(agent),
+                                                limit=2 ** 24, creationflags=0x08000000 if os.name == "nt" else 0)
+    comm = asyncio.ensure_future(proc.communicate())
+    try:
+        t_end = time.monotonic() + timeout
+        while not comm.done():
+            if cancel and cancel.is_set():
+                raise asyncio.CancelledError
+            if time.monotonic() > t_end:
+                raise asyncio.TimeoutError
+            await asyncio.wait({comm}, timeout=0.5)
+        out, err = comm.result()
+    except (asyncio.TimeoutError, asyncio.CancelledError) as e:
+        if proc.returncode is None:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, creationflags=0x08000000)
+            else:
+                proc.kill()
+        comm.cancel()
+        shutil.rmtree(tmp, ignore_errors=True)
+        if isinstance(e, asyncio.CancelledError):
+            raise
+        raise RuntimeError(f"{NAMES[agent]} gave no answer within {int(timeout)} s") from None
+    acc: dict = {"text": "", "error": ""}
+    lines = []
+    for line in out.decode("utf-8", "replace").splitlines():
+        lines.append(line)
+        ad.sub_line(line.strip(), acc)
+    text = ad.sub_result(types.SimpleNamespace(tail=[ln for ln in lines if not ln.startswith("{")]), out_file, acc)
+    shutil.rmtree(tmp, ignore_errors=True)
+    if acc.get("error") or (proc.returncode and not acc.get("text")):
+        why = acc.get("error") or err.decode("utf-8", "replace").strip()[-400:] or f"exit {proc.returncode}"
+        raise RuntimeError(f"{NAMES[agent]}: {why}"[:600])
+    return {"text": text, "usage": acc.get("usage") or {}}
+
+
 # ---- As the chat's main model (agents/external_main.py) -------------------------------------------------------------
 MAIN_PIDS = {ad.pid: a for a, ad in REGISTRY.items()}
 PID_OF = {v: k for k, v in MAIN_PIDS.items()}
@@ -356,9 +437,14 @@ _URL = re.compile(r"https://\S+")
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
-async def login_start(agent: str, remote: bool) -> dict:
+async def login_start(agent: str, remote: bool, manual: bool = False) -> dict:
     """Starts the program's sign-in. On this computer the browser opens by itself; from a phone or another computer
-    (remote control, tunnel, local network) Codex uses a device code and Claude Code a code to paste back."""
+    (remote control, tunnel, local network) Codex uses a device code and Claude Code a code to paste back.
+    manual (2026-12-16): the same code flow on this computer. The programs open their own browser tab through Windows
+    (Antigravity: rundll32 url.dll, the BROWSER variable is not read), the app cannot move that tab, and it ended on
+    the program's English "Sign-in complete" page; with a code the app opens the link itself and the tab ends on the
+    app's own page."""
+    remote = remote or manual
     path = find(agent)
     if not path:
         return {"ok": False, "error": "not found"}
@@ -375,7 +461,7 @@ async def login_start(agent: str, remote: bool) -> dict:
     lid = os.urandom(6).hex()
     item = {"id": lid, "agent": agent, "state": "running", "url": "", "code": "",
             "paste": ad.login_paste(remote),
-            "remote": remote, "out": "", "proc": proc, "started": time.time()}
+            "remote": remote, "manual": manual, "out": "", "proc": proc, "started": time.time()}
     LOGINS[lid] = item
 
     async def pump():
@@ -404,7 +490,7 @@ async def login_start(agent: str, remote: bool) -> dict:
 
 def login_view(lid: str) -> dict:
     item = LOGINS.get(lid) or {}
-    return {k: item.get(k) for k in ("id", "agent", "state", "url", "code", "paste", "remote")} | (
+    return {k: item.get(k) for k in ("id", "agent", "state", "url", "code", "paste", "remote", "manual")} | (
         {"output": item.get("out", "")[-600:]} if item.get("state") == "failed" else {})
 
 

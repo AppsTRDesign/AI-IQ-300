@@ -126,10 +126,25 @@ class Shared:
 
 
 EXTERNAL = {"codex": "codex", "claude": "claude", "claude-code": "claude", "claude_code": "claude", "agy": "agy",
-            "antigravity": "agy"}
+            "antigravity": "agy", "codex-cli": "codex", "antigravity-cli": "agy"}
 
 
-async def _external_member(ctx: ToolContext, m: dict, card: dict, push, agent: str, handover: str = "") -> None:
+def external_of(field) -> tuple[str, str] | None:
+    """(program, model) when a part's agent field names an installed coding agent: "codex" / "claude" / "agy" or
+    one of their model ids ("claude-code:claude-haiku-5-5", "codex-cli:gpt-5.5" - a lead model writes these too);
+    None for a pool model or a role. Before (2026-12-16) a model id of these programs went to the pool code and the
+    API router: "Unknown provider: claude-code"."""
+    from .. import external_agents
+    raw = str(field or "").strip()
+    if who := EXTERNAL.get(raw.lower()):
+        return who, ""
+    if ext := external_agents.main_agent(raw):
+        return ext
+    return None
+
+
+async def _external_member(ctx: ToolContext, m: dict, card: dict, push, agent: str, handover: str = "",
+                           model: str = "") -> None:
     """A part done by an installed coding agent (Codex CLI / Claude Code) in the task folder: it edits files itself
     and its final answer is the part's report."""
     import dataclasses as _dc
@@ -141,7 +156,7 @@ async def _external_member(ctx: ToolContext, m: dict, card: dict, push, agent: s
     task = (f"{m['task']}\n\nYou are one member of a team working in this folder on: {ctx.goal[:1500]}\n"
             "Do only your part; other members work on other files at the same time.")
     try:
-        res = await TOOLS["external_agent"].fn(sub, {"task": task, "agent": agent, "mode": "write", "wait": True}, "")
+        res = await TOOLS["external_agent"].fn(sub, {"task": task, "agent": agent, "mode": "write", "wait": True, **({"model": model} if model else {})}, "")
     except Exception as e:  # noqa: BLE001 - one member's failure is its report, the team goes on
         card.update(state="error", report=f"{name} failed: {e}"[:1500], finished=time.time())
         push()
@@ -152,10 +167,11 @@ async def _external_member(ctx: ToolContext, m: dict, card: dict, push, agent: s
 
 async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, shared: Shared) -> None:
     card = board[i]
-    if who := EXTERNAL.get(str(m.get("agent") or "").strip().lower()):
+    if ext := external_of(m.get("agent")):
         from .. import external_agents
+        who = ext[0]
         if who in external_agents.enabled():
-            return await _external_member(ctx, m, card, push, who)
+            return await _external_member(ctx, m, card, push, who, model=ext[1])
         card["note"] = f"{who} is not enabled; a pool model does this part"
     titles = [c["title"] for c in board]
     tried: set[str] = set()
@@ -185,6 +201,11 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
             push()
             return
         tried.add(model)
+        from .. import external_agents
+        if ext := external_agents.main_agent(model):
+            # the chat's own model is Codex CLI / Claude Code / Antigravity CLI (no pool): that program does the part
+            # in the folder itself - the app's tool loop below needs an API model (2026-12-16: "Unknown provider")
+            return await _external_member(ctx, m, card, push, ext[0], model=ext[1])
         card.update(model=model, state="running", started=time.time())
         push()
         sub.model = model
@@ -472,7 +493,7 @@ async def run_team(ctx: ToolContext, members: list[dict]) -> ToolResult:
     for m, card in zip(members, board, strict=True):
         if card["state"] == "done":
             continue  # finished in the interrupted task: no model needed
-        if EXTERNAL.get(str(m.get("agent") or "").strip().lower()):
+        if external_of(m.get("agent")):
             continue  # an installed agent (Codex / Claude Code) does this part: no pool model
         if solo:
             card["solo"] = ctx.model

@@ -132,6 +132,13 @@ class Run:
         self.eta = None  # the time left shown (smoothed, counts down)
         self.eta_t = 0.0
         self.cur_left = None
+        # 2026-12-16 ("not in sync, no professional download feel"): the steps' install times come from the catalog;
+        # a finished step's real time against its prediction scales the steps still to come, and the percentage is
+        # elapsed / (elapsed + time left), so the bar, the percentage and the time left always tell the same story
+        self.scale = 1.0
+        self.pred = 0.0  # the current step's predicted seconds when it started
+        self.step_t = 0.0  # when the current step started
+        self.shown = 0.0  # the percentage shown so far (it never goes back)
 
 
 ASSUMED_BPS = 4e6  # before a download is measured
@@ -150,7 +157,11 @@ def account(run: Run) -> None:
         if run.cur_key:  # the step that just ended: its real download replaces the estimate
             run.acc[run.cur_key] = run.cur_got
             run.mb[run.cur_key] = run.cur_got
+            if run.pred >= 3:  # how long it really took against the prediction: the steps to come follow
+                ratio = min(4.0, max(0.25, (now - run.step_t) / run.pred))
+                run.scale = min(4.0, max(0.25, 0.5 * run.scale + 0.5 * ratio))
         run.cur_key, run.cur_mark, run.cur_got, run.parsed = key, run.meter.now, 0.0, False
+        run.step_t, run.pred = now, 0.0
     if cur:
         est = run.est.get(key, 0.0)
         got, size = ui.dl_bytes()
@@ -178,13 +189,15 @@ def account(run: Run) -> None:
     active = [s for s in run.steps if s.state != "skip"]
 
     def inst_secs(s) -> float:
-        return max(3.0, s.weight - run.est.get(s.key, 0.0) * 1e6 / WEIGHT_BPS)
+        return max(2.0, (s.weight - run.est.get(s.key, 0.0) * 1e6 / WEIGHT_BPS) * run.scale)
 
     future = sum(inst_secs(s) + run.mb.get(s.key, 0.0) * 1e6 / bps for s in active if s.state == "wait" and s is not cur)
     left = 0.0
     if cur:
         e = now - ui.cur_t
         cur_mb = run.mb.get(key, 0.0)
+        if not run.pred:
+            run.pred = inst_secs(cur) + cur_mb * 1e6 / bps
         dl_left = max(0.0, cur_mb - run.cur_got) * 1e6 / bps
         sub = step_fraction(run, cur)
         model = max(0.0, inst_secs(cur) + cur_mb * 1e6 / bps - e)
@@ -200,7 +213,9 @@ def account(run: Run) -> None:
         run.eta = raw
     else:  # counts down by the time passed and moves a little towards the new estimate
         expect = max(0.0, run.eta - (now - run.eta_t))
-        run.eta = expect + 0.15 * (raw - expect)
+        # a shorter new estimate is taken faster than a longer one: the time left drops to the truth quickly once a
+        # download's real size or speed is known, and never jumps up by much at a time
+        run.eta = expect + (0.35 if raw < expect else 0.12) * (raw - expect)
     run.eta_t = now
 
 
@@ -285,6 +300,7 @@ def start_install(I, run: Run, chosen: set[str], profile: str, manage: bool, siz
         run.ui, run.steps, run.notes = ui, steps, notes + verified
         run.est = {s.key: (step_mb(I, s.key, chosen, sizes) if s.state == "wait" else 0.0) for s in steps}
         run.mb, run.acc, run.hist, run.rate, run.eta = dict(run.est), {}, [], 0.0, None
+        run.scale, run.pred, run.step_t, run.shown = 1.0, 0.0, time.monotonic(), 0.0
         run.cur_key, run.cur_got, run.parsed = "", 0.0, False
         run.state, run.t0, run.t1, run.log_file = "running", time.monotonic(), 0.0, ui.log.name
     run.meter.start()
@@ -336,6 +352,10 @@ def progress(I, run: Run) -> dict:  # noqa: N803
         total_w = sum(s.weight for s in active) or 1
         done_w = sum(s.weight for s in active if s.state in ("ok", "warn", "fail"))
         frac = (done_w + (cur.weight * sub if cur else 0)) / total_w
+        elapsed = now - run.t0
+        if run.eta is not None and elapsed >= 2:  # the same story as the time left (see Run.scale)
+            frac = elapsed / (elapsed + max(0.0, run.eta))
+        frac = run.shown = max(run.shown, min(0.995, frac))
         got = sum(run.acc.values()) + run.cur_got
         total = sum(run.mb.get(s.key, 0.0) for s in active if s.state != "fail")
         total = max(total, got)

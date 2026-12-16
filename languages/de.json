@@ -2972,9 +2972,9 @@
   "sx_cat_cargo": "Paketverfolgung",
   "sx_cat_wikimedia": "Wikimedia",
   "svc_app_down": "Konnte nicht erreichen die AI IQ 300 Server (die App wird geschlossen oder neu gestartet) Nicht der Dienst selbst: Versuchen Sie es erneut, sobald die App aktiviert ist.",
-  "rc_tunnel_checking": "Adresse erhalten; DNS verbreitet sich, prüft die Antworten ... Sie werden informiert, wenn es fertig ist.",
+  "rc_tunnel_checking": "Adresse erhalten; Cloudflare veröffentlicht den Namen, die Erreichbarkeit wird geprüft… Neue Namen brauchen manchmal 4–8 Minuten; Sie werden benachrichtigt, sobald er bereit ist.",
   "rc_tunnel_ready": "Der Tunnel ist fertig: Die Adresse öffnet sich nun auch vom Telefon aus.",
-  "rc_tunnel_unverified": "Die Tunneladresse konnte nicht in 2,5 Minuten verifiziert werden; wenn sie sich nicht öffnet, warten Sie ein wenig und versuchen Sie es erneut oder schalten Sie den Tunnel aus und an.",
+  "rc_tunnel_unverified": "Cloudflare hat diesen Namen noch nicht veröffentlicht, die Adresse öffnet sich eventuell nicht. Die Prüfung läuft im Hintergrund weiter, Sie werden benachrichtigt, sobald sie erreichbar ist; schalten Sie den Tunnel nicht aus und ein (die Wartezeit beginnt sonst neu).",
   "auth_ok_title": "Sign-in vollständig",
   "auth_fail_title": "Sign-in wurde nicht beendet",
   "auth_close_in": "Dieser Tab schließt sich in {s} Sekunden.",
@@ -3031,5 +3031,10 @@
   "mod_agent_agy": "Antigravity CLI (Google)",
   "mod_agent_agy_d": "Ein Codierungsagent, der mit Ihrem Google-Konto ausgeführt wird.",
   "mod_bundled": "kommt mit dem {a} App-App",
-  "mod_bundled_why": "Es kommt ins Innere des {a} Desktop-App; während {a} installiert ist, kann der Modulmanager sie nicht entfernen."
+  "mod_bundled_why": "Es kommt ins Innere des {a} Desktop-App; während {a} installiert ist, kann der Modulmanager sie nicht entfernen.",
+  "rc_tunnel_waited": "wartet seit {t}",
+  "rc_tunnel_renewed": "Der erste Name wurde nie veröffentlicht; eine neue Tunneladresse wurde geholt.",
+  "ext_login_manual": "Mit Code anmelden",
+  "ext_login_manual_hint": "{name} hat diesen Tab selbst geöffnet; schließen Sie ihn, wenn er fertig ist, das Ergebnis erscheint hier. Damit die Anmeldung im eigenen Tab der App endet, melden Sie sich mit einem Code an.",
+  "ext_login_manual_steps": "Melden Sie sich im geöffneten Tab bei {name} an, kopieren Sie den angezeigten Code und fügen Sie ihn unten ein. Der Tab wechselt danach zur Ergebnisseite der App."
 }

@@ -2972,9 +2972,9 @@
   "sx_cat_cargo": "Parcel tracking",
   "sx_cat_wikimedia": "Wikimedia",
   "svc_app_down": "Could not reach the AI IQ 300 server (the app is closed or restarting). Not the service itself: try again once the app is up.",
-  "rc_tunnel_checking": "Address received; DNS is spreading, checking it answers… You will be told when it is ready.",
+  "rc_tunnel_checking": "Address received; Cloudflare is publishing the name, checking it answers… New names can take 4–8 minutes; you will be told when it is ready.",
   "rc_tunnel_ready": "The tunnel is ready: the address now opens from the phone too.",
-  "rc_tunnel_unverified": "The tunnel address could not be verified in 2.5 minutes; if it does not open, wait a little and retry, or turn the tunnel off and on.",
+  "rc_tunnel_unverified": "Cloudflare has not published this name yet, so the address may not open. The check goes on in the background and you will be told the moment it opens; do not turn the tunnel off and on (the wait starts again).",
   "auth_ok_title": "Sign-in complete",
   "auth_fail_title": "Sign-in did not finish",
   "auth_close_in": "This tab closes in {s} seconds.",
@@ -3031,5 +3031,10 @@
   "mod_agent_agy": "Antigravity CLI (Google)",
   "mod_agent_agy_d": "A coding agent that runs with your Google account.",
   "mod_bundled": "comes with the {a} app",
-  "mod_bundled_why": "It comes inside the {a} desktop app; while {a} is installed the module manager cannot remove it."
+  "mod_bundled_why": "It comes inside the {a} desktop app; while {a} is installed the module manager cannot remove it.",
+  "rc_tunnel_waited": "waiting for {t}",
+  "rc_tunnel_renewed": "The first name was never published; a new tunnel address was taken.",
+  "ext_login_manual": "Sign in with a code",
+  "ext_login_manual_hint": "{name} opened that tab itself; close it when it is done and the result appears here. To finish the sign-in in the app's own tab, sign in with a code.",
+  "ext_login_manual_steps": "Sign in to {name} in the tab that opened, copy the code the page gives and paste it below. The tab then moves to the app's result page."
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bell, Cloud, Copy, Laptop, Loader2, QrCode, RefreshCw, ShieldCheck, Smartphone, Trash2, Wifi } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
@@ -100,6 +100,19 @@ export default function RemotePane() {
   // While the tunnel is coming up its address arrives a few seconds later: look more often until it is there.
   const waitingUrl = !!(st && st.enabled && st.tunnel && !st.tunnel_url && !st.tunnel_error);
   useEffect(() => { if (!waitingUrl) return; const h = setInterval(load, 2000); return () => clearInterval(h); }, [waitingUrl]);
+  // Shown but not verified yet (Cloudflare can take 4-8 minutes to publish a new name, 2026-12-16): the server goes on
+  // checking, so the page asks every few seconds and says so the moment it really opens
+  const unverified = !!(st && st.tunnel && st.tunnel_url && st.tunnel_error === "tunnel_unverified");
+  useEffect(() => { if (!unverified) return; const h = setInterval(load, 5000); return () => clearInterval(h); }, [unverified]);
+  const wasUnverified = useRef(false);
+  useEffect(() => {
+    if (wasUnverified.current && st?.tunnel_url && !st.tunnel_error) notify(t("rc_tunnel_ready"), "ok");
+    wasUnverified.current = unverified;
+  }, [unverified, st?.tunnel_url, st?.tunnel_error]);
+  const [nowS, setNowS] = useState(Date.now() / 1000);
+  useEffect(() => { if (!waitingUrl && !unverified) return; const h = setInterval(() => setNowS(Date.now() / 1000), 1000); return () => clearInterval(h); }, [waitingUrl, unverified]);
+  const waited = st?.tunnel_since ? Math.max(0, Math.round(nowS - st.tunnel_since)) : 0;
+  const waitedText = waited >= 5 ? t("rc_tunnel_waited").replace("{t}", `${Math.floor(waited / 60)}:${String(waited % 60).padStart(2, "0")}`) : "";
   // The address is published only once it really answers (DNS can lag behind cloudflared by a minute): say so when
   // the wait ends, so the user opens it at the right moment instead of hitting "this site can't be reached".
   const [wasWaiting, setWasWaiting] = useState(false);
@@ -180,9 +193,11 @@ export default function RemotePane() {
       <Section icon={Cloud} title={t("rc_tunnel")} desc={t("rc_tunnel_desc")}>
         <Line label={t("rc_tunnel_on")} desc={!on ? t("rc_tunnel_off")
           : st.tunnel_url ? <span className="flex flex-col gap-0.5"><span className={`font-mono ${st.tunnel_error === "tunnel_unverified" ? "text-warn" : "text-ok"}`}>{st.tunnel_url}</span>
-            {st.tunnel_error === "tunnel_unverified" && <span className="text-warn">{t("rc_tunnel_unverified")}</span>}</span>
+            {unverified && <span className="flex items-center gap-1.5 text-warn"><Loader2 size={12} className="shrink-0 animate-spin" />{t("rc_tunnel_unverified")}</span>}
+            {unverified && waitedText && <span className="text-subtle">{waitedText}{st.tunnel_renewed ? " · " + t("rc_tunnel_renewed") : ""}</span>}</span>
           : st.tunnel_checking ? <span className="flex flex-col gap-0.5"><span className="flex items-center gap-1.5"><Loader2 size={12} className="animate-spin" />{t("rc_tunnel_checking")}</span>
-            <span className="font-mono text-subtle">{st.tunnel_checking}</span></span>
+            <span className="font-mono text-subtle">{st.tunnel_checking}</span>
+            {waitedText && <span className="text-subtle">{waitedText}{st.tunnel_renewed ? " · " + t("rc_tunnel_renewed") : ""}</span>}</span>
           : waitingUrl || busy === "tunnel" ? <span className="flex items-center gap-1.5"><Loader2 size={12} className="animate-spin" />{t(st.tunnel || busy === "tunnel" ? "rc_tunnel_starting" : "rc_tunnel_hint")}</span>
           : st.tunnel_error === "cloudflared_missing" ? t("rc_cf_missing") : st.tunnel_error && st.tunnel ? <span className="text-danger">{t("rc_tunnel_failed")}</span> : t("rc_tunnel_hint")}>
           {busy === "tunnel" ? <Loader2 size={16} className="animate-spin text-accent" /> : <Toggle checked={on && st.tunnel} onChange={(v) => put({ tunnel: v }, "tunnel")} disabled={!on || (!st.cloudflared && !st.tunnel)} />}

@@ -2288,10 +2288,29 @@ function AgentLogin({ agent, d, apiKey, onChange }) {
   // English only) is replaced by the app's page in the user's language once the login process ends. Navigating a
   // window we opened is allowed for any site; its own page and OAuth flow are not touched.
   const tab = useRef(null);
+  // The program opened its own tab (2026-12-16: Antigravity opens it through Windows, the app cannot move it): the
+  // app's own result page is shown here instead, in a window over the settings
+  const [result, setResult] = useState(null);
+  const resultUrl = (ok) => `/api/auth/result?agent=${encodeURIComponent(agent)}&ok=${ok ? 1 : 0}`;
   const finishTab = (ok) => {
     const w = tab.current;
     tab.current = null;
-    try { if (w && !w.closed) w.location.href = `/api/auth/result?agent=${encodeURIComponent(agent)}&ok=${ok ? 1 : 0}`; } catch { /* closed */ }
+    try { if (w && !w.closed) { w.location.href = resultUrl(ok); return; } } catch { /* closed */ }
+    setResult({ ok });
+  };
+  // Sign in with a code: the tab is opened here, in the click (a tab opened after the request would be blocked as a
+  // pop-up), so it is the app's to move to its own result page at the end
+  const startManual = async () => {
+    const w = window.open("about:blank", "_blank");
+    try { if (w) w.opener = null; } catch { /* ignore */ }
+    setBusy(true);
+    try {
+      if (lg?.id) await api.del(`/api/external-agents/login/${lg.id}`).catch(() => {});
+      const r = await api.post("/api/external-agents/login", { agent, remote: isRemotePage(), manual: true });
+      setLg(r);
+      if (w && r.url) { w.location.href = r.url; tab.current = w; } else w?.close();
+    } catch (e) { w?.close(); st.notify(e.message, "error"); }
+    setBusy(false);
   };
   const openTab = (e) => {
     e.preventDefault();
@@ -2358,7 +2377,13 @@ function AgentLogin({ agent, d, apiKey, onChange }) {
       {lg && lg.state === "failed" && <div className="rounded-lg bg-danger/10 px-2.5 py-1.5 text-[11.5px] text-danger">✕ {t("ext_login_failed")}{lg.output ? <div className="mt-0.5 break-words font-mono text-[10.5px] opacity-80">{lg.output}</div> : null}</div>}
       {waiting && (
         <div className="space-y-2 rounded-xl border border-accent/30 bg-accent/5 px-3 py-2.5 text-xs">
-          <div className="font-medium">{t(lg.remote ? "ext_login_remote" : "ext_login_local", { name: d.name })}</div>
+          <div className="font-medium">{t(lg.manual ? "ext_login_manual_steps" : lg.remote ? "ext_login_remote" : "ext_login_local", { name: d.name })}</div>
+          {!lg.remote && (
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
+              <span className="min-w-0 flex-1">{t("ext_login_manual_hint", { name: d.name })}</span>
+              <button onClick={startManual} disabled={busy} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-accent hover:bg-hover"><KeyRound size={12} />{t("ext_login_manual")}</button>
+            </div>
+          )}
           {lg.url && <a href={lg.url} onClick={openTab} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 break-all text-accent hover:underline"><ExternalLink size={12} className="shrink-0" />{t("ext_login_open")}</a>}
           {lg.code && <div>{t("ext_login_code")} <span className="select-all rounded-md bg-surface px-2 py-0.5 font-mono text-[13px] font-semibold tracking-wider">{lg.code}</span></div>}
           {lg.paste && (
@@ -2371,6 +2396,11 @@ function AgentLogin({ agent, d, apiKey, onChange }) {
             <button onClick={cancel} className="ms-auto rounded-md px-1.5 py-0.5 hover:bg-hover">{t("cancel")}</button></div>
           <div className="text-[10.5px] text-subtle">{t("ext_login_safety")}</div>
         </div>
+      )}
+      {result && (
+        <Modal title={d.name} onClose={() => setResult(null)} footer={<Button variant="primary" onClick={() => setResult(null)}>{t("close")}</Button>}>
+          <iframe title={d.name} src={resultUrl(result.ok)} className="h-[420px] w-full rounded-xl border-0" />
+        </Modal>
       )}
     </div>
   );

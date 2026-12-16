@@ -294,6 +294,7 @@ def draft_json(answer: str) -> dict:
 @router.post("/draft")
 async def draft(body: DraftIn):
     from ..llm import router as llm
+    from ..llm.providers import ProviderError
     text = body.text.strip()
     if not text:
         raise HTTPException(400, "Describe the workflow")
@@ -312,7 +313,10 @@ async def draft(body: DraftIn):
     # cloud servers with a JSON mode get it as well (providers.JSON_MODE_HOSTS; EVREN's wf_table draft was invalid, I6)
     opts = {"json": True}
     for _ in range(3):  # up to two repair rounds when the graph has problems
-        answer = await llm.complete(mid, messages, opts)
+        try:  # the model's own error (quota, sign-in, a program that failed) instead of a bare "Internal Server Error"
+            answer = await llm.complete(mid, messages, opts)
+        except ProviderError as e:
+            raise HTTPException(502, f"{mid}: {e}") from None
         try:
             data = draft_json(answer)
         except ValueError as e:

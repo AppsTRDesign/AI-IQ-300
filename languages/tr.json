@@ -2972,9 +2972,9 @@
   "sx_cat_cargo": "Kargo takibi",
   "sx_cat_wikimedia": "Wikimedia",
   "svc_app_down": "AI IQ 300 sunucusuna ulaşılamadı (uygulama kapalı ya da yeniden başlıyor). Servisin kendisi değil; uygulama açılınca tekrar deneyin.",
-  "rc_tunnel_checking": "Adres alındı; DNS yayılıyor, erişim doğrulanıyor… Hazır olunca haber verilecek.",
+  "rc_tunnel_checking": "Adres alındı; Cloudflare adı yayınlıyor, erişim doğrulanıyor… Yeni adlar bazen 4–8 dakika sürüyor; hazır olunca haber verilecek.",
   "rc_tunnel_ready": "Tünel hazır: adres artık telefondan da açılır.",
-  "rc_tunnel_unverified": "Tünel adresi 2,5 dakikada doğrulanamadı; açılmazsa biraz bekleyip yeniden deneyin ya da tüneli kapatıp açın.",
+  "rc_tunnel_unverified": "Cloudflare bu adı henüz yayınlamadı; adres açılmayabilir. Kontrol arka planda sürüyor, açıldığı an haber verilecek; tüneli kapatıp açmayın (bekleme baştan başlar).",
   "auth_ok_title": "Giriş tamamlandı",
   "auth_fail_title": "Giriş tamamlanamadı",
   "auth_close_in": "Bu sekme {s} saniye içinde kapanacak.",
@@ -3031,5 +3031,10 @@
   "mod_agent_agy": "Antigravity CLI (Google)",
   "mod_agent_agy_d": "Google hesabınızla çalışan kodlama ajanı.",
   "mod_bundled": "{a} uygulamasıyla geliyor",
-  "mod_bundled_why": "{a} masaüstü uygulamasının içinde geliyor; {a} yüklü kaldıkça modül yöneticisinden kaldırılamaz."
+  "mod_bundled_why": "{a} masaüstü uygulamasının içinde geliyor; {a} yüklü kaldıkça modül yöneticisinden kaldırılamaz.",
+  "rc_tunnel_waited": "{t} süredir bekleniyor",
+  "rc_tunnel_renewed": "İlk ad yayınlanmadı; yeni bir tünel adresi alındı.",
+  "ext_login_manual": "Kodla giriş yap",
+  "ext_login_manual_hint": "Sekmeyi {name} kendisi açtı; işi bitince o sekmeyi kapatın, sonuç burada görünecek. Girişin uygulamanın kendi sekmesinde bitmesini isterseniz kodla giriş yapın.",
+  "ext_login_manual_steps": "Açılan sekmede {name} için giriş yapın, sayfanın verdiği kodu kopyalayıp aşağıya yapıştırın. Sekme sonunda uygulamanın sonuç sayfasına geçer."
 }
