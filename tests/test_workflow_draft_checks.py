@@ -53,6 +53,7 @@ def test_required_argument_missing():
 
 def test_empty_reference_names_the_cause(monkeypatch, tmp_path):
     monkeypatch.setattr(store, "files_dir", lambda wid: tmp_path)
+    monkeypatch.setattr(nodes, "ui_lang", lambda: "en")  # run errors follow the app's language (v1.4.6)
     ai = {"id": "gen", "type": "ai", "params": {"prompt": "Answer as JSON: {\"title\": \"...\"}", "json": True}}
     tts = {"id": "voice", "type": "tool", "params": {"tool": "text_to_speech", "args": {"text": "{{gen.json.narration}}"}}}
     wf = _wf([TRIG, ai, tts])

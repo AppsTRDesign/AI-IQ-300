@@ -23,7 +23,11 @@ def _lang() -> str:
 def _out(wf: dict) -> dict:
     """A workflow for the editor: its problems and the next timed run alongside."""
     from ..verification.workflow_check import verify_definition
-    return {**wf, "problems": nodes.check(wf), "running": engine.running_for(wf["id"]),
+    from . import inbox
+    tp = (nodes.trigger_of(wf) or {}).get("params") or {}
+    msg = {"hook_path": inbox.hook_path(wf), "listen": inbox.STATE.get(tp.get("channel") or "", "")}         if tp.get("kind") == "message" else {}
+    return {**{k: v for k, v in wf.items() if k != "hook_key"}, **msg,
+            "problems": nodes.check(wf, lang=_lang()), "running": engine.running_for(wf["id"]),
             "verification": verify_definition(wf).to_dict()}
 
 
@@ -161,7 +165,12 @@ DRAFT_PROMPT = """Turn the user's request into an automation workflow for this a
 
 Node shapes (ids: short lowercase words, unique):
 - {"id": "trigger", "type": "trigger", "label": "...", "params": {"kind": "manual"}} or kind "daily" with "time": "HH:MM"
-  and "days": [0-6, 0 = Sunday], kind "interval" with "minutes", kind "cron" with "cron": "m h dom mon dow". Exactly one.
+  and "days": [0-6, 0 = Sunday], kind "interval" with "minutes", kind "cron" with "cron": "m h dom mon dow", or kind
+  "message" with "channel": "telegram|discord|whatsapp|sms|webhook" (a message someone sends starts the run; optional
+  "match": "comma separated keywords", "allow": "allowed senders"). Exactly one.
+- {"id": "...", "type": "reply", "label": "...", "params": {"text": "{{answer.output}}"}} answers the sender of the
+  message that started the run, on the same channel (only with a "message" trigger). The message is {{trigger.text}},
+  the sender {{trigger.name}} / {{trigger.from}}.
 - {"id": "...", "type": "ai", "label": "...", "params": {"prompt": "...", "json": false}} a model writes text; with
   "json": true it answers JSON and later nodes read fields as {{id.json.field}} or {{id.json.items.0.field}}.
 - {"id": "...", "type": "tool", "label": "...", "params": {"tool": "<name>", "args": {...}}} one of the tools below.
@@ -304,7 +313,7 @@ async def draft(body: DraftIn):
         mid = mid or load_settings().get("active_model") or ""
     if not mid:
         raise HTTPException(400, "No model is set up")
-    prompt = DRAFT_PROMPT.replace("%LANG%", "Turkish" if _lang() == "tr" else "English") \
+    prompt = DRAFT_PROMPT.replace("%LANG%", nodes.lang_name(_lang())) \
         .replace("%TOOLS%", _tool_lines()).replace("%TEXT%", text[:4000])
     problems: list[str] = []
     messages = [{"role": "system", "content": "You design automation workflows. Answer with JSON only."},

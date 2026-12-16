@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Bell, Check, ChevronLeft, Copy, FolderOpen, GitBranch, History, LayoutTemplate, Loader2, Maximize2, Play, Plus,
-  Power, Settings2, ShieldCheck, Sparkles, Square, Timer, Trash2, Wand2, Workflow, Wrench, X, Zap, ZoomIn, ZoomOut,
+  Bell, Check, ChevronLeft, Copy, FolderOpen, GitBranch, History, LayoutTemplate, Loader2, Maximize2, MessageCircle, Play,
+  Plus, Power, Reply, Settings2, ShieldCheck, Sparkles, Square, Timer, Trash2, Wand2, Workflow, Wrench, X, Zap, ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useStore, useT } from "../lib/store";
@@ -22,7 +23,17 @@ const TYPES = {
   condition: { icon: GitBranch, tone: "text-orange-500" },
   delay: { icon: Timer, tone: "text-teal-500" },
   notify: { icon: Bell, tone: "text-pink-500" },
+  reply: { icon: Reply, tone: "text-emerald-500" },
 };
+// Where a "message received" trigger listens (backend workflows/inbox.py)
+const CHANNELS = ["telegram", "discord", "whatsapp", "sms", "webhook"];
+const CH_NAME = { telegram: "Telegram", discord: "Discord", whatsapp: "WhatsApp", sms: "SMS" };
+const chName = (t, c) => (c === "webhook" ? t("wf_ch_webhook") : CH_NAME[c] || "?");
+// The tools' texts for people in the active language (languages/*.json wft_<tool>, wfp_<tool>__<arg>); the
+// registry's own English text, written for models, when a language has none (2026-12-16: "only English").
+const own = (t, key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
+const toolDesc = (t, x) => own(t, `wft_${x.name}`, x.description);
+const argHint = (t, tool, k, sch) => own(t, `wfp_${tool}__${k}`, sch.description ? String(sch.description) : "");
 const STATUS_RING = {
   running: "border-accent ring-2 ring-accent/30 animate-pulse",
   done: "border-ok ring-2 ring-ok/20",
@@ -66,6 +77,7 @@ function subtitle(t, n) {
     if (p.kind === "daily") return t("wf_trig_daily_at", { time: p.time || "09:00" });
     if (p.kind === "interval") return t("wf_trig_every", { n: p.minutes || 60 });
     if (p.kind === "cron") return `cron ${p.cron || ""}`;
+    if (p.kind === "message") return t("wf_trig_msg_on", { ch: chName(t, p.channel) });
     return t("wf_trig_manual");
   }
   if (n.type === "tool") return p.tool || t("wf_choose_tool");
@@ -73,6 +85,7 @@ function subtitle(t, n) {
   if (n.type === "condition") return `${(p.left || "").slice(0, 24)} ${t(`wf_op_${p.op || "contains"}`)} ${(p.right || "").slice(0, 16)}`;
   if (n.type === "delay") return `${p.seconds || 0} ${t("unit_s")}`;
   if (n.type === "notify") return p.title || "";
+  if (n.type === "reply") return (p.text || "").slice(0, 40);
   return "";
 }
 
@@ -503,13 +516,13 @@ function StepList({ wf, live, onPick }) {
 function Palette({ cat, onClose, onPick }) {
   const t = useT();
   const [q, setQ] = useState("");
-  const builtin = ["ai", "condition", "delay", "notify"];
-  const tools = cat.tools.filter((x) => !q || `${x.name} ${x.description}`.toLowerCase().includes(q.toLowerCase()));
+  const builtin = ["ai", "condition", "delay", "notify", "reply"];
+  const tools = cat.tools.filter((x) => !q || `${x.name} ${toolDesc(t, x)} ${x.description}`.toLowerCase().includes(q.toLowerCase()));
   const groups = [...new Set(tools.map((x) => x.group))];
   return (
     <Modal title={t("wf_add_node")} onClose={onClose} width="max-w-2xl">
       <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
           {builtin.map((b) => {
             const T = TYPES[b];
             return (
@@ -527,10 +540,10 @@ function Palette({ cat, onClose, onPick }) {
               <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-subtle">{t(`wf_group_${g}`)}</div>
               <div className="grid gap-1.5 sm:grid-cols-2">
                 {tools.filter((x) => x.group === g).map((x) => (
-                  <button key={x.name} onClick={() => onPick("tool", x.name)} title={x.description}
+                  <button key={x.name} onClick={() => onPick("tool", x.name)} title={toolDesc(t, x)}
                     className="rounded-xl border border-line px-3 py-2 text-start hover:bg-hover">
                     <div className="font-mono text-[12.5px] font-medium">{x.name}</div>
-                    <div className="line-clamp-2 text-[11px] leading-snug text-subtle">{x.description}</div>
+                    <div className="line-clamp-2 text-[11px] leading-snug text-subtle">{toolDesc(t, x)}</div>
                   </button>
                 ))}
               </div>
@@ -607,7 +620,11 @@ function NodeForm({ wf, node, cat, live, setNode, update, onRemove }) {
     <div className="space-y-3.5 text-[13px]">
       <Field label={t("wf_label")}><input value={node.label} placeholder={t(`wf_type_${node.type}`)} onChange={(e) => setNode(node.id, { label: e.target.value })} className={inputCls} /></Field>
 
-      {node.type === "trigger" && <TriggerForm p={p} setP={setP} text={text} />}
+      {node.type === "trigger" && <TriggerForm p={p} setP={setP} text={text} wf={wf} />}
+
+      {node.type === "reply" && <>
+        <Field label={t("wf_reply_text")} hint={t("wf_reply_hint")}>{text("text", { rows: 4, ph: "{{answer.output}}" })}</Field>
+      </>}
 
       {node.type === "ai" && <>
         <Field label={t("wf_model")}><Select value={p.model || ""} onChange={(v) => setP({ model: v })} options={models} searchable /></Field>
@@ -619,10 +636,11 @@ function NodeForm({ wf, node, cat, live, setNode, update, onRemove }) {
 
       {node.type === "tool" && <>
         <Field label={t("wf_tool")}>
-          <Select value={p.tool || ""} onChange={(v) => setP({ tool: v, args: {} })} searchable mono
-            options={cat.tools.map((x) => ({ value: x.name, label: x.name, group: t(`wf_group_${x.group}`), hint: x.description.slice(0, 90) }))} />
+          {/* a new tool keeps the arguments it has too (the query of research went on to fetch_url) */}
+          <Select value={p.tool || ""} onChange={(v) => { const nt = cat.tools.find((x) => x.name === v); setP({ tool: v, args: Object.fromEntries(Object.entries(p.args || {}).filter(([k]) => nt?.schema.properties[k])) }); }} searchable mono
+            options={cat.tools.map((x) => ({ value: x.name, label: x.name, group: t(`wf_group_${x.group}`), hint: toolDesc(t, x).slice(0, 90) }))} />
         </Field>
-        {tool && <p className="text-[11.5px] leading-snug text-muted">{tool.description.slice(0, 320)}{tool.description.length > 320 ? "…" : ""}</p>}
+        {tool && <p className="text-[11.5px] leading-snug text-muted">{toolDesc(t, tool).slice(0, 320)}{toolDesc(t, tool).length > 320 ? "…" : ""}</p>}
         {tool && Object.entries(tool.schema.properties).map(([k, sch]) => {
           const args = p.args || {};
           const setA = (patch) => setP({ args: { ...args, ...patch } });
@@ -631,7 +649,7 @@ function NodeForm({ wf, node, cat, live, setNode, update, onRemove }) {
           if (sch.enum) return <Field key={k} label={lab}><Select value={String(args[k] ?? "")} onChange={(v) => setA({ [k]: v })} options={[{ value: "", label: "—" }, ...sch.enum.filter((x) => x !== "").map((x) => ({ value: String(x), label: String(x) }))]} /></Field>;
           if (sch.type === "boolean") return <label key={k} className="flex items-center justify-between text-[12px]">{lab}<Toggle checked={args[k] === true || args[k] === "true"} onChange={(v) => setA({ [k]: v })} /></label>;
           const long = k === tool.main || LONG_ARGS.has(k) || ["object", "array"].includes(sch.type);
-          return <Field key={k} label={lab} hint={sch.description ? String(sch.description).slice(0, 160) : ""}>{text(k, { rows: long ? (k === "timeline" ? 8 : 4) : 0, obj: args, set: setA })}</Field>;
+          return <Field key={k} label={lab} hint={argHint(t, tool.name, k, sch).slice(0, 160)}>{text(k, { rows: long ? (k === "timeline" ? 8 : 4) : 0, obj: args, set: setA })}</Field>;
         })}
       </>}
 
@@ -663,6 +681,8 @@ function NodeForm({ wf, node, cat, live, setNode, update, onRemove }) {
           <div className="mb-1 text-[12px] font-medium">{t("wf_vars")}</div>
           <div className="flex flex-wrap gap-1">
             {[...upstream.map((n) => `{{${n.id}.output}}`), ...upstream.filter((n) => n.type === "tool").map((n) => `{{${n.id}.file}}`),
+              ...(wf.nodes.find((n) => n.type === "trigger")?.params?.kind === "message"
+                ? ["{{trigger.text}}", "{{trigger.name}}", "{{trigger.from}}", "{{trigger.channel}}"] : []),
               "{{trigger.date}}", "{{trigger.time}}"].map((v) => (
               <button key={v} onMouseDown={(e) => e.preventDefault()} onClick={() => insert(v)} className="rounded-md bg-hover px-1.5 py-0.5 font-mono text-[11px] text-muted hover:text-fg">{v}</button>
             ))}
@@ -698,14 +718,14 @@ function NodeForm({ wf, node, cat, live, setNode, update, onRemove }) {
   );
 }
 
-function TriggerForm({ p, setP, text }) {
+function TriggerForm({ p, setP, text, wf }) {
   const t = useT();
   const kind = p.kind || "manual";
   const days = p.days || [0, 1, 2, 3, 4, 5, 6];
   return <>
     <Field label={t("wf_trigger")}>
-      <Select value={kind} onChange={(v) => setP({ kind: v, ...(v === "daily" && !p.time ? { time: "09:00" } : {}), ...(v === "interval" && !p.minutes ? { minutes: 60 } : {}), ...(v === "cron" && !p.cron ? { cron: "0 9 * * 1-5" } : {}) })}
-        options={["manual", "daily", "interval", "cron"].map((k) => ({ value: k, label: t(`wf_trig_${k}`) }))} />
+      <Select value={kind} onChange={(v) => setP({ kind: v, ...(v === "daily" && !p.time ? { time: "09:00" } : {}), ...(v === "interval" && !p.minutes ? { minutes: 60 } : {}), ...(v === "cron" && !p.cron ? { cron: "0 9 * * 1-5" } : {}), ...(v === "message" && !p.channel ? { channel: "telegram" } : {}) })}
+        options={["manual", "daily", "interval", "cron", "message"].map((k) => ({ value: k, label: t(`wf_trig_${k}`) }))} />
     </Field>
     {kind === "daily" && <>
       <Field label={t("wf_time")}><input type="time" value={p.time || "09:00"} onChange={(e) => setP({ time: e.target.value })} className={inputCls} /></Field>
@@ -721,7 +741,41 @@ function TriggerForm({ p, setP, text }) {
     </>}
     {kind === "interval" && <Field label={t("wf_minutes")}><input type="number" min={1} max={10080} value={p.minutes ?? 60} onChange={(e) => setP({ minutes: Number(e.target.value) })} className={inputCls} /></Field>}
     {kind === "cron" && <Field label="cron" hint={t("wf_cron_hint")}>{text("cron", { ph: "0 9 * * 1-5" })}</Field>}
-    <p className="text-[11.5px] leading-snug text-subtle">{t(kind === "manual" ? "wf_trig_manual_hint" : "wf_trig_timed_hint")}</p>
+    {kind === "message" && <MessageTrigger p={p} setP={setP} text={text} wf={wf} />}
+    <p className="text-[11.5px] leading-snug text-subtle">{t(kind === "manual" ? "wf_trig_manual_hint" : kind === "message" ? "wf_trig_msg_hint" : "wf_trig_timed_hint")}</p>
+  </>;
+}
+
+// "Message received": where messages come from, who may write, which words start it, and how to connect the service.
+function MessageTrigger({ p, setP, text, wf }) {
+  const t = useT();
+  const ch = p.channel || "telegram";
+  const notify = useStore((s) => s.notify);
+  const [tunnel, setTunnel] = useState("");
+  useEffect(() => { api.get("/api/remote").then((r) => setTunnel(r.tunnel_url || "")).catch(() => {}); }, []);
+  const hooked = ["whatsapp", "sms", "webhook"].includes(ch);
+  const path = wf?.hook_path || "";
+  const url = tunnel && path ? tunnel.replace(/\/$/, "") + path : "";
+  const copy = (v) => navigator.clipboard?.writeText(v).then(() => notify(t("copied"), "ok")).catch(() => {});
+  return <>
+    <Field label={t("wf_msg_channel")}>
+      <Select value={ch} onChange={(v) => setP({ channel: v })} options={CHANNELS.map((c) => ({ value: c, label: chName(t, c) }))} />
+    </Field>
+    <div className="rounded-xl bg-hover/60 px-3 py-2 text-[11.5px] leading-snug text-muted">
+      <MessageCircle size={13} className="me-1 inline align-[-2px]" />{t(`wf_msg_setup_${ch}`)}
+      {wf?.enabled && wf?.listen && !hooked && <div className={`mt-1 ${wf.listen === "on" ? "text-ok" : "text-warn"}`}>{wf.listen === "on" ? t("wf_msg_listening") : wf.listen}</div>}
+    </div>
+    {hooked && (
+      <Field label={t("wf_msg_hook")} hint={url ? t("wf_msg_hook_hint") : t("wf_msg_hook_need_tunnel")}>
+        <div className="flex gap-1.5">
+          <input readOnly value={url || path} className={`${inputCls} font-mono text-[11px]`} onFocus={(e) => e.target.select()} />
+          <Button onClick={() => copy(url || path)}><Copy size={13} /></Button>
+        </div>
+      </Field>
+    )}
+    <Field label={t("wf_msg_allow")} hint={t("wf_msg_allow_hint")}>{text("allow", { ph: ch === "telegram" ? "123456789" : ch === "discord" ? "username" : "+905xxxxxxxxx" })}</Field>
+    <Field label={t("wf_msg_match")} hint={t("wf_msg_match_hint")}>{text("match", { ph: t("wf_msg_match_ph") })}</Field>
+    <Field label={t("wf_msg_sample")} hint={t("wf_msg_sample_hint")}>{text("sample", { rows: 2 })}</Field>
   </>;
 }
 

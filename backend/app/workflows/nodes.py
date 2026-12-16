@@ -7,19 +7,50 @@ Built-in node types:
     condition  compares a template with a value; edges marked "true" / "false" pick the branch
     delay      waits a number of seconds
     notify     a notification on every open app window (computer and paired phones)
+    reply      an answer to the message that started the run (Telegram, Discord, WhatsApp, SMS, web hook)
 
 Templates: {{node_id}} or {{node_id.output}} is the text a node produced, {{node_id.files}} the files it wrote
 (one per line), {{node_id.json.key}} a field of an AI node's JSON answer, {{trigger.time}} / {{trigger.date}} /
-{{now}} the run's start time, {{workflow.name}}."""
+{{now}} the run's start time, {{workflow.name}}; for a message trigger {{trigger.text}}, {{trigger.from}} (the
+sender), {{trigger.name}}, {{trigger.channel}} and {{trigger.chat}}."""
 from __future__ import annotations
 
 import json
 import re
 from collections import deque
 
-BUILTIN = ("trigger", "ai", "tool", "condition", "delay", "notify")
+BUILTIN = ("trigger", "ai", "tool", "condition", "delay", "notify", "reply")
 CONDITION_OPS = ("contains", "not_contains", "equals", "not_equals", "not_empty", "empty", "regex", "gt", "lt")
-TRIGGER_KINDS = ("manual", "daily", "interval", "cron")
+TRIGGER_KINDS = ("manual", "daily", "interval", "cron", "message")
+# Where a "message received" trigger listens (workflows/inbox.py): a Telegram bot (polling), a Discord bot
+# (gateway), the WhatsApp Cloud API and SMS / any service through a web hook on the remote-control tunnel.
+MESSAGE_CHANNELS = ("telegram", "discord", "whatsapp", "sms", "webhook")
+LANG_NAMES = {"tr": "Turkish", "en": "English", "de": "German", "fr": "French", "pt": "Portuguese",
+              "ja": "Japanese", "zh": "Simplified Chinese", "ar": "Arabic"}
+
+
+def lang_name(code: str) -> str:
+    """The language a model is asked to write in: the app's language (eight of them; English for any other)."""
+    return LANG_NAMES.get(code or "en", "English")
+
+
+class Say:
+    """Texts the workflow engine writes for people, in the app's language (languages/*.json wf_e_<key>), English
+    as the fallback and for a model's draft."""
+
+    def __init__(self, lang: str = "en") -> None:
+        self.lang = lang or "en"
+
+    def __call__(self, key: str, fallback: str, **values) -> str:
+        if self.lang == "en":
+            return fallback.format(**values)
+        from ..agents.checks import ui_text
+        return ui_text(self.lang, "wf_e_" + key, fallback, **values)
+
+
+def ui_lang() -> str:
+    from ..config import load_settings
+    return load_settings().get("language") or "en"
 
 # Tools that only make sense inside an agent's conversation (its to-do list, its tool groups, its team, a hand-off
 # to the user in the browser): not offered as workflow nodes.
@@ -58,68 +89,85 @@ def trigger_of(wf: dict) -> dict | None:
     return next((n for n in wf.get("nodes") or [] if n.get("type") == "trigger"), None)
 
 
-def check(wf: dict, strict: bool = False) -> list[str]:
+def check(wf: dict, strict: bool = False, lang: str = "en") -> list[str]:
     """Problems that stop a workflow from running (shown in the editor, refused by the engine).
 
     strict (a model's draft): also unknown argument names, values outside a tool's choices, references to a step
-    that does not run before this one, and JSON fields the AI step's prompt never asks for."""
+    that does not run before this one, and JSON fields the AI step's prompt never asks for. A draft's problems go
+    back to the model: English, steps named by id. The editor's (2026-12-16: "everything in the automation is in
+    English") are in the app's language, steps named by their title."""
     from ..tools.registry import TOOLS
     from .schedule import parse_cron
+    say = Say("en" if strict else lang)
+    who = (lambda n: n["id"]) if strict else (lambda n: str(n.get("label") or n["id"]).strip())
     errs = []
     nodes = wf.get("nodes") or []
     triggers = [n for n in nodes if n["type"] == "trigger"]
     if len(triggers) != 1:
-        errs.append("A workflow needs exactly one trigger node.")
+        errs.append(say("one_trigger", "A workflow needs exactly one trigger node."))
+    kind_of_trigger = ((triggers[0].get("params") or {}).get("kind") or "manual") if len(triggers) == 1 else ""
     ids = {n["id"] for n in nodes}
     for n in nodes:
-        p, t = n.get("params") or {}, n["type"]
+        p, t, node = n.get("params") or {}, n["type"], who(n)
         if t not in BUILTIN:
-            errs.append(f"{n['id']}: unknown node type '{t}'.")
+            errs.append(say("unknown_type", "{node}: unknown node type '{type}'.", node=node, type=t))
         elif t == "tool":
             name = p.get("tool") or ""
             if name not in TOOLS or name in AGENT_ONLY:
-                errs.append(f"{n['id']}: choose a tool (unknown: '{name}').")
+                errs.append(say("choose_tool", "{node}: choose a tool (unknown: '{tool}').", node=node, tool=name))
             else:
-                errs += _arg_problems(n, TOOLS[name], strict)
+                errs += _arg_problems(n, TOOLS[name], strict, say, node)
         elif t == "ai" and not str(p.get("prompt") or "").strip():
-            errs.append(f"{n['id']}: the AI node needs a prompt.")
+            errs.append(say("ai_prompt", "{node}: the AI step needs a prompt.", node=node))
         elif t == "condition" and p.get("op") not in CONDITION_OPS:
-            errs.append(f"{n['id']}: choose a comparison.")
+            errs.append(say("choose_op", "{node}: choose a comparison.", node=node))
+        elif t == "reply":
+            if not str(p.get("text") or "").strip():
+                errs.append(say("reply_text", "{node}: write the reply (it can use {ref}).", node=node,
+                                ref="{{trigger.text}}"))
+            if kind_of_trigger and kind_of_trigger != "message":
+                errs.append(say("reply_trigger", "{node}: a reply answers a message, so the trigger must be "
+                                "'Message received'.", node=node))
         elif t == "trigger":
             kind = p.get("kind") or "manual"
             if kind not in TRIGGER_KINDS:
-                errs.append(f"{n['id']}: unknown trigger '{kind}'.")
+                errs.append(say("unknown_trigger", "{node}: unknown trigger '{kind}'.", node=node, kind=kind))
             elif kind == "daily" and not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", str(p.get("time") or "")):
-                errs.append(f"{n['id']}: give the time as HH:MM.")
+                errs.append(say("time_fmt", "{node}: give the time as HH:MM.", node=node))
             elif kind == "interval" and not (1 <= _num(p.get("minutes"), 0) <= 10080):
-                errs.append(f"{n['id']}: the interval is 1 to 10080 minutes.")
+                errs.append(say("interval", "{node}: the interval is 1 to 10080 minutes.", node=node))
+            elif kind == "message" and p.get("channel") not in MESSAGE_CHANNELS:
+                errs.append(say("msg_channel", "{node}: choose where the messages come from.", node=node))
             elif kind == "cron":
                 try:
                     parse_cron(str(p.get("cron") or ""))
                 except ValueError as e:
-                    errs.append(f"{n['id']}: {e}")
+                    errs.append(say("cron", "{node}: the cron expression is not valid ({error}).", node=node,
+                                    error=e))
     for e in wf.get("edges") or []:
         if e["to"] in {n["id"] for n in triggers}:
-            errs.append("Nothing can lead into the trigger.")
+            errs.append(say("into_trigger", "Nothing can lead into the trigger."))
         if e["from"] not in ids or e["to"] not in ids:
-            errs.append("An edge points to a missing node.")
+            errs.append(say("missing_edge", "A connection points to a missing step."))
     if order(wf) is None:
-        errs.append("The workflow has a loop; edges must go one way.")
+        errs.append(say("loop", "The workflow has a loop; connections must go one way."))
     else:
-        errs += ref_problems(wf, strict)
-    return errs
+        errs += ref_problems(wf, strict, lang)
+    return list(dict.fromkeys(errs))
 
 
-def _arg_problems(n: dict, spec, strict: bool) -> list[str]:
+def _arg_problems(n: dict, spec, strict: bool, say=None, node: str = "") -> list[str]:
     """A tool step's arguments against the tool's schema: required ones present; in strict mode also known names
     and values inside the tool's choices (a value with a {{template}} is checked at run time instead)."""
+    say = say or Say("en")
+    node = node or n["id"]
     p = n.get("params") or {}
     args = p.get("args") or {}
     out = []
     has_body = bool(str(p.get("body") or "").strip())
     for r in spec.required:
         if str(args.get(r) if args.get(r) is not None else "").strip() == "" and not (r == spec.main and has_body):
-            out.append(f"{n['id']}: {spec.name} needs '{r}'.")
+            out.append(say("needs_arg", "{node}: {tool} needs '{arg}'.", node=node, tool=spec.name, arg=r))
     if not strict:
         return out
     for k, v in args.items():
@@ -185,20 +233,27 @@ def _ancestors(wf: dict) -> dict[str, set[str]]:
     return out
 
 
-def ref_problems(wf: dict, strict: bool = False) -> list[str]:
+def ref_problems(wf: dict, strict: bool = False, lang: str = "en") -> list[str]:
     """{{...}} references that cannot be filled: an unknown step, a .json field of a step that gives no JSON; in
     strict mode also a step that does not run before this one and a field the AI step's prompt never names."""
     by = {n["id"]: n for n in wf.get("nodes") or []}
     before = _ancestors(wf) if strict else {}
+    say = Say("en" if strict else lang)
     out = []
     for n in wf.get("nodes") or []:
         seen = set()
+        node = n["id"] if strict else str(n.get("label") or n["id"]).strip()
         for name, path in refs_in(n.get("params") or {}):
             if name in ("now", "trigger", "workflow") or (name, path) in seen:
                 continue
             seen.add((name, path))
             src = by.get(name)
             ref = "{{" + name + (("." + path) if path else "") + "}}"
+            if src is None and not strict:
+                out.append(say("ref_none", "{node}: {ref} names no step of this workflow.", node=node, ref=ref)
+                           + say("ref_shapes", " A reference is {a} or {b} (STEP: {steps}); there are no per-item "
+                                 "variables.", a="{{STEP.output}}", b="{{STEP.json.FIELD}}", steps=", ".join(by)))
+                continue
             if src is None:
                 # A bare field ({{title}}, {{source}}) as in a per-item template: there is none; the repair must know
                 # the only two shapes (evren repeated {{title}} for three rounds; big test 2026-12-08)
@@ -207,12 +262,14 @@ def ref_problems(wf: dict, strict: bool = False) -> list[str]:
                            "variables - let an ai step write the whole text and use {{that_step.output}}.")
                 continue
             if name == n["id"]:
-                out.append(f"{n['id']}: {ref} points at the step itself.")
+                out.append(say("ref_self", "{node}: {ref} points at the step itself.", node=node, ref=ref))
                 continue
             if path.startswith("json"):
                 if src["type"] != "ai" or not (src.get("params") or {}).get("json"):
-                    out.append(f"{n['id']}: {ref} reads JSON, but '{name}' does not answer JSON (an AI step with "
-                               f"\"json\": true does; use {{{{{name}.output}}}} for its text).")
+                    out.append(say("ref_json", "{node}: {ref} reads JSON, but '{src}' does not answer JSON (turn on "
+                                   "the JSON answer of that AI step, or use {out} for its text).", node=node, ref=ref,
+                                   src=str(src.get("label") or name) if not strict else name,
+                                   out="{{" + name + ".output}}"))
                     continue
                 field = next((x for x in path.split(".")[1:] if x and not x.isdigit()), "")
                 prompt = str((src.get("params") or {}).get("prompt") or "")

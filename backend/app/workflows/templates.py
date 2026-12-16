@@ -3,6 +3,7 @@ services it uses are set up (a model, and for the video one ffmpeg and a voice).
 from __future__ import annotations
 
 import copy
+import re
 
 X, DY = 120, 150  # vertical chain layout: one node under the other
 
@@ -20,7 +21,19 @@ def _chain(nodes: list[dict]) -> tuple[list[dict], list[dict]]:
 
 
 def _t(lang: str, tr: str, en: str) -> str:
-    return tr if lang == "tr" else en
+    """Turkish and English are written here; every other app language takes its text from languages/<code>.json
+    (wf_tpl_<slug of the English text>), English when it has none - a model's prompt stays English and the AI step
+    answers in the app's language anyway (engine._ai)."""
+    if lang == "tr":
+        return tr
+    if lang == "en":
+        return en
+    from ..agents.checks import ui_text
+    return ui_text(lang, tpl_key(en), en)
+
+
+def tpl_key(en: str) -> str:
+    return "wf_tpl_" + re.sub(r"[^a-z0-9]+", "_", en.lower()).strip("_")[:48]
 
 
 def daily_news_video(lang: str) -> dict:
@@ -123,7 +136,100 @@ def weekly_report(lang: str) -> dict:
             "nodes": nodes, "edges": edges}
 
 
-TEMPLATES = {"daily_news_video": daily_news_video, "uptime_check": uptime_check, "weekly_report": weekly_report}
+def customer_autoreply(lang: str) -> dict:
+    """A message from a customer (Telegram by default; WhatsApp, SMS, Discord or a web hook in the trigger) gets an
+    answer written from the business's own information; what needs a person is passed on to the owner."""
+    nodes, edges = _chain([
+        {"id": "trigger", "type": "trigger", "label": _t(lang, "Müşteri mesajı", "Customer message"),
+         "params": {"kind": "message", "channel": "telegram", "allow": "", "match": "",
+                    "sample": _t(lang, "Merhaba, siparişim ne zaman gelir?", "Hi, when will my order arrive?")}},
+        {"id": "answer", "type": "ai", "label": _t(lang, "Yanıtı yaz", "Write the answer"),
+         "params": {"json": True, "need": "writing", "prompt": _t(
+             lang,
+             "Bir işletme adına müşteri mesajlarını yanıtlıyorsun. İşletme bilgileri (bunu kendi bilgilerinle "
+             "değiştir):\n- Ad: Örnek Mağaza\n- Çalışma saatleri: Hafta içi 09:00-18:00\n- Kargo: siparişler 1-3 iş "
+             "gününde kargoda, ücretsiz kargo 500 TL üzeri\n- İade: 14 gün içinde, faturayla\n- İletişim: "
+             "destek@ornek.com\n\nKurallar: kibar ve kısa yaz (en çok 3 cümle); yalnızca bu bilgilerden yanıtla; "
+             "şikâyet, iade talebi, sipariş numarası sorgusu ya da bilgilerde olmayan bir şeyse bir yetkilinin kısa "
+             "sürede döneceğini söyle. Şu JSON biçiminde yanıt ver: {\"reply\": \"müşteriye gidecek yanıt\", "
+             "\"needs_human\": true ya da false}\n\nMüşteri ({{trigger.name}}): {{trigger.text}}",
+             "You answer customer messages for a business. Business information (replace it with your own):\n"
+             "- Name: Example Store\n- Opening hours: weekdays 09:00-18:00\n- Shipping: orders ship in 1-3 working "
+             "days, free shipping over 50 USD\n- Returns: within 14 days, with the receipt\n- Contact: "
+             "support@example.com\n\nRules: be polite and short (at most 3 sentences); answer only from this "
+             "information; for a complaint, a refund, an order number lookup or anything not in the information, say "
+             "a colleague will get back soon. Answer as JSON: {\"reply\": \"the answer to the customer\", "
+             "\"needs_human\": true or false}\n\nCustomer ({{trigger.name}}): {{trigger.text}}")}},
+        {"id": "send", "type": "reply", "label": _t(lang, "Müşteriye yanıtla", "Reply to the customer"),
+         "params": {"text": "{{answer.json.reply}}"}},
+        {"id": "human", "type": "condition", "label": _t(lang, "Yetkili gerekli mi?", "Needs a person?"),
+         "params": {"left": "{{answer.json.needs_human}}", "op": "equals", "right": "true"}},
+        {"id": "alert", "type": "notify", "label": _t(lang, "Sahibine haber ver", "Tell the owner"),
+         "after": ["human:true"],
+         "params": {"title": _t(lang, "Bir müşteri yetkili bekliyor", "A customer is waiting for a person"),
+                    "text": "{{trigger.name}} ({{trigger.channel}}): {{trigger.text}}"}},
+    ])
+    return {"name": _t(lang, "Müşteriye otomatik yanıt", "Customer auto-reply"),
+            "description": _t(lang, "Telegram, WhatsApp, SMS ya da Discord'dan gelen müşteri mesajını işletme "
+                                    "bilgilerinize göre yanıtlar; yetkili gerekenleri size bildirir. 'Yanıtı yaz' "
+                                    "adımındaki bilgileri kendi işletmenizle değiştirin.",
+                              "Answers customer messages from Telegram, WhatsApp, SMS or Discord from your business "
+                              "information and tells you when a person is needed. Replace the information in the "
+                              "'Write the answer' step with your own."),
+            "nodes": nodes, "edges": edges}
+
+
+def message_assistant(lang: str) -> dict:
+    nodes, edges = _chain([
+        {"id": "trigger", "type": "trigger", "label": _t(lang, "Telegram mesajı", "Telegram message"),
+         "params": {"kind": "message", "channel": "telegram", "allow": "", "match": "",
+                    "sample": _t(lang, "Yarın İstanbul'da hava nasıl olacak?", "What will the weather be like tomorrow?")}},
+        {"id": "search", "type": "tool", "label": _t(lang, "Web'de ara", "Search the web"),
+         "params": {"tool": "web_search", "args": {"query": "{{trigger.text}}"}}},
+        {"id": "answer", "type": "ai", "label": _t(lang, "Yanıtla", "Answer"),
+         "params": {"need": "writing", "prompt": _t(
+             lang, "Bu mesajı arama sonuçlarına dayanarak kısa ve yardımsever biçimde yanıtla (en çok 6 cümle, "
+                   "gerekiyorsa bir kaynak bağlantısı ver).\n\nMesaj ({{trigger.name}}): {{trigger.text}}\n\n"
+                   "Arama sonuçları:\n{{search.output}}",
+             "Answer this message briefly and helpfully from the search results (at most 6 sentences, one source link "
+             "when it helps).\n\nMessage ({{trigger.name}}): {{trigger.text}}\n\nSearch results:\n{{search.output}}")}},
+        {"id": "send", "type": "reply", "label": _t(lang, "Gönder", "Send"), "params": {"text": "{{answer.output}}"}},
+    ])
+    return {"name": _t(lang, "Telegram asistanı", "Telegram assistant"),
+            "description": _t(lang, "Telegram botunuza yazılan soruyu web'de araştırıp yanıtlar. Botu yalnızca siz "
+                                    "kullanacaksanız tetikleyicideki 'İzin verilenler'e kendi sohbet kimliğinizi yazın.",
+                              "Researches and answers questions sent to your Telegram bot. If only you will use the "
+                              "bot, put your own chat id in the trigger's 'Allowed senders'."),
+            "nodes": nodes, "edges": edges}
+
+
+def pc_status_by_message(lang: str) -> dict:
+    nodes, edges = _chain([
+        {"id": "trigger", "type": "trigger", "label": _t(lang, "'durum' mesajı", "'status' message"),
+         "params": {"kind": "message", "channel": "telegram", "allow": "", "match": _t(lang, "durum,status", "status"),
+                    "sample": _t(lang, "durum", "status")}},
+        {"id": "info", "type": "tool", "label": _t(lang, "Bilgisayarı oku", "Read the computer"),
+         "params": {"tool": "system_info", "args": {}}},
+        {"id": "summary", "type": "ai", "label": _t(lang, "Özetle", "Summarize"),
+         "params": {"need": "writing", "prompt": _t(
+             lang, "Bu sistem bilgisinden telefonda okunacak 5 satırlık bir durum özeti yaz: işlemci, bellek, disk "
+                   "doluluğu, çalışma süresi ve dikkat edilmesi gereken bir şey varsa o.\n\n{{info.output}}",
+             "Write a 5-line status summary to read on a phone from this system information: CPU, memory, disk use, "
+             "uptime and anything that needs attention.\n\n{{info.output}}")}},
+        {"id": "send", "type": "reply", "label": _t(lang, "Gönder", "Send"), "params": {"text": "{{summary.output}}"}},
+    ])
+    return {"name": _t(lang, "Mesajla bilgisayar durumu", "Computer status by message"),
+            "description": _t(lang, "Telegram'dan 'durum' yazınca bilgisayarın işlemci, bellek ve disk durumunu "
+                                    "yanıtlar. Tetikleyicideki 'İzin verilenler'e kendi sohbet kimliğinizi yazın ki "
+                                    "başkası soramasın.",
+                              "Answers 'status' on Telegram with the computer's CPU, memory and disk state. Put your "
+                              "own chat id in the trigger's 'Allowed senders' so nobody else can ask."),
+            "nodes": nodes, "edges": edges}
+
+
+TEMPLATES = {"customer_autoreply": customer_autoreply, "message_assistant": message_assistant,
+             "pc_status_by_message": pc_status_by_message, "daily_news_video": daily_news_video,
+             "uptime_check": uptime_check, "weekly_report": weekly_report}
 
 
 def listing(lang: str) -> list[dict]:

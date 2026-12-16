@@ -209,7 +209,8 @@ class RemoteApp:
             from . import gateway
             return await gateway.handle(scope, receive, send)
         guarded = path.startswith("/api") or path.startswith("/ws")
-        if guarded and path not in OPEN_PATHS:
+        # message web hooks of workflows (WhatsApp, SMS services): their secret key is in the path (workflows/inbox.py)
+        if guarded and path not in OPEN_PATHS and not path.startswith("/api/hooks/"):
             ip = (scope.get("client") or ("", 0))[0]
             dev = check(_cookie(scope), ip)
             if not dev:

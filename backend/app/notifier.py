@@ -35,7 +35,8 @@ log = logging.getLogger("aiiq.notify")
 CHANNELS = ("desktop", "push", "discord", "telegram", "sms")
 EVENTS = ("workflow_notify", "workflow_error", "workflow_ok")
 DEFAULTS = {"channels": ["desktop", "push"], "events": ["workflow_notify", "workflow_error"],
-            "telegram": {"chat_id": ""}, "discord": {}, "sms": {"provider": "", "to": "", "from": "", "base": ""}}
+            "telegram": {"chat_id": ""}, "discord": {}, "sms": {"provider": "", "to": "", "from": "", "base": ""},
+            "whatsapp": {"phone_id": ""}}
 SUBS_FILE = DATA_DIR / "push_subscriptions.json"
 _subs_lock = threading.Lock()
 
@@ -65,7 +66,7 @@ class NotifyError(Exception):
 def config() -> dict:
     s = load_settings().get("notify") or {}
     out = {**DEFAULTS, **{k: v for k, v in s.items() if k in DEFAULTS}}
-    for k in ("telegram", "discord", "sms"):
+    for k in ("telegram", "discord", "sms", "whatsapp"):
         out[k] = {**DEFAULTS[k], **(s.get(k) or {})}
     return out
 
@@ -75,7 +76,8 @@ def public_config() -> dict:
     c = config()
     return {**c, "providers": SMS_PROVIDERS, "all_channels": list(CHANNELS), "all_events": list(EVENTS),
             "saved": {n: bool(get_secret(n)) for n in ("notify_telegram_token", "notify_discord_webhook",
-                                                       "notify_sms_key", "notify_sms_secret")},
+                                                       "notify_sms_key", "notify_sms_secret",
+                                                       "notify_discord_bot_token", "notify_whatsapp_token")},
             "push_devices": len(_subs()), "desktop": desktop_method()}
 
 
@@ -235,6 +237,9 @@ async def telegram_chat_ids() -> list[dict]:
     token = get_secret("notify_telegram_token") or ""
     if not token:
         raise NotifyError("save the bot token first")
+    from .workflows import inbox
+    if inbox.STATE.get("telegram") == "on":  # a workflow reads the bot's messages: getUpdates would compete
+        return list(inbox.TG_CHATS.values())
     async with httpx.AsyncClient(timeout=20) as c:
         r = await c.get(f"https://api.telegram.org/bot{token}/getUpdates")
     data = r.json()

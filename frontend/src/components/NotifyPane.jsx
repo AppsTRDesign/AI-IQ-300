@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Bell, BellRing, Coffee, Loader2, MessageSquare, Monitor, Send, Smartphone } from "lucide-react";
+import { Bell, BellRing, Coffee, Inbox, Loader2, MessageSquare, Monitor, Send, Smartphone } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
 import { disablePush, enablePush, notifyState, pushOn } from "../lib/notify";
@@ -50,8 +50,9 @@ export default function NotifyPane() {
   const [sms, setSms] = useState(null);
   const [chat, setChat] = useState("");
   const [chats, setChats] = useState(null);
+  const [waPhone, setWaPhone] = useState("");
   const [push, setPush] = useState(pushOn());
-  const load = () => api.get("/api/notify").then((r) => { setD(r); setSms(r.sms); setChat(r.telegram?.chat_id || ""); })
+  const load = () => api.get("/api/notify").then((r) => { setD(r); setSms(r.sms); setChat(r.telegram?.chat_id || ""); setWaPhone(r.whatsapp?.phone_id || ""); })
     .catch((e) => notify(t("nt_load_failed"), "error", e.message));
   useEffect(() => { load(); }, []);
   if (!d) return <div className="grid h-40 place-items-center"><Loader2 size={18} className="animate-spin text-accent" /></div>;
@@ -174,6 +175,24 @@ export default function NotifyPane() {
           <span className="text-[12.5px] text-muted">{t("nt_channel_on")}</span>
           <Toggle checked={on(d.channels, "sms")} onChange={(v) => flip("channels", "sms", v)} />
         </div>
+      </Section>
+
+      {/* Incoming messages (2026-12-16): the same channels can start automations and answer the sender */}
+      <Section icon={Inbox} title={t("nt_in_title")} desc={t("nt_in_desc")}>
+        <Line label={t("nt_in_telegram")} desc={t("nt_in_telegram_desc")}><span /></Line>
+        <Line label={t("nt_in_discord_bot")} desc={t("nt_in_discord_bot_desc")}>
+          <SecretField name="notify_discord_bot_token" saved={d.saved.notify_discord_bot_token} placeholder="MTA..." onSave={(s) => save({ secrets: s })} />
+        </Line>
+        <Line label={t("nt_in_wa_token")} desc={t("nt_in_wa_desc")}>
+          <SecretField name="notify_whatsapp_token" saved={d.saved.notify_whatsapp_token} placeholder="EAAG..." onSave={(s) => save({ secrets: s })} />
+        </Line>
+        <Line label={t("nt_in_wa_phone")}>
+          <div className="flex gap-2">
+            <input className={inputCls} value={waPhone} onChange={(e) => setWaPhone(e.target.value)} placeholder="1234567890" />
+            <Button onClick={() => save({ whatsapp: { phone_id: waPhone } }).then(() => notify(t("saved"), "ok"))}>{t("save")}</Button>
+          </div>
+        </Line>
+        <Line label="SMS" desc={t("nt_in_sms_desc")}><span /></Line>
       </Section>
 
       <p className="flex items-start gap-2 px-1 text-[12px] leading-snug text-muted"><BellRing size={14} className="mt-0.5 shrink-0" />{t("nt_footer")}</p>

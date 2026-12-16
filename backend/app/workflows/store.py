@@ -5,6 +5,7 @@ folder, and the run history links to what they made."""
 from __future__ import annotations
 
 import json
+import secrets
 import threading
 import time
 import uuid
@@ -108,6 +109,8 @@ def save(wf: dict, keep_state: bool = True) -> dict:
             for k in ("next_at", "last_run"):
                 if k in old:
                     wf[k] = old[k]
+        # the secret part of this workflow's web hook address (message triggers): never taken from a client
+        wf["hook_key"] = old.get("hook_key") or secrets.token_urlsafe(18)
         data[wf["id"]] = wf
         _write(data)
         return wf

@@ -105,6 +105,8 @@ async def lifespan(app: FastAPI):
     _bg(searx_local.warm())  # this app's own SearXNG (WSL / Docker) up before the first web research
     from .workflows import schedule as _wf_schedule
     flows = asyncio.create_task(_wf_schedule.watch())  # timed workflows (Workflow Studio) start on their own
+    from .workflows import inbox as _wf_inbox
+    inbox = asyncio.create_task(_wf_inbox.watch())  # message triggers: Telegram / Discord bots listen while needed
     from . import remote
     if remote.conf().get("enabled"):  # remote control (phone) - off by default
         _bg(remote.start(app))
@@ -114,6 +116,7 @@ async def lifespan(app: FastAPI):
     sites.cancel()
     searx_local.stop()  # this app's WSL SearXNG ends with it (Docker's container is left to Docker)
     flows.cancel()
+    inbox.cancel()
     from . import keepawake
     keepawake.release_all()  # Linux / macOS: the inhibitor child process ends with the app
     from .llm import colibri
@@ -257,6 +260,8 @@ def _stop_orphans() -> None:
 app = FastAPI(title="AI IQ 300", lifespan=lifespan)
 from .workflows.api import router as _workflows_router  # noqa: E402  Workflow Studio (/api/workflows)
 app.include_router(_workflows_router)
+from .workflows.inbox import router as _hooks_router  # noqa: E402  message web hooks of workflows (/api/hooks)
+app.include_router(_hooks_router)
 from .notify_api import router as _notify_router  # noqa: E402  notification channels + keep-awake (/api/notify)
 app.include_router(_notify_router)
 _BG: set[asyncio.Task] = set()

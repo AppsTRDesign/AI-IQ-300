@@ -235,7 +235,7 @@ def test_plan_runs_when_due_and_skips_missed_runs_unless_catch_up():
 
 # ---------- templates and API ----------
 def test_built_in_templates_are_valid_in_both_languages():
-    for lang in ("tr", "en"):
+    for lang in ("tr", "en", "de", "ar"):
         for item in templates.listing(lang):
             wf = store.normalize({**templates.build(item["id"], lang), "id": "t"})
             assert nodes.check(wf) == [], (lang, item["id"], nodes.check(wf))
@@ -245,7 +245,7 @@ def test_built_in_templates_are_valid_in_both_languages():
 def test_api_crud_run_and_history():
     c = TestClient(app)
     assert c.get("/api/workflows/node-types").json()["builtin"][0] == "trigger"
-    assert len(c.get("/api/workflows/templates").json()["templates"]) == 3
+    assert len(c.get("/api/workflows/templates").json()["templates"]) == 6  # + three message templates (v1.4.6)
     w = c.post("/api/workflows", json={"name": "Mine"}).json()
     assert w["name"] == "Mine" and w["enabled"] is False and w["problems"] == []
     w["nodes"].append({"id": "n1", "type": "notify", "params": {"title": "hi {{trigger.kind}}"}, "pos": {"x": 1, "y": 2}})

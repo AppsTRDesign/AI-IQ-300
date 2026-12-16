@@ -8,7 +8,8 @@ from . import keepawake, notifier
 from .config import load_settings, save_settings, set_secret
 
 router = APIRouter(prefix="/api/notify")
-SECRET_NAMES = ("notify_telegram_token", "notify_discord_webhook", "notify_sms_key", "notify_sms_secret")
+SECRET_NAMES = ("notify_telegram_token", "notify_discord_webhook", "notify_sms_key", "notify_sms_secret",
+                "notify_discord_bot_token", "notify_whatsapp_token")  # the last two: incoming messages (workflows)
 
 
 @router.get("")
@@ -21,6 +22,7 @@ class ConfigIn(BaseModel):
     events: list[str] | None = None
     telegram: dict | None = None
     sms: dict | None = None
+    whatsapp: dict | None = None
     push_contact: str | None = None
     keep_awake: str | None = None
     secrets: dict[str, str | None] | None = None  # name -> value; "" or null removes it
@@ -40,6 +42,8 @@ def put_config(body: ConfigIn):
         if prov and prov not in notifier.SMS_PROVIDERS:
             raise HTTPException(400, "Unknown SMS provider")
         patch["sms"] = {"provider": prov, **{k: str(body.sms.get(k) or "").strip()[:200] for k in ("to", "from", "base")}}
+    if body.whatsapp is not None:
+        patch["whatsapp"] = {"phone_id": str(body.whatsapp.get("phone_id") or "").strip()[:40]}
     if body.push_contact is not None:
         c = body.push_contact.strip()
         if c and not c.startswith(("mailto:", "https://")):

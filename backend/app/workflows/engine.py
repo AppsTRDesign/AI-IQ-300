@@ -51,9 +51,14 @@ def _trigger_info(kind: str) -> dict:
 
 def start(wf: dict, trigger: dict | None = None) -> str:
     """Start a run in the background and return its id. Raises ValueError when the graph cannot run."""
-    errs = N.check(wf)
+    errs = N.check(wf, lang=N.ui_lang())
     if errs:
         raise ValueError(" ".join(errs[:4]))
+    tp = (N.trigger_of(wf) or {}).get("params") or {}
+    if tp.get("kind") == "message" and (trigger or {}).get("kind") != "message":
+        # started by hand: a test message (the trigger's own sample), replies are shown instead of sent
+        trigger = {"kind": "message", "channel": "test", "from": "test", "name": "Test", "chat": "test",
+                   "text": str(tp.get("sample") or "").strip() or "Merhaba / Hello"}
     rid = store.new_id("r")
     cancel = asyncio.Event()
     run = {"id": rid, "workflow_id": wf["id"], "name": wf["name"], "status": "running", "started": time.time(),
@@ -201,7 +206,11 @@ def _live(edge: dict, run: dict) -> bool:
 async def _exec(wf: dict, node: dict, ctx: dict, root: Path, run: dict, cancel: asyncio.Event) -> dict:
     t, p = node["type"], N.render(node.get("params") or {}, ctx)
     if t == "trigger":
-        return {"output": run["trigger"]["datetime"]}
+        trig = run["trigger"]
+        return {"output": trig.get("text") or "" if trig.get("kind") == "message" else trig["datetime"]}
+    if t == "reply":
+        from . import inbox
+        return {"output": await inbox.reply(run, str(p.get("text") or "")[:4000])}
     if t == "delay":
         secs = max(0.0, min(86400.0, float(p.get("seconds") or 0)))
         try:
@@ -246,13 +255,15 @@ def _check_filled(node: dict, p: dict, ctx: dict) -> None:
     if N.refs_in(body) and not str(p.get("body") or "").strip():
         bad.append(("body", N.empty_refs(body, ctx)))
     if bad:
+        say = N.Say(N.ui_lang())
         parts = []
         for k, refs in bad:
-            names = ", ".join(refs) or "its references"
+            names = ", ".join(refs) or "?"
             src = sorted({r[2:-2].split(".")[0] for r in refs})
-            parts.append(f"'{k}' came out empty: {names}" + (f" (step {', '.join(src)} gave no such value)" if src else ""))
-        raise ValueError("; ".join(parts) + ". Make the earlier step produce it (for an AI step: ask for that exact "
-                         "JSON field in its prompt) or change the reference.")
+            parts.append(say("empty_ref", "'{arg}' came out empty: {refs}", arg=k, refs=names)
+                         + (say("empty_ref_src", " (step {steps} gave no such value)", steps=", ".join(src)) if src else ""))
+        raise ValueError("; ".join(parts) + say("empty_ref_fix", ". Make the earlier step produce it (for an AI step: "
+                                                "ask for that exact JSON field in its prompt) or change the reference."))
 
 
 async def _ai(p: dict, cancel: asyncio.Event) -> dict:
@@ -264,11 +275,12 @@ async def _ai(p: dict, cancel: asyncio.Event) -> dict:
         mid, _why = await router.pick(p.get("need") or "writing", len(prompt) // 3 + 2000)
         mid = mid or load_settings().get("active_model") or ""
     if not mid:
-        raise ValueError("No model is set up: choose one in the node or in Settings > Models.")
+        raise ValueError(N.Say(N.ui_lang())("no_model", "No model is set up: choose one in the step or in Settings > "
+                                            "Models."))
     lang = load_settings().get("language") or "en"
     system = str(p.get("system") or "").strip() or (
         "You are one step of an automated workflow. Do exactly the task and answer with the result only: no "
-        "introduction, no questions back, no offers of more help. Write in " + ("Turkish" if lang == "tr" else "English")
+        "introduction, no questions back, no offers of more help. Write in " + N.lang_name(lang)
         + " unless the task asks for another language.")
     if want_json:
         system += " Answer with ONE valid JSON value and nothing else (no code fence)."
@@ -277,7 +289,7 @@ async def _ai(p: dict, cancel: asyncio.Event) -> dict:
     if cancel.is_set():
         raise Stopped
     if not text:
-        raise ValueError(f"{mid} returned an empty answer.")
+        raise ValueError(N.Say(lang)("empty_answer", "{model} returned an empty answer.", model=mid))
     out = {"output": text, "model": mid}
     if want_json:
         raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
@@ -290,7 +302,7 @@ async def _ai(p: dict, cancel: asyncio.Event) -> dict:
             except ValueError:
                 out["json"] = None
         if out["json"] is None:
-            raise ValueError("The model's answer is not valid JSON.")
+            raise ValueError(N.Say(lang)("bad_json", "The model's answer is not valid JSON."))
     return out
 
 
@@ -299,7 +311,7 @@ async def _tool(wf: dict, node: dict, p: dict, root: Path, run: dict, cancel: as
     name = p.get("tool") or ""
     spec = TOOLS.get(name)
     if not spec or name in N.AGENT_ONLY:
-        raise ValueError(f"Unknown tool '{name}'.")
+        raise ValueError(N.Say(N.ui_lang())("unknown_tool", "Unknown tool '{tool}'.", tool=name))
     # switches from the editor arrive as booleans; tools read their arguments as text ("true" / "false")
     raw = {k: ("true" if v is True else "false" if v is False else v) for k, v in (p.get("args") or {}).items()
            if v not in (None, "")}
@@ -320,7 +332,7 @@ async def _tool(wf: dict, node: dict, p: dict, root: Path, run: dict, cancel: as
     files = _files(root, ctx.files_changed, res.data)
     out = {"output": str(res.output or ""), "files": files}
     if not res.ok:
-        raise ValueError(str(res.output or "The tool failed.")[:2000])
+        raise ValueError(str(res.output or N.Say(N.ui_lang())("tool_failed", "The tool failed."))[:2000])
     return out
 
 
