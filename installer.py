@@ -1333,15 +1333,19 @@ def wsl_kernel_missing() -> bool:
     return bool(KERNEL_GONE.search(text.replace("\x00", "")))
 
 
-def ensure_wsl_kernel(ui: UI) -> bool:
-    """`wsl --update` (UAC) when the kernel is missing. Distros and their data are not touched."""
-    if not wsl_kernel_missing():
+WSL_KERNEL = [False]  # the plan saw the kernel error in the Ubuntu probe: the WSL step updates it first
+
+
+def ensure_wsl_kernel(ui: UI, force: bool = False) -> bool:
+    """`wsl --update` (UAC) when the kernel is missing. Distros and their data are not touched.
+    force: the error came from starting a distro (`wsl --status` does not always repeat it)."""
+    if not force and not wsl_kernel_missing():
         return True
     ui.line(tr("wsl_kernel"))
     for args in ("'--update'", "'--update','--web-download'"):
         sh(ui, ["powershell", "-NoProfile", "-Command",
                 f"Start-Process wsl.exe -ArgumentList {args} -Verb RunAs -Wait -WindowStyle Hidden"])
-        if not wsl_kernel_missing():
+        if not wsl_kernel_missing() and not (force and (wsl_check() or {}).get("blocked")):
             return True
     return False
 
@@ -1458,7 +1462,7 @@ def step_wsl(ui: UI) -> str:
     if OFFLINE:
         me.note = tr("offline")
         return "warn"
-    if not ensure_wsl_kernel(ui):
+    if not ensure_wsl_kernel(ui, force=WSL_KERNEL[0]):
         me.note = tr("wsl_kernel_fail")
         return "warn"
     code = sh(ui, [str(VENV_PY), str(ROOT / "backend" / "wsl_setup.py")])
@@ -2134,6 +2138,12 @@ def build_plan(chosen: set[str], profile: str = "ultimate") -> tuple[list, dict,
     if winfo and winfo.get("ready"):
         notes.append(f"[OK] WSL2 · {winfo['ubuntu']} · PHP / MySQL / Apache / Composer / phpMyAdmin")
         wsl_step.state = "skip"
+    elif winfo and winfo.get("blocked") and KERNEL_GONE.search(winfo["blocked"]):
+        # 2026-12-16 ("WSL is not installed any more, it used to be"): the Ubuntu probe failed only because the WSL 2
+        # kernel needs an update; the step was marked as a warning here and never ran, so its own `wsl --update`
+        # never came (it came later, in the SearXNG step). Now the step runs: the kernel first, then the setup.
+        WSL_KERNEL[0] = True
+        wsl_step.weight = 480
     elif winfo and winfo.get("blocked"):
         wsl_step.note = winfo["blocked"]
         wsl_step.state = "warn"

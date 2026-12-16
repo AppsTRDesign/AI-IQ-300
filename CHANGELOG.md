@@ -4,6 +4,11 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](PROJECT_STATE.md).
 
+## New in v1.4.5 (the WSL step installs again)
+
+- **WSL step runs again:** when the WSL 2 kernel needed an update, the wizard's plan saw the error while probing Ubuntu ("WSL 2 requires an update to its kernel component"), marked the step as a warning and never ran it, so the step's own `wsl --update` never came (it came later, in the SearXNG step). Now the step runs: the kernel is updated first (administrator prompt), then Ubuntu, Apache, PHP, MySQL and phpMyAdmin are set up. Any other WSL error is still shown as a warning. Checked by running the plan and the step with that exact error, with WSL itself left untouched.
+- **v1.4.4 included:** v1.4.4 was not released on its own; its changes are below and ship with this version.
+
 ## New in v1.4.4 (subscription agents everywhere, sign-in back to the app, a patient tunnel, steady progress)
 
 - **CLI models in every model call:** a workflow drafted from a sentence, a workflow's model step, chat titles and summaries, helper and planner models now run on Codex CLI, Claude Code or Antigravity CLI when one of them is chosen: one read-only run of the program in an empty temporary folder (`external_agents.ask`, two at a time per program). Before, these calls went to the API router, which has no such provider: "Unknown provider: claude-code" and an "Internal Server Error" in the workflow dialog. Measured on this computer: Claude Code (Haiku) 2.4 s, Codex CLI 5.3 s, Antigravity CLI 4.0 s for a short JSON answer; a workflow drafted from a sentence in 6.7 s (Claude Haiku) and 23 s (Antigravity).

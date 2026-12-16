@@ -4,6 +4,11 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md) dosyasında.
 
+## v1.4.5 ile gelenler (WSL adımı yeniden kuruyor)
+
+- **WSL adımı yeniden çalışıyor:** WSL 2 çekirdeğinin güncellenmesi gerektiğinde sihirbazın planı Ubuntu'yu yoklarken hatayı görüyor ("WSL 2 için çekirdek bileşenine yönelik bir güncelleştirme gerekir"), adımı uyarı olarak işaretliyor ve hiç çalıştırmıyordu; bu yüzden adımın kendi `wsl --update` komutu hiç gelmiyordu (sonra SearXNG adımında geliyordu). Artık adım çalışıyor: önce çekirdek güncelleniyor (yönetici izni), sonra Ubuntu, Apache, PHP, MySQL ve phpMyAdmin kuruluyor. Başka WSL hataları yine uyarı olarak gösteriliyor. Plan ve adım bu hatanın kendisiyle, WSL'ye dokunulmadan çalıştırılarak denetlendi.
+- **v1.4.4 dahil:** v1.4.4 ayrı yayımlanmadı; değişiklikleri aşağıda ve bu sürümle geliyor.
+
 ## v1.4.4 ile gelenler (her yerde abonelik ajanları, uygulamaya dönen giriş, sabırlı tünel, tutarlı ilerleme)
 
 - **Her model çağrısında CLI modelleri:** cümleden taslaklanan iş akışı, iş akışının model adımı, sohbet başlıkları ve özetler, yardımcı ve planlayıcı modeller artık Codex CLI, Claude Code ya da Antigravity CLI seçildiğinde o programla çalışıyor: programın boş bir geçici klasörde salt okunur tek çalıştırması (`external_agents.ask`, program başına aynı anda iki). Önceden bu çağrılar böyle bir sağlayıcısı olmayan API yönlendiricisine gidiyordu: "Unknown provider: claude-code" ve iş akışı penceresinde "Internal Server Error". Bu bilgisayarda ölçülen: kısa bir JSON yanıtı için Claude Code (Haiku) 2,4 sn, Codex CLI 5,3 sn, Antigravity CLI 4,0 sn; cümleden iş akışı taslağı 6,7 sn (Claude Haiku) ve 23 sn (Antigravity).
