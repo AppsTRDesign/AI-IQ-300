@@ -1,0 +1,86 @@
+"""AI IQ 300 MCP for clients that start their servers as a command (stdio), such as Claude Desktop: each JSON-RPC line
+from stdin goes to the app's MCP address over HTTP, its answer comes back on stdout. Standard library only.
+
+    python mcp_stdio_proxy.py http://127.0.0.1:8300/mcp      (token in the AIIQ_MCP_TOKEN environment variable)
+
+stdin and stdout are read and written as UTF-8 bytes: under pythonw (no console) or a Turkish / Arabic Windows code page,
+text mode would write the tool descriptions in the local code page and the client could not parse the line. Every
+answer goes out as one line of JSON-RPC: an HTTP refusal (wrong token, server switched off) or an app that is not
+running becomes a JSON-RPC error for each request, never a bare error page the client cannot read.
+"""
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+
+def _ids(msg) -> list:
+    items = msg if isinstance(msg, list) else [msg]
+    return [m["id"] for m in items if isinstance(m, dict) and m.get("id") is not None]
+
+
+def _errors(msg, text: str) -> bytes:
+    errs = [{"jsonrpc": "2.0", "id": i, "error": {"code": -32000, "message": text}} for i in _ids(msg)]
+    if not errs:
+        return b""
+    return json.dumps(errs if isinstance(msg, list) else errs[0], ensure_ascii=False).encode("utf-8")
+
+
+def _reason(raw: bytes, status: int) -> str:
+    try:
+        d = json.loads(raw.decode("utf-8", "replace"))
+        d = d.get("detail", d) if isinstance(d, dict) else d
+        return str(d.get("message") if isinstance(d, dict) else d)[:300]
+    except ValueError:
+        return f"HTTP {status}"
+
+
+def main() -> None:
+    url = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8300/mcp"
+    tok = os.environ.get("AIIQ_MCP_TOKEN", "")
+    stdin, stdout = sys.stdin.buffer, sys.stdout.buffer
+    session = ""
+    for raw in stdin:
+        raw = raw.strip()
+        if not raw:
+            continue
+        try:
+            msg = json.loads(raw.decode("utf-8"))
+        except ValueError:
+            continue
+        headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
+                   "Authorization": f"Bearer {tok}", "User-Agent": "aiiq-mcp-stdio-proxy"}
+        if session:
+            headers["Mcp-Session-Id"] = session
+        req = urllib.request.Request(url, data=raw, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=3600) as r:
+                session = r.headers.get("Mcp-Session-Id") or session
+                body = r.read().strip()
+            if body:  # one compact line, whatever the server's formatting
+                body = json.dumps(json.loads(body.decode("utf-8")), ensure_ascii=False).encode("utf-8")
+        except urllib.error.HTTPError as e:
+            data = e.read()
+            try:  # a JSON-RPC answer sent with an error status passes as it is
+                d = json.loads(data.decode("utf-8"))
+                ok = isinstance(d, list) or (isinstance(d, dict) and d.get("jsonrpc"))
+            except ValueError:
+                ok = False
+            if ok and isinstance(d, dict) and d.get("id") is None and d.get("error"):
+                # a refusal before the request was read (wrong token): answered under the request's own id
+                body = _errors(msg, f"AI IQ 300 refused the request ({e.code}): {d['error'].get('message')}")
+            elif ok:
+                body = json.dumps(d, ensure_ascii=False).encode("utf-8")
+            else:
+                body = _errors(msg, f"AI IQ 300 refused the request ({e.code}): {_reason(data, e.code)}")
+        except (OSError, ValueError) as e:  # the app is not running, or an unreadable answer
+            body = _errors(msg, f"AI IQ 300 is not reachable at {url}: {e}. Start AI IQ 300 and switch the MCP "
+                                f"server on (Settings > MCP > AI IQ 300 MCP).")
+        if body:
+            stdout.write(body + b"\n")
+            stdout.flush()
+
+
+if __name__ == "__main__":
+    main()

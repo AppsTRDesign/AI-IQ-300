@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   Camera, ChevronLeft, ChevronRight, Film, FileSpreadsheet, FileText, FileType2, FolderOpen, Image as ImageIcon,
   LayoutGrid, LayoutTemplate, Loader2, Presentation, Sparkles, Trash2, Upload, Wand2, X, Plug, Wrench, Search, Braces, ChevronDown,
+  Users, Factory, Target, ListTodo,
 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
@@ -111,6 +112,29 @@ function leadingJson(rest) {
 export const argsLabel = (args) => Object.entries(args || {}).map(([k, v]) => `${k}=${typeof v === "string" ? v : JSON.stringify(v)}`)
   .join(" · ").slice(0, 120);
 
+// The (+) menu's switches that ride with a message (Multi-agent mode, App Factory, Goal, Plan mode): they sent only a
+// flag, so the sent message carried no sign of them (2026-12-17, user: "Multi-agent mode is not tagged on the message").
+// Same icons and colours as their menu entries.
+const FLAGS = {
+  team: { icon: Users, cls: "bg-orange-500/12 text-orange-600 dark:text-orange-400", label: "team_mode" },
+  factory: { icon: Factory, cls: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400", label: "factory" },
+  goal: { icon: Target, cls: "bg-rose-500/12 text-rose-600 dark:text-rose-400", label: "goal" },
+  plan: { icon: ListTodo, cls: "bg-teal-500/12 text-teal-700 dark:text-teal-400", label: "plan_mode" },
+};
+
+export function flagChips(t, { teamMode, factoryMode, goalMode, planMode }, names = (id) => id) {
+  const out = [];
+  if (factoryMode) out.push({ kind: "flag", id: "factory", label: t("factory") });
+  if (teamMode) {
+    const members = teamMode.members || [];
+    out.push({ kind: "flag", id: "team", label: members.length ? `${t("team_mode")} · ${members.length}` : t("team_mode"),
+      title: members.map(names).join(", ") });
+  }
+  if (goalMode) out.push({ kind: "flag", id: "goal", label: t("goal") });
+  if (planMode) out.push({ kind: "flag", id: "plan", label: t("plan_mode") });
+  return out;
+}
+
 // Read-only chips over a sent message
 export function SentChips({ chips }) {
   if (!chips?.length) return null;
@@ -118,11 +142,13 @@ export function SentChips({ chips }) {
     <div className="flex max-w-[90%] flex-wrap justify-end gap-1.5">
       {chips.map((c, i) => {
         const m = c.kind === "mode" ? MODES[c.id] : null;
-        const Icon = m ? m.icon : c.kind === "tpl" ? (c.creator ? Sparkles : LayoutTemplate) : c.kind === "tool" ? Wrench : c.kind === "args" ? Braces : ImageIcon;
-        const cls = m ? `${m.tone} ${m.bg}` : c.kind === "tpl" ? "bg-accent-soft text-accent"
+        const f = c.kind === "flag" ? FLAGS[c.id] : null;
+        if (c.kind === "flag" && !f) return null;
+        const Icon = f ? f.icon : m ? m.icon : c.kind === "tpl" ? (c.creator ? Sparkles : LayoutTemplate) : c.kind === "tool" ? Wrench : c.kind === "args" ? Braces : ImageIcon;
+        const cls = f ? f.cls : m ? `${m.tone} ${m.bg}` : c.kind === "tpl" ? "bg-accent-soft text-accent"
           : c.kind === "tool" || c.kind === "args" ? "bg-violet-500/10 font-mono text-violet-600 dark:text-violet-400" : "bg-fuchsia-500/12 text-fuchsia-600 dark:text-fuchsia-400";
         return (
-          <span key={i} className={`inline-flex max-w-[260px] items-center gap-1.5 rounded-lg px-2 py-0.5 text-[12.5px] font-semibold ${cls}`}>
+          <span key={i} title={c.title || undefined} className={`inline-flex max-w-[260px] items-center gap-1.5 rounded-lg px-2 py-0.5 text-[12.5px] font-semibold ${cls}`}>
             <Icon size={13} className="shrink-0" /><span className="truncate">{c.label}</span>
           </span>
         );

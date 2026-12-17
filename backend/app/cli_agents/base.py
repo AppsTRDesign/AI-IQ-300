@@ -42,6 +42,9 @@ class CliAgent:
     prompt_via = "stdin"
     # True when the app's system text goes at the head of the first prompt (no system-prompt flag of its own)
     system_in_prompt = False
+    # True when the program streams from the first token (Claude Code): each request's reading and writing time is
+    # measured apart; otherwise the whole request is model time and Turn.fit splits it over the turn
+    streams_tokens = False
     default_window = 200_000  # context window shown before the program reported one
     # True when its own command tool is refused outside Full access (print mode cannot ask): told to use the app's run
     needs_run_tool = False
@@ -157,3 +160,11 @@ class CliAgent:
             return str(Path(path).relative_to(root)) if path and Path(path).is_absolute() else path
         except ValueError:
             return path
+
+
+def _brief(name, args) -> str:
+    """'Read src/app.py', 'Bash npm test': a sub-agent's tool call as one short line (team cards, the process tail)."""
+    args = args if isinstance(args, dict) else {}
+    what = next((str(args[k]) for k in ("file_path", "path", "Path", "TargetFile", "command", "CommandLine", "pattern",
+                                         "url", "Url", "query", "Query", "description") if args.get(k)), "")
+    return f"{name or 'tool'} {' '.join(what.split())[:140]}".strip()

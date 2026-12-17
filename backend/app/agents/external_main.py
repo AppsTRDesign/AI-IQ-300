@@ -308,6 +308,16 @@ class _Turn:
         self._speed_at = 0.0
         self.sent_at = time.monotonic()  # when the latest request went out (the prompt, or a tool result back)
         self.model_id = ""
+        # Per model request (2026-12-17, user: "Antigravity and Codex read speed is not measured, the token count is
+        # not live, the speed is an average at the end"): Antigravity hands its text over in a few bursts, so output
+        # tokens / streamed time gave 1145 tk/s for a 86 s turn of 9.7K tokens, and Codex streams nothing at all.
+        # Each request now counts on its own: read = request out -> the model's first event, write = first event ->
+        # its end, with the tokens the program reports for that request. Speed = output / writing time.
+        self.read_learned = False
+        self.reqs: list[dict] = []
+        self.first_evt: float | None = None
+        self.seen_reqs: set[str] = set()
+        self.wall0 = time.time()  # the turn's start on the clock (Codex's log carries clock times)
 
     def size(self, n: int) -> None:
         """One request's size as the program reported it: what the window holds now."""
@@ -325,16 +335,87 @@ class _Turn:
     def sent(self) -> None:
         """A request went out now (a tool result went back to the model): the next wait is its reading time."""
         self.sent_at = time.monotonic()
+        self.first_evt = None
         self.end_message()
 
+    def began(self) -> None:
+        """The model's answer to the latest request started (its first event)."""
+        if self.first_evt is None:
+            self.first_evt = time.monotonic()
+
+    def answered(self, out_tokens: int, fresh_tokens: int, cached: int = 0, split: bool = True) -> None:
+        """The answer to the latest request ended, with the tokens the program reported for it. split: the program
+        streams from the first token (Claude Code), so reading and writing are apart; otherwise (Antigravity hands its
+        text over in bursts) the whole request counts as model time and the split comes from fit()."""
+        now = time.monotonic()
+        first = self.first_evt if self.first_evt is not None and split else self.sent_at
+        # the wait for the first event is the request's reading time for Read / 1K also when the text came in bursts
+        # (Antigravity): learned, but the request's time stays whole model time for the speed
+        hint = (self.first_evt - self.sent_at) if self.first_evt is not None and not split else 0.0
+        self.request(max(0.0, first - self.sent_at), max(0.0, now - first), out_tokens, fresh_tokens, cached,
+                     read_hint=max(0.0, hint))
+        self.first_evt = None
+        self.sent_at = now  # an answer without a tool call: the next one (if any) starts here
+
+    def request(self, read_s: float, write_s: float, out_tokens: int, fresh_tokens: int, cached: int = 0,
+                rid: str = "", read_hint: float = 0.0) -> None:
+        """One model request: its reading time is learned per model (Read / 1K), its output moves the live speed."""
+        if rid:
+            if rid in self.seen_reqs:
+                return
+            self.seen_reqs.add(rid)
+        self.reqs.append({"read": read_s, "write": write_s, "out": max(0, int(out_tokens or 0)),
+                          "fresh": max(0, int(fresh_tokens or 0)), "cached": max(0, int(cached or 0))})
+        if (read_s > 0 or read_hint > 0) and fresh_tokens:
+            try:
+                from .learning import _learn_speed
+                _learn_speed(self.model_id, (read_s or read_hint) * 1000, int(fresh_tokens))
+                self.read_learned = int(fresh_tokens) >= 1000
+            except Exception:  # noqa: BLE001
+                pass
+        if (tps := self.req_tps()) is not None:
+            self.run.tps = tps
+            _emit(self.run, "speed", tps=tps, hold=45)  # requests come seconds apart: the figure stays shown
+
+    def fit(self) -> dict:
+        """Reading and writing speed from the turn's whole requests (Codex and Antigravity give no first-token time):
+        time = latency + fresh tokens x read + output tokens / speed, solved by least squares over the requests.
+        Used only when it makes sense (both parts positive, a plausible speed); measured 2026-12-17 on Codex logs:
+        latency 1.3-3.3 s, ~47 tk/s, reading too small to see on most turns (an unclear fit is left out)."""
+        rows = [(1.0, r["fresh"] / 1000, r["out"] / 1000, r["read"] + r["write"]) for r in self.reqs
+                if r["out"] and 0 < r["read"] + r["write"] < 300]
+        if len(rows) < 6 or len({round(r[2], 2) for r in rows}) < 3:
+            return {}
+        a = [[sum(x[i] * x[j] for x in rows) for j in range(3)] for i in range(3)]
+        b = [sum(x[i] * x[3] for x in rows) for i in range(3)]
+        try:  # 3x3 normal equations (Cramer)
+            det = lambda m: (m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])  # noqa: E731
+                             - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+                             + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]))
+            d = det(a)
+            if abs(d) < 1e-9:
+                return {}
+            sol = [det([[b[r] if c == k else a[r][c] for c in range(3)] for r in range(3)]) / d for k in range(3)]
+        except (ZeroDivisionError, OverflowError):
+            return {}
+        out: dict = {}
+        if sol[2] > 0 and 3 <= 1000 / sol[2] <= 2000:  # sol[2]: seconds per 1K output tokens
+            out["tps"] = round(1000 / sol[2], 1)
+            if sol[0] > 0:
+                out["latency_s"] = round(sol[0], 2)
+        if sol[1] > 0.001 and len({round(r[1], 1) for r in rows}) >= 3:
+            out["read_ms_1k"] = round(sol[1] * 1000, 1)
+        return out
+
+    def req_tps(self) -> float | None:
+        out = sum(r["out"] for r in self.reqs)
+        secs = sum(r["write"] for r in self.reqs if r["out"])
+        return round(out / secs, 1) if out >= 8 and secs >= 0.5 else None
+
     def read(self, fresh_tokens: int) -> None:
-        """The model began answering a request: the wait since it went out is its prompt reading time (the tokens it
-        really read, not those served from its cache). Kept per model like the app's own models' (Read / 1K)."""
-        try:
-            from .learning import _learn_speed
-            _learn_speed(self.model_id, (time.monotonic() - self.sent_at) * 1000, int(fresh_tokens))
-        except Exception:  # noqa: BLE001
-            pass
+        """The model began answering a request (Claude Code's message_start): its reading time is learned when the
+        answer ends (answered), with the request's real token counts."""
+        self.began()
 
     def wrote(self, chars: int) -> None:
         """Streamed output (text, thinking, tool input): the steps header's live tokens per second."""
@@ -346,7 +427,8 @@ class _Turn:
         g["t1"] = now
         g["tok"] += chars / 3.5
         secs = g["secs"] + (g["t1"] - g["t0"])
-        if now - self._speed_at >= 1.0 and secs >= 0.5 and g["tok"] >= 8:
+        # an estimate from the streamed characters, only until the first request reports its real tokens
+        if not self.reqs and now - self._speed_at >= 1.0 and secs >= 0.5 and g["tok"] >= 8:
             self._speed_at = now
             self.run.tps = round(g["tok"] / secs, 1)
             _emit(self.run, "speed", tps=self.run.tps)
@@ -374,6 +456,11 @@ class _Turn:
 
 
 
+
+
+def adapter_splits(adapter) -> bool:
+    """The program streams from the first token, so each request's reading and writing are measured apart."""
+    return bool(getattr(adapter, "streams_tokens", False))
 
 
 BIG_RESULT = 60_000  # characters (~15K tokens): above this a tool result goes to a file in the chat folder
@@ -691,6 +778,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                         if m.get("window"):
                             turn.window = int(m["window"])
                         turn.size(int(m.get("used") or 0))
+                        if hasattr(adapter, "requests"):  # each finished request: live speed and reading time
+                            for r in await asyncio.to_thread(adapter.requests, turn.session_id, turn.wall0):
+                                turn.request(r["read"], r["write"], r["out"], r["fresh"], r.get("cached", 0), r["id"])
                     except Exception:  # noqa: BLE001
                         pass
 
@@ -840,19 +930,54 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         # after the first event counts (tool runs included: a lower figure than the model's real speed)
         turn.end_message()
         sessions.git_exclude(root)
-        gen_s = turn.write_secs() if turn.write_secs() >= 0.5 else max(0.5, total_s - (turn.first_at or 0))
-        if out_tok >= 8:
-            run.tps = round(out_tok / gen_s, 1)
-            _emit(run, "speed", tps=run.tps)
-        # the steps header and the trace read the task's speed and token split from its model turns: one entry for
-        # the program's turn (it had none, so the header showed no tk/s for these programs)
-        run.perf.setdefault("turns", []).append({
-            "wait_ms": (turn.first_at or 0) * 1000, "total_ms": total_s * 1000, "out_tokens": out_tok, "gen_ms": gen_s * 1000,
-            "in_tokens": int(u.get("input") or 0), "cached_tokens": int(u.get("cached") or 0),
-            "fresh_tokens": max(0, int(u.get("input") or 0) - int(u.get("cached") or 0)), "model": model_id})
+        if hasattr(adapter, "requests") and turn.session_id:  # Codex: the requests its log holds, the last ones too
+            try:
+                for r in await asyncio.to_thread(adapter.requests, turn.session_id, turn.wall0):
+                    turn.request(r["read"], r["write"], r["out"], r["fresh"], r.get("cached", 0), r["id"])
+            except Exception:  # noqa: BLE001
+                pass
+        reqs = [r for r in turn.reqs if r["out"]]
+        fitted = turn.fit() if reqs and not adapter_splits(adapter) else {}
+        try:
+            from .learning import _learn_speed
+            if fitted.get("read_ms_1k"):
+                _learn_speed(model_id, fitted["read_ms_1k"], 1000)
+            elif not turn.read_learned and reqs and turn.first_at and reqs[0]["fresh"] >= 1000:
+                # Codex reports no first-token time per request: the turn's wait for the program's first event over
+                # the first request's new tokens, as Claude Code's message_start is read (2026-12-17: Read / 1K
+                # stayed empty for Codex and Antigravity)
+                _learn_speed(model_id, turn.first_at * 1000, reqs[0]["fresh"])
+        except Exception:  # noqa: BLE001
+            pass
+        if fitted.get("tps"):
+            gen_s, tps = sum(r["out"] for r in reqs) / fitted["tps"], fitted["tps"]
+        elif reqs and turn.req_tps() is not None:
+            # the program's own output tokens over its requests' writing time (the turn total can hold tokens of
+            # requests that reported none, so the requests' own sum is used for the speed)
+            gen_s, tps = sum(r["write"] for r in reqs), turn.req_tps()
+        else:
+            gen_s = turn.write_secs() if turn.write_secs() >= 0.5 else max(0.5, total_s - (turn.first_at or 0))
+            tps = round(out_tok / gen_s, 1) if out_tok >= 8 else None
+        if tps:
+            run.tps = tps
+            _emit(run, "speed", tps=tps)
+        # the steps header and the trace read the task's speed and token split from its model turns: one entry per
+        # model request when the program reported them (model time = reading + writing, tool runs left out)
+        if reqs:
+            for r in turn.reqs:
+                run.perf.setdefault("turns", []).append({
+                    "wait_ms": r["read"] * 1000, "total_ms": (r["read"] + r["write"]) * 1000,
+                    "out_tokens": r["out"], "gen_ms": r["write"] * 1000,
+                    "in_tokens": r["fresh"] + r["cached"], "cached_tokens": r["cached"], "fresh_tokens": r["fresh"],
+                    "model": model_id})
+        else:
+            run.perf.setdefault("turns", []).append({
+                "wait_ms": (turn.first_at or 0) * 1000, "total_ms": total_s * 1000, "out_tokens": out_tok,
+                "gen_ms": gen_s * 1000, "in_tokens": int(u.get("input") or 0), "cached_tokens": int(u.get("cached") or 0),
+                "fresh_tokens": max(0, int(u.get("input") or 0) - int(u.get("cached") or 0)), "model": model_id})
         modelstats.record(model_id, status if status in ("ok", "error") else "partial",
                           (turn.first_at or 0) * 1000 if turn.first_at is not None else None, total_s * 1000,
-                          turn.error[:160] if status == "error" else "", tps=out_tok / gen_s if out_tok else None)
+                          turn.error[:160] if status == "error" else "", tps=tps)
         external_agents.plan_note(agent, quota_5h=meter.get("quota_5h"), quota_week=meter.get("quota_week"),
                                   reset_5h=meter.get("reset_5h"), reset_week=meter.get("reset_week"),
                                   cost=turn.cost, window=window or None, model=model)
@@ -882,6 +1007,12 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         undoable = undo.changed_files(sdir, run.id) if status in ("cancelled", "error") else []
     except Exception:  # noqa: BLE001
         undoable = []
+    # A finished turn never keeps spinning steps (2026-12-17: Antigravity read its MCP tool files in steps that never
+    # got a DONE event, and they spun on after the task - stored that way in the chat). Same rule as the app's loop.
+    for s in run.steps:
+        if s.get("status") == "running":
+            s["status"] = "done" if status == "ok" else "error"
+            _emit(run, "step", step=s)
     try:
         db.add_message(session["id"], "assistant", answer,
                        {"steps": run.steps, "status": status, "model": model_id, "todos": run.todos, "outputs": outputs,

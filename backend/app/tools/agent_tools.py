@@ -959,9 +959,10 @@ async def external_agent(ctx, args, body):
     cwd = _path(ctx, args.get("cwd") or ".")
     if not cwd.is_dir():
         return ToolResult(False, f"No such folder: {_rel(ctx, cwd)}")
-    if write:
+    if write and not args.get("_team"):
         # two agents editing the same folder at once overwrite each other's files: one writer per folder (a folder
-        # inside another counts as the same); readers are not limited
+        # inside another counts as the same); readers are not limited. Team members (the team tool) share the task
+        # folder on purpose, each on its own part: the lock made the second CLI member fail or wait (2026-12-17)
         for other in list(manager.procs.values()):
             w = other.__dict__.get("agent_write")
             if w and other.state in ("queued", "running") and (
@@ -969,6 +970,7 @@ async def external_agent(ctx, args, body):
                 return ToolResult(False, f"{other.label[:80]} is still editing files in {_rel(ctx, Path(w))} "
                                          f"(process_id={other.id}). Wait for it with process id={other.id} wait=600, "
                                          "give this agent another folder, or use mode=read.")
+    if write:
         decision = policy.Decision("allow" if ctx.mode == "full" else "ask", "external_agent",
                                    [f"{ext.NAMES[agent]} (write) in {_rel(ctx, cwd)}: {task[:160]}"])
         if msg := await gate(ctx, {"tool": "external_agent", "agent": agent, "path": str(cwd)}, decision):
@@ -984,8 +986,18 @@ async def external_agent(ctx, args, body):
     acc: dict = {}
     adapter = _CLI_REGISTRY[agent]
     t0 = _time.monotonic()
+    progress = args.get("_progress") if callable(args.get("_progress")) else None  # the team tool's card (not the model's)
+
+    def line_fn(line):
+        shown = adapter.sub_line(line, acc)
+        if progress and shown:
+            try:
+                progress(shown, acc)
+            except Exception:  # noqa: BLE001 - a card update never stops the agent
+                pass
+        return shown
     info = await manager.start(argv, str(cwd), ext.child_env(agent), owner=ctx.owner or "user", background=True,
-                               label=label, line_fn=lambda line: adapter.sub_line(line, acc))
+                               label=label, line_fn=line_fn)
     model = str(args.get("model") or (ext._cfg().get(agent) or {}).get("model") or "default")
     info.__dict__["result_fn"] = lambda: (_sub_head(agent, model, info, acc, _time.monotonic() - t0) + "\n"
                                           + ext.result_text(agent, info, out_file, acc)[-5800:])

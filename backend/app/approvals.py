@@ -24,6 +24,8 @@ def op_hash(op: dict) -> str:
 
 
 async def request(run_id: str, op: dict, category: str, reasons: list[str], preview: dict | None = None) -> bool:
+    if run_id.startswith("mcp:"):
+        return False  # a call from an outside MCP client (mcp_server.py): nobody is at an approval card for it
     aid = uuid.uuid4().hex[:12]
     digest = op_hash(op)
     fut = asyncio.get_running_loop().create_future()

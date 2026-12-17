@@ -956,6 +956,8 @@ export const useStore = create((set, get) => ({
           const run = touchRun(sid);
           run.tps = p.tps;
           run.tpsAt = Date.now();
+          // a subscription agent reports its speed once per model request (seconds apart): it stays shown longer
+          run.tpsHold = p.hold ? p.hold * 1000 : 3000;
         }
         continue;
       }

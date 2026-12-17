@@ -18,7 +18,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .base import NO_WINDOW, CliAgent
+from .base import NO_WINDOW, CliAgent, _brief
+
+_OWN_MCP = re.compile(r"/\.gemini/antigravity-cli/mcp/", re.I)
 
 AGY_EFFORTS = ["low", "medium", "high", "xhigh", "max"]
 
@@ -94,7 +96,8 @@ class Agy(CliAgent):
             row["usage"] = us[-1500:] if ucode == 0 else ""
 
     def sub_argv(self, path, prompt, cwd, write, model, effort, out_file, structured=False):
-        argv = [path, "-p", prompt if write else READ_NOTE + prompt, "--output-format", "json" if structured else "text"]
+        # structured: stream-json (2026-12-17), so a team card counts its tool steps live (json: only the end)
+        argv = [path, "-p", prompt if write else READ_NOTE + prompt, "--output-format", "stream-json" if structured else "text"]
         if write:
             argv += ["--dangerously-skip-permissions"]
         else:  # read: the default mode, where print mode refuses every ask - so read-only commands are granted up front
@@ -106,8 +109,26 @@ class Agy(CliAgent):
         return argv
 
     def sub_line(self, line, acc):
-        # --output-format json: {"conversation_id", "status", "response", "usage", ...} at the end (read 2026-12-15)
+        # stream-json: init, step_update (tool steps, agent_response with usage), result {status, response, usage};
+        # --output-format json printed {"conversation_id", "status", "response", "usage"} alone (both are read)
         ev = self._json(line)
+        if ev is not None and ev.get("event") in ("init", "step_update", "result"):
+            if ev["event"] == "init":
+                acc["session"] = ev.get("conversation_id") or ""
+                return ""
+            if ev["event"] == "step_update":
+                su = ev.get("step_update") or {}
+                if su.get("state") != "DONE":
+                    return ""
+                if su.get("step_type") == "agent_response" and (u := su.get("usage")):
+                    acc["live_ctx"] = int(u.get("input_tokens") or 0) + int(u.get("cache_read_tokens") or 0) + \
+                        int(u.get("output_tokens") or 0)
+                if su.get("step_type") == "tool":
+                    if _OWN_MCP.search(json.dumps((su.get("tool_info") or {}).get("parameters") or {}).replace("\\\\", "/")):
+                        return ""
+                    return "tool: " + _brief(su.get("tool_name"), (su.get("tool_info") or {}).get("parameters"))
+                return ""
+            ev = {**(ev.get("result") or {}), "conversation_id": acc.get("session") or ""}
         if ev is None or "response" not in ev and "status" not in ev:
             return line if ev is None else ""
         acc["usage"], acc["session"] = ev.get("usage") or {}, ev.get("conversation_id") or ""
@@ -158,6 +179,8 @@ class Agy(CliAgent):
             su = ev.get("step_update") or {}
             done = su.get("state") == "DONE"
             if su.get("step_type") == "agent_response":
+                if hasattr(turn, "began"):
+                    turn.began()
                 if text := su.get("text_delta"):
                     if hasattr(turn, "wrote"):
                         turn.wrote(len(text))
@@ -169,6 +192,9 @@ class Agy(CliAgent):
                         turn.end_message()
                 if done and (u := su.get("usage")):
                     turn.size(int(u.get("input_tokens") or 0) + int(u.get("cache_read_tokens") or 0))
+                    if hasattr(turn, "answered"):  # its text comes in bursts: the whole request is model time
+                        turn.answered(int(u.get("output_tokens") or 0) + int(u.get("thinking_tokens") or 0),
+                                      int(u.get("input_tokens") or 0), int(u.get("cache_read_tokens") or 0), split=False)
             elif su.get("step_type") == "tool":
                 if done and hasattr(turn, "sent"):
                     turn.sent()  # its result goes back to the model: the next request starts now
@@ -176,7 +202,12 @@ class Agy(CliAgent):
                 params = (su.get("tool_info") or {}).get("parameters") or {}
                 if name == "call_mcp_tool" and agent_bridge.SERVER in json.dumps(params):
                     return  # the app's own tool: its step is made where it runs
-                path = str(params.get("Path") or params.get("path") or params.get("TargetFile") or "")
+                path = str(params.get("Path") or params.get("path") or params.get("AbsolutePath") or params.get("TargetFile") or "")
+                if _OWN_MCP.search(path.replace("\\", "/")):
+                    # Antigravity reading its own copy of an MCP server's tool schemas (~/.gemini/antigravity-cli/mcp/
+                    # aiiq/team.json): its housekeeping, not a step of the task - these got no DONE event and kept
+                    # spinning after the task (2026-12-17)
+                    return
                 try:
                     path = str(Path(path).relative_to(turn.ctx.root)) if path and Path(path).is_absolute() else path
                 except ValueError:

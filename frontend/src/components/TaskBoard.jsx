@@ -23,6 +23,7 @@ function Member({ c, staged }) {
       <div className="mt-1 truncate font-mono text-[11px] text-subtle" title={c.model}>{c.model || "—"}</div>
       <div className="mt-1 flex items-center gap-2 text-[11px] text-muted">
         <span>{t("team_steps", { n: c.steps })}</span>
+        {c.limit && <span className="shrink-0 rounded-md bg-amber-500/12 px-1.5 text-amber-700 dark:text-amber-400" title={t("team_step_limit_hint")}>{t("team_step_limit")}</span>}
         {c.context > 0 && <span className="shrink-0" title={t("team_tokens_hint")}>{t("team_tokens", { ctx: formatTokens(c.context), total: formatTokens(c.tokens || 0) })}</span>}
         {c.last && c.state === "running" && <span className="truncate font-mono">{c.last}</span>}
       </div>

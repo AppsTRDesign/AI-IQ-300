@@ -3670,6 +3670,140 @@ async def mcp_delete(sid: str):
 # Every sign-in callback of the app. With remote control's tunnel on, its https address is the suggested base: OAuth
 # providers want https (or loopback), and a phone can reach it; otherwise the address this page was opened on.
 # Google is not among them: its client is a Desktop app, which Google sends back to the loopback address on any port.
+# ---------- AI IQ 300 as an MCP server for other programs (mcp_server.py) ----------
+def _mcp_reject(why: str) -> JSONResponse:
+    return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": -32001, "message": why}},
+                        status_code=401 if "token" in why else 403)
+
+
+@app.post("/mcp")
+async def mcp_endpoint(request: Request):
+    """MCP Streamable HTTP: one JSON-RPC message (or a batch) per POST, a JSON answer (202 for notifications)."""
+    import secrets as _secrets
+    from . import mcp_server
+    why = mcp_server.allowed_request(request.headers, request.client.host if request.client else "",
+                                     bool(request.scope.get("aiiq_remote")))
+    if why:
+        return _mcp_reject(why)
+    try:
+        body = await request.json()
+    except ValueError:
+        return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}},
+                            status_code=400)
+    sid = request.headers.get("mcp-session-id") or ""
+    new = ""
+    first = body[0] if isinstance(body, list) and body else body
+    if isinstance(first, dict) and first.get("method") == "initialize":
+        new = sid = _secrets.token_hex(16)
+    if isinstance(body, list):
+        out = [r for r in [await mcp_server.handle(m, sid) for m in body] if r]
+    else:
+        out = await mcp_server.handle(body, sid)
+    headers = {"Mcp-Session-Id": new} if new else {}
+    if not out:
+        return Response(status_code=202, headers=headers)
+    return JSONResponse(out, headers=headers)
+
+
+@app.get("/mcp")
+def mcp_endpoint_get():
+    # no server-initiated stream: every tool call answers in its own POST
+    return Response(status_code=405, headers={"Allow": "POST, DELETE"})
+
+
+@app.delete("/mcp")
+def mcp_endpoint_delete(request: Request):
+    from . import mcp_server
+    if not mcp_server.allowed_request(request.headers, request.client.host if request.client else "",
+                                      bool(request.scope.get("aiiq_remote"))):
+        mcp_server.end_session(request.headers.get("mcp-session-id") or "")
+    return Response(status_code=204)
+
+
+def _mcp_paths() -> tuple[str, str]:
+    from . import agent_bridge, mcp_server
+    return agent_bridge._python(), str(mcp_server.proxy_script())  # pythonw on Windows: no console flashes
+
+
+def _mcp_server_info(request: Request) -> dict:
+    from . import mcp_clients, mcp_server
+    from .tools.registry import TOOLS
+    c = mcp_server.cfg()
+    local = not request.scope.get("aiiq_remote")
+    names = mcp_server.tool_names("full")
+    read = set(mcp_server.tool_names("read"))
+    py, proxy = _mcp_paths()
+    url = _loopback_base(request) + "/mcp"
+    tok = mcp_server.token(create=False)
+    return {**c, "url": url, "name": mcp_server.NAME, "token": tok if local else "", "local": local,
+            "protocols": list(mcp_server.PROTOCOLS), "python": py, "proxy": proxy,
+            "tools": [{"name": n, "description": (TOOLS[n].description or "").split(". ")[0][:240], "read": n in read,
+                       "destructive": n in mcp_server.DESTRUCTIVE, "group": mcp_server.group_of(n)}
+                      for n in names if n in TOOLS],
+            "active": len(mcp_server.tool_names()), "log": list(mcp_server.LOG)[:40],
+            "sessions": mcp_server.clients_seen(),
+            "clients": mcp_clients.status(url, tok) if local else []}
+
+
+class McpServerIn(BaseModel):
+    enabled: bool | None = None
+    access: str | None = None
+    root: str | None = None
+
+
+@app.get("/api/mcp-server")
+def mcp_server_get(request: Request):
+    return _mcp_server_info(request)
+
+
+@app.patch("/api/mcp-server")
+def mcp_server_patch(body: McpServerIn, request: Request):
+    from . import mcp_server
+    _local_only(request)
+    try:
+        mcp_server.set_config(body.enabled, body.access, body.root)
+    except (ValueError, OSError) as e:
+        raise fail(400, "mcp_server_config", str(e))
+    return _mcp_server_info(request)
+
+
+@app.post("/api/mcp-server/token")
+def mcp_server_token(request: Request):
+    from . import mcp_clients, mcp_server
+    _local_only(request)
+    tok = mcp_server.renew_token()
+    # the programs AI IQ 300 was added to get the new token at once (else they would all stop working)
+    mcp_clients.refresh_added(_loopback_base(request) + "/mcp", tok, *_mcp_paths())
+    return _mcp_server_info(request)
+
+
+@app.post("/api/mcp-server/clients/{cid}")
+async def mcp_server_client_add(cid: str, request: Request):
+    import subprocess
+    from . import mcp_clients, mcp_server
+    _local_only(request)
+    if not mcp_server.cfg()["enabled"]:
+        mcp_server.set_config(enabled=True)  # adding a program means using the server
+    try:
+        await asyncio.to_thread(mcp_clients.add, cid, _loopback_base(request) + "/mcp", mcp_server.token(),
+                                *_mcp_paths())
+    except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired) as e:
+        raise fail(400, "mcp_client_add", str(e))
+    return _mcp_server_info(request)
+
+
+@app.delete("/api/mcp-server/clients/{cid}")
+async def mcp_server_client_remove(cid: str, request: Request):
+    import subprocess
+    from . import mcp_clients
+    _local_only(request)
+    try:
+        await asyncio.to_thread(mcp_clients.remove, cid)
+    except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired) as e:
+        raise fail(400, "mcp_client_remove", str(e))
+    return _mcp_server_info(request)
+
+
 CALLBACKS = (("mcp", "MCP OAuth", "/api/mcp/oauth/callback"),)
 
 

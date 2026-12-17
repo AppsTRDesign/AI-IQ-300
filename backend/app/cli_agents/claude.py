@@ -14,7 +14,7 @@ import re
 import shutil
 from pathlib import Path
 
-from .base import NO_WINDOW, CliAgent
+from .base import NO_WINDOW, CliAgent, _brief
 
 # Claude Code's own aliases for the latest model of each family, then full names it also takes.
 CLAUDE_MODELS = [
@@ -24,8 +24,11 @@ CLAUDE_MODELS = [
     {"id": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5"}, {"id": "claude-haiku-5-5", "name": "Claude Haiku 5.5"},
 ]
 CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"]
-READ_TOOLS = "Read,Grep,Glob"
-WRITE_TOOLS = "Read,Grep,Glob,Edit,Write"
+# WebSearch / WebFetch (2026-12-17): a research part of a team had no web access ("I could not read their pages");
+# they only read, so they are allowed up front (print mode refuses every ask)
+WEB_TOOLS = "WebSearch,WebFetch"
+READ_TOOLS = "Read,Grep,Glob," + WEB_TOOLS
+WRITE_TOOLS = "Read,Grep,Glob,Edit,Write," + WEB_TOOLS
 
 
 def _lines(text: str) -> int:
@@ -62,6 +65,7 @@ class Claude(CliAgent):
     efforts = CLAUDE_EFFORTS
     default_window = 1_000_000
     compacts_itself = True
+    streams_tokens = True
     # `claude -p /usage` is a local command (model "<synthetic>", 0 tokens, ~2.7 s, measured 2026-12-15 on 2.1.346)
     # whose result carries usage_report.rate_limits: the plan windows are read like Codex's, with no request
     quota_costs_request = False
@@ -102,9 +106,12 @@ class Claude(CliAgent):
                 env["ANTHROPIC_API_KEY"] = key
 
     def sub_argv(self, path, prompt, cwd, write, model, effort, out_file, structured=False):
-        argv = [path, "-p", prompt, "--output-format", "json" if structured else "text", "--no-session-persistence",
+        # structured: stream-json (2026-12-17) - one event per message, so a team card counts the member's tool calls
+        # while it works (json printed only the result at the end: "0 steps" on a finished member)
+        argv = [path, "-p", prompt, "--output-format", *(["stream-json", "--verbose"] if structured else ["text"]),
+                "--no-session-persistence",
                 "--tools", WRITE_TOOLS if write else READ_TOOLS]
-        argv += ["--permission-mode", "acceptEdits"] if write else []
+        argv += ["--allowedTools", WEB_TOOLS] + (["--permission-mode", "acceptEdits"] if write else [])
         if model:
             argv += ["--model", model]
         if effort:
@@ -112,8 +119,16 @@ class Claude(CliAgent):
         return argv
 
     def sub_line(self, line, acc):
-        # --output-format json: one result object at the end (result, usage, total_cost_usd, modelUsage, is_error)
+        # stream-json: assistant messages (tool_use blocks, usage) and one result object at the end (result, usage,
+        # total_cost_usd, modelUsage, is_error) - the same object --output-format json printed alone
         ev = self._json(line)
+        if ev is not None and ev.get("type") == "assistant":
+            msg = ev.get("message") or {}
+            if u := msg.get("usage"):
+                acc["live_ctx"] = int(u.get("input_tokens") or 0) + int(u.get("cache_read_input_tokens") or 0) + \
+                    int(u.get("cache_creation_input_tokens") or 0) + int(u.get("output_tokens") or 0)
+            tools = [b for b in msg.get("content") or [] if isinstance(b, dict) and b.get("type") == "tool_use"]
+            return "\n".join("tool: " + _brief(b.get("name"), b.get("input")) for b in tools)
         if ev is None or ev.get("type") != "result":
             return line if ev is None else ""
         acc["usage"], acc["session"] = ev.get("usage") or {}, ev.get("session_id") or ""
@@ -177,8 +192,16 @@ class Claude(CliAgent):
                 # the first byte of an answer: the wait since the request went out was its prompt reading (only the
                 # tokens not served from the cache are read)
                 mu = (e.get("message") or {}).get("usage") or {}
+                turn.req_in = (int(mu.get("input_tokens") or 0) + int(mu.get("cache_creation_input_tokens") or 0),
+                               int(mu.get("cache_read_input_tokens") or 0))
                 if hasattr(turn, "read"):
-                    turn.read(int(mu.get("input_tokens") or 0) + int(mu.get("cache_creation_input_tokens") or 0))
+                    turn.read(turn.req_in[0])
+            elif e.get("type") == "message_delta" and hasattr(turn, "answered"):
+                # the request's end with its real output tokens (thinking and tool input included): reading and
+                # writing time of this request, the live speed and Read / 1K
+                if (out := int((e.get("usage") or {}).get("output_tokens") or 0)):
+                    fresh, cached = getattr(turn, "req_in", (0, 0))
+                    turn.answered(out, fresh, cached)
             elif e.get("type") == "message_stop" and hasattr(turn, "end_message"):
                 turn.end_message()
             elif e.get("type") == "content_block_delta":

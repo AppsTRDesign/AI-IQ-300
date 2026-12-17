@@ -25,7 +25,7 @@ def member_tools() -> set[str]:
     from .checks import GROUP_TOOLS
     return (MEMBER_TOOLS - BROWSER_TOOLS) | {t for t in GROUP_TOOLS.get("browser", BROWSER_TOOLS) if t in TOOLS}
 MAX_MEMBERS = 6
-MAX_TURNS = 16
+MAX_TURNS = 24  # model turns of one member; at the limit it still writes its report (see _member)
 # Longest silence inside one member's model stream before it counts as a stalled call (tried once more).
 # A 120B member's stream went silent and the whole task sat 20 min until it was cancelled (retest 2026-12-08).
 # A local model may spend minutes loading and reading the prompt before its first token, so it gets longer.
@@ -143,25 +143,57 @@ def external_of(field) -> tuple[str, str] | None:
     return None
 
 
+def _close_tasks(shared, title: str) -> None:
+    """A finished member's shared tasks are finished with it (also the ones it added or claimed)."""
+    for t in shared.tasks:
+        if t["owner"] == title and t["status"] != "done":
+            t["status"] = "done"
+
+
 async def _external_member(ctx: ToolContext, m: dict, card: dict, push, agent: str, handover: str = "",
-                           model: str = "") -> None:
+                           model: str = "", shared=None) -> None:
     """A part done by an installed coding agent (Codex CLI / Claude Code) in the task folder: it edits files itself
     and its final answer is the part's report."""
     import dataclasses as _dc
     from ..tools.registry import TOOLS
     sub = _dc.replace(ctx, step=lambda kind, data: None)
     name = {"codex": "Codex CLI", "claude": "Claude Code", "agy": "Antigravity CLI"}[agent]
-    card.update(model=name, state="running", started=time.time())
+    card.update(model=name + (f" · {model}" if model else ""), state="running", started=time.time())
     push()
     task = (f"{m['task']}\n\nYou are one member of a team working in this folder on: {ctx.goal[:1500]}\n"
             "Do only your part; other members work on other files at the same time.")
+    last_push = [0.0]
+
+    def progress(line: str, acc: dict) -> None:
+        # Each tool call the program makes is a step of this card, as for a pool member (2026-12-17: CLI members
+        # showed "0 steps" while working and after finishing). Pushes are limited to about two a second.
+        for one in line.strip().splitlines():  # one message may carry several calls (Claude Code)
+            if one.startswith(("$ ", "~ ", "search: ", "tool: ")):
+                card["steps"] += 1
+                root = str(ctx.root)
+                short = one.removeprefix("tool: ")
+                for sep in ("\\", "/"):  # the task folder's own paths, relative (they filled the card)
+                    short = short.replace(root + sep, "").replace(root.replace("\\", "/") + sep, "")
+                card["last"] = short[:120]
+        if acc.get("live_ctx"):
+            card["context"] = acc["live_ctx"]
+        if time.time() - last_push[0] > 0.5:
+            last_push[0] = time.time()
+            push()
     try:
-        res = await TOOLS["external_agent"].fn(sub, {"task": task, "agent": agent, "mode": "write", "wait": True, **({"model": model} if model else {})}, "")
+        res = await TOOLS["external_agent"].fn(sub, {"task": task, "agent": agent, "mode": "write", "wait": True,
+                                                     "_team": True, "_progress": progress,
+                                                     **({"model": model} if model else {})}, "")
     except Exception as e:  # noqa: BLE001 - one member's failure is its report, the team goes on
         card.update(state="error", report=f"{name} failed: {e}"[:1500], finished=time.time())
         push()
         return
+    if u := (res.data or {}).get("usage"):
+        card["tokens"] = int(u.get("input") or 0) + int(u.get("output") or 0)
+        card["context"] = card.get("context") or card["tokens"]
     card.update(state="done" if res.ok else "error", report=res.output[:1500] or "(no report)", finished=time.time())
+    if res.ok:
+        _close_tasks(shared, m["title"])
     push()
 
 
@@ -171,7 +203,7 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
         from .. import external_agents
         who = ext[0]
         if who in external_agents.enabled():
-            return await _external_member(ctx, m, card, push, who, model=ext[1])
+            return await _external_member(ctx, m, card, push, who, model=ext[1], shared=shared)
         card["note"] = f"{who} is not enabled; a pool model does this part"
     titles = [c["title"] for c in board]
     tried: set[str] = set()
@@ -205,7 +237,7 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
         if ext := external_agents.main_agent(model):
             # the chat's own model is Codex CLI / Claude Code / Antigravity CLI (no pool): that program does the part
             # in the folder itself - the app's tool loop below needs an API model (2026-12-16: "Unknown provider")
-            return await _external_member(ctx, m, card, push, ext[0], model=ext[1])
+            return await _external_member(ctx, m, card, push, ext[0], model=ext[1], shared=shared)
         card.update(model=model, state="running", started=time.time())
         push()
         sub.model = model
@@ -308,9 +340,7 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                     made = ", ".join(card.get("files", []))
                     card.update(state="done", report=text.strip()[:1500] or (f"Finished; files: {made}" if made else "(no report)"),
                                 finished=time.time())
-                    for t in shared.tasks:  # the member's tasks are finished with it (also added / claimed ones)
-                        if t["owner"] == m["title"] and t["status"] != "done":
-                            t["status"] = "done"
+                    _close_tasks(shared, m["title"])
                     push()
                     return
                 if native:
@@ -352,7 +382,28 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                         tag_results.append(f'<result tool="{c["name"]}" ok="{str(res.ok).lower()}">\n{clip(res.output, 4000)}\n</result>')
                 if tag_results:
                     messages.append({"role": "user", "content": "Tool results:\n" + "\n".join(tag_results)})
-            card.update(state="done", report=(text.strip() or "Stopped after the step limit.")[:1500], finished=time.time())
+            # Step limit (2026-12-17, user: "Stopped after the step limit - what is this?"): the member's work so
+            # far is not thrown away behind that line - one last call without tools asks for its report from what it
+            # found, and the card says that the limit ended it.
+            card["last"] = "report"
+            push()
+            report = ""
+            try:
+                messages.append({"role": "user", "content": (
+                    f"[App] You reached this part's step limit ({MAX_TURNS} turns). Do not call tools now. Write your "
+                    "report from what you have found and done so far: results, file paths, sources, and what is still "
+                    "open.")})
+                final = await _collect(router.stream_chat(model, messages, {}, ctx.cancel),
+                                       MEMBER_IDLE_LOCAL_S if router.is_local(model) else MEMBER_IDLE_S)
+                report, _ = _visible_and_calls("".join(e["text"] for e in final if e["type"] == "text"), "")
+            except Exception:  # noqa: BLE001 - the record below is the report then
+                report = ""
+            made = ", ".join(card.get("files", []))
+            report = report.strip() or text.strip() or (
+                "Step limit reached before a written report. Steps made:\n" + "\n".join(f"- {x}" for x in log[-15:])
+                + (f"\nFiles: {made}" if made else ""))
+            card.update(state="done", limit=True, report=report[:1500], finished=time.time())
+            _close_tasks(shared, m["title"])
             push()
             return
         except ProviderError as e:
@@ -413,9 +464,13 @@ def _stage(m: dict) -> int:
 
 
 # A part whose task builds on another part's result ("analyze the HTML from team 1", "write the analysis into Word").
-DEPENDS = re.compile(r"önceki|\b[1-6]\. ?(takım|grup|ekip|üye|aşama)|ilk (takım|grup|ekip)|(takım|grup|ekip)(ın|in|un|ün)? "
-                     r"(çıktı|sonuc|sonuç|analiz|kod|dosya)|(gelen|ürettiği|yazdığı|oluşturduğu|hazırladığı|üretilen|"
-                     r"yazılan|oluşturulan|hazırlanan) |\bprevious\b|\b(team|group|part|stage) ?[1-6]\b|"
+# 2026-12-17: the bare participles ("oluşturulan ", "yazılan ", "gelen ") matched ordinary task wording ("the tests
+# written in the code") and turned independent parts into a chain that ran one by one ("they run one after another");
+# a participle counts only next to a team word now.
+DEPENDS = re.compile(r"önceki (takım|grup|ekip|üye|aşama|adım|bölüm)|\b[1-6]\. ?(takım|grup|ekip|üye|aşama)|ilk (takım|grup|ekip)|"
+                     r"(takım|grup|ekip)(ın|in|un|ün)? (çıktı|sonuc|sonuç|analiz|kod|dosya)|(takım|grup|ekip|üye)[a-zçğıöşü]* "
+                     r"(tarafından )?(ürettiği|yazdığı|oluşturduğu|hazırladığı|üretilen|yazılan|oluşturulan|hazırlanan)|"
+                     r"\bprevious (team|group|part|stage|member)\b|\b(team|group|part|stage) ?[1-6]\b|"
                      r"\b(first|other) (team|group|part)\b|\boutput of\b|\bproduced by\b|\bwritten by\b|\bfrom the (first|previous)\b",
                      re.I)
 
@@ -428,7 +483,7 @@ def infer_stages(members: list[dict]) -> bool:
     titles = [str(m.get("title") or "").strip().lower() for m in members]
     for i, m in enumerate(members[1:], 1):
         task = str(m.get("task", "")).lower()
-        if DEPENDS.search(task) or any(t and len(t) > 3 and t in task for t in titles[:i]):
+        if DEPENDS.search(task) or any(t and len(t) > 12 and t in task for t in titles[:i]):
             for k, x in enumerate(members):
                 x["stage"] = k + 1
             return True

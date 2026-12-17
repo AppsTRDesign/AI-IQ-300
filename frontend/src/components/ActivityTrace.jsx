@@ -472,11 +472,11 @@ function TraceExport({ steps, timing }) {
 
 // The model's output speed next to the elapsed time: live (tokens per second) while it thinks / writes text or code,
 // the task's average when it is done. A live value older than 3 s (a tool runs, the model is reading) is hidden.
-function SpeedMeter({ tps, at, avg }) {
+function SpeedMeter({ tps, at, avg, hold = 3000 }) {
   const t = useT();
   const [, tick] = useState(0);
   useEffect(() => { if (avg != null) return undefined; const i = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(i); }, [avg]);
-  const value = avg != null ? avg : (tps && at && Date.now() - at < 3000 ? tps : null);
+  const value = avg != null ? avg : (tps && at && Date.now() - at < hold ? tps : null);
   if (!value) return null;
   return (
     <span title={t(avg != null ? "speed_avg" : "speed_live")}
@@ -486,7 +486,7 @@ function SpeedMeter({ tps, at, avg }) {
   );
 }
 
-function ActivityTrace({ steps, live, timing, started, tps, tpsAt }) {
+function ActivityTrace({ steps, live, timing, started, tps, tpsAt, tpsHold }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
@@ -506,7 +506,7 @@ function ActivityTrace({ steps, live, timing, started, tps, tpsAt }) {
         {errors > 0 && <span className="rounded bg-danger/10 px-1 text-[11px] text-danger">{errors}</span>}
         {live && <Elapsed since={started} />}
         {!live && timing?.total_ms != null && <span className="text-[12px] text-subtle">· {fmtDur(t, timing.total_ms)}</span>}
-        {live ? <SpeedMeter tps={tps} at={tpsAt} /> : timing?.tps ? <SpeedMeter avg={timing.tps} /> : null}
+        {live ? <SpeedMeter tps={tps} at={tpsAt} hold={tpsHold} /> : timing?.tps ? <SpeedMeter avg={timing.tps} /> : null}
       </button>
       <TraceExport steps={steps} timing={timing} />
       {open && timing?.total_ms != null && <TimingRow timing={timing} />}

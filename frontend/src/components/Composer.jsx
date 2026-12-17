@@ -9,7 +9,7 @@ import * as speech from "../lib/speech";
 import { api } from "../lib/api";
 import { formatTokens } from "../lib/fileTypes";
 import { draftKey, getDraft, moveDraft, restoreImages, saveDraft } from "../lib/drafts";
-import { ImagePicker, McpToolPicker, MODES, ModeChips, TemplateGallery, chipsFromText, modeChips, modeInstruction } from "./ComposerModes";
+import { ImagePicker, McpToolPicker, MODES, ModeChips, TemplateGallery, chipsFromText, flagChips, modeChips, modeInstruction } from "./ComposerModes";
 import { McpArgFields, argsFromVals, valsFromArgs } from "./McpArgs";
 import { Button, FileChip, MenuItem, MenuSep, Modal, Popover, useOutside } from "./ui";
 import RichInput from "./RichInput";
@@ -441,7 +441,9 @@ export default function Composer() {
     if (!typed && !(mode && (tpl || image || mode.tool))) return; // while a task runs the message steers it (store.send)
     const prefix = modeInstruction(t, mode, tpl, image);
     const value = (prefix + typed).trim();
-    st.send(value, { planMode, goalMode, factoryMode, teamMode, chips: modeChips(t, mode, tpl, image, prefix) });
+    const agentName = (id) => st.cliAgents?.find((c) => c.id === id)?.name || id.split(":").slice(1).join(":") || id;
+    st.send(value, { planMode, goalMode, factoryMode, teamMode,
+      chips: [...modeChips(t, mode, tpl, image, prefix), ...flagChips(t, { teamMode, factoryMode, goalMode, planMode }, agentName)] });
     if (override == null) ta.current?.clear();
     clearMode();
     setFactoryMode(false);

@@ -3481,7 +3481,7 @@ def start_run(session: dict, text: str, opts: dict) -> Run:
     else:
         run.user_msg_id = db.add_message(session["id"], "user", opts.get("display_text") or text,
                                          {"attachments": opts.get("attachments", []),
-                                          **({"chips": opts["chips"][:6]} if opts.get("chips") else {}),
+                                          **({"chips": opts["chips"][:10]} if opts.get("chips") else {}),  # mode + (+) switch chips
                                           # a background job's end that woke the chat: written by the app, not the user
                                           **({"app_event": True} if opts.get("app_event") else {})})
     if not opts.get("app_event"):

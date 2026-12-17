@@ -12,6 +12,7 @@ import Select from "./Select";
 import RepoSkillsModal, { SKILLS_CMD } from "./RepoSkillsModal";
 import { McpArgFields, argsFromVals, missingArgs } from "./McpArgs";
 import { GitHubCard, GoogleCard, MicrosoftCard } from "./ConnectionsPane";
+import McpServerPanel from "./McpServerPanel";
 
 // Settings > MCP: connectors like a store. Ready services (Google, Microsoft, GitHub and 60+ hosted MCP servers checked
 // live) connect with one click: public ones at once, sign-in ones open the service's own page in the same click.
@@ -821,7 +822,8 @@ export default function McpPane() {
         <Segmented value={view} onChange={setView} options={[
           { id: "store", label: `${t("mcpx_store")} · ${items.filter((p) => !p.test).length}` },
           { id: "connected", label: `${t("mcpx_connected_tab")} · ${connectedCount}` },
-          { id: "find", label: t("mcp_find") }]} />
+          { id: "find", label: t("mcp_find") },
+          { id: "server", label: t("mcps_tab") }]} />
         <div className="relative ms-auto">
           <Button variant="primary" onClick={() => setMenu(!menu)}><Plus size={14} />{t("add")}<ChevronDown size={13} /></Button>
           {menu && (
@@ -894,9 +896,11 @@ export default function McpPane() {
         </section>
       )}
 
+      {view === "server" && <McpServerPanel />}
+
       {view === "find" && <McpFind servers={servers} onAdd={addFound} adding={findAdding} flash={flash} onOpen={setDetail} />}
 
-      <div className="flex gap-2 px-1 text-xs leading-snug text-muted"><Info size={14} className="mt-0.5 shrink-0" />{t("mcp_safety")}</div>
+      {view !== "server" && <div className="flex gap-2 px-1 text-xs leading-snug text-muted"><Info size={14} className="mt-0.5 shrink-0" />{t("mcp_safety")}</div>}
 
       {detail && (
         <McpDetail id={detail} item={byId[detail] && !isConn(byId[detail]) ? byId[detail] : null} s={servers?.[detail]} waiting={!!waiting[detail]}

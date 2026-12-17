@@ -523,7 +523,7 @@ function LiveRun({ sid }) {
   const thought = false;
   return (
     <div>
-      <ActivityTrace steps={run.steps} live started={run.started} tps={run.tps} tpsAt={run.tpsAt} />
+      <ActivityTrace steps={run.steps} live started={run.started} tps={run.tps} tpsAt={run.tpsAt} tpsHold={run.tpsHold} />
       <TaskBoard steps={run.steps} />
       {run.approvals.map((a) => <Approval key={a.approval_id} sid={sid} a={a} />)}
       {thinkLive && <LiveThinking text={thinking.detail} />}

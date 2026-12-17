@@ -20,6 +20,13 @@ from pathlib import Path
 from .base import CliAgent, quiet_exit
 
 
+def _not_ourselves() -> list[str]:
+    """AI IQ 300 added to the user's Codex (Settings > MCP > AI IQ 300 MCP) is switched off when this app starts Codex:
+    the app's own tools reach it through the task's bridge, and a second copy would call back into the app."""
+    from ..mcp_clients import TOML_NAME, codex_has_us
+    return ["-c", f"mcp_servers.{TOML_NAME}.enabled=false"] if codex_has_us() else []
+
+
 def codex_home() -> Path:
     return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
 
@@ -114,7 +121,7 @@ class Codex(CliAgent):
             argv += ["-m", model]
         if effort:
             argv += ["-c", f'model_reasoning_effort="{effort}"']
-        return argv + [prompt]
+        return argv + _not_ourselves() + [prompt]
 
     def sub_line(self, line, acc):
         # exec --json: thread.started, item.started / item.completed (agent_message, command_execution, file_change,
@@ -143,6 +150,9 @@ class Codex(CliAgent):
             return "search: " + str(item.get("query") or "")[:200]
         elif typ == "item.completed" and kind == "mcp_tool_call":
             return f"tool: {item.get('server', '')}/{item.get('tool', '')}"
+        elif typ == "item.completed" and kind and kind not in ("reasoning", "agent_message", "command_execution",
+                                                               "todo_list", "error"):
+            return f"tool: {kind}"  # a newer item kind (code mode, patches): still one step of the member
         return ""
 
     def sub_result(self, info, out_file, acc=None):
@@ -174,7 +184,7 @@ class Codex(CliAgent):
             argv += ["-m", model]
         if effort and effort not in ("off", "on"):
             argv += ["-c", f'model_reasoning_effort="{effort}"']
-        return argv + agent_bridge.codex_config(bridge) + ["-"]
+        return argv + _not_ourselves() + agent_bridge.codex_config(bridge) + ["-"]
 
     def parse(self, turn, ev):
         from .. import agent_bridge
@@ -295,6 +305,60 @@ class Codex(CliAgent):
             out["quota_5h"], out["reset_5h"] = prim["used_percent"], prim.get("resets_at")
         if (sec := limits.get("secondary") or {}).get("used_percent") is not None:
             out["quota_week"], out["reset_week"] = sec["used_percent"], sec.get("resets_at")
+        return out
+
+    def requests(self, session_id, since: float = 0.0) -> list[dict]:
+        """This turn's model requests from Codex's own log of the session (exec --json streams no timing): read = the
+        request out (the prompt or a tool result) -> the response's token record, with the response's own tokens.
+        Measured 2026-12-17: items are written complete, the first one often a moment before the record, so a split at
+        the first item gave 0.06 s of writing for 147 tokens."""
+        files = glob.glob(str(codex_home() / "sessions" / "**" / f"rollout-*{session_id}.jsonl"), recursive=True)
+        if not files:
+            return []
+        from datetime import datetime
+
+        def ts(row):
+            try:
+                return datetime.fromisoformat(str(row.get("timestamp") or "").replace("Z", "+00:00")).timestamp()
+            except ValueError:
+                return None
+
+        out: list[dict] = []
+        sent = first = None
+        try:
+            with open(files[0], encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    if not any(k in line for k in ('"response_item"', '"token_usage_record"', '"task_started"')):
+                        continue
+                    try:
+                        row = json.loads(line)
+                    except ValueError:
+                        continue
+                    p = row.get("payload") or {}
+                    kind, at = p.get("type"), ts(row)
+                    if at is None:
+                        continue
+                    if (kind in ("custom_tool_call_output", "function_call_output", "task_started")
+                            or (kind == "message" and p.get("role") == "user")):
+                        sent, first = at, None  # a request goes out with this input
+                    elif row.get("type") == "response_item" and kind in (
+                            "reasoning", "message", "custom_tool_call", "function_call", "web_search_call",
+                            "local_shell_call"):
+                        if first is None and sent is not None:
+                            first = at
+                    elif row.get("type") == "token_usage_record" and sent is not None:
+                        u = p.get("usage") or {}
+                        if at >= since and (u.get("output_tokens") or 0):
+                            # the whole request is model time: Codex writes an item only when it is complete, so
+                            # the first item says nothing about the first token (reading and writing: Turn.fit)
+                            out.append({"id": str(p.get("response_id") or f"{at}"), "read": 0.0,
+                                        "write": max(0.0, at - sent), "out": int(u.get("output_tokens") or 0),
+                                        "fresh": max(0, int(u.get("input_tokens") or 0)
+                                                     - int(u.get("cached_input_tokens") or 0)),
+                                        "cached": int(u.get("cached_input_tokens") or 0)})
+                        sent, first = at, None  # the next response of the same input starts here
+        except OSError:
+            return []
         return out
 
     def compress_argv(self, path, session_id, model, ask):

@@ -21,9 +21,18 @@ def _file():
             data = json.loads(_FILE.read_text(encoding="utf-8"))
             if isinstance(data, dict):
                 _STATS.update({k: v for k, v in data.items() if isinstance(v, dict)})
+            # Before v1.5.0 a subscription agent's speed came from its streamed bursts (Antigravity: 1145 and 4048
+            # tokens/s, 2026-12-17); its requests are measured now - an impossible old figure is dropped, not averaged
+            for k, v in _STATS.items():
+                if k.split(":", 1)[0] in CLI_PREFIXES and (v.get("tps") or 0) > CLI_TPS_MAX:
+                    v["tps"] = None
         except (OSError, ValueError):
             pass
     return _FILE
+
+
+CLI_PREFIXES = ("codex-cli", "claude-code", "antigravity-cli")
+CLI_TPS_MAX = 400  # no subscription agent writes faster (measured 25-170 tokens/s)
 
 
 def _ema(old: float | None, new: float | None, w: float = 0.3) -> float | None:
@@ -54,6 +63,8 @@ def record(model: str, status: str, first_ms: float | None = None, turn_ms: floa
             s["last_error"] = error[:160]
         s["first_ms"] = _ema(s.get("first_ms"), first_ms)
         s["turn_ms"] = _ema(s.get("turn_ms"), turn_ms)
+        if tps and model.split(":", 1)[0] in CLI_PREFIXES and tps > CLI_TPS_MAX:
+            tps = None  # a burst, not a speed
         s["tps"] = _ema(s.get("tps"), tps)
         s["last"] = time.time()
         _DIRTY += 1
