@@ -13,3 +13,7 @@ packaging/macos/* text eol=lf
 *.ico binary
 *.icns binary
 *.bmp binary
+releases/** binary
+*.exe binary
+*.deb binary
+*.run binary
