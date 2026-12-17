@@ -399,7 +399,10 @@ export function GoogleCard({ s, reload, cb }) {
   };
   const off = async () => {
     if (!(await st.confirm({ title: t("conn_disconnect"), message: t("conn_disconnect_q", { name: "Google" }), confirmLabel: t("conn_disconnect"), danger: true }))) return;
-    await api.del("/api/connections/google"); reload();
+    const r = await api.del("/api/connections/google");
+    // the tokens are gone here either way; when Google could not be reached the access is still listed there
+    if (r?.google_revoked === false) st.notify(t("conn_google_revoke_failed"), "error");
+    reload();
   };
   return (
     <Box icon={Mail} title="Google Workspace" desc={t("conn_google_desc")}

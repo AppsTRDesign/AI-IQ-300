@@ -177,6 +177,10 @@ httpx>=0.27,<1.0
 # (backend/app/notifier.py; Settings > Notifications).
 pywebpush>=2.0,<3.0
 #
+# keyring: on macOS / Linux the key that encrypts data/secrets.json lives in the system key store (Keychain,
+# Secret Service); Windows uses DPAPI and needs nothing (backend/app/secret_box.py).
+keyring>=24,<26; sys_platform != "win32"
+#
 # trafilatura: Extract clean main article text from messy web pages (automatically strips ads, menus, and boilerplate).
 trafilatura>=1.12
 #

@@ -120,7 +120,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "providers": json.loads((Path(__file__).parent / "providers_default.json").read_text(encoding="utf-8")),
 }
 
-_lock = threading.Lock()
+_lock = threading.RLock()  # re-entrant: set_secret reads (and may seal) the store while holding it
 
 
 def _merge(base: dict, override: dict) -> dict:
@@ -245,18 +245,63 @@ def save_settings(patch: dict[str, Any]) -> dict[str, Any]:
         return _clean(merged)
 
 
+_SECRETS: tuple[tuple, dict] | None = None  # ((mtime_ns, size), secrets): opened again only when the file changed
+
+
+def _read_secrets() -> dict:
+    """The key store, decrypted (secret_box). Asked for many times per second while a task streams, so the opened
+    dict is kept until the file changes. An older plain file is sealed the first time it is read."""
+    global _SECRETS
+    from . import secret_box
+    try:
+        st = SECRETS_FILE.stat()
+    except OSError:
+        return {}
+    sig = (st.st_mtime_ns, st.st_size)
+    if _SECRETS and _SECRETS[0] == sig:
+        return dict(_SECRETS[1])
+    with _lock:
+        try:
+            text = SECRETS_FILE.read_text(encoding="utf-8")
+            data = secret_box.open_text(text, DATA_DIR)
+        except secret_box.Unreadable as e:
+            secret_box.set_aside(SECRETS_FILE, str(e))
+            _SECRETS = None
+            return {}
+        except (OSError, ValueError):
+            return {}
+        if data and '"_enc"' not in text:
+            _write_secrets(data)  # an older plain file: seal it now
+            return dict(data)
+        _SECRETS = (sig, data)
+        return dict(data)
+
+
+def _write_secrets(data: dict) -> None:
+    global _SECRETS
+    from . import secret_box
+    text, _sealed = secret_box.seal_text(data, DATA_DIR)
+    atomic_write(SECRETS_FILE, text)
+    secret_box.owner_only(SECRETS_FILE)
+    try:
+        st = SECRETS_FILE.stat()
+        _SECRETS = ((st.st_mtime_ns, st.st_size), dict(data))
+    except OSError:
+        _SECRETS = None
+
+
 def get_secret(name: str) -> str | None:
-    return _read(SECRETS_FILE).get(name) or None
+    return _read_secrets().get(name) or None
 
 
 def set_secret(name: str, value: str | None) -> None:
     with _lock:
-        data = _read(SECRETS_FILE)
+        data = _read_secrets()
         if value:
             data[name] = value
         else:
             data.pop(name, None)
-        atomic_write(SECRETS_FILE, json.dumps(data, indent=2))
+        _write_secrets(data)
 
 
 _HF_SET: str | None = None  # the HF_TOKEN this process set from the saved key (not one the user exported)
@@ -289,7 +334,7 @@ def hf_env() -> None:
 
 
 def secret_status() -> dict[str, bool]:
-    return {k: True for k in _read(SECRETS_FILE)}
+    return {k: True for k in _read_secrets()}
 
 
 _SECRET_VALUES: tuple[float, list[str]] = (-1.0, [])
@@ -306,7 +351,7 @@ def redact(text: str) -> str:
     except OSError:
         return text
     if mtime != _SECRET_VALUES[0]:
-        values = [str(v) for v in _read(SECRETS_FILE).values() if isinstance(v, str) and len(v) >= 8]
+        values = [str(v) for v in _read_secrets().values() if isinstance(v, str) and len(v) >= 8]
         _SECRET_VALUES = (mtime, sorted(set(values), key=len, reverse=True))
     for v in _SECRET_VALUES[1]:
         if v in text:

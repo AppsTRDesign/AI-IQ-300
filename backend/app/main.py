@@ -4006,8 +4006,8 @@ def auth_result(agent: str, ok: int = 1):
 @app.delete("/api/connections/google")
 async def connections_google_off(forget_client: bool = False):
     from . import connections
-    await connections.google_disconnect(forget_client)
-    return connections.status()
+    revoked = await connections.google_disconnect(forget_client)
+    return {**connections.status(), "google_revoked": revoked}
 
 
 @app.delete("/api/connections/google/login")

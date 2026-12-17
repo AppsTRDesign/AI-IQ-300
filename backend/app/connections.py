@@ -433,6 +433,7 @@ async def project_pull(pid: str, stash: bool = False) -> dict:
 # ---------------------------------------------------------------------------------------------------------- Google
 GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
+GOOGLE_REVOKE = "https://oauth2.googleapis.com/revoke"
 _D = "https://www.googleapis.com/auth/"
 GOOGLE_SERVICES = {  # Google Workspace remote MCP servers (developers.google.com/workspace/guides/configure-mcp-servers)
     "gmail": ("Gmail", "https://gmailmcp.googleapis.com/mcp/v1", ["gmail.readonly", "gmail.compose", "gmail.modify"]),
@@ -777,10 +778,31 @@ async def google_upload(method: str, url: str, params: list | dict | None, metad
                     return r.status_code, r.headers.get("content-type", ""), r.content
 
 
-async def google_disconnect(forget_client: bool = False) -> None:
+async def google_revoke(token: str) -> bool:
+    """Ends the app's access at Google too (not only on this computer): revoking the refresh token also invalidates
+    every access token made from it, and AI IQ 300 leaves the account's "Third-party apps with account access" list."""
+    import httpx
+    if not token:
+        return True
+    try:
+        async with httpx.AsyncClient(timeout=15) as c:
+            r = await c.post(GOOGLE_REVOKE, data={"token": token},
+                             headers={"Content-Type": "application/x-www-form-urlencoded"})
+        # 400 invalid_token: already revoked or expired at Google, which is the state we want
+        return r.status_code == 200 or (r.status_code == 400 and "invalid_token" in r.text)
+    except httpx.HTTPError:
+        return False
+
+
+async def google_disconnect(forget_client: bool = False) -> bool:
+    """Revokes the access at Google, then deletes the tokens and the Google servers here. Returns whether Google
+    confirmed the revoke (False: offline; the local tokens are deleted anyway and the user can remove the access at
+    myaccount.google.com/permissions)."""
     d = _load("google")
+    revoked = await google_revoke(d.get("refresh_token") or d.get("access_token") or "")
     _store("google", {k: d[k] for k in ("client_id", "client_secret") if d.get(k)} if not forget_client else None)
     await _drop_mcp(_managed("google"))
+    return revoked
 
 
 # ---------------------------------------------------------------------------------------------------------- Microsoft
