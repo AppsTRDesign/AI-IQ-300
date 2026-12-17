@@ -14,10 +14,10 @@ import { Button, Toggle, inputCls } from "./ui";
 const MASK = "••••••••••••••••••••";
 const GROUP_ORDER = ["files", "commands", "web", "browser", "documents", "media", "system", "agents", "memory", "mcp", "other"];
 const TINT = {
-  claude_desktop: "#d97757", claude_code: "#c2410c", codex: "#111827", antigravity: "#1a73e8", cursor: "#0f172a", vscode: "#0078d4",
+  claude_desktop: "#d97757", claude_code: "#c2410c", codex: "#111827", antigravity: "#1a73e8", cursor: "#0f172a", vscode: "#0078d4", vscode_insiders: "#24bfa5",
   windsurf: "#0f766e", gemini: "#4f46e5", generic: "#64748b",
 };
-const MONO = { claude_desktop: "CD", claude_code: "CC", codex: "CX", antigravity: "AG", cursor: "CU", vscode: "VS", windsurf: "WS", gemini: "GE", generic: "{ }" };
+const MONO = { claude_desktop: "CD", claude_code: "CC", codex: "CX", antigravity: "AG", cursor: "CU", vscode: "VS", vscode_insiders: "VI", windsurf: "WS", gemini: "GE", generic: "{ }" };
 
 // The clients' own configuration formats (checked against each program, 2026-12-17; Codex measured with `codex mcp list`)
 function snippet(id, info, tok) {
@@ -30,6 +30,7 @@ function snippet(id, info, tok) {
     case "claude_desktop": return { lang: "json", code: json({ mcpServers: { [name]: { command: info.python, args: [info.proxy, url], env: { AIIQ_MCP_TOKEN: tok } } } }) };
     case "codex": return { lang: "toml", code: `[mcp_servers.aiiq_300]\nurl = "${url}"\nhttp_headers = { "Authorization" = "${auth}" }\ntool_timeout_sec = 3600` };
     case "cursor": return { lang: "json", code: json({ mcpServers: { [name]: { url, headers: { Authorization: auth } } } }) };
+    case "vscode_insiders":
     case "vscode": return { lang: "json", code: json({ servers: { [name]: { type: "http", url, headers: { Authorization: auth } } } }) };
     case "windsurf": return { lang: "json", code: json({ mcpServers: { [name]: { serverUrl: url, headers: { Authorization: auth } } } }) };
     case "gemini": return { lang: "json", code: json({ mcpServers: { [name]: { httpUrl: url, headers: { Authorization: auth } } } }) };

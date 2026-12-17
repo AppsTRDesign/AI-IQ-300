@@ -743,6 +743,8 @@
   "mcps_where_vscode": "添加到工作区的 .vscode/mcp.json，或运行 MCP: Open User Configuration。",
   "mcps_where_gemini": "添加到 ~/.gemini/settings.json。",
   "mcps_where_generic": "适用于任何通过 Streamable HTTP 使用 MCP 的客户端。",
+  "mcps_cdesc_vscode_insiders": "VS Code 的预览版，使用独立的设置文件夹",
+  "mcps_where_vscode_insiders": "添加到 VS Code Insiders 的用户 mcp.json（MCP: Open User Configuration），或工作区中的 .vscode/mcp.json。",
   "mcps_where_antigravity": "添加到 ~/.gemini/config/mcp_config.json（Antigravity CLI 自己的 MCP 列表），然后重新启动 agy。",
   "mcps_cdesc_generic": "任何通过 Streamable HTTP 使用 MCP 的程序",
   "mcps_cdesc_gemini": "Google 的开源 gemini 命令，与 Antigravity CLI 是不同的程序",

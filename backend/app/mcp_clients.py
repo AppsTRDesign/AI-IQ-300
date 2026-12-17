@@ -58,6 +58,21 @@ def _claude_desktop() -> tuple[Path, list[Path], bool]:
     return paths[0], paths[1:], installed
 
 
+def _vscode(folder: str, command: str, install: str) -> bool:
+    """VS Code or VS Code Insiders: its settings folder (made at first start), its command on PATH, or its install
+    folder (user and system installs on Windows, the app bundle on macOS, /usr/share on Linux)."""
+    if (_appdata() / folder / "User").is_dir() or shutil.which(command):
+        return True
+    if sys.platform == "win32":
+        roots = [_local() / "Programs", Path(os.environ.get("ProgramFiles") or r"C:\Program Files"),
+                 Path(os.environ.get("ProgramFiles(x86)") or r"C:\Program Files (x86)")]
+        return any((r / install).is_dir() for r in roots)
+    if sys.platform == "darwin":
+        app = "Visual Studio Code - Insiders.app" if "Insiders" in install else "Visual Studio Code.app"
+        return (Path("/Applications") / app).is_dir() or (HOME / "Applications" / app).is_dir()
+    return Path("/usr/share", command).is_dir()
+
+
 def _clients() -> list[dict]:
     app = _appdata()
     cd, cd_more, cd_on = _claude_desktop()
@@ -73,7 +88,11 @@ def _clients() -> list[dict]:
         {"id": "cursor", "label": "Cursor", "kind": "json", "key": "mcpServers", "style": "url",
          "path": HOME / ".cursor" / "mcp.json", "probe": HOME / ".cursor"},
         {"id": "vscode", "label": "VS Code", "kind": "json", "key": "servers", "style": "vscode",
-         "path": app / "Code" / "User" / "mcp.json", "probe": app / "Code" / "User"},
+         "path": app / "Code" / "User" / "mcp.json", "probe": app / "Code" / "User",
+         "found": _vscode("Code", "code", "Microsoft VS Code")},
+        {"id": "vscode_insiders", "label": "VS Code Insiders", "kind": "json", "key": "servers", "style": "vscode",
+         "path": app / "Code - Insiders" / "User" / "mcp.json", "probe": app / "Code - Insiders" / "User",
+         "found": _vscode("Code - Insiders", "code-insiders", "Microsoft VS Code Insiders")},
         {"id": "windsurf", "label": "Windsurf", "kind": "json", "key": "mcpServers", "style": "windsurf",
          "path": HOME / ".codeium" / "windsurf" / "mcp_config.json", "probe": HOME / ".codeium" / "windsurf"},
         {"id": "gemini", "label": "Gemini CLI", "kind": "json", "key": "mcpServers", "style": "gemini",

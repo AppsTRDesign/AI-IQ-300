@@ -743,6 +743,8 @@
   "mcps_where_vscode": "Çalışma alanındaki .vscode/mcp.json dosyasına ekleyin ya da MCP: Open User Configuration komutunu çalıştırın.",
   "mcps_where_gemini": "~/.gemini/settings.json dosyasına ekleyin.",
   "mcps_where_generic": "Streamable HTTP üzerinden MCP konuşan her istemci için.",
+  "mcps_cdesc_vscode_insiders": "VS Code'un önizleme sürümü, kendi ayar klasörüyle",
+  "mcps_where_vscode_insiders": "VS Code Insiders'ın kullanıcı mcp.json dosyasına (MCP: Open User Configuration) ya da çalışma alanındaki .vscode/mcp.json dosyasına ekleyin.",
   "mcps_where_antigravity": "~/.gemini/config/mcp_config.json dosyasına (Antigravity CLI'ın kendi MCP listesi) ekleyin, sonra agy'yi yeniden başlatın.",
   "mcps_cdesc_generic": "MCP'yi Streamable HTTP ile konuşan her program",
   "mcps_cdesc_gemini": "Google'ın açık kaynak gemini komutu; Antigravity CLI'dan ayrı bir program",

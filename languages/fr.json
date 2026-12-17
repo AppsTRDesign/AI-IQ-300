@@ -743,6 +743,8 @@
   "mcps_where_vscode": "Ajouter à .vscode/mcp.json dans un espace de travail, ou lancer MCP: Open User Configuration.",
   "mcps_where_gemini": "Ajouter à ~/.gemini/settings.json.",
   "mcps_where_generic": "Pour tout client qui parle MCP en Streamable HTTP.",
+  "mcps_cdesc_vscode_insiders": "La version préliminaire de VS Code, avec son propre dossier de réglages",
+  "mcps_where_vscode_insiders": "Ajouter au mcp.json utilisateur de VS Code Insiders (MCP: Open User Configuration) ou à .vscode/mcp.json dans un espace de travail.",
   "mcps_where_antigravity": "Ajouter à ~/.gemini/config/mcp_config.json (la liste MCP d'Antigravity CLI), puis relancer agy.",
   "mcps_cdesc_generic": "Tout programme qui parle MCP en Streamable HTTP",
   "mcps_cdesc_gemini": "La commande open source gemini de Google, un programme distinct d'Antigravity CLI",
