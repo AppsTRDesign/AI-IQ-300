@@ -815,6 +815,8 @@
   "mcps_sessions_desc": "Son 24 saatte oturum açan programlar (yeşil nokta: son 5 dakikada etkin).",
   "mcps_sessions_empty": "Henüz bağlanan program yok.",
   "mcps_calls_n": "{n} çağrı",
+  "mcps_listed_n": "{n} araç alındı",
+  "mcps_listed_none": "araç listesi henüz istenmedi",
   "mcps_ago_now": "az önce",
   "mcps_ago_min": "{n} dk önce",
   "mcps_ago_h": "{n} sa önce",

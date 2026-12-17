@@ -815,6 +815,8 @@
   "mcps_sessions_desc": "البرامج التي فتحت جلسة خلال آخر 24 ساعة (النقطة الخضراء: نشط خلال آخر 5 دقائق).",
   "mcps_sessions_empty": "لم يتصل أي برنامج بعد.",
   "mcps_calls_n": "{n} استدعاء",
+  "mcps_listed_n": "استُلمت {n} أداة",
+  "mcps_listed_none": "لم تُطلب قائمة الأدوات بعد",
   "mcps_ago_now": "الآن",
   "mcps_ago_min": "قبل {n} دقيقة",
   "mcps_ago_h": "قبل {n} ساعة",

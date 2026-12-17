@@ -338,7 +338,7 @@ function ActivityView({ info }) {
               <li key={i} className="flex items-center gap-3 rounded-xl border border-line bg-bg/60 px-3 py-2">
                 <span className={`h-2 w-2 shrink-0 rounded-full ${Date.now() / 1000 - s.last < 300 ? "bg-ok" : "bg-subtle"}`} />
                 <div className="min-w-0 flex-1"><div className="truncate text-[13px] font-medium">{s.client}{s.version ? <span className="ms-1.5 font-normal text-subtle">{s.version}</span> : null}</div>
-                  <div className="text-[11.5px] text-muted">{t("mcps_calls_n", { n: s.calls })} · {ago(t, s.last)}</div></div>
+                  <div className="text-[11.5px] text-muted">{s.listed ? t("mcps_listed_n", { n: s.listed }) : t("mcps_listed_none")} · {t("mcps_calls_n", { n: s.calls })} · {ago(t, s.last)}</div></div>
               </li>
             ))}
           </ul>

@@ -815,6 +815,8 @@
   "mcps_sessions_desc": "过去 24 小时内打开过会话的程序（绿点：最近 5 分钟内活跃）。",
   "mcps_sessions_empty": "还没有程序连接。",
   "mcps_calls_n": "{n} 次调用",
+  "mcps_listed_n": "已接收 {n} 个工具",
+  "mcps_listed_none": "尚未请求工具列表",
   "mcps_ago_now": "刚刚",
   "mcps_ago_min": "{n} 分钟前",
   "mcps_ago_h": "{n} 小时前",

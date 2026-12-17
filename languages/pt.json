@@ -815,6 +815,8 @@
   "mcps_sessions_desc": "Programas que abriram uma sessão nas últimas 24 horas (ponto verde: ativos nos últimos 5 minutos).",
   "mcps_sessions_empty": "Nenhum programa se conectou ainda.",
   "mcps_calls_n": "{n} chamadas",
+  "mcps_listed_n": "{n} ferramentas recebidas",
+  "mcps_listed_none": "lista de ferramentas ainda não pedida",
   "mcps_ago_now": "agora mesmo",
   "mcps_ago_min": "há {n} min",
   "mcps_ago_h": "há {n} h",

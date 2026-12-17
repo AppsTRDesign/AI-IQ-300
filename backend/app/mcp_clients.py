@@ -43,19 +43,39 @@ def _package(prefix: str) -> Path | None:
         return None
 
 
-def _claude_desktop() -> tuple[Path, list[Path], bool]:
-    """Claude Desktop's configuration file(s). The Store (MSIX) app reads %APPDATA% through its package, so its file is
-    under Packages/Claude_*/LocalCache/Roaming/Claude; the classic installer uses %APPDATA%/Claude. Both are kept
-    in step when both exist."""
-    classic = _appdata() / "Claude" / "claude_desktop_config.json"
-    paths = []
+def _claude_data() -> Path | None:
+    """The folder newer Claude Desktop versions keep their data in on Windows: %LOCALAPPDATA%/Claude-Data/claude_<id>
+    (its README says older files may be left in %APPDATA%/Claude). The Store package's id picks the folder; otherwise
+    the folder Claude used last."""
+    root = _local() / "Claude-Data"
+    if sys.platform != "win32" or not root.is_dir():
+        return None
     pkg = _package("Claude")
+    if pkg and "_" in pkg.name and (root / f"claude_{pkg.name.split('_', 1)[1].lower()}").is_dir():
+        return root / f"claude_{pkg.name.split('_', 1)[1].lower()}"
+    try:
+        dirs = [d for d in root.iterdir() if d.is_dir() and ((d / "Local State").is_file()
+                                                            or (d / "claude_desktop_config.json").is_file())]
+    except OSError:
+        return None
+    return max(dirs, key=lambda d: d.stat().st_mtime) if dirs else None
+
+
+def _claude_desktop() -> tuple[Path, list[Path], bool]:
+    """Claude Desktop's configuration file, and older copies it no longer reads. In order: Claude-Data (newer
+    versions), the Store package's own %APPDATA% (Packages/Claude_*/LocalCache/Roaming/Claude), the classic
+    %APPDATA%/Claude. The first that applies is written; AI IQ 300 is taken out of the others so only one counts."""
+    classic = _appdata() / "Claude" / "claude_desktop_config.json"
+    pkg = _package("Claude")
+    data = _claude_data()
+    paths = []
+    if data:
+        paths.append(data / "claude_desktop_config.json")
     if pkg:
         paths.append(pkg / "LocalCache" / "Roaming" / "Claude" / "claude_desktop_config.json")
-    if classic.is_file() or classic.parent.is_dir() or (_local() / "AnthropicClaude").is_dir() or not paths:
-        paths.append(classic)
-    installed = bool(pkg) or classic.parent.is_dir() or (_local() / "AnthropicClaude").is_dir()
-    return paths[0], paths[1:], installed
+    paths.append(classic)
+    installed = bool(data or pkg) or classic.parent.is_dir() or (_local() / "AnthropicClaude").is_dir()
+    return paths[0], [p for p in paths[1:] if p.is_file()], installed
 
 
 def _vscode(folder: str, command: str, install: str) -> bool:
@@ -257,13 +277,12 @@ def add(cid: str, url: str, token: str, python: str, proxy: str) -> None:
     servers[NAME] = entry(c["style"], url, token, python, proxy)
     data[c["key"]] = servers
     _write(c["path"], json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-    for extra in c.get("also") or []:  # the other copy of the same program's configuration
+    for old in c.get("also") or []:  # an older copy the program no longer reads: AI IQ 300 taken out of it
         try:
-            more = _read_json(extra)
-            ms = more.get(c["key"]) if isinstance(more.get(c["key"]), dict) else {}
-            ms[NAME] = servers[NAME]
-            more[c["key"]] = ms
-            _write(extra, json.dumps(more, indent=2, ensure_ascii=False) + "\n")
+            more = _read_json(old)
+            if isinstance(more.get(c["key"]), dict) and NAME in more[c["key"]]:
+                more[c["key"]].pop(NAME)
+                _write(old, json.dumps(more, indent=2, ensure_ascii=False) + "\n")
         except (OSError, ValueError):
             pass
 

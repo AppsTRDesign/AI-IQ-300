@@ -815,6 +815,8 @@
   "mcps_sessions_desc": "過去 24 時間にセッションを開いたプログラム (緑の点: 直近 5 分以内に稼働)。",
   "mcps_sessions_empty": "まだ接続したプログラムはありません。",
   "mcps_calls_n": "{n} 回の呼び出し",
+  "mcps_listed_n": "{n} 個のツールを受信",
+  "mcps_listed_none": "ツール一覧はまだ要求されていません",
   "mcps_ago_now": "たった今",
   "mcps_ago_min": "{n} 分前",
   "mcps_ago_h": "{n} 時間前",

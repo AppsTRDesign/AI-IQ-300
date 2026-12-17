@@ -84,9 +84,10 @@ def clients_seen(within: float = 86400) -> list[dict]:
         if now - last >= within:
             continue
         key = client_label(s.get("client") or "")
-        r = rows.setdefault(key, {"client": key, "version": "", "since": s.get("at"), "last": 0, "calls": 0,
+        r = rows.setdefault(key, {"client": key, "version": "", "since": s.get("at"), "last": 0, "calls": 0, "listed": 0,
                                   "sessions": 0})
         r["calls"] += s.get("calls", 0)
+        r["listed"] = max(r["listed"], s.get("listed", 0))
         r["sessions"] += 1
         if last >= r["last"]:
             r["last"], r["version"] = last, s.get("version") or r["version"]
@@ -199,7 +200,10 @@ async def handle(msg, session_id: str = "") -> dict | None:
     if method == "ping":
         return _ok(rid, {})
     if method == "tools/list":
-        return _ok(rid, {"tools": schemas()})
+        tools = schemas()
+        if session_id in _sessions:  # shown in Activity: the program really received the tools
+            _sessions[session_id]["listed"] = len(tools)
+        return _ok(rid, {"tools": tools})
     if method == "tools/call":
         name, args = str(params.get("name") or ""), params.get("arguments") or {}
         if name not in tool_names():
@@ -209,8 +213,13 @@ async def handle(msg, session_id: str = "") -> dict | None:
         ok, text, ms = await call(name, args if isinstance(args, dict) else {},
                                   (_sessions.get(session_id) or {}).get("client", ""))
         return _ok(rid, {"content": [{"type": "text", "text": text}], "isError": not ok})
-    if method in ("resources/list", "prompts/list"):
-        return _ok(rid, {method.split("/")[0]: []})
+    # the other list requests clients send at start (Codex asks for resource templates too): empty, never an error
+    # that a strict client could count as a broken server
+    empty = {"resources/list": "resources", "resources/templates/list": "resourceTemplates", "prompts/list": "prompts"}
+    if method in empty:
+        return _ok(rid, {empty[method]: []})
+    if method in ("logging/setLevel", "completion/complete"):
+        return _ok(rid, {} if method == "logging/setLevel" else {"completion": {"values": [], "hasMore": False}})
     return _err(rid, -32601, f"Method not found: {method}")
 
 

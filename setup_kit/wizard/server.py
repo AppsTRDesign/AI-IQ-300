@@ -132,6 +132,8 @@ class Run:
         self.eta = None  # the time left shown (smoothed, counts down)
         self.eta_t = 0.0
         self.cur_left = None
+        self.sub_last = -1.0  # the current step's fraction when it last moved, and when (see account)
+        self.sub_t = 0.0
         # 2026-12-16 ("not in sync, no professional download feel"): the steps' install times come from the catalog;
         # a finished step's real time against its prediction scales the steps still to come, and the percentage is
         # elapsed / (elapsed + time left), so the bar, the percentage and the time left always tell the same story
@@ -200,13 +202,20 @@ def account(run: Run) -> None:
             run.pred = inst_secs(cur) + cur_mb * 1e6 / bps
         dl_left = max(0.0, cur_mb - run.cur_got) * 1e6 / bps
         sub = step_fraction(run, cur)
+        if abs(sub - run.sub_last) > 1e-4 or run.sub_t < ui.cur_t:
+            run.sub_last, run.sub_t = sub, max(now, ui.cur_t)
         model = max(0.0, inst_secs(cur) + cur_mb * 1e6 / bps - e)
         if cur_mb >= 5 and dl_left > 1:  # still downloading: bytes left, then its install part
             left = dl_left + inst_secs(cur) * (1 - min(1.0, sub))
-        elif e >= 3 and 0.03 <= sub < 1:
-            left = 0.5 * (e * (1 - sub) / sub) + 0.5 * model
+        elif e >= 3 and 0.03 <= sub < 1 and now - run.sub_t < 10:
+            # 2026-12-18 ("2:31 in one place, 2:13 in the other, and it keeps growing"): the fraction is trusted only
+            # while it moves. A counter stuck on its last item (npm's "1 / 12" during one long `npm run build`)
+            # turned "elapsed x 11 more" into a time left that grew 11 s every second. Never more than one more
+            # prediction of the step either.
+            left = min(0.5 * (e * (1 - sub) / sub) + 0.5 * model, model + run.pred)
         else:
             left = model
+        left = max(left, 3.0)  # still running: a few seconds, never 0:00 or a time that climbs
     run.cur_left = left
     raw = left + future
     if run.eta is None:
@@ -373,7 +382,9 @@ def progress(I, run: Run) -> dict:  # noqa: N803
                 "part": round(ui.part, 4), "item": ui.item, "package": ui.package,
                 "pkg_got_mb": round(pkg[0] / 1e6, 1) if pkg else None, "pkg_mb": round(pkg[1] / 1e6, 1) if pkg else None,
                 "count": list(ui.count) if ui.count[1] else None,
-                "last": ui.last[:240], "eta": None if run.cur_left is None else round(run.cur_left)},
+                "last": ui.last[:240],
+                # the step's time left is part of the whole time left: never more than it (both on the same clock)
+                "eta": None if run.cur_left is None else round(min(run.cur_left, eta) if eta is not None else run.cur_left)},
             "steps": [{"key": s.key, "title": I.tr(s.key), "state": s.state, "note": s.note, "secs": round(s.secs),
                        "mb": round(run.mb.get(s.key, 0)), "weight": round(s.weight),
                        "children": [{"label": c[0], "secs": round(c[1]), "code": c[2]} for c in s.children[-6:]]}
@@ -491,7 +502,11 @@ def serve(I, manage: bool = False, open_window: bool = True) -> int:  # noqa: N8
         def do_GET(self) -> None:  # noqa: N802
             path = self.path.split("?")[0]
             if path in ("/", "/index.html"):
-                return self._send(200, (HERE / "index.html").read_bytes(), TYPES[".html"])
+                # the page in the setup's language from the first byte: Edge / WebView2 offers to translate a page
+                # whose lang says English while its text is another language (the page also says translate="no")
+                html = (HERE / "index.html").read_text(encoding="utf-8").replace(
+                    '<html lang="en"', f'<html lang="{I.LANG or "en"}"', 1)
+                return self._send(200, html.encode("utf-8"), TYPES[".html"])
             if path == "/logo.svg" and logo.is_file():
                 return self._send(200, logo.read_bytes(), TYPES[".svg"])
             if path in ("/app.js", "/style.css", "/i18n.json"):
