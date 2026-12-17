@@ -457,8 +457,9 @@ GOOGLE_SERVICES = {  # Google Workspace remote MCP servers (developers.google.co
 }
 # Google's "restricted" scopes: an app that asks for one needs a yearly security assessment (CASA) on top of the
 # review, and until then every user sees "Google hasn't verified this app". Gmail, and Docs / Sheets / Slides / Drive /
-# search through drive.readonly (Google's own MCP pages list it for those servers).
-GOOGLE_RESTRICTED = {"gmail.readonly", "gmail.compose", "gmail.modify", "drive.readonly"}
+# search through drive.readonly (Google's own MCP pages list it for those servers), and Chat / search through
+# chat.messages.readonly (listed under "restricted scopes" in the Cloud console's Data Access page).
+GOOGLE_RESTRICTED = {"gmail.readonly", "gmail.compose", "gmail.modify", "drive.readonly", "chat.messages.readonly"}
 # picked when nothing was saved yet: only services whose scopes can pass Google's ordinary review (2026-12-17, user)
 GOOGLE_DEFAULT = ["calendar", "people"]
 # The product API each MCP server works through; the MCP service itself (gmailmcp.googleapis.com...) must be enabled

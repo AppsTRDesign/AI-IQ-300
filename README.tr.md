@@ -6,6 +6,11 @@
 </p>
 
 <p align="center">
+  <a href="https://t.me/AIIQ300Official"><img src="https://img.shields.io/badge/Telegram%20kanal%C4%B1-%40AIIQ300Official-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram kanalı @AIIQ300Official: haberler ve sürümler"></a>
+  <a href="https://t.me/AIIQ300Community"><img src="https://img.shields.io/badge/Telegram%20grubu-%40AIIQ300Community-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram grubu @AIIQ300Community: sorular ve yardım"></a>
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/sürüm-1.4.8-2563eb" alt="sürüm">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
@@ -47,7 +52,7 @@ Ayrıntılar: [Kurulum](#️-kurulum) · [Kullanım](#-kullanım) · uygulamadak
 |---|---|
 | 🧩 | **Bağlayıcı dizini:** yedi grupta 73 servis (Google Workspace, verimlilik, tasarım ve medya, geliştirme, iş, belgeler ve arama, bu bilgisayar); her birinin logosu, ne işe yaradığı ve nasıl bağlandığı yazıyor; her birinde tek bir Bağlan düğmesi |
 | 📦 | **Dosyadan MCP:** `.zip`, `.mcpb` ve `.dxt` paketleri ayar formuyla kuruluyor; Blender eklenti zip'i adımlarıyla kopyalanıyor, "Bu bilgisayarda bul" yerel bir portta açtığı sunucuyu ekliyor |
-| 🔑 | **Tek düğmeyle Google:** uygulamanın kendi Google istemcisi; geriye yalnızca "Google ile bağlan" kalıyor; giriş `127.0.0.1` adresine dönüyor, tünelden hiç geçmiyor |
+| 🔑 | **Tek düğmeyle Google:** uygulamanın kendi Google istemcisi; geriye yalnızca "Google ile bağlan" kalıyor; giriş `127.0.0.1` adresine dönüyor, tünelden hiç geçmiyor; Google'ın ek güvenlik incelemesi gereken servislerde kilit var |
 | 🤖 | **MCP hatalarını anlayan modeller:** giriş ya da ayar isteyen veya başlayamayan sunucu modele uygulamanın dilinde anlatılıyor; model yeniden denemek yerine size neye basacağınızı söylüyor; MCP aracının döndürdüğü görseller çalışma klasörüne kaydediliyor |
 | 🔒 | **Şifreli anahtarlar, bağlantı kesilince Google'da iptal:** API anahtarları ve giriş jetonları şifreli saklanıyor (Windows DPAPI; macOS ve Linux'ta Keychain ya da Secret Service), Google bağlantısını kesmek uygulamanın Google'daki erişimini de bitiriyor |
 | ✨ | **Daha açık durum:** giriş sayfası kapanınca giriş düğmesi artık kilitli kalmıyor, kayıt defteri aramasındaki + ilerlemeyi ve araç sayısını gösteriyor, sunucunun kendi açıklaması yanında görünüyor |
@@ -455,6 +460,7 @@ Projenin tam durumu iki dilde tutuluyor: vizyon, mimari ve klasör yapısı, sü
 
 ## 🤝 Topluluk
 
+- **Telegram:** 📢 [@AIIQ300Official](https://t.me/AIIQ300Official) haberler ve sürümler için kanal · 💬 [@AIIQ300Community](https://t.me/AIIQ300Community) sorular ve yardım için grup
 - **Katkıda bulunma:** [CONTRIBUTING.tr.md](CONTRIBUTING.tr.md) · [English](CONTRIBUTING.md)
 - **Davranış kuralları:** [CODE_OF_CONDUCT.tr.md](CODE_OF_CONDUCT.tr.md) · [English](CODE_OF_CONDUCT.md)
 - **Güvenlik politikası** (açıkları gizli bildirin): [SECURITY.tr.md](SECURITY.tr.md) · [English](SECURITY.md)

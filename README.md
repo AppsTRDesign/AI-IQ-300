@@ -6,6 +6,11 @@
 </p>
 
 <p align="center">
+  <a href="https://t.me/AIIQ300Official"><img src="https://img.shields.io/badge/Telegram%20channel-%40AIIQ300Official-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram channel @AIIQ300Official: news and releases"></a>
+  <a href="https://t.me/AIIQ300Community"><img src="https://img.shields.io/badge/Telegram%20group-%40AIIQ300Community-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram group @AIIQ300Community: questions and help"></a>
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/version-1.4.8-2563eb" alt="version">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="python">
   <img src="https://img.shields.io/badge/node-20%2B-339933" alt="node">
@@ -47,7 +52,7 @@ Details: [Installation](#️-installation) · [Usage](#-usage) · the in-app **G
 |---|---|
 | 🧩 | **Connector directory:** 73 services in seven groups (Google Workspace, productivity, design and media, development, business, documentation and search, this computer) with their logos, what each one does and how it connects; one Connect button each |
 | 📦 | **MCP from a file:** `.zip`, `.mcpb` and `.dxt` packages install with their settings form; a Blender add-on zip is copied with its steps and "Find on this computer" adds the server it opens on a local port |
-| 🔑 | **Google with one button:** the app's own Google client, so "Connect with Google" is all there is; the sign-in comes back to `127.0.0.1` and never goes through the tunnel |
+| 🔑 | **Google with one button:** the app's own Google client, so "Connect with Google" is all there is; the sign-in comes back to `127.0.0.1` and never goes through the tunnel; services that need Google's extra security review carry a lock |
 | 🤖 | **Models that understand MCP errors:** a server that needs a sign-in, a setting or cannot start is explained to the model in the app's language, so it tells you what to press instead of retrying; images an MCP tool returns are saved in the working folder |
 | 🔒 | **Keys encrypted, Google revoked on disconnect:** API keys and sign-in tokens are stored encrypted (Windows DPAPI, Keychain or Secret Service on macOS and Linux), and disconnecting Google ends the app's access at Google too |
 | ✨ | **Clearer status:** the sign-in button no longer stays disabled after a closed sign-in page, the + in the registry search shows progress and the tool count, and a server's own description is shown next to it |
@@ -455,6 +460,7 @@ The full project state (vision, architecture and folder layout, every completed 
 
 ## 🤝 Community
 
+- **Telegram:** 📢 [@AIIQ300Official](https://t.me/AIIQ300Official) channel for news and releases · 💬 [@AIIQ300Community](https://t.me/AIIQ300Community) group for questions and help
 - **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) · [Türkçe](CONTRIBUTING.tr.md)
 - **Code of conduct:** [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [Türkçe](CODE_OF_CONDUCT.tr.md)
 - **Security policy** (report vulnerabilities privately): [SECURITY.md](SECURITY.md) · [Türkçe](SECURITY.tr.md)
