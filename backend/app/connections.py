@@ -454,7 +454,12 @@ GOOGLE_SERVICES = {  # Google Workspace remote MCP servers (developers.google.co
                ["gmail.readonly", "drive.readonly", "calendar.readonly", "chat.messages.readonly",
                 "chat.spaces.readonly", "chat.memberships.readonly"]),
 }
-GOOGLE_DEFAULT = ["gmail", "drive", "docs", "sheets", "calendar"]
+# Google's "restricted" scopes: an app that asks for one needs a yearly security assessment (CASA) on top of the
+# review, and until then every user sees "Google hasn't verified this app". Gmail, and Docs / Sheets / Slides / Drive /
+# search through drive.readonly (Google's own MCP pages list it for those servers).
+GOOGLE_RESTRICTED = {"gmail.readonly", "gmail.compose", "gmail.modify", "drive.readonly"}
+# picked when nothing was saved yet: only services whose scopes can pass Google's ordinary review (2026-12-17, user)
+GOOGLE_DEFAULT = ["calendar", "people"]
 # The product API each MCP server works through; the MCP service itself (gmailmcp.googleapis.com...) must be enabled
 # too. Neither is on in a new Cloud project: the servers listed tools but every call answered "Calendar MCP API has
 # not been used in project N before or it is disabled".
@@ -518,7 +523,8 @@ def google_status() -> dict:
             "services": services, "at": d.get("at"),
             # the API switch page is in the client's own Cloud project: only for a client the user made
             "enable_url": google_enable_url(d.get("client_id") or "", services) if own else "",
-            "all_services": [{"id": k, "name": v[0]} for k, v in GOOGLE_SERVICES.items()]}
+            "all_services": [{"id": k, "name": v[0], "restricted": bool(GOOGLE_RESTRICTED & set(v[2]))}
+                             for k, v in GOOGLE_SERVICES.items()]}
 
 
 def google_client(client_id: str, client_secret: str) -> dict:

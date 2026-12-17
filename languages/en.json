@@ -3580,5 +3580,7 @@
   "mcpx_how_local": "Runs as a program on this computer. The first start downloads it, which can take a minute.",
   "mcpx_how_free": "Public service: Connect adds it at once, no account needed.",
   "mcpx_own_desc": "In the server's own words",
-  "mcpx_tools_brief": "{n} tools: {names}"
+  "mcpx_tools_brief": "{n} tools: {names}",
+  "conn_google_restricted_tip": "Needs Google's extra security review: until then Google shows a warning at sign-in",
+  "conn_google_restricted_note": "Services with a lock use scopes Google reviews separately. Until it approves them, Google shows \"Google hasn't verified this app\": choose Advanced > Go to AI IQ 300 to continue."
 }

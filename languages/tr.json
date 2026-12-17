@@ -3580,5 +3580,7 @@
   "mcpx_how_local": "Bu bilgisayarda program olarak çalışır. İlk açılışta indirilir, bu bir dakika sürebilir.",
   "mcpx_how_free": "Herkese açık servis: Bağlan hemen ekler, hesap gerekmez.",
   "mcpx_own_desc": "Sunucunun kendi açıklaması",
-  "mcpx_tools_brief": "{n} araç: {names}"
+  "mcpx_tools_brief": "{n} araç: {names}",
+  "conn_google_restricted_tip": "Google'ın ek güvenlik incelemesini gerektirir: o zamana kadar girişte bir uyarı gösterir",
+  "conn_google_restricted_note": "Kilitli servisler Google'ın ayrıca incelediği izinleri kullanır. Google onaylayana kadar \"Google bu uygulamayı doğrulamadı\" ekranı çıkar: devam etmek için Gelişmiş > AI IQ 300 uygulamasına git'i seçin."
 }

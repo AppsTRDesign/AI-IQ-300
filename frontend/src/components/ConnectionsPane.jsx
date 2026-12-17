@@ -409,12 +409,17 @@ export function GoogleCard({ s, reload, cb }) {
           const on = svc.includes(x.id);
           return (
             <button key={x.id} onClick={() => setSvc(on ? svc.filter((y) => y !== x.id) : [...svc, x.id])}
+              title={x.restricted ? t("conn_google_restricted_tip") : undefined}
               className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[11.5px] transition ${on ? "border-accent/50 bg-accent/10 text-fg" : "border-line text-muted hover:bg-hover"}`}>
-              {on && <Check size={11} />}{x.name}
+              {on && <Check size={11} />}{x.name}{x.restricted && <Lock size={10} className="text-warn" aria-label={t("conn_google_restricted_tip")} />}
             </button>
           );
         })}
       </div>
+      {s.all_services.some((x) => x.restricted && svc.includes(x.id)) && (
+        <p className="flex items-start gap-1.5 text-[11.5px] leading-snug text-muted">
+          <Lock size={12} className="mt-0.5 shrink-0 text-warn" />{t("conn_google_restricted_note")}</p>
+      )}
       {s.client_set ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="primary" onClick={connect} disabled={busy || !svc.length}>
