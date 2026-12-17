@@ -36,7 +36,37 @@ def _reason(raw: bytes, status: int) -> str:
         return f"HTTP {status}"
 
 
+def _silent(stdin, stdout) -> None:
+    """Started by a program that AI IQ 300 itself is running for a task (Antigravity CLI reads one MCP list for both):
+    that task already has the app's tools through its bridge ("aiiq"), so this copy offers none instead of a second
+    set that would call back into the app."""
+    for raw in stdin:
+        try:
+            msg = json.loads(raw.decode("utf-8"))
+        except ValueError:
+            continue
+        if not isinstance(msg, dict) or msg.get("id") is None:
+            continue
+        m = msg.get("method")
+        if m == "initialize":
+            res = {"protocolVersion": (msg.get("params") or {}).get("protocolVersion") or "2025-06-18",
+                   "capabilities": {"tools": {"listChanged": False}}, "serverInfo": {"name": "AI IQ 300", "version": "-"}}
+        elif m == "tools/list":
+            res = {"tools": []}
+        elif m == "ping":
+            res = {}
+        else:
+            stdout.write(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {
+                "code": -32601, "message": "AI IQ 300 is already connected to this task through its bridge."}}).encode() + b"\n")
+            stdout.flush()
+            continue
+        stdout.write(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": res}).encode() + b"\n")
+        stdout.flush()
+
+
 def main() -> None:
+    if os.environ.get("AIIQ_BRIDGE_PORT"):
+        return _silent(sys.stdin.buffer, sys.stdout.buffer)
     url = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8300/mcp"
     tok = os.environ.get("AIIQ_MCP_TOKEN", "")
     stdin, stdout = sys.stdin.buffer, sys.stdout.buffer

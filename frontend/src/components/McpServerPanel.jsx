@@ -14,10 +14,10 @@ import { Button, Toggle, inputCls } from "./ui";
 const MASK = "••••••••••••••••••••";
 const GROUP_ORDER = ["files", "commands", "web", "browser", "documents", "media", "system", "agents", "memory", "mcp", "other"];
 const TINT = {
-  claude_desktop: "#d97757", claude_code: "#c2410c", codex: "#111827", cursor: "#0f172a", vscode: "#0078d4",
+  claude_desktop: "#d97757", claude_code: "#c2410c", codex: "#111827", antigravity: "#1a73e8", cursor: "#0f172a", vscode: "#0078d4",
   windsurf: "#0f766e", gemini: "#4f46e5", generic: "#64748b",
 };
-const MONO = { claude_desktop: "CD", claude_code: "CC", codex: "CX", cursor: "CU", vscode: "VS", windsurf: "WS", gemini: "GE", generic: "{ }" };
+const MONO = { claude_desktop: "CD", claude_code: "CC", codex: "CX", antigravity: "AG", cursor: "CU", vscode: "VS", windsurf: "WS", gemini: "GE", generic: "{ }" };
 
 // The clients' own configuration formats (checked against each program, 2026-12-17; Codex measured with `codex mcp list`)
 function snippet(id, info, tok) {
@@ -26,6 +26,7 @@ function snippet(id, info, tok) {
   const json = (o) => JSON.stringify(o, null, 2);
   switch (id) {
     case "claude_code": return { lang: "shell", code: `claude mcp add --scope user --transport http ${name} ${url} --header "Authorization: ${auth}"` };
+    case "antigravity":
     case "claude_desktop": return { lang: "json", code: json({ mcpServers: { [name]: { command: info.python, args: [info.proxy, url], env: { AIIQ_MCP_TOKEN: tok } } } }) };
     case "codex": return { lang: "toml", code: `[mcp_servers.aiiq_300]\nurl = "${url}"\nhttp_headers = { "Authorization" = "${auth}" }\ntool_timeout_sec = 3600` };
     case "cursor": return { lang: "json", code: json({ mcpServers: { [name]: { url, headers: { Authorization: auth } } } }) };
@@ -243,7 +244,8 @@ function Programs({ info, act, busy }) {
                       <span className="text-[13.5px] font-medium">{c.label}</span>
                       <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${pill[0]}`}>{pill[1]}</span>
                     </div>
-                    <div className="mt-0.5 truncate font-mono text-[11px] text-subtle" title={c.path}>{c.id === "generic" ? t("mcps_where_generic") : c.method === "cli" ? "claude mcp add --scope user" : c.path}</div>
+                    <div className="mt-0.5 text-[12px] leading-snug text-muted">{t(`mcps_cdesc_${c.id}`)}</div>
+                    {c.id !== "generic" && <div className="mt-0.5 truncate font-mono text-[11px] text-subtle" title={c.path}>{c.method === "cli" ? "claude mcp add --scope user" : c.path}</div>}
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
                     {isBusy && <Loader2 size={14} className="animate-spin text-accent" />}

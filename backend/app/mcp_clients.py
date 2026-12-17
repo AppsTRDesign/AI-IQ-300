@@ -29,13 +29,47 @@ def _appdata() -> Path:
     return Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
 
 
+def _local() -> Path:
+    return Path(os.environ.get("LOCALAPPDATA") or HOME / "AppData" / "Local")
+
+
+def _package(prefix: str) -> Path | None:
+    """A Microsoft Store (MSIX) install: its own folder under %LOCALAPPDATA%/Packages."""
+    if sys.platform != "win32":
+        return None
+    try:
+        return next((p for p in sorted((_local() / "Packages").glob(f"{prefix}_*")) if p.is_dir()), None)
+    except OSError:
+        return None
+
+
+def _claude_desktop() -> tuple[Path, list[Path], bool]:
+    """Claude Desktop's configuration file(s). The Store (MSIX) app reads %APPDATA% through its package, so its file is
+    under Packages/Claude_*/LocalCache/Roaming/Claude; the classic installer uses %APPDATA%/Claude. Both are kept
+    in step when both exist."""
+    classic = _appdata() / "Claude" / "claude_desktop_config.json"
+    paths = []
+    pkg = _package("Claude")
+    if pkg:
+        paths.append(pkg / "LocalCache" / "Roaming" / "Claude" / "claude_desktop_config.json")
+    if classic.is_file() or classic.parent.is_dir() or (_local() / "AnthropicClaude").is_dir() or not paths:
+        paths.append(classic)
+    installed = bool(pkg) or classic.parent.is_dir() or (_local() / "AnthropicClaude").is_dir()
+    return paths[0], paths[1:], installed
+
+
 def _clients() -> list[dict]:
     app = _appdata()
+    cd, cd_more, cd_on = _claude_desktop()
     return [
         {"id": "claude_desktop", "label": "Claude Desktop", "kind": "json", "key": "mcpServers", "style": "stdio",
-         "path": app / "Claude" / "claude_desktop_config.json", "probe": app / "Claude"},
+         "path": cd, "also": cd_more, "probe": None, "found": cd_on},
         {"id": "claude_code", "label": "Claude Code", "kind": "cli", "path": HOME / ".claude.json", "probe": None},
-        {"id": "codex", "label": "Codex CLI", "kind": "toml", "path": HOME / ".codex" / "config.toml", "probe": HOME / ".codex"},
+        # the Codex app (Store) and Codex CLI share ~/.codex/config.toml
+        {"id": "codex", "label": "Codex", "kind": "toml", "path": HOME / ".codex" / "config.toml", "probe": HOME / ".codex"},
+        # Antigravity (agy) keeps its own list; the entry stays silent inside this app's own agy tasks (see the proxy)
+        {"id": "antigravity", "label": "Antigravity CLI", "kind": "json", "key": "mcpServers", "style": "stdio",
+         "path": HOME / ".gemini" / "config" / "mcp_config.json", "probe": HOME / ".gemini" / "antigravity-cli"},
         {"id": "cursor", "label": "Cursor", "kind": "json", "key": "mcpServers", "style": "url",
          "path": HOME / ".cursor" / "mcp.json", "probe": HOME / ".cursor"},
         {"id": "vscode", "label": "VS Code", "kind": "json", "key": "servers", "style": "vscode",
@@ -56,11 +90,15 @@ def _claude_cli() -> str:
 
 
 def _installed(c: dict) -> bool:
+    if "found" in c:
+        return c["found"]
     if c["id"] == "claude_code":
         return bool(_claude_cli())
     if c["id"] == "gemini":
         return bool(shutil.which("gemini")) or c["path"].is_file()
     if c["id"] == "codex":
+        if _package("OpenAI.Codex"):
+            return True
         try:
             from . import external_agents
             if external_agents.find("codex"):
@@ -200,6 +238,15 @@ def add(cid: str, url: str, token: str, python: str, proxy: str) -> None:
     servers[NAME] = entry(c["style"], url, token, python, proxy)
     data[c["key"]] = servers
     _write(c["path"], json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    for extra in c.get("also") or []:  # the other copy of the same program's configuration
+        try:
+            more = _read_json(extra)
+            ms = more.get(c["key"]) if isinstance(more.get(c["key"]), dict) else {}
+            ms[NAME] = servers[NAME]
+            more[c["key"]] = ms
+            _write(extra, json.dumps(more, indent=2, ensure_ascii=False) + "\n")
+        except (OSError, ValueError):
+            pass
 
 
 def remove(cid: str) -> None:
@@ -211,15 +258,18 @@ def remove(cid: str) -> None:
         if code and "not found" not in out.lower():
             raise RuntimeError(out[-400:] or f"claude mcp remove exited with {code}")
         return
-    if not c["path"].is_file():
+    if not c["path"].is_file() and not any(p.is_file() for p in c.get("also") or []):
         return
     if c["kind"] == "toml":
         _write(c["path"], _toml_without(c["path"].read_text(encoding="utf-8")))
         return
-    data = _read_json(c["path"])
-    if isinstance(data.get(c["key"]), dict) and NAME in data[c["key"]]:
-        data[c["key"]].pop(NAME)
-        _write(c["path"], json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    for path in [c["path"], *(c.get("also") or [])]:
+        if not path.is_file():
+            continue
+        data = _read_json(path)
+        if isinstance(data.get(c["key"]), dict) and NAME in data[c["key"]]:
+            data[c["key"]].pop(NAME)
+            _write(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
 def refresh_added(url: str, token: str, python: str, proxy: str) -> list[str]:
