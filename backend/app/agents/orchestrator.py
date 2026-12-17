@@ -720,16 +720,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             # first turn (no tool_hint runs for the factory, so the model was told to call tools it did not have)
             run.unlocked |= groups_of(factory.NOTE_TOOLS)
         if opts.get("team_mode") and not chat_only:  # Multi-agent mode (+ menu): split over the chosen members
-            members = [str(x) for x in opts.get("team_members") or [] if str(x).strip()][:6]
+            from .prompting import team_mode_note
             run.unlocked |= {"team", "external"}
-            who = (", ".join(members) + ". Put each one in a part's \"agent\" field (a model id, codex or claude) "
-                   "and give every one of them a part when the work allows") if members else \
-                "the multi-model pool and the enabled Codex / Claude Code / Antigravity agents (agent field: model id, codex, claude or agy)"
-            skill_note += ("\n[Multi-agent mode: split this request into parts and hand them out with ONE team call: "
-                           "parts that can run at the same time share stage 1 and touch different files; a part that "
-                           f"needs another's result gets a later stage. Members: {who}. You lead: after the team, read "
-                           "every report and the files, check the result yourself (run / open / test), fix what is "
-                           "missing, then say which member did what.]")
+            skill_note += "\n" + team_mode_note([str(x) for x in opts.get("team_members") or []], model)
         if opts.get("goal_mode") and not chat_only:
             skill_note += ("\n[Goal mode: this is a goal to reach autonomously. Keep a to-do list, work through every "
                            "item, verify the result yourself and finish only when the goal is fully achieved.]")
@@ -1446,8 +1439,11 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 work_mode, run.restricted, offer = True, False, None
                 prompts.clear()
                 _emit(run, "reply_mode", chat=False)
-            available = {"team": bool(pool_others and multi.get("delegate", True)) or bool(opts.get("team_mode")),
-                         "external": bool(external_agents.enabled()),
+            # the team tool runs subscription agents as members without a pool too (2026-12-17: every model is told
+            # of them, so the tool they are reached with must be there)
+            ext_on = bool(external_agents.enabled())
+            available = {"team": bool(pool_others and multi.get("delegate", True)) or bool(opts.get("team_mode")) or ext_on,
+                         "external": ext_on,
                          "mcp": has_mcp or bool(mcp_client.available_tools()), "google": google_on}
             registered = set(TOOLS)
             ctx.tool_groups = {group: names & registered for group, names in GROUP_TOOLS.items()
@@ -1553,7 +1549,8 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 # otherwise hold up every other chat's stream for that time.
                 prompts[key] = await asyncio.to_thread(_system_prompt, p_role, root, session["id"], project, skill_names,
                                                        plan, t_native, turn_model.partition(":")[2], lang, offer, compact,
-                                                       extra_agents, topics, lean, clean_text, chat_memory)
+                                                       extra_agents, topics, lean, clean_text, chat_memory,
+                                                       turn_model)
             sys_text, sys_sizes = prompts[key]
             # KV plan 1.1: the chat-wide part is the system message; the task context goes in front of the request
             sys_text, task_ctx = split_prompt(sys_text, split_mode(bool(t_info["local"])))

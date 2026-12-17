@@ -316,6 +316,8 @@ export default function Composer() {
   const [goalMode, setGoalMode] = useState(false);
   const [teamMode, setTeamMode] = useState(null); // Multi-agent mode: { members: [model ids, "codex", "claude"] }
   const [teamPick, setTeamPick] = useState(false);
+  const multiOn = useStore((s) => !!s.settings?.multi_model?.enabled);
+  useEffect(() => { if (!multiOn) setTeamMode(null); }, [multiOn]); // the pool was switched off: no team on the next message
   const [factoryMode, setFactoryMode] = useState(false); // App Factory: eight stages, design to package
   const [drawing, setDrawing] = useState(false);
   const folderInput = useRef(null);
@@ -589,7 +591,10 @@ export default function Composer() {
             <MenuItem icon={Chrome} color="bg-green-500/15 text-green-600" label={t("add_chrome")} desc={t("add_chrome_desc")} onClick={() => prefix("@tester ")} />
             <MenuItem icon={FolderGit2} color="bg-indigo-500/15 text-indigo-500" label={t("work_in_project")} onClick={() => { useStore.setState({ dialog: { type: "project" } }); setMenu(false); }} />
             <MenuItem icon={Factory} color="bg-emerald-500/15 text-emerald-600" label={t("factory")} desc={t("factory_desc")} onClick={() => { setFactoryMode(!factoryMode); setMenu(false); ta.current?.focus(); }} right={factoryMode && <Check size={14} className="mt-0.5 text-accent" />} />
-            <MenuItem icon={Users} color="bg-orange-500/15 text-orange-500" label={t("team_mode")} desc={t("team_mode_desc")} onClick={() => { setMenu(false); setTeamPick(true); }} right={teamMode && <Check size={14} className="mt-0.5 text-accent" />} />
+            {/* Multi-agent mode works on the multi-model pool: with the pool off the item explains that and opens its settings */}
+            <MenuItem icon={Users} color="bg-orange-500/15 text-orange-500" label={t("team_mode")} desc={t(multiOn ? "team_mode_desc" : "team_mode_off")}
+              onClick={() => { setMenu(false); if (multiOn) setTeamPick(true); else { useStore.getState().setView("settings"); useStore.setState({ settingsTab: "multi" }); } }}
+              right={teamMode ? <Check size={14} className="mt-0.5 text-accent" /> : !multiOn && <span className="mt-0.5 shrink-0 rounded-full bg-hover px-1.5 py-px text-[10px] font-medium text-subtle">{t("team_mode_off_badge")}</span>} />
             <MenuItem icon={Target} color="bg-rose-500/15 text-rose-500" label={t("goal")} desc={t("goal_desc")} onClick={() => { setGoalMode(!goalMode); setMenu(false); ta.current?.focus(); }} right={goalMode && <Check size={14} className="mt-0.5 text-accent" />} />
             <MenuItem icon={ListTodo} color="bg-teal-500/15 text-teal-500" label={t("plan_mode")} desc={t("plan_mode_desc")} onClick={() => { setPlanMode(!planMode); setMenu(false); ta.current?.focus(); }} right={planMode && <Check size={14} className="mt-0.5 text-accent" />} />
             <MenuItem icon={PenTool} color="bg-fuchsia-500/15 text-fuchsia-500" label={t("drawing")} desc={t("drawing_desc")} onClick={() => { setDrawing(true); setMenu(false); }} />
@@ -736,38 +741,85 @@ function MathPreview({ text }) {
   );
 }
 
-// Multi-agent mode (+ menu): the members the lead hands parts to - pool models and the installed Codex / Claude Code.
+// Multi-agent mode (+ menu): the members the lead hands parts to - the multi-model pool and the subscription agents
+// (Codex CLI, Claude Code, Antigravity CLI). The chat's own main model is the lead: shown on top, never a member.
+const ROLE_TAGS = ["planner", "coder", "debugger", "tester"];
+
 function TeamPicker({ value, onClose, onPick }) {
   const t = useT();
   const settings = useStore((s) => s.settings);
+  const lead = useStore((s) => s.prefs.model || s.settings?.active_model || "");
   const mm = settings?.multi_model || {};
   const ext = settings?.external_agents || {};
   const cliAgents = useStore((x) => x.cliAgents);
-  const options = [
-    ...(mm.enabled ? (mm.pool || []).map((e) => (typeof e === "string" ? { model: e, tags: [] } : e)).filter((e) => e.model)
-      .map((e) => ({ id: e.model, label: e.model.split(":").slice(1).join(":") || e.model, sub: e.model.split(":")[0], tags: e.tags || [], icon: Cloud }))
-      : []),
-    ...cliAgents.filter((c) => ext[c.id]?.enabled).map(({ id: a, name }) => ({ id: a, label: name,
-      sub: ext[a]?.model || t("ext_program_default"), tags: [], icon: Terminal })),
-  ];
-  const [sel, setSel] = useState(() => new Set(value?.members || options.map((o) => o.id)));
+  const leadCli = cliAgents.find((c) => c.pid && lead.startsWith(c.pid + ":"));
+  const pool = (mm.pool || []).map((e) => (typeof e === "string" ? { model: e, tags: [] } : e))
+    .filter((e) => e.model && e.model !== lead)
+    .map((e) => ({ id: e.model, label: e.model.split(":").slice(1).join(":") || e.model, provider: e.model.split(":")[0], tags: e.tags || [] }));
+  const agents = cliAgents.filter((c) => ext[c.id]?.enabled && c.id !== leadCli?.id)
+    .map(({ id, name }) => ({ id, label: name, provider: ext[id]?.model || t("ext_program_default"), tags: [] }));
+  const all = [...pool, ...agents];
+  const [sel, setSel] = useState(() => new Set((value?.members || all.map((o) => o.id)).filter((id) => all.some((o) => o.id === id))));
   const toggle = (id) => setSel((x) => { const n = new Set(x); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  return (
-    <Modal title={t("team_mode")} onClose={onClose}
-      footer={<><Button onClick={onClose}>{t("cancel")}</Button><Button variant="primary" onClick={() => onPick({ members: options.filter((o) => sel.has(o.id)).map((o) => o.id) })}><Users size={14} /> {t("team_mode_use")}</Button></>}>
-      <p className="mb-3 text-[13px] leading-snug text-muted">{t("team_mode_pick_desc")}</p>
-      {options.length === 0 && <div className="rounded-xl bg-hover px-3 py-3 text-[13px] text-muted">{t("team_mode_none")}</div>}
+  const setGroup = (rows, on) => setSel((x) => { const n = new Set(x); rows.forEach((o) => (on ? n.add(o.id) : n.delete(o.id))); return n; });
+  const leadName = leadCli ? `${leadCli.name} · ${lead.split(":").slice(1).join(":") || t("ext_program_default")}` : (lead.split(":").slice(1).join(":") || lead);
+  const group = (title, Icon, rows) => rows.length > 0 && (
+    <section>
+      <div className="mb-1.5 flex items-center gap-2 px-0.5">
+        <Icon size={13} className="text-muted" />
+        <h3 className="text-[12px] font-semibold text-muted">{title}</h3>
+        <span className="rounded-full bg-hover px-1.5 text-[11px] text-subtle">{rows.filter((o) => sel.has(o.id)).length}/{rows.length}</span>
+        <button type="button" onClick={() => setGroup(rows, !rows.every((o) => sel.has(o.id)))}
+          className="ms-auto rounded-md px-1.5 py-0.5 text-[11px] font-medium text-accent hover:bg-accent-soft">
+          {t(rows.every((o) => sel.has(o.id)) ? "team_mode_clear" : "team_mode_all")}</button>
+      </div>
       <div className="space-y-1.5">
-        {options.map((o) => (
-          <label key={o.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 transition ${sel.has(o.id) ? "border-accent bg-accent-soft/40" : "border-line hover:bg-hover"}`}>
-            <input type="checkbox" checked={sel.has(o.id)} onChange={() => toggle(o.id)} className="accent-[var(--color-accent)]" />
-            <o.icon size={15} className="shrink-0 text-muted" />
+        {rows.map((o) => (
+          <label key={o.id} className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-2.5 transition ${sel.has(o.id) ? "border-accent bg-accent-soft/40" : "border-line hover:bg-hover"}`}>
+            <input type="checkbox" checked={sel.has(o.id)} onChange={() => toggle(o.id)} className="mt-0.5 accent-[var(--color-accent)]" />
             <div className="min-w-0 flex-1">
-              <div className="truncate text-[13px] font-medium">{o.label}</div>
-              <div className="truncate text-[11px] text-subtle">{o.sub}{o.tags.length > 0 && " · " + o.tags.map((x) => t(["planner", "coder", "debugger", "tester"].includes(x) ? `mm_role_${x}` : `mm_tag_${x}`)).join(", ")}</div>
+              <div className="flex items-center gap-2">
+                <span className="truncate text-[13px] font-medium">{o.label}</span>
+                <span className="shrink-0 rounded-md bg-hover px-1.5 py-px text-[10px] text-subtle">{o.provider}</span>
+              </div>
+              {o.tags.length > 0 && (
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {o.tags.map((x) => (
+                    <span key={x} className={`rounded-full px-1.5 py-px text-[10.5px] ${ROLE_TAGS.includes(x) ? "bg-violet-500/12 text-violet-700 dark:text-violet-300" : "bg-accent-soft text-accent"}`}>
+                      {t(ROLE_TAGS.includes(x) ? `mm_role_${x}` : `mm_tag_${x}`)}</span>))}
+                </div>)}
             </div>
           </label>
         ))}
+      </div>
+    </section>
+  );
+  return (
+    <Modal title={t("team_mode")} onClose={onClose}
+      footer={<>
+        <span className="me-auto text-[12px] text-muted">{t("team_mode_selected", { n: sel.size })}</span>
+        <Button onClick={onClose}>{t("cancel")}</Button>
+        <Button variant="primary" onClick={() => onPick({ members: all.filter((o) => sel.has(o.id)).map((o) => o.id) })}><Users size={14} /> {t("team_mode_use")}</Button>
+      </>}>
+      <p className="mb-3 text-[13px] leading-snug text-muted">{t("team_mode_pick_desc")}</p>
+      <div className="mb-3 flex items-center gap-3 rounded-xl border border-line bg-hover/60 px-3 py-2.5">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-orange-500/15 text-orange-500">{leadCli ? <Terminal size={15} /> : <Brain size={15} />}</span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[11px] font-semibold text-subtle">{t("team_mode_lead")}</div>
+          <div className="truncate text-[13px] font-medium">{leadName}</div>
+        </div>
+        <span className="hidden max-w-[45%] text-end text-[11px] leading-snug text-muted sm:block">{t("team_mode_lead_desc")}</span>
+      </div>
+      <details className="group mb-3 rounded-xl border border-line px-3 py-2 text-[12px] text-muted">
+        <summary className="cursor-pointer list-none font-medium text-fg">{t("team_mode_how_title")}<ChevronDown size={13} className="ms-1 inline transition group-open:rotate-180" /></summary>
+        <ol className="mt-2 list-decimal space-y-1 ps-4 leading-snug">
+          <li>{t("team_mode_how_1")}</li><li>{t("team_mode_how_2")}</li><li>{t("team_mode_how_3")}</li><li>{t("team_mode_how_4")}</li>
+        </ol>
+      </details>
+      {all.length === 0 && <div className="rounded-xl bg-hover px-3 py-3 text-[13px] text-muted">{t("team_mode_none")}</div>}
+      <div className="space-y-4">
+        {group(t("team_mode_pool"), Cloud, pool)}
+        {group(t("team_mode_cli"), Terminal, agents)}
       </div>
     </Modal>
   );

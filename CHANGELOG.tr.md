@@ -4,6 +4,16 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md) dosyasında.
 
+## v1.4.9 ile gelenler (her model ekibi biliyor, daha anlaşılır Çoklu ajan penceresi)
+
+- **Her model için tek kadro:** uygulamanın yerel ya da bulut her modeli ve sohbetin ana modeli olan Codex CLI, Claude Code ve Antigravity CLI aynı bölümü alıyor: "Birlikte çalışabileceğin modeller ve ajanlar": kim olduğu (sohbetin lideri), yetenek etiketleri ve rolleriyle (kod, akıl yürütme, görsel, uzun bağlam, planlayıcı, kodlayıcı, hata ayıklayıcı, test uzmanı) çoklu model havuzu, modelleriyle birlikte açık olan abonelik ajanları ve onlara nasıl ulaşılacağı (team, ask_model, external_agent). Önceden yerel ya da bulut bir model havuzu yalnız istek team aracını açtığında görüyordu; CLI ana model ise isim olmadan yalnız "model havuzu ve ekipler" sözünü duyuyordu.
+- **CLI ana modeller için Çoklu ajan modu:** ana model Codex CLI, Claude Code ya da Antigravity CLI olduğunda + menüsündeki Çoklu ajan modu ve seçtiğiniz üyeler yok sayılıyordu. Artık uygulamanın kendi modelleri gibi her turda ona ulaşıyor; isteği uygulamanın MCP sunucusundaki team aracıyla üyelere bölüyor.
+- **Lider hiçbir zaman üye değil:** pencere sohbetin ana modelini üstte lider olarak gösteriyor (işi böler, dağıtır ve sonucu kontrol eder) ve onu üyelerden çıkarıyor; lider bir CLI ajanı olduğunda da. Modele giden not da onu dışarıda bırakıyor.
+- **Daha anlaşılır Çoklu ajan penceresi:** üyeler Model havuzu ve Abonelik ajanları olarak gruplu; her grupta tümünü seç / temizle ve sayı var; havuz modellerinin etiketleri ve rolleri sağlayıcılarının yanında çip olarak görünüyor; kısa bir "Nasıl çalışır" dört adımı anlatıyor; alt kısımda seçilen üye sayısı var.
+- **Çoklu modele bağlı:** Çoklu ajan modu çoklu model havuzuyla çalışıyor, bu yüzden Çoklu model açıkken hazır. Çoklu model kapalıyken + menüsündeki öğe "Kapalı" diyor, nedenini açıklıyor ve Ayarlar > Çoklu model'i açıyor; daha önce seçilen ekip temizleniyor, böylece sonraki mesaj habersizce bir ekibe gitmiyor.
+- **Yalnız ajanlarla team aracı:** Codex CLI, Claude Code ya da Antigravity CLI açıkken team aracı havuz olmadan da sunuluyor; böylece her modele anlatılan ajanlar gerçekten çağrılabiliyor.
+- **Sekiz dil:** yeni metinler uygulamanın sekiz dilinde.
+
 ## v1.4.8 ile gelenler (tek tıkla bağlayıcılar, dosyadan MCP, tek düğmeyle Google)
 
 - **Bağlayıcı dizini:** Ayarlar > MCP, her biri canlı denetlenmiş 73 servislik bir dizinle açılıyor: Google Workspace (Gmail, Takvim, Drive, Docs, Sheets, Slides, Chat, Kişiler), verimlilik (Notion, Atlassian, Linear, monday.com, ClickUp, Todoist, Airtable, Dropbox, Miro…), tasarım ve medya (Canva, Figma…), geliştirme (GitHub, Supabase, Sentry…), iş (Stripe, PayPal…), belgeler ve arama (Context7, DeepWiki…) ve bu bilgisayarda çalışan sunucular. Önce altı öne çıkan servis geliyor; her grup ne işe yaradığını ve kaç bağlayıcısı olduğunu söylüyor; filtreler sayılarını gösteriyor. Her satırda servisin logosu (bir kez indirilip saklanıyor), geliştiricisi, iki satırda ne yaptığı ve nasıl bağlandığı (hesabınız, API anahtarı, bu bilgisayar, hesap gerekmez) var. Slack, Asana, Box ve HubSpot dışarıda: sunucuları bir uygulamanın kendini kaydetmesine izin vermiyor.

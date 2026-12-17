@@ -44,6 +44,13 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
 
+## v1.4.9 (2026-12-17): every model knows the team, a clearer Multi-agent window
+
+- **Roster:** `agents/prompting.py` `roster(model_id, via)` builds "Models and agents you can work with" from `router.pool()` (tags and roles) and `external_agents.enabled()`, the lead left out; `_system_prompt` adds it for every model whatever tool group is open (new `model_id` argument from the orchestrator), with `TEAM_GUIDE` when there is a pool and `external_agents.prompt_section()` when an agent is on. `external_main._context` sends it to a CLI main model in a new session and again only when it changes (`team_sig`).
+- **Multi-agent note:** `prompting.team_mode_note(members, lead, via)` is shared by the orchestrator and `external_main.execute` (every turn when `opts.team_mode`); the lead (model id or CLI agent) is removed from the members.
+- **Team tool:** the orchestrator offers the `team` group when an external agent is on, also without a pool.
+- **Composer:** `TeamPicker` shows the lead card, the members grouped (pool / subscription agents) with select all, counts and tag chips, a "How it works" block; the + menu item opens Settings > Multi-model when Multi-model is off and a chosen team is cleared when it turns off. New `team_mode_*` keys in all eight `languages/*.json`.
+
 ## v1.4.8 (2026-12-17): one-click connectors, MCP from a file, Google with one button
 
 - **Connector directory:** `mcp_catalog.py` (73 services in seven categories, each probed live; kinds `mcp`, `google`, `microsoft`, `github`), `mcp_extras.py` (icons cached in `data/icons` via `/api/mcp-icon`, `.zip`/`.mcpb`/`.dxt` bundles with `user_config` and `${__dirname}`, Blender add-on zips copied to `mcp_bundles/_addons`, local port scan). `McpPane.jsx`: featured tiles, category blocks, detail window with the connect method and the server's own description (`info.description` from `serverInfo`, its instructions or the bundle manifest).

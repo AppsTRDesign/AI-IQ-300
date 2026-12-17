@@ -234,6 +234,66 @@ TEAM_GUIDE = (
     "part exactly as the tool results (and the [Tool actions ...] notes of earlier turns) list them.")
 
 
+_TAG_WORDS = {"code": "code", "reasoning": "reasoning", "fast": "fast", "vision": "images", "long_context": "long context",
+              "writing": "writing", "planner": "planner", "coder": "coder", "debugger": "debugger", "tester": "tester"}
+
+
+def roster(model_id: str, via: str = "") -> str:
+    """Who can work with whom, for every model of the app (local, cloud) and for a CLI main model (2026-12-17): the
+    multi-model pool with its capability tags and agent roles, the subscription agents switched on, and which one of
+    them is the model reading this. via: where a CLI finds these tools ("the 'aiiq' MCP server"), empty for the
+    app's own models. Empty when there is neither a pool nor an agent. Settings only: stable between requests."""
+    from .. import external_agents as ext
+    from ..llm import router
+    me = ext.main_agent(model_id)
+    pool = [e for e in router.pool() if e["model"] != model_id]
+    agents = [a for a in ext.enabled() if not (me and me[0] == a)]
+    if not pool and not agents:
+        return ""
+    cfg = ext._cfg()
+    lines = ["# Models and agents you can work with"]
+    if me:
+        lines.append(f"You are {ext.NAMES[me[0]]} ({me[1] or 'its default model'}), the lead of this chat.")
+    else:
+        lines.append(f"You are {model_id}, the lead of this chat" + (" (a local model: other local models cannot be "
+                     "called, cloud pool models can)." if router.is_local(model_id) else "."))
+    if pool:
+        lines.append("Multi-model pool (cloud):")
+        lines += [f"- {e['model']}" + (f" - {', '.join(_TAG_WORDS.get(x, x) for x in e['tags'])}" if e["tags"] else "")
+                  for e in pool[:12]]
+    if agents:
+        lines.append("Subscription agents on this computer (the user's own plans):")
+        lines += [f"- {a} = {ext.NAMES[a]}, model {(cfg.get(a) or {}).get('model') or 'its default'}" for a in agents]
+    lines.append("Reach them with the team tool (several parts at once; each part's agent field: "
+                 + ("a pool model id, " if pool else "") + ", ".join(agents or ["codex", "claude", "agy"])
+                 + ("; empty = the best free pool model" if pool else "") + ")"
+                 + (", ask_model (a text answer from one pool model)" if pool else "")
+                 + (" or external_agent (one subscription agent)" if agents else "")
+                 + (f" - tools of {via}" if via else "") + ". "
+                 "Call them only when the user asks for a team, several agents or models, parallel work or another "
+                 "model's opinion, or when Multi-agent mode is on; otherwise do the task yourself. After a team YOU "
+                 "check the results and say which member did which part, as the tool results list them.")
+    return "\n".join(lines)
+
+
+def team_mode_note(members: list[str], lead: str, via: str = "") -> str:
+    """Multi-agent mode (+ menu) for this request: split it over the chosen members, the lead excluded."""
+    me = None
+    from .. import external_agents as ext
+    if m := ext.main_agent(lead):
+        me = m[0]
+    members = [x for x in members if x and x != lead and x != me][:6]
+    who = (", ".join(members) + ". Put each one in a part's \"agent\" field and give every one of them a part when the "
+           "work allows") if members else \
+        "the multi-model pool and the enabled Codex / Claude Code / Antigravity agents (agent field: model id, codex, claude or agy)"
+    return ("[Multi-agent mode: split this request into parts and hand them out with ONE team call"
+            + (f" (the team tool of {via})" if via else "") + ": parts that "
+            "can run at the same time share stage 1 and touch different files; a part that needs another's result gets "
+            f"a later stage. Members: {who}. You lead and you are not a member: after the team, read every report and "
+            "the files, check the result yourself (run / open / test), fix what is missing, then say which member did "
+            "what.]")
+
+
 _CLOCK: dict[str, tuple[float, str]] = {}
 
 
@@ -252,7 +312,7 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
                    plan: str | None, native: bool, model: str = "", lang: str = "tr",
                    tools: set[str] | None = None, compact: bool = False,
                    extra_agents: list[str] | tuple = (), topics: frozenset = frozenset(), lean: bool = False,
-                   request: str = "", chat_memory: dict | None = None) -> tuple[str, dict]:
+                   request: str = "", chat_memory: dict | None = None, model_id: str = "") -> tuple[str, dict]:
     """tools: names offered this turn (None = all, empty = none). compact: short tool texts (small windows).
     lean: the short prompt for slow models (see WORK_RULES_LEAN). The order is: what never changes in a chat first
     (identity, rules, the capability index, the core tools), then what can change (tools of opened groups, the
@@ -349,18 +409,18 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
                      "\"text\": ..} ('kendime / to me' = the account's own address, GET .../users/me/profile). Ask before sending mail, "
                      "deleting, sharing or creating calendar events.")
         sizes["tools"] = sizes.get("tools", 0) + tokens.count(parts[-1])
-    if tools is None or "team" in tools:
+    # Every model knows the pool (with its tags) and the subscription agents, whatever tool group this request opened
+    # (2026-12-17, user: "hem cli hem bulut ve yerel modeller birbirinden haberi olsun"); the team guide follows when
+    # there is a pool, the agents' paths and sign-in state when one is switched on.
+    if section := roster(model_id or model):
+        parts.append(section)
         pool = [e["model"] for e in router.pool() if e["model"].partition(":")[2] != model][:12]
         if pool:
             parts.append(TEAM_GUIDE.format(models=", ".join(pool)))
-            sizes["tools"] = sizes.get("tools", 0) + tokens.count(parts[-1])
-    if tools is None or not tools or tools & {"external_agent", "need_tools", "team"}:
-        # Codex CLI / Claude Code / Antigravity CLI switched on: every app model knows them (where, which model, how
-        # to call), not only the ones that happened to open the external group (2026-12-15).
         from .. import external_agents as _ext
-        if section := _ext.prompt_section():
-            parts.append(section)
-            sizes["tools"] = sizes.get("tools", 0) + tokens.count(section)
+        if ext_sec := _ext.prompt_section():
+            parts.append(ext_sec)
+        sizes["tools"] = sizes.get("tools", 0) + sum(tokens.count(x) for x in parts[-3:] if x)
     tail: list[str] = []  # what can change while a chat goes on: after everything static
     if not native and tools and extra_tools:
         tail.append("# More tools (opened for this request)\n" + tools_prompt(extra_tools, compact or lean, lean))

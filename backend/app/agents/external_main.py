@@ -187,7 +187,7 @@ FACTORY_CLI_NOTE = (
 
 
 def _context(session: dict, project: dict | None, root: Path, user_text: str, first: bool,
-             state: dict | None = None) -> str:
+             state: dict | None = None, model_id: str = "") -> str:
     """What this app's own model gets besides the tools: the user's rules (Settings + AIIQ.md), the memory notes of
     this project / chat, the skills that can be loaded (use_skill) and the skills / agents named in the message
     (/skill, @agent). On a resumed session only the named skills and agents are sent again."""
@@ -226,9 +226,19 @@ def _context(session: dict, project: dict | None, root: Path, user_text: str, fi
     except Exception:  # noqa: BLE001
         pass
     import hashlib
+    # The multi-model pool and the other subscription agents (2026-12-17): the app's own models had them in every
+    # prompt, a CLI main model only heard "the model pool and teams" and could not name a member.
+    try:
+        from .prompting import roster
+        team = roster(model_id, f"the '{agent_bridge.SERVER}' MCP server") if model_id else ""
+    except Exception:  # noqa: BLE001 - a help, never a failure
+        team = ""
     sigs = {"rules_sig": hashlib.sha1((rules + "\0" + folder).encode("utf-8", "replace")).hexdigest()[:12],
-            "mem_sig": hashlib.sha1((mem or "").encode("utf-8", "replace")).hexdigest()[:12]}
+            "mem_sig": hashlib.sha1((mem or "").encode("utf-8", "replace")).hexdigest()[:12],
+            "team_sig": hashlib.sha1(team.encode("utf-8", "replace")).hexdigest()[:12]}
     old = state or {}
+    if (first or old.get("team_sig") != sigs["team_sig"]) and team:
+        parts.append(f"[{team}]" if first else f"[Updated - {team}]")
     if (first or old.get("rules_sig") != sigs["rules_sig"]) and (rules or folder):
         parts.append(("[The user's rules - always follow them]\n" if first else
                       "[The user's rules were updated - follow these from now on]\n")
@@ -587,7 +597,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         resume = state.get("id") if state.get("agent") == agent else ""
         prompt = user_text
         sigs: dict = dict(state) if resume else {}
-        if extra := _context(session, ctx.project, root, user_text, not resume, sigs):
+        if extra := _context(session, ctx.project, root, user_text, not resume, sigs, model_id):
             prompt = f"{extra}\n\n[The user's message]\n{user_text}"
         try:  # the chat's working memory, as the app's own models get it every turn (2026-12-15: the programs never
             # had it). Their session keeps what was sent, so it goes again only when it changed (files, processes).
@@ -603,6 +613,10 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             pass
         if factory_note:  # every factory turn, resumed or not: the stages are this task's
             prompt = f"{prompt}\n\n{factory_note}"
+        if opts.get("team_mode"):  # Multi-agent mode (+ menu), as the app's own models get it (2026-12-17)
+            from .prompting import team_mode_note
+            prompt = f"{prompt}\n\n" + team_mode_note([str(x) for x in opts.get("team_members") or []], model_id,
+                                                         f"the '{agent_bridge.SERVER}' MCP server")
         if not resume:
             from .. import tokens as _tok
             parts = {"project": _tok.count(extra) if extra else 0, "prompt": 0, "summary": 0}

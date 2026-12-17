@@ -4,6 +4,16 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](PROJECT_STATE.md).
 
+## New in v1.4.9 (every model knows the team, a clearer Multi-agent window)
+
+- **One roster for every model:** every model of the app, local or cloud, and Codex CLI, Claude Code and Antigravity CLI as the chat's main model get the same section, "Models and agents you can work with": who they are (the lead of the chat), the multi-model pool models with their capability tags and roles (code, reasoning, images, long context, planner, coder, debugger, tester), the subscription agents that are switched on with their models, and how to reach them (team, ask_model, external_agent). Before, a local or cloud model saw the pool only when the request had opened the team tool, and a CLI main model only heard "the model pool and teams" without any names.
+- **Multi-agent mode for CLI main models:** the + menu's Multi-agent mode and the members you chose were ignored when Codex CLI, Claude Code or Antigravity CLI was the main model. They now reach it on every turn, as the app's own models get them, and it splits the request over the members with the team tool of the app's MCP server.
+- **The lead is never a member:** the window shows the chat's main model on top as the lead (it splits the work, hands it out and checks the result) and leaves it out of the members, also when the lead is a CLI agent. The note sent to the model leaves it out too.
+- **A clearer Multi-agent window:** members are grouped as Model pool and Subscription agents, each group has select all / clear and a count, pool models show their tags and roles as chips next to their provider, a short "How it works" explains the four steps, and the footer shows how many members are chosen.
+- **Follows Multi-model:** Multi-agent mode works on the multi-model pool, so it is ready when Multi-model is on. When Multi-model is off, the + menu item says "Off", explains why and opens Settings > Multi-model; a team chosen earlier is cleared, so the next message does not go to a team by surprise.
+- **Team tool with agents only:** when Codex CLI, Claude Code or Antigravity CLI is switched on, the team tool is offered without a pool too, so the agents every model is told about can really be called.
+- **Eight languages:** the new texts are in all eight app languages.
+
 ## New in v1.4.8 (one-click connectors, MCP from a file, Google with one button)
 
 - **Connector directory:** Settings > MCP opens on a directory of 73 services, each checked live: Google Workspace (Gmail, Calendar, Drive, Docs, Sheets, Slides, Chat, Contacts), productivity (Notion, Atlassian, Linear, monday.com, ClickUp, Todoist, Airtable, Dropbox, Miro…), design and media (Canva, Figma…), development (GitHub, Supabase, Sentry…), business (Stripe, PayPal…), documentation and search (Context7, DeepWiki…) and servers that run on this computer. Six featured services come first; each group says what it is for and how many connectors it has; the filters show their counts. Every row has the service's logo (fetched once and cached), who makes it, what it does in two lines and how it connects (your account, an API key, this computer, no account). Slack, Asana, Box and HubSpot are left out: their servers do not let an app register itself.
