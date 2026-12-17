@@ -571,11 +571,19 @@ async def ping(model_id: str, timeout: float = 20.0) -> dict:
 
 
 async def complete(model_id: str, messages: list[dict], opts: dict | None = None,
-                   cancel: asyncio.Event | None = None) -> str:
+                   cancel: asyncio.Event | None = None, meter: dict | None = None) -> str:
     """One-shot text (summaries, language fixes, delegated answers): reasoning the model wrote inline (<think>,
-    harmony analysis channel, a lone </think>) is removed, so it never ends up in a summary or an answer."""
+    harmony analysis channel, a lone </think>) is removed, so it never ends up in a summary or an answer.
+    meter: filled with the request's input / output tokens when the provider reports them."""
     from ..agents.stream_parser import StreamSplitter
-    raw = "".join([e["text"] async for e in stream_chat(model_id, messages, opts, cancel) if e["type"] == "text"])
+    parts: list[str] = []
+    async for e in stream_chat(model_id, messages, opts, cancel):
+        if e["type"] == "text":
+            parts.append(e["text"])
+        elif e["type"] == "usage" and meter is not None:
+            meter["input"] = e.get("input") or meter.get("input") or 0
+            meter["output"] = e.get("output") or meter.get("output") or 0
+    raw = "".join(parts)
     sp = StreamSplitter()
     out: list[str] = []
     for kind, text in sp.feed(raw) + sp.flush():
@@ -1110,6 +1118,28 @@ def pool() -> list[dict]:
         if cfg and not cfg.get("local") and usable(name, cfg):
             out.append({"model": mid, "tags": list(e.get("tags") or []) if isinstance(e, dict) else []})
     return out
+
+
+def find_pool(name: str) -> tuple[str | None, str]:
+    """A pool model named the way a person or another program writes it (2026-12-18, "ask_model doesn't know the pool
+    models"): its exact id, its id without the provider, or words of it ("nemotron 120b"). (id, '') or (None, why)."""
+    want = str(name or "").strip().lower()
+    ids = [e["model"] for e in pool()]
+    if not want:
+        return None, "no model named"
+    if not ids:
+        return None, "the multi-model pool is off or empty (Settings > Models > Multi-model)"
+    for test in (lambda m: m.lower() == want, lambda m: m.partition(":")[2].lower() == want,
+                 lambda m: m.lower().rsplit("/", 1)[-1] == want.rsplit("/", 1)[-1]):
+        if hits := [m for m in ids if test(m)]:
+            return hits[0], ""
+    words = [w for w in re.split(r"[\s,]+", want) if w]
+    hits = [m for m in ids if all(w in m.lower() for w in words)]
+    if len(hits) == 1:
+        return hits[0], ""
+    if hits:
+        return None, f"'{name}' fits several pool models: {', '.join(hits)}"
+    return None, f"'{name}' is not in the multi-model pool. Pool models: {', '.join(ids)}"
 
 
 def availability(model_id: str) -> tuple[bool, str]:

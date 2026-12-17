@@ -267,7 +267,7 @@ def roster(model_id: str, via: str = "") -> str:
     lines.append("Reach them with the team tool (several parts at once; each part's agent field: "
                  + ("a pool model id, " if pool else "") + ", ".join(agents or ["codex", "claude", "agy"])
                  + ("; empty = the best free pool model" if pool else "") + ")"
-                 + (", ask_model (a text answer from one pool model)" if pool else "")
+                 + (", ask_model (a text answer from one pool model; its model field names the one the user asked for)" if pool else "")
                  + (" or external_agent (one subscription agent)" if agents else "")
                  + (f" - tools of {via}" if via else "") + ". "
                  "Call them only when the user asks for a team, several agents or models, parallel work or another "

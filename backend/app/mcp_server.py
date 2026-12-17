@@ -46,14 +46,14 @@ GROUPS = {
     "documents": ["make_doc", "doc_template", "render_diagram"],
     "media": ["inspect_media", "generate_image", "edit_video", "animate_image", "generate_video", "speech_to_text",
               "text_to_speech"],
-    "system": ["system_info", "hardware_info", "software_info", "mobile_info", "mobile_env", "wsl_env"],
-    "agents": ["ask_model", "external_agent"],
+    "system": ["health_check", "system_info", "hardware_info", "software_info", "mobile_info", "mobile_env", "wsl_env"],
+    "agents": ["list_models", "ask_model", "ask_models", "external_agent"],
     "memory": ["remember", "recall"],
     "mcp": ["mcp", "mcp_search"],
 }
 DESTRUCTIVE = {"delete_file", "run", "start", "stop", "process", "edit_video", "wsl_env", "mobile_env"}
 OPEN_WORLD = {"web_search", "fetch_url", "research", "places", "browser_check", "web_screenshot", "stock_photo", "mcp",
-              "mcp_search", "ask_model", "external_agent", "generate_image", "generate_video", "animate_image"}
+              "mcp_search", "ask_model", "ask_models", "external_agent", "generate_image", "generate_video", "animate_image"}
 
 
 def group_of(name: str) -> str:
@@ -124,7 +124,228 @@ def tool_names(access: str | None = None) -> list[str]:
     from . import agent_bridge
     access = access or cfg()["access"]
     names = [n for n in agent_bridge.offered() if n not in NEEDS_TASK]
-    return [n for n in names if n in READ_TOOLS] if access == "read" else names
+    names = [n for n in names if n in READ_TOOLS] if access == "read" else names
+    return names + [n for n in OWN_TOOLS if access != "read" or n not in OWN_WRITE]  # this server's own tools
+
+
+def _pool_note() -> str:
+    """The models ask_model / team can reach now (2026-12-18): an outside program has no app prompt that lists them,
+    so it could not name one the user asked for."""
+    from .llm import router
+    try:
+        pool = router.pool()
+    except Exception:  # noqa: BLE001
+        return ""
+    if not pool:
+        return "\nThe multi-model pool is off or empty now: the user turns it on in Settings > Models > Multi-model."
+    return ("\nMulti-model pool now (give one as model / a member's agent, by id or words of it):\n"
+            + "\n".join(f"- {e['model']}" + (f" ({', '.join(e['tags'])})" if e["tags"] else "") for e in pool[:20]))
+
+
+# 2026-12-18 ("a tool to reach the model pool and pick the model it wants", then Codex's own list: parallel
+# hand-out, token / quota numbers, models reviewing each other's work, a health check). The app's own models have
+# all this in their prompt and in the team tool; an outside program gets these three tools of this server.
+_RO = {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}
+OWN_TOOLS = {
+    "list_models": {
+        "name": "list_models", "title": "List models",
+        "description": "The models and agents AI IQ 300 can hand work to: the multi-model pool (id, capability tags, "
+                       "usable now or why not, context size, requests and tokens used in the last 5 hours and 7 days "
+                       "against the user's limits) and the coding agents installed with the user's own plans (Codex, "
+                       "Claude Code, Antigravity). Call it before ask_model / ask_models when the user names a model or "
+                       "wants to choose; then give that id (or words of it, e.g. 'nemotron 120b') as model.",
+        "inputSchema": {"type": "object", "properties": {}}, "annotations": _RO},
+    "ask_models": {
+        "name": "ask_models", "title": "Ask models in parallel",
+        "description": "Hand 1-6 self-contained parts to pool models AT THE SAME TIME (each on a different model when "
+                       "the pool has enough), e.g. code on one, research on another, tests on a third. Each part: "
+                       "task (with all the code/text it needs: the models have no files and no tools), optional model "
+                       "(id or words of it, from list_models) and need. review=true: one more pool model, one that "
+                       "wrote none of the parts when possible, checks every answer (bugs, wrong results, missing "
+                       "cases) and lists fixes. The result gives each answer with the model that wrote it, its tokens "
+                       "and its time, then the review and the totals.",
+        "inputSchema": {"type": "object", "properties": {
+            "parts": {"type": "array", "minItems": 1, "maxItems": 6, "items": {"type": "object", "properties": {
+                "title": {"type": "string", "description": "Short name of the part"},
+                "task": {"type": "string", "description": "The complete part, with the code/text it needs"},
+                "model": {"type": "string", "description": "A pool model (id or words of it); empty = chosen by need"},
+                "need": {"type": "string", "enum": ["code", "reasoning", "fast", "vision", "long_context", "writing"]}},
+                "required": ["task"]}},
+            "review": {"type": "boolean", "description": "Another pool model reviews all the answers"},
+            "review_model": {"type": "string", "description": "The reviewer (id or words of it); empty = chosen"}},
+            "required": ["parts"]},
+        "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": True}},
+    "health_check": {
+        "name": "health_check", "title": "Health check",
+        "description": "AI IQ 300's state for an outside program: app version and MCP access level, each AI provider "
+                       "(usable, cooling down after a rate limit, quota used in 5 h / 7 days against the user's "
+                       "limits), local model servers reachable or not, the model pool, the user's connected MCP "
+                       "servers (running or their error), the installed coding agents and the free disk space of the "
+                       "MCP workspace. Use it when a call fails or before a long hand-out.",
+        "inputSchema": {"type": "object", "properties": {}}, "annotations": _RO},
+}
+OWN_WRITE = {"ask_models"}  # not offered at the read-only access level
+
+
+def _use_line(mid_or_prov: str) -> str:
+    """'5 h: 12 requests, 48,210 tokens (limit 100 requests) · 7 d: ...' for a model ('prov:model') or a provider."""
+    from .llm import router, usage
+    lim = (router.multi_settings().get("limits") or {}).get(usage.provider_of(mid_or_prov.rstrip(":") + ":x")) or {}
+    out = []
+    for name, label in (("5h", "5 h"), ("week", "7 d")):
+        w = usage.window(mid_or_prov, name)
+        caps = [f"{lim[k]:,} {k.split('_')[0]}" for k in (f"requests_{name}", f"tokens_{name}") if lim.get(k)]
+        out.append(f"{label}: {w['requests']} requests, {w['tokens']:,} tokens" + (f" (limit {', '.join(caps)})" if caps else ""))
+    return " · ".join(out)
+
+
+async def list_models() -> str:
+    from . import external_agents as ext
+    from .llm import router
+    pool = router.pool()
+    lines = []
+    if pool:
+        lines.append("Multi-model pool (ask_model / ask_models model=..., or empty to let the app pick by need):")
+        for e in pool:
+            ok, why = router.availability(e["model"])
+            try:
+                info = await asyncio.wait_for(router.context_info(e["model"]), 5)
+            except Exception:  # noqa: BLE001
+                info = {}
+            bits = ["usable now" if ok else f"not usable now: {why}"]
+            if info.get("max"):
+                bits.append(f"context {int(info['max']):,} tokens")
+            if info.get("vision") or "vision" in e["tags"]:
+                bits.append("reads images")
+            lines.append(f"- {e['model']}" + (f" [{', '.join(e['tags'])}]" if e["tags"] else "") + " - " + ", ".join(bits))
+            lines.append(f"  used: {_use_line(e['model'])}")
+    else:
+        lines.append("The multi-model pool is off or empty: the user turns it on in AI IQ 300, Settings > Models > "
+                     "Multi-model. ask_model / ask_models cannot be used until then.")
+    agents = ext.enabled()
+    if agents:
+        cfg_a = ext._cfg()
+        lines.append("Coding agents on this computer (external_agent agent=...):")
+        lines += [f"- {a} = {ext.NAMES[a]}, model {(cfg_a.get(a) or {}).get('model') or 'its default'}" for a in agents]
+    return "\n".join(lines)
+
+
+async def ask_models(ctx, arguments: dict) -> tuple[bool, str, str]:
+    """The parts at the same time, each reserved its own pool model first (so two parts do not land on one model while
+    others are free), then the optional review. (ok, text, the models used for the log)."""
+    from .llm import router
+    from .tools.agent_tools import ask_one
+    parts = [p for p in (arguments.get("parts") or []) if isinstance(p, dict) and str(p.get("task") or "").strip()][:6]
+    if not parts:
+        return False, "parts is empty: give 1-6 parts, each with a task.", ""
+    if not router.pool():
+        return False, ("The multi-model pool is off or empty: the user turns it on in AI IQ 300, Settings > Models > "
+                       "Multi-model."), ""
+    taken: set[str] = set()
+    chosen: list[str] = []
+    for p in parts:  # the named ones first, then the rest spread over the models still free
+        mid = router.find_pool(p["model"])[0] if str(p.get("model") or "").strip() else ""
+        chosen.append(mid or "")
+        taken |= {mid} if mid else set()
+    for i, p in enumerate(parts):
+        if str(p.get("model") or "").strip():
+            continue
+        mid, _ = await router.pick(p.get("need") or None, len(str(p["task"])) // 3 + 2000, exclude=taken)
+        chosen[i] = mid or ""
+        taken |= {mid} if mid else set()
+    t0 = time.monotonic()
+
+    async def one(i: int, p: dict):
+        named = str(p.get("model") or "").strip()
+        res = await ask_one(ctx, str(p["task"]), named or chosen[i], p.get("need") or None)
+        if not res.ok and not named and chosen[i]:  # the reserved model failed: any other free one
+            res = await ask_one(ctx, str(p["task"]), "", p.get("need") or None, avoid={chosen[i]})
+        return res
+
+    results = await asyncio.gather(*(one(i, p) for i, p in enumerate(parts)))
+    out, used = [], []
+    tok_in = tok_out = 0
+    for i, (p, r) in enumerate(zip(parts, results, strict=True), 1):
+        title = str(p.get("title") or f"Part {i}")
+        out.append(f"## {i}. {title}\n{r.output}")
+        if r.ok:
+            used.append(r.data.get("model") or "")
+            tok_in += int(r.data.get("input") or 0)
+            tok_out += int(r.data.get("output") or 0)
+    if arguments.get("review") and any(r.ok for r in results):
+        answers = "\n\n".join(f"### Part {i}: {p.get('title') or ''}\nTask:\n{p['task']}\n\nAnswer ({r.data.get('model')}):\n"
+                              f"{r.output}" for i, (p, r) in enumerate(zip(parts, results, strict=True), 1) if r.ok)
+        reviewer = str(arguments.get("review_model") or "").strip()
+        rev = await ask_one(ctx, answers, reviewer, "reasoning", avoid=set(used),
+                            system="You review answers that other AI models wrote for the tasks given. For each part: "
+                                   "the concrete problems (bugs, wrong results, unhandled cases, claims that are not "
+                                   "true) with the fix, or 'no problems found'. Be specific and short; do not rewrite "
+                                   "answers that are right.")
+        out.append(f"## Review\n{rev.output}")
+        if rev.ok:
+            used.append("review " + str(rev.data.get("model") or ""))
+            tok_in += int(rev.data.get("input") or 0)
+            tok_out += int(rev.data.get("output") or 0)
+    done = sum(r.ok for r in results)
+    out.append(f"## Totals\n{done} of {len(parts)} parts answered · {tok_in:,} in / {tok_out:,} out tokens · "
+               f"{time.monotonic() - t0:.1f} s (parts ran at the same time)")
+    return done > 0, "\n\n".join(out), ", ".join(dict.fromkeys(m for m in used if m))
+
+
+async def health_check() -> str:
+    import shutil
+
+    import httpx
+
+    from . import external_agents as ext
+    from . import mcp_client
+    from .config import VERSION
+    from .llm import router, usage
+    c = cfg()
+    lines = [f"AI IQ 300 {VERSION} · MCP access: {c['access']} · workspace: {c['root']}"]
+    try:
+        free = shutil.disk_usage(Path(c["root"]) if Path(c["root"]).exists() else DATA_DIR).free
+        lines.append(f"Free disk space there: {free / 1e9:.1f} GB")
+    except OSError:
+        pass
+    providers = load_settings()["providers"]
+    usable = {k: v for k, v in providers.items() if router.usable(k, v)}
+    lines.append("AI providers:" if usable else "AI providers: none set up (Settings > Models).")
+
+    async def reach(url: str) -> str:
+        try:
+            async with httpx.AsyncClient(timeout=3) as cl:
+                await cl.get(url.rstrip("/"))
+            return "reachable"
+        except Exception as e:  # noqa: BLE001
+            return f"NOT reachable ({type(e).__name__})"
+
+    for k, v in usable.items():
+        st = await reach(v.get("base_url") or "") if v.get("local") and v.get("base_url") else ""
+        cds = [f"{m} until {time.strftime('%H:%M', time.localtime(d['until']))} ({d.get('code')})"
+               for m, d in (usage._load().get("cooldowns") or {}).items()
+               if (m == f"{k}:*" or m.startswith(k + ":")) and d.get("until", 0) > time.time()]
+        lines.append(f"- {v.get('name', k)} ({'local' if v.get('local') else 'cloud'})" + (f", server {st}" if st else "")
+                     + (f", cooling down: {'; '.join(cds)}" if cds else ", no cooldown")
+                     + ("" if v.get("local") else f" · used {_use_line(k + ':')}"))
+    pool = router.pool()
+    if pool:
+        lines.append("Model pool: " + ", ".join(f"{e['model']} ({'ok' if router.availability(e['model'])[0] else router.availability(e['model'])[1]})"
+                                                for e in pool))
+    else:
+        lines.append("Model pool: off or empty.")
+    st = mcp_client.status()
+    if st:
+        on = [k for k, s in st.items() if s["enabled"]]
+        run = [k for k in on if st[k]["running"]]
+        bad = [f"{k} ({str(st[k]['error'])[:80]})" for k in on if not st[k]["running"] and st[k]["error"]]
+        # the app starts a server the first time a tool of it is needed: not started yet is not an error
+        lines.append(f"Connected MCP servers: {len(on)} switched on, {len(run)} running, "
+                     f"{len(on) - len(run) - len(bad)} start when first used"
+                     + (f"; with an error: {', '.join(bad)}" if bad else ""))
+    agents = ext.enabled()
+    lines.append("Coding agents: " + (", ".join(ext.NAMES[a] for a in agents) if agents else "none switched on"))
+    return "\n".join(lines)
 
 
 def schemas(access: str | None = None) -> list[dict]:
@@ -132,12 +353,13 @@ def schemas(access: str | None = None) -> list[dict]:
     standard annotations (read-only, destructive, open world) a client uses to decide what to confirm."""
     from .agent_bridge import _lean
     from .tools.registry import tool_schemas
-    return [{"name": s["name"], "title": s["name"].replace("_", " ").capitalize(), "description": s["description"],
+    return [{"name": s["name"], "title": s["name"].replace("_", " ").capitalize(),
+             "description": s["description"] + (_pool_note() if s["name"] in ("ask_model", "team") else ""),
              "inputSchema": _lean({"type": "object", **{k: v for k, v in s["parameters"].items() if k != "type"}}),
              "annotations": {"readOnlyHint": s["name"] in READ_TOOLS,
                              "destructiveHint": s["name"] in DESTRUCTIVE,
                              "openWorldHint": s["name"] in OPEN_WORLD}}
-            for s in tool_schemas(set(tool_names(access)))]
+            for s in tool_schemas(set(tool_names(access)))] + [OWN_TOOLS[n] for n in tool_names(access) if n in OWN_TOOLS]
 
 
 def allowed_request(headers, client_host: str, remote: bool) -> str:
@@ -168,8 +390,10 @@ def _err(rid, code: int, message: str) -> dict:
 INSTRUCTIONS = ("AI IQ 300 lends its tools: files in its MCP workspace folder (read, write, edit, search, code symbols), "
                 "commands and servers, web search, page reading and research, documents (Word, Excel, PowerPoint, "
                 "PDF), images and video, the computer's hardware and software, the browser, other MCP servers the "
-                "user connected, its memory, its model pool (ask_model) and the installed coding agents "
-                "(external_agent). Paths are relative to the workspace folder. Which tools are listed depends on the "
+                "user connected, its memory, its model pool and the installed coding agents. list_models shows the "
+                "pool (with quota use) and the agents; ask_model asks one pool model, ask_models several at the same "
+                "time with an optional review by another model, external_agent hands a task to Codex / Claude Code / "
+                "Antigravity; health_check tells what works now. Paths are relative to the workspace folder. Which tools are listed depends on the "
                 "access level the user chose.")
 
 
@@ -233,10 +457,18 @@ async def call(name: str, arguments: dict, client: str = "") -> tuple[bool, str,
                       cancel=asyncio.Event(), session_dir=root / ".aiiq", owner="mcp-server",
                       lang=str(load_settings().get("language") or "en"), goal=f"A call from an MCP client ({client or 'unknown'})")
     t0 = time.monotonic()
+    used = ""
     try:
-        args, body = split_args(name, path_alias(name, arguments))
-        res = await TOOLS[name].fn(ctx, args, body)
-        ok, text = res.ok, res.output or ""
+        if name == "list_models":
+            ok, text = True, await list_models()
+        elif name == "health_check":
+            ok, text = True, await health_check()
+        elif name == "ask_models":
+            ok, text, used = await ask_models(ctx, arguments)
+        else:
+            args, body = split_args(name, path_alias(name, arguments))
+            res = await TOOLS[name].fn(ctx, args, body)
+            ok, text, used = res.ok, res.output or "", str((res.data or {}).get("model") or "")
     except PermissionError as e:
         ok, text = False, f"DENIED: {e}"
     except KeyError as e:
@@ -244,7 +476,9 @@ async def call(name: str, arguments: dict, client: str = "") -> tuple[bool, str,
     except Exception as e:  # noqa: BLE001 - a tool bug goes back to the caller as its result
         ok, text = False, f"{type(e).__name__}: {e}"
     ms = int((time.monotonic() - t0) * 1000)
-    what = next((str(arguments.get(k)) for k in ("path", "url", "query", "command", "name") if arguments.get(k)), "")
+    # the target shown in Settings > MCP: the model that answered (ask_model), the agent, the path / address / query
+    what = used or next((str(arguments.get(k)) for k in ("path", "url", "query", "command", "name", "model", "agent",
+                                                          "server", "action") if arguments.get(k)), "")
     LOG.appendleft({"at": time.time(), "tool": name, "ok": ok, "ms": ms, "client": client_label(client) if client else "", "what": what[:120]})
     return ok, clip(redact(text), 60_000), ms
 

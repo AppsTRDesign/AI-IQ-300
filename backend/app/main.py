@@ -3737,9 +3737,10 @@ def _mcp_server_info(request: Request) -> dict:
     tok = mcp_server.token(create=False)
     return {**c, "url": url, "name": mcp_server.NAME, "token": tok if local else "", "local": local,
             "protocols": list(mcp_server.PROTOCOLS), "python": py, "proxy": proxy,
-            "tools": [{"name": n, "description": (TOOLS[n].description or "").split(". ")[0][:240], "read": n in read,
+            "tools": [{"name": n, "description": ((TOOLS[n].description if n in TOOLS else mcp_server.OWN_TOOLS[n]["description"])
+                                                  or "").split(". ")[0][:240], "read": n in read,
                        "destructive": n in mcp_server.DESTRUCTIVE, "group": mcp_server.group_of(n)}
-                      for n in names if n in TOOLS],
+                      for n in names if n in TOOLS or n in mcp_server.OWN_TOOLS],
             "active": len(mcp_server.tool_names()), "log": list(mcp_server.LOG)[:40],
             "sessions": mcp_server.clients_seen(),
             "clients": mcp_clients.status(url, tok) if local else []}

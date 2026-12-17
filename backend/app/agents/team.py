@@ -554,6 +554,8 @@ async def run_team(ctx: ToolContext, members: list[dict]) -> ToolResult:
             card["solo"] = ctx.model
             continue
         own = str(m.get("agent") or "").strip()
+        if own and not any(e["model"] == own for e in router.pool()):  # "nemotron 120b", an id without provider
+            own = router.find_pool(own)[0] or own
         if ":" in own and any(e["model"] == own for e in router.pool()) and router.availability(own)[0]:
             card["reserved"] = own  # the model the user (Multi-agent mode) or the lead chose for this part
             taken.setdefault(card["stage"], set()).add(own)

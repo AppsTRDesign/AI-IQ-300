@@ -841,39 +841,68 @@ async def team(ctx, args, body):
     return res
 
 
-@tool("ask_model", '<tool name="ask_model" need="code|reasoning|fast|vision|long_context|writing">self-contained sub-task '
-      'with all the context it needs</tool>',
+@tool("ask_model", '<tool name="ask_model" model="pool model id (optional)" need="code|reasoning|fast|vision|long_context|'
+      'writing">self-contained sub-task with all the context it needs</tool>',
       "Hand a self-contained sub-task (a review, a draft, an analysis, a second opinion, a long text) to another model "
-      "of the multi-model pool. The most available model for the capability is chosen (quota, rate limit, context). "
-      "It answers with text only (no tools), so include everything it needs in the task.",
+      "of the multi-model pool. model: a pool model by its id or words of it (e.g. 'nemotron 120b') when the user "
+      "names one; empty = the most available model for the capability (quota, rate limit, context). It answers with "
+      "text only (no tools), so include everything it needs in the task.",
       {"task": S("The complete sub-task, with the code/text it needs"),
+       "model": S("A multi-model pool model to ask: its id or words of it. Empty = chosen by need"),
        "need": S("Capability that matters most", enum=["code", "reasoning", "fast", "vision", "long_context", "writing"])},
       main="task", required=("task",))
 async def ask_model(ctx, args, body):
+    return await ask_one(ctx, body.strip() or args.get("task", ""), str(args.get("model") or ""), args.get("need") or None)
+
+
+async def ask_one(ctx, task: str, model: str = "", need: str | None = None, avoid: set[str] | None = None,
+                  system: str = "") -> ToolResult:
+    """One pool model's text answer (ask_model, and the MCP server's ask_models / reviews): the named model, or the
+    most available one for the need (not one in avoid when another is free). Its head says which model answered,
+    its tokens and its time; data: model, input, output, secs."""
+    import time as _time
     from ..llm import router
     from ..llm.providers import ProviderError
-    task = body.strip() or args.get("task", "")
     if not task:
         return ToolResult(False, "Empty task.")
-    need = args.get("need") or None
-    tried: set[str] = {ctx.model}
-    for _ in range(3):  # the first choice may turn out busy or out of quota: try the next one
-        mid, why = await router.pick(need, len(task) // 3 + 2000, exclude=tried)
+    tried: set[str] = {ctx.model} | set(avoid or ())
+    named = ""
+    if model.strip():  # the model the user / the caller named: that one, or why not
+        named, why = router.find_pool(model)
+        if not named:
+            return ToolResult(False, f"Model not found: {why}.", {"model": ""})
+        ok, why = router.availability(named)
+        if not ok:
+            return ToolResult(False, f"{named} cannot be used right now ({why}). Name another pool model or leave "
+                              "model empty to let the app choose.", {"model": ""})
+    for _ in range(1 if named else 3):  # the first choice may turn out busy or out of quota: try the next one
+        mid, why = (named, "") if named else await router.pick(need, len(task) // 3 + 2000, exclude=tried)
+        if not mid and avoid and not named:  # fewer free models than parts: one of the avoided ones after all
+            mid, why = await router.pick(need, len(task) // 3 + 2000, exclude=tried - set(avoid))
         if not mid:
             return ToolResult(False, f"No other model is available right now ({why}). Do this part yourself.",
                               {"model": ""})
         tried.add(mid)
+        meter: dict = {}
+        t0 = _time.monotonic()
         try:
             text = await router.complete(mid, [
-                {"role": "system", "content": "You are a helper model called by another AI agent. Do exactly the task, "
-                 "completely and concisely. Think and answer in " + _lang_name(ctx.lang) + ". No tool calls; answer "
-                 "with the result only."},
-                {"role": "user", "content": task}], {}, ctx.cancel)
+                {"role": "system", "content": system or "You are a helper model called by another AI agent. Do exactly "
+                 "the task, completely and concisely. Think and answer in " + _lang_name(ctx.lang) + ". No tool calls; "
+                 "answer with the result only."},
+                {"role": "user", "content": task}], {}, ctx.cancel, meter)
         except ProviderError as e:
             ctx.step("note", {"model": mid, "error": str(e)[:300]})
+            if named:
+                return ToolResult(False, f"{mid} failed: {str(e)[:300]}", {"model": mid})
             continue
         if text.strip():
-            return ToolResult(True, clip(f"[{mid}]\n{text.strip()}"), {"model": mid, "need": need})
+            secs = round(_time.monotonic() - t0, 1)
+            head = [mid] + ([f"{meter.get('input', 0):,} in / {meter.get('output', 0):,} out tokens"] if meter else []) \
+                + [f"{secs} s"]
+            return ToolResult(True, clip(f"[{' · '.join(head)}]\n{text.strip()}"),
+                              {"model": mid, "need": need, "input": int(meter.get("input") or 0),
+                               "output": int(meter.get("output") or 0), "secs": secs})
     return ToolResult(False, "The other models failed or returned nothing. Do this part yourself.", {"model": ""})
 
 
