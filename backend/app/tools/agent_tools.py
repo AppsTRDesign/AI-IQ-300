@@ -167,10 +167,27 @@ def mcp_files_home(ctx, server: str, out: str) -> str:
     folder, not the chat's working folder: the model looked for them there, did not find them and gave up the task.
     They are copied into the working folder at the same relative path, and the result says so."""
     from .. import mcp_client
-    home = mcp_client.server_dir(server)
-    if not home or not out:
+    from ..config import DATA_DIR
+    if not out or getattr(ctx, "root", None) is None:
         return out
     root = ctx.root.resolve()
+    # pictures / audio a server returned inline (saved by mcp_client under data/mcp_media): into the working folder
+    media = (DATA_DIR / "mcp_media").as_posix()
+    for m in re.finditer(re.escape(media) + r"/([\w.-]+)", out):
+        if m.group(1).startswith("."):
+            continue
+        try:
+            dst = root / "mcp_media" / m.group(1)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(Path(media, m.group(1)), dst)
+            # the working-folder path and the full one: asked for "the file's path", a model ran Resolve-Path and
+            # read the bytes back to find it
+            out = out.replace(m.group(0), f"mcp_media/{m.group(1)} in the working folder (full path: {dst.as_posix()})")
+        except OSError:
+            continue
+    home = mcp_client.server_dir(server)
+    if not home:
+        return out
     copied = []
     for rel in dict.fromkeys(MCP_REL_FILE.findall(out)):
         src = Path(home, rel.replace("\\", "/"))
@@ -274,12 +291,17 @@ async def mcp(ctx, args, body):
         # the server's tools with every argument: the prompt lists most tools by name only
         own = [t for s, t in all_tools if s == server]
         if not own:
-            return ToolResult(False, f"No running MCP server '{server}'. Running: {', '.join(servers) or 'none'}.")
+            down = mcp_client.configured_down([server]).get(server)
+            return ToolResult(False, (down + " " if down else f"No running MCP server '{server}'. ")
+                              + f"Running: {', '.join(servers) or 'none'}.")
         return ToolResult(True, f"MCP server '{server}' tools ({len(own)}):\n" + "\n".join(
             f"- {t['name']}: {(t.get('description') or '').strip()[:300]}\n  arguments: "
             + json.dumps((t.get("inputSchema") or {}).get("properties") or {}, ensure_ascii=False)[:600]
             + f" required: {(t.get('inputSchema') or {}).get('required') or []}" for t in own[:120]))
     spec = mcp_client.find_tool(server, name)
+    # only for a server with no tools at all: a running server's unknown tool gets the list of its tools below
+    if not spec and not any(s == server for s, _ in all_tools) and (down := mcp_client.configured_down([server]).get(server)):
+        return ToolResult(False, down)  # signed out / failed: what the user must do, not "no such tool"
     if not spec:
         same = [t["name"] for s, t in all_tools if s == server]
         have = (f"Tools of {server}: {', '.join(same)}" if same else

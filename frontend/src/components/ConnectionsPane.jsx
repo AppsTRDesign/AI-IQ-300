@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
+import { followAuth, openAuthTab, sendAuthTab } from "../lib/authTab";
 import { Button, Toggle, inputCls } from "./ui";
 
 // Settings > Connections: one click connects GitHub, Google and Microsoft 365. Each connection sets up its MCP
@@ -39,7 +40,7 @@ const Err = ({ children }) => children ? (
 const openUrl = (u) => window.open(u, "_blank", "noopener");
 
 // ---------------------------------------------------------------------------------------------------------- GitHub
-function GitHubCard({ s, reload }) {
+export function GitHubCard({ s, reload }) {
   const t = useT();
   const st = useStore.getState();
   const [busy, setBusy] = useState(false);
@@ -343,7 +344,7 @@ function GitHubProjects() {
 }
 
 // ---------------------------------------------------------------------------------------------------------- Google
-function GoogleCard({ s, reload, cb }) {
+export function GoogleCard({ s, reload, cb }) {
   const t = useT();
   const st = useStore.getState();
   const [cid, setCid] = useState("");
@@ -353,40 +354,47 @@ function GoogleCard({ s, reload, cb }) {
   const [busy, setBusy] = useState(false);
   const [guide, setGuide] = useState(!s.client_set);
   const poll = useRef(null);
-  useEffect(() => () => clearInterval(poll.current), []);
+  useEffect(() => () => poll.current?.(), []);
   // Which APIs are really still off (asked from Google, not assumed): the warning shows only for those.
   const [apis, setApis] = useState(null);
   const checkApis = (force = false) => api.get(`/api/connections/google/apis${force ? "?force=true" : ""}`).then(setApis).catch(() => setApis(null));
   useEffect(() => { if (s.connected) checkApis(); else setApis(null); }, [s.connected, s.at]);
-  const gcb = cb?.items?.find((x) => x.id === "google");
-  const redirect = gcb?.url || `${location.origin}/api/connections/google/callback`;
-  const viaTunnel = !!(cb?.tunnel && cb.choice !== "local");
+  // Google sends the sign-in back to this computer's loopback address (desktop client): never the tunnel
+  const redirect = `http://127.0.0.1:${location.port || 8300}/api/connections/google/callback`;
+  const viaTunnel = false;
   const saveClient = async () => {
     setErr("");
     try { await api.put("/api/connections/google/client", { client_id: cid, client_secret: sec }); setCid(""); setSec(""); await reload(); st.notify(t("saved"), "ok"); }
     catch (e) { setErr(e.message); }
   };
+  // The Google tab is opened in the click and followed: done, refused on Google's page, the tab closed (or the user is
+  // back in the app with nothing finished) or Cancel - the button is free again at once, never locked for minutes.
   const connect = async () => {
     setErr(""); setBusy(true);
+    const w = openAuthTab();
     try {
       const { url } = await api.post("/api/connections/google", { services: svc });
-      openUrl(url);
-      const t0 = Date.now();
-      clearInterval(poll.current);
-      poll.current = setInterval(async () => {
-        const r = await api.get("/api/connections").catch(() => null);
-        const l = r?.google?.login;
-        // Done, refused on Google's page (the callback reports it), cancelled or 5 minutes: the button is free again
-        if ((r?.google?.connected && r.google.at !== s.at) || l?.state === "done" || l?.state === "error"
-            || (r && !l?.state) || Date.now() - t0 > 300000) {
-          clearInterval(poll.current); setBusy(false); reload();
-          if (l?.state === "error") setErr(l.error || "Google");
-        }
-      }, 2500);
-    } catch (e) { setErr(e.message); setBusy(false); }
+      const tab = sendAuthTab(w, url);
+      poll.current?.();
+      poll.current = followAuth({
+        win: tab,
+        check: async () => {
+          const r = await api.get("/api/connections").catch(() => null);
+          const l = r?.google?.login;
+          return l?.state === "done" || (r?.google?.connected && r.google.at !== s.at) ? "done" : l?.state === "error" ? "error" : null;
+        },
+        onEnd: async (r) => {
+          poll.current = null; setBusy(false);
+          const c = await api.get("/api/connections").catch(() => null);
+          reload();
+          if (r === "error") setErr(c?.google?.login?.error || "Google");
+          else if (r === "done") st.notify(t("conn_connected", { name: "Google" }), "ok");
+        },
+      });
+    } catch (e) { try { w?.close(); } catch { /* */ } setErr(e.message); setBusy(false); }
   };
   const cancel = async () => {
-    clearInterval(poll.current); setBusy(false);
+    poll.current?.(); poll.current = null; setBusy(false);
     await api.del("/api/connections/google/login").catch(() => {}); reload();
   };
   const off = async () => {
@@ -414,7 +422,7 @@ function GoogleCard({ s, reload, cb }) {
           </Button>
           {busy && <span className="text-[11.5px] text-subtle">{t("conn_browser_waiting")}</span>}
           {busy && <Button className="!px-2.5 !py-1" onClick={cancel}><X size={13} />{t("cancel")}</Button>}
-          <span className="font-mono text-[10.5px] text-subtle">{s.client_id}</span>
+          {!s.builtin && <span className="font-mono text-[10.5px] text-subtle">{s.client_id}</span>}
           {s.connected && <Button variant="danger" className="ms-auto !px-2.5 !py-1" onClick={off}><LogOut size={13} />{t("conn_disconnect")}</Button>}
         </div>
       ) : null}
@@ -432,7 +440,8 @@ function GoogleCard({ s, reload, cb }) {
         <p className="flex items-center gap-1.5 text-[11.5px] text-ok"><CheckCircle2 size={13} />{t("conn_google_ready")}</p>
       )}
       <Err>{err}</Err>
-      <div className="rounded-xl border border-line">
+      {/* The app's own Google client is built in: one button, no Cloud project, no keys to paste */}
+      {!s.builtin && <div className="rounded-xl border border-line">
         <button onClick={() => setGuide(!guide)} className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-[12.5px] font-medium">
           <KeyRound size={13} className="text-accent" />{t(s.client_set ? "conn_google_client_change" : "conn_google_setup")}
           <ChevronDown size={14} className={`ms-auto text-subtle transition ${guide ? "rotate-180" : ""}`} />
@@ -456,13 +465,13 @@ function GoogleCard({ s, reload, cb }) {
             <Button onClick={saveClient} disabled={!cid.trim() || !sec.trim()}><KeyRound size={14} />{t("save")}</Button>
           </div>
         )}
-      </div>
+      </div>}
     </Box>
   );
 }
 
 // ---------------------------------------------------------------------------------------------------------- Microsoft
-function MicrosoftCard({ s, reload }) {
+export function MicrosoftCard({ s, reload }) {
   const t = useT();
   const st = useStore.getState();
   const [org, setOrg] = useState(s.org);

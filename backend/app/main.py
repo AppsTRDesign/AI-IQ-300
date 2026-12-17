@@ -3637,6 +3637,10 @@ async def mcp_put(sid: str, body: McpIn):
     if body.transport == "http" and not re.match(r"https?://", body.url):
         raise fail(400, "invalid_mcp", "An http(s) URL is required")
     cfg = body.model_dump(exclude={"env", "headers"})
+    # keys the form does not send stay ("managed" of a Connections server, "bundle" of one installed from a file):
+    # switching such a server off and on again made it an ordinary entry
+    old = (load_settings().get("mcp_servers") or {}).get(sid) or {}
+    cfg.update({k: v for k, v in old.items() if k in ("managed", "bundle") and k not in cfg})
     save_settings({"mcp_servers": {sid: None}})
     save_settings({"mcp_servers": {sid: cfg}})
     if body.env is not None or body.headers is not None:
@@ -3653,17 +3657,27 @@ async def mcp_put(sid: str, body: McpIn):
 @app.delete("/api/mcp/{sid}")
 async def mcp_delete(sid: str):
     from . import mcp_client
+    from . import mcp_extras
     save_settings({"mcp_servers": {sid: None}})
     set_secret(f"mcp_{sid}", None)
     set_secret(f"mcp_oauth_{sid}", None)
+    mcp_client.oauth_cancel(sid)
     await mcp_client.ensure()
+    mcp_extras.remove_bundle(sid)  # a server installed from a file: its folder goes too
     return {"ok": True}
 
 
 # Every sign-in callback of the app. With remote control's tunnel on, its https address is the suggested base: OAuth
 # providers want https (or loopback), and a phone can reach it; otherwise the address this page was opened on.
-CALLBACKS = (("google", "Google Workspace (OAuth)", "/api/connections/google/callback"),
-             ("mcp", "MCP OAuth", "/api/mcp/oauth/callback"))
+# Google is not among them: its client is a Desktop app, which Google sends back to the loopback address on any port.
+CALLBACKS = (("mcp", "MCP OAuth", "/api/mcp/oauth/callback"),)
+
+
+def _loopback_base(request: Request) -> str:
+    """This app on 127.0.0.1 at the port it listens on (also when the page was opened through the tunnel or the LAN):
+    Google's desktop clients accept only loopback addresses (user decision 2026-12-17: no tunnel for Google)."""
+    server = request.scope.get("server") or ("127.0.0.1", request.url.port or 8300)
+    return f"http://127.0.0.1:{server[1]}"
 
 
 def _callback_base(request: Request, choice: str = "") -> str:
@@ -3712,15 +3726,111 @@ async def mcp_oauth_start(sid: str, request: Request):
         raise fail(502, "mcp_oauth", f"{type(e).__name__}: {str(e)[:200]}") from None
 
 
+@app.delete("/api/mcp/{sid}/oauth/pending")
+def mcp_oauth_cancel(sid: str):
+    """The user gave up a sign-in (closed the service's tab, pressed Cancel): the row stops waiting."""
+    from . import mcp_client
+    mcp_client.oauth_cancel(sid)
+    return _mcp_view().get(sid) or {}
+
+
+@app.get("/api/mcp-icon")
+async def mcp_icon(key: str = "", domain: str = "", gh: str = "", src: str = "", sid: str = ""):
+    """A connector's logo (cached in data/icons); 404 when it has none (the UI shows its initial instead)."""
+    from . import mcp_extras
+    try:
+        img = await mcp_extras.icon(key=key, domain=domain, gh=gh, src=src, sid=sid)
+    except Exception:  # noqa: BLE001  offline, odd site
+        img = None
+    if not img:
+        raise HTTPException(404)
+    data, ctype = img
+    return Response(data, media_type=ctype, headers={"Cache-Control": "public, max-age=604800",
+                                                     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
+
+
+@app.post("/api/mcp/bundle")
+async def mcp_bundle_stage(file: UploadFile):
+    """An uploaded .mcpb / .dxt / .zip: unpacked into a staging folder and described; nothing installed yet."""
+    import tempfile
+    from . import mcp_extras
+    fd, tmp = tempfile.mkstemp(suffix=".zip")
+    try:
+        with os.fdopen(fd, "wb") as out:
+            size = 0
+            while chunk := await file.read(1 << 20):
+                size += len(chunk)
+                if size > 300 * 1024 * 1024:
+                    raise fail(413, "mcp_bundle", "The file is larger than 300 MB")
+                out.write(chunk)
+        return await asyncio.to_thread(mcp_extras.stage, file.filename or "bundle.zip", Path(tmp))
+    except mcp_extras.BundleError as e:
+        raise fail(400, "mcp_bundle", str(e)) from None
+    finally:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+
+
+class McpBundleIn(BaseModel):
+    id: str
+    values: dict = {}
+
+
+@app.post("/api/mcp/bundle/{token}/install")
+async def mcp_bundle_install(token: str, body: McpBundleIn):
+    import json as _json
+    import re
+    from . import mcp_client, mcp_extras
+    sid = body.id.strip().lower()
+    if not re.fullmatch(r"[a-z0-9_-]{1,32}", sid):
+        raise fail(400, "invalid_mcp", "Invalid server id")
+    try:
+        r = await mcp_extras.install(token, sid, body.values or {})
+    except mcp_extras.BundleError as e:
+        raise fail(400, "mcp_bundle", str(e)) from None
+    save_settings({"mcp_servers": {sid: None}})
+    save_settings({"mcp_servers": {sid: r["cfg"]}})
+    set_secret(f"mcp_{sid}", _json.dumps({"env": r["env"]}) if r["env"] else None)
+    await mcp_client.restart(sid)
+    return _mcp_view().get(sid)
+
+
+@app.post("/api/mcp/bundle/open-addons")
+def mcp_bundle_open_addons():
+    """Open the folder that keeps uploaded Blender add-on zips (Blender installs them from disk)."""
+    from . import mcp_extras
+    d = mcp_extras.BUNDLE_DIR / "_addons"
+    d.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "win32":
+        os.startfile(str(d))  # noqa: S606
+    return {"path": str(d)}
+
+
+@app.get("/api/mcp/local-scan")
+async def mcp_local_scan(request: Request):
+    """MCP servers listening on this computer's common ports (e.g. Blender's MCP server, a dev server)."""
+    from . import mcp_extras
+    skip = {request.url.port or 0}
+    try:
+        from . import remote
+        skip.add(int(getattr(remote, "PORT", 0) or 0))
+    except Exception:  # noqa: BLE001
+        pass
+    return {"servers": await mcp_extras.scan_local(skip)}
+
+
 @app.get("/api/mcp/oauth/callback")
 async def mcp_oauth_callback(state: str = "", code: str = "", error: str = "", error_description: str = ""):
     from . import mcp_client
     lang = ui_lang() or "tr"
     ok_txt = ("MCP sunucusu bağlandı ve kullanıma hazır. Uygulamaya dönebilirsiniz." if lang == "tr"
               else "The MCP server is connected and ready. You can go back to the app.")
-    msg, ok = ok_txt, True
+    msg, ok, sid = ok_txt, True, None
     if error or not code:
         msg, ok = f"{error or 'no code'}: {error_description}", False
+        sid = mcp_client.oauth_failed(state, msg)  # the waiting row in Settings stops and shows the reason
     else:
         try:
             sid = await mcp_client.oauth_finish(state, code)
@@ -3730,7 +3840,8 @@ async def mcp_oauth_callback(state: str = "", code: str = "", error: str = "", e
     from . import auth_page
     fail_txt = ("MCP sunucusuna bağlanılamadı. Ayrıntı aşağıda; Ayarlar > MCP'den yeniden deneyebilirsiniz." if lang == "tr"
                 else "Could not connect the MCP server. Details below; try again from Settings > MCP.")
-    page = auth_page.render(ok, "MCP OAuth", ok_txt if ok else fail_txt, "" if ok else msg)
+    cfg = (load_settings().get("mcp_servers") or {}).get(sid or "") or {}
+    page = auth_page.render(ok, cfg.get("name") or "MCP", ok_txt if ok else fail_txt, "" if ok else msg)
     return HTMLResponse(page, status_code=200 if ok else 400)
 
 
@@ -3847,7 +3958,7 @@ def connections_google_client(body: ConnIn):
 @app.post("/api/connections/google")
 def connections_google(body: ConnIn, request: Request):
     from . import connections
-    redirect = _callback_base(request) + "/api/connections/google/callback"
+    redirect = _loopback_base(request) + "/api/connections/google/callback"
     try:
         return {"url": connections.google_start(redirect, body.services)}
     except connections.ConnError as e:
@@ -3944,9 +4055,11 @@ async def mcp_restart(sid: str):
 
 
 @app.get("/api/mcp-catalog")
-def mcp_catalog_list():
-    """The ready-made servers (one click adds one)."""
+async def mcp_catalog_list():
+    """The ready-made servers (one click adds one). Their logos are fetched in the background the first time."""
+    from . import mcp_extras
     from .mcp_catalog import catalog
+    _bg(mcp_extras.warm_icons())
     return catalog()
 
 
@@ -4163,7 +4276,14 @@ def language(code: str):
     f = policy.resolve_in(LANG_DIR, f"{code}.json")
     if not f.is_file():
         raise HTTPException(404)
-    return json.loads(f.read_text(encoding="utf-8"))
+    data = json.loads(f.read_text(encoding="utf-8"))
+    if code != "en":  # a text a language has no translation for yet shows in English, never as its raw key
+        try:
+            en = json.loads((LANG_DIR / "en.json").read_text(encoding="utf-8"))
+            data = {**{k: v for k, v in en.items() if k not in data}, **data}
+        except (OSError, ValueError):
+            pass
+    return data
 
 
 class LangIn(BaseModel):

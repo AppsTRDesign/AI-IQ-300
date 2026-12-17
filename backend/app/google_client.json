@@ -1,0 +1,6 @@
+{
+  "_note": "AI IQ 300 Google sign-in client (Desktop app type). Google treats a desktop client secret as not confidential; PKCE protects each sign-in.",
+  "client_id": "872314561570-hnvrdhkcsglp2mae1sonmkc22kvm9fsj.apps.googleusercontent.com",
+  "client_secret": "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",
+  "project_id": "ai-iq-300-518011"
+}

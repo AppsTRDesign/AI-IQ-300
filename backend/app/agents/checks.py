@@ -1179,6 +1179,10 @@ def fix_claimed_names(answer: str, root: Path) -> str:
         rel = n.replace("\\", "/")
         if (root / rel).is_file():
             continue
+        # The tail of a full path with a space in it ("C:\Users\Onur GamePC\AppData\...\x.png"): the match starts after
+        # the space and was replaced by the relative name, which left "C:\Users\Onur x.png" in the answer.
+        if re.search(r"[A-Za-z]:[\\/][^\n`\"'<>|*?]*?[ ]" + re.escape(n), answer):
+            continue
         real = real_path(root, rel)
         if not real and len(hits := find_by_name(root, rel, 2)) == 1:
             real = hits[0]  # the one file of that name, in another folder than the answer says

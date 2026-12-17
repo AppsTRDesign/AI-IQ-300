@@ -486,14 +486,38 @@ def google_enable_url(client_id: str, services: list[str]) -> str:
     return f"https://console.cloud.google.com/flows/enableapi?apiid={','.join(apis)}&project={project}"
 
 
+_BUILTIN_FILE = Path(__file__).with_name("google_client.json")
+
+
+def google_builtin() -> tuple[str, str]:
+    """The app's own Google sign-in client (Desktop app type, shipped with the app): every user connects with one
+    button, no Cloud project of their own. A desktop client's secret is not confidential by Google's design; PKCE
+    protects each sign-in. A client the user saved themself still wins."""
+    try:
+        b = json.loads(_BUILTIN_FILE.read_text(encoding="utf-8"))
+        return str(b.get("client_id") or ""), str(b.get("client_secret") or "")
+    except (OSError, ValueError):
+        return "", ""
+
+
+def _gcred(d: dict) -> tuple[str, str]:
+    if d.get("client_id") and d.get("client_secret"):
+        return d["client_id"], d["client_secret"]
+    return google_builtin()
+
+
 def google_status() -> dict:
     d = _load("google")
     services = d.get("services") or GOOGLE_DEFAULT
-    return {"connected": bool(d.get("refresh_token")), "email": d.get("email"), "client_set": bool(d.get("client_id")),
+    # a saved client that is the built-in one (the developer pasted the same keys) counts as built in
+    own = bool(d.get("client_id")) and d.get("client_id") != google_builtin()[0]
+    return {"connected": bool(d.get("refresh_token")), "email": d.get("email"),
+            "client_set": own or bool(google_builtin()[0]), "builtin": not own and bool(google_builtin()[0]),
             "login": dict(_GOOGLE_LOGIN),
-            "client_id": (d.get("client_id") or "")[:12] + "…" if d.get("client_id") else "",
+            "client_id": (d.get("client_id") or "")[:12] + "…" if own else "",
             "services": services, "at": d.get("at"),
-            "enable_url": google_enable_url(d.get("client_id") or "", services),
+            # the API switch page is in the client's own Cloud project: only for a client the user made
+            "enable_url": google_enable_url(d.get("client_id") or "", services) if own else "",
             "all_services": [{"id": k, "name": v[0]} for k, v in GOOGLE_SERVICES.items()]}
 
 
@@ -513,7 +537,8 @@ def google_client(client_id: str, client_secret: str) -> dict:
 
 def google_start(redirect_uri: str, services: list[str]) -> str:
     d = _load("google")
-    if not d.get("client_id"):
+    cid, _secret = _gcred(d)
+    if not cid:
         raise ConnError("google_no_client", "Save the OAuth client ID and secret first.")
     services = [s for s in services if s in GOOGLE_SERVICES] or GOOGLE_DEFAULT
     scopes = ["openid", "email"] + sorted({_D + s for k in services for s in GOOGLE_SERVICES[k][2]})
@@ -526,7 +551,7 @@ def google_start(redirect_uri: str, services: list[str]) -> str:
     _GOOGLE_LOGIN.update({"state": "waiting", "at": time.time()})
     _GOOGLE_PENDING[state] = {"verifier": verifier, "redirect_uri": redirect_uri, "services": services, "at": time.time()}
     return GOOGLE_AUTH + "?" + urlencode({
-        "client_id": d["client_id"], "redirect_uri": redirect_uri, "response_type": "code", "scope": " ".join(scopes),
+        "client_id": cid, "redirect_uri": redirect_uri, "response_type": "code", "scope": " ".join(scopes),
         "access_type": "offline", "prompt": "consent", "include_granted_scopes": "true", "state": state,
         "code_challenge": challenge, "code_challenge_method": "S256"})
 
@@ -549,9 +574,10 @@ async def google_finish(state: str, code: str) -> dict:
     if not flow:
         raise ConnError("google_expired", "This sign-in link expired or was already used; connect again.")
     d = _load("google")
+    cid, csecret = _gcred(d)
     async with httpx.AsyncClient(timeout=20) as c:
-        r = await c.post(GOOGLE_TOKEN, data={"code": code, "client_id": d["client_id"],
-                                             "client_secret": d["client_secret"], "redirect_uri": flow["redirect_uri"],
+        r = await c.post(GOOGLE_TOKEN, data={"code": code, "client_id": cid,
+                                             "client_secret": csecret, "redirect_uri": flow["redirect_uri"],
                                              "grant_type": "authorization_code", "code_verifier": flow["verifier"]})
     if r.status_code >= 400:
         raise ConnError("google_token", f"Google refused the sign-in: {r.text[:300]}")
@@ -567,7 +593,7 @@ async def google_finish(state: str, code: str) -> dict:
     _store("google", {**d, "refresh_token": refresh, "email": email, "services": flow["services"], "at": time.time(),
                       "access_token": tok["access_token"],
                       "expires_at": time.time() + float(tok.get("expires_in") or 3600)})
-    oauth = {"client_id": d["client_id"], "client_secret": d["client_secret"], "token_endpoint": GOOGLE_TOKEN,
+    oauth = {"client_id": cid, "client_secret": csecret, "token_endpoint": GOOGLE_TOKEN,
              "access_token": tok["access_token"], "refresh_token": refresh,
              "expires_at": time.time() + float(tok.get("expires_in") or 3600)}
     await _drop_mcp([s for s in _managed("google") if s.removeprefix("google-") not in flow["services"]])
@@ -592,7 +618,8 @@ async def google_token() -> str:
     if d.get("access_token") and time.time() < float(d.get("expires_at") or 0) - 60:
         return d["access_token"]
     async with httpx.AsyncClient(timeout=20) as c:
-        r = await c.post(GOOGLE_TOKEN, data={"client_id": d["client_id"], "client_secret": d["client_secret"],
+        cid, csecret = _gcred(d)
+        r = await c.post(GOOGLE_TOKEN, data={"client_id": cid, "client_secret": csecret,
                                              "refresh_token": d["refresh_token"], "grant_type": "refresh_token"})
     if r.status_code >= 400:
         raise ConnError("google_token", "The Google sign-in expired or was revoked: reconnect Google in Settings > "

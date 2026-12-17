@@ -89,19 +89,47 @@ class Server:
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     started: bool = False
     stderr: list[str] = field(default_factory=list)
+    # legacy HTTP+SSE transport (servers whose address ends in /sse, or that refuse Streamable HTTP POSTs with 404/405):
+    # one GET event stream carries every answer, requests are POSTed to the "endpoint" the stream names first
+    sse: bool = False
+    _sse_post: str | None = None
+    _sse_task: asyncio.Task | None = None
 
     @property
     def sig(self) -> str:
         return _signature(self.cfg)
 
+    @property
+    def http(self) -> bool:
+        return self.cfg.get("transport", "stdio") == "http"
+
+    def _init_timeout(self) -> float:
+        """The first answer of a server. npx / uvx / docker download the package on their first run (a minute and
+        more on a slow line): 20 s showed "TimeoutError" for servers that work, so they get two minutes."""
+        if self.http:
+            return 30
+        cmd = os.path.basename(split_command(self.cfg.get("command") or "", self.cfg.get("args") or [])[0]).lower()
+        return 120 if re.match(r"(npx|uvx|uv|pnpm|pnpx|bunx|bun|docker|pipx)(\.cmd|\.exe)?$", cmd) else 45
+
     # ------------------------------------------------------------------ lifecycle
     async def start(self) -> None:
         self.error, self.tools = None, []
+        hello = {"protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": CLIENT}
         try:
-            if self.cfg.get("transport", "stdio") == "stdio":
+            if not self.http:
                 await self._spawn()
-            init = await self.request("initialize", {"protocolVersion": PROTOCOL, "capabilities": {},
-                                                     "clientInfo": CLIENT}, START_TIMEOUT)
+            elif re.search(r"/sse/?(\?|$)", self.cfg.get("url") or ""):
+                self.sse = True
+                await self._sse_open()
+            try:
+                init = await self.request("initialize", hello, self._init_timeout())
+            except MCPError as e:
+                # Streamable HTTP refused (404 / 405): the server speaks the older HTTP+SSE transport
+                if not (self.http and not self.sse and re.match(r"HTTP (404|405)\b", str(e))):
+                    raise
+                self.sse = True
+                await self._sse_open()
+                init = await self.request("initialize", hello, self._init_timeout())
             self.cfg["_server_info"] = init.get("serverInfo") or {}
             # the server's own "how to use me" text (MCP initialize.instructions): shown to the model, short
             self.cfg["_instructions"] = str(init.get("instructions") or "")[:600]
@@ -116,7 +144,17 @@ class Server:
             self.tools = [t for t in tools if isinstance(t, dict) and t.get("name")]
             self.started = True
         except Exception as e:  # any failure: report it in the UI and to the model, never crash the app
-            self.error = _short(e) + (f" | {' '.join(self.stderr[-3:])[:300]}" if self.stderr else "")
+            # A program that exited at once ("OAuth credentials not found ...") wrote why on stderr: wait for that text
+            # (it came after the error was composed, and the row said only "server is not running").
+            rd = getattr(self, "_err_reader", None)
+            if rd and self.proc and not rd.done():
+                try:
+                    await asyncio.wait_for(asyncio.shield(rd), 2)
+                except (asyncio.TimeoutError, Exception):  # noqa: BLE001
+                    pass
+            if self.proc and self.proc.returncode is not None and "not running" in str(e):
+                e = MCPError(f"the program exited (code {self.proc.returncode})")
+            self.error = _short(e) + (f" | {' '.join(self.stderr[-4:])[:700]}" if self.stderr else "")
             await self.stop()
 
     async def _spawn(self) -> None:
@@ -157,6 +195,10 @@ class Server:
         if self._reader:
             self._reader.cancel()
             self._reader = None
+        if self._sse_task:
+            self._sse_task.cancel()
+            self._sse_task = None
+            self._sse_post = None
         if self.proc and self.proc.returncode is None:
             try:
                 self.proc.kill()
@@ -170,7 +212,78 @@ class Server:
     def alive(self) -> bool:
         if self.cfg.get("transport", "stdio") == "stdio":
             return self.started and self.proc is not None and self.proc.returncode is None
+        if self.sse:
+            return self.started and self._sse_task is not None and not self._sse_task.done()
         return self.started
+
+    # ------------------------------------------------------------------ legacy HTTP+SSE
+    async def _sse_open(self) -> None:
+        import httpx
+        from urllib.parse import urljoin
+        url = self.cfg["url"]
+        headers = await self._auth_headers({"Accept": "text/event-stream"})
+        loop = asyncio.get_running_loop()
+        ready = loop.create_future()
+
+        def handle(event: str, data: str) -> None:
+            if event == "endpoint":
+                self._sse_post = urljoin(url, data.strip())
+                if not ready.done():
+                    ready.set_result(True)
+                return
+            try:
+                msg = json.loads(data)
+            except ValueError:
+                return
+            for m in msg if isinstance(msg, list) else [msg]:
+                self._dispatch(m)
+
+        async def run() -> None:
+            try:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(30, read=None), follow_redirects=True) as c, \
+                        c.stream("GET", url, headers=headers) as r:
+                    if r.status_code == 401 or (r.status_code == 403 and "resource_metadata" in r.headers.get("www-authenticate", "")):
+                        raise MCPError(f"SIGN_IN_REQUIRED: HTTP {r.status_code} - this server needs you to sign in")
+                    if r.status_code >= 400:
+                        raise MCPError(f"HTTP {r.status_code}: {(await r.aread()).decode(errors='replace')[:200]}")
+                    event, data = "message", []
+                    async for line in r.aiter_lines():
+                        if line == "":
+                            if data:
+                                handle(event, "\n".join(data))
+                            event, data = "message", []
+                        elif line.startswith("event:"):
+                            event = line[6:].strip()
+                        elif line.startswith("data:"):
+                            data.append(line[5:].lstrip())
+            except Exception as e:  # noqa: BLE001
+                if not ready.done():
+                    ready.set_exception(e if isinstance(e, MCPError) else MCPError(_short(e)))
+            finally:
+                for fut in self._pending.values():
+                    if not fut.done():
+                        fut.set_exception(MCPError("the server closed its event stream"))
+                if not ready.done():
+                    ready.set_exception(MCPError("the server closed its event stream"))
+
+        self._sse_task = asyncio.create_task(run())
+        await asyncio.wait_for(ready, 30)
+
+    async def _sse_send(self, msg: dict) -> None:
+        from .llm.providers import pooled
+        if not self._sse_post:
+            raise MCPError("server is not running")
+        headers = await self._auth_headers({"Content-Type": "application/json"})
+        async with pooled(timeout=CALL_TIMEOUT) as c:
+            r = await c.post(self._sse_post, json=msg, headers=headers)
+        if r.status_code >= 400:
+            raise MCPError(f"HTTP {r.status_code}: {r.text[:200]}")
+
+    async def _auth_headers(self, base: dict) -> dict:
+        headers = {**base, **{str(k): str(v) for k, v in (self.cfg.get("headers") or {}).items()}}
+        if not any(k.lower() == "authorization" for k in headers) and (tok := await bearer(self.sid)):
+            headers["Authorization"] = f"Bearer {tok}"  # signed in with the server's own OAuth (Settings > MCP)
+        return headers
 
     # ------------------------------------------------------------------ stdio
     async def _read_stdout(self) -> None:
@@ -214,7 +327,9 @@ class Server:
         elif "id" in msg and msg.get("method"):  # a server->client request (ping, roots...): answer politely
             reply = {"jsonrpc": "2.0", "id": msg["id"],
                      **({"result": {}} if msg["method"] == "ping" else {"error": {"code": -32601, "message": "not supported"}})}
-            if self.proc and self.proc.stdin:
+            if self.sse:
+                asyncio.ensure_future(self._sse_send(reply))
+            elif self.proc and self.proc.stdin:
                 self.proc.stdin.write((json.dumps(reply) + "\n").encode())
 
     # ------------------------------------------------------------------ JSON-RPC
@@ -222,6 +337,14 @@ class Server:
         self._next += 1
         rid = self._next
         msg = {"jsonrpc": "2.0", "id": rid, "method": method, "params": params}
+        if self.sse:
+            fut = asyncio.get_running_loop().create_future()
+            self._pending[rid] = fut
+            try:
+                await self._sse_send(msg)
+                return await asyncio.wait_for(fut, timeout)
+            finally:
+                self._pending.pop(rid, None)
         if self.cfg.get("transport", "stdio") == "http":
             return await asyncio.wait_for(self._http(msg), timeout)
         if not (self.proc and self.proc.stdin) or self.proc.returncode is not None:
@@ -237,25 +360,34 @@ class Server:
 
     async def notify(self, method: str) -> None:
         msg = {"jsonrpc": "2.0", "method": method}
-        if self.cfg.get("transport", "stdio") == "http":
+        if self.sse:
+            await self._sse_send(msg)
+        elif self.cfg.get("transport", "stdio") == "http":
             await self._http(msg, expect=False)
         elif self.proc and self.proc.stdin:
             self.proc.stdin.write((json.dumps(msg) + "\n").encode())
             await self.proc.stdin.drain()
 
-    async def _http(self, msg: dict, expect: bool = True) -> dict:
+    async def _http(self, msg: dict, expect: bool = True, retried: bool = False) -> dict:
         from .llm.providers import pooled
-        headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
-                   "MCP-Protocol-Version": PROTOCOL, **{str(k): str(v) for k, v in (self.cfg.get("headers") or {}).items()}}
+        headers = await self._auth_headers({"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
+                                            "MCP-Protocol-Version": PROTOCOL})
         if self.session:
             headers["Mcp-Session-Id"] = self.session
-        if not any(k.lower() == "authorization" for k in headers) and (tok := await bearer(self.sid)):
-            headers["Authorization"] = f"Bearer {tok}"  # signed in with the server's own OAuth (Settings > MCP)
+        own_key = any(k.lower() == "authorization" for k in (self.cfg.get("headers") or {}))
         async with pooled(timeout=CALL_TIMEOUT) as c, c.stream("POST", self.cfg["url"], json=msg, headers=headers) as r:
             if r.status_code >= 400:
                 raw = await r.aread()
                 body = raw.decode(errors="replace")[:300]
-                if r.status_code in (401, 403) and "resource_metadata" in r.headers.get("www-authenticate", ""):
+                if r.status_code == 404 and self.session and not retried:
+                    self.session = None  # the server forgot the session (restart on its side): start a new one
+                    return await self._http(msg, expect, True)
+                if r.status_code == 401 and not own_key and not retried and oauth_data(self.sid).get("refresh_token"):
+                    if await bearer(self.sid, force=True):  # the token died before its time: refresh once, retry once
+                        return await self._http(msg, expect, True)
+                # Any 401 is a sign-in (older servers send no resource_metadata: the Sign in button never showed);
+                # a 403 only when the server points at its sign-in.
+                if r.status_code == 401 or (r.status_code == 403 and "resource_metadata" in r.headers.get("www-authenticate", "")):
                     raise MCPError(f"SIGN_IN_REQUIRED: HTTP {r.status_code} - this server needs you to sign in: use "
                                    "the Sign in button (or add its API key as an Authorization header)")
                 # Google's Workspace MCP servers answer tools/list with HTTP 403 and the full, valid tool list in the
@@ -302,12 +434,88 @@ class Server:
                 parts.append(c.get("text", ""))
             elif c.get("type") == "resource":
                 r = c.get("resource") or {}
-                parts.append(r.get("text") or f"[resource {r.get('uri', '')}]")
+                if r.get("text") is not None:
+                    parts.append(r["text"])
+                elif r.get("blob"):
+                    parts.append(_save_media(self.sid, r["blob"], r.get("mimeType") or "", r.get("uri") or ""))
+                else:
+                    parts.append(f"[resource {r.get('uri', '')}]")
+            elif c.get("type") in ("image", "audio") and c.get("data"):
+                # A screenshot / generated picture / speech came back as base64: it used to become "[image content]"
+                # and the model never had it. Saved as a file; the agent's mcp tool copies it into the working folder.
+                parts.append(_save_media(self.sid, c["data"], c.get("mimeType") or "", ""))
+            elif c.get("type") == "resource_link":
+                parts.append(f"[resource {c.get('name') or ''} {c.get('uri', '')}]".replace("  ", " "))
             else:
                 parts.append(f"[{c.get('type')} content]")
         if res.get("structuredContent") is not None and not parts:
             parts.append(json.dumps(res["structuredContent"], ensure_ascii=False))
         return not res.get("isError"), "\n".join(parts).strip() or "(empty result)"
+
+
+_MEDIA_EXT = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/svg+xml": "svg",
+              "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/ogg": "ogg",
+              "audio/webm": "webm", "application/pdf": "pdf", "video/mp4": "mp4"}
+
+
+def _save_media(sid: str, data: str, mime: str, uri: str) -> str:
+    """Base64 content of a tool result -> DATA_DIR/mcp_media/<server>-<time>.<ext>; the line names the file."""
+    import base64
+    import time
+    from .config import DATA_DIR
+    try:
+        raw = base64.b64decode(data, validate=False)
+    except (ValueError, TypeError):
+        return f"[{mime or 'binary'} content, not decodable]"
+    ext = _MEDIA_EXT.get(mime.split(";")[0].strip().lower()) or (os.path.splitext(uri)[1].lstrip(".")[:5] or "bin")
+    folder = DATA_DIR / "mcp_media"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        for old in sorted(folder.iterdir(), key=lambda p: p.stat().st_mtime)[:-200]:  # keep the newest 200
+            old.unlink(missing_ok=True)
+        name = re.sub(r"[^\w-]", "_", sid)[:32] + f"-{int(time.time() * 1000)}.{ext}"
+        (folder / name).write_bytes(raw)
+    except OSError as e:
+        return f"[{mime or 'binary'} content, {len(raw)} bytes, not saved: {e}]"
+    return f"[{mime or 'file'} saved: {(folder / name).as_posix()} ({max(1, len(raw) // 1024)} KB)]"
+
+
+def friendly_error(server: str, err: str) -> str:
+    """A failed server/call as the model should read it: what is wrong and what the user (not the model) must do,
+    so it stops retrying and says it in one sentence."""
+    kind = error_kind(err)
+    # the button and page names as the user sees them, in the active language (a Turkish answer said "Sign in" for a
+    # button labelled "Oturum aç")
+    from .agents.checks import ui_text
+    from .config import ui_lang
+    lang = ui_lang()
+    where = f"{ui_text(lang, 'settings', 'Settings')} > MCP"
+    if kind == "auth":
+        return (f"MCP server '{server}' needs the user's sign-in (its session expired or was never made): NONE of its "
+                f"tools works until then, so call none of them again and look for no other way in. Tell the user to "
+                f"press \"{ui_text(lang, 'mcp_signin', 'Sign in')}\" next to {server} in {where}, then ask again.")
+    if kind == "program":
+        return f"MCP server '{server}' cannot start: {err[:300]} None of its tools works; tell the user, do not retry."
+    if kind == "setup":
+        return (f"MCP server '{server}' is not set up: {err[:400]} None of its tools works until the user adds what it "
+                f"asks for (a key, a credentials file or a setting from its own instructions: {where} > {server} > "
+                f"\"{ui_text(lang, 'mcpx_add_keys', 'Add keys / settings')}\"). Tell the user; do not retry.")
+    if kind in ("timeout", "network"):
+        return f"MCP server '{server}' did not answer ({err[:200]}). Try once more later or continue without it."
+    return f"MCP server '{server}' failed: {err[:400]}"
+
+
+def configured_down(names=None) -> dict[str, str]:
+    """Enabled servers that are configured but not running (sign-in needed, failed, still starting): id -> state."""
+    out = {}
+    for k, cfg in servers_cfg().items():
+        if not cfg.get("enabled", True) or (names is not None and k not in names):
+            continue
+        s = _servers.get(k)
+        if s and s.alive:
+            continue
+        out[k] = friendly_error(k, s.error) if s and s.error else f"MCP server '{k}' is still starting."
+    return out
 
 
 def _short(e: Exception) -> str:
@@ -355,13 +563,47 @@ async def shutdown() -> None:
     _servers.clear()
 
 
+_LINK = re.compile(r"https?://[^\s'\"<>)\]]+")
+
+
+def error_kind(err: str | None) -> str:
+    """What kind of failure an error is, for the UI's message and its one useful button:
+    auth (sign in), program (install Node.js / uv), setup (the server wants a key, a credentials file or a setting
+    from its README), timeout (no answer in time), network, other."""
+    if not err:
+        return ""
+    if "SIGN_IN_REQUIRED" in err:
+        return "auth"
+    if "was not found on this computer" in err:
+        return "program"
+    if re.search(r"TimeoutError|timed out", err):
+        return "timeout"
+    if re.search(r"ConnectError|getaddrinfo|Name or service|ConnectTimeout|SSL|certificate", err):
+        return "network"
+    if re.search(r"credential|api[ _-]?key|\btoken\b|environment variable|\benv\b|not set|is required|missing|"
+                 r"oauth|client[ _-]?(id|secret)|\.json\b|config|permission denied|unauthori[sz]ed", err, re.I):
+        return "setup"
+    return "other"
+
+
 def status() -> dict[str, dict]:
     out = {}
     for k, cfg in servers_cfg().items():
         s = _servers.get(k)
         err = s.error if s else None
+        info = (s.cfg.get("_server_info") if s else None) or {}
         out[k] = {"enabled": cfg.get("enabled", True), "running": bool(s and s.alive), "error": err,
                   "needs_auth": bool(err and "SIGN_IN_REQUIRED" in err),
+                  "error_kind": error_kind(err), "links": list(dict.fromkeys(_LINK.findall(err or "")))[:3],
+                  "info": {"title": info.get("title") or info.get("name") or "", "version": str(info.get("version") or ""),
+                           "website": info.get("websiteUrl") or "",
+                           # the server's own words about itself (serverInfo.description, else its instructions):
+                           # shown instead of a text the app writes for it
+                           "description": str(info.get("description") or "")[:400]
+                           or _first_sentence((s.cfg.get("_instructions") if s else "") or "", 300)
+                           or str((cfg.get("bundle") or {}).get("description") or "")[:400]},
+                  "sse": bool(s and s.sse),
+                  "signin": dict(_OAUTH_STATE.get(k) or {}),
                   "signed_in": bool(oauth_data(k).get("access_token")),
                   "tools": [{"name": t["name"], "description": (t.get("description") or "")[:300],
                              "read_only": bool((t.get("annotations") or {}).get("readOnlyHint")),
@@ -409,7 +651,9 @@ def hidden_servers() -> set[str]:
 def wanted(request: str) -> bool:
     """The request is about an MCP server: it names one, picks one of its tools or says MCP. Its tools are then
     listed first and in full (every enabled server is offered on every turn anyway)."""
-    return bool(picked_tools(request) or named_servers(request) or re.search(r"\bmcp\b", request or "", re.I))
+    low = (request or "").lower()
+    return bool(picked_tools(request) or named_servers(request) or re.search(r"\bmcp\b", low)
+                or any(len(k) >= 4 and re.search(rf"(?<![\w-]){re.escape(k)}(?![\w-])", low) for k in configured_down()))
 
 
 def named_servers(request: str) -> list[str]:
@@ -452,15 +696,22 @@ def prompt_section(request: str = "") -> str:
         cfg = servers_cfg()
         ready = []  # not installed but in the ready catalog: the model can connect it itself
         for s in dict.fromkeys(x.split("/")[0] for x in missing):
-            c = next((e for e in CATALOG if e["id"] == s and not e.get("auth")), None)
+            c = next((e for e in CATALOG if e["id"] == s and not e.get("auth") and not e.get("kind")), None)
             if c and s not in cfg:
-                ready.append(f'mcp_add {{"id": "{s}", ' + (f'"url": "{c["url"]}"' if c["transport"] == "http" else
+                ready.append(f'mcp_add {{"id": "{s}", ' + (f'"url": "{c["url"]}"' if not c.get("command") else
                              f'"command": "{c["command"]}", "args": {json.dumps(c["args"].split())}') + "}")
         note = ("\nNOT AVAILABLE now: " + ", ".join(missing) + " (its server is not installed / not running, or has no "
                 "such tool). Do not pretend to call it and do not repeat yourself. "
                 + ("It is a ready server: connect it with " + "; ".join(ready) + ", then call the tool. " if ready else
                    "Tell the user in one sentence to switch it on or add it in Settings > MCP, then answer what you "
                    "can without it."))
+    # A server the request names or picks that is configured but down (signed out, failed, starting): the model is
+    # told its state in one line, so it asks the user to sign in instead of searching the web or calling it again.
+    low = (request or "").lower()
+    said = [v for k, v in configured_down().items() if k in {s for s, _ in user_picked} or (
+        len(k) >= 4 and re.search(rf"(?<![\w-]){re.escape(k)}(?![\w-])", low))]
+    if said:
+        note += "\nNOT READY: " + " ".join(said)
     if not tools:
         return ("# MCP tools" + note) if note else ""
     # Every connected server is visible: the picked tools and a fair share of each server's tools in full (round
@@ -566,10 +817,18 @@ async def call(server: str, tool: str, arguments: dict) -> tuple[bool, str]:
         await ensure(server)
         s = _servers.get(server)
     if not s or not s.alive:
-        raise MCPError(f"MCP server '{server}' is not running" + (f": {s.error}" if s and s.error else ""))
+        if s and s.error:
+            raise MCPError(friendly_error(server, s.error))
+        raise MCPError(f"MCP server '{server}' is not running" + ("" if server in servers_cfg() else
+                                                                  " (not configured in Settings > MCP)"))
     try:
         return await s.call(tool, arguments)
     except MCPError as e:
+        if "SIGN_IN_REQUIRED" in str(e):
+            # the token expired and could not be refreshed: the row in Settings shows Sign in again, the model is told
+            # to ask for it instead of retrying the call
+            s.error, s.started = str(e), False
+            raise MCPError(friendly_error(server, str(e))) from e
         if s.cfg.get("transport", "stdio") == "stdio" and not s.alive:  # crashed: one restart, one retry
             s2 = await restart(server)
             if s2 and s2.alive:
@@ -583,6 +842,29 @@ async def call(server: str, tool: str, arguments: dict) -> tuple[bool, str]:
 # token (refreshed when it expires). Krea, Poko and most hosted MCP servers sign in this way; a server that wants a
 # plain API key takes it as a header (Authorization: Bearer <key>) instead.
 _OAUTH_PENDING: dict[str, dict] = {}
+# The last sign-in of each server: waiting / done / error (+ the service's message). The Settings row follows it and
+# stops waiting at once on a refusal; closing the service's tab no longer leaves the button locked.
+_OAUTH_STATE: dict[str, dict] = {}
+
+
+def _oauth_mark(sid: str, state: str, error: str = "") -> None:
+    import time
+    _OAUTH_STATE[sid] = {"state": state, "error": error[:300], "at": time.time()}
+
+
+def oauth_failed(state: str, error: str) -> str | None:
+    """The service sent the browser back with an error (refused, cancelled): the waiting row shows it."""
+    flow = _OAUTH_PENDING.pop(state, None)
+    if flow:
+        _oauth_mark(flow["sid"], "error", error)
+        return flow["sid"]
+    return None
+
+
+def oauth_cancel(sid: str) -> None:
+    for k in [k for k, v in _OAUTH_PENDING.items() if v["sid"] == sid]:
+        _OAUTH_PENDING.pop(k, None)
+    _OAUTH_STATE.pop(sid, None)
 
 
 def oauth_data(sid: str) -> dict:
@@ -625,9 +907,13 @@ async def oauth_start(sid: str, redirect_uri: str) -> str:
     u = urlsplit(url)
     origin = f"{u.scheme}://{u.netloc}"
     async with httpx.AsyncClient(timeout=20, follow_redirects=True) as c:
-        r = await c.post(url, json={"jsonrpc": "2.0", "id": 1, "method": "initialize",
-                                    "params": {"protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": CLIENT}},
-                         headers={"Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
+        if re.search(r"/sse/?(\?|$)", url):  # legacy SSE server: its stream asks for the sign-in (only headers read)
+            async with c.stream("GET", url, headers={"Accept": "text/event-stream"}) as r:
+                pass
+        else:
+            r = await c.post(url, json={"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                                        "params": {"protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": CLIENT}},
+                             headers={"Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
         www = r.headers.get("www-authenticate", "")
         if r.status_code not in (401, 403):
             raise MCPError(f"this server answered HTTP {r.status_code} without asking to sign in: no sign-in is needed")
@@ -686,6 +972,7 @@ async def oauth_start(sid: str, redirect_uri: str) -> str:
               "code_challenge": challenge, "code_challenge_method": "S256", "resource": resource}
     if scope:
         params["scope"] = scope
+    _oauth_mark(sid, "waiting")
     sep = "&" if "?" in meta["authorization_endpoint"] else "?"
     return meta["authorization_endpoint"] + sep + urlencode(params)
 
@@ -715,20 +1002,25 @@ async def oauth_finish(state: str, code: str) -> str:
     flow = _OAUTH_PENDING.pop(state, None)
     if not flow:
         raise MCPError("this sign-in link expired or was already used; start the sign-in again")
-    tok = await _token(flow, {"grant_type": "authorization_code", "code": code, "redirect_uri": flow["redirect_uri"],
-                              "code_verifier": flow["verifier"]})
+    try:
+        tok = await _token(flow, {"grant_type": "authorization_code", "code": code, "redirect_uri": flow["redirect_uri"],
+                                  "code_verifier": flow["verifier"]})
+    except MCPError as e:
+        _oauth_mark(flow["sid"], "error", str(e))
+        raise
     keep = {k: flow[k] for k in ("client_id", "client_secret", "redirect_uri", "token_endpoint", "resource", "issuer")}
     _oauth_save(flow["sid"], {**keep, **tok})
+    _oauth_mark(flow["sid"], "done")
     return flow["sid"]
 
 
-async def bearer(sid: str) -> str | None:
-    """The signed-in token of a server, refreshed shortly before it expires."""
+async def bearer(sid: str, force: bool = False) -> str | None:
+    """The signed-in token of a server, refreshed shortly before it expires (force: now, after a 401)."""
     import time
     d = oauth_data(sid)
     if not d.get("access_token"):
         return None
-    if d.get("expires_at") and time.time() > d["expires_at"] - 60 and d.get("refresh_token") and d.get("token_endpoint"):
+    if (force or (d.get("expires_at") and time.time() > d["expires_at"] - 60)) and d.get("refresh_token") and d.get("token_endpoint"):
         try:
             d.update(await _token(d, {"grant_type": "refresh_token", "refresh_token": d["refresh_token"]}))
             _oauth_save(sid, d)
@@ -784,6 +1076,9 @@ async def search_servers(query: str, limit: int = 10) -> list[dict]:
                 srv = s.get("server", s)
                 desc = (srv.get("description") or "")[:200]
                 home = ((srv.get("repository") or {}).get("url") or "")
+                look = {"website": srv.get("websiteUrl") or "",
+                        "icon_src": next((i.get("src") for i in srv.get("icons") or [] if isinstance(i, dict)
+                                          and str(i.get("src", "")).startswith("https://")), "")}
                 for p in srv.get("packages") or []:
                     kind = (p.get("registryType") or p.get("registry_type") or p.get("registry_name") or "").lower()
                     ident = p.get("identifier") or p.get("name") or ""
@@ -799,7 +1094,7 @@ async def search_servers(query: str, limit: int = 10) -> list[dict]:
                         continue
                     rows.append({"source": "registry", "name": srv.get("name", ident), "description": desc, "command": cmd,
                                  "args": args, "env": _env_list(p.get("environmentVariables") or p.get("environment_variables")),
-                                 "auth": "", "homepage": home})
+                                 "auth": "", "homepage": home, **look})
                 for rem in srv.get("remotes") or []:
                     if not rem.get("url"):
                         continue
@@ -809,7 +1104,7 @@ async def search_servers(query: str, limit: int = 10) -> list[dict]:
                                  "url": rem["url"], "env": [],
                                  "auth": ("needs a Smithery API key header" if smithery else
                                           f"header {', '.join(hdrs)}" if hdrs else "sign-in (OAuth) or none"),
-                                 "homepage": home})
+                                 "homepage": home, **look})
             return rows
 
         async def npm():
@@ -861,7 +1156,11 @@ async def search_servers(query: str, limit: int = 10) -> list[dict]:
 
     runnable = sorted((x for x in out if x["source"] != "github"), key=score, reverse=True)
     repos = sorted((x for x in out if x["source"] == "github"), key=score, reverse=True)[:2]
-    return runnable[:max(1, limit - len(repos))] + repos
+    from .mcp_extras import icon_url_for
+    picked = runnable[:max(1, limit - len(repos))] + repos
+    for x in picked:
+        x["icon_url"] = icon_url_for(x)
+    return picked
 
 
 OFFICIAL = re.compile(r"@modelcontextprotocol/|@microsoft/|@notionhq/|@stripe/|@supabase/|@cloudflare/|@github/|"

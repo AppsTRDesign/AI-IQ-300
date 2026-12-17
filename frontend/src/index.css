@@ -78,6 +78,15 @@ body { margin: 0; background: var(--bg); color: var(--fg); -webkit-font-smoothin
 @keyframes proc-slide { from { left: -33%; } to { left: 100%; } }
 .proc-indeterminate { animation: proc-slide 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .proc-indeterminate { animation: none; left: 0; width: 100%; opacity: .4; } }
+/* connector added / connected: the button's check pops, the row glows once */
+.mcp-pop { animation: mcppop .45s cubic-bezier(.2,1.4,.4,1); }
+@keyframes mcppop { 0% { transform: scale(.3); opacity: 0; } 60% { transform: scale(1.18); opacity: 1; } 100% { transform: scale(1); } }
+.mcp-glow { animation: mcpglow 1.4s ease-out; }
+@keyframes mcpglow { 0% { box-shadow: 0 0 0 0 rgb(var(--ok-rgb, 22 163 74) / .45); background-color: rgb(var(--ok-rgb, 22 163 74) / .08); }
+  100% { box-shadow: 0 0 0 10px rgb(var(--ok-rgb, 22 163 74) / 0); background-color: transparent; } }
+.mcp-shake { animation: mcpshake .4s ease-in-out; }
+@keyframes mcpshake { 0%,100% { transform: none; } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+@media (prefers-reduced-motion: reduce) { .mcp-pop, .mcp-glow, .mcp-shake { animation: none; } }
 .pulse-dot { animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 0%,100% { opacity: .35; } 50% { opacity: 1; } }
 .fade-in { animation: fadein .18s ease-out; }
