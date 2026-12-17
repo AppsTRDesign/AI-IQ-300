@@ -179,6 +179,43 @@ def close_old(host: str, port: int) -> bool:
     return not port_busy(host, port)
 
 
+def close_leftovers(port: int) -> None:
+    """Older AI IQ 300 processes of this folder and data folder that no longer serve their own port: an app asked to
+    quit before launcher.py ended its process (v1.4.6 and older) kept polling wsl.exe and agy in the background.
+    An app that still serves its port (another port, on purpose) is left alone."""
+    try:
+        import psutil
+    except ImportError:
+        return
+    me = {os.getpid(), os.getppid()}
+    data = str(Path(os.environ.get("AIIQ_DATA") or ROOT / "data").resolve()).lower()
+    for p in psutil.process_iter(["pid", "name", "cmdline", "cwd"]):
+        try:
+            cmd = p.info.get("cmdline") or []
+            if p.pid in me or not any(Path(c).name == "launcher.py" for c in cmd[1:3]):
+                continue
+            if str(Path(p.info.get("cwd") or "").resolve()).lower() != str(ROOT.resolve()).lower():
+                continue
+            env = p.environ()
+            if str(Path(env.get("AIIQ_DATA") or ROOT / "data").resolve()).lower() != data:
+                continue
+            own = int(cmd[cmd.index("--port") + 1]) if "--port" in cmd else 8300
+            tree = [p, *p.children(recursive=True)]  # the venv's python.exe is a shim: the app is its child
+            if any(t.pid in me for t in tree):
+                continue
+            if any(c.laddr and c.laddr.port == own and c.status == psutil.CONN_LISTEN
+                   for t in tree for c in t.net_connections()):
+                continue  # still serving: a real app, not a leftover
+            # Only the app's own Python processes (the shim and the app). What it started stays: the user's tunnel
+            # (cloudflared), Ollama, Docker Desktop and WSL are shared services, not part of the leftover.
+            print(f"  {TXT['old']} (PID {p.pid})", flush=True)
+            for t in tree:
+                if any(Path(c).name == "launcher.py" for c in (t.cmdline() or [])[1:3]):
+                    t.kill()
+        except (psutil.Error, OSError, ValueError, IndexError):
+            continue
+
+
 def write_control(port: int) -> None:
     import json
     import secrets
@@ -207,6 +244,7 @@ def main() -> None:
     if not close_old(args.host, args.port):
         print(f"{C['re']}  {TXT['busy'].format(port=args.port)}{C['r']}", flush=True)
         sys.exit(3)
+    close_leftovers(args.port)
     write_control(args.port)
 
     import uvicorn
@@ -228,8 +266,27 @@ def main() -> None:
     }
     # WebSocket: a ping every 20 s, but 60 s to answer (a busy moment on the server or a tab the browser throttles
     # must not drop the event stream; the app also pings every 15 s and the page reconnects by itself).
-    uvicorn.run("app.main:app", host=args.host, port=args.port, log_level="info", log_config=log_config,
-                ws_ping_interval=20.0, ws_ping_timeout=60.0, timeout_keep_alive=30)
+    code = 0
+    try:
+        uvicorn.run("app.main:app", host=args.host, port=args.port, log_level="info", log_config=log_config,
+                    ws_ping_interval=20.0, ws_ping_timeout=60.0, timeout_keep_alive=30)
+    except KeyboardInterrupt:
+        pass
+    except SystemExit as e:
+        code = e.code if isinstance(e.code, int) else 1
+    except BaseException:  # noqa: BLE001 - shown, then the process still ends below
+        import traceback
+        traceback.print_exc()
+        code = 1
+    # The process ends with the server. Before, threads that never end (the agent bridge, WSL keep-alive) kept an app
+    # that had been asked to quit alive for a day without a port, still running wsl.exe and agy every few seconds
+    # (found 2026-12-17: PID from the 14:39 install still polling at 01:53).
+    for s in (sys.stdout, sys.stderr):
+        try:
+            s.flush()
+        except (OSError, ValueError):
+            pass
+    os._exit(code)
 
 
 if __name__ == "__main__":

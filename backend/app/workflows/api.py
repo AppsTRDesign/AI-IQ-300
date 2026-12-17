@@ -17,7 +17,8 @@ router = APIRouter(prefix="/api/workflows")
 
 
 def _lang() -> str:
-    return load_settings().get("language") or "en"
+    from ..config import ui_lang
+    return ui_lang()
 
 
 def _out(wf: dict) -> dict:

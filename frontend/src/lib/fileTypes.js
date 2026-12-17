@@ -51,7 +51,10 @@ const EXT_CATEGORY = Object.fromEntries(Object.entries(CATEGORY).flatMap(([c, ex
 export const fileCategory = (name = "") => EXT_CATEGORY[name.split(".").pop().toLowerCase()] || "other";
 export const CATEGORIES = ["code", "image", "document", "sheet", "data", "media", "archive", "other"];
 const TEXT_EXT = new Set([...CATEGORY.code, ...CATEGORY.data, "md", "txt", "csv", "svg", "gitignore", "gitkeep", "htaccess"]);
-export const isTextFile = (name = "") => TEXT_EXT.has(name.split(".").pop().toLowerCase()) || !name.includes(".");
+// SQLite databases (and their -wal / -shm side files) open in the SQLite editor, never as text (2026-12-17: a .db
+// opened in the code editor as NUL characters).
+export const isSqlite = (name = "") => /\.(db|sqlite3?|db3|s3db)(-wal|-shm|-journal)?$/i.test(name);
+export const isTextFile = (name = "") => !isSqlite(name) && (TEXT_EXT.has(name.split(".").pop().toLowerCase()) || !name.includes("."));
 
 // Documents with an in-app preview (components/DocPreview.jsx).
 const DOC_KINDS = { xlsx: "sheet", xls: "sheet", ods: "sheet", docx: "word", pdf: "pdf", pptx: "slides" };

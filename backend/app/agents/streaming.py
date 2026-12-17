@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import sys
 import time
 
 from .. import netwatch, tokens
@@ -27,6 +28,16 @@ from .continuity import _drop_partial_file, _file_loop_check, _persist_partial  
 
 
 TOOL_NAMES = TOOLS.keys()  # also recognized when a model writes a tool as its own tag
+
+
+# Cross-turn reasoning repetition (see handle): probe length, how much of each earlier turn is kept, how many turns.
+XTURN_PROBE = 600
+XTURN_KEEP = 20000
+XTURN_TURNS = 8
+
+
+def _ws(text: str) -> str:
+    return " ".join(text.split())
 
 
 PREP_NAME = re.compile(r'<function\s*=\s*["\']?([\w.-]+)|<tool\s+name="([\w.-]+)"|"name"\s*:\s*"([\w.-]+)"')
@@ -179,11 +190,31 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                 # again and again, "you think too much" from the user). The plan so far is carried over and the
                 # next request goes without reasoning, so the model acts on it now.
                 run.overthought += 1
+                run.__dict__["think_cut"] = True  # the carried reasoning is told apart from a plan cut by a drop
                 _step(run, "note", "loop", "done", ui_text(
                     opts.get("lang") or load_settings().get("language") or "en", "ai_note_overthink",
-                    "The model reasoned for a very long time without acting; its plan so far was kept and it is asked "
-                    "to act on it now."))
+                    "The model reasoned for a very long time without acting, going in circles; it was stopped and asked "
+                    "to read the files it relies on from disk, then act."))
                 raise ProviderError("looping", "very long reasoning without an action; continuing from its plan")
+            past = run.__dict__.get("past_thinking")
+            if (past and not tags and not calls and out["think_len"] >= 2 * XTURN_PROBE
+                    and out["think_len"] - out.get("xturn_at", 0) >= XTURN_PROBE
+                    and run.__dict__.get("xturn_cuts", 0) < 4):
+                # The same reasoning as an earlier turn of this task, word for word (live factory run 2026-12-17:
+                # turn 140 repeated turn 132's 9,000 characters about a "bug" that was its own seed data). Each turn
+                # alone was no loop, so nothing cut it until the length limit. 600 identical characters are never a
+                # new thought: the turn is cut now, as a reasoning loop.
+                out["xturn_at"] = out["think_len"]
+                probe = _ws("".join(thinking)[-XTURN_PROBE:])
+                if len(probe) >= XTURN_PROBE // 2 and any(probe in p for p in past):
+                    run.__dict__["xturn_cuts"] = run.__dict__.get("xturn_cuts", 0) + 1
+                    run.overthought += 1
+                    run.__dict__["think_cut"] = True
+                    _step(run, "note", "loop", "done", ui_text(
+                        opts.get("lang") or load_settings().get("language") or "en", "ai_note_overthink",
+                        "The model reasoned for a very long time without acting, going in circles; it was stopped and "
+                        "asked to read the files it relies on from disk, then act."))
+                    raise ProviderError("looping", "the same reasoning as an earlier turn; continuing from the files")
             think_span[1] = time.monotonic()
             think_span[0] = think_span[0] or think_span[1]
             # At most 4 updates a second: joining the whole reasoning and sending 6 KB on every token made long
@@ -606,6 +637,13 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
         end_thinking()
         # Kept for a retry if this turn broke off (see _carry_thinking): the plan is not thought out a second time.
         run.last_thinking = "".join(thinking)
+        broke_off = sys.exc_info()[1]
+        # for the cross-turn repetition check (see handle): turns that came through or that the app cut as a loop.
+        # Not a turn a connection drop broke: its retry is the same request and may start with the same words.
+        if len(run.last_thinking) >= XTURN_PROBE and (broke_off is None or getattr(broke_off, "code", "") == "looping"):
+            past = run.__dict__.setdefault("past_thinking", [])
+            past.append(_ws(run.last_thinking[-XTURN_KEEP:]))
+            del past[:-XTURN_TURNS]
         run.think_secs = (think_span[1] - think_span[0]) if think_span[0] else 0.0
     return after_calls_cut(raw, gen.get("raw_at_call")), tags, calls
 

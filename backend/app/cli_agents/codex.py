@@ -17,7 +17,7 @@ import tomllib
 import uuid
 from pathlib import Path
 
-from .base import CliAgent
+from .base import CliAgent, quiet_exit
 
 
 def codex_home() -> Path:
@@ -198,6 +198,8 @@ class Codex(CliAgent):
                 cmd = str(it.get("command") or "")
                 status = "running" if not done else ("done" if (it.get("exit_code") in (0, None)
                                                                  and it.get("status") != "failed") else "error")
+                if status == "error" and quiet_exit(it.get("exit_code"), str(it.get("aggregated_output") or "")):
+                    status = "done"  # PowerShell's $? after a silenced "not found": the output is the answer
                 turn.step(key, TOOL_TITLES["run"], cmd, status, str(it.get("aggregated_output") or ""),
                           {"tool": "run", "args": {"command": cmd[:2000]}, "command": cmd,
                            "output": str(it.get("aggregated_output") or "")[:4000],
@@ -212,10 +214,19 @@ class Codex(CliAgent):
                     except ValueError:
                         rel = path
                     k = ch.get("kind") or "update"
+                    extra = {}
+                    if done and k == "add":  # a new file: "A" and its lines on the live card, not "M +0 −0" (2026-12-16)
+                        try:
+                            full = Path(path) if Path(path).is_absolute() else turn.ctx.root / path
+                            text = full.read_text(encoding="utf-8", errors="replace") if full.stat().st_size < 4_000_000 else ""
+                            extra = {"created": True, "added": text.count("\n") + (1 if text and not text.endswith("\n") else 0),
+                                     "removed": 0}
+                        except OSError:
+                            extra = {"created": True}
                     turn.step(f"{key}:{i}", TOOL_TITLES["write_file" if k == "add" else "delete_file" if k == "delete"
                                                     else "edit_file"], rel, "done" if done else "running", "",
                               {"tool": "write_file" if k == "add" else "delete_file" if k == "delete" else "edit_file",
-                               "path": rel, "args": {"path": rel}, "native": "file_change"})
+                               "path": rel, "args": {"path": rel}, "native": "file_change", **extra})
                     if done and rel not in turn.ctx.files_changed:
                         turn.ctx.files_changed.append(rel)
             elif kind == "mcp_tool_call":
@@ -227,7 +238,7 @@ class Codex(CliAgent):
             elif kind == "web_search":
                 turn.step(key, "search", str(it.get("query") or "web"), "done" if done else "running", "",
                           {"tool": "web_search"})
-            elif kind == "todo_list" and done:
+            elif kind == "todo_list" and done and not turn.run.factory:  # the factory's stages stay the list
                 turn.run.todos = [{"content": str(x.get("text") or ""), "status": "completed" if x.get("completed")
                                    else "pending"} for x in it.get("items") or []]
                 _emit(turn.run, "todos", todos=turn.run.todos)

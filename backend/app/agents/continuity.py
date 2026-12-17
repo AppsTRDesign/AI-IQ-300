@@ -505,11 +505,37 @@ THINK_CARRY = "[App note: your reasoning before the break]"
 CARRY_MAX = 14000  # characters of carried reasoning (the start of the plan + its latest part)
 
 
+FILE_TOOLS = {"write_file", "edit_file", "append_file", "read_file", "make_doc", "delete_file", "move_file"}
+
+
+def _named_files(run: "Run", text: str, limit: int = 8) -> list[str]:
+    """The task's files (from its own steps) that the reasoning names - by path or by file name."""
+    seen: dict[str, None] = {}
+    for st in getattr(run, "steps", []) or []:
+        d = st.get("data") or {}
+        if d.get("tool") in FILE_TOOLS:
+            p = str(d.get("path") or (d.get("args") or {}).get("path") or "").replace("\\", "/").strip()
+            if p and ".session/" not in p:
+                seen.pop(p, None)
+                seen[p] = None
+    low = text.lower()
+    out = []
+    for p in reversed(list(seen)):  # the latest-touched first
+        name = p.rsplit("/", 1)[-1].lower()
+        if (p.lower() in low or (len(name) > 3 and re.search(r"(?<![\w.-])" + re.escape(name) + r"(?![\w-])", low))) \
+                and p not in out:
+            out.append(p)
+        if len(out) >= limit:
+            break
+    return out
+
+
 def _carry_thinking(run: "Run", messages: list[dict]) -> bool:
     """A turn broke off (provider pause, timeout, drop, model switch) after the model had reasoned, often for minutes
     on a slow cloud model. That reasoning used to be thrown away, and every retry thought the whole task through again
     (18 minutes in "thinking" after a few drops). It goes into the next request instead, as the model's own plan, and
     that request is sent without reasoning where the provider allows it (run.no_think), so the model acts on it."""
+    cut = run.__dict__.pop("think_cut", False)  # set by streaming when the app itself ended a reasoning loop
     new = (run.last_thinking or "").strip()
     old = run.carry_thinking
     if len(new) < 400:
@@ -525,12 +551,30 @@ def _carry_thinking(run: "Run", messages: list[dict]) -> bool:
         text = text[:3500] + "\n[...]\n" + text[-(CARRY_MAX - 3500):]
     run.carry_thinking = text
     secs = int(run.think_secs or 0)
-    note = (f"{THINK_CARRY} The request broke off (provider pause / timeout / drop) after you had already reasoned"
-            + (f" for about {secs // 60} min {secs % 60} s" if secs >= 30 else "") + ". That reasoning is below: it is "
-            "your own plan and still valid, and every step above it is done and kept. Do NOT think the task through "
-            "again and do not start over. Act on it now: make the tool call(s) it leads to, continuing from the first "
-            "step that is not done yet (if it stopped mid-thought, finish that thought in a sentence or two, then act)."
-            f"\n<previous_reasoning>\n{text}\n</previous_reasoning>")
+    took = f" for about {secs // 60} min {secs % 60} s" if secs >= 30 else ""
+    if cut:
+        # The app cut the reasoning because it went on without an action - mostly the same question weighed again and
+        # again. Carried as "your plan, still valid" (below), its wrong beliefs became the next turn's facts: a live
+        # App Factory run (2026-12-17) recalled its own seed.sql as having no loans (it had two), reasoned twice about
+        # a phantom bug, and changed a test to fit. What it says about files is memory; the disk decides.
+        named = _named_files(run, text)
+        run.__dict__["carry_cut"] = True  # carried for the next turn only (orchestrator: shortened once acted on)
+        note = (f"{THINK_CARRY} You reasoned{took} without acting, and it went in circles, so the app stopped it. "
+                "It is below for reference only - NOT a verified plan: what it says about the contents of files comes "
+                "from memory and may be wrong or outdated (files changed since; earlier file bodies are shortened in "
+                "this conversation). Do not reason it through again. Next: "
+                + (f"read the parts it relies on from disk - {', '.join(named)} - (read_file with lines=, or "
+                   "search_code for the exact text, e.g. an error message) " if named else
+                   "check the facts it relies on from disk (read_file / search_code for the exact text) ")
+                + "in one batch, then decide from what the files really say and make the tool call that follows."
+                f"\n<previous_reasoning>\n{text}\n</previous_reasoning>")
+    else:
+        note = (f"{THINK_CARRY} The request broke off (provider pause / timeout / drop) after you had already reasoned"
+                + took + ". That reasoning is below: it is "
+                "your own plan and still valid, and every step above it is done and kept. Do NOT think the task through "
+                "again and do not start over. Act on it now: make the tool call(s) it leads to, continuing from the first "
+                "step that is not done yet (if it stopped mid-thought, finish that thought in a sentence or two, then act)."
+                f"\n<previous_reasoning>\n{text}\n</previous_reasoning>")
     messages[:] = [m for m in messages if not str(m.get("content") or "").startswith(THINK_CARRY)]
     at = len(messages)
     if at >= 2 and str(messages[-1].get("content") or "").startswith(CUT_TAGS):
@@ -586,9 +630,17 @@ def _ledger(run: "Run") -> str:
             for t in run.todos))
     if not lines:
         return ""
+    todo_rule = (" To-do items: [x] done, [>] the current one, [ ] still open - an open item is NOT done." if run.todos
+                 else "")
+    if not (run.carried_calls or files or reads or cmds or looks):
+        # Only the to-do list: "All of this is DONE" over a list of open stages (live factory run 2026-12-17, the
+        # first break of the task) made the model puzzle over an "empty folder although everything is done".
+        return (f"{RECORD_TAG}\nNothing has been written, run or looked up in this task yet.\n" + "\n".join(lines)[:3500]
+                + todo_rule + " Start with the current item.")
     # "Do not read any of it again" made models invent file contents after a break: the earlier read was no longer in
     # the (trimmed or handed-over) conversation and reading was forbidden, so they edited from memory and failed.
-    return (f"{RECORD_TAG}\n" + "\n".join(lines)[:3500] + "\nAll of this is DONE and stays valid. Do not write, run or "
+    return (f"{RECORD_TAG}\n" + "\n".join(lines)[:3500] + "\nThe files, reads, commands and lookups listed are DONE and "
+            "stay valid." + todo_rule + " Do not write, run or "
             "look up any of it again; change a written file only with edit_file. A file whose content is not in this "
             "conversation any more is read again before you change or describe it (never from memory). Go on with the "
             "first step that is not done yet.")

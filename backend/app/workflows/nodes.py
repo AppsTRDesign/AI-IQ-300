@@ -15,6 +15,8 @@ Templates: {{node_id}} or {{node_id.output}} is the text a node produced, {{node
 sender), {{trigger.name}}, {{trigger.channel}} and {{trigger.chat}}."""
 from __future__ import annotations
 
+from ..config import ui_lang
+
 import json
 import re
 from collections import deque
@@ -49,8 +51,9 @@ class Say:
 
 
 def ui_lang() -> str:
-    from ..config import load_settings
-    return load_settings().get("language") or "en"
+    """The language of the request being served (X-AIIQ-Lang), else the saved setting (config.ui_lang)."""
+    from ..config import ui_lang as request_lang
+    return request_lang() or "en"
 
 # Tools that only make sense inside an agent's conversation (its to-do list, its tool groups, its team, a hand-off
 # to the user in the browser): not offered as workflow nodes.

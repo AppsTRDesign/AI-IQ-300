@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .. import policy
 from .browser import AGENT, BrowserError, _keys, host_of, is_local, is_named_test_host, loose
-from .registry import S, ToolResult, _network_gate, _path, _rel, clip, gate, tool
+from .registry import S, ToolResult, _network_gate, _path, _rel, clip, gate, keep_shot, tool
 
 def is_browser_tool(name) -> bool:
     """A tool that drives the agent's browser, whichever engine runs it: the built-in tools and Playwright MCP's own
@@ -770,7 +770,7 @@ async def _screenshot(ctx, args):
     seen = await describe_for(ctx.model, target, ctx.goal)
     return (f"saved {out} ({size[0]}x{size[1]}px) of {page.url}. The image is shown to the user in the chat."
             + (f"\nThe vision model {seen[0]} looked at it:\n{seen[1]}" if seen else ""),
-            {"path": out, "screenshot": out, "url": page.url, "title": await page.title(), "size": size})
+            {"path": out, "screenshot": keep_shot(ctx, target), "url": page.url, "title": await page.title(), "size": size})
 
 
 # Runs the model's function and turns what cannot travel as JSON into something readable: undefined (was "null" -

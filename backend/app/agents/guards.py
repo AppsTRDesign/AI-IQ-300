@@ -122,6 +122,7 @@ def failure_signature(failure: str) -> str:
 
 
 _UNIT = re.compile(r"[^\n.!?]{25,}[.!?]?")
+_FENCED = re.compile(r"```.*?```", re.S)
 
 
 def _loop_cut(text: str) -> str | None:
@@ -130,6 +131,20 @@ def _loop_cut(text: str) -> str | None:
     if len(text) < 400 or text.count("```") % 2:
         return _babble_cut(text)
     tail = text[-4000:]
+    # Code in CLOSED fences is left alone too (2026-12-17, live factory run): a schema drafted in the reasoning has
+    # "id INTEGER PRIMARY KEY AUTOINCREMENT," once per table - four tables were taken for a loop and the turn was cut
+    # at the second table, three times in the first minutes of the task. Only an open fence was skipped before.
+    if text.count("```", 0, len(text) - len(tail)) % 2:
+        tail = "```" + tail  # the tail starts inside a code block
+    blocks: dict[str, int] = {}
+    for b in _FENCED.findall(text[-12000:]):  # the SAME whole code block again and again is a loop all the same
+        if len(b) >= 200:
+            blocks[b] = blocks.get(b, 0) + 1
+            if blocks[b] >= 3:
+                first = text.find(b)
+                second = text.find(b, first + len(b))
+                return text[:second].rstrip() if second > 0 else None
+    tail = _FENCED.sub("\n", tail)
     counts: dict[str, int] = {}
     for m in _UNIT.finditer(tail):
         s = m.group(0).strip()

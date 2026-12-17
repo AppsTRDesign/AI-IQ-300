@@ -4,9 +4,12 @@ let translate = null;
 export const setErrorTranslator = (fn) => { translate = fn; };
 
 async function req(method, url, body, isForm) {
+  // The tab's own language: side calls (workflow drafts, templates) answer in it, not in whatever language another
+  // open tab last saved to the shared settings (2026-12-16: an English draft came out in Turkish).
+  const lang = document.documentElement.lang || "";
   const res = await fetch(url, {
     method,
-    headers: body && !isForm ? { "Content-Type": "application/json" } : undefined,
+    headers: { ...(body && !isForm ? { "Content-Type": "application/json" } : {}), ...(lang ? { "X-AIIQ-Lang": lang } : {}) },
     body: body ? (isForm ? body : JSON.stringify(body)) : undefined,
   });
   if (!res.ok) {

@@ -314,9 +314,15 @@ async def tunnel_start(renew: bool = False) -> None:
         return
     S.tunnel_error = ""
     kw = {"creationflags": 0x08000000} if sys.platform == "win32" else {}
+    argv = ["tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{S.port}"]
+    from . import childguard
+    # Tunnels an earlier run of the app left (it ended without its shutdown: window closed, closed by a newer start,
+    # a crash): three of them were alive for one app on 2026-12-17. Only this exact command, only with no live parent.
+    if stale := await asyncio.to_thread(childguard.orphans, Path(exe).name, argv):
+        await asyncio.to_thread(childguard.end, stale)
     S.tunnel = await asyncio.create_subprocess_exec(
-        exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{S.port}",
-        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE, **kw)
+        exe, *argv, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE, **kw)
+    childguard.tie(S.tunnel.pid)  # ends with the app however the app ends (Windows job object)
 
     proc = S.tunnel
 

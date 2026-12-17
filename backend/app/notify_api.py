@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from . import keepawake, notifier
 from .config import load_settings, save_settings, set_secret
+from .config import ui_lang
 
 router = APIRouter(prefix="/api/notify")
 SECRET_NAMES = ("notify_telegram_token", "notify_discord_webhook", "notify_sms_key", "notify_sms_secret",
@@ -76,7 +77,7 @@ class TestIn(BaseModel):
 async def test(body: TestIn):
     if body.channel not in notifier.CHANNELS:
         raise HTTPException(400, "Unknown channel")
-    tr = (load_settings().get("language") or "en") == "tr"
+    tr = (ui_lang() or "en") == "tr"
     res = await notifier.send(body.title or ("AI IQ 300 deneme bildirimi" if tr else "AI IQ 300 test notification"),
                               body.text or ("Bu kanal çalışıyor." if tr else "This channel works."), [body.channel])
     return {"channel": body.channel, "result": res.get(body.channel, "")}

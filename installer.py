@@ -581,7 +581,10 @@ def sh(ui: UI, argv: list[str], *, cwd: Path = ROOT, total_lines: int = 0, count
     try:
         p = subprocess.Popen(argv, cwd=str(cwd), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              stdin=subprocess.DEVNULL,
-                             env={**os.environ, **NET_ENV, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", **(env or {})})
+                             # PIP_CONSTRAINT=<empty file>: the app's own updates are not held by the version lock
+                             # the app puts on its .venv for agents' pip runs (backend/app/venvlock.py)
+                             env={**os.environ, **NET_ENV, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1",
+                                  "PIP_CONSTRAINT": os.devnull, **(env or {})})
     except OSError as e:
         ui.line(f"{argv[0]}: {e}")
         ui.err = str(e)

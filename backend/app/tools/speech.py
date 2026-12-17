@@ -21,6 +21,8 @@ def _stamp(t: float, comma: bool = True) -> str:
 
 
 def _transcribe(path: Path, size: str, lang: str | None, minutes: float) -> tuple[list[tuple[float, float, str]], str]:
+    from ..config import hf_env
+    hf_env()  # the model downloads from Hugging Face on first use: quiet, signed in when a key is saved
     from faster_whisper import WhisperModel
     size = size if size in SIZES else "base"
     model = _MODELS.get(size) or WhisperModel(size, device="cpu", compute_type="int8")

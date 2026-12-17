@@ -4,8 +4,18 @@ from __future__ import annotations
 import json
 import os
 import threading
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
+
+# The language of the tab that sent the current request (X-AIIQ-Lang, set in main.py's middleware): side calls answer
+# in it; settings["language"] is only the default (it follows whichever tab saved last).
+REQUEST_LANG: ContextVar[str] = ContextVar("aiiq_request_lang", default="")
+
+
+def ui_lang(settings: dict | None = None) -> str:
+    """The requesting tab's language, else the saved one, else English."""
+    return REQUEST_LANG.get() or (settings if settings is not None else load_settings()).get("language") or "en"
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = Path(os.environ.get("AIIQ_DATA") or ROOT / "data")  # AIIQ_DATA: separate data dir (tests)
@@ -247,6 +257,35 @@ def set_secret(name: str, value: str | None) -> None:
         else:
             data.pop(name, None)
         atomic_write(SECRETS_FILE, json.dumps(data, indent=2))
+
+
+_HF_SET: str | None = None  # the HF_TOKEN this process set from the saved key (not one the user exported)
+
+
+def hf_env() -> None:
+    """Hugging Face downloads (speech-to-text model, voice packs): no symlink warning (Windows without Developer Mode
+    caches without symlinks, which works), no telemetry, and the user's Hugging Face key, when one is saved, as
+    HF_TOKEN of this process (signed-in downloads, higher rate limits). Without a key the "unauthenticated requests"
+    warning is not printed (2026-12-17: both warnings filled the console on the first voice input). A token or a
+    setting the user put in the environment wins. Child processes (voice pack workers) inherit it."""
+    os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+    os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+    global _HF_SET
+    key = get_secret("huggingface_api_key")
+    if _HF_SET and os.environ.get("HF_TOKEN") == _HF_SET and key != _HF_SET:  # the key was changed or removed
+        os.environ.pop("HF_TOKEN", None)
+        _HF_SET = None
+    if key and not os.environ.get("HF_TOKEN"):
+        os.environ["HF_TOKEN"] = _HF_SET = key
+    if not os.environ.get("HF_TOKEN"):
+        os.environ.setdefault("HF_HUB_VERBOSITY", "error")
+        try:  # already imported: its logger read the verbosity at import time
+            import sys
+            if "huggingface_hub" in sys.modules:
+                from huggingface_hub.utils import logging as hf_logging
+                hf_logging.set_verbosity_error()
+        except Exception:  # noqa: BLE001 - an old huggingface_hub
+            pass
 
 
 def secret_status() -> dict[str, bool]:

@@ -144,14 +144,56 @@ async def _openai(c: httpx.AsyncClient, prompt: str, w: int, h: int, seed: int |
     return _b64_json("openai", r, lambda d: d["data"][0]["b64_json"])
 
 
+_HF_ROUTES: dict[str, tuple[float, str, str]] = {}  # model -> (when, provider, provider's model id)
+
+
+async def _hf_route(c: httpx.AsyncClient, model: str, key: str) -> tuple[str, str]:
+    """Which Inference Provider serves the model now. 2026-12-16: FLUX.1-schnell left HF's own hf-inference ("HTTP 410:
+    deprecated ... by provider hf-inference"), so every test said "Service did not answer"; it is live on fal-ai.
+    The model page's provider mapping says where it runs (kept an hour)."""
+    import time as _t
+    if (hit := _HF_ROUTES.get(model)) and _t.time() - hit[0] < 3600:
+        return hit[1], hit[2]
+    provider, pid = "hf-inference", model
+    try:
+        r = await c.get(f"https://huggingface.co/api/models/{model}", params={"expand[]": "inferenceProviderMapping"},
+                        headers={"Authorization": f"Bearer {key}"} if key else {}, timeout=20)
+        live = {p: v for p, v in ((r.json() or {}).get("inferenceProviderMapping") or {}).items()
+                if isinstance(v, dict) and v.get("status") == "live" and v.get("task", "text-to-image") == "text-to-image"}
+        for p in ("hf-inference", "fal-ai"):  # the two whose request shapes are written below
+            if p in live:
+                provider, pid = p, live[p].get("providerId") or model
+                break
+    except (httpx.HTTPError, ValueError, AttributeError):
+        pass
+    _HF_ROUTES[model] = (_t.time(), provider, pid)
+    return provider, pid
+
+
 async def _huggingface(c: httpx.AsyncClient, prompt: str, w: int, h: int, seed: int | None) -> bytes:
     key = get_secret("huggingface_api_key") or ""
+    model = await _model("huggingface") or HF_MODEL
+    provider, pid = await _hf_route(c, model, key)
+    auth = {"Authorization": f"Bearer {key}"}
+    if provider == "fal-ai":  # fal's own body through HF's router (billed to the HF account)
+        body = {"prompt": prompt, "image_size": {"width": min(w, 1440), "height": min(h, 1440)}, "sync_mode": True}
+        if seed is not None:
+            body["seed"] = seed
+        r = await c.post(f"https://router.huggingface.co/fal-ai/{pid}", headers=auth, json=body)
+        services.check("huggingface", r)
+        try:
+            url = r.json()["images"][0]["url"]
+        except (KeyError, IndexError, TypeError, ValueError):
+            raise ServiceError(f"no picture in the answer: {r.text[:120]}") from None
+        if url.startswith("data:"):
+            return base64.b64decode(url.split(",", 1)[1])
+        img = await c.get(url)
+        return _image_bytes("huggingface", img)
     params = {"width": min(w, 1440), "height": min(h, 1440)}
     if seed is not None:
         params["seed"] = seed
-    r = await c.post(f"https://router.huggingface.co/hf-inference/models/{await _model('huggingface') or HF_MODEL}",
-                     headers={"Authorization": f"Bearer {key}", "Accept": "image/png"},
-                     json={"inputs": prompt, "parameters": params})
+    r = await c.post(f"https://router.huggingface.co/hf-inference/models/{pid}",
+                     headers={**auth, "Accept": "image/png"}, json={"inputs": prompt, "parameters": params})
     return _image_bytes("huggingface", r)
 
 

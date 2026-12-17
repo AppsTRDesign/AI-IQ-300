@@ -18,6 +18,17 @@ from pathlib import Path
 
 EFFORT_LEVELS = ("minimal", "low", "medium", "high", "xhigh", "max", "ultra")  # the ones the effort menu names
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0  # child processes without a console window on Windows
+# A PowerShell error record in a command's output: the command really failed (e.g. "'rg' is not recognized").
+PS_ERROR = ("error", "exception", "fail", "traceback", "not recognized", "cannot", "not found", "denied", "invalid",
+            "hata", "başarısız", "assert")  # any of these keeps the step an error: a real failure is never hidden
+
+
+def quiet_exit(code, output: str) -> bool:
+    """Exit 1 with output and no error record: PowerShell sets $? false when a command silenced with
+    -ErrorAction SilentlyContinue found nothing (2026-12-16: `Get-Content AIIQ.md; Get-Command node,python
+    -ErrorAction SilentlyContinue` printed everything and was shown as "Command failed"). Such a step is done."""
+    out = (output or "").strip()
+    return os.name == "nt" and code == 1 and bool(out) and not any(e.lower() in out.lower() for e in PS_ERROR)
 
 
 class CliAgent:

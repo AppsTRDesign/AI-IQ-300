@@ -20,6 +20,7 @@ from pathlib import Path
 
 from .. import approvals
 from ..config import load_settings
+from ..config import ui_lang
 from ..events import bus
 from . import nodes as N
 from . import store
@@ -277,7 +278,7 @@ async def _ai(p: dict, cancel: asyncio.Event) -> dict:
     if not mid:
         raise ValueError(N.Say(N.ui_lang())("no_model", "No model is set up: choose one in the step or in Settings > "
                                             "Models."))
-    lang = load_settings().get("language") or "en"
+    lang = ui_lang() or "en"
     system = str(p.get("system") or "").strip() or (
         "You are one step of an automated workflow. Do exactly the task and answer with the result only: no "
         "introduction, no questions back, no offers of more help. Write in " + N.lang_name(lang)
@@ -324,7 +325,7 @@ async def _tool(wf: dict, node: dict, p: dict, root: Path, run: dict, cancel: as
     ctx = ToolContext(run_id=_ctx_run_id(run["id"]), root=root, mode=wf.get("permission_mode") or "auto",
                       cancel=cancel, session_dir=session, owner=f"workflow:{wf['id']}",
                       step=lambda kind, data: steps.append({"kind": kind, **({"data": data} if data else {})}),
-                      lang=load_settings().get("language") or "en", goal=f"Workflow '{wf['name']}', step "
+                      lang=ui_lang() or "en", goal=f"Workflow '{wf['name']}', step "
                       f"'{node.get('label') or node['id']}'", agent="workflow")
     res = await spec.fn(ctx, args, body)
     if cancel.is_set():

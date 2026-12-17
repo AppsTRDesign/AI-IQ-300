@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from ..config import load_settings
+from ..config import ui_lang
 from . import catalog, engines, studio
 
 SENT = re.compile(r"(?<=[.!?…:;])\s+|\n+")
@@ -257,7 +258,7 @@ async def render(text: str, target: Path, voice: str = "", lang: str = "", gende
     text = (text or "").strip()
     if not re.search(r"\w", text):
         raise engines.VoiceError("nothing to read")
-    lang = (lang or (lang_of(voice) if voice else "") or load_settings().get("language") or "tr")[:2].lower()
+    lang = (lang or (lang_of(voice) if voice else "") or ui_lang() or "tr")[:2].lower()
     from . import emotion as _emo
     opts = {"rate": float(rate or cfg["rate"]), "emotion": float(cfg["emotion"] if emotion is None else emotion),
             "pause": float(cfg["pause"] if pause is None else pause), "lang": lang, "_chains": {},

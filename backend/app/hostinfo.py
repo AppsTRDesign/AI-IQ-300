@@ -192,7 +192,9 @@ def os_line() -> str:
 
 
 PY_READY = ("python-docx, python-pptx, openpyxl, reportlab, Pillow, numpy, matplotlib, httpx, playwright, "
-            "markdown-it, edge-tts, faster-whisper; any `pip install` always goes into this app Python (.venv). A "
+            "markdown-it, edge-tts, faster-whisper; any `pip install` always goes into this app Python (.venv): it "
+            "may add packages but never change the app's own (a version-lock error there means: make a project venv "
+            "with `python -m venv .venv` and install into it). A "
             "project with its own venv (or a requirements.txt / pyproject that asks for one) uses THAT venv for "
             "everything: first list what it already has with `<venv>/Scripts/python -m pip list --format=json` "
             "(bin/python on macOS/Linux), install only what is missing with `<venv>/Scripts/python -m pip install ...`, "

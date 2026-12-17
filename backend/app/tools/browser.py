@@ -19,6 +19,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from ..config import DATA_DIR, load_settings
+from ..config import ui_lang
 
 PROFILE_DIR = DATA_DIR / "browser-profile"
 IDLE = 900  # seconds without use before the window closes (the profile stays)
@@ -520,7 +521,7 @@ class BrowserAgent:
                                        or not cfg.get("visible", True) or no_display)
         PROFILE_DIR.mkdir(parents=True, exist_ok=True)
         self.pw = await async_playwright().start()
-        lang = "tr-TR" if (load_settings().get("language") or "tr") == "tr" else "en-US"
+        lang = "tr-TR" if (ui_lang() or "tr") == "tr" else "en-US"
         kw = dict(user_data_dir=str(PROFILE_DIR), headless=self.headless, locale=lang, accept_downloads=True)
         channel = self.channel if self.channel in ("chrome", "msedge") else ("chromium" if self.headless else "")
         accept_lang = "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7" if lang == "tr-TR" else "en-US,en;q=0.9,tr;q=0.6"

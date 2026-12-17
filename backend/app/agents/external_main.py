@@ -11,6 +11,7 @@ The normal model loop (orchestrator.execute) is never entered for these ids, and
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 import os
 import re
@@ -117,6 +118,29 @@ async def compress(session: dict, model_id: str) -> dict:
     return res
 
 
+@functools.lru_cache(maxsize=1)
+def _env_line() -> str:
+    """This computer as the CLI meets it (2026-12-16: every Codex task began with `rg --files`, which is not on this
+    PATH, and inline Python inside PowerShell lost `$env:TEMP`; the first one or two commands of each task failed).
+    Fixed per machine, so it stays in the program's prompt cache."""
+    import platform
+    import shutil
+    win = os.name == "nt"
+    shell = ("Windows PowerShell 5.1 (no && or ||, use ; and if ($?); no bash or cmd syntax)" if win
+             else (os.environ.get("SHELL") or "sh").rsplit("/", 1)[-1])
+    have = [n for n in ("python", "node", "npm", "git", "gh", "php", "java", "docker", "wsl") if shutil.which(n)]
+    missing = [n for n in ("rg", "grep", "sed", "jq") if not shutil.which(n)]
+    search = ("Get-ChildItem -Recurse / Select-String" if win else "find / grep") + " or your own file tools"
+    return (f" This computer: {platform.system()} {platform.release()}; shell commands run in {shell} unless your own "
+            f"tool says otherwise. On PATH: {', '.join(have) or 'none of the usual tools'}."
+            + (f" Not installed: {', '.join(missing)} - search with {search}." if missing else "")
+            + " Stay inside the working folder: do not read or list the app's own folders or other projects. Put "
+              "temporary files in .tmp/ inside it. Python longer than one line: write it to a .py file and run that "
+              "file (inline code inside a shell loses $ variables and quotes). Word / PDF / Excel / PowerPoint: "
+              "make_doc and the docs skill, not your own document skills or libraries; its result already lists "
+              "pages, slides and sheets, so no extra check script is needed.")
+
+
 def _system(lang: str, root: Path, agent: str, mode: str = "") -> str:
     # Antigravity in print mode cannot ask for a permission: outside Full access its own command tool is refused
     # ("auto-denied", the turn then ended with an empty answer, 2026-12-15). The app's run tool asks through the app.
@@ -130,7 +154,7 @@ def _system(lang: str, root: Path, agent: str, mode: str = "") -> str:
             "images, web research, maps, speech, the user's MCP services (mcp), memory (remember / recall), the chat's "
             "task list (todo, for work of several steps), skills (use_skill), servers in the Processes panel (start / "
             "process), the model pool and teams, other coding agents (external_agent). Call them only when the task "
-            "needs them; the user sees each call." + agy_run + CLI_RULES)
+            "needs them; the user sees each call." + _env_line() + agy_run + CLI_RULES)
 
 
 # The app's own rules for documents, sources and files, short and fixed (2026-12-15): a report made by Claude Code had
@@ -150,6 +174,16 @@ CLI_RULES = (
     "where it is) before saying it is done; stop when the task is done. (6) Several independent sub-tasks for other "
     "agents (external_agent): start each with wait=false so they run at the same time, then wait for each with "
     "process id=ID wait=600; give each only the context its own task needs.")
+
+
+LIMIT_REPLY = re.compile(r"(you'?ve |you have )?(hit|reached) your (\d+-hour |weekly |daily |usage )?limit|out of usage "
+                         r"credits|usage limit (reached|exceeded)|quota (exceeded|exhausted)", re.I)
+
+FACTORY_CLI_NOTE = (
+    "\n[For you here: the eight stages above are the app's to-do list, shown to the user as the factory card. Move "
+    f"through them only with the '{agent_bridge.SERVER}' MCP server's todo tool (advance=true when a stage's "
+    "deliverable exists, in the same reply as the next stage's first call). Do not keep a separate plan or to-do list "
+    "of your own and do not retype the list. wsl_env, team, browser_check and start are tools of the same server.]")
 
 
 def _context(session: dict, project: dict | None, root: Path, user_text: str, first: bool,
@@ -493,6 +527,24 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
     turn = _Turn(run, ctx, agent, lang)
     turn.model_id = model_id
     _emit(run, "started", model=model_id, mode=mode, app_event=bool(opts.get("app_event")))
+    # App Factory (+ menu) for a CLI main model too (2026-12-16: the choice was ignored here, so Codex / Claude Code ran
+    # a plain task with their own 3-item list and no factory card). The eight stages are the task's list from the
+    # start; the CLI moves through them with the app's todo tool, and its own plan no longer replaces the list.
+    factory_note = ""
+    if opts.get("factory_mode"):
+        from . import factory
+        run.factory = True
+        run.todos = factory.todos(lambda k, fb: ui_text(lang, k, fb))
+        carried = [dict(t) for t in opts.get("carry_todos") or [] if isinstance(t, dict) and t.get("stage")]
+        if len(carried) == len(run.todos):  # a continuation after a plan limit: the stages keep their states
+            for t in carried:
+                if t.get("status") == "in_progress":
+                    t["status"] = "pending"
+            if nxt := next((t for t in carried if t.get("status") != "completed"), None):
+                nxt["status"] = "in_progress"
+            run.todos = carried
+        _emit(run, "todos", todos=run.todos, factory=True)
+        factory_note = factory.NOTE + FACTORY_CLI_NOTE
     # The same end of a task as the app's own models (2026-12-15): files and pictures made in the task show as cards
     # under the answer, the change review card, the ledger, the trace and memory events. Without these the CLI agents'
     # documents were only a link in the text and the chat's ledger / memory stayed empty.
@@ -549,6 +601,8 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             sigs["wm_sig"] = wsig
         except Exception:  # noqa: BLE001 - a help, never a failure
             pass
+        if factory_note:  # every factory turn, resumed or not: the stages are this task's
+            prompt = f"{prompt}\n\n{factory_note}"
         if not resume:
             from .. import tokens as _tok
             parts = {"project": _tok.count(extra) if extra else 0, "prompt": 0, "summary": 0}
@@ -659,6 +713,11 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         elif not turn.answer.strip() and not run.text.strip() and err_tail:
             # SUCCESS without a word (agy: a refused permission): the program's own reason, not an empty bubble
             status, turn.error = "error", "\n".join(err_tail[-6:])
+        elif LIMIT_REPLY.search(turn.answer[:400]) and len(turn.answer) < 400:
+            # The plan's limit said as the turn's answer (Claude Code: "You've hit your 5-hour limit · resets 6:50pm",
+            # result ok, 2026-12-16): an error with the quota code, so the chat is not titled "Usage Limit Reached"
+            # and the task is not shown as done.
+            status, turn.error = "error", "quota: " + turn.answer.strip()
         if turn.session_id:
             keep = {k: state.get(k) for k in ("fixed", "project", "summary") if resume and state.get(k) is not None}
             if not resume and parts:
@@ -685,6 +744,23 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             _kill(proc)
         if bridge:
             await bridge.stop()
+    try:  # servers the program left running in the task folder: taken in, so the Servers list shows and stops them
+        from ..process_manager import manager as _pm, stray_servers
+        for pid, port, cmd in await asyncio.to_thread(stray_servers, root, float(run.started or 0), _pm.tracked_pids()):
+            _pm.adopt(pid, f"{session['id']}:cli", str(root), cmd, port)
+    except Exception:  # noqa: BLE001 - never breaks the end of a task
+        pass
+    if status == "error" and LIMIT_REPLY.search(f"{turn.error}\n{answer}"):
+        # the plan's limit: the task goes on by itself when it resets (same model, same CLI session, the factory's
+        # stages kept), instead of waiting for the user to remember and type "continue"
+        from . import quota_resume
+        if when := quota_resume.reset_at(f"{turn.error}\n{answer}"):
+            quota_resume.schedule(session["id"], when, {**opts, "model": model_id}, run.todos if run.factory else None,
+                                  lang, external_agents.NAMES.get(agent, agent))
+            at = time.strftime("%H:%M", time.localtime(when + quota_resume.MARGIN))
+            day = "" if time.localtime(when).tm_yday == time.localtime().tm_yday else time.strftime("%d.%m ", time.localtime(when))
+            turn.error = (turn.error + "\n" + ui_text(lang, "ai_quota_resume_at", "The task continues by itself at "
+                                                      "{at}, when the limit resets.", at=day + at)).strip()
     # tokens: the window this program reports and what the last request held
     meter = {}
     if turn.session_id and (m := await asyncio.to_thread(REGISTRY[agent].request_meter, turn.session_id)):
@@ -795,7 +871,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
     try:
         db.add_message(session["id"], "assistant", answer,
                        {"steps": run.steps, "status": status, "model": model_id, "todos": run.todos, "outputs": outputs,
-                        "resumable": False, "timing": timing, **({"changes": changed} if changed else {}),
+                        **({"factory": True} if run.factory else {}), "resumable": False, "timing": timing, **({"changes": changed} if changed else {}),
                         **({"docs": docs_made} if docs_made else {}),
                         **({"undo": {"run": run.id, "files": undoable}} if undoable else {}),
                         **({"error": turn.error[:2000]} if status == "error" else {})})
@@ -804,7 +880,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
     except Exception:  # noqa: BLE001
         pass
     _emit(run, "done", status=status, text=answer, steps=run.steps, context_used=used, todos=run.todos,
-          factory=False, outputs=outputs, timing=timing, changes=changed, resumable=False)
+          factory=run.factory, outputs=outputs, timing=timing, changes=changed, resumable=False)
     RUNS.pop(run.id, None)
     try:
         from .. import notifier

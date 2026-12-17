@@ -489,8 +489,52 @@ class ProcessManager:
             self._sem.release()
         self._emit(info, "state", state="running", background=True, job=True)
 
+    def adopt(self, pid: int, owner: str, cwd: str, label: str, port: int | None) -> ProcInfo:
+        """A server a subscription CLI (Codex, Claude Code, Antigravity) started in the task folder and left running:
+        the app did not start it, so it was in no list - it stayed open with nothing to stop it (finding D,
+        2026-12-16; "servers do not go away", 2026-12-17). Taken in as a background process of the chat: shown under
+        Servers with its address, stopped from there, with the chat's Stop or when the chat is deleted."""
+        info = ProcInfo(id=uuid.uuid4().hex[:12], argv=[label], cwd=cwd, owner=owner, state="running", pid=pid,
+                        background=True, lifetime="session", label=" ".join(label.split())[:160])
+        if port:
+            info.tail.append(f"listening on http://localhost:{port}/ (started by the coding agent, taken over by the app)")
+        self.procs[info.id] = info
+        self._persist(info)
+        self._emit(info, "started", argv=info.argv, pid=pid, cwd=cwd, label=info.label, background=True)
+        task = asyncio.create_task(self._watch_adopted(info))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        return info
+
+    async def _watch_adopted(self, info: ProcInfo) -> None:
+        import psutil
+        while info.state in ("running", "cancelling"):
+            await asyncio.sleep(3)
+            try:
+                alive = psutil.Process(info.pid).is_running() and psutil.Process(info.pid).status() != psutil.STATUS_ZOMBIE
+            except psutil.Error:
+                alive = False
+            if not alive:
+                info.state = "cancelled" if info.cancel_requested else "exited"
+                self._persist(info)
+                self._emit(info, "exit", state=info.state, exit_code=info.exit_code)
+                info.done.set()
+                return
+
     async def _kill_tree(self, info: ProcInfo) -> None:
         p = info.proc
+        if p is None and info.pid:  # an adopted process (see adopt): by its PID, with its children
+            if sys.platform == "win32":
+                killer = await asyncio.create_subprocess_exec(
+                    "taskkill", "/T", "/F", "/PID", str(info.pid), creationflags=0x08000000,
+                    stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+                await killer.wait()
+            else:
+                try:
+                    os.kill(info.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+            return
         if not p or p.returncode is not None:
             return
         if sys.platform == "win32":
@@ -609,6 +653,46 @@ class ProcessManager:
         except ImportError:
             pass
         return out
+
+
+def stray_servers(root, since: float, keep: set[int]) -> list[tuple[int, int, str]]:
+    """(pid, port, command) of programs listening on a TCP port that were started after `since` and run from or in the
+    task folder, outside the manager (`keep`). For servers a coding agent started (see ProcessManager.adopt)."""
+    try:
+        import psutil
+        from pathlib import Path
+        base = Path(root).resolve()
+    except (ImportError, OSError):
+        return []
+    try:
+        conns = psutil.net_connections(kind="tcp")
+    except (psutil.Error, OSError):
+        return []
+    ports: dict[int, int] = {}
+    for c in conns:
+        if c.status == psutil.CONN_LISTEN and c.pid and c.laddr:
+            ports.setdefault(c.pid, c.laddr.port)
+    out = []
+    me = os.getpid()
+    for pid, port in ports.items():
+        if pid in keep or pid == me:
+            continue
+        try:
+            p = psutil.Process(pid)
+            if p.create_time() < since - 1:
+                continue
+            def _in(x) -> bool:
+                try:
+                    rp = Path(x).resolve()
+                    return rp == base or base in rp.parents
+                except (OSError, TypeError, ValueError):
+                    return False
+            if not (_in(p.cwd()) or _in(p.exe())):
+                continue
+            out.append((pid, port, " ".join(p.cmdline())[:300] or p.name()))
+        except (psutil.Error, OSError):
+            continue
+    return out
 
 
 def reap_strays(root, since: float, keep: set[int]) -> list[str]:

@@ -30,6 +30,7 @@ const LogoMaker = lazy(() => import("./components/LogoMaker"));
 const TTSDialog = lazy(() => import("./components/VoiceLibrary").then((m) => ({ default: m.TTSDialog })));
 const STTDialog = lazy(() => import("./components/VoiceLibrary").then((m) => ({ default: m.STTDialog })));
 const BrowserDialog = lazy(() => import("./components/MediaViewer").then((m) => ({ default: m.BrowserDialog })));
+const SqliteEditor = lazy(() => import("./components/SqliteEditor"));
 
 // The viewers' chunks are fetched once the app is idle: after an update replaced the build (old hashed chunks gone),
 // opening a video / image / the studio no longer fails to load and reloads the whole page.
@@ -147,6 +148,7 @@ function Main() {
         {dialog?.type === "images" && <ImageViewer />}
         {dialog?.type === "browser" && <BrowserDialog />}
         {dialog?.type === "media" && <MediaPlayer />}
+        {dialog?.type === "sqlite" && <SqliteEditor />}
         {dialog?.type === "studio" && <VideoStudio />}
         {dialog?.type === "logo" && <LogoMaker />}
         {dialog?.type === "tts" && <TTSDialog />}

@@ -1191,12 +1191,16 @@ async def start(ctx, args, body):
     why = await wait_ready(info)
     server = bool(SERVER_CMD.search(command_line(command)) or _port_of(command_line(command)))
     port_note = ""
+    page = None
     if server and info.state == "running":
         # A server is ready when its port answers, not when it printed a line or went quiet ("quiet" was taken as
         # up and the next browser call met a refused connection). Waits longer for a chain that installs first.
         why, port_note = await wait_port(info, _port_of(command), 120.0 if INSTALL_FIRST.search(command) else 30.0, why)
         if info.state == "running":
             port_note += await asyncio.to_thread(_ipv4_only_note, _port_of(command))
+        if info.state == "running" and why.startswith("ready: port") and (pt := _port_of(command)):
+            page = await _first_page(pt)
+            port_note += f"\nFirst page http://127.0.0.1:{pt}/ -> {page['text']}"
     ok = info.state == "running" or (info.state == "exited" and not server)
     if server and info.state != "running":
         # A server that ended right after starting did not start (even with exit code 0: "php -S" on a taken port,
@@ -1215,7 +1219,27 @@ async def start(ctx, args, body):
                 f"for it with process id={info.id} wait=600 before a step that needs it; stop it with stop id={info.id}.")
     return ToolResult(ok, f"{restarted}process_id={info.id} state={info.state} ({why}) cwd={_rel(ctx, Path(info.cwd))}\n"
                           f"{clip(chr(10).join(info.tail), 3000)}{port_note}{note}",
-                      {"process_id": info.id, "ready": why, "listening": why.startswith("ready: port") if server else None})
+                      {"process_id": info.id, "ready": why, "listening": why.startswith("ready: port") if server else None,
+                       **({"http_status": page["status"], "http_bytes": page["bytes"]} if page else {})})
+
+
+async def _first_page(port: int) -> dict:
+    """What the server's root page answers (redirects followed, e.g. to a login page). A port that accepts a
+    connection is not yet a working site: App Factory's Server stage was ticked while every page failed (finding C,
+    2026-12-16). The status goes into the start result, and a 5xx or empty page leaves the stage unverified."""
+    import httpx
+    try:
+        async with httpx.AsyncClient(timeout=8, follow_redirects=True) as c:
+            r = await c.get(f"http://127.0.0.1:{port}/")
+        size = len(r.content)
+        text = f"HTTP {r.status_code}, {size} bytes" + (f" (after redirect to {r.url.path})" if r.history else "")
+        if r.status_code >= 500:
+            text += " - the server fails on its first page: read the server output above and fix it before going on"
+        elif size == 0:
+            text += " - an empty page"
+        return {"status": r.status_code, "bytes": size, "text": text}
+    except Exception as e:  # noqa: BLE001 - only a note
+        return {"status": 0, "bytes": 0, "text": f"no answer ({type(e).__name__})"}
 
 
 def _ipv4_only_note(port: int | None) -> str:

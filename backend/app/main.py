@@ -19,12 +19,15 @@ from pathlib import Path
 from fastapi import FastAPI, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from typing import Any
+
 from pydantic import BaseModel
 
 from . import approvals, db, i18n, policy, sessions, workspace
 from .errors import fail, to_http
 from .agents import catalog, orchestrator
 from .config import DATA_DIR, FRONTEND_DIST, LANG_DIR, load_settings, save_settings, secret_status, set_secret
+from .config import ui_lang
 from .events import bus
 from .llm import router
 from .process_manager import manager
@@ -69,6 +72,25 @@ async def lifespan(app: FastAPI):
     db.execute("UPDATE processes SET state='orphaned' WHERE state IN ('queued','running','cancelling')")
     # Tasks that were running when the app stopped (power cut, crash): shown as interrupted, resumable.
     await asyncio.to_thread(orchestrator.recover_interrupted)
+    from .agents import quota_resume
+    quota_resume.restore()  # CLI tasks stopped by a plan limit go on when it resets
+    from .config import hf_env
+    hf_env()  # Hugging Face downloads (speech model, voice packs and their workers): no console warnings
+    from . import venvlock
+    _bg(asyncio.to_thread(venvlock.lock))  # agents' pip may add packages to the app's .venv, never change the app's
+    from . import external_agents
+    # every agy this process starts (also `agy mcp add`, logins) leaves its window-opening updater off
+    os.environ.setdefault(external_agents.AGY_NO_AUTO_UPDATE, "true")
+
+    async def agy_updates() -> None:  # agy kept current by the app, hidden, once a day
+        await asyncio.sleep(120)
+        while True:
+            try:
+                await external_agents.agy_self_update()
+            except Exception:  # noqa: BLE001 - next day
+                pass
+            await asyncio.sleep(6 * 3600)
+    _bg(agy_updates())
     from .tools import syntax
     syntax.warm()  # tree-sitter grammars load in the background (first run downloads them)
     from . import hostinfo, toolchain
@@ -178,7 +200,7 @@ async def _ram_guard() -> None:
     }
 
     def notify(kind: str, **info) -> None:
-        lang = load_settings().get("language") or "en"
+        lang = ui_lang() or "en"
         info["what"] = "VRAM" if info.get("what") == "vram" else "RAM"
         for k in ("old", "new"):
             if isinstance(info.get(k), int):
@@ -296,7 +318,12 @@ async def origin_guard(request: Request, call_next):
     if request.url.path.startswith("/api") and not _origin_ok(request.headers.get("origin"), request.headers.get("host"),
                                                               bool(request.scope.get("aiiq_remote"))):
         return JSONResponse({"detail": "origin not allowed"}, status_code=403)
-    return await call_next(request)
+    from .config import REQUEST_LANG
+    tok = REQUEST_LANG.set((request.headers.get("x-aiiq-lang") or "").strip()[:12])
+    try:
+        return await call_next(request)
+    finally:
+        REQUEST_LANG.reset(tok)
 
 
 # ---------- projects & sessions ----------
@@ -360,17 +387,50 @@ def archive_project_chats(pid: str):
 
 
 @app.delete("/api/projects/{pid}")
-def remove_project(pid: str):
-    """Removes the project and its chats from the app. Files on disk are NOT touched."""
-    for srow in db.query("SELECT id FROM sessions WHERE project_id=?", (pid,)):
+async def remove_project(pid: str):
+    """Removes the project and its chats from the app. Files on disk are NOT touched; its servers stop."""
+    chats = db.query("SELECT id FROM sessions WHERE project_id=?", (pid,))
+    # its running tasks stop first (a task kept writing into a deleted chat), and every window drops the chats
+    await asyncio.gather(*(orchestrator.cancel_session(r["id"], wait=3.0) for r in chats), return_exceptions=True)
+    from .agents import quota_resume
+    for srow in chats:
         db.execute("DELETE FROM messages WHERE session_id=?", (srow["id"],))
-        sessions.remove(srow["id"])
+        quota_resume.cancel(srow["id"])
+        bus.publish("session", "deleted", {"session_id": srow["id"]})
     db.execute("DELETE FROM sessions WHERE project_id=?", (pid,))
     db.execute("DELETE FROM projects WHERE id=?", (pid,))
+
+    def remove_records() -> None:  # big chat folders no longer freeze the app while they are deleted
+        for srow in chats:
+            try:
+                sessions.remove(srow["id"])
+            except ValueError:
+                pass
+    _bg(asyncio.to_thread(remove_records))
     from . import environment
     environment.set_env(f"p:{pid}", [])  # its variables (secrets) go with it
     environment.set_extra_folders(f"p:{pid}", [])
+    _bg(_release_owned(f"p:{pid}", [r["id"] for r in chats]))
     return {"ok": True}
+
+
+def _alive_owners() -> set[str]:
+    return ({f"p:{r['id']}" for r in db.query("SELECT id FROM projects")}
+            | {f"s:{r['id']}" for r in db.query("SELECT id FROM sessions")})
+
+
+async def _release_owned(owner: str = "", sids: list[str] | tuple = ()) -> None:
+    """What a deleted chat or project still had running goes with it: its dev servers (processes owned "<chat>:...")
+    and its WSL sites. Before, both stayed under Servers after the chats were deleted (user report 2026-12-17)."""
+    owned = [p["id"] for p in manager.list() if p.get("state") in ("queued", "running")
+             and str(p.get("owner", "")).split(":")[0] in set(sids)]
+    if owned:
+        await asyncio.gather(*(manager.stop(i) for i in owned), return_exceptions=True)
+    from .tools import wsl
+    if wsl.windows():
+        names = [n for n, s in (wsl.load().get("sites") or {}).items() if owner and s.get("owner") == owner]
+        if names:
+            await wsl.release_sites(names)
 
 
 class RulesIn(BaseModel):
@@ -493,7 +553,7 @@ def modules_manager(request: Request):
         p = subprocess.Popen([sys.executable, "-X", "utf8", "-u", str(_installer_py()), "--wizard", "--manage", "--no-window"],
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
                              encoding="utf-8", errors="replace", cwd=str(_installer_py().parent),
-                             env={**os.environ, "AIIQ_LANG": str(load_settings().get("language") or "")},
+                             env={**os.environ, "AIIQ_LANG": str(ui_lang() or "")},
                              creationflags=0x08000000 if os.name == "nt" else 0)
         url, t0 = "", time.time()
         while time.time() - t0 < 90:
@@ -729,7 +789,7 @@ async def environment_draft(body: DraftIn):
     """A first AIIQ.md written by the chosen model from the folder; the user reviews it before saving."""
     from . import environment
     proj, sid = _env_where(body.sid, body.project_id)
-    lang = (body.lang or load_settings().get("language") or "tr").lower()
+    lang = (body.lang or ui_lang() or "tr").lower()
     folder = Path(proj["path"]) if proj else environment.folder(proj, sid)
     msgs = environment.draft_messages(folder, lang, workspace.read_rules(proj) if proj else workspace.read_folder_rules(folder))
     try:
@@ -1207,6 +1267,10 @@ async def delete_session(sid: str, cancelled: bool = False):
     db.execute("DELETE FROM sessions WHERE id=?", (sid,))
     bus.publish("session", "deleted", {"session_id": sid})
     own_root = bool(rows and not rows[0]["project_id"])
+    from .agents import quota_resume
+    quota_resume.cancel(sid)  # a planned "go on after the plan limit" never wakes a deleted chat
+    if own_root:  # a project's sites belong to the project, which stays
+        _bg(_release_owned(f"s:{sid}"))
 
     def remove_files() -> None:
         from .llm import llamacpp
@@ -1709,7 +1773,7 @@ async def video_render(sid: str, body: StudioIn):
         raise fail(400, "video_output_is_source", "The output file is also a source of this video: pick another output name")
     t0 = time.monotonic()
     try:
-        res = await video_edit.render(body.timeline, root, target, load_settings().get("language") or "tr")
+        res = await video_edit.render(body.timeline, root, target, ui_lang() or "tr")
     except video_edit.TimelineError as e:
         raise fail(400, "timeline", str(e)) from None
     except RuntimeError as e:
@@ -1794,7 +1858,7 @@ async def video_ai(sid: str, body: StudioAIIn):
     if not body.request.strip():
         raise fail(400, "empty", "Say what to change")
     media = (await video_media(sid, body.project_id)).get("media", [])[:80]
-    lang = (body.lang or load_settings().get("language") or "tr").lower()
+    lang = (body.lang or ui_lang() or "tr").lower()
     lang_name = {"tr": "Turkish", "en": "English"}.get(lang, lang)
     tl = video_edit.numbered_view({k: v for k, v in body.timeline.items() if k != "output"})
     user = json.dumps({"project": tl, "media": [{"path": m["path"], "kind": m["kind"], "seconds": m["duration"]}
@@ -1954,7 +2018,7 @@ async def video_voice(sid: str, body: VoiceClipIn):
     if not body.text.strip():
         raise fail(400, "empty", "Nothing to read")
     from .voice.render import lang_of, settings as voice_settings
-    lang = (lang_of(body.voice) if body.voice else (load_settings().get("language") or "tr")).lower()
+    lang = (lang_of(body.voice) if body.voice else (ui_lang() or "tr")).lower()
     vs = voice_settings()
     tone = {k: vs.get(k) for k in ("pitch", "emotion", "studio", "room", "pause", "mood")}
     if body.mood is not None:
@@ -2186,18 +2250,30 @@ async def servers():
     PHP sites, with their address and whether the port answers."""
     from .tools import wsl
     from .tools.shell_tools import _port_of
+    alive = _alive_owners()
+    chats = {o[2:] for o in alive if o.startswith("s:")}
+    gone_procs = []
     procs = []
     for p in manager.procs.values():
         if not (p.background and p.state == "running"):
+            continue
+        head = str(p.owner or "").split(":")[0]
+        if ":" in str(p.owner or "") and re.fullmatch(r"[0-9a-f]{12}", head) and head not in chats:
+            gone_procs.append(p.id)  # its chat was deleted (or deleted while the app was closed): stopped, not listed
             continue
         m = next((m for ln in reversed(list(p.tail)) if (m := _URL_IN_LOG.search(ln))), None)
         port = int(m.group(1)) if m else _port_of(p.label or " ".join(p.argv))
         procs.append({"id": p.id, "label": p.label or Path(p.argv[-1]).name, "owner": p.owner, "started": p.started,
                       "expires_at": p.expires_at, "job": p.job, "port": port, "url": f"http://localhost:{port}/" if port else ""})
+    if gone_procs:
+        _bg(asyncio.gather(*(manager.stop(i) for i in gone_procs), return_exceptions=True))
     sites = []
     if wsl.windows():
+        dead = wsl.orphans(alive)
+        if dead:
+            _bg(wsl.release_sites(dead))
         st = wsl.load()
-        rows = [(n, s) for n, s in (st.get("sites") or {}).items() if s.get("port")]
+        rows = [(n, s) for n, s in (st.get("sites") or {}).items() if s.get("port") and n not in dead]
         ups = await asyncio.gather(*(wsl.answers(int(s["port"]), 1.0) for _, s in rows))
         sites = [{"name": n, "port": int(s["port"]), "url": s.get("url") or f"http://localhost:{s['port']}/",
                   "path": s.get("windows_path") or s.get("src") or "", "up": up,
@@ -2340,7 +2416,7 @@ async def maps_test(provider: str, body: EngineTestIn):
     q = body.q.strip() or "eczane"
     try:
         res = await maps.find_places(q, near="Kadıköy, İstanbul", radius=2000, limit=5,
-                                     lang=load_settings().get("language") or "tr", provider=provider)
+                                     lang=ui_lang() or "tr", provider=provider)
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": str(e)[:300]}
     ok = bool(res["results"]) and res["provider"] != "-"
@@ -3639,7 +3715,7 @@ async def mcp_oauth_start(sid: str, request: Request):
 @app.get("/api/mcp/oauth/callback")
 async def mcp_oauth_callback(state: str = "", code: str = "", error: str = "", error_description: str = ""):
     from . import mcp_client
-    lang = load_settings().get("language") or "tr"
+    lang = ui_lang() or "tr"
     ok_txt = ("MCP sunucusu bağlandı ve kullanıma hazır. Uygulamaya dönebilirsiniz." if lang == "tr"
               else "The MCP server is connected and ready. You can go back to the app.")
     msg, ok = ok_txt, True
@@ -3781,7 +3857,7 @@ def connections_google(body: ConnIn, request: Request):
 @app.get("/api/connections/google/callback")
 async def connections_google_callback(state: str = "", code: str = "", error: str = ""):
     from . import connections
-    tr = (load_settings().get("language") or "tr") == "tr"
+    tr = (ui_lang() or "tr") == "tr"
     ok, msg = True, ("Google hesabınız bağlandı; seçtiğiniz hizmetler kullanıma hazır." if tr
                      else "Your Google account is connected; the services you chose are ready.")
     if error or not code:
@@ -3808,7 +3884,7 @@ def auth_result(agent: str, ok: int = 1):
     name = external_agents.NAMES.get(agent)
     if not name:
         raise fail(404, "unknown_agent", "Unknown agent")
-    tr = (load_settings().get("language") or "tr") == "tr"
+    tr = (ui_lang() or "tr") == "tr"
     msg = ((f"{name} hesabınız bağlandı; bu ajan artık sohbette ve ekiplerde kullanılabilir." if tr else
             f"Your {name} account is connected; this agent can now be used in chats and teams.") if ok else
            (f"{name} girişi tamamlanamadı. Ayarlar > Modeller > Abonelik ajanları'ndan yeniden deneyin." if tr else
@@ -4169,10 +4245,240 @@ def save_language(code: str, body: dict):
 
 
 @app.get("/api/sessions/{sid}/factory")
-def factory_info(sid: str):
+async def factory_info(sid: str):
     """Quick links of the App Factory board: the running site, phpMyAdmin, the newest package, the SQL file."""
     from .agents import factory
-    return factory.info(sid, workspace.session_root(_session(sid)))
+    info = await asyncio.to_thread(factory.info, sid, workspace.session_root(_session(sid)))
+    if info.get("db_login"):  # MySQL: phpMyAdmin opens signed in (written once into the WSL)
+        from .tools import wsl
+        try:
+            info["pma_auto"] = await asyncio.wait_for(wsl.ensure_pma_autologin(), 60)
+        except Exception:  # noqa: BLE001 - the login dialog stays the way in
+            info["pma_auto"] = False
+        if info["pma_auto"]:
+            info["db"] = f"{info['db']}index.php?route=/database/structure&db={info['db_login']['database']}"
+    return info
+
+
+@app.post("/api/sessions/{sid}/factory/start")
+async def factory_start(sid: str):
+    """Live preview with no server running (the task's temporary server stopped, or the app restarted): the built app
+    is started with its own run command, kept for the session (Processes panel), and its address returned."""
+    from .agents import factory
+    from .tools.registry import ToolContext
+    from .tools.shell_tools import start as start_tool
+    session = _session(sid)
+    root = workspace.session_root(session)
+    info = factory.info(sid, root)
+    if info.get("preview"):
+        return {"url": info["preview"]}
+    cmd = info.get("start") or ""
+    if not cmd:
+        raise fail(404, "no_start_command", "No run command found for this project")
+    ctx = ToolContext("preview", root, "full", asyncio.Event(), owner=f"{sid}:preview",
+                      lang=ui_lang(), session_dir=root / ".session")
+    shell = "powershell" if os.name == "nt" else "bash"
+    res = await start_tool(ctx, {"lifetime": "session", "shell": shell}, cmd)
+    url = factory._answered_url(sid) if not res.ok else ""
+    if res.ok:
+        m = factory.URL_RX.search(res.output or "")
+        url = m.group(0).rstrip(".,;:") if m else factory.info(sid, root).get("preview", "")
+    if not url:
+        raise fail(500, "start_failed", (res.output or "the app did not start")[-800:])
+    return {"url": url, "command": cmd}
+
+
+# ---------- SQLite editor (any .db / .sqlite file of a chat or project; 2026-12-17 user request: a .db opened as text
+# in the code editor, and the factory board's viewer could not edit) ----------
+SQLITE_MAGIC = b"SQLite format 3\x00"
+
+
+def _sqlite_path(sid: str, path: str, project_id: str | None) -> Path:
+    path = re.sub(r"-(wal|shm|journal)$", "", path or "")  # the side files belong to the database next to them
+    p = _find_file(sid, path, project_id)
+    if not p.is_file():
+        raise fail(404, "file_not_found", "File not found")
+    try:
+        with open(p, "rb") as f:
+            head = f.read(16)
+    except OSError as e:
+        raise fail(400, "not_sqlite", str(e)) from None
+    if head != SQLITE_MAGIC and p.stat().st_size:
+        raise fail(400, "not_sqlite", "Not an SQLite database")
+    return p
+
+
+def _sql_cell(v):
+    if isinstance(v, (bytes, bytearray, memoryview)):
+        return {"blob": len(bytes(v))}
+    if isinstance(v, str) and len(v) > 20000:
+        return v[:20000] + "…"
+    return v
+
+
+def _q(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def _sqlite_open(p: Path, write: bool = False):
+    import sqlite3
+    try:
+        con = (sqlite3.connect(p, timeout=8) if write
+               else sqlite3.connect(f"file:{p.as_posix()}?mode=ro", uri=True, timeout=8))
+    except sqlite3.Error as e:
+        raise fail(400, "not_sqlite", str(e)) from None
+    return con
+
+
+def _sqlite_objects(con) -> list[dict]:
+    rows = con.execute("SELECT name, type FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' "
+                       "ORDER BY type, name").fetchall()
+    out = []
+    for name, kind in rows:
+        try:
+            n = con.execute(f"SELECT COUNT(*) FROM {_q(name)}").fetchone()[0]
+        except Exception:  # noqa: BLE001 - a broken view still lists
+            n = None
+        out.append({"name": name, "kind": kind, "rows": n})
+    return out
+
+
+@app.get("/api/sessions/{sid}/sqlite")
+def sqlite_view(sid: str, path: str, table: str = "", limit: int = 100, offset: int = 0, order: str = "",
+                desc: bool = False, q: str = "", project_id: str | None = None):
+    """Tables and views with row counts; one table's columns, structure and a page of rows (sorted, searched), each
+    row with its rowid so a cell can be edited."""
+    import sqlite3
+    p = _sqlite_path(sid, path, project_id)
+    con = _sqlite_open(p)
+    try:
+        objs = _sqlite_objects(con)
+        out = {"path": str(p), "name": p.name, "size": p.stat().st_size, "mtime": p.stat().st_mtime, "tables": objs}
+        names = {o["name"]: o["kind"] for o in objs}
+        pick = table if table in names else next((o["name"] for o in objs if o["kind"] == "table"), objs[0]["name"] if objs else "")
+        if not pick:
+            return out
+        info = con.execute(f"PRAGMA table_info({_q(pick)})").fetchall()
+        cols = [{"name": r[1], "type": r[2] or "", "notnull": bool(r[3]), "default": r[4], "pk": r[5]} for r in info]
+        names_c = [c["name"] for c in cols]
+        where, args = "", []
+        if q.strip() and names_c:
+            where = " WHERE " + " OR ".join(f"CAST({_q(c)} AS TEXT) LIKE ?" for c in names_c)
+            args = [f"%{q.strip()}%"] * len(names_c)
+        sort = f" ORDER BY {_q(order)} {'DESC' if desc else 'ASC'}" if order in names_c else ""
+        lim = max(1, min(limit, 1000))
+        editable = names[pick] == "table"
+        try:
+            cur = con.execute(f"SELECT rowid AS __rowid__, * FROM {_q(pick)}{where}{sort} LIMIT ? OFFSET ?",
+                              (*args, lim, max(0, offset))) if editable else None
+        except sqlite3.OperationalError:  # WITHOUT ROWID table
+            cur, editable = None, False
+        if cur is None:
+            cur = con.execute(f"SELECT NULL AS __rowid__, * FROM {_q(pick)}{where}{sort} LIMIT ? OFFSET ?", (*args, lim, max(0, offset)))
+        rows = [[_sql_cell(v) for v in r] for r in cur]
+        total = con.execute(f"SELECT COUNT(*) FROM {_q(pick)}{where}", args).fetchone()[0]
+        idx = [{"name": r[1], "unique": bool(r[2])} for r in con.execute(f"PRAGMA index_list({_q(pick)})").fetchall()]
+        for i in idx:
+            i["columns"] = [r[2] for r in con.execute(f"PRAGMA index_info({_q(i['name'])})").fetchall()]
+        fks = [{"column": r[3], "table": r[2], "to": r[4]} for r in con.execute(f"PRAGMA foreign_key_list({_q(pick)})").fetchall()]
+        ddl = (con.execute("SELECT sql FROM sqlite_master WHERE name=?", (pick,)).fetchone() or [""])[0]
+        out.update(table=pick, kind=names[pick], columns=names_c, cols=cols, rows=rows, total=total, offset=max(0, offset),
+                   limit=lim, editable=editable, indexes=idx, foreign_keys=fks, sql=ddl or "")
+        return out
+    except sqlite3.Error as e:
+        raise fail(400, "not_sqlite", str(e)) from None
+    finally:
+        con.close()
+
+
+class SqliteEdit(BaseModel):
+    path: str
+    table: str = ""
+    op: str  # update | insert | delete
+    rowid: int | None = None
+    rowids: list[int] = []
+    column: str = ""
+    value: Any = None
+    values: dict[str, Any] = {}
+    project_id: str | None = None
+
+
+@app.post("/api/sessions/{sid}/sqlite/edit")
+def sqlite_edit(sid: str, body: SqliteEdit):
+    """One change to a table, in its own transaction: a cell, a new row, or rows deleted (by rowid)."""
+    import sqlite3
+    p = _sqlite_path(sid, body.path, body.project_id)
+    con = _sqlite_open(p, write=True)
+    try:
+        kinds = {o["name"]: o["kind"] for o in _sqlite_objects(con)}
+        if kinds.get(body.table) != "table":
+            raise fail(400, "sqlite_not_table", "Only a table can be edited")
+        cols = [r[1] for r in con.execute(f"PRAGMA table_info({_q(body.table)})").fetchall()]
+        t = _q(body.table)
+        with con:
+            if body.op == "update":
+                if body.column not in cols or body.rowid is None:
+                    raise fail(400, "sqlite_bad_edit", "Unknown column or row")
+                n = con.execute(f"UPDATE {t} SET {_q(body.column)}=? WHERE rowid=?", (body.value, body.rowid)).rowcount
+                row = con.execute(f"SELECT rowid AS __rowid__, * FROM {t} WHERE rowid=?", (body.rowid,)).fetchone()
+                return {"changed": n, "row": [_sql_cell(v) for v in row] if row else None}
+            if body.op == "insert":
+                vals = {k: v for k, v in body.values.items() if k in cols and v not in ("", None)}
+                if vals:
+                    cur = con.execute(f"INSERT INTO {t} ({', '.join(_q(k) for k in vals)}) VALUES ({', '.join('?' for _ in vals)})",
+                                      tuple(vals.values()))
+                else:
+                    cur = con.execute(f"INSERT INTO {t} DEFAULT VALUES")
+                return {"changed": 1, "rowid": cur.lastrowid}
+            if body.op == "delete":
+                ids = [int(i) for i in body.rowids][:5000]
+                n = con.executemany(f"DELETE FROM {t} WHERE rowid=?", [(i,) for i in ids]).rowcount if ids else 0
+                return {"changed": n}
+        raise fail(400, "sqlite_bad_edit", "Unknown operation")
+    except sqlite3.Error as e:
+        raise fail(400, "sqlite_error", str(e)) from None
+    finally:
+        con.close()
+
+
+class SqliteQuery(BaseModel):
+    path: str
+    sql: str
+    project_id: str | None = None
+
+
+@app.post("/api/sessions/{sid}/sqlite/sql")
+def sqlite_sql(sid: str, body: SqliteQuery):
+    """The SQL console: a query returns its rows (up to 2000), any other statement (or a script of several) runs in
+    one transaction and returns how many rows it changed."""
+    import sqlite3
+    import time as _t
+    p = _sqlite_path(sid, body.path, body.project_id)
+    sql = (body.sql or "").strip()
+    if not sql:
+        raise fail(400, "sqlite_empty", "Empty SQL")
+    con = _sqlite_open(p, write=True)
+    t0 = _t.perf_counter()
+    try:
+        before = con.total_changes
+        try:
+            cur = con.execute(sql)
+        except sqlite3.ProgrammingError:  # several statements: a script
+            con.executescript(sql)
+            con.commit()
+            return {"changed": con.total_changes - before, "ms": round((_t.perf_counter() - t0) * 1000, 1)}
+        if cur.description:
+            rows = [[_sql_cell(v) for v in r] for r in cur.fetchmany(2000)]
+            con.commit()
+            return {"columns": [d[0] for d in cur.description], "rows": rows, "more": cur.fetchone() is not None,
+                    "ms": round((_t.perf_counter() - t0) * 1000, 1)}
+        con.commit()
+        return {"changed": con.total_changes - before, "ms": round((_t.perf_counter() - t0) * 1000, 1)}
+    except sqlite3.Error as e:
+        con.rollback()
+        raise fail(400, "sqlite_error", str(e)) from None
+    finally:
+        con.close()
 
 
 # ---------- remote control (remote.py) ----------

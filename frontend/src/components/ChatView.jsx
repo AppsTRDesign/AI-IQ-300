@@ -23,10 +23,15 @@ import OutputGallery from "./OutputGallery";
 import UndoCard from "./UndoCard";
 
 // Screenshots already show inline in the step trace, so the gallery under the answer leaves them out.
+// (the step shows the app's own copy in .aiiq/shots; the file the tool wrote is data.path)
 const withoutShots = (outputs, steps) => {
-  const shots = new Set(shotsOf(steps).map((s) => s.data.screenshot));
+  const shots = new Set(shotsOf(steps).flatMap((s) => [s.data.screenshot, s.data.path].filter(Boolean)));
   return shots.size ? (outputs || []).filter((p) => !shots.has(p)) : outputs;
 };
+// App Factory: the app's own page and asset files (index.html, favicon.svg...) are served by its server; opened as
+// files they have no styles or data ("index.html" with no design, 2026-12-16). The app opens from Live preview.
+const APP_ASSET = /\.(html?|css|m?js|svg|ico|webmanifest)$/i;
+const factoryOutputs = (outputs, factory) => (factory ? (outputs || []).filter((p) => !APP_ASSET.test(p)) : outputs);
 
 // What a file write will change, shown before the user decides: new file, overwrite, edit or deletion.
 function ChangePreview({ p }) {
@@ -188,7 +193,7 @@ const Message = memo(function Message({ m, last }) {
       {m.content && <div className="msg-body"><Markdown text={m.content} /></div>}
       {m.meta?.factory ? <FactoryBoard todos={m.meta.todos} /> : <TodoList todos={m.meta?.todos} />}
       {docsOf(m.meta?.steps, m.meta?.docs).length > 0 && <div className="mt-3 flex flex-wrap gap-2">{docsOf(m.meta.steps, m.meta.docs).map((p) => <DocCard key={p} path={p} />)}</div>}
-      <OutputGallery paths={withoutShots(m.meta?.outputs, m.meta?.steps)} steps={m.meta?.steps} />
+      <OutputGallery paths={factoryOutputs(withoutShots(m.meta?.outputs, m.meta?.steps), m.meta?.factory)} steps={m.meta?.steps} />
       {m.meta?.changes?.files?.length > 0 && <ChangesCard changes={m.meta.changes} steps={m.meta?.steps} />}
       {m.meta?.error && <ErrorNote code={m.meta.errorCode} message={m.meta.error} />}
       {m.meta?.status === "cancelled" && <div className="text-[13px] text-subtle">{t("cancelled")}</div>}

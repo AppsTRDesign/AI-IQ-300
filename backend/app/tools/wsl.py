@@ -335,10 +335,44 @@ GRANT ALL PRIVILEGES ON *.* TO 'aiiq'@'localhost' WITH GRANT OPTION;
 GRANT ALL PRIVILEGES ON *.* TO 'aiiq'@'%' WITH GRANT OPTION;
 FLUSH PRIVILEGES;
 AIIQSQL
+{pma_autologin_script(password)}
 apache2ctl configtest
 service apache2 restart >/dev/null 2>&1 || service apache2 start
 echo CONFIGURED
 """
+
+
+def pma_autologin_script(password: str) -> str:
+    """phpMyAdmin signs in as the app's local user by itself (2026-12-16 user request: the App Factory's Database
+    button met a login page and no one said the password). Only this computer's WSL test database; Debian's
+    config.inc.php reads conf.d/*.php."""
+    return f"""mkdir -p /etc/phpmyadmin/conf.d
+cat > /etc/phpmyadmin/conf.d/aiiq-autologin.php <<'AIIQPMA'
+<?php
+// AI IQ 300: the local WSL test database opens without a login page (user aiiq)
+$cfg['Servers'][1]['auth_type'] = 'config';
+$cfg['Servers'][1]['host'] = 'localhost';
+$cfg['Servers'][1]['user'] = 'aiiq';
+$cfg['Servers'][1]['password'] = '{password}';
+AIIQPMA
+chmod 644 /etc/phpmyadmin/conf.d/aiiq-autologin.php"""
+
+
+async def ensure_pma_autologin() -> bool:
+    """Writes the autologin file once into a WSL set up before it existed."""
+    st = load()
+    if st.get("pma_auto"):
+        return True
+    if not st.get("installed") or not st.get("db_password"):
+        return False
+    distro = await ensure()
+    code, out = await sh(pma_autologin_script(st["db_password"]) + " && echo PMA_OK", distro, timeout=60)
+    if code == 0 and "PMA_OK" in out:
+        st = load()
+        st["pma_auto"] = True
+        save(st)
+        return True
+    return False
 
 
 async def setup(meter=None, progress=None) -> dict:
@@ -735,6 +769,32 @@ async def site_down(name: str) -> dict:
     save(st)
     _changed(name, "removed")
     return {"removed": name}
+
+
+def _forget(name: str) -> None:
+    st = load()
+    if (st.get("sites") or {}).pop(name, None) is not None:
+        save(st)
+        _changed(name, "removed")
+
+
+def orphans(alive: set[str]) -> list[str]:
+    """Sites whose chat or project no longer exists (owner "p:<project>" / "s:<chat>" not in `alive`). They stayed
+    under Servers after the chat history was deleted (user report 2026-12-17: "görevden kalan sunucular silinmiyor").
+    A record without an owner (made by hand, or before 2026-12-08) is left alone: a copied site keeps serving even when
+    its source folder is gone, and the user stops it from Servers."""
+    return [n for n, s in (load().get("sites") or {}).items()
+            if (own := s.get("owner") or "")[:2] in ("p:", "s:") and own not in alive]
+
+
+async def release_sites(names: list[str]) -> None:
+    """Take sites off Apache for good (their chat / project was deleted). Files in the project folder and the database
+    stay. Without a working WSL the record alone goes, so the list never keeps a dead entry."""
+    for n in names:
+        try:
+            await site_down(n)
+        except Exception:  # noqa: BLE001 - WSL missing, stopped for good, or a vhost already gone
+            _forget(n)
 
 
 # --- commands, database, tests ----------------------------------------------------------------------------------

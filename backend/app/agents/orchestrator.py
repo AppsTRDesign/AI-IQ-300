@@ -1822,6 +1822,16 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                                             visible, turn_opts, work_tools=work_mode)
                 resume_text = ""  # the turn came through: the answer is whole again
                 run.no_think = False  # the carried plan was acted on; later turns reason normally again
+                if run.__dict__.pop("carry_cut", False):
+                    # Reasoning the app cut as a loop goes along for this one turn (to say what to check); kept in the
+                    # conversation it was copied into the next turns' reasoning word for word (2026-12-17: turn 140
+                    # = turn 132) until the old-steps window reached it.
+                    run.carry_thinking = ""
+                    for m in messages:
+                        c = m.get("content")
+                        if m.get("role") == "user" and isinstance(c, str) and c.startswith(THINK_CARRY):
+                            m["content"] = (f"{THINK_CARRY} (removed: reasoning that went in circles; what the files "
+                                            "on disk say decides)")
                 if t_info["local"] and not think_switch_known(turn_model, t_info["current"]):
                     if learn_think_switch(turn_model, run.perf.get("turns") or [], t_info["current"]) is not None:
                         run.think_learned_now = True
@@ -3406,6 +3416,14 @@ async def _make_title(session_id: str, model: str, user_text: str, answer: str, 
         # answer, so the title kept changing); 0 = typed by the user.
         if not row or row[0]["title_auto"] != 1:
             return
+        # The chat is named after the user's own first request, not the app's message that woke a later turn (a task
+        # stopped at a plan limit and continued by the app was titled "Claude Code Plan Limit Reset", 2026-12-17).
+        first = db.query("SELECT content FROM messages WHERE session_id=? AND role='user' AND "
+                         "COALESCE(json_extract(meta,'$.app_event'),0)=0 ORDER BY id LIMIT 1", (session_id,))
+        if first and first[0]["content"]:
+            user_text = first[0]["content"]
+        elif user_text.startswith("[From the app") or user_text.startswith("[Uygulamadan"):
+            return
         if router.is_local(model):
             # A local server runs one request at a time: a title call there (20-40 s on a CPU) would delay the
             # user's next message and push the chat out of the server's prompt cache. A cloud model the user set up
@@ -3470,8 +3488,9 @@ def start_run(session: dict, text: str, opts: dict) -> Run:
                                           # a background job's end that woke the chat: written by the app, not the user
                                           **({"app_event": True} if opts.get("app_event") else {})})
     if not opts.get("app_event"):
-        from . import jobs
+        from . import jobs, quota_resume
         jobs.remember(session["id"], opts)
+        quota_resume.cancel(session["id"])  # the user went on: no automatic continuation after a plan limit
     # llama.cpp (KV plan layer 3): every request of this task carries the chat whose KV the server must hold; the
     # task copies the context at creation, so the value is set only around it
     from ..llm import llamacpp

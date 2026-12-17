@@ -20,6 +20,7 @@ const SERVICE_RULES = [
   [/no key saved|key missing|not configured|missing api key|missing.*key/i, "missing_credentials"],
   [/\b401\b|unauthori[sz]ed|invalid.*(key|token)|api key not valid/i, "auth"],
   [/\b402\b|payment required/i, "payment"],
+  [/\b410\b|deprecated|no longer (supported|available)|decommissioned/i, "svc_model_gone"],
   [/\b403\b|forbidden|permission denied|not enabled/i, "forbidden"],
   [/\b404\b|not found/i, "not_found"],
   [/\b5\d\d\b|bad gateway|service unavailable|internal server error/i, "server"],

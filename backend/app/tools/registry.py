@@ -347,6 +347,21 @@ def _path(ctx: ToolContext, rel: str) -> Path:
         raise
 
 
+def keep_shot(ctx: ToolContext, target: Path) -> str:
+    """The chat's own copy of a screenshot (.aiiq/shots/), shown on the step card. 2026-12-16: Codex wrote its own
+    desktop.png / mobile.png into screenshots/ and removed the app's shots, so two of four cards showed only their alt
+    text and the viewer opened nothing. The agent's file stays where it asked; the card no longer depends on it."""
+    try:
+        import shutil
+        keep = ctx.root / ".aiiq" / "shots" / target.name
+        keep.parent.mkdir(parents=True, exist_ok=True)
+        if keep.resolve() != target.resolve():
+            shutil.copy2(target, keep)
+        return keep.relative_to(ctx.root).as_posix()
+    except (OSError, ValueError):
+        return _rel(ctx, target)
+
+
 def _rel(ctx: ToolContext, target: Path) -> str:
     """Path shown to the model/UI: relative to the working folder when inside it (both sides resolved, so
     8.3 short names or symlinks on Windows do not break the comparison)."""

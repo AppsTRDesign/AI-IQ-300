@@ -11,7 +11,7 @@ from .. import policy
 from ..process_manager import manager
 
 from . import registry
-from .registry import S, ToolResult, _network_gate, _path, _rel, clip, gate, tool  # noqa: F401
+from .registry import S, ToolResult, _network_gate, _path, _rel, clip, gate, keep_shot, tool  # noqa: F401
 from .shell_tools import _port_busy
 
 
@@ -550,5 +550,6 @@ async def web_screenshot(ctx, args, body):
                                 + "\n- ".join(info["problems"]) + "\n") if info.get("problems")
                                else "The page's JavaScript ran without errors; every image loaded.\n") +
                             f"Visible text:\n{info.get('text') or '(none)'}",
-                      {"path": out, "screenshot": out, "url": info["final_url"], "title": info["title"],
+                      {"path": out, "screenshot": keep_shot(ctx, target) if target.suffix.lower() != ".pdf" else out,
+                       "url": info["final_url"], "title": info["title"],
                        "size": [info["width"], info["height"]]})

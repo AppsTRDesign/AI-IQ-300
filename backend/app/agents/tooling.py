@@ -750,9 +750,17 @@ def _auto_todo(run: "Run", name: str, args: dict, res: ToolResult, changes: int 
         candidates = [t for t in run.todos if fits(t) and t.get("verify") != "verified"]
         hit = next((t for t in candidates if t["status"] == "in_progress"), None) \
             or next((t for t in candidates if t['status'] == 'completed'), None) or _next_open(run, candidates)
-        if hit and (res.data or {}).get("listening"):
-            hit.update(verify="verified", verified_at=changes, lasting=True, proof=f"process {res.data['process_id']} accepted a connection")
-        elif (res.data or {}).get("listening") is False:
+        data = res.data or {}
+        status = data.get("http_status")
+        if data.get("listening") and status is not None and (status == 0 or status >= 500 or not data.get("http_bytes")):
+            # The port answers but the site does not work (5xx, no answer, an empty page): not done (finding C,
+            # 2026-12-16 - the Server stage was ticked while every page failed). The start result says why.
+            return
+        if hit and data.get("listening"):
+            hit.update(verify="verified", verified_at=changes, lasting=True,
+                       proof=f"process {data['process_id']} accepted a connection"
+                             + (f", its first page answered HTTP {status}" if status else ""))
+        elif data.get("listening") is False:
             return
     if not hit:
         return

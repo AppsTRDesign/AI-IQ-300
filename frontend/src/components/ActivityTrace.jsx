@@ -292,6 +292,9 @@ export const shotsOf = (steps) => (steps || []).filter((s) => s.kind === "screen
   && /\.(png|jpe?g)$/i.test(s.data.screenshot));
 const rawUrl = (path) => useStore.getState().fileApi(`/fs/raw?path=${encodeURIComponent(path)}`);
 const screenshotPreviewUrl = (path) => `${rawUrl(path)}&thumbnail=true`;
+// A shot whose file is gone (an agent removed it; older chats, before the app kept its own copy): the card dims
+// instead of showing a broken-image icon with alt text.
+const shotGone = (e) => { const el = e.currentTarget; el.style.visibility = "hidden"; el.parentElement?.classList.add("opacity-40"); };
 
 function ShotStrip({ shots }) {
   const t = useT();
@@ -312,7 +315,7 @@ function ShotStrip({ shots }) {
             {phone ? (
               <div className="relative h-[220px] overflow-hidden rounded-[20px] border-[3px] border-fg/85 bg-panel shadow-[0_6px_18px_rgb(0_0_0/0.18)] transition group-hover:-translate-y-0.5 group-hover:shadow-[0_10px_24px_rgb(0_0_0/0.25)]">
                 <span className="absolute left-1/2 top-1 z-10 h-1.5 w-8 -translate-x-1/2 rounded-full bg-fg/85" />
-                <img src={screenshotPreviewUrl(s.data.screenshot)} alt={s.data.title || host} loading="lazy" decoding="async" className="h-full w-full object-cover object-top" />
+                <img src={screenshotPreviewUrl(s.data.screenshot)} onError={shotGone} alt={s.data.title || host} loading="lazy" decoding="async" className="h-full w-full object-cover object-top" />
               </div>
             ) : (
               <div className="overflow-hidden rounded-xl border border-line bg-elev shadow-[0_4px_14px_rgb(0_0_0/0.10)] transition group-hover:-translate-y-0.5 group-hover:border-accent/50 group-hover:shadow-[0_8px_22px_rgb(0_0_0/0.16)]">
@@ -320,7 +323,7 @@ function ShotStrip({ shots }) {
                   <span className="h-1.5 w-1.5 rounded-full bg-[#ff5f57]" /><span className="h-1.5 w-1.5 rounded-full bg-[#febc2e]" /><span className="h-1.5 w-1.5 rounded-full bg-[#28c840]" />
                   <span className="ms-1 min-w-0 flex-1 truncate rounded bg-hover px-1.5 font-mono text-[9.5px] text-subtle">{host}</span>
                 </div>
-                <img src={screenshotPreviewUrl(s.data.screenshot)} alt={s.data.title || host} loading="lazy" decoding="async" className="h-[130px] w-full object-cover object-top" />
+                <img src={screenshotPreviewUrl(s.data.screenshot)} onError={shotGone} alt={s.data.title || host} loading="lazy" decoding="async" className="h-[130px] w-full object-cover object-top" />
               </div>
             )}
             <div className="mt-1 flex items-center gap-1 px-0.5">

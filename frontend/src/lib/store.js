@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { api, setErrorTranslator } from "./api";
-import { docKind, isAudio, isImage, isTextFile, isVideo, isWebPage } from "./fileTypes";
+import { docKind, isAudio, isImage, isSqlite, isTextFile, isVideo, isWebPage } from "./fileTypes";
 // Static: the chat, settings and voice library import speech.js directly, so a dynamic import here split nothing off
 // and only made Vite warn on every build.
 import * as speech from "./speech";
@@ -711,13 +711,18 @@ export const useStore = create((set, get) => ({
     finally { set({ compressing: false }); }
   },
   previewFile: (path, size) => set({ dialog: { type: "preview", path, size } }),
+  openSqlite: (path) => set({ dialog: { type: "sqlite", path } }),
   playMedia: (path) => set({ dialog: { type: "media", path, kind: isVideo(path) ? "video" : "audio" } }),
   // Video Studio: a video, its <name>.timeline.json, or "" for a new project
   openStudio: (path = "") => set({ dialog: { type: "studio", path } }),
   viewImages: (paths, index = 0) => set({ dialog: { type: "images", paths, index } }),
-  browse: (target) => set({ dialog: { type: "browser", ...target } }), // { path } in the working folder or { url }
+  // { path } in the working folder or { url }. A URL copied out of the task's notes can carry their ⟦ ⟧ brackets or a
+  // trailing period ("http://127.0.0.1:4180⟧" left the pane blank, 2026-12-16): cut at the first such character.
+  browse: (target) => set({ dialog: { type: "browser", ...target,
+    ...(target?.url ? { url: String(target.url).trim().replace(/[⟦⟧<>"'`\s].*$/, "").replace(/[.,;:)\]]+$/, "") } : {}) } }),
   // Each kind opens in its own viewer; editor=true opens any text file (also HTML) in the code editor.
   async openFile(path, editor = false) {
+    if (isSqlite(path)) return get().openSqlite(path); // a database is a table editor, also from "open in editor"
     if (!editor) {
       if (docKind(path)) return get().previewFile(path); // office/PDF documents open in the previewer
       if (isImage(path)) return get().viewImages([path]);
@@ -874,6 +879,7 @@ export const useStore = create((set, get) => ({
       }
       if (e.topic === "session" && e.type === "deleted") { // deleted here or in another window: gone from the list
         if (Date.now() / 1000 - e.ts < 60) refresh = true;
+        serversTick += 1; // its servers / sites go with it: the Servers list reloads
         continue;
       }
       if (e.topic === "health") { // local servers / settings changed (pushed by the server, no polling)

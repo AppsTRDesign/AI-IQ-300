@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from "react";
-import { Check, ChevronDown, Database, Factory, Globe, Package, TerminalSquare } from "lucide-react";
+import { Check, ChevronDown, Copy as CopyIcon, Database, ExternalLink, Factory, Globe, Package, TerminalSquare, X } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
 
@@ -25,11 +25,61 @@ function Action({ icon: Icon, label, hint, onClick, disabled }) {
   );
 }
 
+// A URL as the server reports it, without ledger brackets or trailing punctuation (it once ended in "⟧").
+const cleanUrl = (u) => String(u || "").replace(/[⟦⟧\[\]()<>"'`]+.*$/, "").replace(/[.,;:]+$/, "");
+
+function Copy({ value }) {
+  const t = useT();
+  const [ok, setOk] = useState(false);
+  return (
+    <button onClick={() => { navigator.clipboard?.writeText(value); setOk(true); setTimeout(() => setOk(false), 1200); }}
+      className="shrink-0 rounded-md p-1 text-muted hover:bg-hover hover:text-fg" title={t("copy")}>
+      {ok ? <Check size={13} className="text-ok" /> : <CopyIcon size={13} />}
+    </button>
+  );
+}
+
+// The project's MySQL / MariaDB database in WSL: the login phpMyAdmin asks for (when its automatic sign-in could not
+// be set up), and the button that opens it. SQLite opens in the SQLite editor (SqliteEditor.jsx).
+function DbDialog({ info, onClose }) {
+  const t = useT();
+  const L = info.db_login;
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-line bg-panel shadow-2xl">
+        <div className="flex items-center gap-2 border-b border-line px-4 py-3">
+          <Database size={16} className="text-accent" />
+          <span className="min-w-0 flex-1 truncate font-semibold">MySQL · {L?.database}</span>
+          <button onClick={onClose} className="rounded p-1 text-muted hover:bg-hover"><X size={15} /></button>
+        </div>
+        {L ? (
+          <div className="space-y-2 p-4 text-[13px]">
+            <p className="text-muted">{t("factory_db_login")}</p>
+            {[["factory_db_user", L.user], ["factory_db_password", L.password], ["factory_db_name", L.database], ["factory_db_host", `${L.host}:${L.port}`]].map(([k, v]) => (
+              <div key={k} className="flex items-center gap-3 rounded-lg border border-line px-3 py-2">
+                <span className="w-28 shrink-0 text-muted">{t(k)}</span>
+                <code className="min-w-0 flex-1 truncate font-mono">{v}</code>
+                <Copy value={String(v)} />
+              </div>
+            ))}
+            <button onClick={() => window.open(info.db, "_blank")} className="mt-2 flex items-center gap-2 rounded-xl bg-accent px-4 py-2 font-medium text-accent-fg hover:opacity-90">
+              <ExternalLink size={14} /> phpMyAdmin
+            </button>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function FactoryBoard({ todos, live }) {
   const t = useT();
   const sid = useStore((s) => s.sessionId);
   const [open, setOpen] = useState(true);
   const [info, setInfo] = useState(null);
+  const [dbOpen, setDbOpen] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [startErr, setStartErr] = useState("");
   const done = (todos || []).filter((x) => x.status === "completed").length;
   useEffect(() => {
     if (!sid) return;
@@ -80,17 +130,35 @@ function FactoryBoard({ todos, live }) {
             })}
           </ul>
           <div className="grid grid-cols-2 gap-2 border-t border-line px-4 py-3">
-            <Action icon={Globe} label={t("factory_preview")} hint={info?.preview || t("factory_none_yet")} disabled={!info?.preview}
-              onClick={() => st.browse({ url: info.preview })} />
+            <Action icon={Globe} label={starting ? t("factory_starting") : t("factory_preview")}
+              hint={cleanUrl(info?.preview) || (info?.start ? `${t("factory_start_hint")}: ${info.start}` : t("factory_none_yet"))}
+              disabled={starting || (!info?.preview && !info?.start)}
+              onClick={async () => {
+                if (info.preview) return st.browse({ url: cleanUrl(info.preview) });
+                // the task's server is gone (temporary, or the app restarted): start the app with its own run command
+                setStarting(true);
+                try {
+                  const r = await api.post(`/api/sessions/${sid}/factory/start`);
+                  setInfo({ ...info, preview: r.url, start: "" });
+                  st.browse({ url: cleanUrl(r.url) });
+                } catch (e) { setStartErr(e.message); }
+                finally { setStarting(false); }
+              }} />
             <Action icon={TerminalSquare} label={t("factory_logs")} hint={t("factory_logs_hint")}
               onClick={() => useStore.setState({ panel: true })} />
-            <Action icon={Database} label={t("factory_db")} hint={info?.db || info?.sql || t("factory_none_yet")} disabled={!info?.db && !info?.sql}
-              onClick={() => (info.db ? window.open(info.db, "_blank", "noopener") : st.openFile(info.sql))} />
+            <Action icon={Database} label={t("factory_db")}
+              hint={info?.db_login ? `phpMyAdmin · ${info.db_login.database} · ${info.db_login.user} / ${info.db_login.password}` : info?.sqlite || info?.sql || t("factory_none_yet")}
+              disabled={!info?.db_login && !info?.sqlite && !info?.sql}
+              // MySQL: phpMyAdmin opens straight on the project's database, signed in; SQLite: the tables in the app
+              onClick={() => (info.db_login && info.pma_auto ? window.open(info.db, "_blank")
+                : info.db_login ? setDbOpen(true) : info.sqlite ? st.openSqlite(info.sqlite) : st.openFile(info.sql))} />
             <Action icon={Package} label={t("factory_package")} hint={info?.package || t("factory_none_yet")} disabled={!info?.package}
               onClick={() => st.openFile(info.package)} />
           </div>
+          {startErr && <p className="mx-4 mb-3 whitespace-pre-wrap rounded-lg bg-red-500/10 px-3 py-2 font-mono text-[11.5px] text-red-600">{startErr}</p>}
         </>
       )}
+      {dbOpen && info && <DbDialog info={info} onClose={() => setDbOpen(false)} />}
     </div>
   );
 }

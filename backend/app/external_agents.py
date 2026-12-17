@@ -85,6 +85,35 @@ def _unshim(path: str) -> str:
     return str(exe) if exe and exe.is_file() else path
 
 
+AGY_NO_AUTO_UPDATE = "AGY_CLI_DISABLE_AUTO_UPDATE"
+
+
+async def agy_self_update() -> None:
+    """agy's own updater is off in every agy this app starts (child_env); this keeps agy current instead: `agy update`
+    without a window, at most once a day, and never while an agy task is running (its program file is in use)."""
+    if not (path := find("agy")):
+        return
+    from .config import DATA_DIR
+    stamp = DATA_DIR / "agy_update.json"
+    try:
+        last = float(json.loads(stamp.read_text(encoding="utf-8")).get("at") or 0)
+    except (OSError, ValueError, AttributeError):
+        last = 0.0
+    if time.time() - last < 86400:
+        return
+    try:
+        import psutil
+        if any((p.info.get("name") or "").lower() == "agy.exe" for p in psutil.process_iter(["name"])):
+            return
+    except Exception:  # noqa: BLE001 - no psutil: go on
+        pass
+    code, out = await _run_short([path, "update"], 300, "agy")
+    try:
+        stamp.write_text(json.dumps({"at": time.time(), "code": code, "out": out[-300:]}), encoding="utf-8")
+    except OSError:
+        pass
+
+
 def child_env(agent: str = "") -> dict:
     """The environment for the agent: without this app's or a parent Claude session's variables, so the program uses
     its own sign-in and settings (ANTHROPIC_BASE_URL of a parent session sent Claude Code to the wrong server)."""
@@ -108,6 +137,10 @@ def child_env(agent: str = "") -> dict:
     env.setdefault("PYTHONIOENCODING", "utf-8")
     # the app's tools on the MCP bridge (a team or a long browser check) may run for many minutes
     env.setdefault("MCP_TOOL_TIMEOUT", "3600000")
+    # Antigravity CLI starts its own background updater (a new agy.exe with a console of its own) every 15 minutes of
+    # use: that was the console window flashing on screen (auto_updater.go "Spawned background update process",
+    # caught 2026-12-17). Only the lowercase "true" turns it off; the app updates agy itself, hidden (agy_self_update).
+    env.setdefault(AGY_NO_AUTO_UPDATE, "true")
     if agent in REGISTRY:
         REGISTRY[agent].child_env(env, _cfg().get(agent) or {})
     return env

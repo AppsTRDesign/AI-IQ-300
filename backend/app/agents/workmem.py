@@ -15,7 +15,7 @@ from pathlib import Path
 WORKMEM_TAG = "[Working memory - the app's live map of this chat's files, read from disk now (exact, refreshed every turn)]"
 
 CODE_EXT = {".php", ".phtml", ".html", ".htm", ".js", ".mjs", ".jsx", ".ts", ".tsx", ".vue", ".py", ".sql", ".css",
-            ".scss", ".json", ".twig", ".blade.php"}
+            ".scss", ".json", ".twig", ".blade.php", ".jinja", ".jinja2", ".j2", ".ejs"}
 ASSET_EXT = {".php", ".html", ".htm", ".css", ".js", ".mjs", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico",
              ".json", ".woff", ".woff2", ".ttf", ".mp4", ".webm", ".mp3", ".pdf"}
 PLAN_NAMES = ("docs/ARCHITECTURE.md", "ARCHITECTURE.md", "docs/PLAN.md", "PLAN.md", "plan.md", "docs/plan.md")
@@ -28,12 +28,35 @@ _LOCATION = re.compile(r"Location:\s*([^'\"?#\s]+\.php)")
 _JS_IMPORT = re.compile(r"(?:\bimport\s+(?:[^'\";]+?\s+from\s+)?|\brequire\(\s*|\bimport\(\s*)['\"](\.{1,2}/[^'\"]+)['\"]")
 _CREATE = re.compile(r"(?i)\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?[`\"\[]?(\w+)")
 _USE_TABLE = re.compile(r"\b(?:FROM|INTO|UPDATE|JOIN)\s+[`\"\[]?([A-Za-z_]\w*)")
+# What a .sql file puts into which table (2026-12-17, live factory run): the model had added two demo loans to
+# seed.sql, later "remembered" the seed as having no loans and spent two long reasoning rounds on a phantom bug
+# ("the book is already lent" in a fresh test database). Listed per file, the fact is in front of it every turn.
+_INSERT = re.compile(r"(?i)\bINSERT\s+(?:OR\s+\w+\s+)?INTO\s+[`\"\[]?(\w+)")
 _NOT_TABLES = {"SELECT", "DUAL", "information_schema", "WHERE", "SET", "VALUES", "the", "a", "an", "this", "that"}
 _KEY_DEF = re.compile(r"['\"]([A-Za-z_][\w.\-]{1,60})['\"]\s*(?:=>|:)")
 _KEY_USE = (re.compile(r"(?<![\w$>.])(?:__|_e|_t|t|trans|lang|__t|translate|tr)\(\s*['\"]([A-Za-z_][\w.\-]{1,60})['\"]"),
             re.compile(r"\$(?:lang|L|t|tr|translations|texts|strings)\[\s*['\"]([A-Za-z_][\w.\-]{1,60})['\"]\s*\]"),
             re.compile(r"\bdata-i18n\s*=\s*[\"']([A-Za-z_][\w.\-]{1,60})[\"']"))
 _LANG_DIRS = re.compile(r"(?i)(^|/)(lang|langs|locale|locales|i18n|languages|translations)(/|$)")
+# Python / Flask / Jinja / Express links (2026-12-17): only PHP, HTML and JS links were followed, so a Flask app whose
+# route rendered a template that was never written, or whose page linked url_for('book_list') while the route was
+# called books, looked complete in this view; the model then wrote the next files against names that did not exist.
+_RENDER = re.compile(r"\brender_template\(\s*['\"]([^'\"]+\.[A-Za-z0-9]+)['\"]")
+_JINJA_REF = re.compile(r"\{%-?\s*(?:extends|include|import|from)\s+['\"]([^'\"]+)['\"]")
+_STATIC = re.compile(r"url_for\(\s*['\"]static['\"]\s*,\s*filename\s*=\s*['\"]([^'\"]+)['\"]")
+_URL_FOR = re.compile(r"url_for\(\s*['\"](\.?[A-Za-z_][\w.]*)['\"]")
+_PY_FROM = re.compile(r"(?m)^\s*from\s+(\.*)([\w.]*)\s+import\s")
+_PY_IMPORT = re.compile(r"(?m)^\s*import\s+([\w.]+)")
+_BLUEPRINT = re.compile(r"(\w+)\s*=\s*Blueprint\(\s*['\"](\w+)['\"]")
+_ROUTE = re.compile(r"@(\w+)\.(?:route|get|post|put|patch|delete)\(([^\n]*)\)\s*\n(?:\s*@[^\n]*\n)*\s*(?:async\s+)?def\s+(\w+)")
+_ENDPOINT_KW = re.compile(r"endpoint\s*=\s*['\"](\w+)['\"]")
+# Views nothing uses (finding C, 2026-12-16): a PHP factory run wrote views/layout.php (the CSS link, the menu) and its
+# own render() never included it - the result was one unstyled form. A view / template / partial file whose name
+# appears as a word in no other file of the chat is listed (lenient on purpose: any mention counts as a use).
+_WORD = re.compile(r"[A-Za-z_][\w-]*")
+_VIEW_DIRS = re.compile(r"(?i)(^|/)(views?|templates?|partials?|includes?|layouts?|components?|pages)/")
+_VIEW_EXT = (".php", ".phtml", ".html", ".htm", ".twig", ".jinja", ".jinja2", ".j2", ".ejs", ".vue", ".jsx", ".tsx")
+_EXPRESS_RENDER = re.compile(r"\bres\.render\(\s*['\"]([^'\"]+)['\"]")
 
 _CACHE: dict[str, tuple] = {}  # path -> (mtime_ns, size, facts)
 
@@ -89,6 +112,66 @@ def _find(root: Path, base: Path, ref: str, js: bool = False) -> Path | None:
     return next((c for c in cands if c.exists()), None)
 
 
+def _templates_dirs(root: Path, p: Path) -> list[Path]:
+    """Where a Flask / Jinja template name is looked up: the templates/ folder holding this file, the one next to
+    it, and the project's own."""
+    out = [a for a in p.parents if a.name == "templates"][:1]
+    out += [p.parent / "templates", root / "templates", root / "app" / "templates", root / "src" / "templates"]
+    return list(dict.fromkeys(out))
+
+
+def _ref_target(root: Path, p: Path, ref: str, kind) -> Path | None:
+    """The file a Python / Jinja / Express reference names (see _RENDER ... _EXPRESS_RENDER), or None."""
+    if kind == "tpl":
+        cands = [d / ref for d in _templates_dirs(root, p)]
+    elif kind == "static":
+        bases = [a.parent for a in p.parents if a.name == "templates"][:1] + [p.parent, root, root / "app", root / "src"]
+        cands = [b / "static" / ref for b in dict.fromkeys(bases)]
+    elif kind == "view":
+        views = [p.parent / "views", root / "views", root / "src" / "views"]
+        exts = ("", ".ejs", ".pug", ".hbs", ".handlebars", ".html", ".njk")
+        cands = [v / (ref + e) for v in views for e in exts]
+    elif kind in ("py", "pyrel"):
+        dots, name = ref.split(":", 1) if ":" in ref else ("", ref)
+        base = p.parent
+        for _ in range(max(0, len(dots) - 1)):
+            base = base.parent
+        parts = [x for x in name.split(".") if x]
+        starts = [base] if dots else [p.parent, root, root / "src", root / "app"]
+        cands = []
+        for s in starts:
+            t = s.joinpath(*parts) if parts else s
+            cands += [t.with_suffix(".py") if parts else t / "__init__.py", t / "__init__.py"]
+    else:
+        return None
+    return next((c for c in cands if c.is_file()), None)
+
+
+def _py_links(text: str, ext: str) -> tuple[list, list, list]:
+    """(refs, endpoints defined, endpoints used) of one Python / template / JS file."""
+    refs: list = []
+    defined: list[str] = []
+    used: list[str] = []
+    if ext == ".py":
+        refs += [(r, "tpl") for r in _RENDER.findall(text)]
+        for dots, name in _PY_FROM.findall(text):
+            if name:  # "from . import x": x may be a module or a name in the package; not certain enough to report
+                refs.append((f"{dots}:{name}", "pyrel" if dots else "py"))
+        refs += [(f":{name}", "py") for name in _PY_IMPORT.findall(text)]
+        bps = dict(_BLUEPRINT.findall(text))
+        for var, args, func in _ROUTE.findall(text):
+            ep = (m.group(1) if (m := _ENDPOINT_KW.search(args)) else func)
+            defined.append(f"{bps[var]}.{ep}" if var in bps else ep)
+    if ext in (".html", ".htm", ".jinja", ".jinja2", ".j2", ".py"):
+        if ext != ".py":
+            refs += [(r, "tpl") for r in _JINJA_REF.findall(text)]
+        refs += [(r, "static") for r in _STATIC.findall(text)]
+        used += [u for u in _URL_FOR.findall(text) if u != "static"]
+    if ext in (".js", ".mjs", ".ts"):
+        refs += [(r, "view") for r in _EXPRESS_RENDER.findall(text)]
+    return refs, defined, used
+
+
 def _facts(root: Path, rel: str) -> dict | None:
     """Per file: lines, defined names, the local files it uses (missing ones marked), tables made / used, i18n keys."""
     p = _abs(root, rel)
@@ -102,8 +185,8 @@ def _facts(root: Path, rel: str) -> dict | None:
         return _resolve_refs(root, p, hit[2], hit[3])
     text = _read(p) if p.suffix.lower() in CODE_EXT or p.name.endswith(".blade.php") else None
     facts = {"lines": 0, "size": st.st_size, "names": [], "uses": [], "missing": [], "tables": [], "used_tables": [],
-             "keys_def": [], "keys_use": []}
-    refs: list[tuple[str, bool]] = []
+             "keys_def": [], "keys_use": [], "endpoints": [], "url_for": []}
+    refs: list[tuple] = []
     if text is not None:
         facts["lines"] = text.count("\n") + 1
         try:
@@ -123,7 +206,18 @@ def _facts(root: Path, rel: str) -> dict | None:
                 refs.append((r, False))
         if ext in (".js", ".mjs", ".jsx", ".ts", ".tsx", ".vue"):
             refs += [(r, True) for r in _JS_IMPORT.findall(text)]
+        facts["words"] = frozenset(_WORD.findall(text[:200_000]))
+        more, facts["endpoints"], facts["url_for"] = _py_links(text, ext)
+        refs += more
         facts["tables"] = list(dict.fromkeys(_CREATE.findall(text)))
+        if ext == ".sql":
+            counts: dict[str, int] = {}
+            for stmt in re.sub(r"(?m)--[^\n]*$|/\*.*?\*/", "", text, flags=re.S).split(";"):
+                if m := _INSERT.search(stmt):
+                    # rows: one per VALUES tuple ("(...), (...)"); INSERT ... SELECT counts as one
+                    rows = 1 + len(re.findall(r"\)\s*,\s*\(", stmt)) if re.search(r"(?i)\bVALUES\b", stmt) else 1
+                    counts[m.group(1)] = counts.get(m.group(1), 0) + rows
+            facts["inserts"] = [f"{t} {n} row{'s' if n != 1 else ''}" for t, n in counts.items()]
         if ext != ".sql":
             facts["used_tables"] = [t for t in dict.fromkeys(_USE_TABLE.findall(text)) if t not in _NOT_TABLES]
         if _LANG_DIRS.search(rel):
@@ -138,10 +232,14 @@ def _facts(root: Path, rel: str) -> dict | None:
 
 def _resolve_refs(root, path, facts, refs):
     uses, missing = [], []
-    for ref, js in refs:
-        found = _find(root, path.parent, ref, js)
+    for ref, kind in refs:
+        if isinstance(kind, bool):
+            found = _find(root, path.parent, ref, kind)
+        else:
+            found = _ref_target(root, path, ref, kind)
         if found is None:
-            missing.append(ref)
+            if kind != "py":  # an absolute import that is no local file is an installed package
+                missing.append(ref.replace(":", "", 1) if kind == "pyrel" else ref)
         else:
             uses.append(_rel(root, found))
     return {**facts, "uses": list(dict.fromkeys(uses)), "missing": missing}
@@ -237,6 +335,9 @@ def view(run, root: Path | None, session_id: str, lean: bool = False) -> str:
         except Exception:  # noqa: BLE001
             writers = {}
         rows, gone, missing, made, used, kdef, kuse = [], [], {}, {}, {}, set(), {}
+        words_of: dict[str, frozenset] = {}
+        eps_def: set[str] = set()
+        eps_use: dict[str, list[str]] = {}
         for rel in files[-80:]:
             f = _facts(root, rel)
             if f is None:
@@ -251,6 +352,10 @@ def view(run, root: Path | None, session_id: str, lean: bool = False) -> str:
             kdef.update(f["keys_def"])
             for k in f["keys_use"]:
                 kuse.setdefault(k, []).append(rel)
+            words_of[rel] = f.get("words") or frozenset()
+            eps_def.update(f.get("endpoints") or [])
+            for u in f.get("url_for") or []:
+                eps_use.setdefault(u, []).append(rel)
             line = f"- {rel} ({f['lines']} lines)" if f["lines"] else f"- {rel} ({f['size']} B)"
             if writer := next((pid for pid, cmd in writers.items() if Path(rel).name in cmd), None):
                 # a download / build still writing it: listed as a file, it was taken for the finished result
@@ -258,6 +363,10 @@ def view(run, root: Path | None, session_id: str, lean: bool = False) -> str:
                 line += f" - STILL BEING WRITTEN by running process {writer} (incomplete; process id={writer} wait=600)"
             if f["names"]:
                 line += ": " + ", ".join(f["names"][:10 if lean else 14])
+            if f.get("inserts"):  # rows a schema / seed file adds (INSERT statements per table)
+                line += " | inserts into " + ", ".join(f["inserts"][:10])
+            if f.get("endpoints"):  # route names: what url_for() in the templates must use
+                line += " | routes " + ", ".join(f["endpoints"][:12 if lean else 24])
             if f["uses"]:
                 line += " | uses " + ", ".join(f["uses"][:6])
             if f["used_tables"]:
@@ -278,6 +387,26 @@ def view(run, root: Path | None, session_id: str, lean: bool = False) -> str:
             if no_key:
                 problems.append(f"Translation keys used but missing from the language files ({len(no_key)}; the page "
                                 "shows the raw key): " + ", ".join(list(no_key)[:20]))
+        unused = []
+        for rel in words_of:
+            name = rel.rsplit("/", 1)[-1]
+            if not (_VIEW_DIRS.search(rel) and name.lower().endswith(_VIEW_EXT)):
+                continue
+            stem = name.split(".", 1)[0]
+            if len(stem) < 3 or any(stem in w for r, w in words_of.items() if r != rel):
+                continue
+            unused.append(rel)
+        if unused and len(words_of) >= 3:
+            problems.append("Written but used by no other file (nothing includes, renders or links it - wire it in or "
+                            "remove it): " + ", ".join(unused[:10]))
+        if eps_def:  # a Flask app here: every url_for() name must be a route ("bp.name" for a blueprint's)
+            bare = {e.rsplit(".", 1)[-1] for e in eps_def}
+            no_route = {u: b for u, b in eps_use.items()
+                        if u not in eps_def and not (u.startswith(".") and u[1:] in bare)}
+            if no_route:
+                problems.append("url_for() names with no route of that name (the page raises BuildError): " + "; ".join(
+                    f"{u} (in {', '.join(sorted(set(b))[:3])})" for u, b in list(no_route.items())[:10])
+                    + f". Routes defined: {', '.join(sorted(eps_def)[:30])}")
         if gone:
             # Said as a fact, not as a problem to fix: read as "missing", a model wrote a deliberately deleted stray
             # copy again (2026-12-09).

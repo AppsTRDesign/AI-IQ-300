@@ -1,10 +1,16 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Editor from "@monaco-editor/react";
 import { Globe, Save, X } from "lucide-react";
 import { isWebPage } from "../lib/fileTypes";
 import { useStore, useT } from "../lib/store";
 import { languageForPath } from "../lib/languages";
+import Markdown from "./Markdown";
 import "../lib/monaco";
+
+// .md files: Code | Preview | Split (2026-12-16 user request: a Markdown file opened only as raw code). The preview is
+// the chat's own Markdown renderer and follows unsaved edits; the choice is remembered.
+const MD_VIEW = "aiiq_md_view";
+const isMarkdown = (p) => /\.(md|markdown|mdx)$/i.test(p || "");
 
 // Full Monaco editor with tabs. Ctrl+S saves files that belong to the session workspace.
 export default function EditorPane() {
@@ -13,6 +19,10 @@ export default function EditorPane() {
   const { editBuffer, closeBuffer, saveBuffer, toggle } = useStore.getState();
   const t = useT();
   const tab = editor.tabs.find((x) => x.id === editor.active);
+  const md = isMarkdown(tab?.path || tab?.title);
+  const [mdView, setMdView] = useState(() => { try { return localStorage.getItem(MD_VIEW) || "preview"; } catch { return "preview"; } });
+  const pickView = (v) => { setMdView(v); try { localStorage.setItem(MD_VIEW, v); } catch {} };
+  const view = md ? mdView : "code";
   useEffect(() => {
     const h = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "s" && (tab?.path || tab?.onSave)) { e.preventDefault(); saveBuffer(tab.id); }
@@ -35,6 +45,14 @@ export default function EditorPane() {
           );
         })}
         <div className="flex-1" />
+        {md && (
+          <div role="tablist" className="me-1 flex shrink-0 overflow-hidden rounded-md border border-line text-[11px]">
+            {[["code", "md_view_code"], ["preview", "md_view_preview"], ["split", "md_view_split"]].map(([v, k]) => (
+              <button key={v} role="tab" aria-selected={view === v} onClick={() => pickView(v)}
+                className={`px-2 py-0.5 ${view === v ? "bg-active text-fg" : "text-muted hover:text-fg"}`}>{t(k)}</button>
+            ))}
+          </div>
+        )}
         {tab?.path && isWebPage(tab.path) && (
           <button onClick={async () => { if (tab.content !== tab.saved) await saveBuffer(tab.id); useStore.getState().browse({ path: tab.path }); }}
             title={t("open_browser")} className="px-2 text-muted hover:text-fg"><Globe size={15} /></button>
@@ -45,14 +63,27 @@ export default function EditorPane() {
         <button onClick={() => toggle("editorOpen")} className="px-2 text-muted hover:text-fg"><X size={15} /></button>
       </div>
       {tab ? (
-        <Editor
-          path={tab.id}
-          language={tab.language || languageForPath(tab.path || tab.title)}
-          value={tab.content}
-          onChange={(v) => editBuffer(tab.id, v ?? "")}
-          theme={dark ? "vs-dark" : "vs"}
-          options={{ fontSize: 13, minimap: { enabled: true }, automaticLayout: true, wordWrap: "on", tabSize: 2 }}
-        />
+        <div className="flex min-h-0 flex-1">
+          {view !== "preview" && (
+            <div className={`min-w-0 ${view === "split" ? "w-1/2 border-e border-line" : "flex-1"}`}>
+              <Editor
+                path={tab.id}
+                language={tab.language || languageForPath(tab.path || tab.title)}
+                value={tab.content}
+                onChange={(v) => editBuffer(tab.id, v ?? "")}
+                theme={dark ? "vs-dark" : "vs"}
+                // Turkish and other non-Latin letters (ı, ş, ğ...) were boxed as "ambiguous characters" in every line
+                options={{ fontSize: 13, minimap: { enabled: view !== "split" }, automaticLayout: true, wordWrap: "on", tabSize: 2,
+                  unicodeHighlight: { ambiguousCharacters: false, nonBasicASCII: false, invisibleCharacters: true } }}
+              />
+            </div>
+          )}
+          {view !== "code" && (
+            <div className={`scroll-thin min-w-0 overflow-y-auto px-6 py-4 ${view === "split" ? "w-1/2" : "flex-1"}`}>
+              <Markdown text={tab.content || ""} />
+            </div>
+          )}
+        </div>
       ) : (
         <div className="grid flex-1 place-items-center text-subtle">{t("select_file")}</div>
       )}

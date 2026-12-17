@@ -28,6 +28,10 @@ READ_TOOLS = "Read,Grep,Glob"
 WRITE_TOOLS = "Read,Grep,Glob,Edit,Write"
 
 
+def _lines(text: str) -> int:
+    return text.count("\n") + (1 if text and not text.endswith("\n") else 0)
+
+
 def claude_default() -> str:
     try:
         return str(json.loads((Path.home() / ".claude" / "settings.json").read_text(encoding="utf-8")).get("model") or "")
@@ -217,16 +221,26 @@ class Claude(CliAgent):
                             "Write": "file", "Edit": "edit", "MultiEdit": "edit", "Grep": "grep", "Glob": "list",
                             "WebSearch": "search", "WebFetch": "fetch", "TodoWrite": "note"}.get(name, "mcp")
                     if name == "TodoWrite":
-                        turn.run.todos = [{"content": str(x.get("content") or ""), "status": x.get("status") or
-                                           "pending"} for x in inp.get("todos") or []]
-                        _emit(turn.run, "todos", todos=turn.run.todos)
+                        if not turn.run.factory:  # in App Factory the eight stages stay the list
+                            turn.run.todos = [{"content": str(x.get("content") or ""), "status": x.get("status") or
+                                               "pending"} for x in inp.get("todos") or []]
+                            _emit(turn.run, "todos", todos=turn.run.todos)
                         continue
                     canon = {"Bash": "run", "PowerShell": "run", "Read": "read_file", "Write": "write_file",
                              "Edit": "edit_file", "MultiEdit": "edit_file", "NotebookEdit": "edit_file",
                              "Grep": "grep", "Glob": "list_files", "WebSearch": "web_search",
                              "WebFetch": "fetch_url"}.get(name, name)
+                    counts = {}  # live card: "A +N" / "M +a −r" while the task runs (it showed "M +0 −0", 2026-12-16)
+                    if name == "Write" and isinstance(inp.get("content"), str):
+                        try:
+                            existed = (Path(path) if Path(path).is_absolute() else turn.ctx.root / path).exists()
+                        except (OSError, ValueError):
+                            existed = True
+                        counts = {"added": _lines(inp["content"]), "removed": 0, "created": not existed}
+                    elif name == "Edit" and isinstance(inp.get("new_string"), str):
+                        counts = {"added": _lines(inp["new_string"]), "removed": _lines(inp.get("old_string") or "")}
                     turn.step(str(b.get("id")), kind, label, "running", "",
-                              {"tool": canon, "native": name, **({"path": path} if path else {}),
+                              {"tool": canon, "native": name, **({"path": path} if path else {}), **counts,
                                "args": {k: v for k, v in inp.items() if isinstance(v, (str, int))
                                         and k not in ("content", "new_string", "old_string")},
                                **({"command": str(inp.get("command"))[:6000]} if inp.get("command") else {})})
