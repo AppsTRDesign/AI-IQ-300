@@ -13,6 +13,7 @@ AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam dur
 - **Çoklu modele bağlı:** Çoklu ajan modu çoklu model havuzuyla çalışıyor, bu yüzden Çoklu model açıkken hazır. Çoklu model kapalıyken + menüsündeki öğe "Kapalı" diyor, nedenini açıklıyor ve Ayarlar > Çoklu model'i açıyor; daha önce seçilen ekip temizleniyor, böylece sonraki mesaj habersizce bir ekibe gitmiyor.
 - **Yalnız ajanlarla team aracı:** Codex CLI, Claude Code ya da Antigravity CLI açıkken team aracı havuz olmadan da sunuluyor; böylece her modele anlatılan ajanlar gerçekten çağrılabiliyor.
 - **Sekiz dil:** yeni metinler uygulamanın sekiz dilinde.
+- **Kurulum sihirbazı var olanı görüyor:** elle kurulmuş Docker Desktop ve daha önce yapılmış JDK kaydı (JAVA_HOME ve kullanıcı PATH'i) kurulum listesinde sıraları gelene kadar "bekliyor" kalıyordu, çünkü yalnız kurulumcunun kendi önceki çalıştırması sayılıyordu. Docker, JDK kaydı, FFmpeg ve PHP artık plan kurulurken bu bilgisayarda denetleniyor ve baştan kurulu görünüyor. Kurulum günlüğü artık her adımın sonucunu, atlananları ve bir kapanış özetini yazıyor; araçların renk kodları ne günlükte ne sihirbazın ayrıntılarında görünüyor.
 
 ## v1.4.8 ile gelenler (tek tıkla bağlayıcılar, dosyadan MCP, tek düğmeyle Google)
 

@@ -13,6 +13,7 @@ What each AI IQ 300 version brought, newest first. The full state of the project
 - **Follows Multi-model:** Multi-agent mode works on the multi-model pool, so it is ready when Multi-model is on. When Multi-model is off, the + menu item says "Off", explains why and opens Settings > Multi-model; a team chosen earlier is cleared, so the next message does not go to a team by surprise.
 - **Team tool with agents only:** when Codex CLI, Claude Code or Antigravity CLI is switched on, the team tool is offered without a pool too, so the agents every model is told about can really be called.
 - **Eight languages:** the new texts are in all eight app languages.
+- **Setup wizard sees what is already here:** Docker Desktop installed by hand and a JDK registration made earlier (JAVA_HOME and the user's PATH) stayed "waiting" in the install list until their turn, because only the installer's own earlier run counted. Docker, the JDK registration, FFmpeg and PHP are now checked on this computer when the plan is made and shown as installed from the start. The install log now records every step's result, what was skipped and a closing summary, and tools' colour codes no longer show up in it or in the wizard's details.
 
 ## New in v1.4.8 (one-click connectors, MCP from a file, Google with one button)
 

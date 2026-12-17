@@ -325,6 +325,15 @@ class Step:
         self.state, self.secs, self.note = "wait", 0.0, ""
 
 
+ANSI = re.compile(r"\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07]*\x07")
+
+
+def plain(text: str) -> str:
+    """A tool's output line without colour / cursor codes (vite and npm colour even a pipe): the log file and the
+    wizard's details showed "[32m✓[39m built in 19.6s" (2026-12-17)."""
+    return ANSI.sub("", text).replace("\r", "")
+
+
 class UI:
     """Live terminal dashboard. Keep redirected output readable and append-only."""
     rows = 6
@@ -477,6 +486,7 @@ class UI:
 
 
     def line(self, text: str) -> None:
+        text = plain(text)
         self.log.write(text + "\n")
         self.log.flush()
         t = text.strip()
@@ -501,6 +511,9 @@ class UI:
     def run(self, state) -> bool:
         ticker = threading.Thread(target=self._tick, daemon=True)
         ticker.start()
+        here = [tr(s.key) for s in self.steps if s.state == "skip" and s.note]
+        if here:  # what was found on this computer and is not installed again, first in the log
+            self.line(("Kurulu, atlanan: " if LANG == "tr" else "Already here, skipped: ") + ", ".join(here))
         try:
             for s in self.steps:
                 if s.state == "skip":
@@ -529,15 +542,22 @@ class UI:
                         s.note = err
                     self.line(f"[{s.state}] {tr(s.key)} | {s.note or self.err}")
                 s.secs = time.monotonic() - self.cur_t
+                if s.state == "ok":
+                    self.line(f"[ok] {tr(s.key)} · {fmt(s.secs)}" + (f" · {s.note}" if s.note else ""))
                 with self.lock:
                     self.cur = None
                     self.result(s)
                 if s.state == "fail":
+                    self.line(("Kurulum durdu: " if LANG == "tr" else "Setup stopped: ") + tr(s.key))
                     return False
                 if s.state == "ok" and not s.key.startswith("rm:"):  # a removal is no install to resume
                     state["done"][s.key] = fingerprint(s.key)
                     atomic_json(STATE, state)
                 atomic_json(self.history_file, self.history)
+            warned = [tr(s.key) for s in self.steps if s.state == "warn"]
+            self.line(f"== {fmt(time.monotonic() - self.t0)} · " + ((("Kurulum bitti, uyarılı adımlar: " if LANG == "tr"
+                      else "Setup finished, steps with a warning: ") + ", ".join(warned)) if warned
+                      else "Kurulum bitti" if LANG == "tr" else "Setup finished"))
             return True
         finally:
             self.stop = True
@@ -584,6 +604,7 @@ def sh(ui: UI, argv: list[str], *, cwd: Path = ROOT, total_lines: int = 0, count
                              # PIP_CONSTRAINT=<empty file>: the app's own updates are not held by the version lock
                              # the app puts on its .venv for agents' pip runs (backend/app/venvlock.py)
                              env={**os.environ, **NET_ENV, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1",
+                                  "NO_COLOR": "1", "FORCE_COLOR": "0", "NPM_CONFIG_COLOR": "false",
                                   "PIP_CONSTRAINT": os.devnull, **(env or {})})
     except OSError as e:
         ui.line(f"{argv[0]}: {e}")
@@ -1430,6 +1451,27 @@ def app_jdk() -> str:
     return jdk if jdk and (Path(jdk) / "bin" / "java.exe").is_file() else ""
 
 
+def java_env_ok() -> bool:
+    """The app's JDK is the user's JAVA_HOME and its bin folder is on the user's PATH (what step_java writes)."""
+    jdk = app_jdk()
+    if os.name != "nt" or not jdk:
+        return False
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+            home = str(winreg.QueryValueEx(key, "JAVA_HOME")[0])
+            try:
+                path = str(winreg.QueryValueEx(key, "Path")[0])
+            except OSError:
+                path = ""
+    except OSError:
+        return False
+    bin_dir = str(Path(jdk) / "bin").rstrip("\\").lower()
+    same = lambda a, b: os.path.normcase(os.path.abspath(os.path.expandvars(a.rstrip("\\")))) == \
+        os.path.normcase(os.path.abspath(b))  # noqa: E731
+    return bool(home) and same(home, jdk) and any(x and same(x, bin_dir) for x in path.split(";"))
+
+
 def step_java(ui: UI) -> str:
     """The portable JDK (data/mobile/jdk) on the user's PATH and as JAVA_HOME, so terminals outside the app see it
     too. Only the user's own environment changes (HKCU), never the system's; nothing is removed."""
@@ -1640,14 +1682,7 @@ def detect() -> dict:
     nt = os.name == "nt"
     marked = {p.name.removesuffix(".ready.json") for p in (data / "tts").glob("*/*.ready.json")}
     docker = _docker()
-    java_env = False
-    if nt and (jdk := app_jdk()):
-        try:
-            import winreg
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
-                java_env = Path(winreg.QueryValueEx(key, "JAVA_HOME")[0]).resolve() == Path(jdk).resolve()
-        except OSError:
-            pass
+    java_env = java_env_ok()
     return {"core": VENV_PY.exists() and (FRONT / "node_modules" / "vite").is_dir(),
             "php": bool(_php_exe()) and (data / "bin/php.ini").is_file(), "wsl": (wsl_check() or {}) if nt else {},
             "searxng": sx_installed(), "searxng_backend": sx_backend(),
@@ -2119,6 +2154,20 @@ def build_plan(chosen: set[str], profile: str = "ultimate") -> tuple[list, dict,
     for s in steps:
         if s.key not in wanted and s.state != "skip":
             s.state = "skip"
+    # Tools that are already here are checked now, on this computer, and shown as installed from the start: Docker
+    # Desktop installed by hand and a JDK registration made earlier stayed "waiting" in the list until their turn,
+    # because only a record of this installer's own earlier run counted (user report 2026-12-17). An external tool is
+    # never taken from that record (intact() says so); the check is the same one the step itself makes.
+    probes = {"docker": lambda: bool(_docker()), "java": java_env_ok, "ffmpeg": lambda: bool(dep_version("ffmpeg")),
+              "tools": lambda: intact("tools")}
+    for s in steps:
+        if s.state != "skip" and s.key in probes:
+            try:
+                here = probes[s.key]()
+            except Exception:  # noqa: BLE001 - not sure: the step runs and checks again
+                here = False
+            if here:
+                s.state, s.note = "skip", "verified"
     names = tr("tts_names").split()
     TTS_PICK[:] = [n for n in names if f"tts.{n}" in chosen]
     if TTS_PICK and not nvidia_gb() and any(catalog.tts_tiers(names)[n] == "gpu" for n in TTS_PICK):

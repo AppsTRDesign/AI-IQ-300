@@ -248,7 +248,7 @@ def make_ui(I, run: Run):  # noqa: N803 - the installer module
 
         def line(self, text: str) -> None:
             super().line(text)
-            t = text.rstrip()
+            t = I.plain(text).rstrip()
             if t:
                 with run.lock:
                     run.log.append(t[:400])

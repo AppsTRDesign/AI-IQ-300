@@ -50,6 +50,7 @@ A full-scale software development and command center: autonomous, multi-agent, w
 - **Multi-agent note:** `prompting.team_mode_note(members, lead, via)` is shared by the orchestrator and `external_main.execute` (every turn when `opts.team_mode`); the lead (model id or CLI agent) is removed from the members.
 - **Team tool:** the orchestrator offers the `team` group when an external agent is on, also without a pool.
 - **Composer:** `TeamPicker` shows the lead card, the members grouped (pool / subscription agents) with select all, counts and tag chips, a "How it works" block; the + menu item opens Settings > Multi-model when Multi-model is off and a chosen team is cleared when it turns off. New `team_mode_*` keys in all eight `languages/*.json`.
+- **Installer:** `build_plan` probes `docker` (`_docker`), `java` (new `java_env_ok`: JAVA_HOME and the user PATH), `ffmpeg` and `tools` up front and marks them `skip`/`verified`; `detect()` uses `java_env_ok`. `UI.line` strips ANSI (`plain`), child processes get `NO_COLOR`/`FORCE_COLOR=0`, and the log gets the skipped list, `[ok]` per step and a closing summary.
 
 ## v1.4.8 (2026-12-17): one-click connectors, MCP from a file, Google with one button
 

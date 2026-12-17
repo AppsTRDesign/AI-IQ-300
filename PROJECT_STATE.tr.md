@@ -32,6 +32,7 @@ Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsaml
 - **Çoklu ajan notu:** `prompting.team_mode_note(members, lead, via)` orkestratör ve `external_main.execute` tarafından ortak kullanılıyor (`opts.team_mode` varken her turda); lider (model kimliği ya da CLI ajanı) üyelerden çıkarılıyor.
 - **Team aracı:** bir dış ajan açıkken orkestratör `team` grubunu havuz olmadan da sunuyor.
 - **Composer:** `TeamPicker` lider kartını, gruplu üyeleri (havuz / abonelik ajanları) tümünü seç, sayılar ve etiket çipleriyle, bir "Nasıl çalışır" bloğunu gösteriyor; Çoklu model kapalıyken + menüsündeki öğe Ayarlar > Çoklu model'i açıyor ve kapandığında seçili ekip temizleniyor. Sekiz `languages/*.json` dosyasında yeni `team_mode_*` anahtarları.
+- **Kurulum:** `build_plan` `docker` (`_docker`), `java` (yeni `java_env_ok`: JAVA_HOME ve kullanıcı PATH'i), `ffmpeg` ve `tools` adımlarını baştan yokluyor ve `skip`/`verified` işaretliyor; `detect()` `java_env_ok` kullanıyor. `UI.line` ANSI kodlarını siliyor (`plain`), alt süreçler `NO_COLOR`/`FORCE_COLOR=0` alıyor, günlük atlananların listesini, her adım için `[ok]` satırını ve bir kapanış özetini yazıyor.
 
 ## v1.4.8 (2026-12-17): tek tıkla bağlayıcılar, dosyadan MCP, tek düğmeyle Google
 
