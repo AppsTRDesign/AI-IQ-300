@@ -518,6 +518,22 @@ def configured_down(names=None) -> dict[str, str]:
     return out
 
 
+def web_url(u: str) -> str:
+    """A repository address as a browser opens it. npm and the registry keep git's own forms
+    ("git+https://github.com/o/r.git", "git://...", "git+ssh://git@github.com/o/r.git", "git@github.com:o/r.git",
+    "github:o/r"); a link with "git+" in front does not open in a browser. Anything that is still not http(s) -> ""."""
+    u = (u or "").strip()
+    if u.startswith("github:"):
+        u = "https://github.com/" + u[7:]
+    u = re.sub(r"^git\+", "", u)
+    u = re.sub(r"^(?:ssh://)?git@([^:/]+)[:/]", r"https://\1/", u)
+    u = re.sub(r"^git://", "https://", u)
+    if not re.match(r"https?://", u):
+        return ""
+    u = re.sub(r"\.git(?=$|[#?])", "", u)
+    return u.split("#")[0]
+
+
 def _short(e: Exception) -> str:
     text = str(e) or type(e).__name__
     return f"{type(e).__name__}: {text}"[:400] if not isinstance(e, MCPError) else text[:400]
@@ -1075,7 +1091,7 @@ async def search_servers(query: str, limit: int = 10) -> list[dict]:
             for s in (r.json().get("servers") or []) if r.status_code == 200 else []:
                 srv = s.get("server", s)
                 desc = (srv.get("description") or "")[:200]
-                home = ((srv.get("repository") or {}).get("url") or "")
+                home = web_url((srv.get("repository") or {}).get("url") or "")
                 look = {"website": srv.get("websiteUrl") or "",
                         "icon_src": next((i.get("src") for i in srv.get("icons") or [] if isinstance(i, dict)
                                           and str(i.get("src", "")).startswith("https://")), "")}
@@ -1118,7 +1134,7 @@ async def search_servers(query: str, limit: int = 10) -> list[dict]:
                 if re.search(r"/sdk$|^@modelcontextprotocol/server$|typegen|inspector|/types$|-types$|create-mcp", name):
                     continue  # libraries and generators, not servers
                 rows.append({"source": "npm", "name": name, "description": desc[:200], "command": "npx", "args": ["-y", name],
-                             "env": [], "auth": "see README", "homepage": (p.get("links") or {}).get("repository")
+                             "env": [], "auth": "see README", "homepage": web_url((p.get("links") or {}).get("repository") or "")
                              or (p.get("links") or {}).get("npm") or "",
                              "popularity": float(((o.get("score") or {}).get("detail") or {}).get("popularity") or 0)})
             return rows
