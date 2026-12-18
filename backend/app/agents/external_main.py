@@ -977,7 +977,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 "fresh_tokens": max(0, int(u.get("input") or 0) - int(u.get("cached") or 0)), "model": model_id})
         modelstats.record(model_id, status if status in ("ok", "error") else "partial",
                           (turn.first_at or 0) * 1000 if turn.first_at is not None else None, total_s * 1000,
-                          turn.error[:160] if status == "error" else "", tps=tps)
+                          turn.error[:160] if status == "error" else "", tps=tps, kind=modelstats.task_kind(run.steps))
         external_agents.plan_note(agent, quota_5h=meter.get("quota_5h"), quota_week=meter.get("quota_week"),
                                   reset_5h=meter.get("reset_5h"), reset_week=meter.get("reset_week"),
                                   cost=turn.cost, window=window or None, model=model)

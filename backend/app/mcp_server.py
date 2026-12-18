@@ -28,7 +28,7 @@ NAME = "aiiq-300"  # the server's name in the clients' configurations
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 ACCESS = ("read", "auto", "full")
 # Looking up only: nothing on disk or elsewhere changes
-READ_TOOLS = {"read_file", "read_document", "list_dir", "search_code", "symbols", "impact", "web_search", "fetch_url",
+READ_TOOLS = {"list_models", "read_file", "read_document", "list_dir", "search_code", "symbols", "impact", "web_search", "fetch_url",
               "research", "system_info", "hardware_info", "software_info", "mobile_info", "recall", "inspect_media",
               "mcp_search", "places"}
 # Tools that work only inside one of the app's own chat tasks (its task list, its tool groups, its team board, its
@@ -147,14 +147,6 @@ def _pool_note() -> str:
 # all this in their prompt and in the team tool; an outside program gets these three tools of this server.
 _RO = {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}
 OWN_TOOLS = {
-    "list_models": {
-        "name": "list_models", "title": "List models",
-        "description": "The models and agents AI IQ 300 can hand work to: the multi-model pool (id, capability tags, "
-                       "usable now or why not, context size, requests and tokens used in the last 5 hours and 7 days "
-                       "against the user's limits) and the coding agents installed with the user's own plans (Codex, "
-                       "Claude Code, Antigravity). Call it before ask_model / ask_models when the user names a model or "
-                       "wants to choose; then give that id (or words of it, e.g. 'nemotron 120b') as model.",
-        "inputSchema": {"type": "object", "properties": {}}, "annotations": _RO},
     "ask_models": {
         "name": "ask_models", "title": "Ask models in parallel",
         "description": "Hand 1-6 self-contained parts to pool models AT THE SAME TIME (each on a different model when "
@@ -169,7 +161,9 @@ OWN_TOOLS = {
                 "title": {"type": "string", "description": "Short name of the part"},
                 "task": {"type": "string", "description": "The complete part, with the code/text it needs"},
                 "model": {"type": "string", "description": "A pool model (id or words of it); empty = chosen by need"},
-                "need": {"type": "string", "enum": ["code", "reasoning", "fast", "vision", "long_context", "writing"]}},
+                "need": {"type": "string", "enum": ["code", "reasoning", "fast", "vision", "long_context", "writing"]},
+                "kind": {"type": "string", "description": "The kind of work, kept in the model's per-kind record",
+                         "enum": ["code", "tests", "review", "research", "analysis", "writing", "translation", "other"]}},
                 "required": ["task"]}},
             "review": {"type": "boolean", "description": "Another pool model reviews all the answers"},
             "review_model": {"type": "string", "description": "The reviewer (id or words of it); empty = chosen"}},
@@ -199,9 +193,40 @@ def _use_line(mid_or_prov: str) -> str:
     return " · ".join(out)
 
 
+def _perf(st: dict | None) -> str:
+    """A model's track record (Settings > Models) in one line: tasks, success, time to first token, a turn's time,
+    output speed, the last error."""
+    if not st or not st.get("tasks"):
+        return "no record yet"
+    bits = [f"{st['tasks']} tasks, {st.get('ok', 0)} ok" + (f", {st['failed']} failed" if st.get("failed") else "")
+            + (f", {st['partial']} unfinished" if st.get("partial") else "")]
+    if st.get("first_ms"):
+        bits.append(f"first token {st['first_ms'] / 1000:.1f} s")
+    if st.get("turn_ms"):
+        bits.append(f"a turn {st['turn_ms'] / 1000:.1f} s")
+    if st.get("tps"):
+        bits.append(f"{st['tps']:.0f} tokens/s")
+    if st.get("last"):
+        bits.append("last used " + time.strftime("%Y-%m-%d %H:%M", time.localtime(st["last"])))
+    if st.get("failed") and st.get("last_error"):
+        bits.append(f"last error: {str(st['last_error'])[:100]}")
+    line = ", ".join(bits)
+    if kinds := st.get("kinds"):  # per kind of work: code, tests, review... (the team lead's question)
+        per = []
+        for k, v in sorted(kinds.items(), key=lambda kv: -kv[1].get("tasks", 0)):
+            ok_pct = round(100 * v.get("ok", 0) / v["tasks"]) if v.get("tasks") else 0
+            per.append(f"{k} {v.get('tasks', 0)}x {ok_pct}% ok" + (f" {v['turn_ms'] / 1000:.1f} s" if v.get("turn_ms") else "")
+                       + (f" {v['tps']:.0f} t/s" if v.get("tps") else ""))
+        line += "; by kind: " + ", ".join(per)
+    return line
+
+
 async def list_models() -> str:
     from . import external_agents as ext
-    from .llm import router
+    from .cli_agents import REGISTRY
+    from .llm import modelstats, router
+    stats = modelstats.all_stats()
+    shown: set[str] = set()
     pool = router.pool()
     lines = []
     if pool:
@@ -219,6 +244,8 @@ async def list_models() -> str:
                 bits.append("reads images")
             lines.append(f"- {e['model']}" + (f" [{', '.join(e['tags'])}]" if e["tags"] else "") + " - " + ", ".join(bits))
             lines.append(f"  used: {_use_line(e['model'])}")
+            lines.append(f"  performance: {_perf(stats.get(e['model']))}")
+            shown.add(e["model"])
     else:
         lines.append("The multi-model pool is off or empty: the user turns it on in AI IQ 300, Settings > Models > "
                      "Multi-model. ask_model / ask_models cannot be used until then.")
@@ -226,7 +253,37 @@ async def list_models() -> str:
     if agents:
         cfg_a = ext._cfg()
         lines.append("Coding agents on this computer (external_agent agent=...):")
-        lines += [f"- {a} = {ext.NAMES[a]}, model {(cfg_a.get(a) or {}).get('model') or 'its default'}" for a in agents]
+        for a in agents:
+            model = (cfg_a.get(a) or {}).get("model") or ""
+            key = f"{REGISTRY[a].pid}:{model}" if model else ""
+            mine = [k for k in stats if k.startswith(REGISTRY[a].pid + ":")]
+            lines.append(f"- {a} = {ext.NAMES[a]}, model {model or 'its default'}")
+            for k in ([key] if key in stats else []) + [k for k in mine if k != key]:
+                lines.append(f"  performance ({k.split(':', 1)[1]}): {_perf(stats[k])}")
+                shown.add(k)
+    providers = load_settings()["providers"]
+    rest = sorted((k for k in stats if k not in shown and stats[k].get("tasks")), key=lambda k: -(stats[k].get("last") or 0))
+    if rest:  # the main models the user chats with: local (Ollama, llama.cpp) and cloud, as the app measured them
+        lines.append("Other models' performance in this app (main chat models, local and cloud; not callable here "
+                     "unless in the pool):")
+        for k in rest[:20]:
+            prov = providers.get(k.partition(":")[0]) or {}
+            kind = "CLI" if k.split(":", 1)[0] in modelstats.CLI_PREFIXES else ("local" if prov.get("local") else "cloud")
+            lines.append(f"- {k} ({kind}): {_perf(stats[k])}")
+    local = {k: v for k, v in providers.items() if v.get("local") and router.usable(k, v)}
+    for pid, v in local.items():  # installed local models, measured or not (they run on this computer's CPU/GPU)
+        try:
+            got = await asyncio.wait_for(router.models_for(pid), 5)
+        except Exception:  # noqa: BLE001
+            got = {}
+        names = [m.get("id") or m.get("name") for m in (got.get("models") or []) if isinstance(m, dict)]
+        names = [n for n in names if n and f"{pid}:{n}" not in shown and f"{pid}:{n}" not in rest[:20]]
+        if names:
+            lines.append(f"Local models installed in {v.get('name', pid)} (main chat models; ask_model uses the cloud "
+                         "pool only):")
+            lines += [f"- {pid}:{n}: {_perf(stats.get(f'{pid}:{n}'))}" for n in names[:20]]
+    lines.append("Performance is the app's own measure over real tasks (Settings > Models): first token and turn time "
+                 "are averages that follow recent use; tokens/s is output speed while writing.")
     return "\n".join(lines)
 
 
@@ -257,9 +314,10 @@ async def ask_models(ctx, arguments: dict) -> tuple[bool, str, str]:
 
     async def one(i: int, p: dict):
         named = str(p.get("model") or "").strip()
-        res = await ask_one(ctx, str(p["task"]), named or chosen[i], p.get("need") or None)
+        kind = str(p.get("kind") or "")
+        res = await ask_one(ctx, str(p["task"]), named or chosen[i], p.get("need") or None, kind=kind)
         if not res.ok and not named and chosen[i]:  # the reserved model failed: any other free one
-            res = await ask_one(ctx, str(p["task"]), "", p.get("need") or None, avoid={chosen[i]})
+            res = await ask_one(ctx, str(p["task"]), "", p.get("need") or None, avoid={chosen[i]}, kind=kind)
         return res
 
     results = await asyncio.gather(*(one(i, p) for i, p in enumerate(parts)))
@@ -276,7 +334,7 @@ async def ask_models(ctx, arguments: dict) -> tuple[bool, str, str]:
         answers = "\n\n".join(f"### Part {i}: {p.get('title') or ''}\nTask:\n{p['task']}\n\nAnswer ({r.data.get('model')}):\n"
                               f"{r.output}" for i, (p, r) in enumerate(zip(parts, results, strict=True), 1) if r.ok)
         reviewer = str(arguments.get("review_model") or "").strip()
-        rev = await ask_one(ctx, answers, reviewer, "reasoning", avoid=set(used),
+        rev = await ask_one(ctx, answers, reviewer, "reasoning", avoid=set(used), kind="review",
                             system="You review answers that other AI models wrote for the tasks given. For each part: "
                                    "the concrete problems (bugs, wrong results, unhandled cases, claims that are not "
                                    "true) with the fix, or 'no problems found'. Be specific and short; do not rewrite "
@@ -459,9 +517,7 @@ async def call(name: str, arguments: dict, client: str = "") -> tuple[bool, str,
     t0 = time.monotonic()
     used = ""
     try:
-        if name == "list_models":
-            ok, text = True, await list_models()
-        elif name == "health_check":
+        if name == "health_check":
             ok, text = True, await health_check()
         elif name == "ask_models":
             ok, text, used = await ask_models(ctx, arguments)

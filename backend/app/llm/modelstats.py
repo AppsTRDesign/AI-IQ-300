@@ -3,6 +3,7 @@ Kept in data/model_stats.json; shown in Settings > Models and used by the pool t
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 
@@ -41,8 +42,42 @@ def _ema(old: float | None, new: float | None, w: float = 0.3) -> float | None:
     return round(new if old is None else old * (1 - w) + new * w, 1)
 
 
+# 2026-12-18 (Codex as the team lead: "a model can be great at code, average at tests, very good at review"): the
+# record is kept per kind of work too. Kinds of a main task come from the tools it used (task_kind); a delegated
+# answer says its own kind (ask_model / ask_models).
+KINDS = ("code", "tests", "review", "research", "analysis", "writing", "translation", "documents", "browser", "media",
+         "commands", "team", "chat", "other")
+_TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|spec)/|(^|/)test_[^/]*$|_test\.[a-z]+$|\.(test|spec)\.[a-z]+$", re.I)
+_TEST_CMD = re.compile(r"\b(pytest|unittest|jest|vitest|mocha|phpunit|playwright test|go test|cargo test|dotnet test|"
+                       r"(npm|pnpm|yarn|bun) (run )?test)\b", re.I)
+
+
+def task_kind(steps: list[dict]) -> str:
+    """The kind of work a finished task was, from its tool steps (kinds, not words of the request)."""
+    kinds = {s.get("kind") for s in steps}
+    paths = [str(((s.get("data") or {}).get("args") or {}).get("path") or "").replace("\\", "/")
+             for s in steps if s.get("kind") in ("file", "edit")]
+    tests_run = any(_TEST_CMD.search(str((s.get("data") or {}).get("command") or "")) for s in steps
+                    if s.get("kind") in ("command", "process"))
+    if "team" in kinds:
+        return "team"
+    if paths:
+        return "tests" if all(_TEST_PATH.search(p) for p in paths if p) and any(paths) else "code"
+    for k, names in (("tests", {"__tests"}), ("documents", {"document"}), ("browser", {"browser", "visual", "screenshot"}),
+                     ("research", {"search", "fetch"}), ("media", {"image_gen", "video_gen", "video_edit", "speech",
+                                                                  "transcribe", "photo"}),
+                     ("commands", {"command", "process"})):
+        if k == "tests":
+            if tests_run:
+                return "tests"
+            continue
+        if kinds & names:
+            return k
+    return "chat"
+
+
 def record(model: str, status: str, first_ms: float | None = None, turn_ms: float | None = None,
-           error: str = "", tps: float | None = None) -> None:
+           error: str = "", tps: float | None = None, kind: str = "") -> None:
     """One finished task (or one failure that moved the task to another model: status 'switched').
     status 'partial': the task stopped at the step limit or went out under a "not finished" warning - neither a
     success nor a provider failure, counted on its own (U5, user decision 2026-12-09). tps: output tokens per second
@@ -67,6 +102,18 @@ def record(model: str, status: str, first_ms: float | None = None, turn_ms: floa
             tps = None  # a burst, not a speed
         s["tps"] = _ema(s.get("tps"), tps)
         s["last"] = time.time()
+        if kind:  # the same numbers for this kind of work alone
+            k = s.setdefault("kinds", {}).setdefault(kind if kind in KINDS else "other",
+                                                      {"tasks": 0, "ok": 0, "failed": 0, "turn_ms": None, "tps": None})
+            k["tasks"] += 1
+            if status == "ok":
+                k["ok"] += 1
+            elif status == "partial":
+                k["partial"] = (k.get("partial") or 0) + 1
+            elif status in ("error", "switched", "stalled"):
+                k["failed"] += 1
+            k["turn_ms"] = _ema(k.get("turn_ms"), turn_ms)
+            k["tps"] = _ema(k.get("tps"), tps)
         _DIRTY += 1
         if _DIRTY >= 3 or s["tasks"] <= 3:
             _save()

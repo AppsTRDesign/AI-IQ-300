@@ -1,0 +1,66 @@
+# AI IQ 300 · Ekran görüntüleri
+
+Uygulamanın bütün ekranları, açık ve koyu tema, masaüstü ve telefon. [README](README.tr.md) sayfasına dön · [English](SCREENSHOTS.md)
+
+|---|---|
+| ![PowerPoint önizleme](screenshots/tr-51-pptx-preview.png) | ![Excel önizleme](screenshots/tr-52-excel-preview.png) |
+| **Ücretsiz AI video motorları (yazıdan / resimden video)** | **Kaydırıcıların yanında ∞ / Kapalı / Otomatik düğmeleri** |
+| ![AI video motorları](screenshots/tr-53-video-engines.png) | ![Ayar düğmeleri](screenshots/tr-54-setting-buttons.png) |
+
+| **Video Stüdyosu: resimdeki her yazıyı sürükle ve biçimlendir, zaman çizelgesi, canlı AI düzenleme** | **Stüdyo müziği: 8 stilde özgün parça veya telifsiz kütüphane** |
+|---|---|
+| ![Video Stüdyosu](screenshots/tr-44-video-studio.png) | ![Stüdyo müziği](screenshots/tr-45-studio-music.png) |
+| **Logo yapıcı: AI yönleri, AI sembolleri, saydam PNG** | **400+ ücretsiz doğal sesten oluşan kütüphaneyle yazıdan ses** |
+| ![Logo yapıcı](screenshots/tr-47-logo-maker.png) | ![Ses kütüphanesi](screenshots/tr-48-voice-library.png) |
+| **Renkli (+) menüsü: Oluştur bölümü** | **Anahtar, kota ve ücretsiz yedekli görsel üretim servisleri** |
+| ![Oluştur menüsü](screenshots/tr-46-create-menu.png) | ![Görsel servisleri](screenshots/tr-49-image-services.png) |
+
+<p align="center"><img src="screenshots/tr-50-studio-mobile-dark.png" width="300" alt="Telefonda Video Stüdyosu"><br><i>Telefonda Video Stüdyosu: resimde veya zaman çizelgesinde neye dokunursanız ayarları altta açılır</i></p>
+
+| **Yalan "bitti" yok: istenen PDF diskte yoksa cevabın başında uyarı** | **Zayıf model bile gerçek PDF üretir: `system_info` + `make_doc`** |
+|---|---|
+| ![Sahte "hazır" yakalandı](screenshots/tr-41-false-ready-caught.png) | ![Donanım raporu PDF](screenshots/tr-40-hardware-pdf.png) |
+| **Sohbetlerde tam metin araması** | **Model karnesi: hız ve hata oranı** |
+| ![Sohbet araması](screenshots/tr-42-chat-search.png) | ![Model performansı](screenshots/tr-43-model-performance.png) |
+| **Tarayıcı ajanı: gerçek pencerede siteye girip form dolduruyor, kendi ekran görüntüsünü alıyor** | **Rehber: tarayıcı ajanı makalesi** |
+| ![Tarayıcı ajanı canlı iz](screenshots/tr-39-browser-agent-trace.png) | ![Rehber: tarayıcı ajanı](screenshots/tr-38-guide-browser.png) |
+| **Ayarlar: tarayıcı ajanı (görünür pencere, kayıtlı oturumlar)** | |
+| ![Ayarlar: tarayıcı ajanı](screenshots/tr-37-browser-settings.png) | |
+| Harita: detay kartları, size uzaklık, yol tarifi, koyu tema | Tüm değişikliklerin inceleme kartı (araç ve komut) ve görevin süre dağılımı |
+| ![Harita: detay kartları, size uzaklık, yol tarifi, koyu tema](screenshots/tr-32-map-cards.png) | ![Tüm değişikliklerin inceleme kartı (araç ve komut) ve görevin süre dağılımı](screenshots/tr-33-changes-timing.png) |
+| **Rehber: belge okuma, OCR ve sayfa numaraları** | **Rehber: sürüme uygun komutlar (koyu)** |
+| ![Rehber: belge okuma, OCR ve sayfa numaraları](screenshots/tr-34-guide-documents.png) | ![Rehber: sürüme uygun komutlar (koyu)](screenshots/tr-35-guide-commands-dark.png) |
+| **Aşamalı ajan takımı: HTML → analiz → Word, 3 bulut modeli** | **Bir semtteki mekânlar etkileşimli haritada** |
+| ![Aşamalı ajan takımı (3 bulut modeli)](screenshots/tr-30-staged-team.png) | ![Harita ve mekânlar](screenshots/tr-31-map.png) |
+| **Modeller arası takım mesajları ve ortak görev listesi (gerçek çalıştırma)** | |
+| ![Modeller arası takım mesajları ve ortak görev listesi (gerçek çalıştırma)](screenshots/tr-36-team-messages.png) | |
+| **Wiki rehber: konu ağacı, arama, tam çoklu model sayfaları** | **Web araması: önce API'leriniz, sonra ücretsiz motorlar; her motorun durumu** |
+| ![Wiki rehber](screenshots/tr-28-guide.png) | ![Web arama motorları](screenshots/tr-29-web-search-dark.png) |
+| **Sohbet ve adımlar** | **Görev sürerken: canlı adımlar ve yapılacaklar** |
+| ![Sohbet](screenshots/tr-01-chat.png) | ![Canlı görev](screenshots/tr-07-live-run.png) |
+| **Ajan işini ekran görüntüsüyle kendisi kontrol eder** | **Resme göndermeden önce çizim ve yazı ekleme** |
+| ![Ajanın ekran görüntüleri](screenshots/tr-23-agent-screenshots.png) | ![Resim düzenleyici](screenshots/tr-22-image-editor.png) |
+| **Dosyaları sohbetin her yerine bırakın** | **Doğal sesler, kadın / erkek** |
+| ![Dosya bırakma](screenshots/tr-21-drop-files.png) | ![Sesler](screenshots/tr-24-voices-dark.png) |
+| **Hazır yetenekler (/)** | **Hazır ajanlar (@)** |
+| ![Yetenekler](screenshots/tr-25-skills.png) | ![Ajanlar](screenshots/tr-26-agents-dark.png) |
+| **Onaydan önce fark (diff)** | **Paralel ajan takımı ve görev panosu** |
+| ![Onaydan önce fark](screenshots/tr-14-approval-diff.png) | ![Ajan takımı](screenshots/tr-18-agent-team.png) |
+| **Modelin API'sinden gelen çaba seviyeleri** | **Model profilleri** |
+| ![Çaba](screenshots/tr-15-effort-dark.png) | ![Model profilleri](screenshots/tr-16-model-profiles.png) |
+| **MCP sunucuları** | **Çoklu model havuzu ve kotalar** |
+| ![MCP](screenshots/tr-17-mcp-dark.png) | ![Çoklu model](screenshots/tr-19-multi-model-dark.png) |
+| **Proje kuralları (AIIQ.md)** | **Model seçiciden bağlam ayarı** |
+| ![Proje kuralları](screenshots/tr-20-project-rules.png) | ![Model ve bağlam](screenshots/tr-11-model-context-dark.png) |
+| **Belge kartları** | **Excel önizleme** |
+| ![Belgeler](screenshots/tr-08-docs.png) | ![Excel önizleme](screenshots/tr-09-preview-excel.png) |
+| **Word önizleme** | **Bağlam analizi** |
+| ![Word önizleme](screenshots/tr-10-preview-word.png) | ![Bağlam](screenshots/tr-02-context-dark.png) |
+| **Dosya yöneticisi** | **Çizim ekranı** |
+| ![Dosyalar](screenshots/tr-03-files.png) | ![Çizim](screenshots/tr-13-drawing.png) |
+| **Sağlayıcılar** | **Artı menüsü** |
+| ![Sağlayıcılar](screenshots/tr-04-providers-dark.png) | ![Artı menüsü](screenshots/tr-12-plus-menu.png) |
+| **Hakkında** | |
+| ![Hakkında](screenshots/tr-05-about.png) | |
+
+<p align="center"><img src="screenshots/tr-06-mobile-dark.png" width="280" alt="Mobil"> &nbsp; <img src="screenshots/tr-27-mobile-jump-dark.png" width="280" alt="Mobil, en son mesaja in"><br><i>Mobil görünüm (koyu tema); yukarı kaydırınca yuvarlak düğme en son mesaja indirir</i></p>

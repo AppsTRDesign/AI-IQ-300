@@ -849,14 +849,33 @@ async def team(ctx, args, body):
       "text only (no tools), so include everything it needs in the task.",
       {"task": S("The complete sub-task, with the code/text it needs"),
        "model": S("A multi-model pool model to ask: its id or words of it. Empty = chosen by need"),
+       "kind": S("The kind of work, for the model's per-kind record (list_models)",
+                 enum=["code", "tests", "review", "research", "analysis", "writing", "translation", "other"]),
        "need": S("Capability that matters most", enum=["code", "reasoning", "fast", "vision", "long_context", "writing"])},
       main="task", required=("task",))
 async def ask_model(ctx, args, body):
-    return await ask_one(ctx, body.strip() or args.get("task", ""), str(args.get("model") or ""), args.get("need") or None)
+    return await ask_one(ctx, body.strip() or args.get("task", ""), str(args.get("model") or ""), args.get("need") or None,
+                         kind=str(args.get("kind") or ""))
+
+
+_NEED_KIND = {"code": "code", "reasoning": "analysis", "writing": "writing", "long_context": "analysis", "vision": "analysis"}
+
+
+def _stats(mid: str, status: str, t0: float, meter: dict, error: str = "", kind: str = "") -> None:
+    """A delegated answer counts in the model's track record (Settings > Models) like a task of its own (2026-12-18:
+    ask_model / ask_models over MCP left the performance panel unchanged): time to the first token, the whole time,
+    output tokens per second of writing."""
+    import time as _time
+    from ..llm import modelstats
+    total = (_time.monotonic() - t0) * 1000
+    first = meter.get("first_ms")
+    writing = (total - (first or 0)) / 1000
+    out = int(meter.get("output") or 0)
+    modelstats.record(mid, status, first, total, error, out / writing if out and writing > 0.5 else None, kind or "other")
 
 
 async def ask_one(ctx, task: str, model: str = "", need: str | None = None, avoid: set[str] | None = None,
-                  system: str = "") -> ToolResult:
+                  system: str = "", kind: str = "") -> ToolResult:
     """One pool model's text answer (ask_model, and the MCP server's ask_models / reviews): the named model, or the
     most available one for the need (not one in avoid when another is free). Its head says which model answered,
     its tokens and its time; data: model, input, output, secs."""
@@ -865,6 +884,7 @@ async def ask_one(ctx, task: str, model: str = "", need: str | None = None, avoi
     from ..llm.providers import ProviderError
     if not task:
         return ToolResult(False, "Empty task.")
+    kind = kind or _NEED_KIND.get(need or "", "other")
     tried: set[str] = {ctx.model} | set(avoid or ())
     named = ""
     if model.strip():  # the model the user / the caller named: that one, or why not
@@ -893,10 +913,12 @@ async def ask_one(ctx, task: str, model: str = "", need: str | None = None, avoi
                 {"role": "user", "content": task}], {}, ctx.cancel, meter)
         except ProviderError as e:
             ctx.step("note", {"model": mid, "error": str(e)[:300]})
+            _stats(mid, "error", t0, meter, str(e), kind)
             if named:
                 return ToolResult(False, f"{mid} failed: {str(e)[:300]}", {"model": mid})
             continue
         if text.strip():
+            _stats(mid, "ok", t0, meter, kind=kind)
             secs = round(_time.monotonic() - t0, 1)
             head = [mid] + ([f"{meter.get('input', 0):,} in / {meter.get('output', 0):,} out tokens"] if meter else []) \
                 + [f"{secs} s"]
@@ -904,6 +926,19 @@ async def ask_one(ctx, task: str, model: str = "", need: str | None = None, avoi
                               {"model": mid, "need": need, "input": int(meter.get("input") or 0),
                                "output": int(meter.get("output") or 0), "secs": secs})
     return ToolResult(False, "The other models failed or returned nothing. Do this part yourself.", {"model": ""})
+
+
+@tool("list_models", '<tool name="list_models"></tool>',
+      "The models and agents work can be handed to, with live numbers: the multi-model pool (id, capability tags, "
+      "usable now or why not, context size, requests and tokens used in the last 5 hours and 7 days against the "
+      "user's limits), the coding agents installed with the user's own plans (Codex, Claude Code, Antigravity) and "
+      "the local and cloud main models, each with its performance as the app measured it (tasks, success, time to "
+      "first token, turn time, tokens/s, last error). Call it before ask_model / team / external_agent when the user "
+      "names a model, asks which one is fastest or has quota left, or wants to choose.",
+      {}, main="", required=())
+async def list_models(ctx, args, body):
+    from ..mcp_server import list_models as _listing
+    return ToolResult(True, await _listing())
 
 
 from ..cli_agents import REGISTRY as _CLI_REGISTRY  # noqa: E402 - the programs and their other names

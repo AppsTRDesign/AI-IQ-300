@@ -1,0 +1,66 @@
+# AI IQ 300 · Screenshots
+
+Every screen of the app, light and dark, desktop and phone. Back to the [README](README.md) · [Türkçe](SCREENSHOTS.tr.md)
+
+|---|---|
+| ![PowerPoint preview](screenshots/en-51-pptx-preview.png) | ![Excel preview](screenshots/en-52-excel-preview.png) |
+| **Free AI video engines (text / image to video)** | **∞ / Off / Auto buttons next to the sliders** |
+| ![AI video engines](screenshots/en-53-video-engines.png) | ![Setting buttons](screenshots/en-54-setting-buttons.png) |
+
+| **Video Studio: drag and style any text on the picture, timeline, live AI edits** | **Studio music: original tracks in 8 styles or a royalty-free library** |
+|---|---|
+| ![Video Studio](screenshots/en-44-video-studio.png) | ![Studio music](screenshots/en-45-studio-music.png) |
+| **Logo maker: AI directions, AI symbols, transparent PNG** | **Text to speech from a free library of 400+ natural voices** |
+| ![Logo maker](screenshots/en-47-logo-maker.png) | ![Voice library](screenshots/en-48-voice-library.png) |
+| **The colorful (+) menu: a Create section** | **Image generation services with keys, quotas and a free fallback** |
+| ![Create menu](screenshots/en-46-create-menu.png) | ![Image services](screenshots/en-49-image-services.png) |
+
+<p align="center"><img src="screenshots/en-50-studio-mobile-dark.png" width="300" alt="Video Studio on a phone"><br><i>Video Studio on a phone: tap anything on the picture or the timeline and its settings open below</i></p>
+
+| **No false "done": a plain warning when the PDF asked for is not on disk** | **Even a weak model makes a real PDF: `system_info` + `make_doc`** |
+|---|---|
+| ![False "ready" caught](screenshots/en-41-false-ready-caught.png) | ![Hardware report PDF](screenshots/en-40-hardware-pdf.png) |
+| **Full-text chat search** | **Model report card: speed and failure rate** |
+| ![Chat search](screenshots/en-42-chat-search.png) | ![Model performance](screenshots/en-43-model-performance.png) |
+| **Browser agent: opens a real window, fills in a form, takes its own screenshot** | **Guide: the browser agent article** |
+| ![Browser agent live trace](screenshots/en-39-browser-agent-trace.png) | ![Guide: browser agent](screenshots/en-38-guide-browser.png) |
+| **Settings: browser agent (visible window, saved sign-ins)** | |
+| ![Settings: browser agent](screenshots/en-37-browser-settings.png) | |
+| Maps: detail cards, distance from you, directions, dark mode | Review card of every change (tools and commands) and the task's time split |
+| ![Maps: detail cards, distance from you, directions, dark mode](screenshots/en-32-map-cards.png) | ![Review card of every change (tools and commands) and the task's time split](screenshots/en-33-changes-timing.png) |
+| **Guide: reading documents, OCR and page numbers** | **Guide: version-aware commands (dark)** |
+| ![Guide: reading documents, OCR and page numbers](screenshots/en-34-guide-documents.png) | ![Guide: version-aware commands (dark)](screenshots/en-35-guide-commands-dark.png) |
+| **Staged agent team: HTML → analysis → Word on 3 cloud models** | **Places around a district on an interactive map** |
+| ![Staged agent team (3 cloud models)](screenshots/en-30-staged-team.png) | ![Map and places](screenshots/en-31-map.png) |
+| **Team messages and shared tasks between models (real run)** | |
+| ![Team messages and shared tasks between models (real run)](screenshots/en-36-team-messages.png) | |
+| **Wiki guide: topic tree, search, full multi-model pages** | **Web search: your APIs first, then free engines, with each engine's state** |
+| ![Wiki guide](screenshots/en-28-guide.png) | ![Web search engines](screenshots/en-29-web-search-dark.png) |
+| **Chat & activity** | **While a task runs: live steps and to-dos** |
+| ![Chat](screenshots/en-01-chat.png) | ![Live task](screenshots/en-07-live-run.png) |
+| **The agent checks its own work with screenshots** | **Draw and write on an image before sending it** |
+| ![Agent screenshots](screenshots/en-23-agent-screenshots.png) | ![Image editor](screenshots/en-22-image-editor.png) |
+| **Drop files anywhere on the chat** | **Natural voices, female / male** |
+| ![Drop files](screenshots/en-21-drop-files.png) | ![Voices](screenshots/en-24-voices-dark.png) |
+| **Built-in skills (/)** | **Built-in agents (@)** |
+| ![Skills](screenshots/en-25-skills.png) | ![Agents](screenshots/en-26-agents-dark.png) |
+| **Diff before approval** | **Parallel agent team and task board** |
+| ![Diff before approval](screenshots/en-14-approval-diff.png) | ![Agent team](screenshots/en-18-agent-team.png) |
+| **Effort levels from the model's API** | **Model profiles** |
+| ![Effort](screenshots/en-15-effort-dark.png) | ![Model profiles](screenshots/en-16-model-profiles.png) |
+| **MCP servers** | **Multi-model pool and quotas** |
+| ![MCP](screenshots/en-17-mcp-dark.png) | ![Multi-model](screenshots/en-19-multi-model-dark.png) |
+| **Project rules (AIIQ.md)** | **Context size from the model picker** |
+| ![Project rules](screenshots/en-20-project-rules.png) | ![Model and context](screenshots/en-11-model-context-dark.png) |
+| **Document cards** | **Excel preview** |
+| ![Documents](screenshots/en-08-docs.png) | ![Excel preview](screenshots/en-09-preview-excel.png) |
+| **Word preview** | **Context analytics** |
+| ![Word preview](screenshots/en-10-preview-word.png) | ![Context](screenshots/en-02-context-dark.png) |
+| **File manager** | **Drawing pad** |
+| ![Files](screenshots/en-03-files.png) | ![Drawing](screenshots/en-13-drawing.png) |
+| **Providers** | **Plus menu** |
+| ![Providers](screenshots/en-04-providers-dark.png) | ![Plus menu](screenshots/en-12-plus-menu.png) |
+| **About** | |
+| ![About](screenshots/en-05-about.png) | |
+
+<p align="center"><img src="screenshots/en-06-mobile-dark.png" width="280" alt="Mobile"> &nbsp; <img src="screenshots/en-27-mobile-jump-dark.png" width="280" alt="Mobile, jump to latest"><br><i>Mobile view (dark theme); scrolled up, the round button jumps back to the latest message</i></p>

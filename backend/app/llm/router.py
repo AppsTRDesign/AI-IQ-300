@@ -574,10 +574,14 @@ async def complete(model_id: str, messages: list[dict], opts: dict | None = None
                    cancel: asyncio.Event | None = None, meter: dict | None = None) -> str:
     """One-shot text (summaries, language fixes, delegated answers): reasoning the model wrote inline (<think>,
     harmony analysis channel, a lone </think>) is removed, so it never ends up in a summary or an answer.
-    meter: filled with the request's input / output tokens when the provider reports them."""
+    meter: filled with the request's input / output tokens when the provider reports them and the time to the first
+    token (first_ms)."""
     from ..agents.stream_parser import StreamSplitter
     parts: list[str] = []
+    t0 = time.monotonic()
     async for e in stream_chat(model_id, messages, opts, cancel):
+        if meter is not None and "first_ms" not in meter and e["type"] in ("text", "thinking"):
+            meter["first_ms"] = round((time.monotonic() - t0) * 1000, 1)
         if e["type"] == "text":
             parts.append(e["text"])
         elif e["type"] == "usage" and meter is not None:

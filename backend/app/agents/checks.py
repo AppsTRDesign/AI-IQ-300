@@ -210,8 +210,8 @@ GROUP_TOOLS = {
     "templates": {"doc_template"},
     "memory": {"save_catalog", "recall"},  # remember is a core tool (always offered): kept in one place
     "project": {"impact", "symbols"},
-    "team": {"team", "ask_model"},
-    "external": {"external_agent"},
+    "team": {"team", "ask_model", "list_models"},  # list_models: the pool's live quota and performance
+    "external": {"external_agent", "list_models"},
     "mcp": {"mcp"},
     "google": {"google"},
     "mcp_setup": {"mcp_add", "mcp_search"},

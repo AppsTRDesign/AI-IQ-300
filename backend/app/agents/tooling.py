@@ -287,7 +287,7 @@ STUCK_WARN = 4  # failed tool rounds in a row: every 4th one the model is told t
 
 # Tools that only read or look things up: several of them in one turn can run at the same time.
 PARALLEL_SAFE = {"research", "web_search", "fetch_url", "read_file", "list_dir", "search_code", "symbols", "impact",
-                 "read_document", "web_screenshot", "places", "my_location", "ask_model", "use_skill", "mcp",
+                 "read_document", "web_screenshot", "places", "my_location", "ask_model", "list_models", "use_skill", "mcp",
                  "stock_photo", "inspect_media"}
 
 

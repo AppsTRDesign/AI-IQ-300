@@ -1,0 +1,107 @@
+# AI IQ 300 · Özellikler
+
+Bütün özellik listesi, mimari ve beceri içe aktarma. [README](README.tr.md) sayfasına dön · [English](FEATURES.md)
+
+## 🚀 Özellikler
+
+**Ajan ve orkestrasyon**
+- **Gerçek araç kullanımı:** Ollama, OpenAI uyumlu API'ler ve Anthropic için native function calling. Qwen-XML, Hermes-JSON ve Mistral biçimlerini tanıyan evrensel ayrıştırıcı; ham araç sözdizimi sohbete sızmaz.
+- **Çoklu ajan:** Asistan, Planlayıcı, Kodlayıcı, Hata ayıklayıcı ve Test uzmanının yanında hazır profesyonel ajanlar: `@researcher` (kaynaklı web araştırması), `@comparer` (tablo ve net öneriyle ürün karşılaştırma), `@writer` (makale; mevcut Word/Markdown dosyasına da yazar), `@prompt-wizard`, `@skill-maker` ve `@agent-maker`. Komut hata verince otomatik hata ayıklama döngüsü devreye girer. `@ajan` ile rol değiştirilir.
+- **Kesintisiz görevler:** Uzun işler bitene kadar sürer. Model bir sonraki adımı söyleyip durursa, boş cevap verirse ya da listede açık madde kalırsa görev devam ettirilir. Yarıda kalan iş "devam et" ile kaldığı yerden sürer.
+- **Canlı yapılacaklar listesi:** Çok adımlı işlerde model gerektiğinde listeyi kendisi açar, maddeleri ilerledikçe işaretler; liste sohbetle senkron kalır.
+- **Otomatik yetenek algılama:** Model, isteğe uyan yeteneği kendisi seçip yükler; yüklenene kadar her yetenekten talimatta yalnızca bir satır bulunur. Hazır olanlar: `/web-research`, `/web-summary`, `/web-report`, `/web-to-doc` (mevcut Word/Excel/Markdown belgesine yazar), `/compare`, `/article`, `/prompt`, `/docs`, `/webapp`, `/git`. Yetenek çağrıldığında son istek hedeflenir, önceki sohbet konusuna kayılmaz.
+- **Token tasarruflu araç setleri:** bir ajan ya da yetenek kendi araçlarını listeleyebilir (dosyasında `tools:`); kullanılırken modele yalnızca bu araçların tanımı gider, %60–85 daha küçük; küçük modeller daha az yanlış araç çağırır.
+- **Yetenek ve ajan üreticiler:** `@skill-maker` / `@agent-maker` anlattığınızı profesyonel bir yetenek ya da ajana dönüştürür, doğrular (biçim, araçlar, uzunluk) ve onayınızla `skills/` ya da `agents/` klasörüne ekler; hemen `/` veya `@` ile kullanılır.
+- **Web sayfası ekran görüntüsü:** Claude'daki gibi model gerektiğinde görüntü alır: bir sayfayı yapınca ya da değiştirince (masaüstü ve telefon görünümü) veya bir sitenin nasıl göründüğü sorulunca. Cihaz, tam sayfa, tek öğe, koyu tema, PNG/JPEG/PDF seçilebilir. Görüntü adımların altında küçük resim olarak çıkar, tıklayınca görüntüleyicide açılır; resim göremeyen modellere sayfanın gerçek metni verilir, sayfada olmayanı uydurmazlar.
+- **Hedef ve plan modları:** Hedef modunda model, hedefe ulaşana kadar kendi başına çalışır; plan modunda önce plan çıkarır.
+- **Ajan takımları (paralel ve aşamalı):** Çoklu model havuzu açıkken model büyük bir işi 1–6 parçaya böler; her üye farklı bir bulut modelde çalışır. Bağımsız parçalar aynı anda, birbirine bağlı parçalar aşama aşama çalışır; sonraki aşama öncekilerin sonucunu alır (kendi araç döngüsüyle okur, yazar, düzenler, komut çalıştırır). Üyeler birbirine mesaj atar ve ortak görev listesini kullanır (ekler, üstlenir, bitirir). Canlı görev panosu her üyenin modelini, durumunu, adımlarını, dosyalarını, raporunu, mesajları ve ortak listeyi gösterir.
+- **MCP sunucusu:** Ayarlar > MCP > AI IQ 300 MCP, uygulamanın araçlarını bilgisayardaki diğer yapay zekâ programlarına `http://127.0.0.1:<port>/mcp` adresinden sunar (Streamable HTTP, token, yalnızca bu bilgisayar, salt okuma / standart / tam erişim). Tek tıkla Claude Desktop, Claude Code, Codex, Antigravity CLI, Cursor, VS Code, VS Code Insiders, Windsurf ve Gemini CLI'a eklenir. Uygulamanın araçlarının yanında `list_models` (havuz ve kodlama ajanları, canlı kota ve performansla, iş türüne göre de), `ask_model` / `ask_models` (havuz modellerine bir ya da altıya kadar parça aynı anda, isteğe bağlı başka bir modelin denetimiyle) ve `health_check` sunar.
+- **MCP istemcisi:** Ayarlar > MCP'den Model Context Protocol sunucularını bağlayın: her birinde tek Bağlan düğmesi olan 73 bağlayıcılı dizin (Google Workspace, Notion, GitHub, Figma, Stripe…), resmî kayıt defteri, `.zip` / `.mcpb` / `.dxt` dosyası, yerel bir porttaki sunucu ya da kendi stdio komutunuz veya HTTP adresiniz. Araçları her sohbette modele sunulur. Salt okunur araçlar onaysız, diğerleri onayla çalışır; tokenlar şifreli anahtar deposunda kalır. Çöken sunucu bir sonraki çağrıda yeniden başlar.
+- **Akıllı kod düzenleme:** Dosyanın tamamını yeniden yazmak yerine kısmi düzenleme (`edit_file`, SEARCH/REPLACE blokları, girinti toleranslı eşleşme), proje içi kod arama ve satır aralığıyla okuma.
+- **Söz dizimi ağacı (Tree-sitter):** 20'den fazla dilde kesin fonksiyon/sınıf/metot bilgisi, her proje sohbetinde kod haritası ve etki analizi: model bir değişiklikten önce dokunduğu şeyi kullanan dosyaları görür (yorum ve metin içindeki eşleşmeler sayılmaz). Gramer çevrimdışı indirilemezse regex'e döner.
+- **Akıllı korumalar:** Aynı sayfanın tekrar tekrar indirilmesi, asılsız "dosya oluşturdum" iddiaları, uydurma mutlak yollar ve yanlış dilde cevap otomatik düzeltilir. Bilgi sorularında yalnızca okuma araçları verilir, istenmeyen dosya yazılmaz.
+
+**Bağlam ve modeller**
+- **Canlı bağlam:** Bağlam görev sürerken her adımda sayılır. Uzun görevlerde eski dosya içerikleri kırpılır, gerekirse adımlar özetlenir; görev pencere dolduğu için kopmaz. Kategori bazlı istatistikler, %80 eşikte sıkıştırma ve kalıcı oturum özetleri.
+- **Model seçiciden bağlam ayarı:** Yerel modellerin bağlam boyutu model seçicideki etiketten kaydırıcıyla ya da hazır düğmelerle (8K–262K) değiştirilir; Ayarlar ve bağlam paneliyle anında senkron kalır. Bu, modelin penceresidir: yerel modelin istekleri onu doldurabilir. Bulut modellerinde bunun yerine istek başına ayrı bir bütçe var (normalde 96K, en çok 200K, Ayarlar > Bağlam); 1M'lik pencere her isteğin o kadar taşıması gerektiği anlamına gelmez.
+- **31 sağlayıcı:** Ollama, LM Studio, OpenAI, Anthropic, Gemini, OpenRouter, Groq, NVIDIA NIM, Cloudflare Workers AI, DeepSeek, Mistral, xAI, Together, EVREN ve diğerleri. Modeller sağlayıcı bazında paralel ve anlık yüklenir; araç/görsel/düşünme rozetleri görünür. **Sağlayıcı ekle** hazır yerel sağlayıcıları (Ollama, LM Studio, Colibri) adres ve ayarları dolu olarak sunar ve var olan bir kimliğin üzerine asla yazmaz.
+- **Model performansı** (Ayarlar > Modeller): model başına görev, hata, yarım kalan görev, ilk token bekleme, tur süresi, istem okuma hızı ve yazma hızı (tk/sn); telefonda her model bir kart olarak görünür.
+- **Çoklu model ve kotalar:** Yetenek etiketli bulut modeli havuzu. Kota, kredi ya da hız sınırı dolunca görev en müsait modelle sürer; ajanlara ayrı model atanabilir; model bir alt işi başka modele verebilir (`ask_model`). Yenilenme zamanlarıyla 5 saatlik ve haftalık kullanım, kendi sınırlarınız. Yerel modeller havuza girmez.
+- **Çaba ayarı:** Model seçicinin yanındaki gösterge menüsü, modelin gerçekten desteklediği düşünme seviyelerini API verisinden alır: OpenRouter `reasoning.effort`, OpenAI `reasoning_effort`, Anthropic düşünme bütçesi, Gemini `thinkingBudget`, Ollama `think`. API'si bunu sunmayan modellere (çoğu yerel model) seviye talimat olarak iletilir. Anthropic'te genişletilmiş düşünme araç kullanan görevlerde de çalışır (imzalı düşünme blokları araç turları boyunca korunur).
+- **Model profilleri:** Model başına düşünme, görsel girdi, akış ve araç çağrı biçimi (yerel / etiket) açma-kapama; sıcaklık ve en fazla çıktı ayarı.
+- **Yeniden deneme:** Meşgul (503) ya da hız sınırına takılan sağlayıcılar artan bekleme süreleriyle yeniden denenir, gerekirse model değişir; görev tek hatada ölmez.
+- **VRAM dostu:** Yerel modele geçince diğer yerel modeller otomatik boşaltılır.
+- **Yavaş donanıma dayanıklı:** Model bir dosyayı sessizce yazarken "Hazırlanıyor · N sn" göstergesi çıkar; uzun üretimler zaman aşımına düşmez.
+
+**Çalışma alanı**
+- **Profesyonel IDE:** Monaco editör, klasör ağaçlı ve türe göre filtreli dosya yöneticisi, süreç paneli, git zaman makinesi.
+- **Belge üretimi ve önizleme:** Word, Excel, PDF ve PowerPoint. Üretilen belgeler sohbette türüne göre renkli kart olarak görünür; karta ya da cevaptaki belge yoluna tıklayınca uygulama içinde önizlenir (Excel: SheetJS, Word: docx-preview, PDF: tarayıcı görüntüleyicisi, PowerPoint: slayt kartları).
+- **Çizim ekranı ve resim düzenleyici:** Kalem, çizgi, ok, dikdörtgen, elips, yazı, silgi, renkler, geri al/yinele. Eklenen bir resme tıklayıp üzerine işaret koyun; düzenlenen resim orijinal çözünürlükte ekin yerine geçer (silgi fotoğrafa dokunmaz).
+- **Ekler:** Dosya ve klasör yükleme (klasör yapısı korunur), sohbetin her yerine tam ekran bırakma alanıyla sürükle-bırak, yapıştırma ve sesle yazma.
+- **Web araştırması:**
+  - Önce sizin arama API'leriniz kullanılır: Google, Yandex, Bing, Brave, Tavily, SearXNG.
+  - Yoksa ücretsiz ddgs (Google, Yahoo, Bing, Yandex, Brave) Wikipedia ve Wikidata ile birlikte çalışır; en son çare arka planda hazır bekleyen tarayıcıdır.
+  - Sonuçlar motorlar arasında birleştirilir, konu dışı olanlar elenir. Sorun çıkaran motor dinlendirilir.
+  - Sayfalar yapısal verileriyle okunur; okunamayan sayfa için arşiv kopyası kullanılır.
+  - Cevaplar kaynaklıdır. Bot doğrulamaları çözülmez.
+- **Harita ve mekânlar:**
+  - `places` aracı semt, adres ya da koordinat çevresindeki mekânları bulur: mesafe, adres, telefon, web sitesi ve saatler.
+  - Ücretsiz OpenStreetMap ile çalışır; anahtar girilirse Google/Yandex Places ile puan ve yorum da gelir.
+  - Etkileşimli harita sayfaları çizer.
+  - Yetenekler: `/place-research`, `/place-compare`, `/map-market` (rakipler, boşluklar, SWOT, pazarlama stratejisi) ve `/catalog`.
+- **Proje hafızası:** Proje başına `AIIQ.md` kuralları (proje menüsü > Proje kuralları) ve Ayarlar'daki genel kurallar her sohbete eklenir; "bunu hatırla" dediğinizde model kuralı kendisi kaydeder. Sohbetin yanındaki **Ortam paneli** hatırlanan her kuralı listeler (düzenle, sil, otomatik bellek anahtarı), talimatları düzenler, yapay zekâyla AIIQ.md taslağı yazar ve komutlar için proje başına ortam değişkenlerini tutar.
+- **Resim ve sayfalar:** Üretilen resimler yakınlaştırılabilir görüntüleyicide, HTML sayfaları uygulama içi tarayıcıda açılır.
+- **Ses ile yönetim:** Cevaplar otomatik ya da her cevabın altındaki hoparlörle okunur. Doğal Microsoft sinir ağı sesleri (edge-tts, ücretsiz, anahtarsız) kadın/erkek etiketiyle listelenir ve her dil için ayrı seçilir; çevrimdışıyken tarayıcı sesleri kullanılır. Emojiler, semboller ve metin ifadeleri okunmaz. Sesli komut modunda konuşma kutuya yazılır, sesli komutlar uygulamayı yönetir: "gönder", "durdur", "onayla", "reddet", "yeni sohbet", "oku", "sus".
+- **Yerel Türkçe ses paketleri:** 18 açık kaynak Türkçe TTS motoru (Seda, Supertonic 3, Pocket-TTS, XTTS v2, Kızagan, Fish S2 Pro ...) Ayarlar > Sesler'den ya da kurulumdan, her biri kendi ortamına kuruluyor; uygulama bilgisayarın onları çalıştırıp çalıştıramayacağına bakıyor. Sesler kurulumda ölçülüyor (kadın/erkek gerçek perdeden), bazılarında duygu ya da referans sesten klonlama var, lisanslar görünüyor. Aynı anda en fazla üç ses modeli yüklü kalıyor; en uzun süredir boşta olan önce kapatılıyor.
+- **Bulut sesleri:** kendi anahtarınızla ElevenLabs, OpenAI TTS, Google Cloud TTS, Gemini TTS ve Azure AI Speech (sohbet sağlayıcıları gibi anahtar, test ve model). Sesleri tüm ses seçicilere katılıyor ve yalnızca seçildiğinde kullanılıyor. Her seçici motora göre süzüyor: her yerel motor, her kurulu ses paketi ve her bulut servisi, ses sayılarıyla.
+- **Uzaktan kontrol:** telefonu QR kodla eşleştirin (Ayarlar > Uzaktan kontrol) ve bilgisayar açıkken uygulamayı oradan kullanın: telefondan gelen görevler onay ister, Cloudflare tüneli ev dışında çalışır, görev bitince bildirim gelir. Varsayılan olarak kapalı.
+- **Uygulama fabrikası:** **+ > Uygulama fabrikası** tek isteği sekiz aşamada (mimari, backend, frontend, veritabanı, sunucu, QA, güvenlik, yayın) canlı bir panoda uygulamaya dönüştürür.
+- **PHP / MySQL test sunucusu (WSL2, Windows):** Ubuntu + Apache + PHP + MySQL + phpMyAdmin + Composer; `install.bat` ya da modelin kendisi kurar. `wsl_env` aracı her projeyi kendi portunda yayınlar, veritabanı oluşturur, Linux komutlarını (composer, artisan, phpunit) çalıştırır ve siteleri arka planda test eder.
+- **Tam ElevenLabs:** anahtarınızın tüm modelleri, uygulama içinde topluluk ses kütüphanesi (arama, dil, aksan, kullanım alanı, cinsiyet, yaş, sıralama), ses ekleme / silme, temizlenmiş klon kaydını anlık ses klonu olarak gönderme ve pro ses ayarları (stabilite, benzerlik, stil, konuşmacı güçlendirme, dil zorlama, kalite). Her bulut ses servisi için **kalan kredi** (ElevenLabs'te gerçek bakiye, diğerlerinde uygulamanın harcaması ve ücretsiz kota).
+- **Her yerde duygulu seslendirme:** sesli yanıtlarda, yazıdan seste, Video Stüdyosu'nda ve klon stüdyosunda tek duygu, yoğunluk ve satır içi etiketler (`[laughs]`, `[whispers]` ...). ElevenLabs v3/v4 bunları oynar, Gemini ve gpt-4o-mini-tts yönerge, Azure SSML stili olarak alır, duygulu yerel paketler ve Chatterbox kendi yoluyla uygular; Ayarlar > Sesler > Duygu rehberi hangi motorunuzun ne yaptığını gösterir.
+- **Ses klonlama stüdyosu:** sesinizi kaydedin ya da yükleyin, kalite puanını görün (gürültü, kırpılma, süre, perde), temizleyin (gürültü, uğultu, tık, sert s, sessizlikler, seviye), orijinalle temizlenmişi karşılaştırın, her klonlama motorunda dinleyin, sonra seslendirici olarak saklayın ya da varsayılan ses yapın.
+- **Oturum sistemi:** Her sohbet için `chat/<id>-session/` klasöründe transcript, özetler, durum dosyası ve yüklemeler.
+- **Güvenlik:** API anahtarları ve giriş jetonları diskte şifreli durur (Windows DPAPI; macOS ve Linux'ta Keychain ya da Secret Service); Google bağlantısını kesmek Google'daki erişimi de iptal eder. Üç izin modu (Onay iste / Benim için onayla / Tam erişim). Tam erişimde bile yıkıcı komutlar için akıllı güvenlik çiti. **Onaydan önce fark:** bir dosya değişikliği onay istediğinde kart, karar vermeden önce tam olarak neyin değişeceğini gösterir (eklenecek satırlar yeşil, silinecekler kırmızı; yeni dosyada tüm içerik, silmede silinecek içerik).
+- **Arayüz:** Gece/gündüz teması, tam mobil uyum (ayarlar ve paneller kendi sütun genişliğine göre düzenlenir; dar pencerede metin sıkışmaz), tıklayınca açılıp kapanan menüler, yukarı kaydırınca en son mesaja indiren düğme ve otomatik düzen denetimi (4 genişlik × TR/EN: taşma, üst üste binme ve yapışık düğme yok); Türkçe, İngilizce, Almanca, Fransızca, Portekizce, Arapça, Japonca ve Çince hazır, yeni diller tek tıkla otomatik çevrilir (ajan ve yetenek metinleri dahil).
+
+**Otomasyonlar**
+- **İş akışı stüdyosu:** **Otomasyonlar** sayfası araçları sürükle-bırak tuvalde adımlara bağlar: kayıtlı her araç bir adımdır (argümanları aracın şemasından form olarak gelir); ayrıca yapay zekâ istemi (isteğe bağlı JSON cevap), koşul (evet / hayır dalları), bekleme, bildirim ve yanıt adımları. Araç açıklamaları, ipuçları ve sorunlar uygulamanın dilinde. Değerler adımlar arasında `{{adım.output}}`, `{{adım.files}}` ve `{{adım.json.alan}}` ile akar.
+- **Zamanlama ve mesajlar:** elle, gün seçimiyle her gün belirli saatte, N dakikada bir, cron ifadesiyle ya da Telegram, Discord, WhatsApp, SMS veya bir web kancasından mesaj gelince (yanıt adımı gönderene cevap verir); açık bir zamanlı akış uygulama açıkken çalışır, kaçan çalıştırmayı yapabilir ve çalıştırmalar kaçmasın diye Windows'u uyanık tutar.
+- **Çalıştırmalar:** canlı adım durumları, adım başına yeniden deneme ve süre sınırı, onaylarıyla sohbetteki izin modları, son 40 çalıştırmanın çıktı ve dosya bağlantılı geçmişi. Şablonlar (müşteriye otomatik yanıt, Telegram asistanı, mesajla bilgisayar durumu, günlük haber videosu, site kontrolü, Drive'a haftalık rapor) ve modelin tek cümleyi iş akışına çevirdiği **Cümleden**.
+
+## 🏗️ Mimari
+
+> Klasör yapısı ve tam özellik geçmişi: [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md) · [English](PROJECT_STATE.md)
+
+```
+backend/   FastAPI · ajan orkestratörü · ajan takımları · sağlayıcı adaptörleri · MCP istemcisi · Tree-sitter · süreç yöneticisi · politika
+           Playwright ekran görüntüleri · edge-tts sesleri · iş akışı motoru ve zamanlayıcı (backend/app/workflows)
+frontend/  React + Vite + Tailwind · Monaco · Zustand · SheetJS · docx-preview
+agents/    Ajan rolleri (Markdown)        skills/    Yetenekler (Markdown)
+languages/ tr.json · en.json · de.json · fr.json · pt.json · ar.json · ja.json · zh.json
+chat/      Her sohbete bir klasör: chat/<sohbet kimliği>/ (dosyaları) + .session/ (kaydı); chat/projects/ (klasör seçilmeden açılan projeler)
+screenshots/ Bu README'deki banner ve ekran görüntüleri
+```
+
+### 🔀 Bir mesaj nasıl işlenir
+
+> Tur tur sıralama şeması ve ajan ekibi akışıyla tam çalışma şeması (GitHub şemaları çizer):
+> [WORKFLOW.tr.md](WORKFLOW.tr.md) · [English](WORKFLOW.md)
+
+<p align="center"><img src="screenshots/workflow-tr.png" width="640" alt="AI IQ 300 çalışma şeması"></p>
+
+## 🧩 Başka araçların komutlarıyla beceri ekleme (npx skills, hf skills, gradio skills)
+
+Beceri kurulum komutları `SKILL.md` talimatlarını bir ajanın beceri klasörüne kopyalayıp kapanır; bunlar **MCP sunucusu değildir**, o yüzden sunucu olarak başlatılamaz. AI IQ 300 bu komutları tanır ve **Beceriler** olarak içe aktarır:
+
+| Komut | Ne içe aktarılır |
+|---|---|
+| `npx skills add sahip/depo` (`npx -y`, `bunx`, `pnpm dlx`, `yarn dlx` da olur) | O GitHub deposundaki tüm `SKILL.md` dosyaları, seçmeniz için (`--skill ad` seçili gelir) |
+| `sahip/depo`, `https://github.com/sahip/depo`, `…/tree/main/klasor` | Aynısı: tüm depo ya da bir klasörü |
+| `hf skills add [ad]` | Hugging Face beceri pazaryeri (25 beceri); ad yoksa `hf` komutundaki gibi `hf-cli` |
+| `gradio skills add` | Gradio'nun kendi becerisi (Gradio arayüzleri kurmak) |
+| `gradio skills add kullanici/space` | O Hugging Face Space'in API'sinden üretilen beceri: her uç nokta, parametreleri ve hazır Python çağrısı |
+
+**Nerede:** Komutu **Beceriler** sayfasındaki içe aktarma kutusuna ya da MCP sunucu formuna yapıştırın; formda Kaydet yerine **Becerileri içe aktar** düğmesi çıkar. Böyle bir komutla "Başlatılamadı" olan sunucu kartında da aynı düğme vardır (içe aktarmadan sonra işe yaramayan sunucu kaydı silinebilir).
+
+**Nasıl çalışır:** Bir seçim penceresi becerileri listeler (gruplu, aranabilir, açıklamalı; daha önce aktarılanlar işaretli). Seçilen her beceri kaynağıyla kaydedilir; tekrar içe aktarmak kopya oluşturmaz, günceller. Aynı adlı yerleşik bir beceri asla ezilmez (yenisinin önüne sahibinin adı eklenir). Becerinin yanındaki dosyalar (referanslar, betikler) bağlantı olarak eklenir; beceri onlara yönlendirince model açar. Her beceri modelin istemine kısa bir satır ekler (~40 token); pencere toplamı gösterir ve tek seferde en fazla 60 beceriye izin verir - yalnızca kullanacaklarınızı seçin. `--global`, `--force`, `--cursor`, `--claude`, `--dest` gibi bayraklar yok sayılır: beceriler her zaman uygulamanın kendi Beceriler bölümüne gider.

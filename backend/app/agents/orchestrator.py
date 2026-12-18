@@ -3210,7 +3210,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     modelstats.record(model, "partial" if status == "budget" else status,
                                       (timing.get("model_wait_ms") or 0) / turns if timing.get("turns") else None,
                                       (timing.get("model_ms") or 0) / turns, str(failed.get("error") or "") if status == "error" else "",
-                                      tps=timing.get("tps"))
+                                      tps=timing.get("tps"), kind=modelstats.task_kind(run.steps))
                 except Exception:  # noqa: BLE001 - statistics never break a task
                     pass
             if ctx.files_changed and work_mode:
