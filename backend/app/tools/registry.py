@@ -104,7 +104,7 @@ def tool(name: str, usage: str, description: str, params: dict | None = None, ma
 
 
 # Tools that change nothing on the computer: offered alone for plain knowledge questions.
-READ_ONLY = {"recall", "read_file", "list_dir", "search_code", "symbols", "impact", "web_search", "fetch_url", "research", "use_skill", "web_screenshot",
+READ_ONLY = {"health_check", "recall", "read_file", "list_dir", "search_code", "symbols", "impact", "web_search", "fetch_url", "research", "use_skill", "web_screenshot",
              "places", "read_document", "my_location", "system_info", "hardware_info", "software_info", "mobile_info", "browser_snapshot", "browser_find", "browser_inspect",
              "browser_screenshot", "browser_scroll", "browser_wait"}
 

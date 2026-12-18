@@ -79,25 +79,31 @@ def git_bash() -> str | None:
     return next((str(p) for p in candidates if p.is_file()), None)
 
 
-def _detect() -> dict:
+CLI_PROBES = {
+    "git": ("git", "--version"), "node": ("node", "--version"), "npm": ("npm", "--version"),
+    "pnpm": ("pnpm", "--version"), "yarn": ("yarn", "--version"), "bun": ("bun", "--version"),
+    "python": ("python" if sys.platform == "win32" else "python3", "--version"), "php": ("php", "--version"),
+    "java": ("java", "-version"), "dotnet": ("dotnet", "--version"), "go": ("go", "version"),
+    "rustc": ("rustc", "--version"), "docker": ("docker", "--version"), "composer": ("composer", "--version"),
+    "ffmpeg": ("ffmpeg", "-version"), "gh": ("gh", "--version"), "winget": ("winget", "--version"),
+    "brew": ("brew", "--version"), "tesseract": ("tesseract", "--version"),
+}
+
+
+def _detect(names: set[str] | None = None, include_shells: bool = True) -> dict:
     probes: dict[str, list[str]] = {}
     win = sys.platform == "win32"
-    if win:
-        if ps := shutil.which("powershell"):
-            probes["powershell5"] = [ps, "-NoProfile", "-NonInteractive", "-Command", "$PSVersionTable.PSVersion.ToString()"]
-        probes["cmd"] = ["cmd", "/d", "/c", "ver"]
-    if pwsh := shutil.which("pwsh"):
-        probes["pwsh"] = [pwsh, "-NoProfile", "-Command", "$PSVersionTable.PSVersion.ToString()"]
-    if bash := git_bash():
-        probes["bash"] = [bash, "--version"]
-    for name, exe, arg in (("git", "git", "--version"), ("node", "node", "--version"), ("npm", "npm", "--version"),
-                           ("pnpm", "pnpm", "--version"), ("yarn", "yarn", "--version"), ("bun", "bun", "--version"),
-                           ("python", "python3" if not win else "python", "--version"), ("php", "php", "--version"),
-                           ("java", "java", "-version"), ("dotnet", "dotnet", "--version"), ("go", "go", "version"),
-                           ("rustc", "rustc", "--version"), ("docker", "docker", "--version"), ("composer", "composer", "--version"),
-                           ("ffmpeg", "ffmpeg", "-version"), ("gh", "gh", "--version"),
-                           ("winget", "winget", "--version"), ("brew", "brew", "--version"), ("tesseract", "tesseract", "--version")):
-        if path := shutil.which(exe):
+    if include_shells:
+        if win:
+            if ps := shutil.which("powershell"):
+                probes["powershell5"] = [ps, "-NoProfile", "-NonInteractive", "-Command", "$PSVersionTable.PSVersion.ToString()"]
+            probes["cmd"] = ["cmd", "/d", "/c", "ver"]
+        if pwsh := shutil.which("pwsh"):
+            probes["pwsh"] = [pwsh, "-NoProfile", "-Command", "$PSVersionTable.PSVersion.ToString()"]
+        if bash := git_bash():
+            probes["bash"] = [bash, "--version"]
+    for name, (exe, arg) in CLI_PROBES.items():
+        if (names is None or name in names) and (path := shutil.which(exe)):
             probes[name] = [path, arg]
     with ThreadPoolExecutor(8) as ex:
         found = dict(zip(probes, ex.map(lambda a: _out(a), probes.values())))
@@ -109,8 +115,16 @@ def _detect() -> dict:
         (shells if name in ("powershell5", "pwsh", "cmd", "bash") else tools)[name] = v
     if tools.get("python") and Path(shutil.which("python") or "").resolve().parent == Path(sys.executable).resolve().parent:
         tools.pop("python")  # that is the app's own venv, listed below
+    if names is not None:
+        return {"tools": tools, "shells": shells}
     return {"os": _os(), "shells": shells, "tools": tools, "app_python": platform.python_version(),
             "git_bash": git_bash() if win else None}
+
+
+def selected(names: set[str], shells: bool = False) -> dict:
+    """Reuse a warm inventory, or probe only the requested commands."""
+    cached = _INFO
+    return cached if cached is not None else _detect(names, shells)
 
 
 def info() -> dict:

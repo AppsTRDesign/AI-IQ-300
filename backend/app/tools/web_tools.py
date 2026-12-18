@@ -10,7 +10,7 @@ from pathlib import Path
 from .. import policy
 from ..process_manager import manager
 
-from . import registry
+from . import info_fields, registry
 from .registry import S, ToolResult, _network_gate, _path, _rel, clip, gate, keep_shot, tool  # noqa: F401
 from .shell_tools import _port_busy
 
@@ -276,39 +276,40 @@ async def my_location(ctx, args, body):
     return ToolResult("error" not in loc, location.describe(loc), {k: loc.get(k) for k in ("lat", "lon", "accuracy_m", "source")})
 
 
-async def _sysinfo(ctx, part: str, name: str, query: str = "") -> ToolResult:
+async def _sysinfo(ctx, args, part: str, name: str, query: str = "") -> ToolResult:
     from . import sysinfo
-    if name == "hardware_info" and ctx.__dict__.get("sysinfo_overview"):
+    if name == "hardware_info" and args.get("fields") is None and ctx.__dict__.get("sysinfo_overview"):
         # system_info already gave OS, RAM, drives and VRAM in this task (or in this same reply): only the details
         # it lacks come here - the donanım report carried the same ~1.5K tokens twice (2026-12-09).
         part = "hardware-extra"
     try:
-        text = await asyncio.to_thread(sysinfo.report, part, ctx.root, query)
+        text = await asyncio.to_thread(sysinfo.selected_report, name, args, part, ctx.root, query)
     except Exception as e:  # noqa: BLE001 - a missing source must not break the task
         return ToolResult(False, f"{name} failed: {e}")
     return ToolResult(True, text)
 
 
-NOW_NOTE = "Every answer starts with now: today's date, time, weekday and time zone of this computer."
+NOW_NOTE = "The default answer starts with now: today's date, time, weekday and time zone of this computer."
 
 
 @tool("system_info", '<tool name="system_info"></tool>',
       "Quick overview of this computer and this app (instant): OS, CPU, cores, RAM total/free, GPU and VRAM, drives "
       "with free space and disk type (SSD/HDD), the app's name, version, GitHub repo, folders and active model. "
       + NOW_NOTE + " part=now: date and time only. For details call hardware_info, software_info or mobile_info "
-      "instead of this; never systeminfo/wmic/findstr/pip list commands.",
-      {"part": {"type": "string", "description": "summary (default) | now (date and time only) | all (everything, slow)"}})
+      "instead of this; never systeminfo/wmic/findstr/pip list commands." + info_fields.description(info_fields.SYSTEM),
+      {**info_fields.params(info_fields.SYSTEM), "part": {"type": "string", "description": "summary (default) | now (date and time only) | all (everything, slow)"}})
 async def system_info(ctx, args, body):
-    return await _sysinfo(ctx, str(args.get("part") or body or "summary").strip(), "system_info")
+    return await _sysinfo(ctx, args, str(args.get("part") or body or "summary").strip(), "system_info")
 
 
 @tool("hardware_info", '<tool name="hardware_info"></tool>',
       "Every hardware detail of this computer: CPU (cores, cache, base clock), RAM modules (maker, speed, slot), GPU, "
       "driver and VRAM, motherboard, BIOS, physical disks with health, each drive letter's disk and type (SSD/HDD), "
       "network adapters, monitors, battery, OS install / boot time. After system_info in the same task it leaves out "
-      "what system_info already gave (OS, RAM totals, drives, VRAM).")
+      "what system_info already gave (OS, RAM totals, drives, VRAM)."
+      + info_fields.description(info_fields.HARDWARE), info_fields.params(info_fields.HARDWARE))
 async def hardware_info(ctx, args, body):
-    return await _sysinfo(ctx, "hardware", "hardware_info")
+    return await _sysinfo(ctx, args, "hardware", "hardware_info")
 
 
 @tool("software_info", '<tool name="software_info"></tool>',
@@ -317,11 +318,11 @@ async def hardware_info(ctx, args, body):
       "connected MCP servers and their tools, active web search engines, usable stock-photo / image services, how to "
       "find and download a GitHub project, skills, agents, commands and model providers, with their real counts. "
       "Python packages and MCP tools come as counts: query=<name> lists the matching packages / tools (query=<mcp "
-      "server> all its tools). Use it before installing something.",
-      {"query": {"type": "string", "description": "Optional: a package, MCP server or tool name to list in full"}})
+      "server> all its tools). Use it before installing something." + info_fields.description(info_fields.SOFTWARE),
+      {**info_fields.params(info_fields.SOFTWARE), "query": {"type": "string", "description": "Optional: a package, MCP server or tool name to list in full"}})
 async def software_info(ctx, args, body):
-    res = await _sysinfo(ctx, "software", "software_info", str(args.get("query") or body or "").strip())
-    if res.ok:
+    res = await _sysinfo(ctx, args, "software", "software_info", str(args.get("query") or body or "").strip())
+    if res.ok and args.get("fields") is None:
         from . import sysinfo
         # kept for the figure check of documents made from this result (make_doc: "29 skill" when there are 30)
         ctx.__dict__["app_counts"] = sysinfo.app_counts()
@@ -330,9 +331,19 @@ async def software_info(ctx, args, body):
 
 @tool("mobile_info", '<tool name="mobile_info"></tool>',
       "The mobile toolchain the app keeps in its data folder: Android SDK, platforms, build tools, emulator and AVDs, "
-      "Gradle, JDK, Kotlin set, Maestro (iOS simulator on macOS). For setting up or running devices use mobile_env.")
+      "Gradle, JDK, Kotlin set, Maestro (iOS simulator on macOS). For setting up or running devices use mobile_env."
+      + info_fields.description(info_fields.MOBILE), info_fields.params(info_fields.MOBILE))
 async def mobile_info(ctx, args, body):
-    return await _sysinfo(ctx, "mobile", "mobile_info")
+    return await _sysinfo(ctx, args, "mobile", "mobile_info")
+
+
+@tool("health_check", '<tool name="health_check"></tool>',
+      "AI IQ 300 version, MCP access, workspace free space, AI providers and quota (5 h / 7 d), local server "
+      "reachability, model pool, connected MCP servers and coding agents."
+      + info_fields.description(info_fields.HEALTH), info_fields.params(info_fields.HEALTH))
+async def health_check(ctx, args, body):
+    from .. import mcp_server
+    return ToolResult(True, await mcp_server.health_check(**{k: args[k] for k in ("fields", "compact") if k in args}))
 
 
 @tool("places", '<tool name="places" near="Kadıköy, İstanbul" radius="1500" map="true">kahve dükkanı</tool>',

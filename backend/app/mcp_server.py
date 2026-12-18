@@ -28,7 +28,7 @@ NAME = "aiiq-300"  # the server's name in the clients' configurations
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 ACCESS = ("read", "auto", "full")
 # Looking up only: nothing on disk or elsewhere changes
-READ_TOOLS = {"list_models", "read_file", "read_document", "list_dir", "search_code", "symbols", "impact", "web_search", "fetch_url",
+READ_TOOLS = {"health_check", "list_models", "read_file", "read_document", "list_dir", "search_code", "symbols", "impact", "web_search", "fetch_url",
               "research", "system_info", "hardware_info", "software_info", "mobile_info", "recall", "inspect_media",
               "mcp_search", "places"}
 # Tools that work only inside one of the app's own chat tasks (its task list, its tool groups, its team board, its
@@ -144,8 +144,7 @@ def _pool_note() -> str:
 
 # 2026-12-18 ("a tool to reach the model pool and pick the model it wants", then Codex's own list: parallel
 # hand-out, token / quota numbers, models reviewing each other's work, a health check). The app's own models have
-# all this in their prompt and in the team tool; an outside program gets these three tools of this server.
-_RO = {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}
+# all this in their prompt and in the team tool; the parallel call is specific to the server.
 OWN_TOOLS = {
     "ask_models": {
         "name": "ask_models", "title": "Ask models in parallel",
@@ -169,14 +168,6 @@ OWN_TOOLS = {
             "review_model": {"type": "string", "description": "The reviewer (id or words of it); empty = chosen"}},
             "required": ["parts"]},
         "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": True}},
-    "health_check": {
-        "name": "health_check", "title": "Health check",
-        "description": "AI IQ 300's state for an outside program: app version and MCP access level, each AI provider "
-                       "(usable, cooling down after a rate limit, quota used in 5 h / 7 days against the user's "
-                       "limits), local model servers reachable or not, the model pool, the user's connected MCP "
-                       "servers (running or their error), the installed coding agents and the free disk space of the "
-                       "MCP workspace. Use it when a call fails or before a long hand-out.",
-        "inputSchema": {"type": "object", "properties": {}}, "annotations": _RO},
 }
 OWN_WRITE = {"ask_models"}  # not offered at the read-only access level
 
@@ -350,7 +341,7 @@ async def ask_models(ctx, arguments: dict) -> tuple[bool, str, str]:
     return done > 0, "\n\n".join(out), ", ".join(dict.fromkeys(m for m in used if m))
 
 
-async def health_check() -> str:
+async def health_check(fields=None, compact=False) -> str:
     import shutil
 
     import httpx
@@ -359,16 +350,28 @@ async def health_check() -> str:
     from . import mcp_client
     from .config import VERSION
     from .llm import router, usage
-    c = cfg()
-    lines = [f"AI IQ 300 {VERSION} · MCP access: {c['access']} · workspace: {c['root']}"]
-    try:
-        free = shutil.disk_usage(Path(c["root"]) if Path(c["root"]).exists() else DATA_DIR).free
-        lines.append(f"Free disk space there: {free / 1e9:.1f} GB")
-    except OSError:
-        pass
-    providers = load_settings()["providers"]
-    usable = {k: v for k, v in providers.items() if router.usable(k, v)}
-    lines.append("AI providers:" if usable else "AI providers: none set up (Settings > Models).")
+    from .tools import info_fields
+    selected, compact, unknown = info_fields.options({"fields": fields, "compact": compact}, info_fields.HEALTH)
+    wanted = set(info_fields.HEALTH) if selected is None else selected
+    default = selected is None and not compact
+    lines, data = [], {}
+    if wanted & {"app", "version", "access", "workspace", "disk"}:
+        c = cfg()
+        if default:
+            lines.append(f"AI IQ 300 {VERSION} · MCP access: {c['access']} · workspace: {c['root']}")
+        else:
+            for k, v in (("app", "AI IQ 300"), ("version", VERSION), ("access", c["access"]), ("workspace", c["root"])):
+                if k in wanted:
+                    data[k] = v
+    if "disk" in wanted:
+        try:
+            free = shutil.disk_usage(Path(c["root"]) if Path(c["root"]).exists() else DATA_DIR).free
+            if default:
+                lines.append(f"Free disk space there: {free / 1e9:.1f} GB")
+            else:
+                data["disk"] = f"{free / 1e9:.1f} GB"
+        except OSError:
+            pass
 
     async def reach(url: str) -> str:
         try:
@@ -378,32 +381,57 @@ async def health_check() -> str:
         except Exception as e:  # noqa: BLE001
             return f"NOT reachable ({type(e).__name__})"
 
-    for k, v in usable.items():
-        st = await reach(v.get("base_url") or "") if v.get("local") and v.get("base_url") else ""
-        cds = [f"{m} until {time.strftime('%H:%M', time.localtime(d['until']))} ({d.get('code')})"
-               for m, d in (usage._load().get("cooldowns") or {}).items()
-               if (m == f"{k}:*" or m.startswith(k + ":")) and d.get("until", 0) > time.time()]
-        lines.append(f"- {v.get('name', k)} ({'local' if v.get('local') else 'cloud'})" + (f", server {st}" if st else "")
-                     + (f", cooling down: {'; '.join(cds)}" if cds else ", no cooldown")
-                     + ("" if v.get("local") else f" · used {_use_line(k + ':')}"))
-    pool = router.pool()
-    if pool:
-        lines.append("Model pool: " + ", ".join(f"{e['model']} ({'ok' if router.availability(e['model'])[0] else router.availability(e['model'])[1]})"
-                                                for e in pool))
-    else:
-        lines.append("Model pool: off or empty.")
-    st = mcp_client.status()
-    if st:
+    if "providers" in wanted:
+        providers = load_settings()["providers"]
+        usable = {k: v for k, v in providers.items() if router.usable(k, v)}
+        if default:
+            lines.append("AI providers:" if usable else "AI providers: none set up (Settings > Models).")
+        else:
+            data["providers"] = {}
+        for k, v in usable.items():
+            st = await reach(v.get("base_url") or "") if v.get("local") and v.get("base_url") else ""
+            cds = [f"{m} until {time.strftime('%H:%M', time.localtime(d['until']))} ({d.get('code')})"
+                   for m, d in (usage._load().get("cooldowns") or {}).items()
+                   if (m == f"{k}:*" or m.startswith(k + ":")) and d.get("until", 0) > time.time()]
+            status = (f"{v.get('name', k)} ({'local' if v.get('local') else 'cloud'})" + (f", server {st}" if st else "")
+                      + (f", cooling down: {'; '.join(cds)}" if cds else ", no cooldown")
+                      + ("" if v.get("local") else f" · used {_use_line(k + ':')}"))
+            if default:
+                lines.append("- " + status)
+            else:
+                data["providers"][k] = status
+    if "pool" in wanted:
+        models = []
+        for entry in router.pool():
+            model = entry["model"]
+            ok, reason = router.availability(model)
+            models.append(f"{model} ({'ok' if ok else reason})")
+        if default:
+            lines.append("Model pool: " + (", ".join(models) or "off or empty."))
+        else:
+            data["pool"] = models
+    st = mcp_client.status() if "mcp" in wanted else {}
+    if st or ("mcp" in wanted and not default):
         on = [k for k, s in st.items() if s["enabled"]]
         run = [k for k in on if st[k]["running"]]
         bad = [f"{k} ({str(st[k]['error'])[:80]})" for k in on if not st[k]["running"] and st[k]["error"]]
         # the app starts a server the first time a tool of it is needed: not started yet is not an error
-        lines.append(f"Connected MCP servers: {len(on)} switched on, {len(run)} running, "
-                     f"{len(on) - len(run) - len(bad)} start when first used"
-                     + (f"; with an error: {', '.join(bad)}" if bad else ""))
-    agents = ext.enabled()
-    lines.append("Coding agents: " + (", ".join(ext.NAMES[a] for a in agents) if agents else "none switched on"))
-    return "\n".join(lines)
+        if default:
+            lines.append(f"Connected MCP servers: {len(on)} switched on, {len(run)} running, "
+                         f"{len(on) - len(run) - len(bad)} start when first used"
+                         + (f"; with an error: {', '.join(bad)}" if bad else ""))
+        else:
+            data["mcp"] = {"enabled": len(on), "running": len(run), "pending": len(on) - len(run) - len(bad),
+                           "errors": bad}
+    if "agents" in wanted:
+        agents = ext.enabled()
+        if default:
+            lines.append("Coding agents: " + (", ".join(ext.NAMES[a] for a in agents) if agents else "none switched on"))
+        else:
+            data["agents"] = [ext.NAMES[a] for a in agents]
+    if default:
+        return "\n".join(lines)
+    return info_fields.render(data, compact, info_fields.HEALTH, unknown)
 
 
 def schemas(access: str | None = None) -> list[dict]:
@@ -517,9 +545,7 @@ async def call(name: str, arguments: dict, client: str = "") -> tuple[bool, str,
     t0 = time.monotonic()
     used = ""
     try:
-        if name == "health_check":
-            ok, text = True, await health_check()
-        elif name == "ask_models":
+        if name == "ask_models":
             ok, text, used = await ask_models(ctx, arguments)
         else:
             args, body = split_args(name, path_alias(name, arguments))

@@ -1059,8 +1059,8 @@ async def _run_jobs(run: "Run", ctx: ToolContext, jobs: list, offer, limits: dic
                     group.append(group[-1] + 1)
                 else:
                     break
-        if any(jobs[k][0] == "system_info" and str((jobs[k][1] or {}).get("part") or "summary").lower()
-               in ("summary", "") for k in group):
+        if any(jobs[k][0] == "system_info" and (jobs[k][1] or {}).get("fields") is None
+               and str((jobs[k][1] or {}).get("part") or "summary").lower() in ("summary", "") for k in group):
             ctx.__dict__["sysinfo_overview"] = True  # hardware_info in the same reply then skips the overview part
         if len(group) == 1:
             out[i] = await _exec(run, ctx, *job, offer)

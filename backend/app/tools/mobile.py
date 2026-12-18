@@ -381,15 +381,20 @@ async def install_gradle(version: str = GRADLE_VERSION, on=None) -> str:
     return str(target)
 
 
-def sdk_inventory(root: Path) -> dict:
-    """What the SDK really holds, read from its folders (no sdkmanager call: seconds, not minutes)."""
-    images = []
-    for api in _ls(root / "system-images"):
-        for tag in _ls(root / "system-images" / api):
-            images += [f"system-images;{api};{tag};{abi}" for abi in _ls(root / "system-images" / api / tag)]
-    return {"platforms": _ls(root / "platforms"), "build_tools": _ls(root / "build-tools"),
-            "system_images": images, "cmdline_tools": _ls(root / "cmdline-tools"),
-            "platform_tools": (root / "platform-tools").is_dir(), "emulator": (root / "emulator").is_dir()}
+def sdk_inventory(root: Path, fields: set[str] | None = None) -> dict:
+    """Read only the requested SDK directories, without starting sdkmanager."""
+    inv = {}
+    for key in ("platforms", "build_tools", "cmdline_tools", "platform_tools", "emulator"):
+        if fields is None or key in fields:
+            path = root / key.replace("_", "-")
+            inv[key] = path.is_dir() if key in ("platform_tools", "emulator") else _ls(path)
+    if fields is None or "system_images" in fields:
+        images = []
+        for api in _ls(root / "system-images"):
+            for tag in _ls(root / "system-images" / api):
+                images += [f"system-images;{api};{tag};{abi}" for abi in _ls(root / "system-images" / api / tag)]
+        inv["system_images"] = images
+    return inv
 
 
 async def status() -> dict:

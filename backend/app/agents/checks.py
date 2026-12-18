@@ -219,7 +219,7 @@ GROUP_TOOLS = {
     # downloads that never happened)
     "media": {"inspect_media", "speech_to_text", "text_to_speech", "generate_image", "edit_video", "stock_photo",
               "animate_image", "generate_video", "render_diagram"},
-    "system": {"system_info", "hardware_info", "software_info", "mobile_info"},
+    "system": {"health_check", "system_info", "hardware_info", "software_info", "mobile_info"},
     "mobile": {"mobile_env"},
     "wsl": {"wsl_env"},
 }
