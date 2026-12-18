@@ -8,6 +8,9 @@ SKIP_DIRS = {"data", "chat", "workspace", ".git", "__pycache__", ".pytest_cache"
 # Root only: tanitim/ (promo videos, ~390 MB), packages/ (installer output), eval/ (benchmark and test harness: stays
 # on the developer's computer, never shipped or committed; 2026-12-16 user decision)
 TOP_SKIP = {"tanitim", "packages", "eval"}
+# screenshots/media: the README's overview videos and animated previews (~25 MB), served from GitHub only;
+# shipping them would make every download much larger for nothing the app uses (2026-12-18)
+SUB_SKIP = {"screenshots/media"}
 # 2026-12-15: no exception for data/ any more - data/wsl_env.json holds the WSL database password (user decision)
 def skip_file(rel):
     n = os.path.basename(rel)
@@ -18,7 +21,8 @@ n = 0
 with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as z:
     for dp, dns, fns in os.walk(ROOT):
         rd = os.path.relpath(dp, ROOT).replace("\\", "/")
-        dns[:] = [d for d in dns if d not in SKIP_DIRS and not d.startswith(".") and not (rd == "." and d in TOP_SKIP)]
+        dns[:] = [d for d in dns if d not in SKIP_DIRS and not d.startswith(".") and not (rd == "." and d in TOP_SKIP)
+               and (d if rd == "." else f"{rd}/{d}") not in SUB_SKIP]
         for f in fns:
             rel = f if rd == "." else f"{rd}/{f}"
             if skip_file(rel):

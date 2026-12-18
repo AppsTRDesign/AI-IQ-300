@@ -17,3 +17,5 @@ releases/** binary
 *.exe binary
 *.deb binary
 *.run binary
+*.mp4 binary
+*.webp binary

@@ -8,18 +8,25 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.5.1-2563eb" alt="version 1.5.1">
-  <img src="https://img.shields.io/badge/license-MIT-16a34a" alt="MIT license">
-  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555" alt="Windows, Linux, macOS">
-  <img src="https://img.shields.io/badge/MCP-server%20%2B%20client-7c3aed" alt="MCP server and client">
-  <img src="https://img.shields.io/badge/languages-8-db2777" alt="8 languages">
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest"><img src="https://img.shields.io/github/v/release/AppsTRDesign/AI-IQ-300?logo=github&label=release&color=2563eb" alt="latest release"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases"><img src="https://img.shields.io/github/downloads/AppsTRDesign/AI-IQ-300/total?logo=github&label=downloads&color=16a34a" alt="total downloads"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/stargazers"><img src="https://img.shields.io/github/stars/AppsTRDesign/AI-IQ-300?logo=github&label=stars&color=eab308" alt="GitHub stars"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-16a34a?logo=opensourceinitiative&logoColor=white" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==&logoColor=white" alt="Windows, Linux, macOS">
+  <img src="https://img.shields.io/badge/MCP-server%20%2B%20client-7c3aed?logo=modelcontextprotocol&logoColor=white" alt="MCP server and client">
+  <img src="https://img.shields.io/badge/languages-8-db2777?logo=googletranslate&logoColor=white" alt="8 languages">
 </p>
 
-<p align="center"><a href="https://www.youtube.com/watch?v=_nV8ldMJAvk"><img src="https://img.youtube.com/vi/_nV8ldMJAvk/maxresdefault.jpg" alt="Watch the AI IQ 300 video" width="88%"></a></p>
-<p align="center">▶ <a href="https://www.youtube.com/watch?v=_nV8ldMJAvk"><b>Watch the video</b></a> · 🇹🇷 <a href="https://www.youtube.com/watch?v=yKLe3h8cD8Y">Türkçe video</a></p>
+<table align="center">
+  <tr>
+    <td align="center" width="50%"><a href="https://github.com/AppsTRDesign/AI-IQ-300/blob/main/screenshots/media/AI-IQ-300-short-en.mp4"><img src="screenshots/media/ai-iq-300-en.webp" alt="36-second AI IQ 300 overview" width="100%"></a><br>▶ <b>36-second overview</b> · with sound</td>
+    <td align="center" width="50%"><a href="https://www.youtube.com/watch?v=_nV8ldMJAvk"><img src="https://img.youtube.com/vi/_nV8ldMJAvk/maxresdefault.jpg" alt="AI IQ 300 full video on YouTube" width="100%"></a><br>▶ <b>Full video</b> on YouTube</td>
+  </tr>
+</table>
+<p align="center"><a href="https://www.youtube.com/watch?v=yKLe3h8cD8Y">🇹🇷 Türkçe video</a></p>
 
 <p align="center">
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-Setup-1.5.1.exe"><img src="https://img.shields.io/badge/Windows-Download%20.exe-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-Setup-1.5.1.exe"><img src="https://img.shields.io/badge/Windows-Download%20.exe-0078D4?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==&logoColor=white" alt="Download for Windows"></a>
   <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/ai-iq-300_1.5.1_all.deb"><img src="https://img.shields.io/badge/Linux-Download%20.deb-E95420?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Download for Debian and Ubuntu"></a>
   <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-1.5.1-linux.run"><img src="https://img.shields.io/badge/Linux-Download%20.run-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Download for any Linux"></a>
   <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI_IQ_300_v1.5.1.zip"><img src="https://img.shields.io/badge/macOS-Download%20.zip-111111?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS"></a>
