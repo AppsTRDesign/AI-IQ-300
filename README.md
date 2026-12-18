@@ -17,13 +17,9 @@
   <img src="https://img.shields.io/badge/languages-8-db2777?logo=googletranslate&logoColor=white" alt="8 languages">
 </p>
 
-<table align="center">
-  <tr>
-    <td align="center" width="50%"><a href="https://github.com/AppsTRDesign/AI-IQ-300/blob/main/screenshots/media/AI-IQ-300-short-en.mp4"><img src="screenshots/media/ai-iq-300-en.webp" alt="36-second AI IQ 300 overview" width="100%"></a><br>▶ <b>36-second overview</b> · with sound</td>
-    <td align="center" width="50%"><a href="https://www.youtube.com/watch?v=_nV8ldMJAvk"><img src="https://img.youtube.com/vi/_nV8ldMJAvk/maxresdefault.jpg" alt="AI IQ 300 full video on YouTube" width="100%"></a><br>▶ <b>Full video</b> on YouTube</td>
-  </tr>
-</table>
-<p align="center"><a href="https://www.youtube.com/watch?v=yKLe3h8cD8Y">🇹🇷 Türkçe video</a></p>
+https://github.com/user-attachments/assets/432c7c36-d5d4-4584-b428-7778c1c38847
+
+<p align="center">▶ <a href="https://www.youtube.com/watch?v=_nV8ldMJAvk"><b>Full video</b> on YouTube</a> · <a href="https://www.youtube.com/watch?v=yKLe3h8cD8Y">🇹🇷 Türkçe video</a></p>
 
 <p align="center">
   <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-Setup-1.5.1.exe"><img src="https://img.shields.io/badge/Windows-Download%20.exe-0078D4?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==&logoColor=white" alt="Download for Windows"></a>
@@ -42,7 +38,7 @@ AI IQ 300 runs on your own computer behind a clean chat. Give it a goal and it p
 
 | | |
 |---|---|
-| 🧠 | **The model pool over MCP:** `list_models` shows every model with live quota and measured speed, `ask_models` sends up to six parts to different models at the same time with an optional review by another model, and `health_check` tells what works right now |
+| 🧠 | **The model pool over MCP:** `list_models` shows every model with live quota and measured speed, `ask_models` sends up to six parts to different models at the same time with an optional review by an independent model when one is free, and `health_check` tells what works right now |
 | 🎯 | **Pick a model by name:** `ask_model` takes a pool model by its id or a few words of it ("nemotron 120b") and team members accept the same names |
 | 📊 | **Performance per kind of work:** every model's record is kept for code, tests, review, research and more, and all models in the app can read it to choose the right member |
 | 🔌 | **Smoother MCP:** Claude Desktop's new settings folder is found, Codex lists every tool and the setup wizard no longer offers a translation or a growing time left |
@@ -54,7 +50,7 @@ Every version: [CHANGELOG.md](CHANGELOG.md)
 | | |
 |---|---|
 | 🔌 **One MCP server for every AI program** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI and Antigravity get 59 tools, the model pool and the coding agents with one click |
-| 🤝 **A team, not a chatbot** | Parts of a job run in parallel on different models, another model reviews them, staged teams pass results on, and Multi-agent mode mixes cloud models with your coding agents |
+| 🤝 **A team, not a chatbot** | Parts of a job run in parallel on different models, an independent model reviews them when one is free, staged teams pass results on, and Multi-agent mode mixes cloud models with your coding agents |
 | 🏠 **Local first** | Ollama, LM Studio and llama.cpp on your own hardware, no telemetry, keys encrypted on disk; 31 cloud providers when you want them |
 | 🛠️ **Real work, verified** | Files written and edited in place, commands and long jobs, a real browser that checks pages, and no "done" while the asked-for file is missing |
 | 📊 **Knows its models** | Live 5-hour and weekly quota, speed and success per model and per kind of work, and an automatic switch when a quota runs out |
@@ -82,7 +78,7 @@ flowchart LR
 
 ## 🔬 A real run: one call, a team of models
 
-Codex, working as the lead, made **one** `ask_models` call to AI IQ 300: build a backend on one NVIDIA model, write its tests on another, then review both.
+Codex, working as the lead, made **one** `ask_models` call to AI IQ 300: build a backend on one NVIDIA model, write its tests on another, then review both (by a different model when one is free; here the 120B that wrote the tests also reviewed them).
 
 | Part | Model | Time | Tokens |
 |---|---|---|---|

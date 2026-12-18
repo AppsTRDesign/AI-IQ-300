@@ -17,13 +17,9 @@
   <img src="https://img.shields.io/badge/dil-8-db2777?logo=googletranslate&logoColor=white" alt="8 dil">
 </p>
 
-<table align="center">
-  <tr>
-    <td align="center" width="50%"><a href="https://github.com/AppsTRDesign/AI-IQ-300/blob/main/screenshots/media/AI-IQ-300-short-tr.mp4"><img src="screenshots/media/ai-iq-300-tr.webp" alt="36 saniyelik AI IQ 300 özeti" width="100%"></a><br>▶ <b>36 saniyelik özet</b> · sesli</td>
-    <td align="center" width="50%"><a href="https://www.youtube.com/watch?v=yKLe3h8cD8Y"><img src="https://img.youtube.com/vi/yKLe3h8cD8Y/maxresdefault.jpg" alt="YouTube'da AI IQ 300 tam videosu" width="100%"></a><br>▶ YouTube'da <b>tam video</b></td>
-  </tr>
-</table>
-<p align="center"><a href="https://www.youtube.com/watch?v=_nV8ldMJAvk">🇬🇧 English video</a></p>
+https://github.com/user-attachments/assets/da7a9fef-7175-43c6-bd39-2f601a33119f
+
+<p align="center">▶ <a href="https://www.youtube.com/watch?v=yKLe3h8cD8Y">YouTube'da <b>tam video</b></a> · <a href="https://www.youtube.com/watch?v=_nV8ldMJAvk">🇬🇧 English video</a></p>
 
 <p align="center">
   <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-Setup-1.5.1.exe"><img src="https://img.shields.io/badge/Windows-.exe%20indir-0078D4?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==&logoColor=white" alt="Windows için indir"></a>
@@ -42,7 +38,7 @@ AI IQ 300 kendi bilgisayarınızda, sade bir sohbet arayüzünün arkasında ça
 
 | | |
 |---|---|
-| 🧠 | **MCP üzerinden model havuzu:** `list_models` her modeli canlı kota ve ölçülen hızıyla gösteriyor, `ask_models` altı parçaya kadar işi aynı anda farklı modellere gönderiyor ve isterseniz başka bir modele denetletiyor, `health_check` şu an neyin çalıştığını söylüyor |
+| 🧠 | **MCP üzerinden model havuzu:** `list_models` her modeli canlı kota ve ölçülen hızıyla gösteriyor, `ask_models` altı parçaya kadar işi aynı anda farklı modellere gönderiyor ve isterseniz mümkün olduğunda bağımsız bir modele denetletiyor, `health_check` şu an neyin çalıştığını söylüyor |
 | 🎯 | **Modeli adıyla seçin:** `ask_model` havuzdaki bir modeli kimliğiyle ya da birkaç kelimesiyle ("nemotron 120b") alıyor, ekip üyeleri de aynı adları kabul ediyor |
 | 📊 | **İş türüne göre performans:** her modelin kaydı kod, test, inceleme, araştırma ve diğer işler için ayrı tutuluyor; uygulamadaki bütün modeller doğru üyeyi seçmek için bunu okuyabiliyor |
 | 🔌 | **Daha akıcı MCP:** Claude Desktop'ın yeni ayar klasörü bulunuyor, Codex bütün araçları listeliyor, kurulum sihirbazı da artık çeviri önermiyor ve kalan süre büyümüyor |
@@ -54,7 +50,7 @@ Her sürüm: [CHANGELOG.tr.md](CHANGELOG.tr.md)
 | | |
 |---|---|
 | 🔌 **Her yapay zekâ programı için tek MCP sunucusu** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI ve Antigravity tek tıkla 59 araca, model havuzuna ve kodlama ajanlarına kavuşuyor |
-| 🤝 **Sohbet botu değil, ekip** | Bir işin parçaları farklı modellerde aynı anda çalışıyor, başka bir model denetliyor, aşamalı ekipler sonuçları aktarıyor, Çoklu ajan modu bulut modellerini kodlama ajanlarınızla birleştiriyor |
+| 🤝 **Sohbet botu değil, ekip** | Bir işin parçaları farklı modellerde aynı anda çalışıyor, mümkün olduğunda bağımsız bir model denetliyor, aşamalı ekipler sonuçları aktarıyor, Çoklu ajan modu bulut modellerini kodlama ajanlarınızla birleştiriyor |
 | 🏠 **Önce yerel** | Ollama, LM Studio ve llama.cpp kendi donanımınızda; telemetri yok, anahtarlar diskte şifreli; istediğinizde 31 bulut sağlayıcı |
 | 🛠️ **Gerçek iş, doğrulanmış** | Dosyalar yerinde yazılıp düzenleniyor, komutlar ve uzun işler çalışıyor, gerçek bir tarayıcı sayfaları denetliyor; istenen dosya yokken "bitti" denmiyor |
 | 📊 **Modellerini tanıyor** | Canlı 5 saatlik ve haftalık kota, model başına ve iş türüne göre hız ve başarı, kota dolunca kendiliğinden model değişimi |
@@ -82,7 +78,7 @@ flowchart LR
 
 ## 🔬 Gerçek bir çalışma: tek çağrı, bir model ekibi
 
-Ekip lideri olarak çalışan Codex, AI IQ 300'e **tek** bir `ask_models` çağrısı yaptı: bir NVIDIA modelinde backend'i yaz, ötekinde testlerini yaz, sonra ikisini de denetle.
+Ekip lideri olarak çalışan Codex, AI IQ 300'e **tek** bir `ask_models` çağrısı yaptı: bir NVIDIA modelinde backend'i yaz, ötekinde testlerini yaz, sonra ikisini de denetle (mümkün olduğunda farklı bir model denetliyor; burada testleri yazan 120B denetimi de yaptı).
 
 | Parça | Model | Süre | Token |
 |---|---|---|---|

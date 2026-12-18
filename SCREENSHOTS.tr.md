@@ -2,6 +2,21 @@
 
 Uygulamanın bütün ekranları, açık ve koyu tema, masaüstü ve telefon. [README](README.tr.md) sayfasına dön · [English](SCREENSHOTS.md)
 
+## v1.5 ile gelenler: çoklu ajan ve MCP sunucusu
+
+| **MCP sunucusu olarak AI IQ 300: Codex, Claude, Cursor ve diğerleri 59 aracını kullanıyor** | **Aynı ekran koyu temada** |
+|---|---|
+| ![MCP sunucusu](screenshots/tr-55-mcp-server.png) | ![MCP sunucusu, koyu](screenshots/tr-56-mcp-server-dark.png) |
+| **Programlar: tek tıkla AI IQ 300'ü bu bilgisayardaki her programa ekleyin** | **Araçlar: bağlı programların seçilen erişim düzeyinde kullanabildikleri** |
+| ![MCP programları](screenshots/tr-57-mcp-programs.png) | ![MCP araçları](screenshots/tr-58-mcp-tools.png) |
+| **Etkinlik: gerçek bir `ask_models` çağrısı, iki havuz modeli aynı anda ve denetim** | **Çoklu ajan: lider, havuz modelleri ve abonelik kodlama ajanlarınız** |
+| ![MCP etkinliği](screenshots/tr-59-mcp-activity.png) | ![Çoklu ajan penceresi](screenshots/tr-60-multi-agent-window.png) |
+| **Model havuzu: etiketler, ajan rolleri, kota geçişi, birbirini çağıran modeller** | **Model seçici: bütün bulut, yerel ve kodlama ajanı modelleri tek listede** |
+| ![Model havuzu](screenshots/tr-61-model-pool.png) | ![Model seçici](screenshots/tr-62-model-picker.png) |
+
+## Önceki ekranlar
+
+| **PowerPoint önizleme** | **Excel önizleme** |
 |---|---|
 | ![PowerPoint önizleme](screenshots/tr-51-pptx-preview.png) | ![Excel önizleme](screenshots/tr-52-excel-preview.png) |
 | **Ücretsiz AI video motorları (yazıdan / resimden video)** | **Kaydırıcıların yanında ∞ / Kapalı / Otomatik düğmeleri** |

@@ -2,6 +2,21 @@
 
 Every screen of the app, light and dark, desktop and phone. Back to the [README](README.md) · [Türkçe](SCREENSHOTS.tr.md)
 
+## New in v1.5: multi-agent and the MCP server
+
+| **AI IQ 300 as an MCP server: Codex, Claude, Cursor and others use its 59 tools** | **The same screen in dark mode** |
+|---|---|
+| ![MCP server](screenshots/en-55-mcp-server.png) | ![MCP server, dark](screenshots/en-56-mcp-server-dark.png) |
+| **Programs: one click adds AI IQ 300 to each program on this computer** | **Tools: what connected programs can use at the chosen access level** |
+| ![MCP programs](screenshots/en-57-mcp-programs.png) | ![MCP tools](screenshots/en-58-mcp-tools.png) |
+| **Activity: a real `ask_models` call, two pool models at the same time plus a review** | **Multi-agent: the lead, pool models and your subscription coding agents** |
+| ![MCP activity](screenshots/en-59-mcp-activity.png) | ![Multi-agent window](screenshots/en-60-multi-agent-window.png) |
+| **The model pool: tags, agent roles, quota switch, models calling each other** | **Model picker: every cloud, local and coding-agent model in one list** |
+| ![Model pool](screenshots/en-61-model-pool.png) | ![Model picker](screenshots/en-62-model-picker.png) |
+
+## Earlier screens
+
+| **PowerPoint preview** | **Excel preview** |
 |---|---|
 | ![PowerPoint preview](screenshots/en-51-pptx-preview.png) | ![Excel preview](screenshots/en-52-excel-preview.png) |
 | **Free AI video engines (text / image to video)** | **∞ / Off / Auto buttons next to the sliders** |
