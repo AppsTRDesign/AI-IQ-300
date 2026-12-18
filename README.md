@@ -34,10 +34,11 @@ https://github.com/user-attachments/assets/432c7c36-d5d4-4584-b428-7778c1c38847
 
 AI IQ 300 runs on your own computer behind a clean chat. Give it a goal and it plans, writes and edits files, runs commands, tests the result in a real browser and reports back. Its tools, its model pool and the coding agents you already pay for (Codex, Claude Code, Antigravity) are one MCP address away for every other AI program on the computer, so Codex or Claude can hand parts of a job to a team of models and get their work checked.
 
-### 🆕 What's new in v1.5.1
+### 🆕 What's new in v1.5.2 and v1.5.1
 
 | | |
 |---|---|
+| ✂️ | **v1.5.2 · Lean info tools:** `system_info`, `hardware_info`, `software_info`, `mobile_info` and `health_check` take `fields` and `compact`, so a program asks only for what it needs: the same 14 values in about 95% fewer tokens |
 | 🧠 | **The model pool over MCP:** `list_models` shows every model with live quota and measured speed, `ask_models` sends up to six parts to different models at the same time with an optional review by an independent model when one is free, and `health_check` tells what works right now |
 | 🎯 | **Pick a model by name:** `ask_model` takes a pool model by its id or a few words of it ("nemotron 120b") and team members accept the same names |
 | 📊 | **Performance per kind of work:** every model's record is kept for code, tests, review, research and more, and all models in the app can read it to choose the right member |

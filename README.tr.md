@@ -34,10 +34,11 @@ https://github.com/user-attachments/assets/da7a9fef-7175-43c6-bd39-2f601a33119f
 
 AI IQ 300 kendi bilgisayarınızda, sade bir sohbet arayüzünün arkasında çalışır. Bir hedef verirsiniz: planlar, dosyaları yazar ve düzenler, komutları çalıştırır, sonucu gerçek bir tarayıcıda test eder ve size raporlar. Araçları, model havuzu ve zaten ödediğiniz kodlama ajanları (Codex, Claude Code, Antigravity) bilgisayardaki diğer bütün yapay zekâ programlarına tek bir MCP adresiyle açıktır. Böylece Codex ya da Claude bir işin parçalarını bir model ekibine dağıtabilir ve yapılan işi denetletebilir.
 
-### 🆕 v1.5.1'de yeni
+### 🆕 v1.5.2 ve v1.5.1'de yeni
 
 | | |
 |---|---|
+| ✂️ | **v1.5.2 · Yalın bilgi araçları:** `system_info`, `hardware_info`, `software_info`, `mobile_info` ve `health_check` `fields` ve `compact` alıyor; program yalnız ihtiyacını istiyor: aynı 14 değer yaklaşık %95 daha az tokenla |
 | 🧠 | **MCP üzerinden model havuzu:** `list_models` her modeli canlı kota ve ölçülen hızıyla gösteriyor, `ask_models` altı parçaya kadar işi aynı anda farklı modellere gönderiyor ve isterseniz mümkün olduğunda bağımsız bir modele denetletiyor, `health_check` şu an neyin çalıştığını söylüyor |
 | 🎯 | **Modeli adıyla seçin:** `ask_model` havuzdaki bir modeli kimliğiyle ya da birkaç kelimesiyle ("nemotron 120b") alıyor, ekip üyeleri de aynı adları kabul ediyor |
 | 📊 | **İş türüne göre performans:** her modelin kaydı kod, test, inceleme, araştırma ve diğer işler için ayrı tutuluyor; uygulamadaki bütün modeller doğru üyeyi seçmek için bunu okuyabiliyor |
