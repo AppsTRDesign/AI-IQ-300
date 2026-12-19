@@ -76,8 +76,24 @@ def task_kind(steps: list[dict]) -> str:
     return "chat"
 
 
+STAGES = ("new", "repair", "verify")
+
+
+def task_stage(steps: list[dict]) -> str:
+    """new: something was made; repair: files were changed after a command of the task had failed first; verify: commands
+    ran and nothing was changed. '' for a plain answer (Sorun 35: one success rate mixed all three)."""
+    failed = ran = False
+    for s in steps:
+        if s.get("kind") in ("command", "process"):
+            ran, failed = True, failed or s.get("status") == "error"
+        elif s.get("kind") in ("file", "edit", "document"):
+            return "repair" if failed else "new"
+    return "verify" if ran else ""
+
+
 def record(model: str, status: str, first_ms: float | None = None, turn_ms: float | None = None,
-           error: str = "", tps: float | None = None, kind: str = "") -> None:
+           error: str = "", tps: float | None = None, kind: str = "", stage: str = "", verified: bool = False,
+           tokens: int = 0, task_ms: float | None = None) -> None:
     """One finished task (or one failure that moved the task to another model: status 'switched').
     status 'partial': the task stopped at the step limit or went out under a "not finished" warning - neither a
     success nor a provider failure, counted on its own (U5, user decision 2026-12-09). tps: output tokens per second
@@ -102,6 +118,16 @@ def record(model: str, status: str, first_ms: float | None = None, turn_ms: floa
             tps = None  # a burst, not a speed
         s["tps"] = _ema(s.get("tps"), tps)
         s["last"] = time.time()
+        if task_ms:  # the last 40 task times: their median is not moved by one very long task
+            s["times"] = [*(s.get("times") or [])[-39:], int(task_ms)]
+        if stage in STAGES:
+            g = s.setdefault("stages", {}).setdefault(stage, {"n": 0, "ok": 0, "verified": 0})
+            g["n"] += 1
+            g["ok"] += status == "ok"
+            g["verified"] += bool(verified)
+        if tokens:
+            s["tokens"] = int(s.get("tokens") or 0) + int(tokens)
+            s["verified"] = int(s.get("verified") or 0) + bool(verified)
         if kind:  # the same numbers for this kind of work alone
             k = s.setdefault("kinds", {}).setdefault(kind if kind in KINDS else "other",
                                                       {"tasks": 0, "ok": 0, "failed": 0, "turn_ms": None, "tps": None})
@@ -159,7 +185,11 @@ def all_stats() -> dict:
         out = {}
         for m, s in _STATS.items():
             n = s.get("tasks") or 0
-            out[m] = {**s, "fail_pct": round(100 * (s.get("failed") or 0) / n) if n else 0,
+            times = sorted(s.get("times") or [])
+            out[m] = {**{k: v for k, v in s.items() if k != "times"},
+                      "median_ms": times[len(times) // 2] if times else None,
+                      "tokens_per_verified": round(s["tokens"] / s["verified"]) if s.get("verified") and s.get("tokens") else None,
+                      "fail_pct": round(100 * (s.get("failed") or 0) / n) if n else 0,
                       "partial_pct": round(100 * (s.get("partial") or 0) / n) if n else 0}
         return out
 

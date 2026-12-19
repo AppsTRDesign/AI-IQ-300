@@ -34,15 +34,20 @@ https://github.com/user-attachments/assets/432c7c36-d5d4-4584-b428-7778c1c38847
 
 AI IQ 300 runs on your own computer behind a clean chat. Give it a goal and it plans, writes and edits files, runs commands, tests the result in a real browser and reports back. Its tools, its model pool and the coding agents you already pay for (Codex, Claude Code, Antigravity) are one MCP address away for every other AI program on the computer, so Codex or Claude can hand parts of a job to a team of models and get their work checked.
 
-### 🆕 What's new in v1.5.2 and v1.5.1
+### 🆕 What's new in v1.5.3
+
+**Claude Duet can now work on your computer.** Connect it in five steps in Settings > MCP > AI IQ 300 MCP > Claude Duet, and Duet uses your files, commands, browser, model pool and coding agents through AI IQ 300.
+
+<p align="center"><img src="screenshots/en-63-claude-duet.png" alt="Claude Duet connection in five steps" width="85%"></p>
 
 | | |
 |---|---|
-| ✂️ | **v1.5.2 · Lean info tools:** `system_info`, `hardware_info`, `software_info`, `mobile_info` and `health_check` take `fields` and `compact`, so a program asks only for what it needs: the same 14 values in about 95% fewer tokens |
-| 🧠 | **The model pool over MCP:** `list_models` shows every model with live quota and measured speed, `ask_models` sends up to six parts to different models at the same time with an optional review by an independent model when one is free, and `health_check` tells what works right now |
-| 🎯 | **Pick a model by name:** `ask_model` takes a pool model by its id or a few words of it ("nemotron 120b") and team members accept the same names |
-| 📊 | **Performance per kind of work:** every model's record is kept for code, tests, review, research and more, and all models in the app can read it to choose the right member |
-| 🔌 | **Smoother MCP:** Claude Desktop's new settings folder is found, Codex lists every tool and the setup wizard no longer offers a translation or a growing time left |
+| 🎼 | **Claude Duet connection:** the app starts ngrok itself, reconnects each time it opens and gives one secret address for Claude. Read-only, standard or full access, off until you turn it on |
+| 🔔 | **It notices changes:** the address is checked every 10 minutes, and a blocked or changed connection is told with what to do |
+| ✅ | **No false success:** every step of a command keeps its own result, and an answer whose last check failed is marked unverified |
+| 🎚️ | **Task budget you can see:** a long task closes with an answer, then you raise the budget and continue or finish as it is |
+| 🔑 | **MCP sign-in for every service:** an access token or your own client ID where a service has no automatic sign-in |
+| 🧹 | **Cleaner background jobs and chats:** stuck jobs are found and stopped with their child processes, and deleting a chat tells what goes and what stays |
 
 Every version: [CHANGELOG.md](CHANGELOG.md)
 
@@ -51,6 +56,7 @@ Every version: [CHANGELOG.md](CHANGELOG.md)
 | | |
 |---|---|
 | 🔌 **One MCP server for every AI program** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI and Antigravity get 59 tools, the model pool and the coding agents with one click |
+| 🎼 **Claude Duet on your computer** | Duet reaches the same tools through one secret https address, at the access level you choose |
 | 🤝 **A team, not a chatbot** | Parts of a job run in parallel on different models, an independent model reviews them when one is free, staged teams pass results on, and Multi-agent mode mixes cloud models with your coding agents |
 | 🏠 **Local first** | Ollama, LM Studio and llama.cpp on your own hardware, no telemetry, keys encrypted on disk; 31 cloud providers when you want them |
 | 🛠️ **Real work, verified** | Files written and edited in place, commands and long jobs, a real browser that checks pages, and no "done" while the asked-for file is missing |
@@ -70,6 +76,7 @@ flowchart LR
   U(["You, in the AI IQ 300 chat"])
   You -- "MCP · one address · one token" --> S["AI IQ 300"]
   U --> S
+  D["Claude Duet"] -- "secret https address" --> S
   S --> T["59 tools<br/>files · commands · web · browser<br/>documents · media · memory"]
   S --> P["Cloud model pool<br/>parallel parts · review · quota"]
   S --> L["Local models<br/>Ollama · LM Studio · llama.cpp"]

@@ -8,7 +8,7 @@ import {
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
 import { formatTokens } from "../lib/fileTypes";
-import { CATS, elapsed } from "./ContextPanel";
+import { ContextMeter, elapsed } from "./ContextPanel";
 import { FolderBrowser } from "./ProjectDialog";
 import { pickFolder } from "../lib/folders";
 import Markdown from "./Markdown";
@@ -615,15 +615,11 @@ function EditEnvDialog({ env, where, onClose, onOpen, onSaved, setEnv }) {
 function ContextSection() {
   const t = useT();
   const ctx = useStore((s) => s.context);
-  const compressing = useStore((s) => s.compressing);
+  const compressing = useStore((s) => s.compressing || (!!s.bgCompress && s.bgCompress === s.sessionId));
+  const live = useStore((s) => !!(s.sessionId && s.runs[s.sessionId]));
   const threshold = useStore((s) => s.settings?.context?.compress_threshold ?? 80);
   const [val, setVal] = useState(null);
   if (!ctx) return <p className="text-[12px] text-subtle">{t("ctx_no_stats")}</p>;
-  const used = ctx.used || 0, cap = ctx.current || 1;
-  const pct = Math.min(100, (used / cap) * 100);
-  const stats = ctx.stats || {};
-  const rows = CATS.filter(([k]) => stats[k] > 0).map(([k, c]) => ({ k, c, v: stats[k] }));
-  const free = Math.max(0, cap - used);
   const st = useStore.getState();
   const commit = async () => {
     if (val == null) return;
@@ -631,33 +627,9 @@ function ContextSection() {
     setVal(null);
     st.loadContext();
   };
-  const p = (v) => `%${((v / cap) * 100).toFixed(1)}`;
   return (
     <div>
-      <div className="flex items-baseline justify-between text-[13px]">
-        <span className="font-medium">{t("pct_used", { n: pct.toFixed(0) })}</span>
-        <span className="font-mono text-[11.5px] text-muted">{formatTokens(used)} / {formatTokens(cap)}</span>
-      </div>
-      <div className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-hover">
-        {rows.length ? rows.map((r) => <div key={r.k} style={{ width: `${(r.v / cap) * 100}%`, background: r.c }} />)
-          : <div style={{ width: `${pct}%`, background: "var(--accent)" }} />}
-      </div>
-      <div className="mt-2.5 space-y-1">
-        {rows.map((r) => (
-          <div key={r.k} className="flex items-center gap-2 text-[12px]">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: r.c }} />
-            <span className="flex-1 truncate text-muted">{t(`ctx_${r.k}`)}</span>
-            <span className="font-mono text-[11.5px]">{formatTokens(r.v)}</span>
-            <span className="w-12 text-end font-mono text-[11.5px] text-subtle">{p(r.v)}</span>
-          </div>
-        ))}
-        <div className="flex items-center gap-2 text-[12px]">
-          <span className="h-2.5 w-2.5 shrink-0 rounded-[3px] bg-hover" />
-          <span className="flex-1 text-muted">{t("ctx_free")}</span>
-          <span className="font-mono text-[11.5px]">{formatTokens(free)}</span>
-          <span className="w-12 text-end font-mono text-[11.5px] text-subtle">{p(free)}</span>
-        </div>
-      </div>
+      <ContextMeter ctx={ctx} live={live} />
       <div className="mt-3">
         <div className="flex justify-between text-[12px]"><span className="text-muted">{t("compress_threshold")}</span><span className="font-mono">%{val ?? threshold}</span></div>
         <p className="text-[11px] leading-snug text-subtle">{t("env_threshold_desc")}</p>

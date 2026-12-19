@@ -2,6 +2,12 @@
 
 Uygulamanın bütün ekranları, açık ve koyu tema, masaüstü ve telefon. [README](README.tr.md) sayfasına dön · [English](SCREENSHOTS.md)
 
+## v1.5.3 ile gelenler: Claude Duet
+
+| **Claude Duet: beş adımda Duet bu bilgisayarı AI IQ 300 üzerinden kullanıyor** |
+|---|
+| ![Claude Duet](screenshots/tr-63-claude-duet.png) |
+
 ## v1.5 ile gelenler: çoklu ajan ve MCP sunucusu
 
 | **MCP sunucusu olarak AI IQ 300: Codex, Claude, Cursor ve diğerleri 59 aracını kullanıyor** | **Aynı ekran koyu temada** |

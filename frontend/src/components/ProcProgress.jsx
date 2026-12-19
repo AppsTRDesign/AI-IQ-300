@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { Square } from "lucide-react";
 import { useStore, useT } from "../lib/store";
+import { api } from "../lib/api";
 
 // The live progress of a command (a download, an install): a bar from the percent the app read in its output, or a
 // moving stripe when it prints no percent, and the latest progress line. Shown under a running run/start step and
@@ -58,15 +60,46 @@ function liveStepFor(runs, id) {
   return best ? best.id : null;
 }
 
+// A background process with no progress to measure (a server, a watcher, a test client): a calm line with what it is,
+// how long it runs, its port or last line, and Stop - no endless animation (Sorun 56).
+function QuietLine({ proc, now, compact }) {
+  const t = useT();
+  const log = useStore((s) => s.logs[proc.id]);
+  const [busy, setBusy] = useState(false);
+  const recent = (log || []).slice(-60);
+  const port = recent.map((l) => (l.line || "").match(/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d{2,5})/)?.[1]).filter(Boolean).pop();
+  const last = recent.length ? recent[recent.length - 1] : null;
+  const quiet = last ? Math.floor((now / 1000 - last.ts) / 60) : 0;
+  const stop = async (e) => {
+    e.stopPropagation();
+    setBusy(true);
+    try { await api.post(`/api/processes/${proc.id}/stop`); } catch (err) { useStore.getState().notify(err.message, "error"); }
+    setBusy(false);
+  };
+  const facts = [proc.started ? clock(now / 1000 - proc.started) : "", port ? `:${port}` : "", quiet >= 1 ? t("proc_quiet", { n: quiet }) : ""].filter(Boolean);
+  return (
+    <div className={`${compact ? "mt-1" : "ms-7 mt-0.5 mb-1"} flex items-center gap-2 text-[11px] text-subtle`}>
+      <span className={`h-2 w-2 shrink-0 rounded-full ${proc.stalled ? "bg-warn" : "bg-ok"}`} />
+      <span className="shrink-0">{t(proc.stalled ? "proc_stalled" : "proc_in_background")}</span>
+      {facts.length > 0 && <span className="shrink-0 tabular-nums">{facts.join(" · ")}</span>}
+      {last && !port && !compact && <span className="min-w-0 flex-1 truncate font-mono text-[10.5px]" title={last.line}>{last.line}</span>}
+      <button type="button" onClick={stop} disabled={busy} className="ms-auto flex shrink-0 items-center gap-1 rounded-md border border-line px-1.5 py-px hover:border-danger hover:text-danger disabled:opacity-50">
+        <Square size={9} /> {t("stop")}
+      </button>
+    </div>
+  );
+}
+
 export default function ProcProgress({ processId, command, stepId, compact = false }) {
   const t = useT();
   const proc = useStore((s) => findProc(s.processes, { processId, command }));
   const owner = useStore((s) => (proc && stepId ? liveStepFor(s.runs, proc.id) : null));
   const live = !!proc && proc.state === "running";
   const now = useNow(live);
-  // A background job that prints nothing (a script, a quiet download) still shows that it runs: a moving stripe.
-  if (!live || (proc.pct == null && !proc.progress && !proc.job)) return null;
-  if (owner && owner !== stepId) return null; // a later step of a running task shows it
+  if (!live || (owner && owner !== stepId)) return null; // a later step of a running task shows it
+  // The bar only where something is measured: a percent, bytes, or a download / install that prints neither.
+  const measured = proc.pct != null || Object.keys(proc.meter || {}).length > 0 || (proc.kind === "transfer" && !proc.stalled);
+  if (!measured) return proc.background ? <QuietLine proc={proc} now={now} compact={compact} /> : null;
   const pct = proc.pct == null ? null : Math.max(0, Math.min(100, proc.pct));
   const m = proc.meter || {};
   const elapsed = proc.started ? Math.max(0, now / 1000 - proc.started) : null;

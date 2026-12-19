@@ -483,8 +483,9 @@ INSTRUCTIONS = ("AI IQ 300 lends its tools: files in its MCP workspace folder (r
                 "access level the user chose.")
 
 
-async def handle(msg, session_id: str = "") -> dict | None:
-    """One JSON-RPC message -> its answer (None for a notification)."""
+async def handle(msg, session_id: str = "", access: str | None = None, via: str = "") -> dict | None:
+    """One JSON-RPC message -> its answer (None for a notification). access: the level of a connection that has its own
+    (duet.py), else the one set for the programs on this computer. via: shown with the program's name in Activity."""
     if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0" or not isinstance(msg.get("method"), str):
         return _err(msg.get("id") if isinstance(msg, dict) else None, -32600, "Invalid request")
     rid, method, params = msg.get("id"), msg["method"], msg.get("params") or {}
@@ -500,7 +501,8 @@ async def handle(msg, session_id: str = "") -> dict | None:
             if len(_sessions) > 200:  # forgotten sessions of clients that never said goodbye
                 for k in sorted(_sessions, key=lambda k: _sessions[k].get("last") or 0)[:100]:
                     _sessions.pop(k, None)
-            _sessions[session_id] = {"client": str(client.get("title") or client.get("name") or "")[:60],
+            _sessions[session_id] = {"client": (str(client.get("title") or client.get("name") or "")[:60]
+                                                + (f" ({via})" if via else "")).strip(),
                                      "version": str(client.get("version") or "")[:20], "at": time.time(),
                                      "last": time.time(), "calls": 0}
         return _ok(rid, {"protocolVersion": want if want in PROTOCOLS else PROTOCOLS[0],
@@ -510,18 +512,18 @@ async def handle(msg, session_id: str = "") -> dict | None:
     if method == "ping":
         return _ok(rid, {})
     if method == "tools/list":
-        tools = schemas()
+        tools = schemas(access)
         if session_id in _sessions:  # shown in Activity: the program really received the tools
             _sessions[session_id]["listed"] = len(tools)
         return _ok(rid, {"tools": tools})
     if method == "tools/call":
         name, args = str(params.get("name") or ""), params.get("arguments") or {}
-        if name not in tool_names():
+        if name not in tool_names(access):
             return _err(rid, -32602, f"Unknown tool or not allowed at this access level: {name}")
         if session_id in _sessions:
             _sessions[session_id]["calls"] = _sessions[session_id].get("calls", 0) + 1
         ok, text, ms = await call(name, args if isinstance(args, dict) else {},
-                                  (_sessions.get(session_id) or {}).get("client", ""))
+                                  (_sessions.get(session_id) or {}).get("client", "") or via, access)
         return _ok(rid, {"content": [{"type": "text", "text": text}], "isError": not ok})
     # the other list requests clients send at start (Codex asks for resource templates too): empty, never an error
     # that a strict client could count as a broken server
@@ -533,10 +535,18 @@ async def handle(msg, session_id: str = "") -> dict | None:
     return _err(rid, -32601, f"Method not found: {method}")
 
 
-async def call(name: str, arguments: dict, client: str = "") -> tuple[bool, str, int]:
+async def call(name: str, arguments: dict, client: str = "", access: str | None = None) -> tuple[bool, str, int]:
     from .agents.tooling import path_alias
-    from .tools.registry import TOOLS, ToolContext, clip, split_args
+    from .tools.registry import (
+        TOOLS,
+        ToolContext,
+        ToolResult,
+        clip,
+        invalid_call,
+        split_args,
+    )
     c = cfg()
+    c["access"] = access or c["access"]
     root = Path(c["root"])
     root.mkdir(parents=True, exist_ok=True)
     ctx = ToolContext(run_id="mcp:" + secrets.token_hex(4), root=root, mode="full" if c["access"] == "full" else "auto",
@@ -549,7 +559,8 @@ async def call(name: str, arguments: dict, client: str = "") -> tuple[bool, str,
             ok, text, used = await ask_models(ctx, arguments)
         else:
             args, body = split_args(name, path_alias(name, arguments))
-            res = await TOOLS[name].fn(ctx, args, body)
+            issue = invalid_call(name, args, body)
+            res = ToolResult(False, issue) if issue else await TOOLS[name].fn(ctx, args, body)
             ok, text, used = res.ok, res.output or "", str((res.data or {}).get("model") or "")
     except PermissionError as e:
         ok, text = False, f"DENIED: {e}"
@@ -557,6 +568,12 @@ async def call(name: str, arguments: dict, client: str = "") -> tuple[bool, str,
         ok, text = False, f"Missing required argument: {e}"
     except Exception as e:  # noqa: BLE001 - a tool bug goes back to the caller as its result
         ok, text = False, f"{type(e).__name__}: {e}"
+    finally:
+        if getattr(ctx, "scratch", None):
+            from .process_manager import manager
+            from .tools.task_scratch import cleanup
+            if not any(p.owner == ctx.owner and p.state in ("running", "queued") for p in manager.procs.values()):
+                cleanup(ctx)
     ms = int((time.monotonic() - t0) * 1000)
     # the target shown in Settings > MCP: the model that answered (ask_model), the agent, the path / address / query
     what = used or next((str(arguments.get(k)) for k in ("path", "url", "query", "command", "name", "model", "agent",

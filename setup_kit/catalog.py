@@ -1,7 +1,7 @@
 """What the installer can set up, grouped, with sizes, dependencies and the four presets (the old profiles).
 
 Module ids: deps · core · ffmpeg · php · wsl · searxng · docker · mobile.sdk · mobile.emulator · mobile.maestro · java.env · voices ·
-tts.<pack> · llamacpp · agent.codex · agent.claude · agent.agy ("agents", the older single module, means
+tts.<pack> · llamacpp · ngrok · agent.codex · agent.claude · agent.agy ("agents", the older single module, means
 all three). installer.py turns a chosen set into its steps (steps_for)."""
 from __future__ import annotations
 
@@ -60,6 +60,11 @@ TXT = {
     "llamacpp": ("llama.cpp llama-server (yerel sohbet önbelleği diske)", "llama.cpp llama-server (local chat cache on disk)"),
     "llamacpp_d": ("Ollama'nın GGUF dosyalarını çalıştırır; uzun yerel sohbetler daha hızlı devam eder.",
                    "Runs Ollama's GGUF files; long local chats resume faster."),
+    "ngrok": ("ngrok (Claude Duet bağlantısı)", "ngrok (Claude Duet connection)"),
+    "ngrok_d": ("Claude Duet'in bu uygulamanın araçlarına ulaşması için https adresi verir. Ücretsiz ngrok hesabı ister; hesap "
+                "uygulamada Ayarlar > MCP > AI IQ 300 MCP > Claude Duet'te bağlanır.",
+                "Gives the https address through which Claude Duet reaches this app's tools. Needs a free ngrok account, "
+                "connected in the app: Settings > MCP > AI IQ 300 MCP > Claude Duet."),
     "g_agents": ("Kodlama ajanları", "Coding agents"),
     "agent.codex": ("Codex CLI (OpenAI)", "Codex CLI (OpenAI)"),
     "agent.codex_d": ("ChatGPT aboneliğinizle çalışır.", "Runs with your ChatGPT subscription."),
@@ -153,7 +158,9 @@ def build(lang: str, names: list[str], packs: dict, info: dict) -> list[Group]:
                                            0.2 if info.get("voices") else 2, note=have(info.get("voices"))),
                                       *tts_items], open=False),
         Group("tools", t("g_tools"), [Item("llamacpp", t("llamacpp"), t("llamacpp_d"), 0 if info.get("llamacpp") else 25, 0.3,
-                                           note=have(info.get("llamacpp")))]),
+                                           note=have(info.get("llamacpp"))),
+                                      Item("ngrok", t("ngrok"), t("ngrok_d"), 0 if info.get("ngrok") else 15, 0.3,
+                                           note=have(info.get("ngrok")))]),
         Group("agents", t("g_agents"), [agent_item(c, info, t) for c in AGENTS], open=True),
     ]
 
@@ -181,6 +188,8 @@ def presets(profiles: dict, names: list[str], nvidia: bool) -> dict[str, set[str
             mods.add("php")
         if "ffmpeg" in p.get("tools", ()):
             mods.add("ffmpeg")
+        if "ngrok" in p.get("tools", ()):
+            mods.add("ngrok")
         if "mobile" in steps:
             mods |= {"mobile.sdk", "mobile.emulator", "mobile.maestro"}
         if "tts" in steps:
@@ -196,6 +205,8 @@ def steps_for(chosen: set[str]) -> set[str]:
     steps |= {m for m in chosen if m.startswith("agent.")}
     if "ffmpeg" in chosen:
         steps.add("ffmpeg")
+    if "ngrok" in chosen:
+        steps.add("ngrok")
     steps |= {m for m in ("wsl", "searxng", "voices", "llamacpp", "docker") if m in chosen}
     if "php" in chosen:
         steps.add("tools")

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 from contextvars import ContextVar
 from pathlib import Path
@@ -338,6 +339,22 @@ def secret_status() -> dict[str, bool]:
 
 
 _SECRET_VALUES: tuple[float, list[str]] = (-1.0, [])
+
+
+# Known key formats (Sorun 50, 2026-12-19): an MCP token the user sent in a message stood in plain text in traces, logs
+# and the steps export. Masked in what is kept or leaves the app (frontend/src/lib/secrets.js for the export) - not in
+# what the model reads: it may need the value for the task.
+_KEY_FORMATS = re.compile(r"\b(aiiq_|sk-ant-|sk-proj-|sk-or-|sk-|ghp_|gho_|ghs_|ghu_|github_pat_|glpat-|xox[abprs]-|nvapi-|"
+                          r"hf_|AIza|npm_|AKIA|tvly-)[A-Za-z0-9_\-]{12,}")
+_JWT = re.compile(r"\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}")
+_BEARER = re.compile(r"(?i)\b(Bearer\s+)[A-Za-z0-9._~+/=-]{16,}")
+
+
+def mask(text: str) -> str:
+    """Saved secrets and anything in a known key format, for records: traces, logs, the chat's transcript file."""
+    if not isinstance(text, str) or not text:
+        return text
+    return _BEARER.sub(r"\1****", _JWT.sub("eyJ****", _KEY_FORMATS.sub(r"\1****", redact(text))))
 
 
 def redact(text: str) -> str:

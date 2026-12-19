@@ -1,0 +1,301 @@
+"""Per-command output contracts. File creation, compilation and execution are distinct events."""
+import asyncio
+import hashlib
+import json
+import re
+import time
+import zipfile
+from pathlib import Path
+
+from . import verify
+from .registry import _path
+from .test_proof import inspect_reports
+
+
+def stamp(path):
+    try:
+        if path.is_symlink() or not path.is_file():
+            return None
+        st = path.stat()
+        return [st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns]
+    except OSError:
+        return None
+
+
+def fingerprint(paths):
+    digest = hashlib.sha256()
+    for path in sorted(paths):
+        digest.update(str((str(path), stamp(path))).encode())
+    return digest.hexdigest()
+
+
+def inputs(module, stage):
+    if stage not in ("build", "test_apk", "unit", "device", "launch", "install"):
+        return []
+    paths = []
+    for base in (module, module.parent):
+        paths += [base / f for f in ("build.gradle", "build.gradle.kts", "gradle.properties",
+                                      "settings.gradle", "settings.gradle.kts", "gradle/libs.versions.toml")]
+    for src in (module / "src").glob("*"):
+        if src.name.startswith("androidTest") and stage not in ("device", "test_apk"):
+            continue
+        if src.name.startswith("test") and stage != "unit":
+            continue
+        paths.extend(p for p in src.rglob("*") if p.is_file())
+    if stage in ("device", "launch", "install"):
+        paths.extend(p for p in (module / "build/outputs/apk").rglob("*.apk")
+                     if stage == "device" or "androidTest" not in p.parts)
+    return paths
+
+
+def stages(text):
+    patterns = {
+        "device": r"connected\w*AndroidTest|(?:cihaz|emülatör|device|emulator).{0,35}(?:test|doğrula)|(?:test|run).{0,25}(?:device|emulator)",
+        "unit": r"test\w*UnitTest|\bunit tests?|\bbirim test",
+        "test_apk": r"assemble\w*AndroidTest|test apk",
+        "launch": r"\blaunch\b|uygulamay[ıi] (?:aç|başlat)",
+        "wrapper": r"\bwrapper\b",
+        "build": r"\bassemble(?:debug|release)\b|\b(?:derle|build)\w*\b",
+    }
+    return {name for name, pattern in patterns.items() if re.search(pattern, text, re.IGNORECASE)}
+
+
+def plan(ctx, args, command):
+    expected = args.get("expected_outputs") or []
+    if isinstance(expected, str):
+        expected = json.loads(expected) if expected.lstrip().startswith("[") else [expected]
+    if not isinstance(expected, list) or len(expected) > 64 or not all(isinstance(v, str) and v.strip() for v in expected):
+        raise ValueError("expected_outputs must contain 1–64 file paths")
+    match = re.search(r'(?i)(?:^|[;&|\n])\s*(?:&\s*)?(?:"[^"]*?gradlew?(?:\.bat)?"|'
+                      r"'[^']*?gradlew?(?:\.bat)?'|[^\s;|]*\bgradlew?(?:\.bat)?)\s+([^;&|\n]+)", command)
+    if not expected and not match:
+        return []
+    cwd = _path(ctx, args.get("cwd") or ctx.shell_cwd or ".")
+    jobs = []
+
+    def add(stage, root, names, pattern=""):
+        paths = [_path(ctx, str(root / name)) for name in names]
+        if any((root / name).is_symlink() for name in names):
+            raise ValueError("Expected a regular output file, not a symlink")
+        if any(not p.is_relative_to(root) for p in paths):
+            raise ValueError("Expected output must be inside its working directory")
+        if pattern:
+            paths = list(root.glob(pattern))
+        jobs.append((stage, root, paths, pattern, {p: stamp(p) for p in paths}))
+
+    if expected:
+        add("output", cwd, expected)
+    if not match:
+        return jobs
+    flags = match[1]
+    cd = re.search(r'(?i)(?:^|[;\n])\s*(?:cd|set-location)\s+("[^"]+"|[\x27][^\x27]+[\x27]|\S+?)\s*(?:;|&&|\n)', command[:match.start()+2])
+    if cd:
+        cwd = _path(ctx, str(cwd / cd[1].strip("\"'")))
+    if opt := re.search(r"""(?:^|\s)(?:-p|--project-dir)[=\s]+("[^"]+"|'[^']+'|\S+)""", flags):
+        cwd = _path(ctx, str(cwd / opt[1].strip("\"'")))
+    for token in flags.split():
+        parts = token.strip("\"':").split(":")
+        task = parts[-1]
+        if task == "wrapper":
+            from .android_assets import WRAPPER
+            add("wrapper", cwd, WRAPPER)
+            continue
+        if len(parts) > 1 and not all(re.fullmatch(r"[\w-]+", p) for p in parts[:-1]):
+            continue
+        module = cwd.joinpath(*parts[:-1]) if len(parts) > 1 else (cwd / "app" if (cwd / "app/src").is_dir() else cwd)
+        if not (module / "src").is_dir() or not module.resolve().is_relative_to(cwd):
+            continue
+        if task in ("assembleDebug", "assembleRelease", "assembleDebugAndroidTest", "assembleReleaseAndroidTest"):
+            test = task.endswith("AndroidTest")
+            variant = task[8:].removesuffix("AndroidTest").lower()
+            if (module / "src/main/AndroidManifest.xml").is_file():
+                add("test_apk" if test else "build", module, [],
+                    "build/outputs/apk/" + ("androidTest/" if test else "") + variant + "/*.apk")
+        elif re.fullmatch(r"connected\w*AndroidTest", task):
+            variant = task[9:-11].lower() or "*"
+            add("device", module, [], f"build/outputs/androidTest-results/connected/{variant}/**/TEST-*.xml")
+        elif re.fullmatch(r"test(?:\w*UnitTest)?", task):
+            add("unit", module, [], "build/test-results/" + (task if task != "test" else "*") + "/TEST-*.xml")
+    return jobs
+
+
+def record(ctx, stage, module, outputs, state, **extra):
+    rows = ctx.__dict__.setdefault("proofs", {})
+    key = f"{module}|{stage}"
+    if stage == "output":
+        key += "|" + "|".join(map(str, outputs))
+    row = {"stage": stage, "run_id": ctx.run_id, "at": time.time(), "state": state, "module": str(module),
+           "outputs": {str(p): stamp(p) for p in outputs}, "version": fingerprint(inputs(module, stage)), **extra}
+    rows[key] = row
+    return row
+
+
+def refresh(rows):
+    for row in rows.values():
+        if row["state"] != "PASSED":
+            continue
+        if any(stamp(Path(p)) != old for p, old in row["outputs"].items()) or (
+                fingerprint(inputs(Path(row["module"]), row["stage"])) != row["version"]):
+            row["state"] = "STALE"
+
+
+async def finish(ctx, jobs, ok):
+    errors, results = [], []
+    for stage, module, paths, pattern, before in jobs:
+        row_errors = []
+        if pattern:
+            paths = [p for p in module.glob(pattern) if stamp(p) != before.get(p)]
+        if not paths:
+            row_errors.append(f"No new {pattern}. Run the task with --rerun-tasks.")
+        extra = {}
+        try:
+            for path in paths:
+                now = stamp(path)
+                if not now or not now[1] or path.resolve() != path or now == before.get(path):
+                    row_errors.append(f"Missing, empty or unchanged: {path}")
+                    continue
+                if path.suffix.lower() in (".jar", ".apk", ".zip"):
+                    with zipfile.ZipFile(path) as archive:
+                        if not archive.namelist() or (path.suffix == ".apk" and "AndroidManifest.xml" not in archive.namelist()):
+                            row_errors.append(f"Invalid archive: {path}")
+                elif why := await verify.problem(path):
+                    row_errors.append(f"{path}: {why}")
+            if stage == "build" and not row_errors:
+                from .android_project import inspect_project
+                root = module.parent if module.name == "app" else module
+                report = await asyncio.to_thread(inspect_project, root)
+                extra["wrapper"] = report["wrapper"]
+                if report["wrapper"] != "complete" and re.search(
+                        r"(?i)\bportable\b|taşınabilir|with (?:its own )?wrapper|wrapper ile", ctx.goal):
+                    row_errors.append("Portable build needs mobile_env action=wrapper. " + report["wrapper"])
+                extra["pins"] = report["pins"]
+                extra["version_notes"] = [s for s in report["issues"] if s.startswith("Check pinned")]
+                row_errors.extend(s for s in report["issues"] if s not in extra["version_notes"])
+            if stage == "wrapper" and not row_errors:
+                from .android_assets import validate_wrapper
+                validate_wrapper(module)
+            if stage in ("unit", "device") and not row_errors:
+                source = module / "src" / ("androidTest" if stage == "device" else "test")
+                stats, proven, lost = inspect_reports(paths, list(source.rglob("*")))
+                extra["tests"] = stats
+                if stats["verified"] + stats["skipped"] != stats["discovered"] or not stats["verified"] or stats["failed"]:
+                    row_errors.append(f"Unverified test cases: {stats}")
+                rows = ctx.__dict__.setdefault("proofs", {})
+                debt = rows.get(f"{module}|coverage", {})
+                missing = set(debt.get("missing", [])) | lost
+                if ok and not row_errors:
+                    missing -= proven
+                if missing or debt:
+                    record(ctx, "coverage", module, paths, "PENDING" if missing else "PASSED", missing=sorted(missing))
+                    if missing:
+                        errors.append("Missing previous test behavior: " + ", ".join(sorted(missing)[:5]))
+                        extra["missing"] = sorted(missing)
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+            row_errors.append(f"{stage}: {exc}")
+        state = "PASSED" if ok and not row_errors else "FAILED"
+        row = record(ctx, stage, module, paths, state, **extra)
+        results.append(row)
+        errors.extend(row_errors)
+        if stage in ("build", "test_apk", "unit", "device"):
+            for goal in (stages(ctx.goal) & {"device", "unit", "test_apk", "launch", "build"}) | (
+                    {"device"} if stage == "test_apk" else set()):
+                if f"{module}|{goal}" not in ctx.proofs:
+                    record(ctx, goal, module, [], "PENDING", required=goal in stages(ctx.goal))
+    return errors, results
+
+
+def unmatched(rows, todo):
+    if not rows:
+        return False
+    text = todo.get("content") or ""
+    wanted = stages(text)
+    if todo.get("kind") == "test" or re.search(r"\btest", text, re.IGNORECASE):
+        wanted.add("coverage")
+    for row in rows.values():
+        if row["state"] == "PASSED":
+            continue
+        paths = todo.get("paths") or []
+        if paths and not any(Path(row["module"]).name in Path(p).parts or
+                             any(Path(out).name == Path(p).name for out in row["outputs"]) for p in paths):
+            continue
+        if row["stage"] in wanted or (row["stage"] == "output" and paths):
+            return True
+        if row.get("required") and row["stage"] in ("web_check", "document_check", "media_check") and todo.get("kind") == "test":
+            return True
+    return False
+
+
+def gaps(run):
+    rows = getattr(run, "proofs", {})
+    refresh(rows)
+    ctx = getattr(run, "live_ctx", None)
+    from ..agents.checks import ui_text
+    lang = getattr(ctx, "lang", "") or "en"
+    return [ui_text(lang, "ai_gap_package", "{file}: not in the package: {missing}", file=Path(p).name,
+                    missing=", ".join(m)) for p, m in (getattr(ctx, "package_gaps", None) or {}).items() if Path(p).exists()] + [f"{row['stage']} · {row['state']} · {Path(row['module']).name}" for row in rows.values()
+            if row["state"] != "PASSED" and (row.get("required", True) or
+                any(unmatched({"row": row}, todo) for todo in run.todos))][:10]
+
+
+def observe(ctx, name, args, body, res, changes):
+    """Keep creation separate from a successful use of that exact version."""
+    rows = ctx.__dict__.setdefault("proofs", {})
+    if rows and (changes or name in ("run", "mobile_env")):
+        refresh(rows)
+    if not res.ok:
+        return
+    action = args.get("action") or body
+    if name == "mobile_env" and action == "wrapper":
+        root = _path(ctx, args.get("path") or ".")
+        from .android_assets import WRAPPER
+        record(ctx, "wrapper", root, [root / f for f in WRAPPER], "PASSED")
+    if name == "mobile_env" and action in ("install", "launch"):
+        if action == "install":
+            ctx.installed_apk = _path(ctx, args["path"])
+            ctx.installed_version = stamp(ctx.installed_apk)
+            ctx.installed_serial = (res.data or {}).get("serial")
+        if getattr(ctx, "installed_serial", None) != (res.data or {}).get("serial"):
+            return
+        apk = getattr(ctx, "installed_apk", None)
+        if apk and stamp(apk) == ctx.installed_version:
+            if action == "launch":
+                try:
+                    metadata = json.loads(apk.with_name("output-metadata.json").read_text(encoding="utf-8"))
+                    if not args.get("package") or metadata.get("applicationId") != args["package"]:
+                        return
+                except (OSError, ValueError, AttributeError):
+                    return  # no link between the launched package and this build
+            for row in list(rows.values()):
+                if row["stage"] == "build" and row["state"] == "PASSED" and str(apk) in row["outputs"]:
+                    record(ctx, action, Path(row["module"]), [apk], "PASSED", package=args.get("package", ""),
+                           serial=(res.data or {}).get("serial"))
+    outputs = [p for row in (res.data or {}).get("proofs", []) for p in row["outputs"]]
+    for rel in [*changes, *outputs]:
+        path = Path(ctx.root) / rel
+        ext = path.suffix.lower()
+        kind = ("web" if ext in (".html", ".htm") else "document" if ext in (".pdf", ".docx", ".xlsx", ".pptx")
+                else "media" if verify.kind(path) in ("media", "image") else "")
+        if not kind or not stamp(path):
+            continue
+        required = bool(re.search(r"(?i)\b(?:test|verify|doğrula|kontrol|önizle|preview)", ctx.goal))
+        if kind == "media" and ("/src/main/res/" in path.as_posix() or name == "mobile_env"):
+            continue
+        record(ctx, kind + "_made", path, [path], "PASSED", required=False)
+        verified = kind == "document" and (ctx.doc_results.get(rel) or {}).get("status") == "PASS"
+        record(ctx, kind + "_check", path, [path], "PASSED" if verified else "PENDING", required=required)
+    if name in ("inspect_media", "read_document", "browser_navigate", "browser_check"):
+        from urllib.parse import unquote, urlparse
+        path = args.get("path") or args.get("url") or body
+        if not isinstance(path, str) or not path:
+            return
+        if path.startswith("file://"):
+            path = unquote(urlparse(path).path)
+            if re.match("^/[A-Za-z]:", path):
+                path = path[1:]
+        if "://" in path:
+            return
+        target = str((ctx.root / path).resolve())
+        kind = {"inspect_media": "media", "read_document": "document"}.get(name, "web")
+        row = rows.get(f"{target}|{kind}_check")
+        if row and stamp(Path(target)) == row["outputs"].get(target) and res.output.strip():
+            row.update(state="PASSED", run_id=ctx.run_id, at=time.time(), tool=name)

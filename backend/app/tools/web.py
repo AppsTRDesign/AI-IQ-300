@@ -456,7 +456,9 @@ async def search(query: str, limit: int = 8, report: dict | None = None) -> tupl
     apis = api_engines(q)
     # Configured APIs first: when they found enough, nothing else is asked (fast, and their quota is the user's choice).
     lists = await _run(apis, q, report, terms) if apis else []
-    if sum(len(r) for _, r in lists) < 5:
+    # Counted after the relevance gate (Sorun 62, 2026-12-19): 8 hits of which 2 were about the question read as "enough",
+    # so ddgs was never asked and the search went straight to the slow background browser.
+    if len(_fuse(lists, terms)) < 5:
         # One remote engine is asked once: an engine whose API was just asked is not asked again through ddgs, and
         # the Bing page is read directly only when ddgs cannot ask Bing (switched off or resting).
         asked = {SAME_ENGINE[a] for a in report if a in SAME_ENGINE and not str(report[a]).startswith(("error", "resting"))}
@@ -1018,12 +1020,13 @@ def _by_weight(results: list[dict], terms: set[str]) -> tuple[list[dict], list[d
     return keep, [r for r, sc in zip(results, scores) if sc < best / 2]
 
 
-async def research(query: str, sources: int = 4, deadline: float | None = None, claimed: set | None = None) -> dict:
+async def research(query: str, sources: int = 4, deadline: float | None = None, claimed: set | None = None,
+                   report: dict | None = None) -> dict:
     """Search, then read the top sources in parallel; returns excerpts with their URLs. Sources are spread over
     different sites (one page per site first), stubs and blocked pages are skipped and replaced by the next
     results, and reading stops at a deadline with whatever arrived. claimed: the addresses this task has already read
     or is reading (shared by parallel calls) - they are not read again, and the ones read here are added."""
-    results, engines = await search(query, limit=10)
+    results, engines = await search(query, limit=10, report=report)
     blocked, pages, failed = [], [], []
     # Documents (PDF, Office, OpenDocument, CSV) are sources too: their passages about the question come with page numbers.
     candidates = [r for r in results if not re.search(r"\.(zip|rar|7z|exe|msi|dmg|iso)(\?|$)", r["url"], re.I)]

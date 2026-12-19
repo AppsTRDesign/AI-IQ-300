@@ -347,7 +347,7 @@ async def github_remove(pid: str, delete_files: bool) -> dict:
     """Takes an imported repository out of the app; with delete_files, also deletes the clone, but only one the app
     made itself in its projects folder (a folder added from disk is never deleted)."""
     from . import workspace
-    from .config import rmtree_long
+    from . import leftovers
     proj = workspace.get_project(pid)
     if not proj:
         raise ConnError("not_found", "Project not found.")
@@ -356,11 +356,12 @@ async def github_remove(pid: str, delete_files: bool) -> dict:
     for k, v in list(_IMPORTS.items()):
         if v.get("project_id") == pid:
             _IMPORTS.pop(k)
-    deleted = False
+    deleted, left = False, 0
     if delete_files and owned and path.exists():
-        await asyncio.to_thread(rmtree_long, path)
-        deleted = True
-    return {"ok": True, "deleted_files": deleted, "owned": owned}
+        # git keeps its pack files read-only and an open program locks others: what stays is retried and reported
+        left = (await leftovers.purge(path, str(proj.get("name") or path.name))).get("left") or 0
+        deleted = not left
+    return {"ok": True, "deleted_files": deleted, "owned": owned, "left": left}
 
 
 def _github_projects() -> list[dict]:

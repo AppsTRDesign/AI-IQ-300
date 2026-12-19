@@ -28,7 +28,11 @@ _RUNNERS = [
     ("npm-test", r"\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test\b"),
     ("phpunit", r"\bphpunit\b"), ("go-test", r"\bgo\s+test\b"), ("cargo-test", r"\bcargo\s+test\b"),
     ("dotnet-test", r"\bdotnet\s+test\b"), ("flutter-test", r"\bflutter\s+test\b"),
-    ("gradle-test", r"\bgradlew?(?:\.bat)?\s+\S*test\b"), ("xcode-test", r"\bxcodebuild\s+test\b"),
+    ("gradle-device", r"\bgradlew?(?:\.bat)?\s+[\w:-]*connected\w*AndroidTest\b"),
+    ("gradle-test", r"\bgradlew?(?:\.bat)?\s+(?:[\w-]*:)*test(?:\w*UnitTest)?\b"),
+    ("gradle-build", r"\bgradlew?(?:\.bat)?\s+(?:[\w-]*:)*(?:assemble\w*|build|bundle\w*)\b"),
+    ("project-build", r"\b(?:(?:npm|yarn|pnpm|bun)\s+(?:run\s+)?|dotnet\s+|cargo\s+|go\s+)build\b"),
+    ("xcode-test", r"\bxcodebuild\s+test\b"),
     ("playwright", r"\bplaywright\s+test\b"), ("cypress", r"\bcypress\s+run\b"),
     ("tsc", r"\btsc\b"), ("eslint", r"\beslint\b"), ("ruff", r"\bruff\s+check\b|\bruff\b(?!\s+format)"),
     ("flake8", r"\bflake8\b"), ("mypy", r"\bmypy\b"), ("php-lint", r"\bphp\s+-l\b"),
@@ -129,7 +133,7 @@ _RAN_SUMMARY = re.compile(
 _NONE_RAN = re.compile(r"\bcollected 0 items\b|\bno tests ran\b|^Ran 0 tests?\b|\bNo tests found\b|^\s*0 passing\b|"
                        r"\bno test files\b|\bNo test suite found\b", re.I | re.M)
 # Checkers whose exit code IS the verdict: they print nothing when the code is clean.
-SILENT_CHECKERS = {"tsc", "eslint", "ruff", "flake8", "mypy", "php-lint"}
+SILENT_CHECKERS = {"tsc", "eslint", "ruff", "flake8", "mypy", "php-lint", "gradle-build", "project-build"}
 
 
 def runner_from_output(output: str) -> str | None:
@@ -141,7 +145,11 @@ def runner_from_output(output: str) -> str | None:
 
 def no_test_shown(runner: str, output: str) -> str:
     """Why a test run that exited 0 is not a pass ("" when its output shows tests that ran)."""
-    if runner in SILENT_CHECKERS or _RAN_SUMMARY.search(output or ""):
+    if runner in SILENT_CHECKERS:
+        return ""
+    if runner in ("gradle-test", "gradle-device"):
+        return "" if re.search(r"\[(?:unit|device) PASSED\].*'verified': [1-9]", output) else "missing verified JUnit results"
+    if _RAN_SUMMARY.search(output or ""):
         return ""
     if _NONE_RAN.search(output or ""):
         return "the test runner reports that no test ran"
@@ -235,6 +243,7 @@ class Check:
     note: str = ""  # why a run that exited 0 is not a pass (no test ran)
     checked_file: Path | None = None
     version: tuple | None = None
+    proofs: list = field(default_factory=list)
 
 
 # File kinds no test, type checker or linter run reads: changing them after a passing check does not make it STALE
@@ -257,13 +266,23 @@ class Evidence:
     # on changed after it ran. None = unknown, every change counts.
     changed: list | None = None
 
-    def record(self, command: str, ok: bool, output: str, changes: int, cwd: str | None = None) -> Check | None:
+    def record(self, command: str, ok: bool, output: str, changes: int, cwd: str | None = None,
+               proofs=None) -> Check | None:
         scoped = _syntax_scope(command, cwd)
-        if scoped:
+        if proofs:
+            selected = [p for p in proofs if p["stage"] in ("unit", "device")]
+            runner = "verified-test" if selected else "verified-build"
+            targets = frozenset(p["module"] + "|" + p["stage"] for p in (selected or proofs))
+            # A new passing suite closes its runner failure. A removed behavior remains
+            # independently open until another verified suite supplies it.
+            ok = (ok or any(p.get("missing") for p in proofs)) and all(p["state"] == PASSED for p in proofs)
+        elif scoped:
             runner, file = scoped
             targets = frozenset({file.as_posix()})
         elif runner := runner_of(command):
             targets = _targets(command, runner)
+            if runner in ("gradle-build", "gradle-test", "gradle-device", "project-build"):
+                targets = frozenset({str(cwd or "") + "|" + " ".join(command.split())})
         elif runner := runner_from_output(output):
             targets = frozenset({"cmd:" + " ".join((command or "").split())[:160].lower()})  # covers only itself
         else:
@@ -272,12 +291,13 @@ class Evidence:
             ok = False
         state = PASSED if ok else BLOCKED if _BLOCKED.search(output or "") else FAILED
         note = ""
-        if ok and not scoped and (why := no_test_shown(runner, output)):
+        if ok and not proofs and not scoped and (why := no_test_shown(runner, output)):
             state, note = BLOCKED, why
         c = Check(command.strip()[:300], runner, targets, state, ok, (output or "")[-1500:], changes, note=note)
-        if scoped:
+        if scoped and not proofs:
             c.checked_file, c.version = file, _file_version(file)
         self.checks.append(c)
+        c.proofs = proofs or []
         return c
 
     def open_failures(self) -> list[Check]:
@@ -296,6 +316,8 @@ class Evidence:
 
     def state_of(self, c: Check, changes: int) -> str:
         if c.state == PASSED:
+            if c.proofs:
+                return STALE if any(p["state"] == STALE for p in c.proofs) else PASSED
             if c.checked_file is not None and c.version is not None:
                 return PASSED if _file_version(c.checked_file) == c.version else STALE
             if changes > c.changes:

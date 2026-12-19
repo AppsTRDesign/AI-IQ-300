@@ -176,6 +176,64 @@ function McpForm({ init, onClose, onSaved }) {
   );
 }
 
+// The general way in for a sign-in service: its API key, or the client ID of an app the user registered there. Opens by
+// itself when the service does not register apps on its own (ngrok), and from every server that waits for a sign-in.
+function McpKeyForm({ id, name, reason, onClose, onSaved, onSignIn }) {
+  const t = useT();
+  const [tab, setTab] = useState("key");
+  const [f, setF] = useState({ header: "Authorization", key: "", client_id: "", client_secret: "" });
+  const [back, setBack] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  useEffect(() => { api.get(`/api/mcp/${id}/credentials`).then((r) => setBack(r.redirect_uri)).catch(() => {}); }, [id]);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const byKey = tab === "key";
+  const save = async () => {
+    setErr("");
+    const pre = byKey ? null : openAuthTab("about:blank", t("mcpx_signin_opening")); // in the click: later it is a blocked pop-up
+    setBusy(true);
+    try {
+      const r = await api.put(`/api/mcp/${id}/credentials`, byKey ? { header: f.header, key: f.key } : { client_id: f.client_id, client_secret: f.client_secret });
+      if (!byKey) { onSignIn(pre); return; }
+      if (r?.running) { onSaved(r); return; }
+      setErr(r?.needs_auth ? t("mcpx_key_refused") : r?.error || t("mcpx_key_refused"));
+    } catch (e) {
+      try { pre?.close(); } catch { /* */ }
+      setErr(e.message);
+    } finally { setBusy(false); }
+  };
+  return (
+    <Modal title={t("mcpx_key_title", { name })} onClose={onClose} width="max-w-xl"
+      footer={<><Button variant="ghost" onClick={onClose}>{t("cancel")}</Button>
+        <Button variant="primary" disabled={busy || !(byKey ? f.key.trim() && f.header.trim() : f.client_id.trim())} onClick={save}>
+          {busy ? <Loader2 size={14} className="animate-spin" /> : byKey ? <KeyRound size={14} /> : <LogIn size={14} />}{t(byKey ? "mcpx_connect" : "mcp_signin")}</Button></>}>
+      <div className="space-y-3 text-[13px]">
+        {reason && <p className="flex items-start gap-1.5 rounded-xl bg-warn/10 px-3 py-2 text-xs leading-snug text-warn"><Info size={13} className="mt-0.5 shrink-0" />{reason}</p>}
+        <Segmented value={tab} onChange={(v) => { setTab(v); setErr(""); }} options={[{ id: "key", label: t("mcpx_key_label") }, { id: "client", label: t("mcpx_client_tab") }]} />
+        <p className="text-xs leading-snug text-muted">{t(byKey ? "mcpx_key_hint" : "mcpx_client_hint")}</p>
+        {byKey ? (
+          <>
+            <label className="block"><span className="mb-1 block font-medium">{t("mcpx_key_label")}</span>
+              <input type="password" autoComplete="off" className={`${inputCls} font-mono`} value={f.key} onChange={set("key")} /></label>
+            <label className="block"><span className="mb-1 block font-medium">{t("mcpx_key_header")}</span>
+              <input className={`${inputCls} font-mono`} value={f.header} onChange={set("header")} /></label>
+          </>
+        ) : (
+          <>
+            <div><span className="mb-1 block font-medium">{t("mcpx_client_redirect")}</span>
+              <div className="select-all rounded-lg bg-hover px-2.5 py-1.5 font-mono text-[12px] [overflow-wrap:anywhere]">{back}</div></div>
+            <label className="block"><span className="mb-1 block font-medium">{t("mcpx_client_id")}</span>
+              <input autoComplete="off" className={`${inputCls} font-mono`} value={f.client_id} onChange={set("client_id")} /></label>
+            <label className="block"><span className="mb-1 block font-medium">{t("mcpx_client_secret")}</span>
+              <input type="password" autoComplete="off" className={`${inputCls} font-mono`} value={f.client_secret} onChange={set("client_secret")} /></label>
+          </>
+        )}
+        {err && <p className="text-xs leading-snug text-danger">{err}</p>}
+      </div>
+    </Modal>
+  );
+}
+
 // ------------------------------------------------------------------------------------------------- install from a file
 function FieldInput({ f, value, onChange }) {
   if (f.type === "boolean") return <Toggle checked={!!value} onChange={onChange} />;
@@ -398,6 +456,7 @@ function McpDetail({ id, item, s, waiting, busy, actions, onClose }) {
             {s ? statusText(t, s, waiting) : t("mcpx_not_added")}</span>
           {!s && <Button variant="primary" className="!py-1 text-xs" disabled={!!busy} onClick={actions.connect}>{busy ? <Loader2 size={13} className="animate-spin" /> : <Plug size={13} />}{t("mcpx_connect")}</Button>}
           {s && http && s.needs_auth && <Button variant="primary" className="!py-1 text-xs" onClick={actions.signIn}><LogIn size={13} />{t("mcp_signin")}</Button>}
+          {s && http && s.needs_auth && !waiting && <Button className="!py-1 text-xs" onClick={actions.keyIn}><KeyRound size={13} />{t("mcpx_key_in")}</Button>}
           {waiting && actions.authUrl && <a href={actions.authUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-xl border border-line bg-elev px-2.5 py-1 text-xs hover:bg-hover"><ExternalLink size={12} />{t("mcpx_open_signin")}</a>}
           {waiting && <Button className="!py-1 text-xs" onClick={actions.cancelSignIn}><X size={13} />{t("cancel")}</Button>}
           {s?.signed_in && <span className="rounded-md bg-ok/10 px-1.5 py-0.5 text-[11px] text-ok">{t("mcp_signed_in")}</span>}
@@ -639,7 +698,7 @@ export default function McpPane() {
 
   // -------- sign-in of an MCP server: the tab is opened in the click, the button never locks
   const signIn = async (id, pre = null) => {
-    const w = pre || openAuthTab();
+    const w = pre || openAuthTab("about:blank", t("mcpx_signin_opening"));
     try {
       const { url } = await api.post(`/api/mcp/${id}/oauth`);
       const tab = sendAuthTab(w, url);
@@ -666,7 +725,8 @@ export default function McpPane() {
     } catch (e) {
       try { w?.close(); } catch { /* */ }
       doFlash(id, "err");
-      notify(t("mcp_signin_failed"), "error", e.message);
+      if (e.code === "mcp_oauth_key") { setDetail(null); setModal({ key: id, reason: e.message }); return; }
+      notify(t("mcp_signin_failed"), "error", e.code === "mcp_oauth" && e.detail ? `${e.message}: ${e.detail}` : e.message);
     }
   };
   const cancelSignIn = (id) => { waiting[id]?.(); stopWaiting(id); api.del(`/api/mcp/${id}/oauth/pending`).catch(() => {}); };
@@ -676,7 +736,7 @@ export default function McpPane() {
   const googleConnect = async (svcId) => {
     const g = conns?.google;
     if (!g?.client_set) { setModal({ conn: "google" }); return; }
-    const w = openAuthTab();
+    const w = openAuthTab("about:blank", t("mcpx_signin_opening"));
     setB(svcId, true);
     try {
       const services = [...new Set([...(g.connected ? g.services : []), svcId])];
@@ -715,7 +775,7 @@ export default function McpPane() {
         headers: p.auth === "header" ? p.hint || "" : "", env: (p.env || []).map((k) => `${k}=`).join("\n") });
       return;
     }
-    const pre = p.auth === "oauth" ? openAuthTab() : null;
+    const pre = p.auth === "oauth" ? openAuthTab("about:blank", t("mcpx_signin_opening")) : null;
     setB(p.id, true);
     try {
       const r = await api.put(`/api/mcp/${p.id}`, { name: p.label, transport: p.transport, command: p.command || "", url: p.url || "",
@@ -738,7 +798,7 @@ export default function McpPane() {
     const env = (r.env || []).map((e) => `${e.split(" ")[0]}=`).join("\n");
     const init = { ...MCP_EMPTY, name: id, label: r.name.slice(0, 60), transport: r.url ? "http" : "stdio", url: r.url || "", command: r.command || "", args: (r.args || []).join(" "), env };
     if (env || /header/i.test(r.auth || "") || /smithery/.test(r.url || "")) { setForm(init); return; }
-    const pre = r.url ? openAuthTab() : null;
+    const pre = r.url ? openAuthTab("about:blank", t("mcpx_signin_opening")) : null;
     setFindAdding(key);
     try {
       const s = await api.put(`/api/mcp/${id}`, { name: r.name.slice(0, 60), transport: init.transport, command: init.command, url: init.url,
@@ -802,7 +862,7 @@ export default function McpPane() {
   const actionsFor = (id) => {
     const p = byId[id];
     return {
-      authUrl: authUrls[id], connect: () => p && connect(p), signIn: () => signIn(id), cancelSignIn: () => cancelSignIn(id), signOut: () => signOut(id),
+      authUrl: authUrls[id], connect: () => p && connect(p), signIn: () => signIn(id), keyIn: () => { setDetail(null); setModal({ key: id }); }, cancelSignIn: () => cancelSignIn(id), signOut: () => signOut(id),
       toggle: (v) => toggle(id, v), restart: () => restart(id), edit: () => edit(id), remove: () => remove(id),
     };
   };
@@ -887,7 +947,7 @@ export default function McpPane() {
               {connRows.map(rowFor)}
               {custom.filter(([id]) => !byId[id]).map(([id, s]) => (
                 <ConnectorRow key={id} item={{ id, label: s.name || id, icon_url: `/api/mcp-icon?sid=${id}`, description: s.info?.description || (s.tools?.length ? t("mcpx_tools_brief", { n: s.tools.length, names: s.tools.slice(0, 4).map((x) => x.name).join(", ") + (s.tools.length > 4 ? "…" : "") }) : (s.transport === "http" ? s.url : [s.command, ...(s.args || [])].join(" "))),
-                  auth: s.needs_auth || s.signed_in ? "oauth" : s.transport === "http" ? "" : "local", category: s.transport === "http" ? "" : "local", vendor: "", meta: s.bundle ? t("mcpx_from_file") : "" }}
+                  auth: s.needs_auth || s.signed_in ? "oauth" : s.transport === "http" && s.header_keys?.length ? "header" : s.transport === "http" ? "" : "local", category: s.transport === "http" ? "" : "local", vendor: "", meta: s.bundle ? t("mcpx_from_file") : "" }}
                   s={s} state={busy[id] ? "busy" : s.enabled === false ? "off" : s.running ? "connected" : s.needs_auth ? "signin" : s.error ? "error" : "starting"}
                   waiting={!!waiting[id]} authUrl={authUrls[id]} flash={flash[id]} onOpen={() => setDetail(id)} onConnect={() => restart(id)} onSignIn={() => signIn(id)} onCancel={() => cancelSignIn(id)} />
               ))}
@@ -921,6 +981,9 @@ export default function McpPane() {
         if (r?.running) notify(t("mcpx_connected_n", { name: r.name || id, n: r.tools?.length || 0 }), "ok");
         else if (r?.needs_auth) signIn(id); else if (r?.error) { setModal(null); setDetail(id); }
       }} />}
+      {modal?.key && <McpKeyForm id={modal.key} name={servers?.[modal.key]?.name || modal.key} reason={modal.reason} onClose={() => { setModal(null); load(); }}
+        onSignIn={(pre) => { const id = modal.key; setModal(null); signIn(id, pre); }}
+        onSaved={(r) => { const id = modal.key; setModal(null); load(); doFlash(id, "ok"); notify(t("mcpx_connected_n", { name: r.name || id, n: r.tools?.length || 0 }), "ok"); }} />}
       {modal?.conn && conns && (
         <Modal title={t(`mcpx_conn_${modal.conn}`)} onClose={() => { setModal(null); loadConns(); load(); }} width="max-w-2xl">
           <div className="@container -mx-1 pb-1">

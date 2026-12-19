@@ -15,6 +15,7 @@ import Markdown from "./Markdown";
 import ThinkText from "./ThinkText";
 import Collapsible from "./Collapsible";
 import ProcProgress from "./ProcProgress";
+import { maskSecrets } from "../lib/secrets";
 
 // "2026-11-23-03-47" in the user's own time (toISOString is UTC: a 03:47 export was named 00-47).
 const localStamp = (d = new Date()) => {
@@ -59,11 +60,19 @@ function stepKey(step) {
   const [, key0] = KIND[step.kind] || [null, step.kind];
   const d = step.data || {};
   let key = step.kind === "retry" && OWN_RETRY.has(step.title) ? `step_retry_${step.title}` : key0;
-  if (step.kind === "note") return isAppNote(step) ? "step_note_app" : "step_note_model";
+  if (step.kind === "note" && (step.title === "steer" || step.data?.role === "user")) return "user";
+  if (step.kind === "note") return isAppNote(step) || step.data?.role === "system" ? "step_note_app" : "step_note_model";
+  if (step.kind === "budget" && d.limit) return `step_budget_${d.limit}`; // which limit: tokens, steps, calls, minutes
   if (step.kind === "document") {
     if (d.tool === "doc_template" || step.title === "doc_template") key = "step_document_template";
     else if (step.status === "error") key = "step_document_failed";
     else if (step.status === "running") key = "step_document_running";
+  }
+  if (step.kind === "fetch") {
+    if (d.cancelled) return "cancelled";
+    if (d.download_failed) return "err_download_failed";
+    if (d.downloading) return "download";
+    if (d.reused || d.local_tool) return "step_system";
   }
   if (step.kind === "fetch" && d.saved) key = "step_fetch_saved";
   if (step.kind === "system" && SYSTEM_KEY[d.tool || step.title]) key = SYSTEM_KEY[d.tool || step.title];
@@ -166,7 +175,7 @@ const Step = memo(function Step({ step: given, bar = true }) {
         <span className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-md bg-accent text-accent-fg"><CornerDownRight size={12} /></span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-accent">
-            {t("steer_applied")}<Check size={12} />
+            {step.data?.received_at && !step.data?.applied_at ? t("user") : <>{t("steer_applied")}<Check size={12} /></>}
           </div>
           <Collapsible max={180} className="break-words text-fg/90"><Markdown text={step.detail || ""} /></Collapsible>
         </div>
@@ -198,6 +207,11 @@ const Step = memo(function Step({ step: given, bar = true }) {
         </span>
         <span className={`shrink-0 font-medium ${running ? "shimmer" : "text-fg/80"}`}>{t(label)}</span>
         {noteLine && <span className="truncate text-xs text-subtle">{noteLine}</span>}
+        {step.kind === "fetch" && Number.isFinite(d.bytes) && (
+          <span className="shrink-0 font-mono text-xs text-subtle">
+            {d.bytes.toLocaleString()} B{d.total > 0 ? " / " + d.total.toLocaleString() + " B" : ""}
+          </span>
+        )}
         {showTitle && <span className="truncate font-mono text-xs text-subtle">{step.kind === "prepare" ? prepareLabel(t, d, step.title) : shownTitle(t, step)}{chars}{lines}</span>}
         {!running && cards.length > 0 && <FaviconStack results={cards} />}
         {!running && photos.length > 0 && <span className="shrink-0 whitespace-nowrap text-[11px] text-subtle">{t("photo_count", { n: photos.length })}</span>}
@@ -402,6 +416,10 @@ function TimingRow({ timing }) {
       + (timing.model_wait_ms ? ` · ${t("timing_wait")} ${sec(timing.model_wait_ms)} ${u}` : "")],
     (timing.cached_tokens || timing.fresh_tokens) && [t("timing_prompt"),
       t("timing_prompt_split", { fresh: (timing.fresh_tokens || 0).toLocaleString(), cached: (timing.cached_tokens || 0).toLocaleString() })],
+    timing.out_tokens > 0 && [t("timing_output"), `${timing.out_tokens.toLocaleString()} ${t("unit_tokens")}`],
+    timing.budget?.cap > 0 && [t("timing_budget"), `${timing.budget.used.toLocaleString()} / ${timing.budget.cap.toLocaleString()}`],
+    timing.repeats > 0 && [t("timing_repeats"), timing.repeats],
+    timing.verified && [t("timing_verified"), t(`verified_${timing.verified}`)],
     timing.tools_ms > 0 && [t("timing_tools"), `${sec(timing.tools_ms)} ${u}` + (tools.length ? " (" + tools.map(([k, v]) => `${k} ${sec(v.ms)}${v.n > 1 ? `×${v.n}` : ""}`).join(", ") + ")" : "")],
     timing.team_ms > 0 && [t("timing_team"), `${sec(timing.team_ms)} ${u}`],
     timing.agents?.n > 0 && [t("timing_agents"), t("timing_agents_split", { n: timing.agents.n, input: (timing.agents.input || 0).toLocaleString(),
@@ -423,33 +441,50 @@ const STEP_WINDOW = 60;
 
 // The task's steps as Markdown (copy or .md download): what ran, on which file, with the notes, reasoning, errors
 // and outputs as they were stored (long stored details come cut; opened steps load in full).
-export function stepsMarkdown(t, steps, timing) {
+export function stepsMarkdown(t, given, timing, model) {
+  const steps = visibleSteps(given);
   const out = [`## ${t("steps", { n: steps.length })}` + (timing?.total_ms != null ? ` · ${fmtDur(t, timing.total_ms)}` : "")
     + (timing?.tps ? ` · ${fmtTps(timing.tps)} ${t("unit_tps")} ${t("speed_avg_short")}` : ""), ""];
+  if (model) out.splice(1, 0, `${t("timing_model")}: ${model}`);
+  const clockOf = (ts) => new Date(ts * 1000).toISOString().replace("T", " ").slice(0, 19) + "Z";
   for (const s of steps) {
-    if (s.kind === "prepare") continue;
     const key = stepKey(s);
     const d = s.data || {};
     const mark = s.status === "error" ? "❌" : s.status === "running" ? "⏳" : "✅";
     const title = ["thinking", "note", "compress"].includes(s.kind) ? "" : ` \`${shownTitle(t, s)}\``;
     const lines = d.added != null ? ` (+${d.added} −${d.removed})` : "";
     // the step's own time, and the model's output speed next to it when the step was the model writing
-    const took = s.ms > 0 ? ` · ${sec(s.ms)} ${t("unit_s")}` + (d.tps ? ` · ${fmtTps(d.tps)} ${t("unit_tps")}` : "") : "";
+    // "not measured" and "under 0.1 s" are different things (Sorun 33)
+    const took = (s.ms == null ? (s.status === "running" ? "" : ` · ${t("time_unmeasured")}`) : s.ms < 100 ? ` · <0.1 ${t("unit_s")}` : ` · ${sec(s.ms)} ${t("unit_s")}`)
+      + (s.ms > 0 && d.tps ? ` · ${fmtTps(d.tps)} ${t("unit_tps")}` : "");
     out.push(`- ${mark} **${t(key)}**${title}${lines}${took}`);
-    const detail = String((s.kind === "note" ? stripActionEcho(s.detail) : s.detail) || "").trim();
+    const facts = [d.agent && `agent=${d.agent}`, d.model && `model=${d.model}`, d.tool && `tool=${d.tool}`, !d.source && d.role && `role=${d.role}`,
+      s.t0 && s.ts && `${clockOf(s.t0)} → ${s.status === "running" ? "…" : clockOf(s.ts)}`, `state=${d.cancelled ? "cancelled" : s.status}`,
+      d.exit_code != null && `exit_code=${d.exit_code}`, d.log_path && `log=${d.log_path}`, d.path && `path=${d.path}`].filter(Boolean);
+    out.push(`  - ${facts.join(" · ")}`);
+    if (d.source && (d.received_at || d.requested_at || d.finished_at)) {
+      const at = d.finished_at || d.received_at || d.requested_at;
+      out.push("  > " + [d.role, d.source, d.result, new Date(at * 1000).toISOString(), d.run_id].filter(Boolean).join(" · "));
+    }
+    const detail = String((s.kind === "note" && key !== "user" ? stripActionEcho(s.detail) : s.detail) || "").trim();
     if (detail) {
       const fence = s.kind === "note" || s.kind === "thinking" ? null : "```";
-      const body = detail.length > 6000 ? detail.slice(0, 6000) + "\n…" : detail;
+      const body = detail.length > 6000 ? detail.slice(0, 6000) + `\n… [${t("export_cut", { n: (detail.length - 6000).toLocaleString() })}]`
+        : s.lazy ? `${detail}\n… [${t("export_cut_stored")}]` : detail;
       out.push(fence ? `  ${fence}\n${body.split("\n").map((l) => "  " + l).join("\n")}\n  ${fence}`
         : body.split("\n").map((l) => "  > " + l).join("\n"));
     }
   }
-  return out.join("\n") + "\n";
+  return maskSecrets(out.join("\n")) + "\n";
 }
 
-function TraceExport({ steps, timing }) {
+// The steps a reader counts: a "preparing" line is only shown while it runs, so the number in the header, the open
+// list and the export agree (Sorun 33).
+const visibleSteps = (steps) => (steps || []).filter((s) => s.kind !== "prepare" || s.status === "running");
+
+function TraceExport({ steps, timing, model }) {
   const t = useT();
-  const md = () => stepsMarkdown(t, steps, timing);
+  const md = () => stepsMarkdown(t, steps, timing, model);
   const copy = async (e) => {
     e.stopPropagation();
     try { await navigator.clipboard.writeText(md()); useStore.getState().notify(t("steps_copied"), "ok"); }
@@ -486,11 +521,23 @@ function SpeedMeter({ tps, at, avg, hold = 3000 }) {
   );
 }
 
-function ActivityTrace({ steps, live, timing, started, tps, tpsAt, tpsHold }) {
+// How much of the task's token budget is used (Sorun 37), once it matters (from 10%).
+function BudgetMeter({ budget }) {
+  const t = useT();
+  if (!budget?.cap || budget.used < budget.cap * 0.1) return null;
+  const pct = Math.round((budget.used / budget.cap) * 100);
+  return (
+    <span title={t("budget_live", { used: budget.used.toLocaleString(), cap: budget.cap.toLocaleString(), left: Math.max(0, budget.cap - budget.used).toLocaleString() })}
+      className={`rounded-md px-1.5 py-px font-mono text-[11.5px] tabular-nums ${pct >= 80 ? "bg-warn/15 text-warn" : "bg-hover text-subtle"}`}>{t("budget_short")} {pct}%</span>
+  );
+}
+
+function ActivityTrace({ steps: given, live, timing, started, tps, tpsAt, tpsHold, budget, model }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
-  if (!steps?.length) return null;
+  const steps = visibleSteps(given);
+  if (!steps.length) return null;
   // Long tasks have hundreds of steps: the open list shows the latest ones (older on demand), so the browser does
   // not lay out and re-render every step on each live update.
   const shown = open && !all && steps.length > STEP_WINDOW ? steps.slice(-STEP_WINDOW) : steps;
@@ -507,8 +554,9 @@ function ActivityTrace({ steps, live, timing, started, tps, tpsAt, tpsHold }) {
         {live && <Elapsed since={started} />}
         {!live && timing?.total_ms != null && <span className="text-[12px] text-subtle">· {fmtDur(t, timing.total_ms)}</span>}
         {live ? <SpeedMeter tps={tps} at={tpsAt} hold={tpsHold} /> : timing?.tps ? <SpeedMeter avg={timing.tps} /> : null}
+        {live && <BudgetMeter budget={budget} />}
       </button>
-      <TraceExport steps={steps} timing={timing} />
+      <TraceExport steps={steps} timing={timing} model={model} />
       {open && timing?.total_ms != null && <TimingRow timing={timing} />}
       {(open || current) && (
         <div className="ms-2 mt-1 border-s border-line ps-2">

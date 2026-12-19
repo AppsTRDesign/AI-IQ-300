@@ -132,8 +132,14 @@ async def lifespan(app: FastAPI):
     from . import remote
     if remote.conf().get("enabled"):  # remote control (phone) - off by default
         _bg(remote.start(app))
+    from . import duet
+    if duet.conf()["enabled"]:  # the Claude Duet connection - off by default
+        _bg(duet.start())
+    from . import leftovers
+    _bg(leftovers.watch())  # folders of deleted chats that could not be removed yet are tried again
     yield
     await remote.stop()
+    await duet.stop()
     net.cancel()
     sites.cancel()
     searx_local.stop()  # this app's WSL SearXNG ends with it (Docker's container is left to Docker)
@@ -386,9 +392,28 @@ def archive_project_chats(pid: str):
     return {"archived": n}
 
 
+@app.get("/api/projects/{pid}/delete_info")
+async def project_delete_info(pid: str):
+    """What removing a project would leave: its folder, and whether the app made it (a repository imported from
+    GitHub, a project created here) - only such a folder can be deleted with it."""
+    from . import leftovers
+    proj = workspace.get_project(pid)
+    if not proj:
+        raise fail(404, "project_not_found", "Project not found")
+    folder = Path(proj["path"])
+    return {"path": str(folder), "own": leftovers.deletable(folder),
+            "chats": len(db.query("SELECT id FROM sessions WHERE project_id=?", (pid,))),
+            **await asyncio.to_thread(leftovers.measure, folder)}
+
+
 @app.delete("/api/projects/{pid}")
-async def remove_project(pid: str):
-    """Removes the project and its chats from the app. Files on disk are NOT touched; its servers stop."""
+async def remove_project(pid: str, files: bool = False):
+    """Removes the project and its chats from the app; its servers stop. files=true also deletes the project folder,
+    only one the app made itself under chat/projects/ (Sorun 60: a repository imported from GitHub stayed on disk
+    after its project was removed, and nothing said so)."""
+    from . import leftovers
+    proj = workspace.get_project(pid)
+    folder = Path(proj["path"]) if proj else None
     chats = db.query("SELECT id FROM sessions WHERE project_id=?", (pid,))
     # its running tasks stop first (a task kept writing into a deleted chat), and every window drops the chats
     await asyncio.gather(*(orchestrator.cancel_session(r["id"], wait=3.0) for r in chats), return_exceptions=True)
@@ -399,19 +424,34 @@ async def remove_project(pid: str):
         bus.publish("session", "deleted", {"session_id": srow["id"]})
     db.execute("DELETE FROM sessions WHERE project_id=?", (pid,))
     db.execute("DELETE FROM projects WHERE id=?", (pid,))
-
-    def remove_records() -> None:  # big chat folders no longer freeze the app while they are deleted
-        for srow in chats:
-            try:
-                sessions.remove(srow["id"])
-            except ValueError:
-                pass
-    _bg(asyncio.to_thread(remove_records))
+    for srow in chats:  # big chat folders are deleted in the background, tried again and reported when one stays
+        sessions.GONE.add(srow["id"])
+        _forget_chat(srow["id"])
+        _bg(leftovers.purge(sessions.CHAT_DIR / srow["id"], (proj or {}).get("name") or ""))
+    from . import memory as _memory
+    _memory.forget_scope(f"project:{pid}")
     from . import environment
     environment.set_env(f"p:{pid}", [])  # its variables (secrets) go with it
     environment.set_extra_folders(f"p:{pid}", [])
-    _bg(_release_owned(f"p:{pid}", [r["id"] for r in chats]))
-    return {"ok": True}
+
+    async def release() -> None:  # its servers first: they hold the folder's files open
+        await _release_owned(f"p:{pid}", [r["id"] for r in chats])
+        if files and folder and leftovers.deletable(folder):
+            await leftovers.purge(folder, proj.get("name") or folder.name, float(proj.get("created") or 0))
+    _bg(release())
+    return {"ok": True, "path": str(folder or ""), "files_deleted": bool(files and folder and leftovers.deletable(folder))}
+
+
+def _forget_chat(sid: str) -> None:
+    """The small records of a chat kept outside its folder: its bell, its own memory notes, its saved KV caches."""
+    from . import memory as _memory, notifier
+    from .llm import llamacpp
+    for step in (lambda: notifier.set_chat_flag(sid, False) if notifier.chat_flags().get(sid) else None,
+                 lambda: _memory.forget_scope(f"chat:{sid}"), lambda: llamacpp.forget_chat(sid)):
+        try:
+            step()
+        except Exception:  # noqa: BLE001 - a record that cannot be cleared never stops the delete
+            pass
 
 
 def _alive_owners() -> set[str]:
@@ -920,6 +960,9 @@ def delete_message(sid: str, mid: int):
     n = db.execute("DELETE FROM messages WHERE session_id=? AND id=?", (sid, mid)).rowcount
     if not n:
         raise fail(404, "message_not_found", "Message not found")
+    # a summary made of it goes too (as with several messages at once), and the meter counts again
+    db.execute("UPDATE sessions SET context_used=0, context_stats=NULL WHERE id=?", (sid,))
+    db.execute("UPDATE sessions SET summary=NULL, summary_upto=0 WHERE id=? AND summary_upto>=?", (sid, mid))
     return {"ok": True}
 
 
@@ -1168,6 +1211,7 @@ async def compress_session(sid: str, body: CompressIn):
             return await external_main.compress(_session(sid), body.model)
         except RuntimeError as e:
             raise fail(502, "compress_failed", str(e))
+    await orchestrator._await_bg_compress(sid)  # one already running in the background writes the same summary
     try:
         return await orchestrator.compress(sid, body.model, keep_recent=2)
     except ProviderError as e:
@@ -1250,6 +1294,39 @@ async def delete_messages(sid: str, body: IdsIn):
     return {"ok": True, "deleted": n, "left": left}
 
 
+@app.get("/api/sessions/{sid}/delete_info")
+async def session_delete_info(sid: str):
+    """What deleting the chat deletes (its folder, how much is in it) and what it leaves: files in a project, files
+    and cloned repositories the chat put somewhere else on the computer."""
+    from . import leftovers
+    sess = _session(sid)
+    root = workspace.session_root(sess)
+    own = sessions.CHAT_DIR / sid
+    return {"path": str(own), "project": str(root) if sess.get("project_id") else "",
+            "outside": await asyncio.to_thread(leftovers.outside, sid, root),
+            **await asyncio.to_thread(leftovers.measure, own)}
+
+
+class LeftoverIn(BaseModel):
+    path: str
+
+
+@app.get("/api/leftovers")
+async def list_leftovers():
+    from . import leftovers
+    return {"items": await asyncio.to_thread(leftovers.orphans)}
+
+
+@app.post("/api/leftovers/delete")
+async def delete_leftover(body: LeftoverIn):
+    """Deletes one listed leftover folder (asked for by the user); refused for a folder a chat or project uses."""
+    from . import leftovers
+    p = Path(body.path)
+    if not leftovers.deletable(p) or leftovers._in_use(p):
+        raise fail(400, "leftover_in_use", "This folder belongs to a chat or project")
+    return await leftovers.purge(p, leftovers.pending().get(str(p), {}).get("title") or p.name, 1.0)
+
+
 @app.delete("/api/sessions/{sid}")
 async def delete_session(sid: str, cancelled: bool = False):
     """Deletes the chat, its messages and its whole chat/<id>/ folder (files and record). The chat is gone at once
@@ -1262,26 +1339,24 @@ async def delete_session(sid: str, cancelled: bool = False):
              if str(p.get("owner", "")).startswith(f"{sid}:") and p.get("state") in ("queued", "running")]
     if owned:
         await asyncio.gather(*(manager.stop(i) for i in owned), return_exceptions=True)
-    rows = db.query("SELECT project_id FROM sessions WHERE id=?", (sid,))
+    from . import leftovers
+    rows = db.query("SELECT project_id, title, created FROM sessions WHERE id=?", (sid,))
+    sessions.GONE.add(sid)  # a task that is still stopping cannot write its record back
     db.execute("DELETE FROM messages WHERE session_id=?", (sid,))
     db.execute("DELETE FROM sessions WHERE id=?", (sid,))
     bus.publish("session", "deleted", {"session_id": sid})
     own_root = bool(rows and not rows[0]["project_id"])
     from .agents import quota_resume
     quota_resume.cancel(sid)  # a planned "go on after the plan limit" never wakes a deleted chat
-    if own_root:  # a project's sites belong to the project, which stays
-        _bg(_release_owned(f"s:{sid}"))
 
-    def remove_files() -> None:
-        from .llm import llamacpp
-        llamacpp.forget_chat(sid)  # its saved KV caches (llama.cpp) go with it
-        if own_root:
-            workspace.remove_chat_root(sid)
-        try:
-            sessions.remove(sid)
-        except ValueError:
-            pass
-    _bg(asyncio.to_thread(remove_files))
+    async def remove_files() -> None:
+        if own_root:  # a project's sites belong to the project, which stays
+            await _release_owned(f"s:{sid}")
+        await asyncio.to_thread(_forget_chat, sid)
+        if rows and re.fullmatch(r"[0-9a-f]{6,32}", sid):
+            await leftovers.purge(sessions.CHAT_DIR / sid, rows[0]["title"] or "",
+                                  float(rows[0]["created"] or 0) if own_root else 0.0)
+    _bg(remove_files())
     return {"ok": True}
 
 
@@ -1293,6 +1368,7 @@ class ChatIn(BaseModel):
     permission_mode: str | None = None
     plan_mode: bool = False
     resume: bool = False
+    budget_add: int = 0  # continue after a budget stop: tokens added to the task's budget (the button names them)
     goal_mode: bool = False
     factory_mode: bool = False  # App Factory: eight stages from design to the release package
     team_mode: bool = False  # Multi-agent mode (+ menu): the work is split over the chosen members
@@ -1322,8 +1398,7 @@ async def chat(sid: str, body: ChatIn, request: Request):
         raise fail(409, "run_busy", "This chat is still working; wait for it or stop it first")
     if body.resume:
         from .agents.continuity import resumable_checkpoint
-        last = db.query("SELECT MAX(id) AS m FROM messages WHERE session_id=? AND role='user'", (sid,))
-        if not resumable_checkpoint(sid, last[0]["m"] if last else None):
+        if not resumable_checkpoint(sid):
             raise fail(409, "no_checkpoint", "This chat has no unfinished task to resume.")
     if not (body.model or load_settings().get("active_model")):
         raise fail(400, "no_model", "No model selected; pick a model under the message box")
@@ -1343,6 +1418,21 @@ async def chat(sid: str, body: ChatIn, request: Request):
     text = await asyncio.to_thread(_with_attachments, body.text, body.attachments, root, saved)
     run = orchestrator.start_run(session, text, body.model_dump() | {"text": text, "display_text": body.text, "saved_attachments": saved})
     return {"run_id": run.id, "cwd": str(root)}
+
+
+@app.post("/api/sessions/{sid}/finish")
+async def finish_task(sid: str):
+    """"Finish as it is" under a task that stopped at a limit: its saved progress is dropped, nothing is continued."""
+    _session(sid)
+    if orchestrator.active_run(sid):
+        raise fail(409, "run_busy", "This chat is still working; wait for it or stop it first")
+    from .agents.continuity import _drop_checkpoint
+    _drop_checkpoint(sid)
+    last = db.query("SELECT id, meta FROM messages WHERE session_id=? AND role='assistant' ORDER BY id DESC LIMIT 1", (sid,))
+    if last:
+        meta = {**json.loads(last[0]["meta"] or "{}"), "resumable": False}
+        db.execute("UPDATE messages SET meta=? WHERE id=?", (json.dumps(meta, ensure_ascii=False), last[0]["id"]))
+    return {"ok": True}
 
 
 _attachment_copy_lock = threading.Lock()
@@ -3855,10 +3945,42 @@ async def mcp_oauth_start(sid: str, request: Request):
     redirect = _callback_base(request) + "/api/mcp/oauth/callback"
     try:
         return {"url": await mcp_client.oauth_start(sid, redirect)}
+    except mcp_client.NoBrowserSignIn as e:
+        raise fail(400, "mcp_oauth_key", str(e)) from None
     except mcp_client.MCPError as e:
         raise fail(400, "mcp_oauth", str(e)) from None
     except Exception as e:  # noqa: BLE001  network, bad metadata
         raise fail(502, "mcp_oauth", f"{type(e).__name__}: {str(e)[:200]}") from None
+
+
+class McpCredentialsIn(BaseModel):
+    header: str = "Authorization"
+    key: str = ""
+    client_id: str = ""
+    client_secret: str = ""
+
+
+@app.get("/api/mcp/{sid}/credentials")
+def mcp_credentials_info(sid: str, request: Request):
+    """The return address to enter at the service when an app is registered there by hand."""
+    return {"redirect_uri": _callback_base(request) + "/api/mcp/oauth/callback"}
+
+
+@app.put("/api/mcp/{sid}/credentials")
+async def mcp_credentials(sid: str, body: McpCredentialsIn):
+    """Connect a server whose service does not register apps by itself: an API key, or the user's own client ID."""
+    import re
+    from . import mcp_client
+    cfg = (load_settings().get("mcp_servers") or {}).get(sid)
+    if not cfg or cfg.get("transport") != "http":
+        raise fail(404, "not_found", "Unknown MCP server")
+    if not (body.key.strip() or body.client_id.strip()) or not re.fullmatch(r"[A-Za-z0-9-]{1,64}", body.header.strip()) \
+            or re.search(r"[\r\n]", body.key.strip()):
+        raise fail(400, "invalid_mcp", "Give an API key with a plain header name, or a client ID")
+    mcp_client.set_credentials(sid, body.header, body.key, body.client_id, body.client_secret)
+    if body.key.strip():
+        await mcp_client.restart(sid)
+    return _mcp_view().get(sid)
 
 
 @app.delete("/api/mcp/{sid}/oauth/pending")
@@ -3960,8 +4082,8 @@ async def mcp_local_scan(request: Request):
 async def mcp_oauth_callback(state: str = "", code: str = "", error: str = "", error_description: str = ""):
     from . import mcp_client
     lang = ui_lang() or "tr"
-    ok_txt = ("MCP sunucusu bağlandı ve kullanıma hazır. Uygulamaya dönebilirsiniz." if lang == "tr"
-              else "The MCP server is connected and ready. You can go back to the app.")
+    from .agents.checks import ui_text
+    ok_txt = ui_text(lang, "auth_mcp_ok", "The MCP server is connected and ready.")
     msg, ok, sid = ok_txt, True, None
     if error or not code:
         msg, ok = f"{error or 'no code'}: {error_description}", False
@@ -3973,8 +4095,8 @@ async def mcp_oauth_callback(state: str = "", code: str = "", error: str = "", e
         except Exception as e:  # noqa: BLE001
             msg, ok = str(e)[:300], False
     from . import auth_page
-    fail_txt = ("MCP sunucusuna bağlanılamadı. Ayrıntı aşağıda; Ayarlar > MCP'den yeniden deneyebilirsiniz." if lang == "tr"
-                else "Could not connect the MCP server. Details below; try again from Settings > MCP.")
+    fail_txt = ui_text(lang, "auth_mcp_fail", "Could not connect the MCP server. Details below; try again from "
+                       "Settings > MCP.")
     cfg = (load_settings().get("mcp_servers") or {}).get(sid or "") or {}
     page = auth_page.render(ok, cfg.get("name") or "MCP", ok_txt if ok else fail_txt, "" if ok else msg)
     return HTMLResponse(page, status_code=200 if ok else 400)
@@ -4103,9 +4225,9 @@ def connections_google(body: ConnIn, request: Request):
 @app.get("/api/connections/google/callback")
 async def connections_google_callback(state: str = "", code: str = "", error: str = ""):
     from . import connections
-    tr = (ui_lang() or "tr") == "tr"
-    ok, msg = True, ("Google hesabınız bağlandı; seçtiğiniz hizmetler kullanıma hazır." if tr
-                     else "Your Google account is connected; the services you chose are ready.")
+    from .agents.checks import ui_text
+    lang = ui_lang() or "tr"
+    ok, msg = True, ui_text(lang, "auth_google_ok", "Your Google account is connected; the services you chose are ready.")
     if error or not code:
         ok, msg = False, error or "no code"
     else:
@@ -4115,8 +4237,8 @@ async def connections_google_callback(state: str = "", code: str = "", error: st
             ok, msg = False, str(e)[:300]
     connections.google_login_result(ok, "" if ok else msg)
     from . import auth_page
-    fail_txt = ("Google bağlanamadı. Ayrıntı aşağıda; Ayarlar > Bağlantılar'dan yeniden deneyebilirsiniz." if tr
-                else "Google could not be connected. Details below; try again from Settings > Connections.")
+    fail_txt = ui_text(lang, "auth_google_fail", "Google could not be connected. Details below; try again from "
+                       "Settings > Connections.")
     page = auth_page.render(ok, "Google Workspace", msg if ok else fail_txt, "" if ok else msg)
     return HTMLResponse(page, status_code=200 if ok else 400)
 
@@ -4130,11 +4252,12 @@ def auth_result(agent: str, ok: int = 1):
     name = external_agents.NAMES.get(agent)
     if not name:
         raise fail(404, "unknown_agent", "Unknown agent")
-    tr = (ui_lang() or "tr") == "tr"
-    msg = ((f"{name} hesabınız bağlandı; bu ajan artık sohbette ve ekiplerde kullanılabilir." if tr else
-            f"Your {name} account is connected; this agent can now be used in chats and teams.") if ok else
-           (f"{name} girişi tamamlanamadı. Ayarlar > Modeller > Abonelik ajanları'ndan yeniden deneyin." if tr else
-            f"{name} sign-in did not finish. Try again from Settings > Models > Subscription agents."))
+    from .agents.checks import ui_text
+    lang = ui_lang() or "tr"
+    msg = (ui_text(lang, "auth_agent_ok", "Your {name} account is connected; this agent can now be used in chats and "
+                   "teams.", name=name) if ok else
+           ui_text(lang, "auth_agent_fail", "{name} sign-in did not finish. Try again from Settings > Providers > "
+                   "Subscription agents.", name=name))
     return HTMLResponse(auth_page.render(bool(ok), name, msg))
 
 
@@ -4807,6 +4930,53 @@ async def remote_cloudflared(request: Request):
     return remote.status()
 
 
+# ---------- Claude Duet: the app's tools as a custom connector on the user's Claude account (duet.py) ----------
+class DuetIn(BaseModel):
+    enabled: bool | None = None
+    access: str | None = None
+    domain: str | None = None
+    authtoken: str | None = None
+
+
+@app.get("/api/duet")
+def duet_status(request: Request):
+    from . import duet
+    _local_only(request)
+    return duet.status()
+
+
+@app.put("/api/duet")
+async def duet_update(body: DuetIn, request: Request):
+    from . import duet
+    _local_only(request)
+    try:
+        await duet.update(body.enabled, body.access, body.domain, body.authtoken)
+    except ValueError as e:
+        raise fail(400, str(e), "This value was not accepted") from None
+    return duet.status()
+
+
+@app.post("/api/duet/{what}")
+async def duet_action(what: str, request: Request):
+    from . import duet
+    _local_only(request)
+    if what == "ngrok":
+        ok, out = await duet.install()
+        if not ok:
+            raise fail(500, "ngrok_install_failed", out)
+        if duet.conf()["enabled"]:
+            await duet.start()
+    elif what == "key":
+        await duet.renew_key()
+    elif what == "restart" and duet.conf()["enabled"]:
+        await duet.start()
+    elif what == "copied":
+        duet.address_taken()
+    else:
+        raise fail(404, "not_found", "Unknown action")
+    return duet.status()
+
+
 class PairIn(BaseModel):
     code: str
 
@@ -5015,6 +5185,9 @@ if FRONTEND_DIST.exists():
 
     @app.get("/{full_path:path}")
     def spa(full_path: str):
+        if full_path.startswith(".well-known/"):
+            # an MCP client looks here for OAuth metadata before it connects: the page with 200 is not "there is none"
+            raise HTTPException(404)
         f = (FRONTEND_DIST / full_path).resolve()
         if full_path and f.is_file() and FRONTEND_DIST.resolve() in f.parents and f.name != "index.html":
             return FileResponse(f)

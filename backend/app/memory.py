@@ -172,6 +172,12 @@ CHAT_HISTORY_NAME = {"tr": "Sohbet geçmişi", "en": "Chat history"}
 HISTORY_LINES = 25
 
 
+def forget_scope(scope: str) -> int:
+    """Deleting a chat (chat:<id>) or a project (project:<id>) deletes the notes only it could read."""
+    gone = [n for n in all_notes() if n["scope"] == scope and scope != "global"]
+    return sum(1 for n in gone if delete(n["id"]))
+
+
 def log_event(project_id: str | None, line: str, lang: str = "en", session_id: str | None = None) -> None:
     """The app's own record of important events in a project (a finished task that changed files, a site started, a
     package made): one "project history" note per project, newest first, the last HISTORY_LINES entries. The model

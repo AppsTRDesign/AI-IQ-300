@@ -5,10 +5,18 @@
 // tab, or when the tab cannot be followed (a sign-in page with its own opener policy, e.g. Google, detaches the tab)
 // and the user is back in the app with nothing finished. The backend still finishes a late sign-in by itself.
 
-export function openAuthTab(url = "about:blank") {
+// note: shown in the tab until the service's address is known (a blank page looked broken)
+export function openAuthTab(url = "about:blank", note = "") {
   let w = null;
   try {
     w = window.open(url, "_blank");
+    if (w && note) {
+      try {
+        w.document.title = "AI IQ 300";
+        w.document.body.style.cssText = "margin:0;min-height:100vh;display:grid;place-items:center;font:15px system-ui,sans-serif;color:#666";
+        w.document.body.textContent = note;
+      } catch { /* the tab is already elsewhere */ }
+    }
     if (w) { try { w.opener = null; } catch { /* cross-origin already */ } }
   } catch { /* blocked */ }
   return w;

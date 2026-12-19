@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 
 import { liveFiles } from "../lib/changes";
 import { providerHint, stripActionEcho } from "../lib/errors";
+import { formatTokens } from "../lib/fileTypes";
 import { ArrowDown, Brain, Check, ListChecks, Copy, CornerDownRight, FileUp, Folder, Laptop, Loader2, MessageSquarePlus, MessageSquareText, RotateCw, ShieldAlert, Square, Trash2, Volume2, WifiOff } from "lucide-react";
 import TaskBoard from "./TaskBoard";
 import ChangesCard from "./ChangesCard";
@@ -153,8 +154,26 @@ function SteerMessage({ m }) {
   );
 }
 
-// Errors a "continue" can get past (a stalled or busy provider); quota, payment or key problems need the user first.
-const RESUMABLE = new Set(["timeout", "unavailable", "server", "bad_gateway", "overloaded", "rate_limit", "network", "internal", "empty"]);
+// Under an unfinished task: go on from its saved progress. Shown only when the server says there is one (Sorun 40).
+// A task that stopped at a limit says which one, and offers more budget or an end (Sorun 39).
+function ResumeBar({ m }) {
+  const t = useT();
+  const b = m.meta?.budget;
+  const go = (budgetAdd) => useStore.getState().send(t("continue_prompt"), { resume: true, budgetAdd });
+  const cls = "inline-flex items-center gap-1.5 rounded-xl border border-line bg-elev px-3 py-1.5 text-[13px] font-medium hover:border-accent hover:text-accent";
+  if (!b) return <button onClick={() => go(0)} className={`mt-2 ${cls}`}><RotateCw size={13} /> {t("resume_task")}</button>;
+  return (
+    <div className="mt-2 rounded-xl border border-warn/30 bg-warn/5 px-3 py-2.5">
+      <div className="text-[12.5px] text-muted">{b.text}</div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button onClick={() => go(b.limit === "tokens" ? b.add : 0)} className={cls}>
+          <RotateCw size={13} /> {t(`budget_more_${b.limit}`, { n: b.limit === "tokens" ? formatTokens(b.add) : b.add })}
+        </button>
+        <button onClick={() => useStore.getState().finishTask(m)} className={cls}><Check size={13} /> {t("budget_finish")}</button>
+      </div>
+    </div>
+  );
+}
 
 const Message = memo(function Message({ m, last }) {
   const t = useT();
@@ -188,7 +207,7 @@ const Message = memo(function Message({ m, last }) {
   }
   return (
     <div className="msg" data-mid={m.id}>
-      <ActivityTrace steps={m.meta?.steps} timing={m.meta?.timing} />
+      <ActivityTrace steps={m.meta?.steps} timing={m.meta?.timing} model={m.meta?.model} />
       <TaskBoard steps={m.meta?.steps} />
       {m.content && <div className="msg-body"><Markdown text={m.content} /></div>}
       {m.meta?.factory ? <FactoryBoard todos={m.meta.todos} /> : <TodoList todos={m.meta?.todos} />}
@@ -198,13 +217,7 @@ const Message = memo(function Message({ m, last }) {
       {m.meta?.error && <ErrorNote code={m.meta.errorCode} message={m.meta.error} />}
       {m.meta?.status === "cancelled" && <div className="text-[13px] text-subtle">{t("cancelled")}</div>}
       {m.meta?.undo && <UndoCard undo={m.meta.undo} />}
-      {last && (m.meta?.resumable ?? (["interrupted", "budget", "cancelled"].includes(m.meta?.status)
-        || (m.meta?.status === "error" && RESUMABLE.has(m.meta?.errorCode)))) && (
-        <button onClick={() => useStore.getState().send(t("continue_prompt"), { resume: true })}
-          className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-line bg-elev px-3 py-1.5 text-[13px] font-medium hover:border-accent hover:text-accent">
-          <RotateCw size={13} /> {t("resume_task")}
-        </button>
-      )}
+      {last && m.meta?.resumable && <ResumeBar m={m} />}
       <MessageActions m={m} />
     </div>
   );
@@ -523,7 +536,7 @@ function LiveRun({ sid }) {
   const thought = false;
   return (
     <div>
-      <ActivityTrace steps={run.steps} live started={run.started} tps={run.tps} tpsAt={run.tpsAt} tpsHold={run.tpsHold} />
+      <ActivityTrace steps={run.steps} live started={run.started} tps={run.tps} tpsAt={run.tpsAt} tpsHold={run.tpsHold} budget={run.budget} />
       <TaskBoard steps={run.steps} />
       {run.approvals.map((a) => <Approval key={a.approval_id} sid={sid} a={a} />)}
       {thinkLive && <LiveThinking text={thinking.detail} />}

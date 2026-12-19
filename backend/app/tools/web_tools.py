@@ -4,6 +4,11 @@ Split out of registry.py (round 2026-11-20). registry imports this module at its
 from __future__ import annotations
 import asyncio
 import hashlib
+import os
+import tempfile
+import time
+import zipfile
+from contextvars import ContextVar
 import json
 import re
 from pathlib import Path
@@ -58,6 +63,17 @@ NO_QUERY = ("Not searched: the call has no search words (its value was a piece o
             "Call it again with only the words to search between the tags, and close every call with </tool>.")
 
 
+def _engine_line(engines: list, states: dict) -> str:
+    """Which engines answered, and that the backups were used when SearXNG did not (Sorun 62: the caller saw neither)."""
+    line = f"Engines: {', '.join(dict.fromkeys(engines)) or 'none answered'}"
+    sx = str(states.get("searxng") or "")
+    if sx and not sx.startswith("ok"):
+        line += f" (SearXNG: {sx[:90]}; the backup engines were asked instead)"
+    if not engines:
+        line += " - " + "; ".join(f"{k}: {str(v)[:60]}" for k, v in list(states.items())[:10])
+    return line
+
+
 @tool("web_search", '<tool name="web_search">query</tool>',
       "Search the web (several engines merged). Returns titles, URLs and snippets, and the text of the top two "
       "sources (read for you). Use research for more sources, fetch_url for one page.",
@@ -73,7 +89,8 @@ async def web_search(ctx, args, body):
     claimed = read_urls(ctx)
     before = set(claimed)
     # a quick search stays quick: slow pages are left as snippets
-    r = await web.research(q, sources=2, deadline=8, claimed=claimed)
+    states: dict = {}
+    r = await web.research(q, sources=2, deadline=8, claimed=claimed, report=states)
     results, engines, pages = r["results"], r["engines"], r["pages"]
     read = {p["url"] for p in pages}
     text = "\n".join(f"- {x['title']} <{x['url']}>" + (" (already read in this task)" if web._canon(x["url"]) in before
@@ -83,7 +100,8 @@ async def web_search(ctx, args, body):
             f"## {p['title']}\nURL: {p['url']}\n{p['excerpt'][:2500]}" for p in pages)
     cards = [{"title": x["title"], "url": x["url"], "snippet": _card_text(x.get("snippet", "")),
               **({"read": True} if x["url"] in read else {})} for x in results[:12]]
-    return ToolResult(bool(results), clip(text, 9000) if text else "no results (all engines failed or returned nothing)",
+    text = text and clip(text, 9000) + "\n\n" + _engine_line(engines, states)
+    return ToolResult(bool(results), text or "no results. " + _engine_line(engines, states),
                       {"results": cards, "engines": engines, "sources": [p["url"] for p in pages]})
 
 
@@ -94,6 +112,7 @@ async def web_search(ctx, args, body):
       "text, while save= writes a local file. If the result says BLOCKED, do not retry it.",
       {"url": S("https:// URL"), "query": S("Optional: what to look for in a long document"),
        "start_index": {"type": "integer", "minimum": 0, "description": "Read the next portion of plain text using its reported offset"},
+       "expected_member": S("Required exact ZIP entry. Set save to require an archive even if Gradle is installed."),
        "save": S("Optional: download the file to this path in the working folder instead of reading it (zip, "
                  "installer, image, any binary). Archives and binaries are saved automatically. At most 500 MB: a "
                  "bigger file (a model .gguf / .safetensors, a disk image) goes with run: curl.exe -L --fail -o "
@@ -105,8 +124,6 @@ async def fetch_url(ctx, args, body):
         start_index = max(0, int(args.get("start_index") or 0))
     except (TypeError, ValueError):
         return ToolResult(False, "start_index must be a nonnegative integer.")
-    if msg := await registry._network_gate(ctx, {"tool": "fetch_url", "url": url}):
-        return ToolResult(False, msg)
     save = str(args.get("save") or "").strip()
     name = re.sub(r"[?#].*", "", url).rstrip("/").rsplit("/", 1)[-1]
     if not save and DOWNLOAD_EXT.search(name):
@@ -114,7 +131,28 @@ async def fetch_url(ctx, args, body):
         # unzip a file that was never written. Save it and say where.
         save = name if not re.fullmatch(r"(main|master|[\w.-]*\d[\w.-]*)\.(zip|tar\.gz|tgz)", name) else \
             "-".join(p for p in re.findall(r"github\.com/[^/]+/([^/]+)", url)[:1] + [name])
+    required = str(args.get("expected_member") or "").strip()
+    gradle = re.fullmatch(r"https://(?:services|downloads)\.gradle\.org/distributions/gradle-([\d.]+)-(bin|all)\.zip", url)
+    if gradle and save:
+        version = gradle[1]
+        if not required and not args.get("save") and gradle[2] == "bin":
+            from . import mobile
+            status = await mobile.build_status()
+            if status.get("gradle") == version and status.get("gradle_path"):
+                return ToolResult(True, f"Gradle {version} installed: {status['gradle_path']}. No ZIP downloaded. "
+                                  f"Use mobile_env action=wrapper gradle_version={version} or specify save for the archive.",
+                                  {"local_tool": True})
+            if exe := mobile.cached_gradle(version):
+                return ToolResult(True, f"Gradle {version} cached at {exe}. Specify save to download a ZIP.",
+                                  {"local_tool": True})
+        required = required or f"gradle-{version}/bin/gradle"
+    if required and not save:
+        return ToolResult(False, "Specify save for an archive URL without a known extension.")
+    if msg := await registry._network_gate(ctx, {"tool": "fetch_url", "url": url}):
+        return ToolResult(False, msg)
     if save:
+        if required:
+            return await _download(ctx, url, save, required)
         return await _download(ctx, url, save)
     if not start_index and (repo := _github_repo(url)):
         # A model read a repository file by file through the API / blob pages (rate limited, slow, it looped): from
@@ -170,7 +208,22 @@ def _too_large(url: str, target, size: int = 0) -> ToolResult:
                              f"and time left; the task goes on meanwhile).", {"too_large": True, "size": size})
 
 
-async def _download(ctx, url: str, save: str) -> ToolResult:
+DOWNLOAD_STEP = ContextVar("download_step", default=None)
+
+
+def download_request(args, body):
+    name = re.split(r"[?#]", args.get("url") or body or "")[0].rstrip("/").split("/")[-1]
+    return bool(args.get("save") or DOWNLOAD_EXT.search(name))
+
+
+def check_member(path, expected):
+    with zipfile.ZipFile(path) as archive:
+        entry = archive.getinfo(expected)
+        if entry.is_dir():
+            raise ValueError(f"Expected a file: {expected}")
+
+
+async def _download(ctx, url: str, save: str, expected="") -> ToolResult:
     """fetch_url save=...: the file at the URL into the working folder (streamed, SAVE_MAX at most)."""
     import httpx
     target = _path(ctx, save)
@@ -178,9 +231,29 @@ async def _download(ctx, url: str, save: str) -> ToolResult:
                          policy.decide_file_write(target, ctx.root, ctx.mode)):
         return ToolResult(False, msg)
     target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(target.name + ".part")
-    size = 0
+    if expected and target.is_file() and not ctx.cancel.is_set():
+        try:
+            await asyncio.to_thread(check_member, target, expected)
+        except (zipfile.BadZipFile, KeyError, ValueError, OSError):
+            pass
+        else:
+            return ToolResult(True, f"Existing archive contains {expected}: {save}. No transfer.",
+                              {"path": _rel(ctx, target), "reused": True})
+    fd, name = tempfile.mkstemp(dir=target.parent, suffix=".part")
+    os.close(fd)
+    tmp = Path(name)
+    size = total = 0
+    sid = DOWNLOAD_STEP.get() if getattr(ctx, "live", None) else None
+    last = 0.0
+
+    def progress(force=False):
+        nonlocal last
+        if sid and (force or time.monotonic() - last >= 0.3):
+            last = time.monotonic()
+            ctx.live("fetch", target.name, "running", {"tool": "fetch_url", "downloading": True,
+                                                      "bytes": size, "total": total or None}, sid)
     try:
+        progress()
         async with httpx.AsyncClient(follow_redirects=True, timeout=httpx.Timeout(30, read=120),
                                      headers={"User-Agent": "Mozilla/5.0 (AI IQ 300 downloader)"}) as c:
             async with c.stream("GET", url) as r:
@@ -189,6 +262,8 @@ async def _download(ctx, url: str, save: str) -> ToolResult:
                 try:
                     total = int(r.headers.get("content-length") or 0)
                 except ValueError:
+                    total = 0
+                if r.headers.get("content-encoding") or total < 0:
                     total = 0
                 if total > SAVE_MAX:
                     return _too_large(url, target, total)
@@ -206,16 +281,33 @@ async def _download(ctx, url: str, save: str) -> ToolResult:
                         if ctx.cancel.is_set():
                             raise InterruptedError
                         f.write(chunk)
+                        progress()
+        progress(True)
+        if total and size != total:
+            raise ValueError(f"Incomplete transfer {size}/{total}")
+        if expected:
+            await asyncio.to_thread(check_member, tmp, expected)
+        if ctx.cancel.is_set():
+            raise InterruptedError
         tmp.replace(target)
+    except asyncio.CancelledError:
+        if sid:
+            ctx.live("fetch", target.name, "error", {"tool": "fetch_url", "cancelled": True,
+                                                    "bytes": size, "total": total or None}, sid)
+        raise
     except InterruptedError:
         tmp.unlink(missing_ok=True)
-        return ToolResult(False, "download stopped: the task was stopped - nothing was saved.")
+        return ToolResult(False, "download stopped: the task was stopped - nothing was saved.",
+                          {"bytes": size, "total": total or None, "cancelled": True})
     except OverflowError:  # no size given by the server: found out while reading
         tmp.unlink(missing_ok=True)
         return _too_large(url, target)
     except Exception as e:  # noqa: BLE001
         tmp.unlink(missing_ok=True)
-        return ToolResult(False, f"download failed: {type(e).__name__}: {str(e)[:200]}")
+        return ToolResult(False, f"download failed: {type(e).__name__}: {str(e)[:200]}",
+                          {"download_failed": True, "bytes": size, "total": total or None})
+    finally:
+        tmp.unlink(missing_ok=True)
     rel = _rel(ctx, target)
     ctx.files_changed.append(rel)
     hint = ""
@@ -225,7 +317,7 @@ async def _download(ctx, url: str, save: str) -> ToolResult:
     elif re.search(r"\.(tar\.gz|tgz|tar\.\w+|tar)$", rel, re.I):
         hint = f" Unpack: `tar -xf {rel}`."
     return ToolResult(True, f"downloaded {url} -> {rel} ({size:,} bytes; a file on disk, not text).{hint}",
-                      {"path": rel, "created": True, "saved": True, "url": url})
+                      {"path": rel, "created": True, "saved": True, "url": url, "bytes": size, "total": total or None})
 
 
 @tool("research", '<tool name="research">question or topic</tool>',
@@ -238,8 +330,9 @@ async def research(ctx, args, body):
         return ToolResult(False, NO_QUERY)
     if msg := await registry._network_gate(ctx, {"tool": "research", "query": q}):
         return ToolResult(False, msg)
-    r = await web.research(q, claimed=read_urls(ctx))
-    parts = [f"Engines: {', '.join(r['engines']) or 'none'}"]
+    states: dict = {}
+    r = await web.research(q, claimed=read_urls(ctx), report=states)
+    parts = [_engine_line(r["engines"], states)]
     parts += [f"## {p['title']}\nURL: {p['url']}\n{p['excerpt']}" for p in r["pages"]]
     if r["blocked"]:
         parts.append("Blocked by site protection (not readable): " + ", ".join(r["blocked"]))

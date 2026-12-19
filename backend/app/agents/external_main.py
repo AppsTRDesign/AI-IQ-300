@@ -110,11 +110,24 @@ async def compress(session: dict, model_id: str) -> dict:
            "native": ad.compacts_itself}
     if not ad.compacts_itself:  # the program's summary is the chat's summary; the next message opens a new session
         summary = text.strip()
-        res["after"] = len(summary) // 4  # the next request starts from this (plus the app's fixed part)
+        # the next request: the program's own fixed part (system prompt, tools) plus this summary
+        fixed, size = int(state.get("fixed") or 0), len(summary) // 4
+        res["after"] = fixed + size
         db.execute("UPDATE sessions SET summary=?, summary_upto=? WHERE id=?", (summary, last["m"], session["id"]))
         sessions.append_summary(session["id"], summary, res)
         _save_state(sdir, {"agent": agent, "id": "", "model": model, "compacted": time.time()})
-        db.execute("UPDATE sessions SET context_used=? WHERE id=?", (res["after"], session["id"]))
+        db.execute("UPDATE sessions SET context_used=?, context_stats=? WHERE id=?", (res["after"], json.dumps(
+            {**({"cli_fixed": fixed} if fixed else {}), "summary": size, "_next_estimate": res["after"]}), session["id"]))
+    else:  # it compacted its own session and reports the new size only with its next answer: the panel says so
+        row = db.query("SELECT context_stats FROM sessions WHERE id=?", (session["id"],))
+        try:
+            stats = json.loads(row[0]["context_stats"] or "{}") if row else {}
+        except ValueError:
+            stats = {}
+        stats.pop("_peak", None)
+        db.execute("UPDATE sessions SET context_stats=? WHERE id=?", (json.dumps({**stats, "_compacted": 1}), session["id"]))
+    from .history import context_changed
+    context_changed(session["id"])
     return res
 
 
@@ -128,11 +141,10 @@ def _env_line() -> str:
     win = os.name == "nt"
     shell = ("Windows PowerShell 5.1 (no && or ||, use ; and if ($?); no bash or cmd syntax)" if win
              else (os.environ.get("SHELL") or "sh").rsplit("/", 1)[-1])
-    have = [n for n in ("python", "node", "npm", "git", "gh", "php", "java", "docker", "wsl") if shutil.which(n)]
     missing = [n for n in ("rg", "grep", "sed", "jq") if not shutil.which(n)]
     search = ("Get-ChildItem -Recurse / Select-String" if win else "find / grep") + " or your own file tools"
     return (f" This computer: {platform.system()} {platform.release()}; shell commands run in {shell} unless your own "
-            f"tool says otherwise. On PATH: {', '.join(have) or 'none of the usual tools'}."
+            "tool says otherwise."
             + (f" Not installed: {', '.join(missing)} - search with {search}." if missing else "")
             + " Stay inside the working folder: do not read or list the app's own folders or other projects. Put "
               "temporary files in .tmp/ inside it. Python longer than one line: write it to a .py file and run that "
@@ -502,6 +514,33 @@ def relink(text: str, root: Path) -> str:
                   if not re.match(r"[a-z][a-z0-9+.-]*:", m.group(1), re.I) else m.group(0), out)
 
 
+def cli_checks(run, lang: str) -> tuple[list[str], list[str]]:
+    """Sorun 32: what the program's own test / build commands measured, read from the events it reported, with the
+    same evidence record the app's own tasks use. Returns (checks whose last run failed, checks whose result the
+    program never reported - Antigravity sends neither output nor exit code: those are not taken as passed)."""
+    from .evidence import Evidence, is_check
+    run.evidence, run.cli_changes = Evidence(), 0
+    unseen: dict[str, str] = {}
+    for s in run.steps:
+        d = s.get("data") or {}
+        if d.get("tool") in ("write_file", "edit_file") and s.get("status") == "done":
+            run.cli_changes += 1
+        cmd = str(d.get("command") or (d.get("args") or {}).get("command") or (d.get("args") or {}).get("CommandLine") or "")
+        if not cmd or not is_check(cmd) or s.get("status") not in ("done", "error"):
+            continue
+        out = str(d.get("output") or s.get("detail") or "")
+        if s["status"] == "done" and not out.strip() and d.get("exit_code") is None:
+            unseen[cmd] = cmd
+            continue
+        unseen.pop(cmd, None)
+        run.evidence.record(cmd, s["status"] == "done", out, run.cli_changes)
+    name = lambda c: " ".join(c.split())[:140]  # noqa: E731
+    return ([ui_text(lang, "ai_cli_check_failed", "`{cmd}`: its last run failed", cmd=name(c.command))
+             for c in run.evidence.open_failures()][:5],
+            [ui_text(lang, "ai_cli_unobserved", "`{cmd}`: could not be verified, the program did not report its result",
+                     cmd=name(c)) for c in unseen][:5])
+
+
 async def _finish(run: Run, ctx: ToolContext, session: dict, root: Path, before: dict, request: str, answer: str,
                   status: str, model_id: str, lang: str) -> tuple[list, dict | None, list]:
     """The end of a task as the app's own loop does it (orchestrator.execute): output and document cards, the change
@@ -584,10 +623,14 @@ def _breakdown(sdir: Path, agent: str, used: int, peak: int, parts: dict, codex_
 
 
 async def _auto_compress(session: dict, model_id: str, lang: str) -> None:
+    from .history import context_changed
+    context_changed(session["id"], busy=True)
     try:
         await compress(session, model_id)  # stores the summary / new size itself; the panel reads it when opened
     except Exception:  # noqa: BLE001 - the next turn tries again
         pass
+    finally:
+        context_changed(session["id"], busy=False)
 
 
 async def execute(run: Run, user_text: str, opts: dict) -> None:
@@ -683,6 +726,10 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         state = _state(sdir)
         resume = state.get("id") if state.get("agent") == agent else ""
         prompt = user_text
+        from . import task_environment
+        selection = await asyncio.to_thread(task_environment.scope, root, user_text)
+        if note := await task_environment.brief(ctx, selection, bridge.names):
+            prompt = f"{note}\nWorking directory: {root}\n\n{prompt}"
         sigs: dict = dict(state) if resume else {}
         if extra := _context(session, ctx.project, root, user_text, not resume, sigs, model_id):
             prompt = f"{extra}\n\n[The user's message]\n{user_text}"
@@ -1000,13 +1047,26 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                          name=external_agents.NAMES[agent], error=turn.error[:1500])
     answer = relink(answer, root)
     timing = _timing(run)
+    from .task_record import end_activity
+    from ..tools.task_proof import gaps
+    failed, unseen = cli_checks(run, lang)
+    if proof := {"PASSED": "yes", "FAILED": "no", "STALE": "stale"}.get(run.evidence.overall(run.cli_changes)):
+        timing["verified"] = proof
+    if unseen:  # said, not counted as a failure: the program did not report how the check ended
+        answer += "\n\n" + ui_text(lang, "ai_unverified_work", "Unverified work") + "\n- " + "\n- ".join(unseen)
+    if missing := gaps(run) + failed:
+        answer += "\n\n" + ui_text(lang, "ai_unverified_work", "Unverified work") + "\n- " + "\n- ".join(missing)
+        if status == "ok":
+            status = "budget"
+    from ..process_manager import manager
+    end_activity(run, ctx, status, manager)
     outputs, changed, docs_made = await _finish(run, ctx, session, root, before, user_text, answer, status, model_id,
                                                 lang)
     try:
         from ..tools import undo
-        undoable = undo.changed_files(sdir, run.id) if status in ("cancelled", "error") else []
+        undoable = undo.offer(sdir, run.id, status)
     except Exception:  # noqa: BLE001
-        undoable = []
+        undoable = {}
     # A finished turn never keeps spinning steps (2026-12-17: Antigravity read its MCP tool files in steps that never
     # got a DONE event, and they spun on after the task - stored that way in the chat). Same rule as the app's loop.
     for s in run.steps:
@@ -1018,14 +1078,14 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                        {"steps": run.steps, "status": status, "model": model_id, "todos": run.todos, "outputs": outputs,
                         **({"factory": True} if run.factory else {}), "resumable": False, "timing": timing, **({"changes": changed} if changed else {}),
                         **({"docs": docs_made} if docs_made else {}),
-                        **({"undo": {"run": run.id, "files": undoable}} if undoable else {}),
+                        **undoable,
                         **({"error": turn.error[:2000]} if status == "error" else {})})
         db.execute("UPDATE sessions SET unread=1 WHERE id=?", (session["id"],))
         sessions.write_meta(session, model=model_id, last_status=status)
     except Exception:  # noqa: BLE001
         pass
     _emit(run, "done", status=status, text=answer, steps=run.steps, context_used=used, todos=run.todos,
-          factory=run.factory, outputs=outputs, timing=timing, changes=changed, resumable=False)
+          factory=run.factory, outputs=outputs, timing=timing, changes=changed, resumable=False, model=model_id)
     RUNS.pop(run.id, None)
     try:
         from .. import notifier

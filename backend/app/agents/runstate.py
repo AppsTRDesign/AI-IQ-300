@@ -141,11 +141,22 @@ class Run:
     def snapshot(self) -> dict:
         return {"run_id": self.id, "session_id": self.session["id"], "text": self.text, "steps": self.steps,
                 "role": self.role, "todos": self.todos, "started": self.started, "chat": self.chat, "factory": self.factory,
-                "approvals": approvals.pending_for(self.id), "seq": bus.last_seq}
+                "approvals": approvals.pending_for(self.id), "seq": bus.last_seq, "budget": getattr(self, "budget", None)}
 
 
 # The timing of recent tasks, for /api/perf (percentiles of first answer, model waits, tools, overhead).
 PERF: deque = deque(maxlen=300)
+
+
+def _spend(run) -> dict:
+    from .task_record import spend
+    return spend(run)
+
+
+def _repeats(tools: list[dict]) -> int:
+    """Tool calls made again with exactly the same arguments in this task."""
+    sigs = [t["sig"] for t in tools if t.get("sig")]
+    return len(sigs) - len(set(sigs))
 
 
 def _timing(run: "Run") -> dict:
@@ -201,6 +212,10 @@ def _timing(run: "Run") -> dict:
                                      "cached": p["turns"][0].get("cached_tokens"),
                                      "fresh": p["turns"][0].get("fresh_tokens"),
                                      "prefill_ms": p["turns"][0].get("prefill_ms")}} if p["turns"] else {}),
+            # Sorun 34: each kind of cost on its own (input = new + cached; reasoning is inside the output)
+            "in_tokens": sum(int(t.get("in_tokens") or 0) for t in p["turns"]) or None,
+            "repeats": _repeats(p["tools"]) or None,
+            "budget": budget if (budget := _spend(run))["cap"] else None,
             "overhead_ms": r(max(0.0, total - model - tools_ms - p["side_ms"] - p.get("retry_ms", 0.0)
                                  - (p.get("approval_ms") or 0.0)))}
 
@@ -222,15 +237,18 @@ def _emit(run: Run, type_: str, **payload) -> None:
 
 def _step(run: Run, kind: str, title: str, status: str = "done", detail: str = "", data: dict | None = None,
           step_id: str | None = None) -> str:
-    if kind == "note" and detail:
+    if kind == "note" and title == "steer":
+        data = {"role": "user", "source": "steer", "received_at": time.time(), **(data or {})}
+    elif kind == "note" and detail:
         # A model that copied the app's own "[Tool actions in this turn ...]" history line into its narration:
         # that line is bookkeeping for the model, never text for the user.
         detail = ACTION_ECHO.sub("\n", detail).strip()
         if not detail:
             return ""
-    if kind == "note" and not step_id and detail and any(
-            x["kind"] == "note" and x["detail"] == detail[:8000] for x in run.steps):
-        return next(x["id"] for x in run.steps if x["kind"] == "note" and x["detail"] == detail[:8000])
+    if kind == "note" and title != "steer" and not step_id and detail:
+        for x in run.steps:
+            if x["kind"] == "note" and x.get("title") != "steer" and x["detail"] == detail[:8000]:
+                return x["id"]
     sid = step_id or uuid.uuid4().hex[:8]
     now = time.time()
     existing = next((s for s in run.steps if s["id"] == sid), None)

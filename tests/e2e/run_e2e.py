@@ -166,7 +166,7 @@ async def main():
         await asyncio.sleep(1.5)
         title = next(s for s in (await c.get(f"{APP}/api/sessions")).json() if s["id"] == sid)
         check("chat title written by the model", title["title"] == "Deneme Sohbeti", title["title"])
-        first = [x for x in mock_log() if x["last"].startswith("merhaba")]
+        first = [x for x in mock_log() if "merhaba" in x["last"]]
         # the working folder's path is counted out: its length depends on the machine's temp folder, not on the prompt
         lean = bool(first) and first[0]["sys_chars"] - len(first[0].get("sys", "").split("Working directory: ", 1)[-1]
                                                           .split("\n", 1)[0]) < 3500
@@ -324,7 +324,7 @@ async def main():
         check("held-answer task finishes", await wait_done(c, sid))
         ans = (await msgs(c, sid))[-1]["content"]
         calls = mock_log()[n0:]
-        check("the app check was sent", any("[App note]" in x["last"] for x in calls),
+        check("the app check was sent", any("[App note" in x["last"] and "were NOT changed" in x["last"] for x in calls),
               " | ".join(x["last"][-160:] for x in calls[1:]))
         check("full answer kept over the short note", "TAM CEVAP" in ans and "sunucu yok" not in ans, ans[:80])
 
@@ -335,6 +335,7 @@ async def main():
         calls = mock_log()[n0:]
         check("model told the file does not exist", any("does NOT exist" in x["last"] or "never written" in x["last"]
                                                         or "is in the project now" in x["last"] or "did not find" in x["last"]
+                                                        or "file was never created" in x["last"]
                                                         for x in calls),
               " | ".join(x["last"][-240:] for x in calls[1:3]))
         last = (await msgs(c, sid))[-1]

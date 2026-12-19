@@ -16,6 +16,7 @@ from app.tools.registry import ToolContext
 class Info:
     def __init__(self, state="running", exit_code=None, tail=("Serving",)):
         self.id, self.pid, self.cwd, self.state, self.exit_code = "p1", 1, ".", state, exit_code
+        self.owner = "r"
         self.tail = list(tail)
         self.done = asyncio.Event()
         if state != "running":

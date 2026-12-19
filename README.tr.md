@@ -34,15 +34,20 @@ https://github.com/user-attachments/assets/da7a9fef-7175-43c6-bd39-2f601a33119f
 
 AI IQ 300 kendi bilgisayarınızda, sade bir sohbet arayüzünün arkasında çalışır. Bir hedef verirsiniz: planlar, dosyaları yazar ve düzenler, komutları çalıştırır, sonucu gerçek bir tarayıcıda test eder ve size raporlar. Araçları, model havuzu ve zaten ödediğiniz kodlama ajanları (Codex, Claude Code, Antigravity) bilgisayardaki diğer bütün yapay zekâ programlarına tek bir MCP adresiyle açıktır. Böylece Codex ya da Claude bir işin parçalarını bir model ekibine dağıtabilir ve yapılan işi denetletebilir.
 
-### 🆕 v1.5.2 ve v1.5.1'de yeni
+### 🆕 v1.5.3'te yeni
+
+**Claude Duet artık bilgisayarınızda çalışabiliyor.** Ayarlar > MCP > AI IQ 300 MCP > Claude Duet ekranında beş adımda bağlayın, Duet dosyalarınızı, komutlarınızı, tarayıcınızı, model havuzunuzu ve kodlama ajanlarınızı AI IQ 300 üzerinden kullansın.
+
+<p align="center"><img src="screenshots/tr-63-claude-duet.png" alt="Beş adımda Claude Duet bağlantısı" width="85%"></p>
 
 | | |
 |---|---|
-| ✂️ | **v1.5.2 · Yalın bilgi araçları:** `system_info`, `hardware_info`, `software_info`, `mobile_info` ve `health_check` `fields` ve `compact` alıyor; program yalnız ihtiyacını istiyor: aynı 14 değer yaklaşık %95 daha az tokenla |
-| 🧠 | **MCP üzerinden model havuzu:** `list_models` her modeli canlı kota ve ölçülen hızıyla gösteriyor, `ask_models` altı parçaya kadar işi aynı anda farklı modellere gönderiyor ve isterseniz mümkün olduğunda bağımsız bir modele denetletiyor, `health_check` şu an neyin çalıştığını söylüyor |
-| 🎯 | **Modeli adıyla seçin:** `ask_model` havuzdaki bir modeli kimliğiyle ya da birkaç kelimesiyle ("nemotron 120b") alıyor, ekip üyeleri de aynı adları kabul ediyor |
-| 📊 | **İş türüne göre performans:** her modelin kaydı kod, test, inceleme, araştırma ve diğer işler için ayrı tutuluyor; uygulamadaki bütün modeller doğru üyeyi seçmek için bunu okuyabiliyor |
-| 🔌 | **Daha akıcı MCP:** Claude Desktop'ın yeni ayar klasörü bulunuyor, Codex bütün araçları listeliyor, kurulum sihirbazı da artık çeviri önermiyor ve kalan süre büyümüyor |
+| 🎼 | **Claude Duet bağlantısı:** uygulama ngrok'u kendisi başlatıyor, her açılışta yeniden bağlanıyor ve Claude için tek bir gizli adres veriyor. Salt okuma, standart veya tam erişim, siz açana kadar kapalı |
+| 🔔 | **Değişiklikleri fark ediyor:** adres 10 dakikada bir denetleniyor, engellenen ya da değişen bağlantı ne yapılacağıyla birlikte bildiriliyor |
+| ✅ | **Yanlış başarı yok:** komutun her adımı kendi sonucunu koruyor, son denetimi başarısız olan cevap doğrulanmadı diye işaretleniyor |
+| 🎚️ | **Görünen görev bütçesi:** uzun görev bir cevapla kapanıyor, sonra bütçeyi artırıp devam ediyor ya da bu hâliyle bitiriyorsunuz |
+| 🔑 | **Her hizmet için MCP girişi:** otomatik girişi olmayan hizmette erişim anahtarı ya da kendi istemci kimliğiniz |
+| 🧹 | **Daha temiz arka plan işleri ve sohbetler:** takılan işler bulunup alt işlemleriyle durduruluyor, sohbet silerken neyin gidip neyin kaldığı yazıyor |
 
 Her sürüm: [CHANGELOG.tr.md](CHANGELOG.tr.md)
 
@@ -51,6 +56,7 @@ Her sürüm: [CHANGELOG.tr.md](CHANGELOG.tr.md)
 | | |
 |---|---|
 | 🔌 **Her yapay zekâ programı için tek MCP sunucusu** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI ve Antigravity tek tıkla 59 araca, model havuzuna ve kodlama ajanlarına kavuşuyor |
+| 🎼 **Claude Duet bilgisayarınızda** | Duet aynı araçlara tek bir gizli https adresinden, seçtiğiniz erişim düzeyiyle ulaşır |
 | 🤝 **Sohbet botu değil, ekip** | Bir işin parçaları farklı modellerde aynı anda çalışıyor, mümkün olduğunda bağımsız bir model denetliyor, aşamalı ekipler sonuçları aktarıyor, Çoklu ajan modu bulut modellerini kodlama ajanlarınızla birleştiriyor |
 | 🏠 **Önce yerel** | Ollama, LM Studio ve llama.cpp kendi donanımınızda; telemetri yok, anahtarlar diskte şifreli; istediğinizde 31 bulut sağlayıcı |
 | 🛠️ **Gerçek iş, doğrulanmış** | Dosyalar yerinde yazılıp düzenleniyor, komutlar ve uzun işler çalışıyor, gerçek bir tarayıcı sayfaları denetliyor; istenen dosya yokken "bitti" denmiyor |
@@ -70,6 +76,7 @@ flowchart LR
   U(["Siz, AI IQ 300 sohbetinde"])
   You -- "MCP · tek adres · tek token" --> S["AI IQ 300"]
   U --> S
+  D["Claude Duet"] -- "gizli https adresi" --> S
   S --> T["59 araç<br/>dosyalar · komutlar · web · tarayıcı<br/>belgeler · medya · hafıza"]
   S --> P["Bulut model havuzu<br/>paralel parçalar · denetim · kota"]
   S --> L["Yerel modeller<br/>Ollama · LM Studio · llama.cpp"]

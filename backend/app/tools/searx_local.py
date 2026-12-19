@@ -316,7 +316,7 @@ def save_url() -> None:
 _STARTING: asyncio.Task | None = None
 
 
-async def ensure(wait: float = 25) -> bool:
+async def ensure(wait: float = 25, open_desktop: bool = False) -> bool:
     """Up again if it is ours and down: the WSL service is started (and the distro kept up), a stopped container
     started. Shared by concurrent searches; False when it is not installed here or did not come up in time."""
     global _STARTING
@@ -326,7 +326,7 @@ async def ensure(wait: float = 25) -> bool:
     if st.get("backend") not in ("wsl", "docker"):
         return False
     if _STARTING is None or _STARTING.done():
-        _STARTING = asyncio.create_task(_start(st))
+        _STARTING = asyncio.create_task(_start({**st, "open_desktop": open_desktop}))
     try:
         await asyncio.wait_for(asyncio.shield(_STARTING), 30)
     except (asyncio.TimeoutError, Exception):  # noqa: BLE001 - reported as "not answering" by the caller
@@ -347,7 +347,11 @@ async def _start(st: dict) -> None:
     global _PROC
     if st["backend"] == "docker":
         exe = docker_exe()
-        if exe and (docker_up(exe) or await asyncio.to_thread(start_docker_desktop)):
+        # In a thread: `docker info` takes up to 20 s while Docker Desktop is closed or starting, and it ran on the event
+        # loop - every other search, MCP call and page of the app stood still meanwhile. Docker Desktop itself is only
+        # opened at the app's start or from Settings: a search never opens a program the user has closed (Sorun 62).
+        if exe and (await asyncio.to_thread(docker_up, exe)
+                    or (st.get("open_desktop") and await asyncio.to_thread(start_docker_desktop))):
             await _run([exe, "start", DOCKER_NAME], 120)
         return
     from . import wsl
@@ -570,6 +574,6 @@ async def warm() -> None:
         cfg = load_settings().get("search", {})
         # switched off in Settings > Web research: not started (2026-12-15 audit: it was started anyway)
         if local_url(cfg.get("searxng_url", "")) and "searxng" not in (cfg.get("disabled") or []) and load().get("backend"):
-            await ensure(wait=60)
+            await ensure(wait=60, open_desktop=True)
     except Exception:  # noqa: BLE001 - research falls back to the other engines
         pass

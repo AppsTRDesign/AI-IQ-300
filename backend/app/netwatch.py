@@ -148,6 +148,8 @@ async def wait_online(cancel: asyncio.Event | None = None, limit: float | None =
 
 
 def looks_like_network(err: object) -> bool:
+    if re.search(r"(?i)\b(?:http(?:/\d(?:\.\d)?)?|status code|response code)\D{0,8}[45]\d\d\b", str(err)):
+        return False
     return bool(NET_ERROR.search(str(err or "")))
 
 

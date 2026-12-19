@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 
 from .. import sessions
+from ..config import mask
 
 DIR = "traces"
 KEEP = 30
@@ -31,6 +32,7 @@ def _dir(session_id: str, create: bool = False) -> Path:
 
 def _short(v):
     if isinstance(v, str):
+        v = mask(v)
         return v if len(v) <= _ARG_CHARS else v[:_ARG_CHARS] + f"…(+{len(v) - _ARG_CHARS})"
     if isinstance(v, (int, float, bool)) or v is None:
         return v
@@ -64,7 +66,7 @@ def events(steps: list[dict], perf: dict | None) -> list[dict]:
         out.append({"type": "turn", "i": i + 1, **{k: (round(t[k]) if isinstance(t.get(k), float) else t.get(k))
                                                    for k in ("wait_ms", "total_ms", "in_tokens", "out_tokens", "tps", "provider_gen_ms", "prefill_ms", "load_ms", "sig",
                                                              "cached_tokens", "fresh_tokens", "cache", "think_off",
-                                                             "routed")
+                                                             "routed", "tool_offer")
                                                    if k in t}})
     for s in sorted(steps or [], key=lambda s: s.get("t0") or s.get("ts") or 0):
         d = s.get("data") or {}
@@ -77,7 +79,7 @@ def events(steps: list[dict], perf: dict | None) -> list[dict]:
                 ev["args"] = {k: _short(v) for k, v in list(args.items())[:8]}
             if d.get("command"):
                 ev["command"] = _short(d["command"])
-            if d["tool"] in ("run", "start") and (o := str(d.get("output") or "").strip()):
+            if d["tool"] in ("run", "start") and (o := mask(str(d.get("output") or "").strip())):
                 # F13 (benchmark 2026-12-10): what a command printed, head and tail - a false "all tests pass" could
                 # only be explained from workspace zips before
                 ev["out_head"] = o[:_ARG_CHARS]
@@ -89,10 +91,11 @@ def events(steps: list[dict], perf: dict | None) -> list[dict]:
                 ev["timing"] = d["timing"]  # make_doc: approval wait / render / read-back check
         if s.get("kind") in ("retry", "fallback", "debug", "budget") and s.get("detail"):
             ev["detail"] = _short(str(s["detail"]))
-        if err := _first_error(s):
+        if err := mask(_first_error(s)):
             ev["error"] = err
             if d.get("received"):
-                ev["received"] = d["received"]
+                ev["received"] = {k: mask(v) if isinstance(v, str) else v for k, v in d["received"].items()} \
+                    if isinstance(d["received"], dict) else d["received"]
         out.append(ev)
     return out
 

@@ -35,6 +35,7 @@ Run the commands in PowerShell. [winget](https://learn.microsoft.com/windows/pac
 | LM Studio | [lmstudio.ai](https://lmstudio.ai/) | `winget install ElementLabs.LMStudio` |
 | PHP 8.2+ | [windows.php.net/download](https://windows.php.net/download/) — unzip and add the folder to PATH | — |
 | Docker Desktop | [docs.docker.com/desktop/setup/install/windows-install](https://docs.docker.com/desktop/setup/install/windows-install/) | `winget install Docker.DockerDesktop` |
+| ngrok (for the Claude Duet connection) | [ngrok.com/download](https://ngrok.com/download) | `winget install Ngrok.Ngrok` |
 
 After installing, reopen the terminal and check the versions:
 
@@ -142,7 +143,7 @@ With the zip, the scripts below do the same:
 
 1. **Welcome:** the install folder, free disk, NVIDIA GPU and internet connection.
 2. **Required tools:** Python 3.12, Git, GitHub CLI and Node.js + npm; the ones already here are skipped, the rest are installed (winget on Windows, Homebrew on macOS, apt / dnf / pacman / zypper on Linux).
-3. **Features:** a preset (Chat, Developer, Creator, Everything) or your own choice, grouped: **Media** (ffmpeg), **Local servers and search** (Windows PHP, the PHP / MySQL test server in WSL2, the SearXNG search engine, Docker Desktop), **Mobile development** (Android SDK + JDK 21 + Gradle, emulator, Maestro, the JDK registered with the system), **Voices** (local voices and each Turkish voice pack) and **Tools and agents** (llama.cpp, the coding agents). Each one says what it is for, its download size and whether it is already installed.
+3. **Features:** a preset (Chat, Developer, Creator, Everything) or your own choice, grouped: **Media** (ffmpeg), **Local servers and search** (Windows PHP, the PHP / MySQL test server in WSL2, the SearXNG search engine, Docker Desktop), **Mobile development** (Android SDK + JDK 21 + Gradle, emulator, Maestro, the JDK registered with the system), **Voices** (local voices and each Turkish voice pack) and **Tools and agents** (llama.cpp, ngrok for Claude Duet on Windows, the coding agents). Each one says what it is for, its download size and whether it is already installed.
 4. **Summary:** total download, disk needed, estimated time; a warning when the disk is too small or a module needs admin rights.
 5. **Install:** downloaded / total, speed and time left from the bytes the computer really receives, each step with its own bar, and the details log.
 6. **Finish:** what worked, what gave a warning, first steps and a button that starts AI IQ 300.

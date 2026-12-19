@@ -1410,7 +1410,7 @@ function SearxPanel() {
       const r = await fn();
       setD((x) => ({ ...x, ...r }));
       if (name === "save") { setDraft(SX_EMPTY); useStore.getState().notify(t("sx_saved"), "ok"); }
-    } catch (e) { useStore.getState().notify(errorText(t, e), "error"); }
+    } catch (e) { useStore.getState().notify(e.message, "error"); }
     setBusy("");
   };
   const job = d.job || {};
@@ -2399,11 +2399,35 @@ function AgentLogin({ agent, d, apiKey, onChange }) {
         </div>
       )}
       {result && (
-        <Modal title={d.name} onClose={() => setResult(null)} footer={<Button variant="primary" onClick={() => setResult(null)}>{t("close")}</Button>}>
-          <iframe title={d.name} src={resultUrl(result.ok)} className="h-[420px] w-full rounded-xl border-0" />
-        </Modal>
+        <SignInResult name={d.name} ok={result.ok} onClose={() => setResult(null)} />
       )}
     </div>
+  );
+}
+
+// How a program's sign-in ended, in the app's own window: a success closes by itself, a failure stays. (The page made
+// for a browser tab used to be framed here: its "close tab" button and countdown can do nothing inside a frame.)
+function SignInResult({ name, ok, onClose }) {
+  const t = useT();
+  const [left, setLeft] = useState(4);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (!ok) return undefined;
+    const h = setInterval(() => setLeft((n) => n - 1), 1000);
+    return () => clearInterval(h);
+  }, [ok]);
+  useEffect(() => { if (ok && left <= 0) close.current(); }, [ok, left]);
+  const Icon = ok ? Check : X;
+  return (
+    <Modal title={name} width="max-w-md" onClose={onClose} footer={<Button variant="primary" onClick={onClose}>{t("close")}</Button>}>
+      <div className="flex flex-col items-center gap-1.5 py-4 text-center">
+        <span className={`mb-2 grid h-14 w-14 place-items-center rounded-full ${ok ? "bg-ok/15 text-ok" : "bg-danger/15 text-danger"}`}><Icon size={28} /></span>
+        <div className="text-lg font-semibold">{t(ok ? "auth_ok_title" : "auth_fail_title")}</div>
+        <p className="text-[13px] text-muted">{t(ok ? "auth_agent_ok" : "auth_agent_fail", { name })}</p>
+        {ok && <p className="mt-2 text-[12px] tabular-nums text-subtle">{t("auth_window_close_in", { s: Math.max(0, left) })}</p>}
+      </div>
+    </Modal>
   );
 }
 
@@ -2424,6 +2448,10 @@ function ModelStats() {
     { key: "fail", label: t("ms_fail"), value: (v) => (v.tasks ? t("ms_pct", { n: v.fail_pct }) : "–"), cls: (v) => pctCls(v.fail_pct, 15, 40) },
     { key: "partial", label: t("ms_partial"), hint: t("ms_partial_hint"), value: (v) => (v.tasks ? t("ms_pct", { n: v.partial_pct || 0 }) : "–"),
       cls: (v) => (v.partial_pct ? pctCls(v.partial_pct, 15, 40) : "text-subtle") },
+    { key: "median", label: t("ms_median"), hint: t("ms_median_hint"), value: (v) => fmtMs(v.median_ms) },
+    { key: "tokok", label: t("ms_tok_ok"), hint: t("ms_tok_ok_hint"), value: (v) => (v.tokens_per_verified ? formatTokens(v.tokens_per_verified) : "–") },
+    { key: "stages", label: t("ms_stages"), hint: t("ms_stages_hint"), value: (v) => ["new", "repair", "verify"].map((k) => {
+      const g = v.stages?.[k]; return g?.n ? `${g.ok}/${g.n}` : "–"; }).join(" · ") },
     { key: "first", label: t("ms_first"), value: (v) => fmtMs(v.first_ms) },
     { key: "turn", label: t("ms_turn"), value: (v) => fmtMs(v.turn_ms) },
     { key: "read", label: t("ms_read"), hint: t("ms_read_hint"), value: (v) => fmtMs(v.read_ms_per_1k) },

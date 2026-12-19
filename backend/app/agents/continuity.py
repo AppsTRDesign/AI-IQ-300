@@ -59,6 +59,7 @@ def _team_board(run: "Run") -> list[dict]:
             if c.get("title"):
                 out[c["title"]] = {"title": c["title"], "task": c.get("task", ""), "state": c.get("state"),
                                    "model": c.get("model"), "stage": c.get("stage", 1), "files": c.get("files") or [],
+                                   "file_versions": c.get("file_versions", {}),
                                    "report": (c.get("report") or "")[:1500], "steps": c.get("steps", 0)}
     return list(out.values())
 
@@ -74,12 +75,25 @@ def _checkpoint(run: "Run", messages: list[dict], first: int, request: str, stat
                  "team": _team_board(run),
                  "calls": (run.carried_calls + run.done_calls + _calls_done(messages, first))[-150:],
                  "results": _results_kept(run.carried_results, messages, first),
-                 "files": files[-80:],
+                 "files": list(dict.fromkeys([*getattr(run, "prior_files", []), *files,
+                                              *getattr(run, "progress_files", [])]))[-80:],
+                 "receipts": getattr(run, "receipts", {}),
+                 "proofs": getattr(run, "proofs", {}),
+                 "scratch": getattr(getattr(run, "live_ctx", None), "scratch", None),
                  "steps": [{k: s.get(k) for k in ("id", "kind", "title", "status", "ts")} | {
                      "detail": (s.get("detail") or "")[:400], "data": {k: v for k, v in (s.get("data") or {}).items()
                                                                         if isinstance(v, (str, int, float, bool))}}
                            for s in run.steps if s["kind"] not in ("thinking", "prepare")][-80:]}
-        tmp = f.with_suffix(".tmp")
+        if getattr(run, "token_cap", 0):  # Sorun 39: a continued task goes on from what this part used
+            from .task_record import spend
+            state["spend"] = spend(run)
+            state["budget_stop"] = (run.end or {}).get("limit") == "tokens"
+        from . import handoff
+        state["attempts"] = handoff.attempts(run.steps, getattr(run, "prior_attempts", []))
+        if ctx := getattr(run, "live_ctx", None):
+            state["local_origin"] = getattr(ctx, "local_origin", False)
+            state["file_versions"] = handoff.snapshot(ctx, state["files"])
+        tmp = f.with_suffix(f".{run.id}.tmp")
         tmp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
         tmp.replace(f)  # atomic: a power cut never leaves half a file
     except (OSError, ValueError, TypeError):
@@ -653,13 +667,27 @@ def _load_checkpoint(session_id: str) -> dict | None:
         return None
 
 
-def resumable_checkpoint(session_id: str, user_msg_id: int | None) -> dict | None:
-    """A checkpoint can resume only the user request it was saved for."""
+def resumable_checkpoint(session_id: str, before_id: int | None = None) -> dict | None:
+    """The chat's unfinished task, if no newer request came after it. Sorun 40 (2026-12-19): messages sent while a
+    task runs (steer) are stored as user messages too; comparing with the newest user message made every task that
+    got one mid-run unresumable (409 no_checkpoint, shown as "could not send" and a locked chat). Only a new request
+    of the user (not a steer) replaces the checkpoint. before_id: look only at messages older than this one (the
+    "continue" message of the task that resumes)."""
     state = _load_checkpoint(session_id)
-    if (user_msg_id is not None and isinstance(state, dict) and state.get("user_msg_id") == user_msg_id
-            and state.get("status") != "ok" and state.get("request")):
-        return state
-    return None
+    if not (isinstance(state, dict) and state.get("status") != "ok" and state.get("request")
+            and state.get("user_msg_id")):
+        return None
+    rows = db.query("SELECT meta FROM messages WHERE session_id=? AND role='user' AND id>?"
+                    + (" AND id<?" if before_id else ""),
+                    (session_id, state["user_msg_id"], *((before_id,) if before_id else ())))
+    for r in rows:
+        try:
+            meta = json.loads(r["meta"] or "{}")
+        except ValueError:
+            meta = {}
+        if not (meta.get("steer") or meta.get("app_event")):  # Sorun 40: the app's own notices are no new request
+            return None
+    return state
 
 
 def _drop_checkpoint(session_id: str) -> None:
@@ -679,6 +707,11 @@ def resume_note(state: dict) -> str:
                   "with todo done=[n] instead of doing it again; then continue with the first item really open.)")
     calls = "\n".join(f"- {c}" for c in (state.get("calls") or [])[-60:])
     files = ", ".join(state.get("files") or [])
+    progress = [f"{p['stage']}={p['state']}" for p in (state.get("proofs") or {}).values()]
+    if progress:
+        calls += "\nRecorded checks (rerun changed inputs): " + ", ".join(progress[-20:])
+    if any(r.get("pending") for r in (state.get("receipts") or {}).values()):
+        calls += "\nUnconfirmed remote action. Verify its status before any retry."
     team_done = [c for c in state.get("team") or [] if c.get("state") == "done"]
     team = ("Team parts already FINISHED (never start them again; a new team call skips them by itself): " + "; ".join(
         f"{c['title']} ({c.get('model') or '?'}; files: {', '.join(c.get('files') or []) or '-'})" for c in team_done)
@@ -763,15 +796,13 @@ def _short_desc(item: dict, n: int) -> str:
 
 
 def _handover(run: "Run") -> str:
-    """HANDOVER plus the to-do list as the app keeps it: the new model saw the old list only somewhere far up (or
-    shortened), did not update it and did the whole job again from item 1."""
-    if not run.todos:
+    from . import handoff
+    ctx = getattr(run, "live_ctx", None)
+    if ctx is None:
         return HANDOVER
-    cur = next((i for i, t in enumerate(run.todos, 1) if t.get("status") == "in_progress"), None) or \
-        next((i for i, t in enumerate(run.todos, 1) if t.get("status") != "completed"), None)
-    return (HANDOVER[:-1] + f" The to-do list (exact, kept by the app): {todo_board(run)}. Items marked [x] are DONE - "
-            "do not redo them. " + (f"Continue with item {cur}; when it is finished: todo advance=true." if cur else
-                                    "Every item is done: check the result once and give the final answer.") + "]")
+    files = list(dict.fromkeys([*getattr(run, "prior_files", []), *ctx.files_changed]))
+    return handoff.brief(ctx, {"files": files, "todos": run.todos, "proofs": getattr(run, "proofs", {}),
+                               "attempts": handoff.attempts(run.steps, getattr(run, "prior_attempts", []))})
 
 
 SPLIT_HINT_HEAD = ("[App note: your previous tool call was cut off or the connection dropped while you were writing it, so "

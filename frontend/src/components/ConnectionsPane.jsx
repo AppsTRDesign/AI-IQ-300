@@ -166,7 +166,7 @@ function GitHubRepos() {
       const x = await api.post("/api/connections/github/remove", { project_id: r.project_id, delete_files: files });
       if (useStore.getState().projectId === r.project_id) useStore.setState({ projectId: null, scope: "all" });
       useStore.setState({ projects: await api.get("/api/projects") });
-      st.notify(t(x.deleted_files ? "conn_repo_removed_files" : "conn_repo_removed", { name: r.full_name }), "ok");
+      st.notify(t(x.deleted_files && !x.left ? "conn_repo_removed_files" : "conn_repo_removed", { name: r.full_name }), "ok");
       window.dispatchEvent(new Event("aiiq-git-projects"));
       mark(r.full_name, null); setRemoving("");
     } catch (e) { setErr(e.message); }
@@ -371,7 +371,7 @@ export function GoogleCard({ s, reload, cb }) {
   // back in the app with nothing finished) or Cancel - the button is free again at once, never locked for minutes.
   const connect = async () => {
     setErr(""); setBusy(true);
-    const w = openAuthTab();
+    const w = openAuthTab("about:blank", t("mcpx_signin_opening"));
     try {
       const { url } = await api.post("/api/connections/google", { services: svc });
       const tab = sendAuthTab(w, url);

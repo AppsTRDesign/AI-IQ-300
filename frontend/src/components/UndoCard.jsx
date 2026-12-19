@@ -11,7 +11,7 @@ export default function UndoCard({ undo }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(undo.done || null);
-  const files = undo.files || [];
+  const files = undo.files || [], outside = undo.outside || [];
   if (!files.length) return null;
 
   const run = async () => {
@@ -49,10 +49,16 @@ export default function UndoCard({ undo }) {
       </div>
     );
   }
-  return (
+  return (<>
+    {outside.length > 0 && ( // Sorun 44: files outside the working folder are named, also after a finished task
+      <div className="mt-2 rounded-xl border border-line bg-elev px-3 py-2 text-[12.5px]">
+        <div className="text-muted">{t("undo_outside", { n: outside.length })}</div>
+        <ul className="mt-1 space-y-0.5 font-mono text-[11.5px]">{outside.slice(0, 8).map((p) => <li key={p} className="break-all">{p}</li>)}</ul>
+      </div>
+    )}
     <button onClick={run} disabled={busy} title={t("undo_task_hint")}
       className="mt-2 me-2 inline-flex items-center gap-1.5 rounded-xl border border-line bg-elev px-3 py-1.5 text-[13px] font-medium hover:border-accent hover:text-accent disabled:opacity-60">
       {busy ? <Loader2 size={13} className="animate-spin" /> : <Undo2 size={13} />} {t("undo_task_button", { n: files.length })}
     </button>
-  );
+  </>);
 }

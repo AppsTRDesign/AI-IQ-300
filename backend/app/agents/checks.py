@@ -843,6 +843,29 @@ PLACEHOLDER = re.compile(r"<[^<>\s/=\"']{1,60}\.[A-Za-z0-9]{1,8}>|\[[^\[\]\s]{1,
                          r"|\{[^{}\s]{1,60}\.[A-Za-z0-9]{1,8}\}")  # <file.csv>, [file.csv], {file.csv}
 
 
+# A full path with spaces (C:/Users/Onur GamePC/x.js), and a place in a file ("extension.js:12:3").
+_WIN_PATH = re.compile(r"""(?:file:/{2,3})?[A-Za-z](?::|%3A)[\\/](?:[^\\/:*?"'<>|`\r\n]+[\\/])*"""
+                       r"""(?:[^\\/:*?"'<>|`\r\n]*?\.\w{1,8}(?![\w.])|[^\s"'`<>|]*)""")
+_NIX_PATH = re.compile(r"(?:file://)?(?<![\w.:/])/(?:home|Users|usr|opt|tmp|var|etc|mnt|root|Applications)/[^\s\"'`<>|]+")
+_AT_LINE = re.compile(r"[\w./\\%-]+\.\w{1,8}:\d+(?::\d+)?")
+
+
+def own_paths(text: str, root: Path) -> str:
+    """Sorun 42 (2026-12-19): text with the paths that are no promise taken out. Paths from a pasted VS Code log were
+    cut at their spaces ("Microsoft VS Code/x.html" -> "Code/x.html") and the model was told to create them. A full
+    path inside the task folder becomes its relative path; one outside it is never asked for."""
+    from urllib.parse import unquote
+    base = Path(root).resolve()
+
+    def one(m):
+        raw = re.sub(r"^file:/{2,3}(?=[A-Za-z]:)|^file://", "", unquote(m.group(0))).strip()
+        try:
+            return " " + Path(raw).resolve().relative_to(base).as_posix() + " "
+        except (OSError, ValueError):
+            return " "
+    return _AT_LINE.sub(" ", _NIX_PATH.sub(one, _WIN_PATH.sub(one, text or "")))
+
+
 def missing_deliverables(request: str, answer: str, root: Path, since: float) -> list[str]:
     """What the answer presents as produced but is not on disk: a requested file kind no file of this task has, and
     output files the answer names that do not exist. Empty for questions and how-to answers."""
@@ -862,7 +885,8 @@ def missing_deliverables(request: str, answer: str, root: Path, since: float) ->
     url_rx = r"(?:https?://|\b(?:\d{1,3}\.){3}\d{1,3}:?\d*/|\blocalhost:\d+/)\S+"
     from_urls = {Path(re.sub(r"[?#].*", "", u)).name for u in re.findall(url_rx, request + "\n" + answer)}
     request = re.sub(url_rx, " ", request)
-    prose = re.sub(url_rx, " ", FENCE.sub(" ", PLACEHOLDER.sub(" ", answer)))
+    request = own_paths(request, root)
+    prose = own_paths(re.sub(url_rx, " ", FENCE.sub(" ", PLACEHOLDER.sub(" ", answer))), root)
     prose = re.sub(r"\b\d{2,5}/\S+", " ", prose)  # a URL's path written without its host (25888/site/x.html)
     # A command shown in `code` (usage: `python export.py source.json target.csv`) names arguments, not files the
     # answer says it made: without brackets the placeholder was a "missing" file and a correct task ended as not

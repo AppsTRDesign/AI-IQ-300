@@ -12,7 +12,7 @@ from html import escape
 
 from .config import LANG_DIR, load_settings
 
-_KEYS = ("auth_ok_title", "auth_fail_title", "auth_close_in", "auth_close", "auth_back", "auth_details", "auth_footer")
+_KEYS = ("auth_ok_title", "auth_fail_title", "auth_close_in", "auth_close", "auth_close_self", "auth_details", "auth_footer")
 
 
 def _texts(lang: str) -> dict:
@@ -67,9 +67,12 @@ background:transparent;color:var(--ink)}}.primary{{background:var(--accent);bord
 <div class="head"><span class="logo">IQ</span>AI IQ 300<span class="svc">{escape(service)}</span></div>
 <div class="body"><div class="mark"><svg viewBox="0 0 24 24">{icon}</svg></div>
 <h1>{escape(title)}</h1><p>{escape(message)}</p>{timer}{box}
-<div class="acts"><a class="primary" href="/">{escape(t.get("auth_back", ""))}</a>
-<button type="button" onclick="window.close()">{escape(t.get("auth_close", ""))}</button></div></div>
+<div class="acts"><button type="button" class="primary" onclick="shut()">{escape(t.get("auth_close", ""))}</button></div>
+<p class="timer" id="self" hidden>{escape(t.get("auth_close_self", ""))}</p></div>
 <div class="foot">{escape(t.get("auth_footer", ""))}</div></main>
-<script>const e=document.getElementById("timer");if(e){{let s=+e.dataset.s;const b=e.querySelector("b");
-const i=setInterval(()=>{{s--;if(b)b.textContent=s;if(s<=0){{clearInterval(i);window.close();}}}},1000);}}</script>
+<script>/* a browser closes only tabs a page opened: where it refuses, the page says so instead of doing nothing */
+function shut(){{window.close();setTimeout(()=>{{const t=document.getElementById("timer");if(t)t.hidden=true;
+document.getElementById("self").hidden=false;}},400);}}
+const e=document.getElementById("timer");if(e){{let s=+e.dataset.s;const b=e.querySelector("b");
+const i=setInterval(()=>{{s--;if(b)b.textContent=s;if(s<=0){{clearInterval(i);shut();}}}},1000);}}</script>
 </body></html>"""

@@ -457,6 +457,7 @@ def installed_modules(I, info: dict, names: list[str]) -> set[str]:  # noqa: N80
     for key, ok in (("core", info.get("core")), ("php", info.get("php")), ("wsl", w.get("ready")),
                     ("searxng", info.get("searxng")), ("docker", info.get("docker")), ("java.env", info.get("java_env")),
                     ("voices", info.get("voices")), ("llamacpp", info.get("llamacpp")), ("ffmpeg", info.get("ffmpeg")),
+                    ("ngrok", info.get("ngrok")),
                     ("mobile.sdk", mob.get("sdk_found") and mob.get("jdk")), ("mobile.emulator", mob.get("images")),
                     ("mobile.maestro", mob.get("maestro"))):
         if ok:

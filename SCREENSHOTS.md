@@ -2,6 +2,12 @@
 
 Every screen of the app, light and dark, desktop and phone. Back to the [README](README.md) · [Türkçe](SCREENSHOTS.tr.md)
 
+## New in v1.5.3: Claude Duet
+
+| **Claude Duet: five steps let Duet use this computer through AI IQ 300** |
+|---|
+| ![Claude Duet](screenshots/en-63-claude-duet.png) |
+
 ## New in v1.5: multi-agent and the MCP server
 
 | **AI IQ 300 as an MCP server: Codex, Claude, Cursor and others use its 59 tools** | **The same screen in dark mode** |

@@ -6,6 +6,7 @@ import {
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
 import { Button, Toggle, inputCls } from "./ui";
+import DuetPanel from "./DuetPanel";
 
 // Settings > MCP > AI IQ 300 MCP: this app as an MCP server for the other AI programs on this computer
 // (backend/app/mcp_server.py, mcp_clients.py). Overview (connection, access, folder), Programs (one-click add / remove
@@ -439,7 +440,7 @@ export default function McpServerPanel() {
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="inline-flex rounded-xl bg-hover p-1" role="tablist">
-          {["overview", "clients", "tools", "activity"].map((k) => (
+          {["overview", "clients", "duet", "tools", "activity"].map((k) => (
             <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
               className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] transition ${tab === k ? "bg-elev font-medium shadow-sm" : "text-muted hover:text-fg"}`}>
               {t(`mcps_sub_${k}`)}
@@ -452,6 +453,7 @@ export default function McpServerPanel() {
 
       {tab === "overview" && <Overview info={info} save={save} busy={busy} setBusy={setBusy} notify={notify} />}
       {tab === "clients" && <Programs info={info} act={act} busy={busy} />}
+      {tab === "duet" && <DuetPanel />}
       {tab === "tools" && <Tools info={info} />}
       {tab === "activity" && <ActivityView info={info} />}
     </div>

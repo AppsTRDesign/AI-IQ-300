@@ -796,6 +796,7 @@ def native_specs(request: str = "") -> list[dict]:
     return (first + rest)[:NATIVE_MAX]
 
 def _first_sentence(text: str, cap: int) -> str:
+    text = re.sub(r"(?m)^\s*#{1,6}\s.*$", "", text or "")  # a Markdown title is not the first sentence
     text = " ".join((text or "").split())
     return re.split(r"(?<=[.!?])\s", text, maxsplit=1)[0][:cap]
 
@@ -907,6 +908,10 @@ async def _get_json(c, url: str) -> dict:
     return {}
 
 
+class NoBrowserSignIn(MCPError):
+    """The service's sign-in page is not open to this app: an API key is the way in."""
+
+
 async def oauth_start(sid: str, redirect_uri: str) -> str:
     """The browser URL that signs the user in to an HTTP MCP server (MCP authorization spec)."""
     import base64
@@ -955,14 +960,17 @@ async def oauth_start(sid: str, redirect_uri: str) -> str:
             if meta.get("authorization_endpoint"):
                 break
         if not meta.get("authorization_endpoint"):
-            raise MCPError("this server offers no browser sign-in: add its API key as a header "
+            raise NoBrowserSignIn("this server offers no browser sign-in: add its API key as a header "
                            "(Authorization: Bearer <key>) with the edit button")
         saved = oauth_data(sid)
         client_id, client_secret = saved.get("client_id"), saved.get("client_secret")
         issuer = meta.get("issuer", base)
-        if not client_id or saved.get("redirect_uri") != redirect_uri or saved.get("issuer") != issuer:
+        if client_id and saved.get("own_client"):
+            pass  # the user registered this app at the service: their client ID goes with any address and issuer
+        elif not client_id or saved.get("redirect_uri") != redirect_uri or saved.get("issuer") != issuer:
             if not meta.get("registration_endpoint"):
-                raise MCPError("this server does not let apps register themselves: add its API key as a header "
+                # ngrok (2026-12-19): only programs it already knows may use its sign-in page
+                raise NoBrowserSignIn("this server does not let apps register themselves: add its API key as a header "
                                "(Authorization: Bearer <key>) with the edit button")
             body = {"client_name": "AI IQ 300", "redirect_uris": [redirect_uri],
                     "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"],
@@ -983,7 +991,7 @@ async def oauth_start(sid: str, redirect_uri: str) -> str:
         _OAUTH_PENDING.pop(k, None)
     _OAUTH_PENDING[state] = {"sid": sid, "verifier": verifier, "client_id": client_id, "client_secret": client_secret,
                              "token_endpoint": meta["token_endpoint"], "redirect_uri": redirect_uri, "resource": resource,
-                             "issuer": issuer, "at": time.time()}
+                             "issuer": issuer, "own_client": bool(saved.get("own_client")), "at": time.time()}
     params = {"response_type": "code", "client_id": client_id, "redirect_uri": redirect_uri, "state": state,
               "code_challenge": challenge, "code_challenge_method": "S256", "resource": resource}
     if scope:
@@ -1024,7 +1032,7 @@ async def oauth_finish(state: str, code: str) -> str:
     except MCPError as e:
         _oauth_mark(flow["sid"], "error", str(e))
         raise
-    keep = {k: flow[k] for k in ("client_id", "client_secret", "redirect_uri", "token_endpoint", "resource", "issuer")}
+    keep = {k: flow[k] for k in ("client_id", "client_secret", "redirect_uri", "token_endpoint", "resource", "issuer", "own_client")}
     _oauth_save(flow["sid"], {**keep, **tok})
     _oauth_mark(flow["sid"], "done")
     return flow["sid"]
@@ -1047,8 +1055,28 @@ async def bearer(sid: str, force: bool = False) -> str | None:
 
 def oauth_signout(sid: str) -> None:
     d = oauth_data(sid)
-    keep = {k: d[k] for k in ("client_id", "client_secret", "redirect_uri", "issuer") if d.get(k)}
+    keep = {k: d[k] for k in ("client_id", "client_secret", "redirect_uri", "issuer", "own_client") if d.get(k)}
     _oauth_save(sid, keep or None)
+
+
+def set_credentials(sid: str, header: str = "", key: str = "", client_id: str = "", client_secret: str = "") -> None:
+    """The ways in when a service does not register apps by itself: its API key as a header (the other headers stay),
+    or the ID of an app the user registered there, which the browser sign-in then uses."""
+    from .config import set_secret
+    if key.strip():
+        header, key = header.strip() or "Authorization", key.strip()
+        if header.lower() == "authorization" and " " not in key:
+            key = f"Bearer {key}"
+        sec = secret_parts(sid)
+        kept = {k: v for k, v in (sec.get("headers") or {}).items() if k.lower() != header.lower()}
+        set_secret(f"mcp_{sid}", json.dumps({**sec, "headers": {**kept, header: key}}))
+    else:
+        oauth_cancel(sid)
+        # an old key would be sent instead of the sign-in's token (_auth_headers)
+        sec = secret_parts(sid)
+        sec["headers"] = {k: v for k, v in (sec.get("headers") or {}).items() if k.lower() != "authorization"}
+        set_secret(f"mcp_{sid}", json.dumps(sec) if sec.get("env") or sec["headers"] else None)
+        _oauth_save(sid, {"client_id": client_id.strip(), "client_secret": client_secret.strip() or None, "own_client": True})
 
 
 # ---------------------------------------------------------------------- finding servers (for the agent)

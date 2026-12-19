@@ -313,7 +313,8 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
                    plan: str | None, native: bool, model: str = "", lang: str = "tr",
                    tools: set[str] | None = None, compact: bool = False,
                    extra_agents: list[str] | tuple = (), topics: frozenset = frozenset(), lean: bool = False,
-                   request: str = "", chat_memory: dict | None = None, model_id: str = "") -> tuple[str, dict]:
+                   request: str = "", chat_memory: dict | None = None, model_id: str = "",
+                   environment_note: str = "") -> tuple[str, dict]:
     """tools: names offered this turn (None = all, empty = none). compact: short tool texts (small windows).
     lean: the short prompt for slow models (see WORK_RULES_LEAN). The order is: what never changes in a chat first
     (identity, rules, the capability index, the core tools), then what can change (tools of opened groups, the
@@ -468,13 +469,13 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
     # Per chat / per day from here on.
     parts.append(stable(ENV_SECTION.format(os_line=hostinfo.os_line(), date=clocked(hostinfo.clean_text(_task_clock(session_id)) + f", time zone {hostinfo.tz_name()} - this is the real current date and time of this computer; never guess another year"))))
     workdir = WORKDIR_LINE.format(root=root, project=f"\nProject: {project['name']}" if project else "")
-    if tools is None or tools & {"run", "start"}:  # the real OS build, shells and tool versions
-        # the tool versions apart (F4-11): the toolchain adds ffmpeg / composer after start, which changed the
-        # chat-wide part between the first tasks and lost the whole cached prefix
-        parts.append(stable(hostinfo.prompt_section(short=lean, with_tools=False)))
-        parts.append(hostinfo.tools_line(short=lean))
-    parts.append(workdir)  # after the machine-wide lines: it names this chat (least shared last)
-    sizes["system"] += sum(map(tokens.count, parts[-4:])) if tools is None or tools & {"run", "start"} else sum(map(tokens.count, parts[-2:]))
+    env_start = len(parts) - 1
+    if tools is None or tools & {"run", "start"}:
+        parts.append(stable(hostinfo.shell_line()))
+    parts.append(workdir)
+    if environment_note:
+        parts.append(environment_note)
+    sizes["system"] += sum(map(tokens.count, parts[env_start:]))
     # The user's lasting rules: global ones (Settings) and the project's AIIQ.md. Read once per task (stable prompt).
     # Headings inside the rule texts are flattened, so they cannot break the prompt's own sections.
     flat = lambda text: re.sub(r"(?m)^#+[ \t]*", "", text).strip()  # noqa: E731

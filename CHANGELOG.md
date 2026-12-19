@@ -4,6 +4,22 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](PROJECT_STATE.md).
 
+## New in v1.5.3 (Claude Duet uses AI IQ 300, checked results, safer long tasks)
+
+- **Claude Duet connection:** Claude Duet can now use this computer through AI IQ 300: files, commands, web, browser, documents, the model pool and the coding agents, 59 tools at full access. Settings > MCP > AI IQ 300 MCP > Claude Duet sets it up in five steps. The app starts ngrok in the background, reconnects each time it opens and gives a secret https address to add to Claude as a custom connector. Only that address is reachable from the internet, not the app's pages. It is off by default, the access level is read-only, standard or full, and the secret address is renewed with one click.
+- **It notices changes:** the address is checked every 10 minutes under Claude's name. A blocked address, a changed address or a request of Claude this version cannot answer is shown on the Claude Duet page and as a notification, with what to do.
+- **ngrok in the setup wizard (Windows):** a module of its own, part of the Everything preset, that can be added or removed later in Settings > Modules.
+- **MCP sign-in for every service:** a service without automatic registration now accepts an access token or your own client ID in a window of its own. The browser's sign-in page only says whether it worked and can be closed, and the app shows the result itself.
+- **No false success:** each step of a combined command keeps its own result, a file counts as made only when it is there and fresh, tests keep the behaviour they were written to check, and an answer is marked unverified while its last check fails.
+- **Task budget you can see:** near the limit the task closes with an answer instead of stopping in the middle. You then choose to raise the budget and continue, or to finish as it is. Continuing carries the earlier use over, and a message sent meanwhile no longer locks the chat.
+- **Background jobs:** jobs, servers and watchers are told apart, a job that only repeats itself is marked stuck, a stopped job ends with its child processes, and repeated checks add only the new lines to the context.
+- **Fewer repeated attempts and tokens:** the same failing step is not repeated unchanged, an edit returns the changed lines instead of asking for the whole file again, and the app knows its own ports, the folders outside the task and the tools already installed.
+- **Android:** newer matching versions of Gradle, the Android plugin and Kotlin for new projects, a complete Gradle wrapper, icons made and checked in one step, and separate time limits for the emulator, tests and install.
+- **Context meter and compression:** the side panel and the chat show the same number, and compression no longer runs twice or cuts the latest tool results.
+- **Deleting a chat:** the dialog says what will be deleted and what stays. Files held open by another program are tried again later instead of being left behind unnoticed.
+- **Web search over MCP:** when SearXNG fails or is off, the search moves to the next engine and the answer names the one that replied.
+- **Secrets in exports:** known key formats are masked in step exports, traces and logs.
+
 ## New in v1.5.2 (field selection and compact MCP responses)
 
 - `system_info`, `hardware_info`, `software_info`, `mobile_info` and `health_check` now accept optional `fields` and `compact` arguments in the app and over MCP. For example, `software_info` with `{"fields":["git","node"],"compact":true}` looks up only Git and Node.js versions and returns one per line.

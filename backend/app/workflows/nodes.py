@@ -15,8 +15,6 @@ Templates: {{node_id}} or {{node_id.output}} is the text a node produced, {{node
 sender), {{trigger.name}}, {{trigger.channel}} and {{trigger.chat}}."""
 from __future__ import annotations
 
-from ..config import ui_lang
-
 import json
 import re
 from collections import deque

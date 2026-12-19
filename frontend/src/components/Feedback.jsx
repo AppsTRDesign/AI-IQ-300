@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, Loader2, X } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { errorText } from "../lib/errors";
@@ -30,7 +30,12 @@ export function Toaster() {
             <Icon size={17} className={`mt-px shrink-0 ${COLOR[x.kind] || ""}`} />
             <div className="min-w-0 flex-1">
               <div className="font-medium leading-snug">{x.text}</div>
-              {x.detail && <div className="mt-0.5 line-clamp-3 break-words text-xs text-muted">{x.detail}</div>}
+              {x.detail && <div className={`mt-0.5 whitespace-pre-line break-words text-xs text-muted ${x.actions ? "" : "line-clamp-3"}`}>{x.detail}</div>}
+              {x.actions?.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {x.actions.map((a) => <button key={a.label} onClick={a.run} className="rounded-lg border border-line px-2 py-1 text-xs font-medium hover:border-accent hover:text-accent">{a.label}</button>)}
+                </div>
+              )}
             </div>
             <button onClick={() => useStore.getState().dismiss(x.id)} className="rounded-md p-0.5 text-subtle hover:bg-hover hover:text-fg"><X size={14} /></button>
           </div>
@@ -45,8 +50,10 @@ export function ConfirmDialog() {
   const c = useStore((s) => s.confirmState);
   const t = useT();
   const btn = useRef(null);
+  const [checked, setChecked] = useState(false); // an option of the question (c.check): off every time it opens
   useEffect(() => {
     if (!c) return;
+    setChecked(false);
     btn.current?.focus();
     const k = (e) => { if (e.key === "Escape") useStore.getState().closeConfirm(false); };
     window.addEventListener("keydown", k);
@@ -70,11 +77,17 @@ export function ConfirmDialog() {
                 {c.items.map((it, i) => <li key={i} className="break-all font-mono text-muted">{it}</li>)}
               </ul>
             )}
+            {c.check && (
+              <label className="mt-3 flex cursor-pointer items-start gap-2 text-[13px]">
+                <input type="checkbox" className="mt-0.5" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+                <span className="min-w-0 break-words">{c.check}</span>
+              </label>
+            )}
           </div>
         </div>
         <div className="mt-5 flex shrink-0 flex-wrap justify-end gap-2">
           <button onClick={() => close(false)} className="rounded-xl px-3.5 py-2 text-[13px] font-medium hover:bg-hover">{c.cancelLabel || t("cancel")}</button>
-          <button ref={btn} onClick={() => close(true)}
+          <button ref={btn} onClick={() => close(c.check && checked ? "checked" : true)}
             className={`rounded-xl px-3.5 py-2 text-[13px] font-medium text-white ${c.danger ? "bg-danger hover:opacity-90" : "bg-accent hover:opacity-90"}`}>
             {c.confirmLabel || t("ok")}
           </button>

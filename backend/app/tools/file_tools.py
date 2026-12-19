@@ -13,7 +13,7 @@ from .. import policy
 from ..verification.file_check import text_sha
 from .registry import EMPTY_OK, PREVIEW_LIMIT, S, TEMP_NAME, ToolResult, _current_file_note, _path, _rel, _syntax_note, _text_of, app_placeholder, broken_chars_note, change_preview, clean_file_content, clip, content_from_args, garbled_path, gate, js_check, tool, unwrap_content_tag, with_charset  # noqa: F401
 from .shell_tools import _did_you_mean
-from . import safe_io, undo
+from . import ports, safe_io, undo
 
 DOC_START = re.compile(r"(?i)\s*(<!doctype|<html\b|<\?php|<\?xml)")
 
@@ -167,6 +167,8 @@ def _given_test_note(ctx, rel: str, res) -> None:
        "append": {"type": "boolean", "description": "Add content to the end of the existing file (large files in parts)"}},
       main="content", required=("path", "content"))
 async def write_file(ctx, args, body):
+    if args.get("path") and _path(ctx, args["path"]).is_dir():
+        return ToolResult(False, "Expected a file path, got a folder.")
     given = _given_test_before(ctx, args) if str((args or {}).get("path") or "").strip() else ""
     before = _text_before(ctx, args)
     res = await _write_file_outer(ctx, args, body)
@@ -310,6 +312,9 @@ async def _commit_stage(ctx, target: Path, rel: str, stage: dict, content: str, 
         head = old + ("" if not old or old.endswith("\n") or not saved else "\n") + saved
     rest = trim_overlap(head, content)[0]  # the whole text before it is the context (tags opened in the base)
     joined = head + ("" if not head or head.endswith("\n") or rest.startswith("\n") else "\n") + rest
+    from .android_project import migration_guard
+    if issue := await migration_guard(ctx, target, joined):
+        return ToolResult(False, issue)
     undo.before(ctx, target)
     safe_io.wrote(ctx, target, safe_io.atomic_write_text(target, joined))
     undo.after(ctx, target)
@@ -441,6 +446,9 @@ async def _write_file(ctx, args, body):
                               "same names and behaviour in the new version. To replace it on purpose, send this same "
                               "write_file again: it will be written.", {"path": rel0, "unread_refused": True})
     if existed and str(args.get("append", "")).lower() not in ("true", "1", "yes"):
+        prior = getattr(ctx, "seen_sha", {}).get(safe_io.key(target))
+        if prior and prior != safe_io.sha_file(target) and not safe_io.stale_overwrite(ctx, target):
+            return ToolResult(False, "File changed after your last read. Read again or apply a narrow edit_file patch.")
         if msg := safe_io.stale_overwrite(ctx, target):
             # Refused until this agent reads the new version (read_file notes it). Never a dead end: a file too big to
             # read whole goes through on the third try (its earlier version is kept in the backups below).
@@ -531,6 +539,9 @@ async def _write_file(ctx, args, body):
                                   f"{old_lines} lines are gone. Check that no feature of the old version was lost "
                                   "(forms, routes, data, scripts)" + (f"; the old version is kept at {bpath}" if bpath
                                                                       else "") + ".")
+    from .android_project import migration_guard
+    if issue := await migration_guard(ctx, target, content):
+        return ToolResult(False, issue)
     undo.before(ctx, target)
     safe_io.wrote(ctx, target, safe_io.atomic_write_text(target, content))
     undo.after(ctx, target)
@@ -546,7 +557,7 @@ async def _write_file(ctx, args, body):
         # calls each, and a project with stray files when the task broke off.
         note += (f"\nNote: {rel} looks like a temporary copy. Write the real file directly (edit_file for a change) "
                  "and delete this one with delete_file when you no longer need it - never leave it in the project.")
-    return ToolResult(True, f"{'updated' if existed else 'created'} {rel} ({len(content)} chars).{tag_note}{note}{loop_note}",
+    return ToolResult(True, f"{'updated' if existed else 'created'} {rel} ({len(content)} chars).{tag_note}{note}{loop_note}{ports.setting_note(content)}",
                       {"path": rel, "language": target.suffix.lstrip("."), "created": not existed,
                        "sha": text_sha(content),
                        **({"diff": change["diff"], "added": change["added"], "removed": change["removed"]}
@@ -683,6 +694,26 @@ async def _edit_file_outer(ctx, args, body):
     return res
 
 
+def _regions(patch: str, text: str, rows_max: int = 70) -> str:
+    """The changed parts of a file as they are now, with line numbers (Sorun 49: a 567-line file was read whole after
+    each of ten small edits only to see the result)."""
+    rows = text.split("\n")
+    out, used = [], 0
+    for m in re.finditer(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", patch, re.M):
+        a = max(1, int(m.group(1)))
+        b = min(len(rows), a + max(1, int(m.group(2) or 1)) - 1)
+        b = min(b, a + rows_max - used - 1)
+        if b < a:
+            out.append("... (more changed lines; read them by range if needed)")
+            break
+        used += b - a + 1
+        out.append(f"lines {a}-{b} now:\n" + "\n".join(f"{i:5d} | {rows[i - 1][:240]}" for i in range(a, b + 1)))
+    if not out:
+        return ""
+    return ("\n".join(out) + f"\n({len(rows)} lines in the file; the rest is unchanged - no need to read it again. The "
+            "numbers and | are not part of the file.)")
+
+
 def _left_over(pairs: list, text: str, limit: int = 6) -> str:
     """For an edit that changed nothing: the lines that still hold a name the edit meant to replace. A model renaming
     `p.price` sent the already-applied line five times while another line of the file still had the old name
@@ -703,10 +734,13 @@ def _left_over(pairs: list, text: str, limit: int = 6) -> str:
 
 
 async def _edit_file(ctx, args, body):
+    from . import ports
     from .editing import EditError, apply_edit, diff, parse_blocks
     target = _path(ctx, args["path"])
     if not target.is_file():
-        return ToolResult(False, f"Cannot edit {args['path']}: no file at that path."
+        if target.is_dir():
+            return ToolResult(False, f"Cannot edit {args['path']}: it is a folder. Name the file inside it (list_dir shows them).")
+        return ToolResult(False, f"Cannot edit {args['path']}: no file at that path"
                           + _did_you_mean(ctx, target.name),
                           {"code": "not_a_file", "path": args["path"], "changed": False})
     from .verify import is_binary_name, kind as file_kind
@@ -771,6 +805,17 @@ async def _edit_file(ctx, args, body):
                                  "=======\nnew lines\n>>>>>>> REPLACE\nFor a complete rewrite use write_file."
                                  + (f" (received: {got!r}; argument names: {names})" if got
                                     else f" (received no edit text; argument names: {names})") + again)
+    seen = getattr(ctx, "seen_sha", {}).get(safe_io.key(target))
+    stale = safe_io.stale_overwrite(ctx, target) or (seen and seen != safe_io.sha_text(before))
+    if stale and any(old.strip() == before.strip() or old not in before.replace("\r\n", "\n")
+                     or len(old) > len(before) * 0.8 for old, _ in pairs):
+        from difflib import get_close_matches
+        lines = before.splitlines()
+        wanted = next((s for s in pairs[0][0].splitlines() if s.strip()), "")
+        near = get_close_matches(wanted, lines, n=1, cutoff=0.35)
+        at = lines.index(near[0]) if near else 0
+        return ToolResult(False, "Source version changed. Read current lines and apply a narrow patch.\n"
+                          + "\n".join(lines[max(0, at-3):at+4])[:900])
     crlf = "\r\n" in before
     text = before.replace("\r\n", "\n")
     replace_all = str(args.get("replace_all", "")).lower() in ("true", "1", "yes")
@@ -841,10 +886,15 @@ async def _edit_file(ctx, args, body):
                           "read_file the file (or search_code for the wrong value) and check what really causes the "
                           "problem before editing again." + rest,
                           {"path": args["path"], "noop": True, "left_over": bool(rest)})
+    from .android_project import migration_guard
+    if issue := await migration_guard(ctx, target, after):
+        return ToolResult(False, issue)
     op = {"tool": "edit_file", "path": str(target), "sha": hashlib.sha256(after.encode()).hexdigest()[:16]}
     preview = lambda: change_preview("edit", before.replace("\r\n", "\n"), text, _rel(ctx, target))  # noqa: E731
     if msg := await gate(ctx, op, policy.decide_file_write(target, ctx.root, ctx.mode), preview):
         return ToolResult(False, msg)
+    if safe_io.sha_file(target) != safe_io.sha_text(before):
+        return ToolResult(False, "File changed during edit. Read its current lines and retry a narrow patch.")
     undo.before(ctx, target)
     safe_io.wrote(ctx, target, safe_io.atomic_write_text(target, after))
     undo.after(ctx, target)
@@ -858,7 +908,9 @@ async def _edit_file(ctx, args, body):
     if failed:
         js += ("\n" + "\n".join(failed) + "\nThe other edits WERE saved. Send only the failed ones again, copied from "
                "the file as it is now (read_file it)." + _current_file_note(text, rel))
-    return ToolResult(not failed, f"edited {rel}: {done} replacement(s), +{added} -{removed} lines" + (f"\n{js}" if js else ""),
+    return ToolResult(not failed, f"edited {rel}: {done} replacement(s), +{added} -{removed} lines" + (f"\n{js}" if js else "")
+                      + ("" if failed else "\n" + _regions(patch, text))
+                      + ports.setting_note("\n".join(ln[1:] for ln in patch.splitlines() if ln.startswith("+"))),
                       {"path": rel, "language": target.suffix.lstrip("."), "diff": patch,
                        "added": added, "removed": removed, "sha": text_sha(after),
                        # for the Verification Engine only (taken out before the result goes anywhere else)
@@ -936,8 +988,13 @@ def line_range(args: dict) -> dict:
       "Read a text file. Plan what you need and read it in one call: a small file comes whole; in a big file give "
       "the range you need, or several ranges at once (lines=\"1-80,200-260\", e.g. from search_code / symbols) - "
       "never the same file in small consecutive parts.",
-      {"path": S("File path"), "lines": S("Optional line range, e.g. 40-120")}, required=("path",))
+      {"path": S("File path"), "lines": S("Optional line range, e.g. 40-120"),
+       "full": {"type": "boolean", "description": "Return text again instead of a reference or diff"}}, required=("path",))
 async def read_file(ctx, args, body):
+    asked = str(args.get("path", ""))
+    if (real := policy.expand_vars(asked)) != asked:  # %APPDATA%/x, $env:APPDATA/x: the real path is said (Sorun 45)
+        res = await read_file(ctx, {**args, "path": str(real)}, body)
+        return ToolResult(res.ok, f"[{asked} = {real}]\n{res.output}", res.data)
     if str(args.get("path", "")).lower().startswith(("https://", "http://")):
         return ToolResult(False, "This is a URL. Read it with fetch_url url=. Set save= only for a local copy.",
                           {"code": "url_requires_fetch"})
@@ -1016,9 +1073,7 @@ async def read_file(ctx, args, body):
                   lambda m: f"{m.group(1)}[{len(m.group(0)) * 3 // 4096} KB image data omitted]", text)
     st = target.stat()
     key = str(target.resolve())
-    # Read again although unchanged: older steps are shortened in the conversation (to keep it small), so "it is
-    # above" may no longer be true - the content is given again, with a note (a third identical read is a loop and
-    # is stopped by the task loop).
+    # A history reset drops snapshots. Explicit full reads always return text.
     again = ""
     if not args.get("lines") and ctx.read_seen.get(key) == (st.st_mtime_ns, st.st_size):
         again = f"[{args['path']} is unchanged since your last read in this task.]\n"
@@ -1052,6 +1107,22 @@ async def read_file(ctx, args, body):
     ctx.read_seen[key if whole and not m else f"{key}#{start}-{last}"] = (st.st_mtime_ns, st.st_size)
     if whole and not m:
         safe_io.note_seen(ctx, target)  # this agent now has the file's current version (parallel-change check)
+    snapshots = ctx.__dict__.setdefault("read_snapshots", {})
+    cache_key = (getattr(ctx, "agent", ""), key, str(args.get("lines", "")))
+    previous = snapshots.pop(cache_key, None)
+    if len(snapshots) >= 32:
+        snapshots.pop(next(iter(snapshots)))
+    snapshots[cache_key] = part
+    if previous is not None and str(args.get("full", "")).lower() not in ("true", "1", "yes"):
+        if previous == part:
+            return ToolResult(True, f"[{args['path']} lines {start}-{last} unchanged. read_file full=true to expand.]",
+                              {"path": args["path"], "cached_read": True, "reused_chars": len(part)})
+        if whole and not m and len(part) > 1200:
+            import difflib
+            delta = "\n".join(difflib.unified_diff(previous.splitlines(), part.splitlines(), n=3, lineterm=""))
+            if delta and len(delta) < len(part) // 2:
+                return ToolResult(True, f"[{args['path']} changes. full=true to expand.]\n" + delta,
+                                  {"path": args["path"], "delta": True})
     if whole:
         return ToolResult(True, again + part, {"path": args["path"]})
     more = (f" - the rest: read_file lines={last + 1}-{end}" if last < end else "")
@@ -1112,6 +1183,9 @@ async def list_dir(ctx, args, body):
       {"path": S("File path")}, required=("path",))
 async def delete_file(ctx, args, body):
     target = _path(ctx, args["path"])
+    from .android_project import migration_guard
+    if issue := await migration_guard(ctx, target, ""):
+        return ToolResult(False, issue)
     op = {"tool": "delete_file", "path": str(target)}
     preview = lambda: change_preview("delete", _text_of(target), None, _rel(ctx, target)) if target.is_file() else None  # noqa: E731
     if ".session" in target.parts:

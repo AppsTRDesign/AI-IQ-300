@@ -139,12 +139,21 @@ class ProcInfo:
     notify: bool = False
     keep_for: float | None = None  # the model asked for more time than the app's command limit: a job until then
     _progress_sent: float = 0.0
+    # Sorun 53/57 (2026-12-19): what a background process is - "transfer" (a download / install / build: a job that
+    # outlives the task and is waited for), "server" (listens on a port), "task" (anything else moved to the
+    # background: a test client, an editor opened with --wait, a watcher - stopped when its task ends) - and when it
+    # last made progress (a new kind of line, a percent or byte change; the same lines again are no progress).
+    kind: str = ""
+    last_progress: float = field(default_factory=time.time)
+    stalled: bool = False
+    lines: int = 0  # output lines stored so far (the tail keeps only the last ones): "new since the last check"
 
     def public(self) -> dict:
         return {"id": self.id, "argv": self.argv, "cwd": self.cwd, "owner": self.owner, "state": self.state,
                 "pid": self.pid, "exit_code": self.exit_code, "started": self.started, "expires_at": self.expires_at,
                 "label": self.label, "background": self.background, "job": self.job, "progress": self.progress,
-                "pct": self.pct, "meter": self.meter}
+                "pct": self.pct, "meter": self.meter, "kind": self.kind, "stalled": self.stalled,
+                "last_progress": self.last_progress}
 
 
 # Terminal control sequences (colours, cursor moves, spinners redrawn in place): stripped from every stored line -
@@ -152,6 +161,27 @@ class ProcInfo:
 _ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]")
 _SPIN = re.compile(r"[\u2800-\u28ff|/\\\-]+\s*$")  # a spinner frame at the end of a line
 _PCT = re.compile(r"(?<![\d.])(\d{1,3}(?:[.,]\d+)?)\s?%")
+
+
+# Commands whose long run is real work worth waiting for and keeping after the task (Sorun 53): downloads, package
+# installs, clones, builds, archive tools, model pulls. Anything else that runs on is a task process.
+TRANSFER_CMD = re.compile(
+    r"\b(?:curl|wget|aria2c|invoke-webrequest|iwr|start-bitstransfer|git\s+(?:clone|fetch|pull|lfs)|"
+    r"(?:npm|pnpm|yarn|bun)\s+(?:i|install|ci|add)\b|pip3?\s+install|uv\s+(?:pip|sync|add|venv)|"
+    r"conda\s+(?:install|create)|composer\s+(?:install|require|update)|docker\s+(?:pull|build)|"
+    r"ollama\s+(?:pull|create)|winget\s+install|choco\s+install|apt(?:-get)?\s+install|brew\s+install|"
+    r"cargo\s+(?:build|install)|dotnet\s+(?:build|restore|publish)|mvn|gradlew?|sdkmanager|avdmanager|ffmpeg|"
+    r"7z|tar|unzip|expand-archive|huggingface-cli|hf\s+download|cmake|make)\b", re.I)
+STALL_SECONDS = 90  # only repeated lines (or nothing) for this long: a background process is shown as stalled
+
+
+def classify(info: "ProcInfo", serving: bool = False) -> str:
+    if serving:
+        return "server"
+    text = info.label or " ".join(info.argv)
+    if info.pct is not None or info.meter or info.keep_for or info.notify or TRANSFER_CMD.search(text):
+        return "transfer"
+    return "task"
 
 
 def clean_line(line: str) -> str:
@@ -265,7 +295,7 @@ class ProcessManager:
     async def start(self, argv: list[str], cwd: str, env: dict[str, str], owner: str = "user",
                     timeout: float | None = None, background: bool = False, label: str = "",
                     hard_timeout: float | None = None, keep_for: float | None = None,
-                    line_fn=None) -> ProcInfo:
+                    line_fn=None, log_dir=None) -> ProcInfo:
         """line_fn: turns each stdout line into the text shown and kept (None or "" drops it) - a program that
         writes JSON events (a subscription CLI sub-agent) shows its readable part and keeps the rest itself."""
         self._sem = self._sem or asyncio.Semaphore(MAX_CONCURRENT)
@@ -307,6 +337,14 @@ class ProcessManager:
             self._emit(info, "exit", state=info.state, exit_code=-1, error=str(e))
             info.done.set()
             return info
+        if log_dir:
+            try:
+                log_dir.mkdir(parents=True, exist_ok=True)
+                path = log_dir / (info.id + ".log")
+                info.log_stream = path.open("x", encoding="utf-8", errors="replace")
+                info.log_path = str(path)
+            except OSError:
+                info.log_path = ""
         info.pid, info.state = info.proc.pid, "running"
         self._persist(info)
         self._emit(info, "started", argv=argv, pid=info.pid, cwd=cwd, label=info.label, background=info.background)
@@ -327,25 +365,52 @@ class ProcessManager:
                 frames = [f for f in _decode(line).split("\r") if f.strip()]
                 if frames:  # "50%\r100%\r" ends a line: its last frame is what it says
                     self._line(info, name, frames[-1])
-            if b"\r" in buf:  # a frame redrawn in place: the progress line, not a new output line
+            if b"\r" in buf.rstrip(b"\r"):  # leave a possible CRLF split across reads intact. A frame redrawn in place: the progress line, not a new output line
                 *frames, buf = buf.split(b"\r")
                 if frame := next((f for f in reversed(frames) if f.strip()), b""):
                     self._progress(info, clean_line(_decode(frame[-4000:])))
             if len(buf) > (2 ** 24 if info.__dict__.get("line_fn") else 65536):
                 # a line that never ends: keep only its latest part (a JSON event stream's final result may be long)
-                self._line(info, name, _decode(buf[-4000:]))
+                self._line(info, name, _decode(buf if getattr(info, "log_stream", None) else buf[-4000:]))
                 buf = b""
         if buf.strip():
             self._line(info, name, _decode(buf))
+
+    def _advanced(self, info: ProcInfo) -> None:
+        info.last_progress = time.time()
+        if info.stalled:
+            info.stalled = False
+            self._emit(info, "state", state=info.state, stalled=False)
+
+    def _set_kind(self, info: ProcInfo, kind: str) -> None:
+        """Sorun 53: only a transfer is a job (kept after its task, waited for, capped at JOB_MAX_HOURS); a server
+        stays under the server rules (stopped a while after its task); a task process ends with its task."""
+        info.kind = kind
+        if kind == "transfer":
+            info.lifetime, info.job = "session", True
+            info.expires_at = info.expires_at or time.time() + JOB_MAX_HOURS * 3600
+            if not info.expiry_task or info.expiry_task.done():
+                info.expiry_task = asyncio.create_task(self._expire(info))
+        elif kind == "server":
+            info.lifetime, info.job = "session", False
+        else:
+            info.lifetime, info.job = "task", False
+        self._emit(info, "state", state=info.state, background=True, job=info.job, kind=kind)
 
     def _progress(self, info: ProcInfo, text: str) -> None:
         if not text:
             return
         info.progress = text[-300:]
         if (pct := read_pct(text)) is not None:
+            if pct != info.pct:
+                self._advanced(info)
             info.pct = pct
         if meter := read_meter(text):
+            if meter.get("done") != info.meter.get("done"):
+                self._advanced(info)
             info.meter = meter
+            if info.background and info.kind == "task":
+                self._set_kind(info, "transfer")  # it turned out to be a download: kept and waited for
         now = time.monotonic()
         if now - info._progress_sent >= 1:  # at most one UI update a second
             info._progress_sent = now
@@ -362,6 +427,25 @@ class ProcessManager:
         if not line.strip():
             return
         stored = f"[stderr] {line}" if name == "stderr" else line
+        shape = _shape(stored)
+        if all(_shape(old) != shape for old in list(info.tail)[-40:]):
+            self._advanced(info)  # a kind of line not seen lately: the process is doing something new
+        elif info.background and not info.stalled and time.time() - info.last_progress > STALL_SECONDS:
+            info.stalled = True  # only the same lines again (a reconnect loop, a retry spinning)
+            self._emit(info, "state", state=info.state, stalled=True)
+        if stream := getattr(info, "log_stream", None):
+            from .config import mask
+            clean = mask(stored)
+            try:
+                stream.write(clean + "\n")
+            except OSError:
+                info.log_path = ""
+            if not getattr(info, "location", "") and re.search(r"\.\w{1,8}[:(]\d+|\sline:?\s+\d+", line):
+                info.location = clean[:400]
+            if not getattr(info, "first_error", "") and re.search(
+                    r"(?i)\b[\w.]*error\b|exception\b|could not|^e: |not found|cannot |^>\s+\S|^plugin \[", line
+                    ) and not line.startswith(("> Task", "> Run with", "> Get more")):
+                info.first_error = clean[:900]
         progress = read_pct(line) is not None or bool(re.search(r"[\u2800-\u28ff]", line))
         if progress and info.tail and _shape(info.tail[-1]) == _shape(stored):
             # the next frame of a progress display written as new lines ("copying 4%", "copying 13%"...): it
@@ -372,11 +456,28 @@ class ProcessManager:
         if progress:
             self._progress(info, line)
         info.tail.append(stored)
+        info.lines += 1
         self._emit(info, "log", stream=name, line=line)
+
+    async def _track(self, info: ProcInfo) -> None:
+        """Sorun 58: the programs this process started, noted while it runs (a launcher such as `code` opens its
+        window process and goes, and the tree can no longer be read from it). Stopping ends exactly these."""
+        tree = info.__dict__.setdefault("tree", {})
+        for wait in (0.3, 0.7, 2):
+            await asyncio.sleep(wait)
+            if info.state != "running":
+                return
+            tree.update(await asyncio.to_thread(_children, info.pid))
+        while info.state == "running":
+            await asyncio.sleep(5)
+            tree.update(await asyncio.to_thread(_children, info.pid))
 
     async def _supervise(self, info: ProcInfo, timeout: float | None, hard_timeout: float | None = None) -> None:
         p = info.proc
         assert p and p.stdout and p.stderr
+        tracker = asyncio.create_task(self._track(info))
+        self._tasks.add(tracker)
+        tracker.add_done_callback(self._tasks.discard)
         pumps = asyncio.gather(self._pump(info, p.stdout, "stdout"), self._pump(info, p.stderr, "stderr"))
         try:
             # Waited in slices: a command moved to the background meanwhile (detach: a server started from a
@@ -397,7 +498,7 @@ class ProcessManager:
                 if left is not None and left <= 0:
                     now = time.monotonic()
                     size = await asyncio.to_thread(tree_bytes, info.cwd) if hard else None
-                    working = (now - (info.last_output or 0) < 15 if info.last_output else False) or (
+                    working = (time.time() - info.last_progress < 15) or (
                         size is not None and seen_size is not None and size - seen_size > 256 * 1024)
                     seen_size = size
                     if hard and working and now < hard:
@@ -419,6 +520,8 @@ class ProcessManager:
                         # background job instead of being killed half done (a 4 GB download died at 300 s otherwise)
                         info.tail.append(f"[still working after {int(now - t0)} s: moved to the background]")
                         self.detach(info)
+                        if info.kind == "task":  # it proved to be real work at the limit: kept as a job
+                            self._set_kind(info, "transfer")
                         continue
                     raise asyncio.TimeoutError
                 try:
@@ -464,6 +567,13 @@ class ProcessManager:
             info.state = "exited" if p.returncode == 0 else "failed"
         if not info.background:
             self._sem.release()
+        if stream := getattr(info, "log_stream", None):
+            try:
+                with stream:
+                    stream.write(f"exit_code={info.exit_code} state={info.state}\n")
+            except OSError:
+                info.log_path = ""
+            info.log_stream = None
         self._persist(info)
         self._emit(info, "exit", state=info.state, exit_code=info.exit_code)
         info.done.set()
@@ -473,21 +583,19 @@ class ProcessManager:
             except Exception:  # noqa: BLE001 - a hook never breaks the process manager
                 pass
 
-    def detach(self, info: ProcInfo) -> None:
+    def detach(self, info: ProcInfo, serving: bool = False) -> None:
         """A foreground command that turned out to run on (a server started from a script, a watcher): it becomes a
-        background process (its slot is freed, it is stopped with its task's servers) instead of blocking the task."""
+        background process (its slot is freed) instead of blocking the task. A transfer keeps running after its task
+        (a download stopped at task end left a truncated 1.2 GB of 4 GB file; the chat's Stop and an app shutdown
+        still end it, JOB_MAX_HOURS caps it). Sorun 53 (2026-12-19): everything used to become such a job - a test
+        client in a reconnect loop and `code --wait` held the finished task for minutes and ran on after it; now a
+        process that is no transfer and no server ends with its task."""
         if info.background or info.state != "running":
             return
         info.background = True
-        # it keeps running after its task (a download stopped at task end left a truncated 1.2 GB of 4 GB file); the
-        # chat's Stop and an app shutdown still end it, and JOB_MAX_HOURS caps a job that never ends
-        info.lifetime, info.job = "session", True
-        info.expires_at = time.time() + JOB_MAX_HOURS * 3600
-        if not info.expiry_task or info.expiry_task.done():
-            info.expiry_task = asyncio.create_task(self._expire(info))
         if self._sem is not None:
             self._sem.release()
-        self._emit(info, "state", state="running", background=True, job=True)
+        self._set_kind(info, classify(info, serving))
 
     def adopt(self, pid: int, owner: str, cwd: str, label: str, port: int | None) -> ProcInfo:
         """A server a subscription CLI (Codex, Claude Code, Antigravity) started in the task folder and left running:
@@ -495,7 +603,7 @@ class ProcessManager:
         2026-12-16; "servers do not go away", 2026-12-17). Taken in as a background process of the chat: shown under
         Servers with its address, stopped from there, with the chat's Stop or when the chat is deleted."""
         info = ProcInfo(id=uuid.uuid4().hex[:12], argv=[label], cwd=cwd, owner=owner, state="running", pid=pid,
-                        background=True, lifetime="session", label=" ".join(label.split())[:160])
+                        background=True, lifetime="session", label=" ".join(label.split())[:160], kind="server")
         if port:
             info.tail.append(f"listening on http://localhost:{port}/ (started by the coding agent, taken over by the app)")
         self.procs[info.id] = info
@@ -559,7 +667,10 @@ class ProcessManager:
         info.cancel_requested = True
         info.state = "cancelling"
         self._emit(info, "state", state="cancelling")
+        tree = {**(info.__dict__.get("tree") or {}), **await asyncio.to_thread(_children, info.pid)}
         await self._kill_tree(info)
+        if left := await asyncio.to_thread(_end_pids, tree):
+            info.tail.append(f"[still running after the stop: {', '.join(left)}]")
         try:
             # A process that cannot be killed (access denied, a zombie tree) must not hold up whoever stops it: the
             # task that owns it would never finish and its chat would stay "working" for ever.
@@ -596,8 +707,9 @@ class ProcessManager:
         return out
 
     async def _still_working(self, info: ProcInfo) -> bool:
-        """Output in the last 15 s, or its folder grew by 256 KB in 5 s (a download writing its file)."""
-        if info.last_output and time.monotonic() - info.last_output < 15:
+        """Progress in the last 15 s (a new kind of output line, a percent / byte change - the same lines repeated
+        are no progress, Sorun 57), or its folder grew by 256 KB in 5 s (a download writing its file)."""
+        if time.time() - info.last_progress < 15:
             return True
         before = await asyncio.to_thread(tree_bytes, info.cwd)
         await asyncio.sleep(5)
@@ -653,6 +765,63 @@ class ProcessManager:
         except ImportError:
             pass
         return out
+
+
+def _children(pid: int | None) -> dict[int, float]:
+    """pid -> start time of everything below a process (a number used again later is told apart by the time)."""
+    try:
+        import psutil
+        out = {}
+        for c in psutil.Process(pid).children(recursive=True) if pid else []:
+            try:
+                out[c.pid] = c.create_time()
+            except psutil.Error:
+                continue
+        return out
+    except Exception:  # noqa: BLE001 - gone, or psutil is missing
+        return {}
+
+
+def _end_pids(tree: dict[int, float]) -> list[str]:
+    """Ends the noted processes that outlived their parent; returns the ones that could not be ended."""
+    try:
+        import psutil
+    except ImportError:
+        return []
+    live = []
+    for pid, born in tree.items():
+        try:
+            p = psutil.Process(pid)
+            if abs(p.create_time() - born) >= 1:
+                continue
+            live.append(p)
+            p.kill()
+        except psutil.Error:
+            continue
+    _gone, alive = psutil.wait_procs(live, timeout=3)
+    return [f"pid {p.pid}" for p in alive]
+
+
+def window_open(pid: int | None) -> bool:
+    """Sorun 46: the process (or one it started) shows a window: it waits for the user, not for work (Windows)."""
+    if sys.platform != "win32" or not pid:
+        return False
+    import ctypes
+    from ctypes import wintypes
+    pids = {pid, *_children(pid)}
+    found = []
+    user32 = ctypes.windll.user32
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value in pids and user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd):
+            found.append(hwnd)
+            return False
+        return True
+    user32.EnumWindows(each, 0)
+    return bool(found)
 
 
 def stray_servers(root, since: float, keep: set[int]) -> list[tuple[int, int, str]]:

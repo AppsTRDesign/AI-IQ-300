@@ -18,7 +18,7 @@ from pathlib import Path
 
 import os
 
-from .config import DATA_DIR, ROOT
+from .config import DATA_DIR, ROOT, mask
 
 # chat/ lives next to the app; a separate AIIQ_DATA (tests, portable installs) keeps its chats with its data.
 CHAT_DIR = DATA_DIR / "chat" if os.environ.get("AIIQ_DATA") else ROOT / "chat"
@@ -26,10 +26,15 @@ CHAT_DIR.mkdir(parents=True, exist_ok=True)
 SESSION = ".session"  # the record folder inside each chat folder
 
 
+GONE: set[str] = set()  # chats deleted while the app runs: a task still stopping must not bring the folder back
+
+
 def path(session_id: str, create: bool = True) -> Path:
     if not re.fullmatch(r"[0-9a-f]{6,32}", session_id or ""):
         raise ValueError("invalid session id")
     p = CHAT_DIR / session_id / SESSION
+    if create and session_id in GONE:
+        raise FileNotFoundError("this chat was deleted")
     if create:
         p.mkdir(parents=True, exist_ok=True)
     return p
@@ -46,7 +51,7 @@ def write_meta(session: dict, **extra) -> None:
 
 
 def append_message(session_id: str, msg_id: int, role: str, content: str, meta: dict) -> None:
-    rec = {"id": msg_id, "ts": time.time(), "role": role, "content": content,
+    rec = {"id": msg_id, "ts": time.time(), "role": role, "content": mask(content),
            "status": meta.get("status"), "model": meta.get("model"),
            "attachments": [a.get("name") for a in meta.get("attachments", [])] or None,
            "steps": [{"kind": s["kind"], "title": s["title"], "status": s["status"]} for s in meta.get("steps", [])] or None}

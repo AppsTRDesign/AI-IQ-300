@@ -46,6 +46,13 @@ PREP_NAME = re.compile(r'<function\s*=\s*["\']?([\w.-]+)|<tool\s+name="([\w.-]+)
 async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list[str],
                        opts: dict, *, work_tools: bool = False) -> tuple[str, list[str], list[dict]]:
     """Stream one model turn. Returns (raw_text, tag_tool_blocks, native_tool_calls)."""
+    from .task_record import limit_request
+    opts = limit_request(run, messages, opts)
+    # Some providers ignore max_tokens. Count only the streamed delta, including tool arguments.
+    room = getattr(run, "output_room", 0)
+    metered = 0
+    fragments = []
+    buffered = 0
     splitter, raw, tags, calls = StreamSplitter(TOOL_NAMES), [], [], []
     run.model = model
     think_id = None
@@ -59,7 +66,7 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
     t_req = time.monotonic()
     if run.perf["prep_ms"] is None:
         run.perf["prep_ms"] = (t_req - run.t0) * 1000
-    turn = {"model": model, "wait_ms": None, "total_ms": 0.0, "in_tokens": int(run.prompt_est or 0),
+    turn = {"tool_offer": {**getattr(run, "tool_offer", {}), "calls": []}, "model": model, "wait_ms": None, "total_ms": 0.0, "in_tokens": int(run.prompt_est or 0),
             # short signature of the system prompt and the offered tool set: a change between turns explains a
             # local prompt-cache miss in the trace (night run 2026-12-08)
             "sig": getattr(run, "prompt_sig", ""),
@@ -78,6 +85,12 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
             return None
         secs = time.monotonic() - gen["t1"]
         return round(gen["chars"] / 3.5 / secs, 2) if secs > 0.5 else None
+
+    def think_tps() -> float | None:
+        """Sorun 52: the reasoning's own characters over its own time. The whole turn's clock also held the time the
+        provider wrote a file silently: "0.76 tokens/s" for a model at its normal speed. Nothing for a tiny thought."""
+        chars, secs = out.get("think_len", 0), think_span[1] - think_span[0]
+        return round(chars / 3.5 / secs, 2) if chars >= 200 and secs > 1 else None
     # Live context: the prompt plus what the model has written so far that the next request will carry (text, tool
     # arguments), so the meter moves during a long file instead of jumping at the end. Reasoning is left out: it is
     # not sent again, so counting it made the meter fall back (6K -> 5K) when the next request's real size arrived.
@@ -151,7 +164,7 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
         if think_id and thinking_live:
             thinking_live = False
             _step(run, "thinking", "thinking", "done", "".join(thinking)[-30000:], step_id=think_id,
-                  data={"tps": tps_now()})  # the whole thought when it ends (its speed stays for the steps export)
+                  data={"tps": think_tps(), "model": model})  # the whole thought when it ends (its speed stays for the steps export)
 
     def handle(kind: str, text: str) -> None:
         nonlocal think_id, thinking_live
@@ -223,7 +236,7 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
             if think_id is None or now - think_at[0] >= 0.1:  # 10 updates a second: fast models read live
                 think_at[0] = now
                 think_id = _step(run, "thinking", "thinking", "running", "".join(thinking)[-6000:], step_id=think_id,
-                                 data={"tps": tps_now()})
+                                 data={"tps": think_tps()})
         elif kind == "tool_incomplete" and run.truncated and run.truncated.get("name"):
             # The provider cut this call off (output limit): closing it and running it wrote a cut file as if it
             # were whole. Its streamed part stays in run.partial_tag for _salvage (saved part + "continue with
@@ -399,6 +412,21 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                 # of a turn that only wrote a file showed nothing (or only the speed of its few words of text).
                 gen["chars"] += len(json.dumps(evt.get("arguments") or {}, ensure_ascii=False))
                 gen["t1"] = gen["t1"] or turn.get("t_first") or time.monotonic()
+            if room and room < 128000:
+                fragment = evt.get("text") if t in ("text", "thinking") else evt.get("delta")
+                if t == "tool_call" and not gen.get("streamed"):
+                    fragment = json.dumps(evt.get("arguments") or {}, ensure_ascii=False)
+                if isinstance(fragment, str) and fragment:
+                    fragments.append(fragment)
+                    buffered += len(fragment)
+                    if buffered >= min(1024, room - metered):
+                        metered += tokens.count("".join(fragments))
+                        fragments.clear()
+                        buffered = 0
+                        if metered >= room:
+                            from .task_record import TaskBudgetStop
+                            gen["out"] = metered
+                            raise TaskBudgetStop(f"~{metered} / {room}")
             if t == "routed":  # F26: the model an auto router answered with (trace + family of the next request)
                 turn["routed"] = evt["model"]
             elif t == "notice" and evt.get("code") == "images_dropped":  # F30: said, never silently lost
@@ -616,6 +644,7 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
         if gen["t1"] or turn.get("provider_gen_ms"):
             gen_s = turn["provider_gen_ms"] / 1000 if turn.get("provider_gen_ms") else max(0.001, time.monotonic() - gen["t1"])
             out_tok = gen["out"] or int(gen["chars"] / 3.5)
+            turn["out_tokens"] = out_tok
             if out_tok >= 8 and gen_s >= 0.3:
                 turn["out_tokens"], turn["gen_ms"] = out_tok, gen_s * 1000
                 turn["tps"] = round(out_tok / gen_s, 2)

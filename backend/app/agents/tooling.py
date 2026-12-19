@@ -828,6 +828,14 @@ def evidence_todo(run: "Run", check, changes: int, root: Path | None = None) -> 
     about = [t for t in run.todos
              if (item_kind(t) in ("test", "fix") or t.get("check") == "command")
              and t.get("check") != "document" and not browser_only(t)]
+    if check.runner in ("verified-build", "gradle-build", "project-build"):
+        return
+    if check.runner == "verified-test":
+        from ..tools.task_proof import stages
+        if any(p.get("missing") for p in check.proofs):
+            return
+        checked = {target.rsplit("|", 1)[-1] for target in check.targets}
+        about = [t for t in about if stages(t.get("content", "")) <= checked]
     if check.checked_file is not None:
         # A scoped syntax check cannot complete a general test or a different file's check.
         about = [t for t in about if root is not None and len(paths := t.get("paths") or []) == 1
@@ -883,6 +891,9 @@ def todo_states(run: "Run", changes: int) -> list[dict]:
     # of the evidence (the same rule as the status block): a later passing run of the same tests, or a one-off
     # command a later run replaced, closes it - the item and the status line never disagree.
     ev = getattr(run, "evidence", None)
+    if getattr(run, "proofs", None):
+        from ..tools.task_proof import refresh
+        refresh(run.proofs)
     still = [c for c in ev.open_failures() if not superseded_failure(run, c)] if ev is not None else []
     open_ts = {c.t for c in still}
     for t in run.todos:
@@ -891,6 +902,12 @@ def todo_states(run: "Run", changes: int) -> list[dict]:
         if t.get("verify") == "failed" and state == "completed" and (
                 t.get("failed_check") is None and still or t.get("failed_check") in open_ts):
             state = "pending"
+        if getattr(run, "proofs", None):
+            from ..tools.task_proof import unmatched
+            if unmatched(run.proofs, t):
+                state = "pending"
+                t["verify"] = "pending"
+                t.pop("proof", None)
         t["state"] = state if state in TODO_STATES else "pending"
         out.append(t)
     return out
@@ -903,7 +920,8 @@ def deliverables_ready(run: "Run", ctx: ToolContext, request: str, answer: str, 
     if not (work_done(run) or run.__dict__.get("inventory_reads") or getattr(ctx, "doc_results", None)):
         return False
     ev = getattr(run, "evidence", None)
-    if ev is not None and ev.open_failures():
+    from ..tools.task_proof import gaps
+    if gaps(run) or (ev is not None and ev.open_failures()):
         return False
     if getattr(run, "failed_edits", None):
         return False
@@ -968,6 +986,9 @@ def settle_open_todos(run: "Run") -> int:
     n = 0
     for t in run.todos:
         if t.get("status") != "completed":
+            from ..tools.task_proof import unmatched
+            if unmatched(getattr(run, "proofs", {}), t):
+                continue
             t["status"] = "completed"
             if t.get("verify") == "failed":
                 t.pop("verify", None)
@@ -1088,6 +1109,15 @@ async def _run_jobs(run: "Run", ctx: ToolContext, jobs: list, offer, limits: dic
         if reconcile_documents(run, ctx, len(ctx.files_changed)):
             _advance_todo(run)
         i = group[-1] + 1
+    turns = getattr(run, "perf", {}).get("turns", [])
+    audit = turns[-1].get("tool_offer") if turns else getattr(run, "tool_offer", None)
+    if audit and "offered" in audit:
+        for job, result in zip(jobs, out):
+            name = job[0] if job else ""
+            known = name in audit["offered"] or name in audit["filtered"]
+            audit["calls"].append({"tool": name if known else "unknown", "offered": name in audit["offered"],
+                                   "ok": bool(result and result.ok), "cached": bool(result and
+                                   (result.data or {}).get("cached_read"))})
     # The last result of the turn carries the list's state (the model sees where the plan stands every turn).
     if (line := todo_line(run)) and out and isinstance(out[-1], ToolResult) and jobs[-1] and jobs[-1][0] != "todo":
         out[-1] = ToolResult(out[-1].ok, out[-1].output + line, out[-1].data)
@@ -1142,6 +1172,25 @@ def locate_page_error(output: str, root) -> str:
             "not in the browser):\n" + "\n".join(hits))
 
 
+def call_key(ctx, name: str, args: dict, body: str) -> str:
+    """One key for a call however it was written (Sorun 48): for a command, slashes, quotes, spaces and a leading
+    `cd X &&` make no difference - a model got past "not run again" by turning / into a backslash."""
+    text = (body or "").strip()
+    if name not in ("run", "start"):
+        return f"{name}:{json.dumps(args, sort_keys=True, ensure_ascii=False, default=str)}:{text}"
+    rest = {k: v for k, v in args.items() if k not in ("command", "cwd", "timeout", "notify")}
+    line = text or str(args.get("command") or "")
+    cwd = str(args.get("cwd") or getattr(ctx, "shell_cwd", "") or ".")
+    if m := re.match(r"""(?is)^\s*cd\s+(?:/d\s+)?("[^"]+"|'[^']+'|[^\s;&|]+)\s*(?:&&|;)\s*(.+)$""", line):
+        cwd, line = str(Path(cwd) / m.group(1).strip("'\"")), m.group(2)
+    flat = lambda s: re.sub(r"\s+", " ", re.sub(r"[\"']", "", s.replace("\\", "/"))).strip()  # noqa: E731
+    try:
+        where = (Path(ctx.root) / cwd).resolve().as_posix()
+    except (OSError, ValueError, TypeError):
+        where = flat(cwd)
+    return f"{name}:{json.dumps(rest, sort_keys=True, ensure_ascii=False, default=str)}:{where}:{flat(line)}"
+
+
 async def _exec(run: Run, ctx: ToolContext, name: str, args: dict, body: str,
                 allowed: set[str] | None = None) -> ToolResult:
     """Run a tool call; a call that keeps failing with the same error (a model stuck in a loop) is stopped."""
@@ -1172,13 +1221,17 @@ async def _exec(run: Run, ctx: ToolContext, name: str, args: dict, body: str,
         # The same call with only a number changing (menu_card1.jpg, menu_card2.jpg ... gallery45.jpg): a counting
         # loop of a weak model, whatever the tool. Six are allowed, then it is stopped.
         pattern = f"{name}:" + re.sub(r"\d+", "#", json.dumps(args, sort_keys=True, ensure_ascii=False, default=str)
-                                      + (body or "")[:200])
+                                      + (body or ""))  # all of it: page1..page10.html share their first lines
         if re.search(r"\d", json.dumps(args, ensure_ascii=False, default=str)):
-            run.counted[pattern] = run.counted.get(pattern, 0) + 1
+            # Sorun 48: only calls that really differ count. The same build run again after each fix has a number in
+            # it too, and was told it was "a counting loop".
+            kinds = run.__dict__.setdefault("counted_calls", {}).setdefault(pattern, set())
+            kinds.add(call_key(ctx, name, args, body))
+            run.counted[pattern] = len(kinds)
             if run.counted[pattern] > 6:
                 return ToolResult(False, f"Not run: {name} was already called 6 times with only a number changing "
-                                         "(file1, file2, ...) - that is a counting loop. Reuse what you made and go on "
-                                         "with the next step of the plan.")
+                                         "(file1, file2, ...) and everything else the same - that is a counting loop. "
+                                         "Reuse what you made and go on with the next step of the plan.")
     if (cap := MEDIA_CAP.get(name)) is not None:
         run.media_calls[name] = run.media_calls.get(name, 0) + 1
         if run.media_calls[name] > cap:
@@ -1188,12 +1241,13 @@ async def _exec(run: Run, ctx: ToolContext, name: str, args: dict, body: str,
     if name in ("run", "start"):
         # The exact command that already failed twice with the same error is not run a third time (a weak model sent
         # the same broken sqlite3 "..." line nine times): the result cannot change, only the route can.
-        ckey = f"{name}:{json.dumps(args, sort_keys=True, ensure_ascii=False)}:{body.strip()}"
+        ckey = call_key(ctx, name, args, body)
         prev = run.outcomes.get(ckey)
         if prev and prev[1] >= 2 and prev[2] is False:
             hint = error_playbook(prev[3]) if prev[3] else ""
             return ToolResult(False, "Not run again: this exact command already failed "
-                                     f"{prev[1]} times with the same error (shown above). Change the route, not the "
+                                     f"{prev[1]} times with the same error (shown above), and no file was changed since "
+                                     "(another spelling of it is the same command; after an edit it runs normally). Change the route, not the "
                                      "flags: " + (hint or "another tool, a script file run with its interpreter, or "
                                      "check the assumption that failed."))
     if run.tools_off:  # no failure count closes the tools (user: no circuit breaker); only a pure repeat loop does
@@ -1229,6 +1283,7 @@ async def _exec(run: Run, ctx: ToolContext, name: str, args: dict, body: str,
     waited = float(ctx.__dict__.get("approval_ms", 0.0)) - waited0
     run.perf["approval_ms"] = run.perf.get("approval_ms", 0.0) + waited
     run.perf["tools"].append({"name": name, "ms": max(0.0, (time.monotonic() - t) * 1000 - waited), "ok": res.ok,
+                              "sig": hashlib.sha1(call_key(ctx, name, args, body).encode()).hexdigest()[:12],
                               "t0": t, "t1": time.monotonic(),  # F4-8: when it ran, for the wall-clock tool time
                               **({"approval_ms": round(waited)} if waited >= 1 else {})})
     if waited >= 1 and isinstance(res.data, dict):
@@ -1237,7 +1292,7 @@ async def _exec(run: Run, ctx: ToolContext, name: str, args: dict, body: str,
     # the per-error count above never sees two equal errors. Make the model change the approach, then stop it.
     # Counted per model turn: ten write_file calls of one turn refused for the same mistake (photos written as text)
     # are one wrong idea, and pausing every tool for it left the model unable to use the right tool.
-    ckey = f"{name}:{json.dumps(args, sort_keys=True, ensure_ascii=False, default=str)}:{(body or '').strip()}"
+    ckey = call_key(ctx, name, args, body)
     # FINDINGS2 E3a (2026-12-11): every `run` that is not a plain read counts as a state change, and a state change
     # set every other command's repeat count back to 0. A batch of nine curl calls, run 13 times byte for byte, reset
     # one another each time, so "Not run again" never fired. What changes nothing does not reset the others: a call
@@ -1252,6 +1307,10 @@ async def _exec(run: Run, ctx: ToolContext, name: str, args: dict, body: str,
         for k, v in list(run.outcomes.items()):
             if k != ckey:
                 run.outcomes[k] = (v[0], 0, *v[2:])
+        if name in ("edit_file", "write_file"):  # the same build after an edit is no counting loop (Sorun 48)
+            for p in [p for p in run.counted if p.split(":", 1)[0] in ("run", "start") or is_browser_tool(p.split(":", 1)[0])]:
+                run.counted.pop(p, None)
+                run.__dict__.get("counted_calls", {}).pop(p, None)
     if name in ("run", "start", "browser_check", "web_screenshot", "edit_file", "read_file", "browser_snapshot"):
         # The same call giving the same result again and again (run create_db.php / read the .db, 15 times): each
         # one "succeeds", so no failure counter sees the loop. The third identical result is turned into a failure.
@@ -1377,7 +1436,8 @@ async def _run_tool(run: Run, ctx: ToolContext, name: str, args: dict, body: str
                         "body": str(body or "")[:300], "ok": res.ok, "out": str(res.output or "")[:200]})
         if res.ok:
             browser_proof_on_tick(run, len(ctx.files_changed))
-    if net and not res.ok and netwatch.looks_like_network(res.output) and not await netwatch.check_now():
+    from .task_record import sending
+    if net and not res.ok and not sending(name, args) and netwatch.looks_like_network(res.output) and not await netwatch.check_now():
         run.seen.discard(f"{name}:{json.dumps(args, sort_keys=True, ensure_ascii=False)}:{(body or '').strip()}"
                          f"@{getattr(run, 'ctx_epoch', 0)}")
         if await _hold_offline(run):
@@ -1527,6 +1587,9 @@ async def _run_tool_once(run: Run, ctx: ToolContext, name: str, args: dict, body
     if "_raw" in args:
         return ToolResult(False, "Invalid JSON arguments for this tool call. Send a valid JSON object.")
     args, body = _unwrap_args(name, args, body)
+    from ..tools.registry import invalid_call
+    if issue := invalid_call(name, args, body):
+        return ToolResult(False, issue)
     if name in ("run", "start") and (note := root_scan_note(run, str(args.get("command") or body or ""))):
         return ToolResult(False, note)
     # The same read-only call twice in one task (a model looping over the same page) is answered from memory.
@@ -1551,6 +1614,15 @@ async def _run_tool_once(run: Run, ctx: ToolContext, name: str, args: dict, body
             fs_key += f":{st.st_mtime_ns}:{st.st_ctime_ns}:{st.st_size}:{st.st_ino}"
         except (OSError, ValueError):
             fs_key = None
+        if name == "read_file":
+            epoch = getattr(run, "ctx_epoch", 0)
+            if getattr(ctx, "read_epoch", None) != epoch:
+                ctx.read_epoch, ctx.read_snapshots = epoch, {}
+            if str(args.get("full", "")).lower() in ("1", "true", "yes"):
+                fs_key = None
+            elif fs_key is not None and fs_key in run.seen:
+                return ToolResult(False, f"{args.get('path', body)} unchanged. read_file full=true to expand.",
+                                  {"cached_read": True})
         if fs_key is not None and fs_key in run.seen:
             return ToolResult(False, "Same call as before and nothing was written or run since, so the result is the same "
                                      "as above. Use the exact paths that result showed (they are from the working "
@@ -1794,7 +1866,9 @@ async def _run_tool_once(run: Run, ctx: ToolContext, name: str, args: dict, body
     elif is_browser_tool(name):
         label = _browser_label(name, args, body)
     kind = TOOL_TITLES.get(name) or ("browser" if is_browser_tool(name) else name)
-    sid = _step(run, kind, label, "running", data={"tool": name, "args": {} if name == "team" else args,
+    from ..tools.web_tools import DOWNLOAD_STEP, download_request
+    downloading = name == "fetch_url" and download_request(args, body)
+    sid = _step(run, kind, label, "running", data={"tool": name, **({"downloading": True} if downloading else {}), "args": {} if name == "team" else args,
                                                    # the command shown while it runs (its progress bar finds its process by it)
                                                    **({"command": redact(body)[:6000]} if name in ("run", "start") and body else {}),
                                                    # a check of a background job: its bar shows under this step
@@ -1802,7 +1876,15 @@ async def _run_tool_once(run: Run, ctx: ToolContext, name: str, args: dict, body
                                                       if name == "process" and (args.get("id") or body) else {})})
     ctx.step_id = sid
     try:
-        res = await TOOLS[name].fn(ctx, args, body)
+        from ..tools.shell_tools import CALL_SCOPE
+        from .task_record import invoke
+        scope_token = CALL_SCOPE.set(allowed)
+        token = DOWNLOAD_STEP.set(sid if downloading else None)
+        try:
+            res = await invoke(run, ctx, name, args, body, TOOLS[name].fn)
+        finally:
+            DOWNLOAD_STEP.reset(token)
+            CALL_SCOPE.reset(scope_token)
     except PermissionError as e:
         res = ToolResult(False, f"DENIED: {e}")
     except KeyError as e:
@@ -1833,6 +1915,8 @@ async def _run_tool_once(run: Run, ctx: ToolContext, name: str, args: dict, body
         res.data = {**res.data, "received": {"keys": sorted(args), "chars": len(body or ""),
                                              "body": redact(body or "")[:300]}}
     detail = (body or res.output) if name == "write_file" and res.ok else res.output if name == "write_file" else res.data.get("diff") or res.output if name == "edit_file" else res.output
+    if downloading and not res.ok:
+        res.data["download_failed"] = True
     _step(run, kind, label, "done" if res.ok else "error", detail,
           data={"tool": name, "args": {} if name == "team" else args, **res.data, "output": res.output[:4000],
                 **({"command": redact(body)[:6000]} if name in ("run", "start") and body else {})}, step_id=sid)
@@ -1870,6 +1954,22 @@ def edit_fail_note(run: Run, name: str, args: dict, res: ToolResult) -> ToolResu
     return res
 
 
+def _second_opinion(run: Run) -> str:
+    """Sorun 36: the same cause three times over. One bounded look by another model, when the user's pool has one and
+    the budget allows it; a single local model gets the way out that needs nobody else."""
+    if run.__dict__.get("second_opinion"):
+        return "If this route fails too, stop trying variants: report what was measured and what blocks the step."
+    run.__dict__["second_opinion"] = True
+    used = getattr(run, "budget", None) or {}
+    used = used if isinstance(used, dict) else {}
+    offered = (getattr(run, "tool_offer", None) or {}).get("offered") or []
+    if "ask_model" in offered and not (used.get("cap") and used.get("used", 0) > used["cap"] * 0.8):
+        return ("You may get ONE second opinion for this: ask_model with the exact error and the lines it names (no "
+                "keys or private data), asking only for the cause. Check its answer yourself before you use it.")
+    return ("Use a different tool or a known working recipe for this step (a minimal example that runs, then the real "
+            "file). If it is still blocked, report the results you have and the exact block.")
+
+
 def recurring_error(run: Run, name: str, args: dict, body: str, res: ToolResult) -> ToolResult:
     """The same error coming back after changes ("fixed" three times, the same error each time) is a fix that does not
     reach the cause. Nothing is stopped or switched off for it (the user's rule: every error is shown and worked on,
@@ -1903,6 +2003,7 @@ def recurring_error(run: Run, name: str, args: dict, body: str, res: ToolResult)
                      "Keep working on it - just not the same way.")
         if hint := error_playbook(res.output):
             notes.append(hint)
+        notes.append(_second_opinion(run))
     if not notes:
         return res
     return ToolResult(False, res.output + "\n\n[App note] " + "\n".join(notes), res.data)

@@ -198,7 +198,7 @@ def locale_line() -> str:
 def os_line() -> str:
     """'Windows 10 Pro (build 19045), AMD64, locale tr-TR, code page 1254': one short line for every prompt (also
     small talk). Case conversion and sorting without an explicit locale follow the locale."""
-    o = info()["os"]
+    o = _INFO["os"] if _INFO is not None else _os()
     loc = locale_line()
     return f"{o['name']}" + (f" {o['release']}" if o["release"] and o["release"] not in o["name"] else "") \
         + (f" (build {o['build']})" if o["build"] else "") + f", {o['arch']}" \
@@ -215,6 +215,18 @@ PY_READY = ("python-docx, python-pptx, openpyxl, reportlab, Pillow, numpy, matpl
             "and run the project with that same python")
 
 
+def shell_line() -> str:
+    """Keep shell syntax in the stable prefix; project versions belong to the task."""
+    shells = selected(set(), shells=True)["shells"]
+    if sys.platform == "win32":
+        version = shells.get("pwsh") or shells.get("powershell5", "")
+        rule = "" if "pwsh" in shells else " (Windows PowerShell syntax, no && or ||)"
+        shell = f"PowerShell {version}{rule}"
+    else:
+        shell = "bash " + shells.get("bash", "")
+    return "# This computer\nDefault shell: " + shell.strip()
+
+
 def tools_line(short: bool = False) -> str:
     """The installed tools and their versions. Apart from prompt_section: the toolchain adds ffmpeg / composer in the
     background after start, so this line can change between the first tasks; kept out of the chat-wide prompt it no
@@ -226,7 +238,18 @@ def tools_line(short: bool = False) -> str:
             "not installed: check or install them first.")
 
 
+def _own_ports() -> str:
+    from .tools import ports
+    mine = sorted(ports.own())
+    return (f"\nPorts in use by this app itself: {', '.join(map(str, mine))}. Never give them to a server you write or "
+            "start." if mine else "")
+
+
 def prompt_section(short: bool = False, with_tools: bool = True) -> str:
+    return _section(short, with_tools) + _own_ports()
+
+
+def _section(short: bool, with_tools: bool) -> str:
     i = info()
     osline = os_line()
     if short:  # the lean prompt: what decides how a command is written, in two lines

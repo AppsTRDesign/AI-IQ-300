@@ -260,6 +260,23 @@ def test_powershell_2to1_stderr_logs_with_exit_0_is_a_success(tmp_path):
         assert r.returncode == want, (cmd, r.stdout, r.stderr)
 
 
+def test_powershell_sequence_keeps_first_failure(tmp_path):
+    import sys
+    import pytest
+    if sys.platform != "win32":
+        pytest.skip("Windows PowerShell")
+    for cmd, code in [
+        ("Copy-Item missing.jar dest.jar; echo done", 1),
+        ("cmd /c exit 7; cmd /c exit 0; echo done", 7),
+        ("Write-Warning 'warning; only'; echo done", 0),
+        ("Get-Item missing.jar -ErrorAction SilentlyContinue; echo done", 0),
+        ("cmd /c exit 7 || echo done", 0),
+    ]:
+        result = asyncio.run(TOOLS["run"].fn(_ctx(tmp_path), {"shell": "powershell"}, cmd))
+        assert result.ok == (code == 0), (cmd, result.output)
+        assert f"exit_code={code} " in result.output and "done" in result.output, (cmd, result.output)
+
+
 def test_a_failed_run_whose_report_was_then_read_is_resolved(tmp_path):
     import time
     from app.agents.orchestrator import failed_outputs, output_checked

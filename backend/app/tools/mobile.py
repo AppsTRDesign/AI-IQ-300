@@ -297,14 +297,18 @@ async def _run(*argv: str, timeout: float = 600, stdin: str | None = None, cwd: 
                                              stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
     try:
         out, _ = await asyncio.wait_for(p.communicate(stdin.encode() if stdin else None), timeout)
-    except asyncio.TimeoutError:
-        p.kill()
+    except (TimeoutError, asyncio.CancelledError) as exc:
+        if p.returncode is None:
+            p.kill()
+        if isinstance(exc, asyncio.CancelledError):
+            raise
         try:
-            await asyncio.wait_for(p.wait(), 10)
+            await asyncio.wait_for(p.wait(), 2)
         except asyncio.TimeoutError:
             pass
         return -1, "timed out"
-    return p.returncode or 0, out.decode("utf-8", "replace")[-4000:]
+    limit = 2_000_000 if "uiautomator" in argv or "dumpsys" in argv or "cat" in argv else 4000
+    return p.returncode or 0, out.decode("utf-8", "replace")[-limit:]
 
 
 GRADLE_DIR = ROOT / "gradle"
@@ -362,11 +366,29 @@ def gradle_bin() -> str | None:
     return shutil.which("gradle")  # (not _which: env() asks gradle_bin for its folder)
 
 
+def cached_gradle(version):
+    local = GRADLE_DIR / f"gradle-{version}" / "bin" / f"gradle{BAT}"
+    if local.is_file():
+        return local
+    home = Path(os.environ.get("GRADLE_USER_HOME") or Path.home() / ".gradle")
+    for kind in ("bin", "all"):
+        name = f"gradle-{version}-{kind}"
+        for exe in (home / "wrapper/dists" / name).glob(f"*/gradle-{version}/bin/gradle{BAT}"):
+            if exe.is_file() and (exe.parents[2] / (name + ".zip.ok")).is_file():
+                return exe
+    return None
+
+
 async def install_gradle(version: str = GRADLE_VERSION, on=None) -> str:
     """Gradle X into data/mobile/gradle once (shared by every project), instead of a 130 MB download per chat."""
     target = GRADLE_DIR / f"gradle-{version}" / "bin" / f"gradle{BAT}"
-    if target.exists():
-        return str(target)
+    if not re.fullmatch(r"\d+\.\d+(?:\.\d+)?", version):
+        raise ValueError("Expected a numeric Gradle version")
+    if cached := cached_gradle(version):
+        return str(cached)
+    status = await build_status()
+    if status["gradle"] == version and status["gradle_path"]:
+        return status["gradle_path"]
     GRADLE_DIR.mkdir(parents=True, exist_ok=True)
     zpath = GRADLE_DIR / f"gradle-{version}-bin.zip"
     await _fetch(f"https://services.gradle.org/distributions/gradle-{version}-bin.zip", zpath,
@@ -374,6 +396,8 @@ async def install_gradle(version: str = GRADLE_VERSION, on=None) -> str:
     if on:
         on(0.92, f"Gradle {version} · unzipping")
     with zipfile.ZipFile(zpath) as z:
+        if f"gradle-{version}/bin/gradle{BAT}" not in z.namelist():
+            raise ValueError(f"Archive missing Gradle {version} launcher")
         z.extractall(GRADLE_DIR)
     zpath.unlink(missing_ok=True)
     if sys.platform != "win32":
@@ -395,6 +419,38 @@ def sdk_inventory(root: Path, fields: set[str] | None = None) -> dict:
                 images += [f"system-images;{api};{tag};{abi}" for abi in _ls(root / "system-images" / api / tag)]
         inv["system_images"] = images
     return inv
+
+
+async def build_status() -> dict:
+    """Build-only status. No adb server, AVD enumeration, Gradle project evaluation or downloads."""
+    e = await asyncio.to_thread(env)
+    sdk = Path(e["ANDROID_HOME"])
+    javac = shutil.which("javac", path=e["PATH"])
+    gradle = await asyncio.to_thread(gradle_bin)
+
+    async def version(exe, flag, pattern):
+        if exe:
+            try:
+                code, text = await _run(exe, flag, timeout=6)
+                if not code and (match := re.search(pattern, text)):
+                    return match[1]
+            except OSError:
+                pass
+        return None
+
+    # Read the launcher of the installed distribution when possible. The configured
+    # installation target and a project's wrapper may both differ from this version.
+    launcher = None
+    if gradle:
+        lib = Path(gradle).resolve().parent.parent / "lib"
+        launcher = next((p.stem.removeprefix("gradle-launcher-") for p in lib.glob("gradle-launcher-*.jar")), None)
+    jdk, gradle_version = await asyncio.gather(
+        version(javac, "-version", r"\bjavac\s+([\w.+-]+)"),
+        version(None if launcher else gradle, "--version", r"(?m)^Gradle\s+([\w.+-]+)"))
+    installed = sdk_inventory(sdk, {"platforms", "build_tools"})
+    return {"jdk": jdk, "javac": javac, "JAVA_HOME": e.get("JAVA_HOME"),
+            "gradle": launcher or gradle_version, "gradle_path": gradle,
+            "ANDROID_HOME": str(sdk) if sdk.is_dir() else None, **installed}
 
 
 async def status() -> dict:
@@ -618,28 +674,80 @@ async def sdk_install(packages: list[str]) -> tuple[int, str]:
     return await _run(str(sdkm), f"--sdk_root={sdk_root()}", *packages, timeout=3600, stdin="y\n" * 10)
 
 
-async def start(avd: str = AVD_NAME, headless: bool = False) -> dict:
+async def select_device(serial="", avd=""):
+    code, out = await adb("devices", timeout=8)
+    if code:
+        raise RuntimeError(out[-300:])
+    devices = [line.split()[0] for line in out.splitlines() if line.endswith("\tdevice")]
+    if serial:
+        devices = [d for d in devices if d == serial]
+    if avd:
+        matches = []
+        for d in devices:
+            if d.startswith("emulator-"):
+                rc, name = await adb("-s", d, "emu", "avd", "name", timeout=4)
+                if not rc and name.splitlines()[:1] == [avd]:
+                    matches.append(d)
+        devices = matches
+    if len(devices) != 1:
+        raise ValueError(f"Specify one connected serial and matching AVD. Matches: {devices}")
+    return devices[0]
+
+
+async def ready(serial, avd="", timeout=120):
+    last = "device not online"
+
+    async def poll():
+        nonlocal last
+        while True:
+            try:
+                await select_device(serial, avd)
+                code, out = await adb("-s", serial, "shell", "getprop", "sys.boot_completed", timeout=5)
+                if not code and out.strip() == "1":
+                    return {"serial": serial, "avd": avd, "devices": [serial]}
+                last = out.strip()[-300:] or "boot in progress"
+            except (ValueError, RuntimeError) as exc:
+                last = str(exc)
+            await asyncio.sleep(1)
+    try:
+        return await asyncio.wait_for(poll(), timeout)
+    except TimeoutError:
+        raise RuntimeError(f"ready {serial} timed out ({timeout}s). Last: {last}") from None
+
+
+async def start(avd=AVD_NAME, headless=False, serial="", timeout=120):
     emulator = _which("emulator")
-    if not emulator:
-        raise RuntimeError("no Android emulator: call mobile_env action=setup first")
-    st = await status()
-    if avd not in st["avds"] and st["avds"]:
-        avd = st["avds"][0]  # the AVD the machine has (another name than the app's default)
-    if not st["devices"]:
-        args = [emulator, "-avd", avd, "-no-snapshot-save", "-no-boot-anim", "-netdelay", "none", "-netspeed", "full"]
+    if not emulator or not re.fullmatch(r"[\w.-]+", avd):
+        raise RuntimeError("Specify an installed AVD and emulator")
+    if serial and not re.fullmatch(r"emulator-\d{4}", serial):
+        raise ValueError("Expected emulator-PORT")
+    try:
+        serial = await select_device(serial, avd)
+    except ValueError:
+        code, out = await adb("devices", timeout=5)
+        if code:
+            raise RuntimeError(out)
+        if serial and serial in out.split():
+            raise ValueError(f"{serial} already present. Check AVD or use ready")
+        if not serial:
+            if sum(line.startswith("emulator-") for line in out.splitlines()) > 1:
+                raise ValueError("Choose a serial before starting another emulator")
+            serial = next((f"emulator-{p}" for p in range(5554, 5683, 2) if f"emulator-{p}" not in out), "")
+        port = int(serial.partition("-")[2] or 0)
+        if not 5554 <= port <= 5682 or port % 2:
+            raise ValueError("Use an even emulator port 5554..5682")
+        code, names = await _run(emulator, "-list-avds", timeout=8)
+        if code or avd not in names.splitlines():
+            raise ValueError(f"Unknown AVD {avd}. Available: {names[:300]}")
+        args = [emulator, "-avd", avd, "-port", str(port), "-no-snapshot-save", "-no-boot-anim"]
         if headless:
             args += ["-no-window", "-gpu", "swiftshader_indirect"]
-        await asyncio.create_subprocess_exec(*args, env=env(), stdout=asyncio.subprocess.DEVNULL,
-                                             stderr=asyncio.subprocess.DEVNULL)
-    adb = _which("adb")
-    if not adb:
-        raise RuntimeError("adb not found: call mobile_env action=setup first")
-    await _run(adb, "wait-for-device", timeout=300)
-    for _ in range(120):
-        if (await _run(adb, "shell", "getprop", "sys.boot_completed", timeout=20))[1].strip() == "1":
-            return await status()
-        await asyncio.sleep(3)
-    raise RuntimeError("the emulator did not finish booting in 6 minutes (enable virtualization / HAXM / WHPX)")
+        proc = await asyncio.wait_for(asyncio.create_subprocess_exec(
+            *args, env=env(), stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL), 10)
+        await asyncio.sleep(0.5)
+        if proc.returncode:
+            raise RuntimeError(f"start {avd} exited {proc.returncode}")
+    return await ready(serial, avd, timeout)
 
 
 async def adb(*args: str, timeout: float = 300) -> tuple[int, str]:
@@ -649,16 +757,20 @@ async def adb(*args: str, timeout: float = 300) -> tuple[int, str]:
     return await _run(a, *args, timeout=timeout)
 
 
-async def screenshot(target: Path) -> Path:
+async def screenshot(target: Path, serial="", timeout=60) -> Path:
     a = _which("adb")
     if not a:
         raise RuntimeError("adb not found")
-    p = await asyncio.create_subprocess_exec(a, "exec-out", "screencap", "-p", env=env(), stdout=asyncio.subprocess.PIPE)
+    serial = await select_device(serial)
+    p = await asyncio.create_subprocess_exec(a, "-s", serial, "exec-out", "screencap", "-p", env=env(), stdout=asyncio.subprocess.PIPE)
     try:
-        data, _ = await asyncio.wait_for(p.communicate(), 60)
-    except asyncio.TimeoutError:
-        p.kill()
-        raise RuntimeError("no screenshot in 60 s (is the device responding?)") from None
+        data, _ = await asyncio.wait_for(p.communicate(), timeout)
+    except (TimeoutError, asyncio.CancelledError) as exc:
+        if p.returncode is None:
+            p.kill()
+        if isinstance(exc, asyncio.CancelledError):
+            raise
+        raise RuntimeError(f"no screenshot in {timeout}s") from None
     if not data.startswith(b"\x89PNG"):
         raise RuntimeError("no screenshot (is a device or emulator running?)")
     target.parent.mkdir(parents=True, exist_ok=True)

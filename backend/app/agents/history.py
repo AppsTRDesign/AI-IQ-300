@@ -289,9 +289,43 @@ def _history(session_id: str, before_id: int | None = None, limit: int = HISTORY
             msgs = [{"role": "user", "content": f"{DIGEST_TAG}\n" + "\n".join(reversed(lines))},
                     {"role": "assistant", "content": "OK."}] + msgs
     if summary:
-        msgs = [{"role": "user", "content": f"{SUMMARY_TAG}\n{summary}"},
+        msgs = [{"role": "user", "content": f"{SUMMARY_TAG}\n{SUMMARY_RULE}\n{summary}"},
                 {"role": "assistant", "content": "OK."}] + msgs
     return msgs
+
+
+# Sorun 61: a summary in the user role was answered as if it were the new request, and an old state in it won over a
+# later message.
+SUMMARY_RULE = ("(Background, not a request. The user's newest message decides what to do now; where a later message "
+                "or the file on disk differs from this summary, the later one is right.)")
+
+
+def next_request(session_id: str, model: str, static: dict, local: bool, rewind: bool = False) -> tuple[int, dict]:
+    """(tokens the next message will carry, its parts): the history exactly as the next task sends it plus the fixed
+    part (static: system, tools, skills... already in the provider's units). One count for every place that shows it,
+    so the meter, its parts and a compression step never disagree (Sorun 61, 2026-12-19)."""
+    hist = _history(session_id, None, LOCAL_HISTORY if local else HISTORY_MESSAGES, stepped=local, sent=bool(local and rewind))
+    used = _shown_tokens(estimate_tokens(hist), model) + int(sum(static.values()))
+    return used, {**context_breakdown(static, hist, used), "_next_estimate": used}
+
+
+FIXED_PARTS = ("system", "tools", "skills", "project", "state")
+
+
+def stored_static(session_id: str) -> dict:
+    """The fixed part of the chat's last request, from its stored breakdown."""
+    row = db.query("SELECT context_stats FROM sessions WHERE id=?", (session_id,))
+    try:
+        stats = json.loads(row[0]["context_stats"] or "{}") if row else {}
+    except ValueError:
+        stats = {}
+    return {k: int(v) for k, v in stats.items() if k in FIXED_PARTS}
+
+
+def context_changed(session_id: str, **extra) -> None:
+    """The stored context of a chat changed outside a task (a compression in the background): the open page reads it."""
+    from ..events import bus
+    bus.publish("session", "context", {"session_id": session_id, **extra})
 
 
 OVERFLOW_DIGEST = 40  # older messages kept as one-line digests until a summary covers them
@@ -387,7 +421,46 @@ def _tag_call(c: dict) -> str:
     return f'<tool name="{c.get("name")}"{attrs}>{body if isinstance(body, str) else json.dumps(body, ensure_ascii=False)}</tool>'
 
 
+APP_LABEL = "[App note - from the application, not from the user]"
+_APP_START: tuple | None = None
+
+
+def _app_starts() -> tuple:
+    """How the app's own notes begin: its English marks and the same mark in every language file."""
+    global _APP_START
+    if _APP_START is None:
+        from ..config import ROOT
+        marks = {"[App note]", "[From the app, not the user]"}
+        for f in (ROOT / "languages").glob("*.json"):
+            try:
+                d = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            for k in ("ai_job_finished", "ai_job_finished_live", "ai_job_running", "ai_job_stuck", "ai_job_stopped", "ai_quota_resumed"):
+                if m := re.match(r"\[[^\]\n]{3,80}\]", str(d.get(k) or "")):
+                    marks.add(m.group(0))
+        _APP_START = tuple(marks)
+    return _APP_START
+
+
+def _label_app(messages: list[dict]) -> list[dict]:
+    """Sorun 41 (2026-12-19): notes of the app travel in the user role (providers have no other one); models answered
+    "the user is asking me to summarise". Every such message carries the same plain label when it is sent."""
+    starts = _app_starts()
+    out = []
+    for m in messages:
+        c = m.get("content")
+        if m.get("role") == "user" and isinstance(c, str) and (mark := next((s for s in starts if c.startswith(s)), "")):
+            m = {**m, "content": APP_LABEL + c[len(mark):]}
+        out.append(m)
+    return out
+
+
 def _for_model(messages: list[dict], model: str, native: bool) -> list[dict]:
+    return _label_app(_readable(messages, model, native))
+
+
+def _readable(messages: list[dict], model: str, native: bool) -> list[dict]:
     """The conversation as this model can read it. A task can change model or protocol on the way (a busy provider, a
     quota, a provider that rejects function calling): earlier native tool calls are then shown in the tag protocol
     (many servers reject tool messages when no tools are declared), and parts only their own model understands
@@ -489,6 +562,8 @@ changed, commands run and their results, errors and fixes, open tasks, and exact
 the conversation's language. Do not invent anything: only facts written below. The bracketed "[Tool actions ...]" lines
 are the app's exact record of what ran; keep those actions as plain bullet points (do not copy the bracketed lines
 themselves), and never list an action, file or result that is not there.
+Order: the user's goal and rules; what is done (with the proof seen); what is open or failed; files, exact names and
+values. Where a previous summary and a later message differ, keep only the later state.
 Mark unfinished or failed work as such. Output only the summary (no reasoning, no preamble)."""
 
 
@@ -519,42 +594,63 @@ async def compress(session_id: str, model: str, cancel: asyncio.Event | None = N
     if target:
         while keep and sum(tokens.count(r["content"] or "") for r in rows[-keep:]) > target:
             keep -= 1
+    while keep and len(rows) >= keep and rows[-keep]["role"] == "assistant":
+        keep -= 1  # the kept part starts with a request: an answer alone has lost its question (and two answers in a row)
     old = rows[:-keep] if keep else rows
     if not old:
         return {"compressed": 0}
-    before = estimate_tokens(_history(session_id))
     info = await router.context_info(model)
+    local = bool(info["local"])
+    static = stored_static(session_id)
+    before, _ = next_request(session_id, model, static, local, bool(info.get("rewind")))
     # Long messages keep their start and end; the whole transcript fits well inside the summarizing model's window.
-    per = max(500 if info["local"] else 2000, int(info["current"] * 1.6 / max(1, len(old))))
-    transcript = (f"Previous summary:\n{sess['summary']}\n\n" if sess["summary"] else "") + "\n\n".join(
-        f"{r['role'].upper()}: {clip(r['content'] or '', per)}" for r in old)
+    # A very long chat is folded in up to four passes: with the floor per message alone, 300 messages made a request of
+    # 170K tokens, over the window it had to fit in.
+    writer = summary_model(model, local)
+    room, passes = int(info["current"] * 1.6), 1 if local and writer == model else 4
+    per = max(500 if local else 2000, room // len(old))
+    if per * len(old) > room * passes:
+        per = max(200, room * passes // len(old))
+    batches, size = [[]], 0
+    for r in old:
+        line = f"{r['role'].upper()}: {clip(r['content'] or '', per)}"
+        if batches[-1] and size + len(line) > room and len(batches) < passes:
+            batches.append([])
+            size = 0
+        batches[-1].append(line)
+        size += len(line)
     opts = {"num_ctx": info["current"], "think": False, "effort": "off", "max_tokens": 768} if info["local"] else {}
     last_user = next((r["content"] for r in reversed(rows) if r["role"] == "user"), "")
     lang = reply_language(last_user, load_settings().get("language"))
-    prompt = [{"role": "system", "content": COMPRESS_PROMPT + f"\nWrite the summary in {LANG_NAMES.get(lang, lang)}."},
-              {"role": "user", "content": transcript}]
-    writer, summary = summary_model(model, bool(info["local"])), ""
-    if writer != model:
-        try:
-            summary = (await router.complete(writer, prompt, {"think": False, "effort": "off", "max_tokens": 1024},
+    summary = sess["summary"] or ""
+    for lines in batches:
+        prompt = [{"role": "system", "content": COMPRESS_PROMPT + f"\nWrite the summary in {LANG_NAMES.get(lang, lang)}."},
+                  {"role": "user", "content": (f"Previous summary:\n{summary}\n\n" if summary else "") + "\n\n".join(lines)}]
+        new = ""
+        if writer != model:
+            try:
+                new = (await router.complete(writer, prompt, {"think": False, "effort": "off", "max_tokens": 3000},
                                              cancel)).strip()
-        except ProviderError:
-            summary = ""  # quota, network: the local model writes it after all
-    if not summary:
-        summary = (await router.complete(model, prompt, opts, cancel)).strip()
-    if not summary:
-        raise ProviderError("empty", "The model returned an empty summary")
+            except ProviderError:
+                new = ""  # quota, network: the local model writes it after all
+        if not new:
+            new = (await router.complete(model, prompt, opts, cancel)).strip()
+        if not new:
+            raise ProviderError("empty", "The model returned an empty summary")
+        summary = new
+    if len(old) <= 12 and tokens.count(summary) >= tokens.count(sess["summary"] or "") + sum(
+            tokens.count(r["content"] or "") for r in old):
+        return {"compressed": 0}  # a short chat: its summary would be longer than the messages it replaces
     db.execute("UPDATE sessions SET summary=?, summary_upto=? WHERE id=?", (summary, old[-1]["id"], session_id))
-    after = estimate_tokens(_history(session_id))
     # The meter counts what the next turn sends: the history plus the fixed part (system prompt, tool definitions,
     # skills) from the last turn's breakdown; the history alone made it drop to a fraction and jump back later.
-    st = db.query("SELECT context_stats FROM sessions WHERE id=?", (session_id,))
-    stats = json.loads(st[0]["context_stats"]) if st and st[0]["context_stats"] else {}
-    static = sum(v for k, v in stats.items() if k in ("system", "tools", "skills", "project", "state"))
-    shown_after = _shown_tokens(after, model) + static
-    res = {"compressed": len(old), "before": _shown_tokens(before, model) + static, "after": shown_after, "mode": "summary"}
+    # Its parts are stored with it: the panel showed the new total over the parts (and the peak) from before the
+    # compression (Sorun 61).
+    after, parts = next_request(session_id, model, static, local, bool(info.get("rewind")))
+    res = {"compressed": len(old), "before": before, "after": after, "mode": "summary"}
     sessions.append_summary(session_id, summary, res)
-    db.execute("UPDATE sessions SET context_used=? WHERE id=?", (shown_after, session_id))
+    db.execute("UPDATE sessions SET context_used=?, context_stats=? WHERE id=?", (after, json.dumps(parts), session_id))
+    context_changed(session_id)
     return res
 
 

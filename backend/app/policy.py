@@ -118,9 +118,24 @@ def decide_command(text: str, mode: str) -> Decision:
     return Decision("ask", cat, reasons)  # 'ask' mode: confirm anything non-read-only
 
 
+def expand_vars(rel: str) -> str:
+    """Sorun 45: an environment variable at the start of a path, as a shell writes it (%APPDATA%/x, $env:APPDATA/x,
+    ${env:TEMP}/x; $VAR / ${VAR} on Linux and macOS). One that is not set is left as it is."""
+    text = str(rel or "")
+    m = re.match(r"%([\w()]+)%|\$\{?env:([\w()]+)\}?|\$\{(\w+)\}|\$([A-Za-z_]\w*)", text, re.I)
+    if not m or not (m.group(1) or m.group(2) or os.name != "nt"):
+        return rel
+    value = os.environ.get(next(g for g in m.groups() if g))
+    if not value or os.pathsep in value or not Path(value).is_absolute():
+        return rel
+    rest = text[m.end():]
+    return value + (rest if os.name == "nt" else rest.replace("\\", "/"))
+
+
 def resolve_in(base: Path, rel: str, allow_outside: bool = False) -> Path:
     """Resolve a path (following symlinks/junctions) and reject escapes from base unless allowed."""
     base = base.resolve()
+    rel = expand_vars(rel)
     # The home folder as a shell writes it (~\.claude, $HOME\.claude\skills\x\SKILL.md, %USERPROFILE%): a file tool
     # took it for a folder named "$HOME" in the workspace and reported "not found".
     if m := re.match(r"(~|\$HOME|\$env:(?:USERPROFILE|HOME)|%USERPROFILE%|%HOME%)(?=[\\/]|$)", str(rel or ""), re.I):

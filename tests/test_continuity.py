@@ -110,8 +110,14 @@ def test_resume_requires_checkpoint_for_the_latest_request(monkeypatch):
 
     state = {"run_id": "run", "user_msg_id": 53, "status": "cancelled", "request": "Build a report"}
     monkeypatch.setattr(continuity, "_load_checkpoint", lambda sid: state)
-    assert continuity.resumable_checkpoint("session", 54) is None
-    assert continuity.resumable_checkpoint("session", 53) == state
+    later = []
+    monkeypatch.setattr(continuity.db, "query", lambda sql, args=(): later)
+    assert continuity.resumable_checkpoint("session") == state
+    later[:] = [{"meta": '{"steer": true}'}]  # a message sent into the running task is no new request
+    assert continuity.resumable_checkpoint("session") == state
+    later.append({"meta": "{}"})
+    assert continuity.resumable_checkpoint("session") is None
+    later.clear()
     assert "Build a report" in continuity.resume_note(state)
     state["status"] = "ok"
-    assert continuity.resumable_checkpoint("session", 53) is None
+    assert continuity.resumable_checkpoint("session") is None

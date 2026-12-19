@@ -203,6 +203,9 @@ class RemoteApp:
             return await self.app(scope, receive, send)
         scope["aiiq_remote"] = True
         path = scope.get("path", "")
+        if path.startswith(("/remote-mcp/", "/.well-known/")) and scope["type"] == "http":
+            from duet_probe import handle_remote
+            return await handle_remote(scope, receive, send)
         if path.startswith("/pv/"):
             # a local page (a working-folder file, a local site) for the in-app browser on this device: the random
             # token in the path was handed out to a paired device only (gateway.py)

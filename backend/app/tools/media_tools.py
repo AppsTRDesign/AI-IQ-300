@@ -339,18 +339,72 @@ async def generate_video(ctx, args, body):
       "(SDK, Java, gradle, adb), installed versions and the rules - no disk search needed. setup installs the SDK, "
       "emulator and Maestro once (no admin); java a portable JDK 17; start boots the emulator; install path=app.apk; "
       "launch package=; screenshot path=; flow path=flow.yaml; adb args=; gradle; sdk args=\"platforms;android-36\". "
+      "preflight project=... checks version locks and migration. scaffold project=... ui=xml|compose configures API 36. "
+      "Pin serial and avd for device actions. ready checks boot. timeout in seconds per stage. "
+      "wrapper path=PROJECT gradle_version=8.13 creates and checks Gradle wrapper files. "
+      "generate_icons source=icon.svg project=PROJECT adaptive=true round=true creates launcher resources. "
+      "calculator_check package=... checks buttons (btn_* / display) and hardware keys on a foreground emulator app. "
       "Web-based apps test faster in the browser tools.",
       {"action": S("Action", enum=["status", "setup", "java", "start", "install", "launch", "screenshot", "flow", "adb",
-                                   "gradle", "sdk"]),
+                                   "gradle", "sdk", "scaffold", "preflight", "ready", "wrapper", "generate_icons", "calculator_check"]),
+       "compact": {"type": "boolean", "description": "status only: JDK, Gradle and SDK build tools without device probes"},
+       "project": S("Android project or application module folder"),
+       "ui": S("Starter UI", enum=["xml", "compose"]), "api": S("Starter SDK level (36)"),
+       "serial": S("adb serial, e.g. emulator-5554"), "avd": S("Exact virtual device name"),
+       "timeout": {"type": "integer", "minimum": 1, "maximum": 900},
+       "source": S("Standalone SVG path outside res/"),
+       "adaptive": {"type": "boolean", "description": "Generate adaptive icon layers (default true)"},
+       "round": {"type": "boolean", "description": "Generate round launcher resources (default true)"},
+       "gradle_version": S("Gradle distribution version for wrapper, for example 8.13"),
        "path": S("APK, flow .yaml or screenshot path"), "package": S("Android package id for launch"),
        "args": S("adb arguments for action=adb"),
        "headless": {"type": "boolean", "description": "start: no emulator window"}},
       main="action", required=("action",))
 async def mobile_env(ctx, args, body):
-    from . import mobile
     action = (args.get("action") or body or "status").strip().lower()
+    budgets = {"start": 150, "ready": 120, "install": 120, "launch": 30, "flow": 300,
+               "calculator_check": 240, "screenshot": 30, "adb": 60}
+    if action not in budgets:
+        return await _mobile_action(ctx, args, action, body=body)
     try:
+        limit = max(1, min(900, int(args.get("timeout") or budgets[action])))
+        return await asyncio.wait_for(_mobile_action(ctx, args, action, limit), limit)
+    except TimeoutError:
+        return ToolResult(False, f"{action} timed out after {limit}s ({args.get('serial') or 'device'})")
+    except ValueError as exc:
+        return ToolResult(False, str(exc))
+
+
+async def _mobile_action(ctx, args, action, limit=0, body=""):
+    from . import mobile
+    try:
+        serial, avd = args.get("serial", ""), args.get("avd", "")
+        if not serial and not avd and action != "adb":
+            serial, avd = getattr(ctx, "mobile_target", ("", ""))
+        if action in ("scaffold", "preflight"):
+            from .android_project import prepare
+            return await prepare(ctx, args, action)
+        if action == "ready":
+            if not serial:
+                serial = await mobile.select_device(avd=avd)
+            st = await mobile.ready(serial, avd, max(0.1, limit - 0.5))
+            ctx.mobile_target = (serial, avd)
+            return ToolResult(True, str(st), st)
+        if action in ("install", "launch", "flow", "screenshot", "calculator_check"):
+            serial = await mobile.select_device(serial, avd)
+            ctx.mobile_target = (serial, avd)
+        if action in ("generate_icons", "wrapper"):
+            from .android_assets import generate
+            return await generate(ctx, action, args)
+        if action == "calculator_check":
+            from .calculator_checks import android
+            cases = await android(ctx, args.get("package", ""), serial)
+            return ToolResult(all(case["ok"] for case in cases), json.dumps(cases, ensure_ascii=False),
+                              {"run_id": ctx.run_id, "checks": cases})
         if action == "status":
+            if str(args.get("compact", "")).lower() == "true":
+                from .info_fields import lines
+                return ToolResult(True, "\n".join(lines(await mobile.build_status())))
             return ToolResult(True, json.dumps(await mobile.status(), ensure_ascii=False))
         if action == "setup":
             if msg := await gate(ctx, {"tool": "mobile_env", "path": str(mobile.ROOT)}, policy.decide_file_write(
@@ -366,21 +420,28 @@ async def mobile_env(ctx, args, body):
             return ToolResult(True, f"Java 17 ready (portable): JAVA_HOME={home}; mobile_env commands use it "
                                     "automatically. For a shell command set $env:JAVA_HOME and PATH to it.")
         if action == "start":
-            st = await mobile.start(headless=str(args.get("headless", "")).lower() in ("true", "1", "yes"))
-            return ToolResult(True, f"emulator running: {st['devices']}")
+            st = await mobile.start(avd or mobile.AVD_NAME, serial=serial, timeout=max(.1, limit - 10),
+                                    headless=str(args.get("headless", "")).lower() in ("true", "1", "yes"))
+            ctx.mobile_target = (st["serial"], st["avd"])
+            return ToolResult(True, f"emulator running: {st['devices']}", st)
         if action == "install":
             apk = _path(ctx, args.get("path") or "")
             if not apk.is_file():
                 return ToolResult(False, f"no such APK: {args.get('path')}" + _did_you_mean(ctx, apk.name))
-            code, out = await mobile.adb("install", "-r", "-t", str(apk), timeout=600)
-            return ToolResult(code == 0 and "Success" in out, out[-1500:])
+            code, out = await mobile.adb("-s", serial, "install", "-r", "-t", str(apk), timeout=limit)
+            return ToolResult(code == 0 and "Success" in out, out[-1500:], {"serial": serial, "avd": avd})
         if action == "launch":
             pkg = (args.get("package") or "").strip()
-            code, out = await mobile.adb("shell", "monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1")
-            return ToolResult(code == 0 and "No activities" not in out, out[-800:])
+            if not re.fullmatch(r"[\w.]+", pkg):
+                raise ValueError("Invalid package id")
+            code, out = await mobile.adb("-s", serial, "shell", "monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1")
+            return ToolResult(code == 0 and "Events injected: 1" in out, out[-800:], {"serial": serial, "avd": avd})
         if action == "screenshot":
             target = _path(ctx, args.get("path") or "shots/device.png")
-            await mobile.screenshot(target)
+            if msg := await gate(ctx, {"tool": "mobile_env", "path": str(target)},
+                                 policy.decide_file_write(target, ctx.root, ctx.mode)):
+                return ToolResult(False, msg)
+            await mobile.screenshot(target, serial, limit)
             rel = _rel(ctx, target)
             ctx.files_changed.append(rel)
             return ToolResult(True, f"saved {rel} (look at it with inspect_media)", {"path": rel, "files": [rel]})
@@ -394,7 +455,7 @@ async def mobile_env(ctx, args, body):
             # run in the working folder: '- takeScreenshot: shots/x' lands in the project (it went to the app's own
             # folder / ~/.maestro before, and the model searched for the pictures)
             t_flow = time.time()
-            code, out = await mobile._run(maestro, "test", str(flow), timeout=900, cwd=str(ctx.root))
+            code, out = await mobile._run(maestro, "--device", serial, "test", str(flow), timeout=limit, cwd=str(ctx.root))
             dirs = {ctx.root, ctx.root / "shots", ctx.root / "screenshots", flow.parent, flow.parent / "shots"}
             shots = sorted({p for d in dirs if d.is_dir() for p in d.glob("*.png") if p.stat().st_mtime >= t_flow - 1})[:12]
             rels = [_rel(ctx, p) for p in shots]
@@ -419,7 +480,12 @@ async def mobile_env(ctx, args, body):
             return ToolResult(code == 0, out[-4000:] + ("" if pkgs == ["--list"] else
                               "\nInstalled now: " + json.dumps(mobile.sdk_inventory(mobile.sdk_root()), ensure_ascii=False)))
         if action == "adb":
-            code, out = await mobile.adb(*shlex.split(args.get("args") or "devices"))
+            argv = shlex.split(args.get("args") or "devices")
+            if serial or avd:
+                if any(v in argv for v in ("-s", "-t", "-d", "-e")):
+                    raise ValueError("Use serial only once")
+                argv = ["-s", await mobile.select_device(serial, avd), *argv]
+            code, out = await mobile.adb(*argv, timeout=limit)
             return ToolResult(code == 0, out[-3000:])
     except Exception as e:  # noqa: BLE001 - every failure is reported with its reason
         return ToolResult(False, f"{action} failed: {str(e)[:500]}")

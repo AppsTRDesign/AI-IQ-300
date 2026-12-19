@@ -34,7 +34,7 @@ async def chat(req: Request):
     whole = "\n".join(str(m.get("content") or "") for m in msgs if m["role"] != "system")
     with open(LOG, "a", encoding="utf-8") as f:
         f.write(json.dumps({"t": time.time(), "model": body["model"], "n": len(msgs), "sys_chars": len(system),
-                            "tools": len(body.get("tools") or []), "last": last[:600],
+                            "tools": len(body.get("tools") or []), "last": last[:30000],
                             "roles": [m["role"] for m in msgs],
                             # a short system prompt is kept whole, so a failing "lean prompt" check can show it
                             **({"sys": system} if len(system) < 6000 else {})}, ensure_ascii=False) + "\n")
@@ -129,14 +129,15 @@ async def chat(req: Request):
     elif "GARBAGE" in last:
         text = "Duzgun cevap."
     elif ("NOFILE" in whole and "does NOT exist" not in whole and "never written" not in whole
-          and "is in the project now" not in whole and "did not find" not in whole):
+          and "is in the project now" not in whole and "did not find" not in whole
+          and "file was never created" not in whole):
         text = 'Calistiriyorum.\n<tool name="run" shell="python">hesap.py</tool>'
-    elif "NOFILE" in whole and "Tool results:" in last and "hesap.py" in last and "55" not in whole:
+    elif "NOFILE" in whole and "Tool results:" in last and "hesap.py" in last and "\n55\n" not in whole:
         text = ('Dosyayi yaziyorum.\n<tool name="write_file" path="hesap.py">print(sum(range(1, 11)))</tool>\n'
                 '<tool name="run" shell="python">hesap.py</tool>')
     elif "NOFILE" in whole:
         text = "Sonuc 55."
-    elif "HELDANS" in whole and "[App note]" in last:
+    elif "HELDANS" in whole and "[App note" in last and "were NOT changed" in last:
         # the model judges the app's check not to apply and writes a short note instead of the answer
         text = "Bu gorevde test edilecek bir sunucu yok."
     elif "HELDANS" in whole and not any(m["role"] == "tool" for m in msgs) and "Tool results:" not in whole:

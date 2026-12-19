@@ -1158,6 +1158,14 @@ async def recall(ctx, args, body):
     sid = (ctx.owner or "").split(":")[0]
     if not sid:
         return ToolResult(False, "No chat record here.")
+    if sid == "mcp-server":  # an outside program has no chat here: the saved notes are the memory it can read
+        from .. import memory
+        q = str(args.get("query") or body or "").strip().casefold().split()
+        notes = [n for n in memory.all_notes() if n["scope"] == "global"]
+        hit = [n for n in notes if any(w in f"{n['name']} {n['description']} {n['body']}".casefold() for w in q)] if q else notes
+        text = "\n\n".join(f"## {n['name']}\n{n['description']}\n{n['body']}" for n in hit[:20])
+        return ToolResult(True, clip(text, 6000) if text else
+                          f"No saved note matches ({len(notes)} notes: {', '.join(n['name'] for n in notes[:20]) or 'none'}).")
     try:
         text = ledger.full(sid, str(args.get("part") or "all").lower(), str(args.get("query") or body or "").strip())
     except ValueError:

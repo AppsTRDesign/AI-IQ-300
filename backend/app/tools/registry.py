@@ -169,6 +169,56 @@ def tool_schemas(names: set[str] | None = None, compact: bool = False, lean: boo
 MAIN_ALIASES = ("prompt", "task", "query", "instruction", "instructions", "message", "input", "text", "content", "body")
 
 
+def example_call(name):
+    spec = TOOLS[name]
+    samples = {"url": "https://example.org/file.zip", "save": "file.zip", "path": "file.txt",
+               "command": "git status", "query": "example"}
+    keys = list(spec.required) or [spec.main or next(iter(spec.params), "")]
+    if name == "fetch_url":
+        keys.append("save")
+    values = {}
+    for key in keys:
+        if key in spec.params:
+            p = spec.params[key]
+            values[key] = (p.get("enum") or [samples.get(key, {"integer": 1, "boolean": True,
+                           "array": [], "object": {}}.get(p.get("type"), "example"))])[0]
+    return name + " " + json.dumps(values, ensure_ascii=False)
+
+
+def invalid_call(name, args, body):
+    if not isinstance(name, str) or name not in TOOLS or not isinstance(args, dict):
+        return "Unknown tool or invalid argument object."
+    spec = TOOLS[name]
+    if "_raw" in args or any(not isinstance(k, str) or not k.strip() for k in args):
+        return "Invalid JSON arguments. Example: " + example_call(name)
+    # These tools do not use open-ended edit arguments or provider-specific aliases.
+    if name not in ("fetch_url", "mobile_env", "run", "start"):
+        return ""
+    unknown = set(args) - set(spec.params)
+    if unknown:
+        return "Unknown arguments: " + ", ".join(sorted(unknown)) + ". Example: " + example_call(name)
+    for key, value in args.items():
+        field = spec.params[key]
+        if field.get("type") == "integer" and not re.fullmatch(r"-?\d+", str(value)):
+            return f"Expected an integer for {key}. Example: " + example_call(name)
+        if field.get("type") == "boolean" and str(value).lower() not in ("true", "false", "1", "0", "yes", "no"):
+            return f"Expected a boolean for {key}. Example: " + example_call(name)
+    if name == "mobile_env" and str(args.get("action") or body or "status").lower() not in spec.params["action"]["enum"]:
+        return "Unknown mobile action. Example: " + example_call(name)
+    if name == "fetch_url" and not re.match(r"(?i)^https?://[^\s]+$", str(args.get("url") or body).strip()):
+        return "Expected HTTP(S) URL. Example: " + example_call(name)
+    if name in ("run", "start") and args.get("argv") is not None:
+        argv = args["argv"]
+        if isinstance(argv, str):
+            try:
+                argv = json.loads(argv)
+            except ValueError:
+                return "Expected argv as a JSON array."
+        if not isinstance(argv, list) or not argv or not all(isinstance(x, (str, int, float)) for x in argv):
+            return "Expected argv as a non-empty argument array."
+    return ""
+
+
 def split_args(name: str, arguments: dict) -> tuple[dict, str]:
     """Native call arguments -> (attribute args as strings, body) like the tag protocol."""
     spec = TOOLS[name]

@@ -198,15 +198,29 @@ async def _external_member(ctx: ToolContext, m: dict, card: dict, push, agent: s
 
 
 async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, shared: Shared) -> None:
+    from . import handoff
     card = board[i]
+    if ctx.model and router.is_local(ctx.model):
+        ctx.local_origin = True
+
+    async def permitted(destination):
+        if await handoff.permit(ctx, destination):
+            return True
+        card.update(state="error", report="Local handoff declined.", finished=time.time())
+        push()
+        return False
+
     if ext := external_of(m.get("agent")):
         from .. import external_agents
         who = ext[0]
         if who in external_agents.enabled():
+            if not await permitted(who):
+                return
             return await _external_member(ctx, m, card, push, who, model=ext[1], shared=shared)
         card["note"] = f"{who} is not enabled; a pool model does this part"
     titles = [c["title"] for c in board]
     tried: set[str] = set()
+    transfer_steps = []
     log: list[str] = []  # what this member has done so far, whichever model did it (see the switch below)
     sub = dataclasses.replace(ctx, step=lambda kind, data: None, files_changed=ctx.files_changed, commands=ctx.commands,
                               agent=str(m.get("title") or f"member {i + 1}"), seen_sha={},  # its own file versions
@@ -231,6 +245,8 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
         if not model:
             card.update(state="error", report=f"No pool model available ({why}).")
             push()
+            return
+        if not await permitted(model):
             return
         tried.add(model)
         from .. import external_agents
@@ -276,11 +292,11 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
             # This part was started on another model (it failed or ran out of quota) or in a task that was
             # interrupted: the new model gets the exact record and goes on from there. Starting the part from
             # scratch wrote the same files again and ran the same commands twice.
-            progress = ("\n\n[App record - this part was already started; what is listed is DONE and stays valid]\n"
-                        + (f"Files written (they exist; read one only if you must change it, then edit_file): "
-                           f"{', '.join(card.get('files') or [])}\n" if card.get("files") else "")
-                        + ("Steps already made:\n" + "\n".join(f"- {x}" for x in log[-40:]) + "\n" if log else "")
-                        + "Do not write, read or run any of it again. Continue with what is still missing, then report.")
+            progress = "\n\n" + handoff.brief(ctx, {
+                "request": ctx.goal or m["task"], "files": card.get("files") or [],
+                "file_versions": card.get("file_versions", {}), "proofs": getattr(sub, "proofs", {}),
+                "attempts": handoff.attempts(transfer_steps), "todos": [{"content": m["task"]}],
+            })
         messages = [{"role": "system", "content": system},
                     {"role": "user", "content": m["task"] + team_note + progress}]
         retries = 0
@@ -371,9 +387,12 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                     card["last"] = f"{c['name']} {c['arguments'].get('path') or ''}".strip()
                     a = c["arguments"] if isinstance(c.get("arguments"), dict) else {}
                     what = a.get("path") or a.get("url") or a.get("query") or a.get("command") or ""
+                    transfer_steps.append({"status": "done" if res.ok else "error", "title": what,
+                                           "data": {"tool": c["name"], "output": res.output[:300]}})
                     log.append(f"{c['name']} {str(what)[:100]} -> {'ok' if res.ok else 'FAILED: ' + res.output[:120]}".strip())
                     if res.ok and res.data.get("path") and c["name"] in ("write_file", "edit_file", "make_doc"):
                         card["files"] = sorted(set(card.get("files", [])) | {res.data["path"]})
+                        card["file_versions"] = handoff.snapshot(ctx, card["files"])
                     push()
                     if native:
                         messages.append({"role": "tool", "tool_call_id": c["id"], "name": c["name"],
@@ -523,12 +542,17 @@ async def run_team(ctx: ToolContext, members: list[dict]) -> ToolResult:
     # A task that resumes an interrupted one (power cut, crash, a provider that kept failing, the stop button): the
     # parts that had finished are taken over as they are - model, files and report - and are not run again; a part
     # that was cut off continues from the files it had written.
+    from .handoff import snapshot
     prior = {str(c.get("title")): c for c in (ctx.team_prior or []) if isinstance(c, dict)}
     for card in board:
         old = prior.get(card["title"])
         if not old:
             continue
-        if old.get("state") == "done":
+        versions = old.get("file_versions") or {}
+        card["file_versions"] = versions
+        current = snapshot(ctx, old.get("files") or [])
+        if old.get("state") == "done" and (not old.get("files") or (
+                versions and versions == current and all(current.values()))):
             card.update(state="done", model=old.get("model") or "", report=old.get("report") or "(finished earlier)",
                         files=list(old.get("files") or []), steps=old.get("steps", 0), resumed=True)
         elif old.get("files"):

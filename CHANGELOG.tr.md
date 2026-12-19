@@ -4,6 +4,22 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md) dosyasında.
 
+## v1.5.3 ile gelenler (Claude Duet AI IQ 300'ü kullanıyor, denetlenen sonuçlar, daha güvenli uzun görevler)
+
+- **Claude Duet bağlantısı:** Claude Duet artık AI IQ 300 üzerinden bu bilgisayarı kullanabiliyor: dosyalar, komutlar, web, tarayıcı, belgeler, model havuzu ve kodlama ajanları, tam erişimde 59 araç. Ayarlar > MCP > AI IQ 300 MCP > Claude Duet ekranı bunu beş adımda kuruyor. Uygulama ngrok'u arka planda başlatıyor, her açılışta yeniden bağlanıyor ve Claude'a özel bağdaştırıcı olarak eklenecek gizli bir https adresi veriyor. İnternetten yalnızca bu adrese ulaşılıyor, uygulamanın sayfalarına ulaşılmıyor. Bağlantı kapalı geliyor, erişim düzeyi salt okuma, standart veya tam, gizli adres tek tıkla yenileniyor.
+- **Değişiklikleri fark ediyor:** Adres 10 dakikada bir Claude adıyla denetleniyor. Engellenen ya da değişen adres ve bu sürümün yanıtlayamadığı bir Claude isteği, ne yapılacağıyla birlikte hem Claude Duet ekranında hem bildirimle gösteriliyor.
+- **Kurulum sihirbazında ngrok (Windows):** Hepsi seçiminin de içinde olan ayrı bir modül. Sonradan Ayarlar > Modüller'den eklenip kaldırılabiliyor.
+- **Her hizmet için MCP girişi:** Otomatik kaydı olmayan hizmetler artık kendi penceresinde erişim anahtarı (access token) ya da kendi istemci kimliğinizi kabul ediyor. Tarayıcıdaki giriş sayfası yalnızca sonucu söylüyor ve kapatılabiliyor, sonucu uygulama da kendisi gösteriyor.
+- **Yanlış başarı yok:** Birleşik komutun her adımı kendi sonucunu koruyor, dosya ancak yerinde ve güncelse oluşturulmuş sayılıyor, testler ölçmek için yazıldıkları davranışı koruyor, son denetimi başarısız olan cevap doğrulanmadı diye işaretleniyor.
+- **Görünen görev bütçesi:** Sınıra yaklaşınca görev ortasında kesilmek yerine bir cevapla kapanıyor. Sonra bütçeyi artırıp devam etmeyi ya da bu hâliyle bitirmeyi seçiyorsunuz. Devam eden görev önceki harcamayı taşıyor, arada gönderilen mesaj sohbeti artık kilitlemiyor.
+- **Arka plan işleri:** İş, sunucu ve izleyici ayrılıyor, yalnız kendini tekrarlayan iş takılmış sayılıyor, durdurulan iş alt işlemleriyle birlikte kapanıyor, tekrarlanan denetimler bağlama yalnız yeni satırları ekliyor.
+- **Daha az tekrar ve token:** Başarısız adım hiçbir şey değişmeden tekrarlanmıyor, düzenleme bütün dosyayı yeniden okutmak yerine değişen satırları döndürüyor, uygulama kendi portlarını, görev dışındaki klasörleri ve kurulu araçları biliyor.
+- **Android:** Yeni projelerde Gradle, Android eklentisi ve Kotlin için birbirine uyan güncel sürümler, eksiksiz Gradle wrapper, tek adımda üretilip denetlenen simgeler, emülatör, test ve kurulum için ayrı süre sınırları.
+- **Bağlam sayacı ve sıkıştırma:** Yan panel ve sohbet aynı sayıyı gösteriyor, sıkıştırma artık iki kez çalışmıyor ve son araç sonuçlarını kesmiyor.
+- **Sohbet silme:** Pencere neyin silineceğini ve neyin kalacağını söylüyor. Başka programın açık tuttuğu dosyalar fark edilmeden kalmak yerine sonra yeniden deneniyor.
+- **MCP üzerinden web araması:** SearXNG hata verdiğinde ya da kapalıyken arama sıradaki motora geçiyor, cevap hangi motorun yanıtladığını yazıyor.
+- **Dışa aktarımda gizli değerler:** Bilinen anahtar biçimleri adım dışa aktarımında, izlerde ve günlüklerde maskeleniyor.
+
 ## v1.5.2 ile gelenler (alan seçimi ve kısa MCP yanıtları)
 
 - `system_info`, `hardware_info`, `software_info`, `mobile_info` ve `health_check` artık hem uygulamada hem MCP üzerinden isteğe bağlı `fields` ve `compact` parametrelerini kabul ediyor. Örneğin `software_info` için `{"fields":["git","node"],"compact":true}` yalnızca Git ve Node.js sürümlerini sorgulayıp her birini ayrı satırda döndürür.

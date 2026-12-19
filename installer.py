@@ -72,6 +72,7 @@ T = {
                    "Java (JDK, portable; not in the Windows app list): {p}"),
     "deps": ("Gerekli araçlar (Git, GitHub CLI, Node.js + npm)", "Required tools (Git, GitHub CLI, Node.js + npm)"),
     "ffmpeg": ("ffmpeg (video ve ses)", "ffmpeg (video and audio)"),
+    "ngrok": ("ngrok (Claude Duet bağlantısı)", "ngrok (Claude Duet connection)"),
     "tools": ("PHP ve eklentileri", "PHP and extensions"),
     "venv": ("Python sanal ortamı", "Python virtual environment"),
     "pip": ("Python paketleri", "Python packages"),
@@ -769,6 +770,7 @@ DEPS = {  # name: (command, version arguments, winget id, Homebrew formula, Linu
     "gh": ("gh", ["--version"], "GitHub.cli", "gh", "gh"),
     "node": ("node", ["--version"], "OpenJS.NodeJS.LTS", "node", "nodejs npm"),
     "ffmpeg": ("ffmpeg", ["-version"], "Gyan.FFmpeg", "ffmpeg", "ffmpeg"),
+    "ngrok": ("ngrok", ["version"], "Ngrok.Ngrok", "ngrok", "ngrok"),
 }
 REQUIRED = ("git", "gh", "node")
 
@@ -861,6 +863,15 @@ def step_deps(ui) -> str:
     for i, name in enumerate(missing):
         ui.sub = i / max(1, len(missing))
         _pkg_install(ui, name)
+    return "ok"
+
+
+def step_ngrok(ui) -> str:
+    """The https address of the Claude Duet connection (Settings > MCP > AI IQ 300 MCP > Claude Duet). Only the
+    program: the user's ngrok account is entered in the app."""
+    refresh_path()
+    if not dep_version("ngrok"):
+        _pkg_install(ui, "ngrok")
     return "ok"
 
 
@@ -1628,7 +1639,7 @@ PROFILES = {
     "chat": {"steps": CORE | {"searxng"}, "tools": ("git",)},
     "developer": {"steps": CORE | {"mobile", "wsl", "searxng"}, "tools": ("git", "gh", "php")},
     "creator": {"steps": CORE | {"voices", "tts", "searxng"}, "tools": ("ffmpeg", "git")},
-    "ultimate": {"steps": CORE | {"voices", "tts", "mobile", "wsl", "searxng"}, "tools": ("ffmpeg", "git", "gh", "php")},
+    "ultimate": {"steps": CORE | {"voices", "tts", "mobile", "wsl", "searxng"}, "tools": ("ffmpeg", "git", "gh", "php", "ngrok")},
 }
 PROFILE_ORDER = ["chat", "developer", "creator", "ultimate"]
 PROFILE_FILE = ROOT / "data" / "install_profile.json"
@@ -1689,7 +1700,7 @@ def detect() -> dict:
             "docker": bool(docker), "docker_up": bool(docker) and _docker_up(docker),
             "docker_left": nt and not docker and (Path(os.environ.get("APPDATA", "")) / "Docker").is_dir(),
             "java_env": java_env, "mobile": mobile_check() if nt else {},
-            "voices": any((data / "tts/piper").glob("*.onnx")), "tts": marked,
+            "voices": any((data / "tts/piper").glob("*.onnx")), "tts": marked, "ngrok": nt and bool(dep_version("ngrok")),
             "llamacpp": (data / "bin/llama.cpp/llama-server.exe").is_file(), "agents": agents_here()}
 
 
@@ -1900,7 +1911,7 @@ def restore(steps, choices):
 # with a package manager is uninstalled with the same one. Never removable here: core, deps (the app itself) and wsl
 # (the Ubuntu distro holds the user's databases and sites - Windows' own "wsl --unregister" is the user's call).
 REMOVABLE = ("ffmpeg", "php", "searxng", "docker", "mobile.sdk", "mobile.emulator", "mobile.maestro", "java.env",
-             "voices", "llamacpp")
+             "voices", "llamacpp", "ngrok")
 
 
 def removable(mid: str, agents: dict | None = None) -> bool:
@@ -2010,6 +2021,15 @@ def remove_module(ui, mid: str) -> str:
         refresh_path()
         if dep_version("ffmpeg"):
             me.note = f"ffmpeg is still on the PATH: {shutil.which('ffmpeg')} (another copy)"
+            return "warn"
+        return "ok"
+    if mid == "ngrok":
+        _pkg_remove(ui, "Ngrok.Ngrok")
+        refresh_path()
+        if dep_version("ngrok"):
+            _pkg_remove(ui, "9MVS1J51GMK6")  # the Microsoft Store's copy, which ngrok's own page recommends
+        if dep_version("ngrok"):
+            me.note = f"ngrok is still on the PATH: {shutil.which('ngrok')} (another copy)"
             return "warn"
         return "ok"
     if mid == "docker":
@@ -2137,6 +2157,7 @@ def build_plan(chosen: set[str], profile: str = "ultimate") -> tuple[list, dict,
     PROFILE = profile
     notes: list[str] = []
     steps = [Step("deps", 90, step_deps), Step("ffmpeg", 60, step_ffmpeg),
+             Step("ngrok", 20, step_ngrok),
              Step("tools", 60, step_tools), Step("venv", 15, step_venv), Step("pip", 240, step_pip),
              Step("browser", 90, step_browser), Step("npm", 120, step_npm), Step("build", 45, step_build),
              Step("llamacpp", 30, step_llamacpp), Step("voices", 90, step_voices), Step("tts", 900, step_tts), Step("mobile", 600, step_mobile),
@@ -2145,7 +2166,7 @@ def build_plan(chosen: set[str], profile: str = "ultimate") -> tuple[list, dict,
              *(Step(AGENT_MOD[a[1]], 45, lambda ui, c=a[1]: step_agent(ui, c)) for a in AGENTS)]
     wanted = catalog.steps_for(chosen)
     if os.name != "nt":
-        wanted -= {"tools", "wsl", "llamacpp", "voices", "docker", "java", *AGENT_MOD.values()}
+        wanted -= {"tools", "wsl", "llamacpp", "voices", "docker", "java", "ngrok", *AGENT_MOD.values()}
     deps_step = next(s for s in steps if s.key == "deps")
     missing = [n for n in REQUIRED if not dep_version(n)]
     deps_step.weight = 75 * len(missing)
@@ -2159,6 +2180,7 @@ def build_plan(chosen: set[str], profile: str = "ultimate") -> tuple[list, dict,
     # because only a record of this installer's own earlier run counted (user report 2026-12-17). An external tool is
     # never taken from that record (intact() says so); the check is the same one the step itself makes.
     probes = {"docker": lambda: bool(_docker()), "java": java_env_ok, "ffmpeg": lambda: bool(dep_version("ffmpeg")),
+              "ngrok": lambda: bool(dep_version("ngrok")),
               "tools": lambda: intact("tools")}
     for s in steps:
         if s.state != "skip" and s.key in probes:
@@ -2307,7 +2329,7 @@ def main() -> int:
         print(" " + n)
     wanted = catalog.steps_for(chosen)
     if os.name != "nt":
-        wanted -= {"tools", "wsl", "llamacpp", "voices", "docker", "java", *AGENT_MOD.values()}
+        wanted -= {"tools", "wsl", "llamacpp", "voices", "docker", "java", "ngrok", *AGENT_MOD.values()}
     state = restore(steps, choices)
     pending = [s for s in steps if s.state == "wait"]
     if pending:

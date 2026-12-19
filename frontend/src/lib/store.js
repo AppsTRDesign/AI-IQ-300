@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { api, setErrorTranslator } from "./api";
-import { docKind, isAudio, isImage, isSqlite, isTextFile, isVideo, isWebPage } from "./fileTypes";
+import { docKind, formatTokens, isAudio, isImage, isSqlite, isTextFile, isVideo, isWebPage } from "./fileTypes";
 // Static: the chat, settings and voice library import speech.js directly, so a dynamic import here split nothing off
 // and only made Vite warn on every build.
 import * as speech from "./speech";
@@ -63,6 +63,13 @@ const cachedDict = (code) => {
 };
 const cacheDict = (code, dict) => { try { localStorage.setItem(DICT_KEY, JSON.stringify({ code, dict })); } catch { /* full */ } };
 
+const fmtBytes = (v) => {
+  const u = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0, n = v || 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i += 1; }
+  return `${n.toFixed(i < 2 ? 0 : 1)} ${u[i]}`;
+};
+
 export const emptyRun = (extra = {}) => ({ id: null, text: "", steps: [], todos: [], approvals: [], status: "starting", error: null, role: null, started: Date.now(), ...extra });
 
 // Runs are kept per session, so a run keeps streaming in the background while another chat is open.
@@ -117,10 +124,10 @@ export const useStore = create((set, get) => ({
   setView: (view) => set({ view, sidebarOpen: false }),
   toggle: (k) => set((s) => ({ [k]: !s[k] })),
   setPref: (k, v) => { const prefs = { ...get().prefs, [k]: v }; savePrefs(prefs); set({ prefs }); },
-  notify(text, kind = "info", detail) {
+  notify(text, kind = "info", detail, { sticky = false, actions } = {}) {
     const id = Math.random().toString(36).slice(2);
-    set((s) => ({ toasts: [...s.toasts.filter((x) => x.text !== text), { id, text, kind, detail }].slice(-4) }));
-    if (kind !== "busy") setTimeout(() => get().dismiss(id), kind === "error" ? 7000 : 3500);
+    set((s) => ({ toasts: [...s.toasts.filter((x) => x.text !== text), { id, text, kind, detail, actions }].slice(-4) }));
+    if (kind !== "busy" && !sticky) setTimeout(() => get().dismiss(id), kind === "error" ? 7000 : 3500);
     return id;
   },
   dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) })),
@@ -402,10 +409,40 @@ export const useStore = create((set, get) => ({
     await api.patch(`/api/projects/${id}`, { name });
     set((s) => ({ projects: s.projects.map((p) => (p.id === id ? { ...p, name } : p)) }));
   },
+  // Files of a deleted chat or project that another program holds open: where they are, what happens next, retry.
+  leftoverNotice(type, p) {
+    const t = get().t;
+    if (type === "leftover_gone") { get().notify(t("left_gone", { title: p.title || "…" }), "ok", p.path); return; }
+    const id = get().notify(t("left_title", { n: p.left, title: p.title || "…" }), "warn", `${p.path}\n${t("left_desc")}`, {
+      sticky: true, actions: [{ label: t("left_retry"), run: async () => {
+        get().dismiss(id);
+        try {
+          const r = await api.post("/api/leftovers/delete", { path: p.path });
+          if (!r.left) get().notify(t("left_gone", { title: p.title || "…" }), "ok", p.path);
+        } catch (e) { get().notify(e.message, "error"); }
+      } }] });
+  },
+  // What a delete removes and what it leaves, for the confirm window.
+  async deleteFacts(ids) {
+    const t = get().t;
+    const infos = await Promise.all(ids.slice(0, 20).map((id) => api.get(`/api/sessions/${id}/delete_info`).catch(() => null)));
+    const ok = infos.filter(Boolean);
+    const files = ok.reduce((n, x) => n + x.files, 0), size = ok.reduce((n, x) => n + x.bytes, 0);
+    const lines = [];
+    if (files) lines.push(t(ok.some((x) => x.partial) || ids.length > 20 ? "del_files_min" : "del_files", { n: files.toLocaleString(), size: fmtBytes(size) }));
+    const projects = [...new Set(ok.map((x) => x.project).filter(Boolean))], outside = [...new Set(ok.flatMap((x) => x.outside || []))];
+    if (projects.length || outside.length) lines.push(t("del_stays"));
+    return { text: lines.join("\n"), items: [...projects, ...outside] };
+  },
   async removeProject(id) {
     const t = get().t;
-    if (!(await get().confirm({ title: t("remove_project"), message: t("confirm_remove_project"), confirmLabel: t("remove_project"), danger: true }))) return;
-    await api.del(`/api/projects/${id}`);
+    const info = await api.get(`/api/projects/${id}/delete_info`).catch(() => null);
+    const extra = info?.own ? { check: t("project_delete_files", { n: info.files.toLocaleString() + (info.partial ? "+" : ""), size: fmtBytes(info.bytes) }) } : {};
+    const yes = await get().confirm({ title: t("remove_project"), message: t("confirm_remove_project"), items: info ? [info.path] : [],
+      confirmLabel: t("remove_project"), danger: true, ...extra });
+    if (!yes) return;
+    const r = await api.del(`/api/projects/${id}${yes === "checked" ? "?files=true" : ""}`);
+    if (r?.path) get().notify(t(r.files_deleted ? "project_files_deleting" : "project_files_stay"), "info", r.path);
     set((s) => ({ projects: s.projects.filter((p) => p.id !== id), sessions: s.sessions.filter((x) => x.project_id !== id),
       ...(s.projectId === id ? { projectId: null, sessionId: null, messages: [] } : {}) }));
   },
@@ -418,7 +455,9 @@ export const useStore = create((set, get) => ({
   },
   async deleteSession(id) {
     const t = get().t;
-    if (!(await get().confirm({ title: t("delete_chat"), message: t("confirm_delete_chat"), confirmLabel: t("delete"), danger: true }))) return;
+    const facts = await get().deleteFacts([id]);
+    if (!(await get().confirm({ title: t("delete_chat"), message: [t("confirm_delete_chat"), facts.text].filter(Boolean).join("\n\n"),
+      items: facts.items, confirmLabel: t("delete"), danger: true }))) return;
     await api.del(`/api/sessions/${id}`);
     set((s) => ({ sessions: s.sessions.filter((x) => x.id !== id) }));
     if (get().sessionId === id) get().newChat();
@@ -524,8 +563,10 @@ export const useStore = create((set, get) => ({
   },
   async deleteChats(ids) {
     const t = get().t;
-    if (!ids.length || !(await get().confirm({ title: t("delete_chats", { n: ids.length }), message: t("confirm_delete_chats"),
-      confirmLabel: t("delete"), danger: true }))) return;
+    if (!ids.length) return;
+    const facts = await get().deleteFacts(ids);
+    if (!(await get().confirm({ title: t("delete_chats", { n: ids.length }), message: [t("confirm_delete_chats"), facts.text].filter(Boolean).join("\n\n"),
+      items: facts.items, confirmLabel: t("delete"), danger: true }))) return;
     // Gone from the list at once (also a chat that is still working); the server stops their tasks and removes the
     // folders in the background. Waiting for the answer first looked like nothing happened until a reload.
     const gone = new Set(ids);
@@ -671,14 +712,35 @@ export const useStore = create((set, get) => ({
       const { run_id, steered } = await api.post(`/api/sessions/${sid}/chat`, {
         text, model: get().currentModel(), permission_mode: settings?.permission_mode,
         resume: !!opts.resume, plan_mode: !!opts.planMode, goal_mode: !!opts.goalMode, factory_mode: !!opts.factoryMode, team_mode: !!opts.teamMode, team_members: opts.teamMode?.members || [], images, attachments: meta, ui_lang: get().prefs.lang,
-        chips: opts.chips || [],
+        chips: opts.chips || [], budget_add: opts.budgetAdd || 0,
       });
       if (steered) { get().notify(get().t("steer_sent"), "ok"); return; }
       set((s) => ({ runs: { ...s.runs, [sid]: { ...(s.runs[sid] || emptyRun()), id: run_id, status: "running" } } }));
       if (!get().sessions.find((x) => x.id === sid)?.title) get().refreshSessions();
     } catch (e) {
-      set((s) => ({ runs: { ...s.runs, [sid]: { ...s.runs[sid], status: "error", error: e.message, errorCode: "request" } } }));
+      if (e.status && !busy) {
+        // Sorun 40 (2026-12-19): the server answered and refused (no task to resume, chat busy...). That is no lost
+        // connection: the message that was not taken is removed again, the chat stays as it was (the Continue button
+        // comes back) and the real reason is shown - "could not send" over a locked chat hid a 409 no_checkpoint.
+        set((s) => {
+          const runs = { ...s.runs };
+          delete runs[sid];
+          return { messages: s.messages.filter((m) => !(m.role === "user" && m.content === text && String(m.id).startsWith("local-"))), runs,
+            attachments: s.attachments.length ? s.attachments : attachments };
+        });
+        get().notify(e.message, "error");
+        return;
+      }
+      set((s) => ({ runs: { ...s.runs, [sid]: { ...s.runs[sid], status: "error", error: e.message, errorCode: e.status ? e.code || "request" : "request" } } }));
     }
+  },
+  // "Finish as it is" under a task that stopped at a limit: the saved progress is dropped, the answer stays.
+  async finishTask(m) {
+    const sid = get().sessionId;
+    try {
+      await api.post(`/api/sessions/${sid}/finish`);
+      set((s) => ({ messages: s.messages.map((x) => (x.id === m.id ? { ...x, meta: { ...x.meta, resumable: false } } : x)) }));
+    } catch (e) { get().notify(e.message, "error"); }
   },
   async cancelRun() {
     const run = get().runs[get().sessionId];
@@ -691,6 +753,7 @@ export const useStore = create((set, get) => ({
 
   // editor
   compressing: false,
+  bgCompress: null, // chat whose context is being compressed in the background after its task
   async compressNow() {
     const sid = get().sessionId;
     const t = get().t;
@@ -704,7 +767,7 @@ export const useStore = create((set, get) => ({
       get().dismiss(id);
       // a coding agent (Codex CLI / Claude Code / Antigravity) compacts its own session: its new size comes with the next answer
       const msg = r.mode === "agent" ? t((r.native ?? r.agent === "claude") ? "ext_compressed_native" : "ext_compressed_summary")
-        : r.compressed ? t("compressed_result", { n: r.compressed, before: r.before, after: r.after }) : t("nothing_to_compress");
+        : r.compressed ? t("compressed_result", { n: r.compressed, before: formatTokens(r.before), after: formatTokens(r.after) }) : t("nothing_to_compress");
       get().notify(msg, r.compressed ? "ok" : "info");
       get().loadContext();
     } catch (e) { get().dismiss(id); get().notify(t("compress_failed"), "error", e.message); }
@@ -835,7 +898,7 @@ export const useStore = create((set, get) => ({
       if (e.topic === "run" && e.type === "snapshot") { // a running task as it is right now (see "hello")
         if (runs === s.runs) runs = { ...runs };
         runs[p.session_id] = emptyRun({ id: p.run_id, text: p.text || "", steps: p.steps || [], todos: p.todos || [], factory: !!p.factory, role: p.role,
-          chat: !!p.chat, approvals: p.approvals || [], status: "running", started: p.started ? p.started * 1000 : Date.now() });
+          budget: p.budget || null, chat: !!p.chat, approvals: p.approvals || [], status: "running", started: p.started ? p.started * 1000 : Date.now() });
         continue;
       }
       if (e.topic === "servers") { serversTick += 1; continue; }
@@ -864,7 +927,7 @@ export const useStore = create((set, get) => ({
         if (e.type === "log") {
           if (logs === s.logs) logs = { ...logs };
           if (!logCopied.has(p.process_id)) { logs[p.process_id] = [...(logs[p.process_id] || [])]; logCopied.add(p.process_id); }
-          logs[p.process_id].push({ stream: p.stream, line: p.line });
+          logs[p.process_id].push({ stream: p.stream, line: p.line, ts: e.ts });
         } else {
           if (processes === s.processes) processes = { ...processes };
           const next = { ...(processes[p.process_id] || { id: p.process_id, owner: p.owner }) };
@@ -872,7 +935,9 @@ export const useStore = create((set, get) => ({
           if (e.type === "state") Object.assign(next, { state: p.state, ...("expires_at" in p ? { expires_at: p.expires_at } : {}), ...(p.background ? { background: true } : {}) });
           if (e.type === "exit") Object.assign(next, { state: p.state, exit_code: p.exit_code });
           if (e.type === "progress") Object.assign(next, { progress: p.text || "", pct: p.pct ?? null, meter: p.meter || {} });
-          if (e.type === "state" && p.job) next.job = true;
+          if (e.type === "state" && "job" in p) next.job = !!p.job;
+          if (e.type === "state" && p.kind) next.kind = p.kind;
+          if (e.type === "state" && "stalled" in p) next.stalled = !!p.stalled;
           processes[p.process_id] = next;
         }
         continue;
@@ -880,6 +945,21 @@ export const useStore = create((set, get) => ({
       if (e.topic === "session" && e.type === "deleted") { // deleted here or in another window: gone from the list
         if (Date.now() / 1000 - e.ts < 60) refresh = true;
         serversTick += 1; // its servers / sites go with it: the Servers list reloads
+        continue;
+      }
+      if (e.topic === "session" && e.type === "context") { // compressed in the background (or its start / end)
+        if (p.session_id === s.sessionId && Date.now() / 1000 - e.ts < 600) {
+          if (p.busy != null) setTimeout(() => set({ bgCompress: p.busy ? p.session_id : null }), 0);
+          if (!p.busy && !runs[p.session_id]) setTimeout(() => get().loadContext(), 0);
+        }
+        continue;
+      }
+      if (e.topic === "session" && e.type === "notice") { // the app wrote a note into the chat (a background job ended)
+        if (Date.now() / 1000 - e.ts < 60) { refresh = true; if (p.session_id === s.sessionId) setTimeout(() => get().pullNew(p.session_id), 200); }
+        continue;
+      }
+      if (e.topic === "session" && (e.type === "leftover" || e.type === "leftover_gone")) { // Sorun 60: a deleted chat's files
+        if (Date.now() / 1000 - e.ts < 60) setTimeout(() => get().leftoverNotice(e.type, p), 0);
         continue;
       }
       if (e.topic === "health") { // local servers / settings changed (pushed by the server, no polling)
@@ -938,7 +1018,7 @@ export const useStore = create((set, get) => ({
           && (lastMsg.content || "").trim() === (p.text || "").trim();
         if (sid === s.sessionId && !known) {
           messages = [...messages, { id: `run-${p.run_id}`, role: "assistant", content: p.text,
-            meta: { steps: p.steps, todos: p.todos, factory: p.factory, outputs: p.outputs, timing: p.timing, changes: p.changes, status: p.status, resumable: p.resumable, error: live?.error, errorCode: live?.errorCode } }];
+            meta: { steps: p.steps, todos: p.todos, factory: p.factory, outputs: p.outputs, timing: p.timing, changes: p.changes, status: p.status, resumable: p.resumable, budget: p.budget, model: p.model, error: live?.error, errorCode: live?.errorCode } }];
           setTimeout(() => get().syncIds(sid), 400); // the stored ids replace the live ones (select, delete)
           context = p.context_used;
           setTimeout(() => get().loadContext(), 0); // refresh the detailed context stats
@@ -949,6 +1029,10 @@ export const useStore = create((set, get) => ({
           }
         }
         refresh = true;
+        continue;
+      }
+      if (e.type === "budget") { // what the task has used of its token budget (once a turn)
+        if (runs[sid]) touchRun(sid).budget = p;
         continue;
       }
       if (e.type === "speed") { // live output speed of the running task (tokens per second, one event a second)

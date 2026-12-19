@@ -25,7 +25,7 @@ def remember(session_id: str, opts: dict) -> None:
     """The latest task's options of a chat: a wake runs with the same model and settings."""
     _LAST_OPTS[session_id] = {k: v for k, v in (opts or {}).items()
                               if k not in ("attachments", "images", "saved_attachments", "skip_user_msg", "steer_parts",
-                                           "display_text", "text", "chips", "app_event", "resume", "plan_mode",
+                                           "display_text", "text", "chips", "app_event", "resume", "budget_add", "plan_mode",
                                            "goal_mode", "factory_mode", "team_mode", "team_members")}
 
 
@@ -43,6 +43,9 @@ def message(info, lang: str, live: bool = False) -> str:
             pass
     values = dict(cmd=(info.label or " ".join(info.argv))[:200], id=info.id, exit=info.exit_code,
                   mins=max(1, round((time.time() - info.started) / 60)))
+    if info.cancel_requested or info.state == "cancelled":  # stopped is not "ended": nothing to go on with (Sorun 58)
+        return ui_text(lang, "ai_job_stopped", "[From the app, not the user] The background job {cmd} (process_id={id}) "
+                       "was stopped. Its result does not exist: do not wait for it, and do not call it finished.", **values)
     head = ui_text(lang, "ai_job_finished_live", "[From the app, not the user] A background job of this chat has just "
                    "ended: {cmd} (process_id={id}, exit code {exit}, {mins} min). Go on with the step that needed it "
                    "now (after what you are doing), without waiting for it any more. Its last output lines below are "
@@ -79,9 +82,35 @@ def on_exit(info) -> None:
         info.notify = False  # once
         rows = db.query("SELECT * FROM sessions WHERE id=?", (session_id,))
         if rows:
-            wake(dict(rows[0]), [message(info, _lang(session_id))])
+            _tell(dict(rows[0]), [message(info, _lang(session_id))])
     except Exception:  # noqa: BLE001 - a wake never breaks the process manager
         log.exception("job wake")
+
+
+def _awaited(session_id: str) -> bool:
+    """Whether the chat's last task still has a step open that can wait for this job."""
+    import json
+    from .. import db
+    row = db.query("SELECT meta FROM messages WHERE session_id=? AND role='assistant' ORDER BY id DESC LIMIT 1", (session_id,))
+    try:
+        meta = json.loads(row[0]["meta"] or "{}") if row else {}
+    except ValueError:
+        meta = {}
+    return meta.get("status") == "ok" and any(
+        t.get("waits_for") or t.get("state", t.get("status")) != "completed" for t in meta.get("todos") or [])
+
+
+def _tell(session: dict, texts: list[str]) -> bool:
+    """Sorun 41 (2026-12-19): the end of a job is shown to the user; the model takes a new turn (and its tokens) only
+    when an open step of the task waits for it."""
+    from .. import db
+    from ..events import bus
+    if _awaited(session["id"]):
+        return wake(session, texts)
+    db.add_message(session["id"], "user", "\n\n".join(texts), {"app_event": True, "notice": True})
+    db.execute("UPDATE sessions SET unread=1 WHERE id=?", (session["id"],))
+    bus.publish("session", "notice", {"session_id": session["id"]})
+    return False
 
 
 def take(run) -> list[str]:
@@ -102,7 +131,7 @@ def drain(session: dict, status: str, run=None) -> bool:
         i.notify = False
     if not texts or status == "cancelled":
         return False
-    return wake(session, texts)
+    return _tell(session, texts)
 
 
 def _chat_jobs(session_id: str) -> list:
@@ -134,9 +163,14 @@ def running_note(session_id: str, owner: str, lang: str) -> str:
 
 def open_jobs(ctx) -> list:
     """Background jobs this task started that still run and that the task waits for: a download / install / build
-    moved to the background, or one started with notify (not a dev server: it runs until stopped)."""
+    moved to the background, or one started with notify (not a dev server: it runs until stopped). A job found stuck
+    while the task waited for it is not waited for again (Sorun 54)."""
     # every running job of the chat - also one an earlier task started (Stop, then "Continue")
-    return _chat_jobs((getattr(ctx, "owner", "") or "").split(":")[0])
+    return [p for p in _chat_jobs((getattr(ctx, "owner", "") or "").split(":")[0])
+            if not p.__dict__.get("no_wait")]
+
+
+QUIET_SECONDS = 300  # a waited job with no progress at all (no new line, no percent, its folder not growing)
 
 
 async def wait_jobs(run, ctx, procs: list, lang: str) -> bool:
@@ -153,14 +187,37 @@ async def wait_jobs(run, ctx, procs: list, lang: str) -> bool:
                 ui_text(_ui(lang), "ai_job_waiting", "Waiting for the background job before finishing: {cmd}. Write a "
                         "message to give other work meanwhile.", cmd=label),
                 data={"tool": "process", "process_id": first.id})
+    from ..process_manager import manager
+    stuck: list = []
+    checked = time.time()
     while not ctx.cancel.is_set():
         if run.steer or any(p.state != "running" for p in procs) or run.job_notes:
             break
+        # Sorun 54 (2026-12-19): the finished answer waited, without a limit, for any job of the chat - a test client
+        # in a reconnect loop held it for minutes, its step spinning. A job that only repeats itself, or shows no
+        # progress at all for QUIET_SECONDS, is no longer waited for: the task ends and says so.
+        if time.time() - checked >= 30:
+            checked = time.time()
+            stuck = [p for p in procs if p.stalled or (time.time() - p.last_progress > QUIET_SECONDS
+                                                       and not await manager._still_working(p))]
+            if len(stuck) == len(procs):
+                break
+            stuck = []
         await asyncio.sleep(1)
+    for p in stuck:
+        p.__dict__["no_wait"] = True
     _step(run, "note", "job_wait", "done",
           ui_text(_ui(lang), "ai_job_waited", "Background job: {state}.",
-                  state=", ".join(f"{p.id} {p.state}" for p in procs)),
+                  state=", ".join(f"{p.id} {'stalled' if p in stuck else p.state}" for p in procs)),
           data={"tool": "process", "process_id": first.id}, step_id=sid)
+    if stuck and not ctx.cancel.is_set():
+        run.job_notes.append((stuck[0], ui_text(
+            _ui(lang), "ai_job_stuck", "[From the app, not the user] The background job {id} ({cmd}) shows no progress "
+            "for {mins} min (only the same output, or none): the task no longer waits for it. Stop it with stop id={id} "
+            "unless the user still needs it, and say in your answer whether it was stopped or left running and why.",
+            id=stuck[0].id, cmd=(stuck[0].label or " ".join(stuck[0].argv))[:120],
+            mins=max(1, round((time.time() - stuck[0].last_progress) / 60)))))
+        return True
     if not ctx.cancel.is_set() and not run.job_notes and not run.steer:
         # it ended stopped (cancelled / time limit): no exit note was written for it - say so
         for p in procs:

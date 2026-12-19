@@ -41,10 +41,23 @@ def _save(d: Path, man: dict) -> None:
 
 
 def _rel(ctx, target: Path) -> str | None:
+    """The file's key in the record: its path in the working folder, or its full path when it lies outside (a user's
+    settings file, Sorun 44: such a change was in no record and could not be put back)."""
     try:
-        return Path(target).resolve().relative_to(Path(ctx.root).resolve()).as_posix()
-    except (OSError, ValueError):
+        full = Path(target).resolve()
+        try:
+            return full.relative_to(Path(ctx.root).resolve()).as_posix()
+        except ValueError:
+            return str(full)
+    except OSError:
         return None
+
+
+def outside(session_dir: Path, run_id: str) -> list[dict]:
+    """Files outside the working folder this task changed: [{"path", "backup"}] (backup '' for a file it created)."""
+    d = _dir(session_dir, run_id)
+    return [{"path": k, "backup": str(d / e["copy"]) if e.get("copy") else ""}
+            for k, e in _load(d).items() if Path(k).is_absolute() and "after" in e]
 
 
 def _prune(base: Path, keep_name: str) -> None:
@@ -100,6 +113,15 @@ def after(ctx, target: Path) -> None:
         pass
 
 
+def offer(session_dir: Path, run_id: str, status: str) -> dict:
+    """What the answer offers: every file of a stopped or failed task; after a finished one only when it also changed
+    files outside the working folder (Sorun 44) - {"undo": {run, files, outside}} or {}."""
+    files, out = changed_files(session_dir, run_id), [o["path"] for o in outside(session_dir, run_id)]
+    if not files or (status not in ("cancelled", "error", "budget") and not out):
+        return {}
+    return {"undo": {"run": run_id, "files": files, **({"outside": out} if out else {})}}
+
+
 def changed_files(session_dir: Path, run_id: str) -> list[str]:
     return list(_load(_dir(session_dir, run_id)))
 
@@ -115,7 +137,7 @@ def restore(session_dir: Path, root: Path, run_id: str) -> dict:
     base = Path(root).resolve()
     for rel, e in man.items():
         target = (base / rel).resolve()
-        if base not in target.parents:
+        if base not in target.parents and not Path(rel).is_absolute():  # a full path was recorded by the app itself
             out["skipped"].append({"path": rel, "reason": "outside the working folder"})
             continue
         if "after" not in e:
