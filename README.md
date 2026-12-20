@@ -22,10 +22,10 @@ https://github.com/user-attachments/assets/432c7c36-d5d4-4584-b428-7778c1c38847
 <p align="center">▶ <a href="https://www.youtube.com/watch?v=_nV8ldMJAvk"><b>Full video</b> on YouTube</a> · <a href="https://www.youtube.com/watch?v=yKLe3h8cD8Y">🇹🇷 Türkçe video</a></p>
 
 <p align="center">
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-Setup-1.5.3.exe"><img src="https://img.shields.io/badge/Windows-Download%20.exe-0078D4?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==&logoColor=white" alt="Download for Windows"></a>
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/ai-iq-300_1.5.3_all.deb"><img src="https://img.shields.io/badge/Linux-Download%20.deb-E95420?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Download for Debian and Ubuntu"></a>
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-1.5.3-linux.run"><img src="https://img.shields.io/badge/Linux-Download%20.run-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Download for any Linux"></a>
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI_IQ_300_v1.5.3.zip"><img src="https://img.shields.io/badge/macOS-Download%20.zip-111111?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-Setup-1.5.4.exe"><img src="https://img.shields.io/badge/Windows-Download%20.exe-0078D4?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==&logoColor=white" alt="Download for Windows"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/ai-iq-300_1.5.4_all.deb"><img src="https://img.shields.io/badge/Linux-Download%20.deb-E95420?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Download for Debian and Ubuntu"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-1.5.4-linux.run"><img src="https://img.shields.io/badge/Linux-Download%20.run-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Download for any Linux"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI_IQ_300_v1.5.4.zip"><img src="https://img.shields.io/badge/macOS-Download%20.zip-111111?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS"></a>
 </p>
 
 ---
