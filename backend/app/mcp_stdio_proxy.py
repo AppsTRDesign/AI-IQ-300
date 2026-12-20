@@ -25,12 +25,21 @@ CACHE = os.path.join(os.environ.get("AIIQ_DATA") or os.path.join(os.path.dirname
                      "mcp-tools.json")
 
 
+_who = [""]  # the program this copy serves: the lists differ (which tools bring a card of their own)
+
+
+def _mine() -> str:
+    return CACHE.replace(".json", f"-{_who[0]}.json") if _who[0] else CACHE
+
+
 def _cached() -> list:
-    try:
-        with open(CACHE, encoding="utf-8") as f:
-            return json.load(f)["tools"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return []
+    for path in (_mine(), CACHE):
+        try:
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)["tools"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return []
 
 
 def _known(server: dict | None = None) -> dict:
@@ -54,10 +63,10 @@ def _keep(tools: list) -> None:
     if tools == _cached():
         return
     try:
-        tmp = f"{CACHE}.{os.getpid()}"
+        tmp = f"{_mine()}.{os.getpid()}"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"tools": tools}, f, ensure_ascii=False)
-        os.replace(tmp, CACHE)
+        os.replace(tmp, _mine())
     except OSError:
         pass
 
@@ -233,6 +242,8 @@ def main() -> None:
             continue
         if isinstance(msg, dict) and msg.get("method") == "initialize":
             state["hello"] = msg
+            name = str(((msg.get("params") or {}).get("clientInfo") or {}).get("name") or "")
+            _who[0] = "".join(c for c in name.lower() if c.isascii() and c.isalnum())[:40]
         # Tool calls run side by side (2026-12-19): one at a time, three searches sent together waited for each other and
         # the client's own time limit (60 s in some) ended the last ones as errors. Everything else keeps its order.
         if isinstance(msg, dict) and msg.get("method") == "tools/call":

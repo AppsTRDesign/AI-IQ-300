@@ -326,7 +326,7 @@ async def _serve() -> None:
     sock.bind(("127.0.0.1", 0))
     S.port = sock.getsockname()[1]
     S.server = uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False, lifespan="off", ws="none",
-                                             proxy_headers=False, limit_concurrency=64, timeout_keep_alive=30))
+                                             proxy_headers=False, limit_concurrency=512, timeout_keep_alive=15))
     S.server.capture_signals = contextlib.nullcontext  # the main server owns Ctrl+C (uvicorn took it for this one)
     S.task = asyncio.create_task(S.server.serve(sockets=[sock]))
 

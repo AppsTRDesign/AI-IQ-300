@@ -1,6 +1,7 @@
 import asyncio
 import io
 import json
+import time
 import zipfile
 
 import pytest
@@ -64,6 +65,7 @@ def report(ctx, text, *, fail=False, skip=False, device=False, cases=True, ok=Tr
     dest.mkdir(exist_ok=True, parents=True)
     node = "<failure/>" if fail else "<skipped/>" if skip else ""
     case = f'<testcase classname="p.Calc" name="checkIt">{node}</testcase>' if cases else ""
+    time.sleep(0.02)  # a report as long as the last one counts as new by its time, which Windows moves on every 16 ms
     (dest / "TEST-p.Calc.xml").write_text(f"<testsuite>{case}</testsuite>")
     return asyncio.run(proof.finish(ctx, jobs, ok))
 

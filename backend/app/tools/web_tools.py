@@ -439,8 +439,12 @@ async def mobile_info(ctx, args, body):
       "connected MCP servers, limits. Read it once before larger work and go by it. Keys and passwords are never in it.", {})
 async def app_settings(ctx, args, body):
     from .. import mcp_prefs
-    access = ("read" if "write_file" not in ctx.grant else ctx.mode) if ctx.grant is not None else ""
-    return ToolResult(True, await asyncio.to_thread(mcp_prefs.text, access, ctx.root))
+    return ToolResult(True, await asyncio.to_thread(mcp_prefs.text, _granted(ctx), ctx.root))
+
+
+def _granted(ctx) -> str:
+    """The access level of the MCP connection a call came over; "" in the app itself."""
+    return ("read" if "write_file" not in ctx.grant else ctx.mode) if ctx.grant is not None else ""
 
 
 @tool("health_check", '<tool name="health_check"></tool>',
@@ -449,7 +453,8 @@ async def app_settings(ctx, args, body):
       + info_fields.description(info_fields.HEALTH), info_fields.params(info_fields.HEALTH))
 async def health_check(ctx, args, body):
     from .. import mcp_server
-    return ToolResult(True, await mcp_server.health_check(**{k: args[k] for k in ("fields", "compact") if k in args}))
+    return ToolResult(True, await mcp_server.health_check(
+        **{k: args[k] for k in ("fields", "compact") if k in args}, access=_granted(ctx)))
 
 
 @tool("places", '<tool name="places" near="Kadıköy, İstanbul" radius="1500" map="true">kahve dükkanı</tool>',

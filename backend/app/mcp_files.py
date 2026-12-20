@@ -33,21 +33,21 @@ SCANNED = {"run", "stop", "process", "external_agent", "mcp", "google", "edit_vi
 SECRET_NAME = re.compile(r"(?i)(^\.env|^id_[a-z0-9]+$|secret|credential|token|password|\.(pem|key|pfx|p12|kdbx|jks|keystore)$)")
 
 STORE = DATA_DIR / "mcp-links.json"
-_links: dict[str, tuple[Path, float]] | None = None  # sha256 of the token -> file, end
-_tokens: dict[Path, str] = {}  # this run's own: the same file gets the same link
+_links: dict[str, tuple[Path, float, bool]] | None = None  # sha256 of the token -> file, end, given out over the internet address
+_tokens: dict[tuple[Path, bool], str] = {}  # this run's own: the same file gets the same link
 
 
 def _hash(tok: str) -> str:
     return hashlib.sha256(tok.encode()).hexdigest()
 
 
-def _known() -> dict[str, tuple[Path, float]]:
+def _known() -> dict[str, tuple[Path, float, bool]]:
     global _links
     if _links is None:
         try:
             now = time.time()
-            _links = {k: (Path(p), float(end)) for k, (p, end) in json.loads(STORE.read_text(encoding="utf-8")).items() if end > now}
-        except (OSError, ValueError, TypeError, AttributeError):
+            _links = {k: (Path(v[0]), float(v[1]), bool((v + [True])[2])) for k, v in json.loads(STORE.read_text(encoding="utf-8")).items() if v[1] > now}
+        except (OSError, ValueError, TypeError, AttributeError, LookupError):
             _links = {}
     return _links
 
@@ -55,7 +55,7 @@ def _known() -> dict[str, tuple[Path, float]]:
 def _store() -> None:
     tmp = STORE.with_suffix(f".{secrets.token_hex(4)}.tmp")
     try:
-        tmp.write_text(json.dumps({k: [str(p), end] for k, (p, end) in list(_known().items())}), encoding="utf-8")
+        tmp.write_text(json.dumps({k: [str(p), end, net] for k, (p, end, net) in list(_known().items())}), encoding="utf-8")
         os.replace(tmp, STORE)
     except OSError:
         tmp.unlink(missing_ok=True)
@@ -70,33 +70,41 @@ def linkable(p: Path, root: Path) -> bool:
     return True
 
 
-def link(p: Path) -> str:
-    """The part of the address after the secret base: /file/<token>/<name>."""
+def _net(base: str) -> bool:
+    return bool(base) and not re.match(r"http://(127\.0\.0\.1|localhost|\[::1\])[:/]", base)
+
+
+def link(p: Path, net: bool = True) -> str:
+    """The part of the address after the secret base: /file/<token>/<name>. net: it goes out over the internet address."""
     from urllib.parse import quote
     now, p, links = time.time(), p.resolve(), _known()
-    for k in [k for k, (_, end) in list(links.items()) if end < now]:
+    for k in [k for k, v in list(links.items()) if v[1] < now]:
         links.pop(k, None)
-    tok = _tokens.get(p, "")
+    tok = _tokens.get((p, net), "")
     old = links.get(_hash(tok)) if tok else None
     if not old:
         while len(links) >= MAX_LINKS:
             links.pop(next(iter(links)))
-        tok = _tokens[p] = secrets.token_hex(32)
-    links[_hash(tok)] = (p, now + LINK_HOURS * 3600)
+        tok = _tokens[p, net] = secrets.token_hex(32)
+    links[_hash(tok)] = (p, now + LINK_HOURS * 3600, net)
     if not old or old[1] - now < (LINK_HOURS - 1) * 3600:
         _store()
     return f"/file/{tok}/{quote(p.name)}"
 
 
 def linked(tok: str) -> Path | None:
-    p, end = _known().get(_hash(tok), (None, 0))
+    p, end, _ = _known().get(_hash(tok), (None, 0, False))
     return p if p and end > time.time() and p.is_file() else None
 
 
 def forget_links() -> None:
-    _known().clear()
-    _tokens.clear()
-    STORE.unlink(missing_ok=True)
+    """What went out over the internet address opens nothing any more; the cards of this computer's programs go on."""
+    links = _known()
+    for k in [k for k, v in list(links.items()) if v[2]]:
+        links.pop(k, None)
+    for k in [k for k in list(_tokens) if k[1]]:
+        _tokens.pop(k, None)
+    _store() if links else STORE.unlink(missing_ok=True)
 
 
 def card(p: Path, root: Path, base: str = "", alone: bool = False, pics: bool = False) -> dict | None:
@@ -109,7 +117,7 @@ def card(p: Path, root: Path, base: str = "", alone: bool = False, pics: bool = 
     except OSError:
         return None
     free = linkable(p, root)
-    part = link(p) if free else ""
+    part = link(p, _net(base)) if free else ""
     picture_of = pics and free and (alone or p.suffix.lower() in IMAGES)
     later = p.suffix.lower() in mcp_office.PAGED and free and pics and not mcp_office.ready(p)
     if later:  # its pages take seconds to draw: the answer does not wait, the card asks for them
@@ -140,9 +148,10 @@ def changed_since(root: Path, since: float, seconds: float = 2.0) -> list[Path]:
     return [p for _, p in sorted(out, key=lambda x: -x[0])]
 
 
-def zipped(d: Path) -> Path:
-    """A folder as one .zip, kept in the workspace's hidden folder; built again each time."""
-    out = DATA_DIR / "mcp-workspace" / ".aiiq" / "zips" / f"{d.name}.zip"
+def zipped(d: Path, root: Path) -> Path:
+    """A folder as one .zip, kept in the workspace's hidden folder; built again each time. In the workspace the user chose:
+    outside it the file got no link. Each folder has its own place: two called "site" gave one file."""
+    out = root / ".aiiq" / "zips" / _hash(str(d.resolve()))[:10] / f"{d.name}.zip"
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(f"{out.name}.{secrets.token_hex(4)}.tmp")
     write_zip(tmp, d.parent, [d], hidden=False)
@@ -212,7 +221,7 @@ def deliver(paths: list[Path], root: Path, base: str = "", cards: list | None = 
     for p, size in files[:MAX_LISTED]:
         line, url = f"- {p.name} ({_size(size)}): {p}", ""
         if base and linkable(p, root):
-            url = f"{base}{link(p)}"
+            url = f"{base}{link(p, _net(base))}"
             line += f"\n  download: {url}"
             linked_any = True
         if cards is not None:

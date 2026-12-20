@@ -11,12 +11,14 @@ AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam dur
 - **Her yerde aynı görünüm:** Art arda gelen aynı adımları (×2, ×3) uygulamanın kendisi birleştirir, böylece her program aynısını gösterir ve her adımın simgesi vardır. 40 yerine en çok 100 satır açılabilir.
 - **Kart kendini yeniliyor:** Claude, uygulama güncellendikten sonra da eski kartı saklıyordu, bu yüzden sohbette tarayıcıdakinden eski bir tasarım çıkıyordu. Bu sürümden sonra eskimiş kart yenisini kendisi alır ve aynı görevle sürer. Claude, araç listesini yeniden okuyana kadar elindeki eski kartı gösterir: Claude'da Ayarlar > Bağlayıcılar bölümünden bağlayıcının araçlarını bir kez yenileyin ya da bağlayıcıyı kaldırıp yeniden ekleyin.
 - **Her adım kendi kartında:** Sonraki görev, biten görevin klasöründen dosya okuyunca adımları biten karta da yazılıyor, kart yeniden "düşünüyor" oluyordu.
-- **Biten iş bitti görünüyor:** Dosya üretmeyen görev, cevap geldikten sonra on dakika "Düşünüyor"da kalıyordu. Artık program işi bitince karta bunu söyler; söylemezse kart bir iki dakikalık sessizlikten sonra kendisi kapanır ve yeni adımla yeniden açılır.
+- **Biten iş bitti görünüyor:** Dosya üretmeyen görev, cevap geldikten sonra on dakika "Düşünüyor"da kalıyordu. Kart artık programın haber vermesini beklemiyor: aracın getirdiği kart modellerin cevabıyla, diğerleri cevaptan birkaç saniye sonra kapanıyor (başka adımlarda 30 saniye), her programda aynı. Uygulama ya da bağlantı gidince kart önceki durumu gösterdiğini söylüyor, saati de duruyor.
 - **Sonradan açılan kart boş değil:** Program önce çalışıp kartı sonra açınca (VS Code) kart "0 adım, Bitti" diyordu. Artık yapılmış adımlarla başlıyor.
-- **Kart her zaman açılıyor:** Bu artık programdaki modele bırakılmıyor. VS Code ve Cursor'da modelleri çalıştıran araçlar kartı kendisi getiriyor; diğer bütün programlarda, yerelde ve internette, AI IQ 300 kart açılmadan bu işleri ve ikinci adımı başlatmıyor.
+- **Kart her zaman açılıyor:** Bu artık programdaki modele bırakılmıyor. VS Code ve Cursor'da modelleri çalıştıran araçlar kartı kendisi getiriyor; diğer bütün programlarda, yerelde ve internette, AI IQ 300 kart açılmadan bu işleri, bir şey oluşturan ya da değiştiren adımları ve ikinci adımı başlatmıyor.
 - **"Adımları göster" hiçbir şeyi yeniden çalıştırmıyor:** Biten kart yeniden gösteriliyor. Ardından gelen yeni görev kendi kartını alıyor.
 - **Düğmeler yalnız çalıştıkları yerde:** "Küçük pencerede izle" yalnız gerçek tarayıcıda çıkar; ChatGPT, Codex, Claude ya da VS Code içindeki tarayıcılarda hiçbir şey açmıyordu. Penceresi açılmayan düğme kaybolur.
 - **Sonradan süren görev:** Sohbetteki biten kart bunu on dakika değil, saatler boyunca fark eder.
+
+- **Yerelde ve internette baştan sona tarandı:** İnternet adresi kapatılınca bu bilgisayardaki programların kartları ve dosya bağlantıları artık silinmiyor. Aynı anda yazılan dosyalar tek klasöre gidiyor. Zip olarak gönderilen klasör, sizin seçtiğiniz çalışma klasöründe de bağlantı alıyor, aynı adlı iki klasör aynı zip'i paylaşmıyor. `health_check` soran bağlantının kendi erişim düzeyini söylüyor. Bozuk istek de cevap alıyor.
 
 ## v1.5.4 ile gelenler (sohbette canlı kart, sohbette dosyalar, tek internet adresi, arka planda çalışma)
 

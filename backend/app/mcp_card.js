@@ -274,12 +274,13 @@ async function tick(){at.clearTimeout(timer);if(dead)return;if(cur){timer=at.set
   // where it stays open, the view goes on with the conversation's next task
   if(s.next&&side()||s.next&&PAGE){live.url=live.url&&live.url.replace(/[a-f0-9]{64}$/,s.next);live.token=s.next;live.after=0;live.state={...s,ver:''};open_steps=open_files=false;timer=at.setTimeout(tick,300);return}
   // a finished task may go on later: it is asked about for hours, but seldom
-  if(live.after<(s.next?4:400))timer=at.setTimeout(tick,s.state==='busy'?2000:s.state==='wait'?3500:live.after<40?15000:120000);
+  if(live.after<(s.next?4:400))timer=at.setTimeout(tick,s.state==='busy'?2000:s.state==='wait'?3500:live.after<24?2500:live.after<60?15000:120000);
   if(v&&v!==VER)renew('live_view',live.token,v)}
  catch(e){if(can===false&&!PAGE||e&&e.gone){if(live.state&&live.state.state!=='done')lost();
   // a chat that was just opened again: its program may still be starting the connection (VS Code), so it is asked a few times more
   const w=e&&e.gone?0:[3000,8000,20000,45000][live.tries||0];if(w){live.tries=(live.tries||0)+1;timer=at.setTimeout(()=>{can=null;tick()},w)}return}
-  if(++miss<40)timer=at.setTimeout(tick,Math.min(20000,3000*miss))}}
+  // 2026-12-20: with the connection gone the card said "Thinking" for ever and its clock ran on
+ if(++miss===4&&live.state&&live.state.state!=='done')lost();if(miss<400)timer=at.setTimeout(tick,Math.min(miss<40?20000:120000,3000*miss))}}
 function lost(){live.lost=true;root.querySelectorAll('.steps>li').forEach(x=>x.dataset.k==='none'&&x.remove());const f=root.querySelector('.lhead .pill');if(f){f.textContent=W.snapshot;f.className='pill'}root.querySelectorAll('.sw').forEach(x=>{x.textContent=W.snapshot;x.className='sw'});root.querySelectorAll('.card.live').forEach(x=>x.classList.remove('busy','wait'));root.querySelectorAll('.mk.busy').forEach(x=>x.classList.add('still'));root.querySelectorAll('.dot').forEach(x=>x.className='dot');const b=root.querySelector('.lfoot .btn');if(b)b.classList.add('main');size()}
 // The card of a tool that is still at work (VS Code draws it at once): it asks for its place by what the tool was asked
 let probing=0;async function probe(input,n){if(dead||live||KIND!=='live')return;try{const d=await call('live_view',{token:'',input});if(live||dead)return;if(d&&d.live){live=d.live;tick();return}}catch(e){if(can===false)return}

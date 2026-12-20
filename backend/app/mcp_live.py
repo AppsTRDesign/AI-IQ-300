@@ -27,8 +27,12 @@ ROWS: deque = deque(maxlen=400)
 # No program tells by itself that its answer is finished. It is asked to (task_result id="done", finish()); for one that does
 # not, silence counts as the end, and a new step opens the card again. 2026-12-20, measured on 265 breaks between two steps:
 # 95 % under 52 seconds; a task without files stood at "Thinking" for ten minutes after its answer.
-IDLE = 120
-IDLE_LAST = 60  # after a step whose result is what the user asked for, the program writes its answer
+# The same evening in VS Code: nobody said done, and "Thinking" stood there for a minute after the answer. So the card never
+# waits for the program: it ends soon. Ended by silence, the next step opens it again (mcp_card.js asks often at first); with
+# the answer of its own call or with "done" it is closed, and the next step needs the next card.
+IDLE = 30  # 9 of 10 next steps come sooner
+IDLE_LAST = 5  # after a step whose result is what the user asked for, the program writes its answer
+SENT = 120  # a step this long after the files were sent belongs to a new task
 LAST = {"ask_model", "ask_models", "team", "external_agent", "make_doc"}
 BREAK = 600  # a longer silence between two steps is no working time
 KEEP = 24 * 3600
@@ -55,7 +59,7 @@ def _write() -> None:
         since = time.time() - KEEP
         tmp = STORE.with_suffix(f".{secrets.token_hex(4)}.tmp")
         try:
-            lives = {k if k[0] == "#" else "#" + _hash(k): {**{x: v.get(x, 0) for x in ("title", "folder", "session", "at", "done", "from", "own")}, "also": sorted(v["also"])}
+            lives = {k if k[0] == "#" else "#" + _hash(k): {**{x: v.get(x, 0) for x in ("title", "folder", "session", "at", "done", "from", "own")}, "net": v.get("net", True), "also": sorted(v["also"])}
                      for k, v in list(_lives.items()) if v["at"] > since}
             if not lives:
                 return STORE.unlink(missing_ok=True)
@@ -151,6 +155,9 @@ def begin(tool: str, what: str, folder: str, session: str, client: str) -> dict:
 
 def end(row: dict, ok: bool, what: str = "", files: list[Path] | None = None) -> None:
     row.update(ms=int((time.time() - row["at"]) * 1000), ok=ok, what=what or row["what"], files=list(files or []))
+    v = _newest(row["session"])
+    if v and v.get("own") and not v.get("done") and row["tool"] in LAST and not working(row["session"]):
+        v["done"] = time.time()  # the card that came with the call ends with it, whatever the program says or forgets
     _keep()
 
 
@@ -221,24 +228,23 @@ def _web(rows: list[dict], most: int = 90) -> dict:
 
 def running() -> list[dict]:
     """Settings > MCP > Activity: the calls at work, newest first."""
-    return [{k: r[k] for k in ("id", "tool", "what", "folder", "client", "at")} for r in reversed(ROWS) if r["ms"] is None]
+    return [{k: r[k] for k in ("id", "tool", "what", "folder", "client", "at")} for r in reversed(list(ROWS)) if r["ms"] is None]
 
 
 def current(session: str) -> str:
-    r = next((r for r in reversed(ROWS) if r["ms"] is None and r["session"] == session), None)
+    r = next((r for r in reversed(list(ROWS)) if r["ms"] is None and r["session"] == session), None)
     return (label(r["tool"]) + (f": {r['what']}" if r["what"] else "")) if r else ""
 
 
 def _before(session: str, row: dict | None = None, gap: float = BREAK) -> list[dict]:
-    """The conversation's last steps that no card shows, or only one whose task was declared done before them, newest first
-    (row: up to this one)."""
+    """The conversation's last steps that no card shows, newest first (row: up to this one)."""
     out, edge = [], time.time()
     cards = [v for v in {id(v): v for v in list(_lives.values())}.values()]
     for r in reversed(list(ROWS)) if session else ():
         if r["session"] != session or r["tool"] in QUIET or row and not out and r is not row:
             continue
         if edge - r["at"] - (r["ms"] or 0) / 1000 > gap or any(
-                _same(v, r) and not 0 < (v.get("done") or 0) < r["at"] and any(x is r for x in _steps(v)) for v in cards):
+                _same(v, r) and any(x is r for x in _steps(v)) for v in cards):
             break
         out.append(r)
         edge, gap = r["at"], BREAK
@@ -263,12 +269,18 @@ def open_live(title: str, folder: str, session: str, earlier: bool = False) -> s
         _lives.pop(k)
     tok = secrets.token_hex(32)
     _lives[tok] = earlier and not old and _last(session) or {
-        "title": " ".join(title.split())[:120], "folder": folder, "session": session, "at": now, "cards": {},
+        "title": " ".join(title.split())[:120], "folder": folder, "session": session, "at": now, "cards": {}, "net": _net(session),
         "also": {r["folder"] for r in old if "/" in r["folder"]}, "from": old[-1]["at"] if old else 0}
     while len(_lives) > 200:
         _lives.pop(next(iter(_lives)))
     _keep()
     return tok
+
+
+def _net(session: str) -> bool:
+    """The card goes to a program that came over the internet address."""
+    from . import mcp_server
+    return bool((mcp_server._sessions.get(session) or {}).get("via"))
 
 
 def moved(session: str, folder: str) -> None:
@@ -296,6 +308,9 @@ def _over(v: dict, rows: list[dict], now: float) -> bool:
     return bool(rows and rows[-1]["tool"] == "send_file" and rows[-1]["ok"]
                 or any(o["at"] > v["at"] and _same(v, o) for o in list(_lives.values()))
                 or (v.get("done") or 0) >= (rows[-1]["at"] if rows else v["at"])
+                # a card that came with a call is about this call: with the models' answer it is finished
+                or v.get("own") and rows and rows[-1]["tool"] in LAST
+                # the same for every program, whether it ever says "done" or not
                 or now - last > (IDLE_LAST if rows and rows[-1]["tool"] in LAST else IDLE))
 
 
@@ -327,7 +342,7 @@ def covered(session: str) -> bool:
     end = max((r["at"] + (r["ms"] or 0) / 1000 for r in rows), default=v["at"])
     quiet = time.time() - end
     sent = rows and rows[-1]["tool"] == "send_file" and rows[-1]["ok"]
-    return any(r["ms"] is None for r in rows) or not v.get("done") and quiet < (IDLE if sent else BREAK)
+    return any(r["ms"] is None for r in rows) or not v.get("done") and quiet < (SENT if sent else BREAK)
 
 
 def begun(session: str) -> bool:
@@ -349,17 +364,24 @@ def done_before(session: str, tok: str) -> tuple[list[str], str, int]:
 
 
 def finish(session: str) -> None:
-    """The program says that its task is done: the newest card of its conversation ends."""
+    """The newest card of the conversation ends now, without waiting for the silence."""
     for k, v in reversed(list(_lives.items())):
         if session and v["session"] == session:
             if not _steps(v) and (old := _last(session)):  # opened only to show the work before it, which has a card
                 v = _lives[k] = old
-            v["done"] = time.time()
+            v["done"] = v.get("done") or time.time()  # said again later it must not take the next task's steps in
             return _keep()
 
 
 def forget() -> None:
-    _lives.clear()
+    """The internet address was closed or renewed: its cards are gone. Those of the programs on this computer stay
+    (until 2026-12-20 they went too, in the middle of a task in VS Code)."""
+    gone = {v["session"] for v in _lives.values() if v.get("net", True)}
+    for k in [k for k, v in _lives.items() if v.get("net", True)]:
+        _lives.pop(k)
+    keep = [r for r in ROWS if r["ms"] is None or r["session"] not in gone]
+    ROWS.clear()
+    ROWS.extend(keep)
     _write()
 
 
@@ -381,7 +403,11 @@ def _steps(v: dict) -> list[dict]:
     for o in list(_lives.values()):
         if o is not v and o["session"] and o["session"] != v["session"] and o["at"] > v["at"]:
             other[o["session"]] = min(o["at"], other.get(o["session"], o["at"]))
+    # a finished card is closed: the next task's steps never go on it (2026-12-20, a short task without a card of its own);
+    # only the files of the finished one may still follow
+    end = v.get("done") or float("inf")
     return [r for r in list(ROWS) if (v.get("from") or v["at"]) <= r["at"] < until and r["tool"] not in QUIET and _same(v, r)
+            and (r["at"] <= end or r["tool"] == "send_file" and r["at"] - end < 60)
             and r["at"] < other.get(r["session"], float("inf"))]
 
 

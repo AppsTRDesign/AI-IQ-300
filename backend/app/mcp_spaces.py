@@ -13,6 +13,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
+import threading
 import time
 from pathlib import Path
 from urllib.parse import unquote
@@ -43,6 +45,7 @@ MEMORY = ("read_seen", "seen_sha", "unread_refused", "stale_tries", "shrink_seen
           "gh_reads", "doc_results", "doc_sources", "started")
 _memory: dict[tuple[str, str], dict] = {}
 _state: dict[str, dict] | None = None
+_one = threading.RLock()  # calls sent together: each made a folder of its own, and their writes of the file below met
 
 
 def clean(name: str) -> str:
@@ -89,12 +92,13 @@ def _bind(session: str, folder: str) -> None:
 def _save(st: dict) -> None:
     while len(st) > KEEP_SESSIONS:
         st.pop(min(st, key=lambda k: st[k].get("at", 0)))
-    tmp = STATE.with_suffix(f".{os.getpid()}.tmp")
+    tmp = STATE.with_suffix(f".{secrets.token_hex(4)}.tmp")
     try:
-        tmp.write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, STATE)
+        with _one:
+            tmp.write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, STATE)
     except OSError:
-        pass
+        tmp.unlink(missing_ok=True)
 
 
 def know(session: str, client: str) -> None:
@@ -103,6 +107,15 @@ def know(session: str, client: str) -> None:
     st = _load()
     st[session] = {**(st.get(session) or {}), "client": client, "at": time.time()}
     _save(st)
+
+
+def carded(session: str, on: bool | None = None) -> bool:
+    """The program read the list in which asking a model brings its own card (kept, as its name is)."""
+    st = _load()
+    if on is not None and st.get(session) and bool(st[session].get("carded")) != on:
+        st[session]["carded"] = on
+        _save(st)
+    return bool((st.get(session) or {}).get("carded"))
 
 
 def known(session: str) -> str:
@@ -132,6 +145,11 @@ def named(root: Path, svc: str, session: str, wanted: str, title: str = "") -> s
 
 def space(root: Path, svc: str, session: str, wanted: str, tool: str, can_write: bool, title: str = "") -> Path:
     """The folder this call works in. title: the task's name, for a folder that has none yet."""
+    with _one:
+        return _space(root, svc, session, wanted, tool, can_write, title)
+
+
+def _space(root: Path, svc: str, session: str, wanted: str, tool: str, can_write: bool, title: str) -> Path:
     home = root / svc
     wanted = named(root, svc, "" if tool == "open_folder" else session, wanted, title)
     parts = [c for p in re.split(r"[\\/]+", str(wanted or "")) if (c := clean(p))]

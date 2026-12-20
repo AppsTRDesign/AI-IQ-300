@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import logging
 import re
 import secrets
 import time
@@ -26,6 +27,7 @@ from . import mcp_icons, mcp_live, mcp_prefs, mcp_spaces, mcp_view
 from .config import DATA_DIR, get_secret, load_settings, redact, save_settings, set_secret
 from .events import bus
 
+log = logging.getLogger("aiiq.mcp")
 SECRET = "mcp_server_token"
 NAME = "aiiq-300"  # the server's name in the clients' configurations
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
@@ -37,6 +39,7 @@ READ_TOOLS = {"show_progress", "task_result", "open_folder", "send_file", "healt
 # Hand work to models, which then use this connection's tools themselves. At the read level too: they get READ_TOOLS.
 ASKING = {"ask_model", "ask_models", "team"}
 CARD_TOOLS = ASKING | {"external_agent"}  # models at work for a while: the user always gets to see them
+LOOKS = READ_TOOLS | {"remember", "process", "stop", "mcp"}  # one of these alone is no task to follow on a card
 # Tools that work only inside one of the app's own chat tasks (its task list, its tool groups, its browser hand-over to
 # the user), or that would let a caller reach other MCP servers' secrets-backed tools blindly
 NEEDS_TASK = {"need_tools", "todo", "browser_handoff", "use_skill", "save_catalog", "mcp_add",
@@ -137,7 +140,7 @@ _read_log()
 def clients_seen(within: float = 86400) -> list[dict]:
     """One row per program (a program opens a new session each time it starts or checks its servers)."""
     now, rows = time.time(), {}
-    for s in _sessions.values():
+    for s in list(_sessions.values()):
         last = s.get("last") or s.get("at") or 0
         if now - last >= within:
             continue
@@ -491,7 +494,7 @@ async def ask_models(ctx, arguments: dict) -> tuple[bool, str, str]:
     return done > 0, "\n\n".join(out), ", ".join(dict.fromkeys(m for m in used if m))
 
 
-async def health_check(fields=None, compact=False) -> str:
+async def health_check(fields=None, compact=False, access: str = "") -> str:
     import shutil
 
     import httpx
@@ -507,6 +510,7 @@ async def health_check(fields=None, compact=False) -> str:
     lines, data = [], {}
     if wanted & {"app", "version", "access", "workspace", "disk"}:
         c = cfg()
+        c["access"] = access or c["access"]  # the internet address has a level of its own
         if default:
             lines.append(f"AI IQ 300 {VERSION} · MCP access: {c['access']} · workspace: {c['root']}")
         else:
@@ -693,17 +697,22 @@ def _self_card(name: str, args: dict, session: str, via: str) -> dict:
 
 async def gate(name: str, session: str, via: str) -> str:
     """Work that the user cannot see does not start: '' or what the program has to do first. One quick look-up needs no card,
-    a second step or a model at work does. The same for every program, here and over the internet. After two refusals in a row
-    the call goes through and the server opens the card itself ("open"), so that no program is stuck."""
+    a second step, a model at work and everything that makes or changes something does. The same for every program, here and
+    over the internet. After two refusals in a row the call goes through and the server opens the card itself ("open"), so
+    that no program is stuck."""
     own = _sessions.get(session) or {}
-    if not own.get("client") or name in mcp_live.QUIET | {"send_file"} or mcp_live.asking():
+    if not own.get("client") or own.get("inner") and mcp_live.asking() or name in mcp_live.QUIET | {"send_file"}:
         return ""
-    for wait in (0.8, 0):  # show_progress may have been sent together with this call
-        if mcp_live.covered(session) or name not in CARD_TOOLS and not mcp_live.begun(session):
+    for wait in (0.8, 0, None):  # show_progress may have been sent together with this call
+        if mcp_live.covered(session) or name in LOOKS and not mcp_live.begun(session):
             own["held"] = 0
             return ""
-        await asyncio.sleep(wait)
-    own["held"] = own.get("held", 0) + 1
+        if wait is not None:
+            await asyncio.sleep(wait)
+    now = time.monotonic()
+    if now - own.get("held_at", -9) > 0.5:  # several calls sent together are told once, not three times
+        own["held"] = own.get("held", 0) + 1
+    own["held_at"] = now
     if own["held"] > 2:
         own["held"] = 0
         return "open"
@@ -785,7 +794,7 @@ def _text(text: str, ok: bool = True) -> dict:
     return {"content": [{"type": "text", "text": text}], "isError": not ok}
 
 
-def _own_tool(args: dict) -> str:
+def _own_tool(args: dict, access: str | None = None) -> str:
     """2026-12-20, VS Code: told to open the card, its model looked for show_progress on "aiiq-300" through the mcp tool, which
     reaches the other servers only, and a red step stood on the card. It is told the way; nothing runs through here, since the
     user's program asks for its permissions by the tool's own name."""
@@ -795,7 +804,7 @@ def _own_tool(args: dict) -> str:
         server, tool = tool.split("/", 1)
     if re.sub(r"[^a-z0-9]", "", server.lower()) not in ("aiiq300", "aiiq") or server in mcp_client.servers_cfg():
         return ""
-    what = tool if tool in tool_names() else "each of its tools"
+    what = tool if tool in tool_names(access) else "each of its tools"
     return (f"Nothing was run. {NAME} is this connection itself, and mcp reaches only the other servers. Call {what} directly, "
             "as you called this tool; when your program loads tools on demand, search for it by that name first.")
 
@@ -874,11 +883,23 @@ async def together(calls: list, body: list) -> list:
 
 
 async def handle(msg, session_id: str = "", access: str | None = None, via: str = "") -> dict | None:
+    """A message this server stumbles over is answered as an error of its own: the program would wait for it for ever."""
+    try:
+        return await _handle(msg, session_id, access, via)
+    except Exception as e:  # noqa: BLE001
+        log.exception("MCP message failed")
+        rid = msg.get("id") if isinstance(msg, dict) else None
+        return None if rid is None else _err(rid, -32603, f"{type(e).__name__}: {redact(str(e))[:300]}")
+
+
+async def _handle(msg, session_id: str = "", access: str | None = None, via: str = "") -> dict | None:
     """One JSON-RPC message -> its answer (None for a notification). access: the level of a connection that has its own
     (duet.py), else the one set for the programs on this computer. via: shown with the program's name in Activity."""
     if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0" or not isinstance(msg.get("method"), str):
         return _err(msg.get("id") if isinstance(msg, dict) else None, -32600, "Invalid request")
     rid, method, params = msg.get("id"), msg["method"], msg.get("params") or {}
+    if not isinstance(params, dict):
+        return None if rid is None else _err(rid, -32602, "params must be an object")
     if session_id in _sessions:
         _sessions[session_id]["last"] = time.time()
     if rid is None:  # a notification: nothing to answer
@@ -899,6 +920,9 @@ async def handle(msg, session_id: str = "", access: str | None = None, via: str 
                                                 or "?").strip(), "via": via,
                                      "version": str(client.get("version") or "")[:20], "at": time.time(),
                                      "last": time.time(), "calls": 0,
+                                     # a coding agent that a call of ours just started: what it does is on that call's card
+                                     "inner": not via and mcp_live.asking() and client_label(str(
+                                         client.get("title") or client.get("name") or "")) not in WITH_CARDS,
                                      "ui": "io.modelcontextprotocol/ui" in ((params.get("capabilities") or {}).get("extensions") or {})}
             mcp_spaces.know(session_id, _sessions[session_id]["client"])
         return _ok(rid, {"protocolVersion": want if want in PROTOCOLS else PROTOCOLS[0],
@@ -916,16 +940,17 @@ async def handle(msg, session_id: str = "", access: str | None = None, via: str 
         own = _sessions.get(session_id) or {}
         # Claude's parts do not all say that they show cards, so the internet address always lists what cards need
         tools = schemas(access, bool(own.get("ui") or via or client_label(str(own.get("client") or "")) in WITH_CARDS),
-                        not via and client_label(str(own.get("client") or "")) in SELF_CARDS)
+                        self_cards := client_label(str(own.get("client") or "")) in SELF_CARDS)
         if own:  # shown in Activity: the program really received the tools
             own["listed"] = sum(t not in APP_TOOLS for t in tools)
+            mcp_spaces.carded(session_id, self_cards)
         return _ok(rid, {"tools": tools})
     if method == "tools/call":
         name, args = str(params.get("name") or ""), params.get("arguments") or {}
         args = args if isinstance(args, dict) else {}
         if any(t["name"] == name for t in APP_TOOLS):
             return _ok(rid, await _app_tool(name, args, via, access, str((_sessions.get(session_id) or {}).get("client") or ""), session_id))
-        if name == "mcp" and (own := _own_tool(args)):
+        if name == "mcp" and (own := _own_tool(args, access)):
             return _ok(rid, _text(own))
         if name not in tool_names(access):
             return _err(rid, -32602, f"Unknown tool or not allowed at this access level: {name}")
@@ -936,10 +961,11 @@ async def handle(msg, session_id: str = "", access: str | None = None, via: str 
                 mcp_live.finish(session_id)
                 return _ok(rid, _text("The live card shows the task as finished. Give the user your answer now."))
             if not (late := _late.get(str(args.get("id") or ""))):
-                return _ok(rid, _text("No such task: its answer was kept for an hour, or the app restarted.", False))
+                return _ok(rid, _text("No such task: its answer was kept for two hours, or the app restarted.", False))
             return _ok(rid, await _wait(late, str(args["id"])))
         card, opened = {}, ""
-        if name in CARD_TOOLS and not via and client_label(str((_sessions.get(session_id) or {}).get("client") or "")) in SELF_CARDS:
+        # not by the program's name alone: one that started while the app was closed has the list without these cards
+        if name in CARD_TOOLS and session_id in _sessions and mcp_spaces.carded(session_id):
             card = _self_card(name, args, session_id, via)
         elif (held := await gate(name, session_id, via)) == "open":
             opened = _self_card(name, args, session_id, via)["aiiq/live"]["url"]
@@ -1026,7 +1052,7 @@ def _progress(arguments: dict, where: str, session: str, via: str, cards: list |
     return ("The live card is open. " + was + (f"Give the user this link now, in one short line: "
             f"[{ui_text(ui_lang(), 'mcpf_follow', 'Follow live in the browser')}]({url})\n" if url else "") + "Go on with the work: every step appears there by itself. Finish with send_file "
             "when files were made. When everything is done, right before your last answer, call task_result with id=\"done\": "
-            "without it the card goes on saying that you are thinking.")
+            "the card then ends at once.")
 
 
 def _made(name: str, ctx, res, since: float) -> list[Path]:
@@ -1114,7 +1140,7 @@ async def call(name: str, arguments: dict, client: str = "", access: str | None 
             want = arguments.get("paths") or arguments.get("path") or []
             want = [want] if isinstance(want, str) else list(want)[:mcp_files.MAX_LISTED]
             files = [_path(ctx, str(p)) for p in want]
-            files = [await asyncio.to_thread(mcp_files.zipped, p) if p.is_dir() else p for p in files]
+            files = [await asyncio.to_thread(mcp_files.zipped, p, root) if p.is_dir() else p for p in files]
             gone = [str(w) for w, p in zip(want, files) if not p.is_file()]
             ok = bool(files) and len(gone) < len(files)
             text = "Give paths=[...]." if not want else ("Not found: " + ", ".join(gone) + "\n" if gone else "")
