@@ -12,6 +12,7 @@ What each AI IQ 300 version brought, newest first. The full state of the project
 - **The card updates itself:** Claude kept the old card after an update of the app, so the chat showed an older design than the browser. From this version on a card that is out of date fetches the new one and goes on with the same task. Claude still has the older card until its tool list is read again: refresh the tools of the connector in Claude's Settings > Connectors once, or remove it and add it again.
 - **Each step on its own card:** when the next task read a file in the folder of the finished one, its steps also appeared on the finished card, which then was "thinking" again.
 - **Finished means finished:** a task that made no files stood at "Thinking" for ten minutes after the answer. The program now tells the card when its work is done; when it does not, the card ends by itself after one to two quiet minutes and opens again with the next step.
+- **A card opened late is not empty:** when a program worked first and opened the card afterwards (VS Code), it stood at "0 steps, finished". It now begins with the steps already done, and programs are told to open the card before they ask models.
 - **Buttons only where they work:** "Keep in a small window" is shown in a real browser only, not in the browsers inside ChatGPT, Codex, Claude or VS Code, where nothing opened. A button whose window does not open goes away.
 - **A task that goes on later:** a finished card in the chat notices it for hours, not only for ten minutes.
 

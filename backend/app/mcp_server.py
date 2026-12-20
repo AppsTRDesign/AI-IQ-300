@@ -241,6 +241,7 @@ OWN_TOOLS = {
                        "conversation. When the answer has a link, give it to the user at once, before the next step.",
         "inputSchema": {"type": "object", "properties": {
             "title": {"type": "string", "description": "The task in a few words, in the user's language"},
+            "earlier": {"type": "boolean", "description": "true only when the user asks to see the card of work that is already done"},
             "folder": {"type": "string", "description": "Conversation folder to work in, as in open_folder: a short name, not a path"}},
             "required": ["title"]},
         "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
@@ -265,7 +266,7 @@ OWN_TOOLS = {
         "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
     "ask_models": {
         "name": "ask_models", "title": "Ask models in parallel",
-        "description": "Hand 1-6 self-contained parts to pool models AT THE SAME TIME (each on a different model when "
+        "description": "Open the live card with show_progress before it: the user then sees the models at work. Hand 1-6 self-contained parts to pool models AT THE SAME TIME (each on a different model when "
                        "the pool has enough), e.g. code on one, research on another, tests on a third. Every model has the "
                        "same tools and the same access as you here: it searches the web, reads pages, reads and writes files in "
                        "the conversation's folder, runs commands and makes documents itself. So give each part its goal and "
@@ -292,14 +293,14 @@ OWN_TOOLS = {
 }
 # What the app's own description says of these is about a chat of the app
 DESCRIPTIONS = {
-    "ask_model": "Hand a complete task to another model: one of the app's multi-model pool, a model installed on this computer "
+    "ask_model": "Open the live card with show_progress before it: the user then sees the models at work. Hand a complete task to another model: one of the app's multi-model pool, a model installed on this computer "
                  "(Ollama, llama.cpp) or a coding agent (codex, claude, agy). It has the same tools and the same access as you "
                  "here and works by itself: it searches the web, reads pages, reads and writes files in the conversation's "
                  "folder, runs commands, makes documents. When the user wants a model to research, write or build something, "
                  "give it the whole task: do not research for it and do not say that it has no tools or no web access. Its "
                  "complete answer comes back with the model's name. model: an id or words of it (e.g. 'nemotron 120b') when "
                  "the user names one; empty = the most available pool model for the need.",
-    "team": "A team of 1-6 models on one job, in the same folder: each part is done by its own agent, with the same tools and "
+    "team": "Open the live card with show_progress before it: the user then sees the models at work. A team of 1-6 models on one job, in the same folder: each part is done by its own agent, with the same tools and "
             "the same access as you here (web, files, commands, browser, documents); they can message each other. Parts with the "
             "same stage run at the same time and must touch different files; a part that needs another part's result gets a "
             "later stage (2, 3...) and receives the earlier reports and files. Give each part a complete task with exact file "
@@ -906,7 +907,8 @@ MAX_TEXT = 60_000  # characters of one answer (Claude Code takes 25,000 tokens, 
 
 
 def _progress(arguments: dict, where: str, session: str, via: str, cards: list | None, root: Path) -> str:
-    tok = mcp_live.open_live(str(arguments.get("title") or "AI IQ 300"), where, session)
+    tok = mcp_live.open_live(str(arguments.get("title") or "AI IQ 300"), where, session,
+                             str(arguments.get("earlier") or "").lower() == "true")
     base = card_base(via)
     url = f"{base}/live/{tok}" if base else ""
     if cards is not None:
@@ -1061,6 +1063,10 @@ async def call(name: str, arguments: dict, client: str = "", access: str | None 
                     f"path=\"{f.relative_to(here).as_posix()}\", further on with its line range]")
         else:
             text = clip(text, MAX_TEXT)
+    if ok and name not in mcp_live.QUIET and mcp_live.unseen(step):
+        # VS Code loads tools by name and never read the instructions: its model worked without a card (2026-12-20)
+        sent = (sent + "\n\n[The user sees no live card of this work yet. When another step follows, call show_progress with a "
+                "title before it.]").strip()
     row = {"at": time.time(), "tool": name, "ok": ok, "ms": ms, "client": client_label(client) if client else "",
            "what": redact(what)[:120], "folder": where}
     if not ok:  # a command's reason is at its end, every other tool's at the beginning

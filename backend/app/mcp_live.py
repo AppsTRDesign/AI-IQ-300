@@ -55,11 +55,11 @@ def _write() -> None:
         since = time.time() - KEEP
         tmp = STORE.with_suffix(f".{secrets.token_hex(4)}.tmp")
         try:
-            lives = {k if k[0] == "#" else "#" + _hash(k): {**{x: v.get(x, 0) for x in ("title", "folder", "session", "at", "done")}, "also": sorted(v["also"])}
+            lives = {k if k[0] == "#" else "#" + _hash(k): {**{x: v.get(x, 0) for x in ("title", "folder", "session", "at", "done", "from")}, "also": sorted(v["also"])}
                      for k, v in list(_lives.items()) if v["at"] > since}
             if not lives:
                 return STORE.unlink(missing_ok=True)
-            first = min(v["at"] for v in lives.values())
+            first = min(v["from"] or v["at"] for v in lives.values())
             rows = [_plain(r) for r in list(ROWS) if r["at"] >= first]
             tmp.write_text(json.dumps({"lives": lives, "rows": rows}, ensure_ascii=False, default=str), encoding="utf-8")
             os.replace(tmp, STORE)
@@ -229,12 +229,42 @@ def current(session: str) -> str:
     return (label(r["tool"]) + (f": {r['what']}" if r["what"] else "")) if r else ""
 
 
-def open_live(title: str, folder: str, session: str) -> str:
-    now = time.time()
+def _before(session: str, row: dict | None = None, gap: float = BREAK) -> list[dict]:
+    """The conversation's last steps that no card shows, or only one whose task was declared done before them, newest first
+    (row: up to this one)."""
+    out, edge = [], time.time()
+    cards = [v for v in {id(v): v for v in list(_lives.values())}.values()]
+    for r in reversed(list(ROWS)) if session else ():
+        if r["session"] != session or r["tool"] in QUIET or row and not out and r is not row:
+            continue
+        if edge - r["at"] - (r["ms"] or 0) / 1000 > gap or any(
+                _same(v, r) and not 0 < (v.get("done") or 0) < r["at"] and any(x is r for x in _steps(v)) for v in cards):
+            break
+        out.append(r)
+        edge, gap = r["at"], BREAK
+    return out
+
+
+def unseen(row: dict) -> bool:
+    """This step starts a piece of work that has no card: the program is told once."""
+    return _before(row["session"], row) == [row]
+
+
+def _last(session: str) -> dict | None:
+    """The conversation's newest card with steps."""
+    return next((v for v in reversed(list(_lives.values())) if session and v["session"] == session and _steps(v)), None)
+
+
+def open_live(title: str, folder: str, session: str, earlier: bool = False) -> str:
+    """2026-12-20, VS Code: the program worked first and opened the card when the user asked for it: 0 steps, finished. A card
+    opened late begins with the steps that no card shows yet. earlier: the user wants to see work that is already done."""
+    now, old = time.time(), _before(session, gap=KEEP if earlier else BREAK)
     for k in [k for k, v in _lives.items() if now - v["at"] > KEEP]:
         _lives.pop(k)
     tok = secrets.token_hex(32)
-    _lives[tok] = {"title": " ".join(title.split())[:120], "folder": folder, "session": session, "at": now, "cards": {}, "also": set()}
+    _lives[tok] = earlier and not old and _last(session) or {
+        "title": " ".join(title.split())[:120], "folder": folder, "session": session, "at": now, "cards": {},
+        "also": {r["folder"] for r in old if "/" in r["folder"]}, "from": old[-1]["at"] if old else 0}
     while len(_lives) > 200:
         _lives.pop(next(iter(_lives)))
     _keep()
@@ -256,8 +286,10 @@ def moved(session: str, folder: str) -> None:
 
 def finish(session: str) -> None:
     """The program says that its task is done: the newest card of its conversation ends."""
-    for v in reversed(_lives.values()):
+    for k, v in reversed(list(_lives.items())):
         if session and v["session"] == session:
+            if not _steps(v) and (old := _last(session)):  # opened only to show the work before it, which has a card
+                v = _lives[k] = old
             v["done"] = time.time()
             return _keep()
 
@@ -277,7 +309,7 @@ def _same(v: dict, o: dict) -> bool:
 
 
 def _steps(v: dict) -> list[dict]:
-    until = min((o["at"] for o in list(_lives.values()) if o is not v and o["at"] > v["at"] and _same(v, o)),
+    until = min((o.get("from") or o["at"] for o in list(_lives.values()) if o is not v and o["at"] > v["at"] and _same(v, o)),
                 default=float("inf"))  # the next task of the same conversation has a card of its own
     # a session that opened a card of its own since writes there, also when it reads in this one's folder (2026-12-20: the
     # next task read the finished one's file, which was then "at work" again, with 36 minutes in place of 12)
@@ -285,7 +317,7 @@ def _steps(v: dict) -> list[dict]:
     for o in list(_lives.values()):
         if o is not v and o["session"] and o["session"] != v["session"] and o["at"] > v["at"]:
             other[o["session"]] = min(o["at"], other.get(o["session"], o["at"]))
-    return [r for r in list(ROWS) if v["at"] <= r["at"] < until and r["tool"] not in QUIET and _same(v, r)
+    return [r for r in list(ROWS) if (v.get("from") or v["at"]) <= r["at"] < until and r["tool"] not in QUIET and _same(v, r)
             and r["at"] < other.get(r["session"], float("inf"))]
 
 
@@ -380,7 +412,7 @@ def state(tok: str, root: Path, base: str = "") -> dict | None:
                                    r["who"].get(id(c)), web.get(id(c)))
                               for c in list(r["sub"])[:6]]} for r in rows[-200:]])[-100:]
     return {"title": v["title"], "state": "done" if over else "busy" if busy else "wait",
-            "secs": round(_spent(v["at"], rows, None if over else now, done), 1),
+            "secs": round(_spent(v.get("from") or v["at"], rows, None if over else now, done), 1),
             "steps": steps, "count": len(rows), "hidden": len(rows) - len(steps), "files": files,
             "next": newer[1] if over and newer and newer[1][0] != "#" else ""}
 
