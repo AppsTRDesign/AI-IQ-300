@@ -211,8 +211,11 @@ function clock(){if(!live||!live.state||cur||at.document.hidden||dead)return;con
 const beat=setInterval(clock,250);
 // the card scrolls away with the chat: beside it, or in a small window above all others, it stays in sight
 const side=()=>mode==='fullscreen'||at!==window;
-const beside=()=>ask('ui/request-display-mode',{mode:'fullscreen'}).then(r=>setMode(r&&r.mode)).catch(()=>{});
-async function small(){const w=await documentPictureInPicture.requestWindow({width:430,height:600}),d=w.document;
+const beside=()=>{const no=()=>{noside=true;if(live&&live.state)drawLive(live.state)};return ask('ui/request-display-mode',{mode:'fullscreen'}).then(r=>r&&r.mode==='fullscreen'?setMode(r.mode):no()).catch(no)};
+// Only a real browser opens one. The browsers inside programs (ChatGPT, Codex, Claude, VS Code) have the function too, but nothing
+// opens there (2026-12-20); they name no maker of their own. When it does not open after all, its button goes away.
+let pip='documentPictureInPicture'in window&&self===top&&((navigator.userAgentData||{}).brands||[]).some(b=>!/chromium|not.*brand|webview|electron/i.test(b.brand))&&!/electron|codex|chatgpt|claude|vscode|cursor/i.test(navigator.userAgent),noside=false;
+async function small(){const w=await new Promise((ok,no)=>{let late=false;const t=setTimeout(()=>{late=true;no()},2500);documentPictureInPicture.requestWindow({width:430,height:600}).then(x=>{clearTimeout(t);late?x.close():ok(x)},no)}),d=w.document;
  d.documentElement.lang=document.documentElement.lang;d.documentElement.dir=document.documentElement.dir;d.documentElement.className='side';d.title=document.title;
  for(const s of document.querySelectorAll('style'))d.head.append(s.cloneNode(true));d.body.append(root,V);const move=to=>{clearTimeout(timer);at.clearTimeout(timer);at=to;if(live.state)drawLive(live.state);tick()};
  w.setInterval(clock,250);w.addEventListener('pagehide',()=>{document.body.prepend(root,V);move(window)});move(w)}
@@ -259,8 +262,8 @@ function paint(s){const c=el('div','card live '+s.state),h=el('div','lhead'),t=e
  if(s.files.length){const g=el('div','lfiles');g.dataset.k='files';const fs=newest(s),most=open_files?fs.length:lim[1];for(const f of fs.slice(0,most)){const d=el('div','many');d.dataset.k=f.path;d.append(fileRow(f,true,'',fs));g.append(d)}
   if(open_files?fs.length>LEVELS[0][1]:fs.length>most){const b=fold(open_files,W.more_files.replace('{n}',fs.length-most),()=>{open_files=!open_files},' all');b.dataset.k='more';g.append(b)}c.append(g)}
  const f=el('div','lfoot');f.dataset.k='foot';
- if(!PAGE&&!side()&&modes.includes('fullscreen')&&s.state!=='done'){const b=icon(el('button','btn main'),SIDE,W.side);b.dataset.k='side';b.onclick=beside;f.append(b)}
- if(PAGE&&!side()&&s.state!=='done'&&'documentPictureInPicture'in window){const b=icon(el('button','btn main'),SIDE,W.pip);b.dataset.k='pip';b.onclick=()=>small().catch(()=>{});f.append(b)}
+ if(!PAGE&&!side()&&!noside&&modes.includes('fullscreen')&&s.state!=='done'){const b=icon(el('button','btn main'),SIDE,W.side);b.dataset.k='side';b.onclick=beside;f.append(b)}
+ if(PAGE&&!side()&&s.state!=='done'&&pip){const b=icon(el('button','btn main'),SIDE,W.pip);b.dataset.k='pip';b.onclick=()=>small().catch(()=>{pip=false;drawLive(live.state)});f.append(b)}
  if(live.url&&!PAGE&&!(lim[3]&&f.children.length)){const b=link(icon(el('button','btn'),LIVE,W.follow),live.url);b.dataset.k='page';f.append(b)}
  if(f.children.length)c.append(f);
  return c}

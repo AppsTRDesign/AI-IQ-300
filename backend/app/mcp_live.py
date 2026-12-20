@@ -24,8 +24,13 @@ from .config import DATA_DIR
 STORE = DATA_DIR / "mcp-live.json"
 SAVE_EVERY = 2.0  # seconds: the steps of a busy moment are written once
 ROWS: deque = deque(maxlen=400)
-IDLE = 600  # seconds without a call after which a task that never sent its files counts as ended
-IDLE_MADE = 120  # the same once it has made files: the program often answers then without send_file (a new step reopens it)
+# No program tells by itself that its answer is finished. It is asked to (task_result id="done", finish()); for one that does
+# not, silence counts as the end, and a new step opens the card again. 2026-12-20, measured on 265 breaks between two steps:
+# 95 % under 52 seconds; a task without files stood at "Thinking" for ten minutes after its answer.
+IDLE = 120
+IDLE_LAST = 60  # after a step whose result is what the user asked for, the program writes its answer
+LAST = {"ask_model", "ask_models", "team", "external_agent", "make_doc"}
+BREAK = 600  # a longer silence between two steps is no working time
 KEEP = 24 * 3600
 QUIET = {"show_progress", "open_folder", "task_result"}
 _lives: dict[str, dict] = {}  # token -> card; a card of before the restart has "#" + the hash of its token
@@ -50,7 +55,7 @@ def _write() -> None:
         since = time.time() - KEEP
         tmp = STORE.with_suffix(f".{secrets.token_hex(4)}.tmp")
         try:
-            lives = {k if k[0] == "#" else "#" + _hash(k): {**{x: v[x] for x in ("title", "folder", "session", "at")}, "also": sorted(v["also"])}
+            lives = {k if k[0] == "#" else "#" + _hash(k): {**{x: v.get(x, 0) for x in ("title", "folder", "session", "at", "done")}, "also": sorted(v["also"])}
                      for k, v in list(_lives.items()) if v["at"] > since}
             if not lives:
                 return STORE.unlink(missing_ok=True)
@@ -249,6 +254,14 @@ def moved(session: str, folder: str) -> None:
             return
 
 
+def finish(session: str) -> None:
+    """The program says that its task is done: the newest card of its conversation ends."""
+    for v in reversed(_lives.values()):
+        if session and v["session"] == session:
+            v["done"] = time.time()
+            return _keep()
+
+
 def forget() -> None:
     _lives.clear()
     _write()
@@ -276,15 +289,15 @@ def _steps(v: dict) -> list[dict]:
             and r["at"] < other.get(r["session"], float("inf"))]
 
 
-def _spent(at: float, rows: list[dict], now: float | None) -> float:
-    """How long the task took: a break after which it counted as ended is not part of it. now: it still goes on."""
-    total, edge, made = 0.0, at, False
+def _spent(at: float, rows: list[dict], now: float | None, done: float = 0) -> float:
+    """How long the task took, without the break after it was finished (done, or its files sent). now: it still goes on."""
+    total, edge, sent = 0.0, at, False
     for r in rows:
         stop = r["at"] + r["ms"] / 1000 if r["ms"] is not None else now or r["at"]
-        if (gap := r["at"] - edge) <= (IDLE_MADE if made else IDLE):
+        if (gap := r["at"] - edge) <= (30 if sent or edge <= done <= r["at"] else BREAK):
             total += max(0.0, gap)
         total += max(0.0, stop - max(edge, r["at"]))
-        edge, made = max(edge, stop), made or bool(r["files"])
+        edge, sent = max(edge, stop), r["tool"] == "send_file" and bool(r["ok"])
     return total + max(0.0, now - edge) if now else total
 
 
@@ -344,7 +357,9 @@ def state(tok: str, root: Path, base: str = "") -> dict | None:
         for p in [*(Path(f) for w in list(r["who"].values()) for f in list(w["files"])), *r["files"]]:
             made.pop(str(p), None)  # a model's file shows as soon as it is written, not when the whole call ends
             made[str(p)] = p
-    over = not busy and (sent or newer or now - last > (IDLE_MADE if made else IDLE))
+    done = v.get("done") or 0
+    over = not busy and (sent or newer or done >= (rows[-1]["at"] if rows else v["at"]) or
+                         now - last > (IDLE_LAST if rows and rows[-1]["tool"] in LAST else IDLE))
     files = []
     for p in list(made.values())[-12:]:
         try:
@@ -365,7 +380,7 @@ def state(tok: str, root: Path, base: str = "") -> dict | None:
                                    r["who"].get(id(c)), web.get(id(c)))
                               for c in list(r["sub"])[:6]]} for r in rows[-200:]])[-100:]
     return {"title": v["title"], "state": "done" if over else "busy" if busy else "wait",
-            "secs": round(_spent(v["at"], rows, None if over else now), 1),
+            "secs": round(_spent(v["at"], rows, None if over else now, done), 1),
             "steps": steps, "count": len(rows), "hidden": len(rows) - len(steps), "files": files,
             "next": newer[1] if over and newer and newer[1][0] != "#" else ""}
 

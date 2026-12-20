@@ -50,6 +50,7 @@ AI IQ 300 kendi bilgisayarınızda, sade bir sohbet arayüzünün arkasında ça
 | 🔽 | **Hepsini göster, kısalt:** adımlar ve dosyalar her görünümde açılıp kapanıyor, sohbetin yanındaki görünüm de kısa başlıyor |
 | 🎨 | **Her yerde aynı görünüm:** simgeler, ayrıntılar ve tekrar eden adımlar ×2, ×3 olarak, yerel bağlantıda da internet adresinde de |
 | 🔄 | **Kart kendini yeniliyor:** eski kartı saklayan program, bu sürümden sonra yenisini kendiliğinden alıyor |
+| ✅ | **Biten iş bitti görünüyor:** kart "Düşünüyor"da kalmıyor, görevle birlikte kapanıyor ve iş sürerse yeniden açılıyor |
 | 📁 | **Her adım kendi kartında:** sonraki görev, biten görevin kartına adım eklemiyor |
 
 Her sürüm: [CHANGELOG.tr.md](CHANGELOG.tr.md)

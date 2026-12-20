@@ -47,6 +47,7 @@ A full-scale software development and command center: autonomous, multi-agent, w
 ## v1.5.5 (2026-12-20): the live card is the same in every view
 
 - **One state for all views:** `mcp_live.state` joins equal steps (`_joined`: `n`, `count`, `hidden`), gives a step only to the card of its own session (`_steps`) and counts working time without breaks (`_spent`). `mcp_card.js` adds the time since the answer (`since`) and folds steps and files (`fold`).
+- **The end of a task:** `task_result` with `id="done"` (`mcp_live.finish`); without it silence ends the card (`IDLE`, `IDLE_LAST` after the steps of `LAST`). The small window is offered only to browsers that name their maker (`pip` in `mcp_card.js`).
 - **The card renews itself:** `mcp_view.version(kind)` goes with every live answer and card result (`aiiq/card`). A card with another version fetches the new one with `part=card0..n` of its own tool and takes over in the same frame (`renew`); where the frame refuses scripts, the old one stays.
 
 ## v1.5.4 (2026-12-20): live card, files in the chat, folders per conversation, background

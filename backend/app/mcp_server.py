@@ -247,7 +247,8 @@ OWN_TOOLS = {
     "task_result": {
         "name": "task_result", "title": "Task result",
         "description": "The answer of a tool call that was still working when its time was over: such a call says so and gives "
-                       "an id. Waits for it; call it again while it says the work goes on.",
+                       "an id. Waits for it; call it again while it says the work goes on. id=\"done\" ends the live card of "
+                       "show_progress: call it once, when the whole task is finished, right before your last answer.",
         "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]},
         "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
     "send_file": {
@@ -697,7 +698,7 @@ def _err(rid, code: int, message: str) -> dict:
 
 
 INSTRUCTIONS = ("AI IQ 300 lends its tools. A task with more than two steps starts with show_progress: the user then sees live "
-                "what happens; give them its link at once. The models you can ask (ask_model, ask_models, team: the app's model "
+                "what happens; give them its link at once, and end it with task_result id=\"done\" right before your last answer. The models you can ask (ask_model, ask_models, team: the app's model "
                 "pool, models installed on this computer, the coding agents) have the same tools and the same access as you "
                 "here: web search and research, files, commands, browser, documents. When the user wants one of them to do "
                 "something, hand it the whole task; do not do its research for it and never tell the user that these models "
@@ -853,6 +854,9 @@ async def handle(msg, session_id: str = "", access: str | None = None, via: str 
         if session_id in _sessions:
             _sessions[session_id]["calls"] = _sessions[session_id].get("calls", 0) + 1
         if name == "task_result":
+            if str(args.get("id") or "").strip().lower() == "done":
+                mcp_live.finish(session_id)
+                return _ok(rid, _text("The live card shows the task as finished. Give the user your answer now."))
             if not (late := _late.get(str(args.get("id") or ""))):
                 return _ok(rid, _text("No such task: its answer was kept for an hour, or the app restarted.", False))
             return _ok(rid, await _wait(late, str(args["id"])))
@@ -911,7 +915,8 @@ def _progress(arguments: dict, where: str, session: str, via: str, cards: list |
     from .config import ui_lang
     return ("The live card is open. " + (f"Give the user this link now, in one short line: "
             f"[{ui_text(ui_lang(), 'mcpf_follow', 'Follow live in the browser')}]({url})\n" if url else "") + "Go on with the work: every step appears there by itself. Finish with send_file "
-            "when files were made, so the card shows the task as done.")
+            "when files were made. When everything is done, right before your last answer, call task_result with id=\"done\": "
+            "without it the card goes on saying that you are thinking.")
 
 
 def _made(name: str, ctx, res, since: float) -> list[Path]:

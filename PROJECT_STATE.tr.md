@@ -29,6 +29,7 @@ Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsaml
 ## v1.5.5 (2026-12-20): canlı kart her görünümde aynı
 
 - **Bütün görünümler için tek durum:** `mcp_live.state` aynı adımları birleştirir (`_joined`: `n`, `count`, `hidden`), bir adımı yalnız kendi oturumunun kartına verir (`_steps`) ve süreyi araları katmadan sayar (`_spent`). `mcp_card.js` cevaptan beri geçen süreyi ekler (`since`), adımları ve dosyaları açıp kapatır (`fold`).
+- **Görevin sonu:** `task_result`, `id="done"` ile (`mcp_live.finish`); gelmezse kartı sessizlik kapatır (`IDLE`, `LAST` adımlarından sonra `IDLE_LAST`). Küçük pencere yalnız yapımcısını bildiren tarayıcılara sunulur (`mcp_card.js` içinde `pip`).
 - **Kart kendini yeniler:** `mcp_view.version(kind)` her canlı cevapla ve kart sonucuyla gider (`aiiq/card`). Sürümü farklı olan kart yenisini kendi aracının `part=card0..n` bölümleriyle alır ve aynı çerçevede yerine geçer (`renew`); çerçeve betiğe izin vermezse eski kart kalır.
 
 ## v1.5.4 (2026-12-20): canlı kart, sohbette dosyalar, konuşma başına klasör, arka plan
