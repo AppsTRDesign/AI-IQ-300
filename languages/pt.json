@@ -4080,5 +4080,7 @@
   "tdone_browser_snapshot": "Página lida",
   "tdone_browser_type": "Texto digitado",
   "tdone_browser_wait": "Página aguardada",
-  "mcpf_more_files": "Mais {n} arquivos"
+  "mcpf_more_files": "Mais {n} arquivos",
+  "mcpf_show_all": "Mostrar tudo",
+  "mcpf_less": "Mostrar menos"
 }

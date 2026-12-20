@@ -4080,5 +4080,7 @@
   "tdone_browser_snapshot": "ページを読みました",
   "tdone_browser_type": "文字を入力しました",
   "tdone_browser_wait": "ページを待ちました",
-  "mcpf_more_files": "ほか {n} 件のファイル"
+  "mcpf_more_files": "ほか {n} 件のファイル",
+  "mcpf_show_all": "すべて表示",
+  "mcpf_less": "折りたたむ"
 }

@@ -2,6 +2,10 @@
 
 Uygulamanın bütün ekranları, açık ve koyu tema, masaüstü ve telefon. [README](README.tr.md) sayfasına dön · [English](SCREENSHOTS.md)
 
+## v1.5.5 ile gelenler: her yerde aynı canlı kart
+
+<p align="center"><img src="screenshots/tr-74-live-same.png" alt="Aynı görev üç görünümde" width="95%"><br><i>Aynı görev, aynı an: sohbette, sohbetin yanında bütün adımlar açık, tarayıcıda (örnek veri)</i></p>
+
 ## v1.5.4 ile gelenler: canlı kart, sohbette dosyalar, İnternet adresi
 
 VS Code ve Claude Duet görüntüleri gerçek bir işten: MCP üzerinden görev verilen Nemotron 3.5 120B web'i araştırdı ve dosyayı yazdı. Diğer görüntülerde örnek veri var.

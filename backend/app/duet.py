@@ -250,7 +250,7 @@ async def _live(tok: str, scope, answer, base: str) -> None:
         return await answer(405, headers={"allow": "GET, HEAD"})
     st = await asyncio.to_thread(mcp_live.state, tok, Path(mcp_server.cfg()["root"]), base)
     if b"json=1" in scope.get("query_string", b""):
-        return await answer(200 if st else 404, json.dumps(st or {}, ensure_ascii=False).encode())
+        return await answer(200 if st else 404, json.dumps({**st, "card": mcp_view.version("live")} if st else {}, ensure_ascii=False).encode())
     nonce = secrets.token_urlsafe(16)
     await answer(200 if st else 404, mcp_view.live_page(st, nonce) if st else mcp_view.gone_page(), {
         "content-type": "text/html; charset=utf-8", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",

@@ -6,6 +6,7 @@ or a plain table."""
 from __future__ import annotations
 
 import base64
+import functools
 import html
 import io
 import json
@@ -46,7 +47,7 @@ def words() -> dict[str, str]:
         ("line", "Line {l}, column {c}"), ("zoom_in", "Zoom in"), ("zoom_out", "Zoom out"), ("page_prev", "Previous page"),
         ("page_next", "Next page"),
         ("sources", "{n} pages found"), ("read", "read"),
-        ("steps", "{n} steps"), ("more_files", "{n} more files"), ("earlier", "{n} earlier steps"), ("sec", "s"), ("min", "min"))}}
+        ("steps", "{n} steps"), ("show_all", "Show all"), ("less", "Show less"), ("more_files", "{n} more files"), ("earlier", "{n} earlier steps"), ("sec", "s"), ("min", "min"))}}
 
 
 def facts(p: Path) -> str:
@@ -220,7 +221,7 @@ td{padding:7px 11px;border-bottom:1px solid var(--line);vertical-align:top;max-w
 .one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.steps>li{animation:in .25s ease-out}@keyframes in{from{opacity:0;transform:translateY(4px)}}
 .mk{flex:none;width:18px;height:18px;margin-top:2px;border-radius:50%;display:grid;place-items:center;color:#fff;background:var(--good)}.mk.bad{background:var(--bad)}.mk svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 .mk.busy{background:transparent;color:var(--acc)}.mk.busy svg{width:17px;height:17px;stroke-width:2.6;animation:t 1s linear infinite}.mk.still svg{animation:none}
-.more{border:0;background:none;padding:0;padding-inline-start:28px;color:var(--acc);font-size:12.5px;font-weight:600;cursor:pointer}.more.all{display:block;width:100%;min-height:38px;padding:0 14px;border-top:1px solid var(--line);text-align:start}.more:hover{text-decoration:underline}.lfiles{border-top:1px solid var(--line)}.lfiles .many+.many{border-top:1px solid var(--line)}.lfoot{display:flex;flex-wrap:wrap;gap:8px;padding:0 14px 14px}
+.more{display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px 6px;border:0;background:none;padding:0;padding-inline-start:28px;color:var(--acc);font-size:12.5px;font-weight:600;cursor:pointer}.more svg{flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}.older{padding-inline-start:28px}.steps li.fold{position:sticky;bottom:0;z-index:3;background:var(--card)}.more.all{display:flex;width:100%;min-height:38px;padding:0 14px;border-top:1px solid var(--line);text-align:start}.more:hover{text-decoration:underline}.lfiles{border-top:1px solid var(--line)}.lfiles .many+.many{border-top:1px solid var(--line)}.lfoot{display:flex;flex-wrap:wrap;gap:8px;padding:0 14px 14px}
 :root.side #r{height:100vh;height:100dvh;overflow:auto;padding:var(--st,0) var(--sr,0) var(--sb,0) var(--sl,0);max-width:none}:root.side .card.live{min-height:100%;border:0;border-radius:0;overflow:visible}:root.side .lhead{position:sticky;top:0;z-index:2;background:var(--card)}:root.side body{padding:0;min-height:0}
 .probe{position:fixed;top:0;inset-inline-start:0;padding:2px;visibility:hidden;pointer-events:none}#r.cap{max-height:var(--cap);overflow:auto;scrollbar-width:thin}#r.cap .lhead{position:sticky;top:-2px;z-index:2;background:var(--card)}#r.cap .card.live{overflow:visible}
 @media(pointer:coarse){.btn,.many .btn,.btn.sq{min-height:44px}.many .btn,.btn.sq{width:44px}.chip,.sites{min-height:36px}.tool{width:40px;height:40px}.tab{min-height:36px}.more{min-height:36px}}
@@ -244,19 +245,19 @@ def _icon() -> str:
     return f'<link rel="icon" href="{mcp_icons.LOGO[0]["src"]}">'
 
 
-def html_of(kind: str, state: dict | None = None, nonce: str = "") -> str:
+def html_of(kind: str, state: dict | None = None, nonce: str = "", ver: str | None = None) -> str:
     """The card in the chat: "files" shows what a tool delivered, "live" what a task is doing now. It speaks the MCP Apps
     messages itself (no library to load, nothing from the network). state, nonce: the same live view as a page in a browser."""
     from . import mcp_icons
     w = words()
     data = lambda o: json.dumps(o, ensure_ascii=False).replace("<", "\\u003c")  # noqa: E731
-    js = CARD_JS.replace("__W__", data(w)).replace("__C__", data({"kinds": mcp_icons.KINDS, "none": mcp_icons.NONE, "signs": mcp_icons.SIGNS, "logo": mcp_icons.LOGO[0]["src"]})).replace("__K__", kind).replace("__P__", data(state))
+    js = CARD_JS.replace("__V__", version(kind) if ver is None else ver).replace("__W__", data(w)).replace("__C__", data({"kinds": mcp_icons.KINDS, "none": mcp_icons.NONE, "signs": mcp_icons.SIGNS, "logo": mcp_icons.LOGO[0]["src"]})).replace("__K__", kind).replace("__P__", data(state))
     css = CARD_CSS + (LIVE_PAGE_CSS if state else "")
     title = f"<title>{html.escape(state['title'])} · AI IQ 300</title>{_icon()}" if state else ""
     return (f'<!doctype html><html lang="{html.escape(w["lang"])}" dir="{"rtl" if w["lang"] == "ar" else "ltr"}"><head>'
             f'<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" '
-            f'content="noindex">{title}<style>{css}</style></head><body><div id="r"><div class="mut">{html.escape(w["preparing"])}'
-            f'</div></div><div id="v" hidden></div><script{f' nonce="{nonce}"' if nonce else ""}>{js}</script></body></html>')
+            f'content="noindex">{title}<style id="aiiq-css">{css}</style></head><body><div id="r"><div class="mut">{html.escape(w["preparing"])}'
+            f'</div></div><div id="v" hidden></div><script id="aiiq-js"{f' nonce="{nonce}"' if nonce else ""}>{js}</script></body></html>')
 
 
 def display(kind: str) -> dict:
@@ -269,8 +270,28 @@ def display(kind: str) -> dict:
 
 def uri(kind: str) -> str:
     """The card's address holds a hash of the card: Claude keeps the copy of an address it knows."""
+    return f"ui://aiiq/{kind}-{version(kind)}"
+
+
+def version(kind: str) -> str:
+    """Told with every answer: a card that is older than this fetches the new one and takes its place (mcp_card.js renew).
+    2026-12-20: Claude kept the list of tools with the old address after an update, so the chat showed last week's card."""
+    from .config import ui_lang
+    return _version(kind, ui_lang())
+
+
+@functools.lru_cache(maxsize=32)
+def _version(kind: str, lang: str) -> str:
     import hashlib
-    return f"ui://aiiq/{kind}-{hashlib.sha256(html_of(kind).encode()).hexdigest()[:12]}"
+    return hashlib.sha256(html_of(kind, ver="").encode()).hexdigest()[:12]
+
+
+PIECE = 40_000  # characters: a program may cut a long answer
+
+
+def card_piece(kind: str, n: int) -> dict:
+    text = html_of(kind)
+    return {"text": text[n * PIECE:(n + 1) * PIECE], "pieces": -(-len(text) // PIECE), "card": version(kind)}
 
 
 def live_page(state: dict, nonce: str) -> bytes:

@@ -1,5 +1,7 @@
-const W=__W__,C=__C__,KIND='__K__',PAGE=__P__,root=document.getElementById('r'),V=document.getElementById('v');
-let id=0,modes=[],mode='inline',maxH=0,can=PAGE?false:null,wide=false;const wait={};
+(()=>{const VER='__V__',W=__W__,C=__C__,KIND='__K__',PAGE=__P__,root=document.getElementById('r'),V=document.getElementById('v');
+// the older card that this one took the place of hands over what it knew
+const boot=self.aiiq&&!self.aiiq.ver?self.aiiq:null;let dead=false,tried='',hc={},last=null;
+let id=boot?boot.id:0,modes=[],mode='inline',maxH=0,can=PAGE?false:null,wide=false;const wait={};
 const send=m=>parent.postMessage({jsonrpc:'2.0',...m},'*');
 const ask=(method,params,ms=20000)=>new Promise((ok,no)=>{const i=++id;wait[i]=[ok,no];setTimeout(()=>{if(wait[i]){delete wait[i];no({timeout:1})}},ms);send({id:i,method,params})});
 const dots=a=>a.filter(Boolean).map(x=>'\u2068'+x+'\u2069').join(' · ');
@@ -7,7 +9,7 @@ const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=nu
 // The program gives the card as much height as the card asks for, up to its own limit (maxH), and cuts off the rest. So every
 // change of the height is told again, also when only the width changed (2026-12-20: in a narrower window the lines broke
 // anew, the card grew, nobody was told, and the files at its end were gone until the chat was opened again).
-let sized='';const size=()=>{if(PAGE||mode==='fullscreen')return;const a=V.hidden?root:V,w=document.documentElement.scrollWidth,h=Math.ceil(a.getBoundingClientRect().height);if(sized===w+'x'+h)return;sized=w+'x'+h;
+let sized='';const size=()=>{if(dead||PAGE||mode==='fullscreen')return;const a=V.hidden?root:V,w=document.documentElement.scrollWidth,h=Math.ceil(a.getBoundingClientRect().height);if(sized===w+'x'+h)return;sized=w+'x'+h;
  send({method:'ui/notifications/size-changed',params:{width:w,height:h}})};
 // the card asks the app itself; a program that does not pass that on gets links instead
 const call=async(name,args)=>{if(can===false)throw 0;try{const r=await ask('tools/call',{name,arguments:args});if(r&&r.isError)throw{gone:1};can=true;
@@ -145,7 +147,7 @@ function editor(f,head,box,first,d){
  function leave(drop){clearTimeout(timer);area.remove();area=null;code.classList.remove('edit');if(drop&&me.dirty){me.dirty=me.sure=false;me.say('');got=0;text='';ps=[];code.replaceChildren()}else recolor();paintMode();status()}
  me.keys=e=>{const k=e.key.toLowerCase();if((e.ctrlKey||e.metaKey)&&k==='f'&&now==='code'){e.preventDefault();finder();return true}return false};
  if(d.both){look_el=f;show('preview');fill(first,d)}else show('code')}
-addEventListener('keydown',e=>{if(ed&&ed.keys&&ed.keys(e))return;if(e.key==='Escape'&&cur)shut()});
+addEventListener('keydown',e=>{if(dead)return;if(ed&&ed.keys&&ed.keys(e))return;if(e.key==='Escape'&&cur)shut()});
 
 // --- files
 function fileRow(f,many,src,list){const ext=extOf(f),a=el('span','pic'),t=el('span','txt'),row=el('div','row'),opens=f.id&&can!==false||f.url;
@@ -169,16 +171,17 @@ function showFiles(r){const files=((r._meta||{})['aiiq/files'])||fromText(r);roo
    else lk.append(el('pre','',f.text));c.append(lk)}
   c.append(fileRow(f,files.length>1,src,files));root.append(c)}
  if(files.some(f=>f.url))root.append(el('div','mut note',W.expires));shrink();size();
- if(mode==='fullscreen'&&files.length===1&&!cur)look(files[0])}
+ if(mode==='fullscreen'&&files.length===1&&!cur)look(files[0]);
+ const v=(r._meta||{})['aiiq/card'];if(v&&v!==VER)renew('file_view',(files.find(f=>f.id)||{}).id,v)}
 
 // the look above a file's name gets lower where the program gives less height
 function shrink(){const l=root.querySelector('.look');if(!l)return;l.style.maxHeight='';if(mode==='fullscreen'||!maxH)return;const over=root.getBoundingClientRect().height-maxH;if(over>0)l.style.maxHeight=Math.max(72,l.offsetHeight-over)+'px'}
 
 // --- the live card
-let live=null,timer=0,open_all=false,miss=0;
+let live=null,timer=0,open_steps=false,open_files=false,miss=0;
 // how much it shows where the program limits the height: [steps, files, steps of a working model]
 const LEVELS=[[6,4,3],[5,3,3],[4,3,2],[3,2,2],[2,2,1],[2,1,1],[1,1,1],[1,1,1,1],[1,1,0,1]];let level=0; // the last ones: models on one line, one button
-const span=s=>s<60?Math.round(s)+' '+W.sec:Math.floor(s/60)+' '+W.min+(s%60>=1?' '+Math.floor(s%60)+' '+W.sec:'');
+const span=s=>s<60?Math.floor(s)+' '+W.sec:Math.floor(s/60)+' '+W.min+(s%60>=1?' '+Math.floor(s%60)+' '+W.sec:'');
 const mark=s=>{const m=el('span','mk '+s);m.append(svg(s==='ok'?OK:s==='bad'?X:SPIN));return m};
 // the new look is laid over the old one: what did not change stays as it is (2026-12-20: the whole card was drawn again every
 // two seconds, so it flickered and its spinners jumped)
@@ -189,27 +192,30 @@ function lay(o,n){if(o.nodeType!==n.nodeType||o.nodeName!==n.nodeName||(o.datase
  want.forEach((w,i)=>{const k=w.dataset&&w.dataset.k,have=k&&keys.get(k),at=o.childNodes[i];
   if(have){if(have!==at)o.insertBefore(have,at||null);lay(have,w)}else if(!at||k||at.dataset&&at.dataset.k)o.insertBefore(w,at||null);else lay(at,w)});
  while(o.childNodes.length>want.length)o.lastChild.remove()}
-let seen=0;
+// One clock for every view: what the app said, plus the time since it said so (2026-12-20: each new drawing, such as the one
+// beside the chat, began again at the last answer, so the two views told different times).
+let seen=0;const since=()=>live&&live.state&&live.state.state!=='done'&&!live.lost&&seen?(Date.now()-seen)/1000:0;
+const news=s=>{live.state=s;seen=Date.now()};
 const capped=()=>!PAGE&&maxH>120&&mode!=='fullscreen'&&at===window;
 // tried out of sight, so that nothing on the card jumps: the fullest look that fits
 function choose(s){level=0;root.classList.remove('cap');if(!capped())return;const p=el('div','probe');p.style.width=root.clientWidth+'px';document.body.append(p);
  let fits=false;for(level=0;level<LEVELS.length;level++){p.replaceChildren(paint(s));if(fits=p.getBoundingClientRect().height+4<=maxH)break}
- level=Math.min(level,LEVELS.length-1);p.remove();root.classList.toggle('cap',!fits);root.style.setProperty('--cap',maxH-2+'px')}
-function drawLive(s){seen=Date.now();choose(s);const c=paint(s),old=root.firstElementChild;if(old&&old.classList.contains('live')&&root.children.length===1)lay(old,c);else root.replaceChildren(c);size()}
+ level=fits?level:open_steps||open_files?0:LEVELS.length-1;p.remove();root.classList.toggle('cap',!fits);root.style.setProperty('--cap',maxH-2+'px')}
+function drawLive(s){choose(s);const c=paint(s),old=root.firstElementChild;if(old&&old.classList.contains('live')&&root.children.length===1)lay(old,c);else root.replaceChildren(c);size()}
 // something was opened on the card: where it has no room for that, it goes on beside the chat
 function more_(fn){fn();drawLive(live.state);if(root.classList.contains('cap')&&modes.includes('fullscreen'))beside()}
 // between two answers the clocks go on by themselves
 let at=window; // the window the live view is in: its own page, or the small one that stays on top
-function clock(){if(!live||!live.state||cur||at.document.hidden||live.state.state==='done'||live.lost)return;const d=(Date.now()-seen)/1000;if(d<.9)return;
- for(const x of root.querySelectorAll('[data-s]'))x.textContent=x.dataset.f?dots([x.dataset.f,span(+x.dataset.s+d)]):span(+x.dataset.s+d)}
-setInterval(clock,1000);
+function clock(){if(!live||!live.state||cur||at.document.hidden||dead)return;const d=since();if(d<.2)return;
+ for(const x of root.querySelectorAll('[data-s]')){const t=x.dataset.f?dots([x.dataset.f,span(+x.dataset.s+d)]):span(+x.dataset.s+d);if(x.textContent!==t)x.textContent=t}}
+const beat=setInterval(clock,250);
 // the card scrolls away with the chat: beside it, or in a small window above all others, it stays in sight
 const side=()=>mode==='fullscreen'||at!==window;
 const beside=()=>ask('ui/request-display-mode',{mode:'fullscreen'}).then(r=>setMode(r&&r.mode)).catch(()=>{});
 async function small(){const w=await documentPictureInPicture.requestWindow({width:430,height:600}),d=w.document;
  d.documentElement.lang=document.documentElement.lang;d.documentElement.dir=document.documentElement.dir;d.documentElement.className='side';d.title=document.title;
  for(const s of document.querySelectorAll('style'))d.head.append(s.cloneNode(true));d.body.append(root,V);const move=to=>{clearTimeout(timer);at.clearTimeout(timer);at=to;if(live.state)drawLive(live.state);tick()};
- w.setInterval(clock,1000);w.addEventListener('pagehide',()=>{document.body.prepend(root,V);move(window)});move(w)}
+ w.setInterval(clock,250);w.addEventListener('pagehide',()=>{document.body.prepend(root,V);move(window)});move(w)}
 // the pages a step found, as in the app's own chat: a line of sites, opened it shows a card for each
 const shown=new Set(),hostOf=u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch(e){return u}};
 const site=h=>{const i=el('span','site',h[0].toUpperCase());let n=0;for(const c of h)n=(n*31+c.charCodeAt(0))%360;i.style.background='hsl('+n+' 48% 42%)';i.title=h;return i};
@@ -218,7 +224,7 @@ function pagesOf(x,inner){x={...x,web:x.web.slice().reverse()};const w=el(inner?
  if(on){const g=el('div','found');for(const p of x.web){const c=el('button','src'),h=el('span','sh');h.append(site(hostOf(p.url)),el('span','mut',hostOf(p.url)));if(p.read)h.append(el('span','read',W.read));
   c.append(h,el('b','',p.title||p.url));if(p.text)c.append(el('span','mut two',p.text));c.onclick=()=>go(p.url);g.append(c)}if(inner)w.grid=g;else w.append(g)}return w}
 // one model at work: what it does now, its last steps (all of them when opened), the pages it found and the files it wrote
-function modelOf(m,id,s){const r=el('div','sub'),st=m.state==='wait'?'busy':m.state,busy=st==='busy',all=shown.has(id+'t'),tr=m.trail||[],w=el('div','txt'),h=el('div','sh2'),tm=el('span','mut t',m.secs?span(m.secs):'');r.dataset.k=id;
+function modelOf(m,id,s){const r=el('div','sub'),st=m.state==='wait'?'busy':m.state,busy=st==='busy',all=shown.has(id+'t'),tr=m.trail||[],w=el('div','txt'),h=el('div','sh2'),tm=el('span','mut t',m.secs?span(m.secs+(busy?since():0)):'');r.dataset.k=id;
  if(busy&&m.secs)tm.dataset.s=m.secs;h.append(el('b','',m.model||m.name));if(m.name&&m.model&&m.name!==m.model)h.append(el('span','mut one',m.name));h.append(tm);w.append(h);
  if(!tr.length)w.append(el('span','mut one',dots([m.now,m.steps?W.steps.replace('{n}',m.steps):''])));
  const rows=(all?tr:busy&&LEVELS[level][2]?tr.slice(-LEVELS[level][2]):[]).slice().reverse();if(rows.length){const o=el('ul','trail');o.dataset.k='trail';rows.forEach((t,i)=>{const l=el('li');const q=el('span','mut one',short(t.what));q.title=t.what;l.append(mark(t.state),el('b','',t.label),q);o.append(l)});w.append(o)}
@@ -232,37 +238,40 @@ const newest=s=>s.files.slice().reverse();
 const short=w=>{if(/^https?:/.test(w)){try{const u=new URL(w),p=decodeURI(u.pathname).replace(/\/$/,'');return u.hostname.replace(/^www\./,'')+p}catch(e){return w}}
  return w.split(', ').map(x=>/^[a-z]+:[\w.-]+\/\S+$/.test(x)?x.split('/').pop():/^[A-Za-z]:\\/.test(x)?x.split('\\').pop():x).join(', ')};
 const KINDS={web:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M3 12h18M12 3c2.5 2.7 3.6 5.7 3.6 9s-1.100 6.300-3.600 9c-2.500-2.700-3.600-5.700-3.600-9S9.500 5.700 12 3',file:'M14 3H6v18h12V7zM14 3v4h4',doc:'M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h6',run:'M5 7l5 5-5 5M12 17h7',
- model:'M12 3l2.200 6.800L21 12l-6.800 2.200L12 21l-2.200-6.800L3 12l6.800-2.200z',browser:'M3 5h18v14H3zM3 9.500h18',media:'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 4',send:'M21 3 10 14M21 3l-7 18-4-7-7-4z'};
-// the same step twice in a row is one line with ×2
-function grouped(a){const o=[];for(const x of a){const p=o[o.length-1];if(p&&p.state==='ok'&&x.state==='ok'&&p.label===x.label&&p.what===x.what&&!(x.sub||[]).length&&!(p.sub||[]).length&&!(x.web||[]).length&&!(p.web||[]).length){p.n++;p.secs+=x.secs}else o.push({...x,n:1})}return o}
+ model:'M12 3l2.200 6.800L21 12l-6.800 2.200L12 21l-2.200-6.800L3 12l6.800-2.200z',browser:'M3 5h18v14H3zM3 9.500h18',info:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 11v5M12 8v.01',tool:'M14.500 6.500a4 4 0 0 0-5 5L4 17l3 3 5.500-5.500a4 4 0 0 0 5-5L15 12l-3-3z',media:'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 4',send:'M21 3 10 14M21 3l-7 18-4-7-7-4z'};
+// what is folded away and what opens it: the same button folds it again, in the chat, beside it, in the small window, in the browser
+const fold=(open,what,fn,c)=>{const b=el('button','more'+(c||''));b.setAttribute('aria-expanded',open);b.append(el('span','',open?W.less:dots([W.show_all,what])),svg(open?UP:DN));b.onclick=()=>more_(fn);return b};
 function paint(s){const c=el('div','card live '+s.state),h=el('div','lhead'),t=el('div','txt'),lim=LEVELS[level];
- const sum=W.steps.replace('{n}',s.steps.length+s.hidden),m=el('div','mut meta'),ck=el('span','',dots([sum,span(s.secs)]));if(s.state!=='done'){ck.dataset.s=s.secs;ck.dataset.f=sum}
+ const sum=W.steps.replace('{n}',s.count),m=el('div','mut meta'),ck=el('span','',dots([sum,span(s.secs+since())]));if(s.state!=='done'){ck.dataset.s=s.secs;ck.dataset.f=sum}
  m.append(el('b','sw '+s.state,W['live_'+s.state]),ck);t.append(el('div','name',s.title),m);const lg=el('span','logo'),li=el('img');li.alt='';li.onerror=()=>li.remove();li.src=C.logo;lg.append(li,el('span','dot '+s.state));h.append(lg,t,el('span','pill '+s.state,W['live_'+s.state]));c.append(h);
- const steps=grouped(s.steps),list=el('ol','steps'),n=open_all||side()?steps.length:lim[0],rest=steps.slice(0,Math.max(0,steps.length-n)).reduce((a,x)=>a+x.n,0);list.dataset.k='steps';
+ const steps=s.steps,list=el('ol','steps'),n=open_steps?steps.length:lim[0],rest=s.count-steps.slice(-n).reduce((a,x)=>a+x.n,0);list.dataset.k='steps';
  // the newest work on top, the first step at the bottom (the user's choice)
- for(const x of steps.slice(-n).reverse()){const li=el('li',x.state),b=el('div','txt'),l=el('div','st'),name=el('b','');li.dataset.k=x.id;if(KINDS[x.kind])name.append(svg(KINDS[x.kind],'kd'));name.append(el('span','',x.label));if(x.n>1)name.append(el('span','mut x','×'+x.n));l.append(name);
+ for(const x of steps.slice(-n).reverse()){const li=el('li',x.state),b=el('div','txt'),l=el('div','st'),name=el('b','');li.dataset.k=x.id;name.append(svg(KINDS[x.kind]||KINDS.tool,'kd'));name.append(el('span','',x.label));if(x.n>1)name.append(el('span','mut x','×'+x.n));l.append(name);
   const w=short(x.what||'');if(w&&!((x.sub||[]).length&&x.sub.every(m=>w.includes(m.model)||m.name&&w.includes(m.name)))){const q=el('span','mut what',w);q.title=x.what;l.append(q)}
-  const secs=el('span','mut t',x.secs>=1?span(x.secs):'');if(x.state==='busy')secs.dataset.s=x.secs;l.append(secs);b.append(l);
+  const secs=el('span','mut t',x.secs>=1?span(x.secs+(x.state==='busy'?since():0)):'');if(x.state==='busy')secs.dataset.s=x.secs;l.append(secs);b.append(l);
   (x.sub||[]).forEach((m,i)=>b.append(modelOf(m,x.id+'m'+i,s)));
   if(x.web&&x.web.length)b.append(pagesOf(x));
   li.append(mark(x.state),b);list.append(li)}
- if(rest>0){const li=el('li'),b=el('button','more',W.earlier.replace('{n}',rest+s.hidden));li.dataset.k='more';b.onclick=()=>more_(()=>{open_all=true});li.append(b);list.append(li)}
+ const older=W.earlier.replace('{n}',rest);if(open_steps&&rest>0){const li=el('li');li.dataset.k='older';li.append(el('span','mut older',older));list.append(li)}
+ if(open_steps?steps.length>LEVELS[0][0]:rest>0){const li=el('li',open_steps?'fold':'');li.dataset.k='more';li.append(fold(open_steps,older,()=>{open_steps=!open_steps}));list.append(li)}
  if(!s.steps.length&&s.state!=='done'){const li=el('li');li.dataset.k='none';li.append(mark('busy'),el('div','mut',W.live_none));list.append(li)}
  c.append(list);
- if(s.files.length){const g=el('div','lfiles');g.dataset.k='files';const fs=newest(s),most=open_all||side()?fs.length:lim[1];for(const f of fs.slice(0,most)){const d=el('div','many');d.dataset.k=f.path;d.append(fileRow(f,true,'',fs));g.append(d)}
-  if(fs.length>most){const b=el('button','more all',W.more_files.replace('{n}',fs.length-most));b.dataset.k='more';b.onclick=()=>more_(()=>{open_all=true});g.append(b)}c.append(g)}
+ if(s.files.length){const g=el('div','lfiles');g.dataset.k='files';const fs=newest(s),most=open_files?fs.length:lim[1];for(const f of fs.slice(0,most)){const d=el('div','many');d.dataset.k=f.path;d.append(fileRow(f,true,'',fs));g.append(d)}
+  if(open_files?fs.length>LEVELS[0][1]:fs.length>most){const b=fold(open_files,W.more_files.replace('{n}',fs.length-most),()=>{open_files=!open_files},' all');b.dataset.k='more';g.append(b)}c.append(g)}
  const f=el('div','lfoot');f.dataset.k='foot';
  if(!PAGE&&!side()&&modes.includes('fullscreen')&&s.state!=='done'){const b=icon(el('button','btn main'),SIDE,W.side);b.dataset.k='side';b.onclick=beside;f.append(b)}
  if(PAGE&&!side()&&s.state!=='done'&&'documentPictureInPicture'in window){const b=icon(el('button','btn main'),SIDE,W.pip);b.dataset.k='pip';b.onclick=()=>small().catch(()=>{});f.append(b)}
  if(live.url&&!PAGE&&!(lim[3]&&f.children.length)){const b=link(icon(el('button','btn'),LIVE,W.follow),live.url);b.dataset.k='page';f.append(b)}
  if(f.children.length)c.append(f);
  return c}
-async function tick(){at.clearTimeout(timer);if(cur){timer=at.setTimeout(tick,3000);return}
+async function tick(){at.clearTimeout(timer);if(dead)return;if(cur){timer=at.setTimeout(tick,3000);return}
  try{let s=PAGE?await fetch((live.token?'./'+live.token:'')+'?json=1',{headers:{'ngrok-skip-browser-warning':'1'},cache:'no-store'}).then(r=>{if(r.status===404)throw{gone:1};return r.json()}):await call('live_view',{token:live.token,have:live.state&&live.state.ver||''});
-  miss=0;if(s.same)s=live.state;else{live.state=s;live.lost=false;if(!cur)drawLive(s)}live.tries=0;if(live.lost){live.lost=false;if(!cur)drawLive(s)}live.after=s.state==='done'?(live.after||0)+1:0;
+  if(dead)return;const v=s.card;miss=0;if(s.same)s=live.state;else{news(s);live.lost=false;if(!cur)drawLive(s)}live.tries=0;if(live.lost){live.lost=false;if(!cur)drawLive(s)}live.after=s.state==='done'?(live.after||0)+1:0;
   // where it stays open, the view goes on with the conversation's next task
-  if(s.next&&side()||s.next&&PAGE){live.url=live.url&&live.url.replace(/[a-f0-9]{64}$/,s.next);live.token=s.next;live.after=0;live.state={...s,ver:''};open_all=false;timer=at.setTimeout(tick,300);return}
-  if(live.after<40)timer=at.setTimeout(tick,s.state==='busy'?2000:s.state==='wait'?3500:15000)}
+  if(s.next&&side()||s.next&&PAGE){live.url=live.url&&live.url.replace(/[a-f0-9]{64}$/,s.next);live.token=s.next;live.after=0;live.state={...s,ver:''};open_steps=open_files=false;timer=at.setTimeout(tick,300);return}
+  // a finished task may go on later: it is asked about for hours, but seldom
+  if(live.after<(s.next?4:400))timer=at.setTimeout(tick,s.state==='busy'?2000:s.state==='wait'?3500:live.after<40?15000:120000);
+  if(v&&v!==VER)renew('live_view',live.token,v)}
  catch(e){if(can===false&&!PAGE||e&&e.gone){if(live.state&&live.state.state!=='done')lost();
   // a chat that was just opened again: its program may still be starting the connection (VS Code), so it is asked a few times more
   const w=e&&e.gone?0:[3000,8000,20000,45000][live.tries||0];if(w){live.tries=(live.tries||0)+1;timer=at.setTimeout(()=>{can=null;tick()},w)}return}
@@ -270,24 +279,40 @@ async function tick(){at.clearTimeout(timer);if(cur){timer=at.setTimeout(tick,30
 function lost(){live.lost=true;root.querySelectorAll('.steps>li').forEach(x=>x.dataset.k==='none'&&x.remove());const f=root.querySelector('.lhead .pill');if(f){f.textContent=W.snapshot;f.className='pill'}root.querySelectorAll('.sw').forEach(x=>{x.textContent=W.snapshot;x.className='sw'});root.querySelectorAll('.card.live').forEach(x=>x.classList.remove('busy','wait'));root.querySelectorAll('.mk.busy').forEach(x=>x.classList.add('still'));root.querySelectorAll('.dot').forEach(x=>x.className='dot');const b=root.querySelector('.lfoot .btn');if(b)b.classList.add('main');size()}
 function showLive(r){live=((r._meta||{})['aiiq/live'])||null;
  if(!live){const m=((r.content||[]).map(b=>b.text||'').join('\n')).match(/(https:\/\/\S+\/live\/([a-f0-9]{64}))/);if(!m){root.replaceChildren(el('div','mut',W.none));size();return}live={url:m[1],token:m[2]}}
- if(live.state)drawLive(live.state);tick()}
+ if(live.state){seen=live.seen||Date.now();drawLive(live.state)}tick()}
 
-const show=r=>KIND==='live'?showLive(r):showFiles(r);
+// A program keeps the copy of the card it once got, Claude even after an update of the app. So an older card fetches the new
+// one and lets it take its place, in the same frame and with what is shown now; when that is not allowed, it stays as it is.
+async function renew(tool,token,v){if(dead||cur||at!==window||tried===v)return;tried=v;
+ if(PAGE){location.replace(live.token?'./'+live.token:location.href);return}
+ let h='';try{for(let i=0,n=1;i<n;i++){const d=await call(tool,{token:token||'',part:'card'+i});if(!d.text||d.card===VER)return;h+=d.text;n=d.pieces}}catch(e){return}
+ const css=document.getElementById('aiiq-css'),mine=document.getElementById('aiiq-js'),D=document.documentElement;if(dead||cur||!css||!mine){tried='';return}
+ const doc=new DOMParser().parseFromString(h,'text/html'),was=css.textContent,r=doc.getElementById('r'),b=doc.getElementById('v'),js=document.createElement('script');
+ js.id='aiiq-js';if(mine.nonce)js.nonce=mine.nonce;js.textContent=doc.getElementById('aiiq-js').textContent;
+ dead=true;clearTimeout(timer);self.aiiq={id:id+1000,can,hc:{...hc,displayMode:mode},last:live?{_meta:{'aiiq/live':{...live,seen,after:0}}}:last};
+ css.textContent=doc.getElementById('aiiq-css').textContent;root.replaceWith(r);V.replaceWith(b);mine.replaceWith(js);
+ if(self.aiiq.ver){ro.disconnect();clearInterval(beat);D.lang=doc.documentElement.lang;D.dir=doc.documentElement.dir;return}
+ dead=false;css.textContent=was;r.replaceWith(root);b.replaceWith(V);js.replaceWith(mine);if(live)tick()}
+
+const show=r=>{last=r;KIND==='live'?showLive(r):showFiles(r)};
 const again=()=>{if(cur)fit();else if(live&&live.state&&!live.lost)drawLive(live.state);else{shrink();size()}};
 // one place for every change between the chat and the side, whoever asked for it
-function setMode(m){if(!m)return;const was=mode;mode=m;document.documentElement.classList.toggle('side',KIND==='live'&&m==='fullscreen');if(was===m)return;sized='';
- if(m!=='fullscreen'&&cur&&wide){wide=false;shut();if(!cur)return}again()}
-const ctx=c=>{if(!c)return;const D=document.documentElement;if(c.theme)D.classList.toggle('dark',c.theme==='dark');if(c.availableDisplayModes)modes=c.availableDisplayModes;
+function setMode(m){if(!m)return;const was=mode;mode=m;document.documentElement.classList.toggle('side',KIND==='live'&&m==='fullscreen');if(was===m)return;sized='';if(m!=='fullscreen'&&maxH>120)open_steps=open_files=false;
+ if(m!=='fullscreen'&&cur&&wide){wide=false;shut();if(!cur)return}again();if(live&&live.token)tick()}
+const ctx=c=>{if(!c)return;hc={...hc,...c};const D=document.documentElement;if(c.theme)D.classList.toggle('dark',c.theme==='dark');if(c.availableDisplayModes)modes=c.availableDisplayModes;
  if(c.deviceCapabilities)D.classList.toggle('touch',!!c.deviceCapabilities.touch);if(c.safeAreaInsets)for(const k of['top','right','bottom','left'])D.style.setProperty('--s'+k[0],(+c.safeAreaInsets[k]||0)+'px');
  const was=maxH;if(c.containerDimensions)maxH=+c.containerDimensions.maxHeight||0;if(c.displayMode&&c.displayMode!==mode)setMode(c.displayMode);else if(was!==maxH)again()};
 // a new width breaks the lines anew: the card is fitted and its height told again
-let wd=0,rq=0;new ResizeObserver(()=>{if(PAGE)return;cancelAnimationFrame(rq);rq=requestAnimationFrame(()=>{const w=document.documentElement.clientWidth;if(w!==wd){wd=w;again()}else size()})}).observe(document.body);
-if(PAGE){live={state:PAGE,url:''};drawLive(PAGE);tick();document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()})}
-else{addEventListener('message',e=>{if(e.source!==parent)return;const m=e.data;if(!m||m.jsonrpc!=='2.0')return;
+let wd=0,rq=0;const ro=new ResizeObserver(()=>{if(PAGE)return;cancelAnimationFrame(rq);rq=requestAnimationFrame(()=>{const w=document.documentElement.clientWidth;if(w!==wd){wd=w;again()}else size()})});ro.observe(document.body);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&live&&(PAGE||live.token))tick()});
+if(PAGE){live={url:''};news(PAGE);drawLive(PAGE);tick()}
+else{addEventListener('message',e=>{if(dead||e.source!==parent)return;const m=e.data;if(!m||m.jsonrpc!=='2.0')return;
  if(m.id!=null&&!m.method){const w=wait[m.id];if(w){delete wait[m.id];m.error?w[1](m.error):w[0](m.result)}return}
  if(m.method==='ui/notifications/tool-result')show(m.params||{});
  else if(m.method==='ui/notifications/host-context-changed')ctx(m.params);
  else if(m.method==='ui/resource-teardown'){clearTimeout(timer);if(m.id!=null)send({id:m.id,result:{}})}
  else if(m.id!=null)send(m.method==='ping'?{id:m.id,result:{}}:{id:m.id,error:{code:-32601,message:'Method not found'}})});
-ask('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'AI IQ 300',version:'1'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}})
+if(boot){try{can=boot.can;ctx(boot.hc);show(boot.last);boot.ver=VER}catch(e){dead=true;throw e}}
+else ask('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'AI IQ 300',version:'1'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}})
  .then(r=>{ctx(r&&r.hostContext);send({method:'ui/notifications/initialized',params:{}});size()}).catch(()=>{})}
+})();

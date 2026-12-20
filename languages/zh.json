@@ -4080,5 +4080,7 @@
   "tdone_browser_snapshot": "已读取页面",
   "tdone_browser_type": "已输入文字",
   "tdone_browser_wait": "已等待页面",
-  "mcpf_more_files": "另外 {n} 个文件"
+  "mcpf_more_files": "另外 {n} 个文件",
+  "mcpf_show_all": "全部显示",
+  "mcpf_less": "收起"
 }

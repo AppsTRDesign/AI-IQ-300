@@ -34,24 +34,23 @@ https://github.com/user-attachments/assets/da7a9fef-7175-43c6-bd39-2f601a33119f
 
 AI IQ 300 kendi bilgisayarınızda, sade bir sohbet arayüzünün arkasında çalışır. Bir hedef verirsiniz: planlar, dosyaları yazar ve düzenler, komutları çalıştırır, sonucu gerçek bir tarayıcıda test eder ve size raporlar. Araçları, model havuzu ve zaten ödediğiniz kodlama ajanları (Codex, Claude Code, Antigravity) bilgisayardaki diğer bütün yapay zekâ programlarına tek bir MCP adresiyle açıktır. Böylece Codex ya da Claude bir işin parçalarını bir model ekibine dağıtabilir ve yapılan işi denetletebilir.
 
-### 🆕 v1.5.4'te yeni
+### 🆕 v1.5.5'te yeni
 
-**Yapılan işi o anda izleyin.** VS Code'da, Claude'da, Claude Duet'te ya da Cursor'da bir iş isteyin, aynı sohbette canlı bir kart açılsın: her adım, her modelin o an ne yaptığı, okuduğu sayfalar ve oluşturduğu dosyalar. Aşağıda VS Code, AI IQ 300 üzerinden Nemotron'a iş verdi, kart da sohbetin yanında açık.
+**Nereden bakarsanız bakın aynı canlı kart.** Kart artık sohbette, sohbetin yanında, küçük pencerede ve tarayıcıda aynı süreyi ve aynı adımları gösteriyor. Tek düğme bütün listeyi açıyor, aynı düğme kısaltıyor.
 
-<p align="center"><img src="screenshots/live-vscode-beside.png" alt="VS Code sohbetinin yanında canlı kart ve biten dosya" width="95%"></p>
+<p align="center"><img src="screenshots/tr-74-live-same.png" alt="Aynı görev sohbette, sohbetin yanında ve tarayıcıda" width="95%"></p>
 
-| **Aynı kart Claude Duet'te** | **Biten dosya VS Code'un içinde okunuyor** |
+| **VS Code sohbetinin yanında kart** | **Claude Duet'te kart** |
 |---|---|
-| ![Claude Duet'te canlı kart](screenshots/live-claude-duet.png) | ![Sohbetin yanında açılan dosya](screenshots/live-vscode-file.png) |
+| ![VS Code sohbetinin yanında canlı kart](screenshots/live-vscode-beside.png) | ![Claude Duet'te canlı kart](screenshots/live-claude-duet.png) |
 
 | | |
 |---|---|
-| 📡 | **Canlı kart:** sohbetin yanında, tarayıcıda ya da telefonda açılıyor, her genişliğe uyuyor ve uygulama yeniden başlasa da yerinde duruyor |
-| 📎 | **Dosyalar sohbete geliyor:** PDF, Word, Excel, PowerPoint, Markdown, kod ve resimler önizlemeli kartla geliyor, sohbetten çıkmadan sayfa sayfa açılıyor |
-| 🤝 | **Görev verilen modellerin araçları aynı:** havuz modelleri, yerel modeller, Codex, Claude Code ve Antigravity bağlantıya verdiğiniz yetkiyle arıyor, okuyor ve yazıyor |
-| 🌐 | **Her program için tek internet adresi:** Claude, Claude Duet, Codex, Cursor ve diğerleri bilgisayarınıza değişmeyen tek bir gizli adresten ulaşıyor |
-| 🌙 | **Arka planda çalışıyor:** terminali kapatın, MCP ve uzaktan kontrol sürsün; tek anahtar yeter |
-| 📁 | **Yeni Dosyalar ve Süreçler:** her konuşmaya bir klasör, çoklu seçim, zip indirme ve her komutun durumu, masaüstünde ve telefonda |
+| ⏱️ | **Her yerde aynı süre:** kartı sohbetin yanında açınca saat geri atlamıyor, görev bittikten sonraki ara çalışma süresine eklenmiyor |
+| 🔽 | **Hepsini göster, kısalt:** adımlar ve dosyalar her görünümde açılıp kapanıyor, sohbetin yanındaki görünüm de kısa başlıyor |
+| 🎨 | **Her yerde aynı görünüm:** simgeler, ayrıntılar ve tekrar eden adımlar ×2, ×3 olarak, yerel bağlantıda da internet adresinde de |
+| 🔄 | **Kart kendini yeniliyor:** eski kartı saklayan program, bu sürümden sonra yenisini kendiliğinden alıyor |
+| 📁 | **Her adım kendi kartında:** sonraki görev, biten görevin kartına adım eklemiyor |
 
 Her sürüm: [CHANGELOG.tr.md](CHANGELOG.tr.md)
 

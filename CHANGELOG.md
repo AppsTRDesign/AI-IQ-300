@@ -4,6 +4,15 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](PROJECT_STATE.md).
 
+## New in v1.5.5 (the live card is the same in every view)
+
+- **The same time everywhere:** the card in the chat, beside it, in the small window and in the browser run on one clock. Before, the time jumped back to the last answer whenever the card was drawn again, for example beside the chat. A break after a finished task is no longer counted as working time.
+- **Show all and Show less:** one button opens the older steps or files and folds them again, in every view. The view beside the chat and the browser page start short as well; a long open list keeps the button in sight.
+- **The same look everywhere:** equal steps in a row are joined (×2, ×3) by the app itself, so every program shows them alike, and every step has its sign. Up to 100 lines can be opened instead of 40.
+- **The card updates itself:** Claude kept the old card after an update of the app, so the chat showed an older design than the browser. From this version on a card that is out of date fetches the new one and goes on with the same task. Claude still has the older card until its tool list is read again: refresh the tools of the connector in Claude's Settings > Connectors once, or remove it and add it again.
+- **Each step on its own card:** when the next task read a file in the folder of the finished one, its steps also appeared on the finished card, which then was "thinking" again.
+- **A task that goes on later:** a finished card in the chat notices it for hours, not only for ten minutes.
+
 ## New in v1.5.4 (a live card in the chat, files in the chat, one internet address, running in the background)
 
 - **Files are delivered:** every file a tool makes over MCP (documents, pictures, audio, video, code, what a command writes) is listed at the end of the answer with its size and full path. Over the internet address each one also has its own download link, which works for 24 hours and is cancelled when the connection closes or the secret address is renewed. Pictures also come as images. A new tool, `send_file`, does the same for files that were there before. Files that hold keys and the app's own data never get a link.

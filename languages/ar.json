@@ -4080,5 +4080,7 @@
   "tdone_browser_snapshot": "تمت قراءة الصفحة",
   "tdone_browser_type": "تمت الكتابة",
   "tdone_browser_wait": "تم انتظار الصفحة",
-  "mcpf_more_files": "{n} ملفات أخرى"
+  "mcpf_more_files": "{n} ملفات أخرى",
+  "mcpf_show_all": "عرض الكل",
+  "mcpf_less": "عرض أقل"
 }

@@ -4080,5 +4080,7 @@
   "tdone_browser_snapshot": "Page read",
   "tdone_browser_type": "Text typed",
   "tdone_browser_wait": "Waited for page",
-  "mcpf_more_files": "{n} more files"
+  "mcpf_more_files": "{n} more files",
+  "mcpf_show_all": "Show all",
+  "mcpf_less": "Show less"
 }

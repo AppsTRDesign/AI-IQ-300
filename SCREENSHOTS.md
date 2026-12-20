@@ -2,6 +2,10 @@
 
 Every screen of the app, light and dark, desktop and phone. Back to the [README](README.md) · [Türkçe](SCREENSHOTS.tr.md)
 
+## New in v1.5.5: one live card, the same everywhere
+
+<p align="center"><img src="screenshots/en-74-live-same.png" alt="The same task in three views" width="95%"><br><i>The same task at the same moment: in the chat, beside it with every step open, in the browser (sample data)</i></p>
+
 ## New in v1.5.4: the live card, files in the chat, Internet address
 
 The VS Code and Claude Duet pictures are a real task: Nemotron 3.5 120B, asked over MCP, researched the web and wrote the file (the task was in Turkish). The other pictures show sample data.

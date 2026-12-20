@@ -114,11 +114,12 @@ SIGN = {**dict.fromkeys(("web_search", "research", "fetch_url", "places", "googl
         **dict.fromkeys(("run", "start", "stop", "process", "wsl_env", "mobile_env"), "run"),
         **dict.fromkeys(("ask_model", "ask_models", "team", "external_agent", "list_models"), "model"),
         **dict.fromkeys(("generate_image", "generate_video", "edit_video", "animate_image", "stock_photo", "render_diagram",
-                         "inspect_media", "text_to_speech", "speech_to_text"), "media"), "web_screenshot": "browser"}
+                         "inspect_media", "text_to_speech", "speech_to_text"), "media"), "web_screenshot": "browser",
+        **dict.fromkeys(("software_info", "hardware_info", "system_info", "mobile_info", "health_check", "app_settings"), "info")}
 
 
 def sign(tool: str) -> str:
-    return SIGN.get(tool) or ("browser" if tool.startswith("browser_") else "")
+    return SIGN.get(tool) or ("browser" if tool.startswith("browser_") else "tool")
 
 
 def target(name: str, args: dict, used: str = "") -> str:
@@ -265,7 +266,39 @@ def _same(v: dict, o: dict) -> bool:
 def _steps(v: dict) -> list[dict]:
     until = min((o["at"] for o in list(_lives.values()) if o is not v and o["at"] > v["at"] and _same(v, o)),
                 default=float("inf"))  # the next task of the same conversation has a card of its own
-    return [r for r in list(ROWS) if v["at"] <= r["at"] < until and r["tool"] not in QUIET and _same(v, r)]
+    # a session that opened a card of its own since writes there, also when it reads in this one's folder (2026-12-20: the
+    # next task read the finished one's file, which was then "at work" again, with 36 minutes in place of 12)
+    other: dict[str, float] = {}
+    for o in list(_lives.values()):
+        if o is not v and o["session"] and o["session"] != v["session"] and o["at"] > v["at"]:
+            other[o["session"]] = min(o["at"], other.get(o["session"], o["at"]))
+    return [r for r in list(ROWS) if v["at"] <= r["at"] < until and r["tool"] not in QUIET and _same(v, r)
+            and r["at"] < other.get(r["session"], float("inf"))]
+
+
+def _spent(at: float, rows: list[dict], now: float | None) -> float:
+    """How long the task took: a break after which it counted as ended is not part of it. now: it still goes on."""
+    total, edge, made = 0.0, at, False
+    for r in rows:
+        stop = r["at"] + r["ms"] / 1000 if r["ms"] is not None else now or r["at"]
+        if (gap := r["at"] - edge) <= (IDLE_MADE if made else IDLE):
+            total += max(0.0, gap)
+        total += max(0.0, stop - max(edge, r["at"]))
+        edge, made = max(edge, stop), made or bool(r["files"])
+    return total + max(0.0, now - edge) if now else total
+
+
+def _joined(steps: list[dict]) -> list[dict]:
+    """The same step several times in a row is one line with its number; done here, so that every view shows the same."""
+    out: list[dict] = []
+    for s in steps:
+        p = out[-1] if out else None
+        if p and p["state"] == s["state"] == "ok" and (p["label"], p["what"]) == (s["label"], s["what"]) \
+                and not (p["sub"] or s["sub"] or p["web"] or s["web"]):
+            p.update(n=p["n"] + 1, secs=round(p["secs"] + s["secs"], 1))
+        else:
+            out.append({**s, "n": 1})
+    return out
 
 
 def _sub(card: dict, lang: str, who: dict | None = None, web: list | None = None) -> dict:
@@ -280,7 +313,7 @@ def _sub(card: dict, lang: str, who: dict | None = None, web: list | None = None
     return {"web": web or [], "files": list((who or {}).get("files") or {})[-8:],
             "trail": [{"label": (finished if t["ok"] or over and t["ok"] is None else label)(t["tool"], lang), "what": t["what"],
                        "state": "bad" if t["ok"] is False else "ok" if t["ok"] or over else "busy"} for t in trail[-24:]],
-            "secs": round((t1 or time.time()) - t0) if t0 and (t1 or not over) else 0,
+            "secs": round((t1 or time.time()) - t0, 1) if t0 and (t1 or not over) else 0,
             "name": str(card.get("title") or "")[:60], "model": (model if len(model) > 4 else f"{provider}:{model}" if model else provider)[:60],
             "state": {"done": "ok", "error": "bad", "running": "busy"}.get(card.get("state"), "wait"),
             "steps": int(card.get("steps") or 0),
@@ -322,18 +355,18 @@ def state(tok: str, root: Path, base: str = "") -> dict | None:
             v["cards"][key] = mcp_files.card(p, root, base)
         if v["cards"][key]:
             files.append(v["cards"][key])
-    web = _web(rows[-40:])
+    web = _web(rows[-200:])
+    steps = _joined([{"id": r["id"], "label": (finished if r["ms"] is not None and r["ok"] else label)(r["tool"], lang),
+                      "kind": sign(r["tool"]), "what": r["what"],
+                      "state": "busy" if r["ms"] is None else "ok" if r["ok"] else "bad",
+                      "web": web[r["id"]],
+                      "secs": round((now - r["at"]) if r["ms"] is None else r["ms"] / 1000, 1),
+                      "sub": [_sub(c if r["ms"] is None or c.get("state") in ("done", "error") else {**c, "state": "error"}, lang,
+                                   r["who"].get(id(c)), web.get(id(c)))
+                              for c in list(r["sub"])[:6]]} for r in rows[-200:]])[-100:]
     return {"title": v["title"], "state": "done" if over else "busy" if busy else "wait",
-            "secs": round((last if over else now) - v["at"]),
-            "steps": [{"id": r["id"], "label": (finished if r["ms"] is not None and r["ok"] else label)(r["tool"], lang),
-                       "kind": sign(r["tool"]), "what": r["what"],
-                       "state": "busy" if r["ms"] is None else "ok" if r["ok"] else "bad",
-                       "web": web[r["id"]],
-                       "secs": round((now - r["at"]) if r["ms"] is None else r["ms"] / 1000, 1),
-                       "sub": [_sub(c if r["ms"] is None or c.get("state") in ("done", "error") else {**c, "state": "error"}, lang,
-                                    r["who"].get(id(c)), web.get(id(c)))
-                               for c in list(r["sub"])[:6]]} for r in rows[-40:]],
-            "hidden": max(0, len(rows) - 40), "files": files,
+            "secs": round(_spent(v["at"], rows, None if over else now), 1),
+            "steps": steps, "count": len(rows), "hidden": len(rows) - len(steps), "files": files,
             "next": newer[1] if over and newer and newer[1][0] != "#" else ""}
 
 

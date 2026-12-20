@@ -612,7 +612,7 @@ APP_TOOLS = [{"name": n, "title": t, "description": d, "inputSchema": {"type": "
                   "token": {"type": "string"}, **more}, "required": ["token"]},
               "annotations": {"readOnlyHint": n != "file_save", "destructiveHint": n == "file_save", "openWorldHint": False},
               "_meta": {"ui": {"visibility": ["app"]}}} for n, t, d, more in (
-    ("live_view", "Live view", "Used by the live card itself, not by the model.", {"have": {"type": "string"}}),
+    ("live_view", "Live view", "Used by the live card itself, not by the model.", {"have": {"type": "string"}, "part": {"type": "string"}}),
     ("file_view", "File view", "Used by the file card itself, not by the model.", {"page": {"type": "integer"}, "part": {"type": "string"}}),
     ("file_color", "Code colours", "Used by the file card itself, not by the model.", {"text": {"type": "string"}}),
     ("file_save", "Save file", "Used by the file card itself when the user presses Save, not by the model.",
@@ -623,10 +623,12 @@ async def _app_tool(name: str, args: dict, via: str, access: str = "read", who: 
     """The token a card was given is its permission: it names one file or one task."""
     from . import mcp_files
     tok, data = str(args.get("token") or ""), None
-    if name == "live_view":
+    if name in ("live_view", "file_view") and (m := re.fullmatch(r"card(\d)", str(args.get("part") or ""))):
+        data = mcp_view.card_piece("live" if name == "live_view" else "files", int(m[1]))  # the card brings itself up to date
+    elif name == "live_view":
         data = await asyncio.to_thread(mcp_live.state, tok, Path(cfg()["root"]), card_base(via))
         if data:
-            data = mcp_live.changed(data, str(args.get("have") or ""))
+            data = {**mcp_live.changed(data, str(args.get("have") or "")), "card": mcp_view.version("live")}
     elif p := mcp_files.linked(tok):
         from . import mcp_code
         writes = "write_file" in tool_names(access)
@@ -752,9 +754,9 @@ async def _result(name: str, args: dict, session_id: str, access: str | None, vi
                              session_id, cancel)
     out = {"content": [{"type": "text", "text": text}, *pictures], "isError": not ok}
     if cards and name == "show_progress":
-        out["_meta"] = {"aiiq/live": cards[0]}
+        out["_meta"] = {"aiiq/live": cards[0], "aiiq/card": mcp_view.version("live")}
     elif cards and name in mcp_view.TOOLS:
-        out["_meta"] = {"aiiq/files": cards}
+        out["_meta"] = {"aiiq/files": cards, "aiiq/card": mcp_view.version("files")}
     return out
 
 

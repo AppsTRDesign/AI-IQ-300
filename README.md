@@ -34,24 +34,23 @@ https://github.com/user-attachments/assets/432c7c36-d5d4-4584-b428-7778c1c38847
 
 AI IQ 300 runs on your own computer behind a clean chat. Give it a goal and it plans, writes and edits files, runs commands, tests the result in a real browser and reports back. Its tools, its model pool and the coding agents you already pay for (Codex, Claude Code, Antigravity) are one MCP address away for every other AI program on the computer, so Codex or Claude can hand parts of a job to a team of models and get their work checked.
 
-### 🆕 What's new in v1.5.4
+### 🆕 What's new in v1.5.5
 
-**Watch the work while it happens.** Ask for a job in VS Code, Claude, Claude Duet or Cursor and a live card opens right in that chat: every step, what each model is doing now, the pages it read and the files it made. Below, VS Code asked Nemotron through AI IQ 300, with the card open beside the chat.
+**One live card, the same wherever you look.** In the chat, beside it, in the small window and in the browser the card now tells the same time and shows the same steps, with one button that opens the whole list and folds it again.
 
-<p align="center"><img src="screenshots/live-vscode-beside.png" alt="The live card beside a VS Code chat, with the finished file" width="95%"></p>
+<p align="center"><img src="screenshots/en-74-live-same.png" alt="The same task in the chat, beside it and in the browser" width="95%"></p>
 
-| **The same card in Claude Duet** | **The finished file, read inside VS Code** |
+| **The card beside a VS Code chat** | **The card in Claude Duet** |
 |---|---|
-| ![Live card in Claude Duet](screenshots/live-claude-duet.png) | ![File opened beside the chat](screenshots/live-vscode-file.png) |
+| ![Live card beside a VS Code chat](screenshots/live-vscode-beside.png) | ![Live card in Claude Duet](screenshots/live-claude-duet.png) |
 
 | | |
 |---|---|
-| 📡 | **Live card:** it opens beside the chat, in the browser or on the phone, fits every width, and is still there after the app restarts |
-| 📎 | **Files arrive in the chat:** PDF, Word, Excel, PowerPoint, Markdown, code and pictures come as cards with a preview, and open page by page without leaving the chat |
-| 🤝 | **Asked models have the same tools:** pool models, local models, Codex, Claude Code and Antigravity search, read and write with the access you gave the connection |
-| 🌐 | **One internet address for every program:** Claude, Claude Duet, Codex, Cursor and others reach your computer through one secret address that stays the same |
-| 🌙 | **Runs in the background:** close the terminal and MCP and remote control go on, with one switch |
-| 📁 | **New Files and Processes:** a folder for each conversation, several files at once, zip download, and a status for every command, on desktop and phone |
+| ⏱️ | **The same time everywhere:** the clock no longer jumps back when you open the card beside the chat, and a break after the task is finished does not count as work |
+| 🔽 | **Show all, show less:** steps and files fold and unfold in every view, and the view beside the chat starts short too |
+| 🎨 | **The same look everywhere:** signs, details and repeated steps as ×2, ×3, over the local connection and the internet address |
+| 🔄 | **The card updates itself:** a program that kept an older card gets the new one by itself from this version on |
+| 📁 | **Each step on its own card:** the next task no longer adds its steps to the finished one |
 
 Every version: [CHANGELOG.md](CHANGELOG.md)
 

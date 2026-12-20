@@ -4080,5 +4080,7 @@
   "tdone_browser_snapshot": "Page lue",
   "tdone_browser_type": "Texte saisi",
   "tdone_browser_wait": "Page attendue",
-  "mcpf_more_files": "{n} fichiers de plus"
+  "mcpf_more_files": "{n} fichiers de plus",
+  "mcpf_show_all": "Tout afficher",
+  "mcpf_less": "Réduire"
 }

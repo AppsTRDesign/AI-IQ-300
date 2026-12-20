@@ -4,6 +4,15 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md) dosyasında.
 
+## v1.5.5 ile gelenler (canlı kart her görünümde aynı)
+
+- **Her yerde aynı süre:** Sohbetteki, sohbetin yanındaki, küçük penceredeki ve tarayıcıdaki kart tek saatle çalışır. Önceden kart her yeniden çizildiğinde, örneğin sohbetin yanında açılınca, süre son cevaptaki değere geri atlıyordu. Biten görevden sonraki ara artık çalışma süresine eklenmez.
+- **Hepsini göster ve Kısalt:** Tek düğme eski adımları ya da dosyaları açar, aynı düğme kapatır, her görünümde. Sohbetin yanındaki görünüm ve tarayıcı sayfası da kısa başlar; uzun liste açıkken düğme ekranda kalır.
+- **Her yerde aynı görünüm:** Art arda gelen aynı adımları (×2, ×3) uygulamanın kendisi birleştirir, böylece her program aynısını gösterir ve her adımın simgesi vardır. 40 yerine en çok 100 satır açılabilir.
+- **Kart kendini yeniliyor:** Claude, uygulama güncellendikten sonra da eski kartı saklıyordu, bu yüzden sohbette tarayıcıdakinden eski bir tasarım çıkıyordu. Bu sürümden sonra eskimiş kart yenisini kendisi alır ve aynı görevle sürer. Claude, araç listesini yeniden okuyana kadar elindeki eski kartı gösterir: Claude'da Ayarlar > Bağlayıcılar bölümünden bağlayıcının araçlarını bir kez yenileyin ya da bağlayıcıyı kaldırıp yeniden ekleyin.
+- **Her adım kendi kartında:** Sonraki görev, biten görevin klasöründen dosya okuyunca adımları biten karta da yazılıyor, kart yeniden "düşünüyor" oluyordu.
+- **Sonradan süren görev:** Sohbetteki biten kart bunu on dakika değil, saatler boyunca fark eder.
+
 ## v1.5.4 ile gelenler (sohbette canlı kart, sohbette dosyalar, tek internet adresi, arka planda çalışma)
 
 - **Dosyalar teslim ediliyor:** MCP üzerinden bir aracın oluşturduğu her dosya (belge, resim, ses, video, kod, bir komutun yazdıkları) cevabın sonunda boyutu ve tam yoluyla listelenir. İnternet adresinde her dosyanın ayrıca kendi indirme bağlantısı olur. Bağlantı 24 saat çalışır, bağlantı kapanınca veya gizli adres yenilenince geçersiz olur. Resimler görüntü olarak da gelir. Yeni `send_file` aracı aynısını önceden var olan dosyalar için yapar. Anahtar içeren dosyalara ve uygulamanın kendi verilerine hiç bağlantı verilmez.

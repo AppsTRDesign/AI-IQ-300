@@ -4080,5 +4080,7 @@
   "tdone_browser_snapshot": "Sayfa okundu",
   "tdone_browser_type": "Yazı yazıldı",
   "tdone_browser_wait": "Sayfa beklendi",
-  "mcpf_more_files": "{n} dosya daha"
+  "mcpf_more_files": "{n} dosya daha",
+  "mcpf_show_all": "Hepsini göster",
+  "mcpf_less": "Kısalt"
 }
