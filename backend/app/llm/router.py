@@ -518,7 +518,7 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
         fb = settings.get("fallback_model")
         # The fallback model (Settings > Models) answers when the chosen provider cannot be reached or is
         # overloaded; quota, key and request errors are the user's to fix and are reported instead.
-        if e.code in ("unavailable", "overloaded", "bad_gateway", "server") and settings.get("cloud_fallback") \
+        if e.code in ("unavailable", "overloaded", "bad_gateway", "server", "model_down", "model_closed") and settings.get("cloud_fallback") \
                 and fb and fb != model_id:
             if on_fallback:
                 on_fallback(fb)
@@ -644,8 +644,37 @@ def _profiled(name: str, out: dict) -> dict:
         raw = m
         m = with_profile(mid, m, profiles)
         # Effort levels follow what the API offers, not the user's on/off choice (the buttons must not vanish).
-        models.append({**m, **effort_spec(mid, raw, settings)})
+        # How this model answered lately: its usual wait for the first token, and why it cannot be used right now
+        cd = usage.cooldown(mid)
+        models.append({**m, **effort_spec(mid, raw, settings), "first_ms": modelstats.first_ms(mid),
+                       **({"down": cd["code"]} if cd else {})})
     return {**out, "models": models}
+
+
+_QUICK: dict[str, tuple[float, dict]] = {}
+
+
+async def fast_alternative(model_id: str) -> dict:
+    """A cloud model that answers right now, for the button beside a slow or broken one: the user's pool first, then the
+    same provider's chat models. Each is really asked (one token); the quickest answer wins. {} when none answers."""
+    if (hit := _QUICK.get(model_id)) and time.monotonic() - hit[0] < 120:
+        return hit[1]
+    pid = model_id.partition(":")[0]
+    own = [f"{pid}:{m['id']}" for m in (await models_for(pid)).get("models") or [] if m.get("tools") is not False]
+    own.sort(key=lambda m: (modelstats.first_ms(m) is None, modelstats.first_ms(m) or 0))
+    cands = [m for m in dict.fromkeys([*(e["model"] for e in pool()), *own])
+             if m != model_id and not is_local(m) and not m.startswith(modelstats.CLI_PREFIXES) and availability(m)[0]]
+    cands = [m for m in cands if (modelstats.first_ms(m) or 0) < 15_000][:5]
+    asked = {asyncio.create_task(ping(m, 6.0)): (i, m) for i, m in enumerate(cands)}
+    alive, wait = [], set(asked)
+    while wait and not alive:  # the first that answers is the one: nobody waits for the slow ones
+        done, wait = await asyncio.wait(wait, return_when=asyncio.FIRST_COMPLETED)
+        alive = sorted((t.result()["ms"], *asked[t]) for t in done if not t.exception() and t.result()["state"] == "alive")
+    for t in wait:
+        t.cancel()
+    out = {"model": alive[0][2], "ms": alive[0][0]} if alive else {}
+    _QUICK[model_id] = (time.monotonic(), out)
+    return out
 
 
 def usable_providers() -> dict[str, dict]:

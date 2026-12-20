@@ -14,7 +14,7 @@ import re
 import shutil
 from pathlib import Path
 
-from .base import NO_WINDOW, CliAgent, _brief
+from .base import NO_WINDOW, CliAgent, _brief, _remove
 
 # Claude Code's own aliases for the latest model of each family, then full names it also takes.
 CLAUDE_MODELS = [
@@ -59,6 +59,11 @@ def _epoch(v):
         return None
 
 class Claude(CliAgent):
+    def forget_session(self, sid: str) -> int:
+        home = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+        return _remove([*(home / "projects").glob(f"*/{sid}.jsonl"), *(home / "projects").glob(f"*/{sid}"),
+                        *(p for d in ("file-history", "session-env") if (p := home / d / sid).exists())])
+
     id, name, pid = "claude", "Claude Code", "claude-code"
     aliases = ("claude-code", "claude_code")
     named = r"claude[ -]?code|claude cli"
@@ -105,13 +110,17 @@ class Claude(CliAgent):
             if key := get_secret("anthropic_api_key"):
                 env["ANTHROPIC_API_KEY"] = key
 
-    def sub_argv(self, path, prompt, cwd, write, model, effort, out_file, structured=False):
+    def sub_argv(self, path, prompt, cwd, write, model, effort, out_file, structured=False, bridge=None):
+        from .. import agent_bridge
         # structured: stream-json (2026-12-17) - one event per message, so a team card counts the member's tool calls
         # while it works (json printed only the result at the end: "0 steps" on a finished member)
         argv = [path, "-p", prompt, "--output-format", *(["stream-json", "--verbose"] if structured else ["text"]),
                 "--no-session-persistence",
                 "--tools", WRITE_TOOLS if write else READ_TOOLS]
-        argv += ["--allowedTools", WEB_TOOLS] + (["--permission-mode", "acceptEdits"] if write else [])
+        argv += ["--allowedTools", WEB_TOOLS + (f",mcp__{agent_bridge.SERVER}" if bridge else "")]
+        argv += ["--permission-mode", "acceptEdits"] if write else []
+        if bridge:
+            argv += ["--mcp-config", agent_bridge.claude_mcp_config(bridge), "--strict-mcp-config"]
         if model:
             argv += ["--model", model]
         if effort:

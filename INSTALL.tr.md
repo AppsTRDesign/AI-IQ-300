@@ -35,7 +35,7 @@ Komutlar PowerShell'de çalışır. [winget](https://learn.microsoft.com/windows
 | LM Studio | [lmstudio.ai](https://lmstudio.ai/) | `winget install ElementLabs.LMStudio` |
 | PHP 8.2+ | [windows.php.net/download](https://windows.php.net/download/) — zip'i açıp klasörü PATH'e ekleyin | — |
 | Docker Desktop | [docs.docker.com/desktop/setup/install/windows-install](https://docs.docker.com/desktop/setup/install/windows-install/) | `winget install Docker.DockerDesktop` |
-| ngrok (Claude Duet bağlantısı için) | [ngrok.com/download](https://ngrok.com/download) | `winget install Ngrok.Ngrok` |
+| ngrok (MCP internet adresi için) | [ngrok.com/download](https://ngrok.com/download) | `winget install Ngrok.Ngrok` |
 
 Kurulumdan sonra terminali kapatıp açın ve sürümleri kontrol edin:
 
@@ -143,7 +143,7 @@ Zip ile aşağıdaki betikler aynı işi yapar:
 
 1. **Hoş geldiniz:** kurulum klasörü, boş disk, NVIDIA GPU ve internet bağlantısı.
 2. **Gerekli araçlar:** Python 3.12, Git, GitHub CLI ve Node.js + npm; bilgisayarda olanlar atlanıyor, eksikler kuruluyor (Windows'ta winget, macOS'te Homebrew, Linux'ta apt / dnf / pacman / zypper).
-3. **Özellikler:** hazır bir seçim (Sohbet, Geliştirici, İçerik üretici, Hepsi) ya da kendi seçiminiz, gruplu: **Medya** (ffmpeg), **Yerel sunucular ve arama** (Windows PHP, WSL2'de PHP / MySQL test sunucusu, SearXNG arama motoru, Docker Desktop), **Mobil geliştirme** (Android SDK + JDK 21 + Gradle, emülatör, Maestro, JDK'nın sisteme tanıtılması), **Sesler** (yerel sesler ve her Türkçe ses paketi) ve **Araçlar ve ajanlar** (llama.cpp, Windows'ta Claude Duet için ngrok, kodlama ajanları). Her biri ne işe yaradığını, indirme boyutunu ve kurulu olup olmadığını gösteriyor.
+3. **Özellikler:** hazır bir seçim (Sohbet, Geliştirici, İçerik üretici, Hepsi) ya da kendi seçiminiz, gruplu: **Medya** (ffmpeg), **Yerel sunucular ve arama** (Windows PHP, WSL2'de PHP / MySQL test sunucusu, SearXNG arama motoru, Docker Desktop), **Mobil geliştirme** (Android SDK + JDK 21 + Gradle, emülatör, Maestro, JDK'nın sisteme tanıtılması), **Sesler** (yerel sesler ve her Türkçe ses paketi) ve **Araçlar ve ajanlar** (llama.cpp, Windows'ta MCP internet adresi için ngrok, kodlama ajanları). Her biri ne işe yaradığını, indirme boyutunu ve kurulu olup olmadığını gösteriyor.
 4. **Özet:** toplam indirme, gereken disk, tahmini süre; disk yetmezse ya da bir modül yönetici izni isterse uyarı.
 5. **Kurulum:** bilgisayarın gerçekten aldığı baytlara göre indirilen / toplam, hız ve kalan süre, her adımın kendi çubuğu ve ayrıntı günlüğü.
 6. **Bitti:** neyin çalıştığı, neyin uyarı verdiği, ilk adımlar ve AI IQ 300'ü başlatan düğme.
@@ -167,6 +167,8 @@ chmod +x install.sh run.sh
 ```bash
 ./install.sh
 ```
+
+`install.sh` masaüstü bildirimlerinin gerektirdiklerini de kurar: Linux'ta `libnotify` (`notify-send`) ve `xdg-utils`, macOS'ta `terminal-notifier`.
 ```bash
 ./run.sh
 ```

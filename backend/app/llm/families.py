@@ -191,6 +191,11 @@ FAMILIES: list[tuple[str, str, dict]] = [
         "notes": "Nemotron 3 / 3.5 (Super, Ultra, Nano): Qwen3-Coder XML tool format (qwen3_coder parser, reasoning "
                  "parser nemotron_v3), enable_thinking switch, reasoning budget. On NVIDIA's API a native call's "
                  "arguments arrive in one piece at the end (measured 2026-12-10)."}),
+    ("inkling", r"inkling", {
+        "native": True, "native_pref": True, "dialect": "inkling",
+        "text_format": '<|content_invoke_tool_json|>{"name", "args"}<|end_message|>',
+        "notes": "Thinking Machines Inkling: its own message tokens bleed into a text protocol and the arguments come "
+                 "incomplete; native calls work on NVIDIA's API (measured 2026-12-20)."}),
     # --- others -------------------------------------------------------------------------------------------------
     ("phi", r"\bphi-?[234]", {"native": False, "notes": "Phi models call tools unreliably; text protocol."}),
     ("grok", r"grok", {"native": True}),

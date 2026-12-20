@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import time
+import uuid
 import zipfile
 from pathlib import Path
 
@@ -193,7 +194,7 @@ def guard_copy(guard_dir: Path, before: dict[str, tuple[float, int]]) -> dict[st
             continue
         try:
             pre.mkdir(parents=True, exist_ok=True)
-            dst = pre / f"{len(out)}_{os.getpid()}_{int(time.time() * 1000)}_{Path(p).name}"
+            dst = pre / f"{len(out)}_{uuid.uuid4().hex[:12]}_{Path(p).name}"
             shutil.copy2(p, dst)
         except OSError:
             continue

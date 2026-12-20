@@ -1,0 +1,341 @@
+"""What the MCP programs are doing right now (2026-12-20: Claude Duet stopped listing its tool calls in the chat, so the user
+could not see whether anything happened).
+
+Every call is kept here from its start. Three places show it: the live card in the chat (show_progress, MCP Apps), the
+page behind its link (/connect/live/<token>, duet.py) and Settings > MCP > Activity. A token is 256 random bits and shows one
+conversation's steps since show_progress was called: names, targets and the files made, never what a tool answered.
+
+data/mcp-live.json keeps the steps for the next start (2026-12-20: after a restart the card in VS Code said "waiting for the
+first step" and its link had ended). It holds the cards under the hash of their token, never the token."""
+from __future__ import annotations
+
+import atexit
+import hashlib
+import json
+import os
+import secrets
+import threading
+import time
+from collections import deque
+from pathlib import Path
+
+from .config import DATA_DIR
+
+STORE = DATA_DIR / "mcp-live.json"
+SAVE_EVERY = 2.0  # seconds: the steps of a busy moment are written once
+ROWS: deque = deque(maxlen=400)
+IDLE = 600  # seconds without a call after which a task that never sent its files counts as ended
+IDLE_MADE = 120  # the same once it has made files: the program often answers then without send_file (a new step reopens it)
+KEEP = 24 * 3600
+QUIET = {"show_progress", "open_folder", "task_result"}
+_lives: dict[str, dict] = {}  # token -> card; a card of before the restart has "#" + the hash of its token
+_saving = threading.Lock()
+_timer: threading.Timer | None = None
+
+
+def _plain(row: dict) -> dict:
+    """A step as it is kept: the models' own places are found by id(card) while it runs, by position in the file."""
+    def who(w: dict) -> dict:
+        return {"web": list(w["web"].values())[:24], "trail": [{**t, "key": 0} for t in w["trail"][-24:]], "files": list(w["files"])[-12:]}
+    return {**{k: row[k] for k in ("id", "tool", "what", "folder", "session", "client", "at", "ms", "ok")},
+            "files": [str(p) for p in row["files"]], "web": list(row["web"].values())[:24],
+            "sub": [{**{k: c.get(k) for k in ("title", "model", "state", "steps", "last", "started", "finished")},
+                     "who": who(w) if (w := row["who"].get(id(c))) else None} for c in list(row["sub"])[:6]]}
+
+
+def _write() -> None:
+    global _timer
+    with _saving:
+        _timer = None
+        since = time.time() - KEEP
+        tmp = STORE.with_suffix(f".{secrets.token_hex(4)}.tmp")
+        try:
+            lives = {k if k[0] == "#" else "#" + _hash(k): {**{x: v[x] for x in ("title", "folder", "session", "at")}, "also": sorted(v["also"])}
+                     for k, v in list(_lives.items()) if v["at"] > since}
+            if not lives:
+                return STORE.unlink(missing_ok=True)
+            first = min(v["at"] for v in lives.values())
+            rows = [_plain(r) for r in list(ROWS) if r["at"] >= first]
+            tmp.write_text(json.dumps({"lives": lives, "rows": rows}, ensure_ascii=False, default=str), encoding="utf-8")
+            os.replace(tmp, STORE)
+        except (OSError, RuntimeError):  # RuntimeError: a step wrote into its list meanwhile; the next save has it
+            tmp.unlink(missing_ok=True)
+
+
+def _keep() -> None:
+    """Saves soon, in a thread of its own: a step never waits for the disk."""
+    global _timer
+    if _lives and _timer is None:
+        _timer = threading.Timer(SAVE_EVERY, _write)
+        _timer.daemon = True
+        _timer.start()
+
+
+def _load() -> None:
+    try:
+        d = json.loads(STORE.read_text(encoding="utf-8"))
+        now = time.time()
+        for k, v in d["lives"].items():
+            if now - v["at"] < KEEP:
+                _lives[k] = {**v, "also": set(v["also"]), "cards": {}}
+        for r in d["rows"]:
+            subs = [{k: x for k, x in c.items() if k != "who"} for c in r["sub"]]
+            pages = lambda web: {x["url"]: x for x in web}  # noqa: E731 - used in this line and the next only
+            places = {id(s): {"web": pages(c["who"]["web"]), "trail": c["who"]["trail"], "files": dict.fromkeys(c["who"]["files"])}
+                      for s, c in zip(subs, r["sub"]) if c.get("who")}
+            if r["ms"] is None:  # the app was closed in the middle of it
+                r.update(ms=0, ok=False)
+            ROWS.append({**r, "files": [Path(p) for p in r["files"]], "web": pages(r["web"]), "sub": subs, "who": places})
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return
+
+
+def _hash(tok: str) -> str:
+    return hashlib.sha256(tok.encode()).hexdigest()
+
+
+def label(tool: str, lang: str = "") -> str:
+    from .agents.checks import ui_text
+    from .config import ui_lang
+    return ui_text(lang or ui_lang(), f"tool_{tool}", tool.replace("_", " ").capitalize())
+
+
+def finished(tool: str, lang: str = "") -> str:
+    """The same for a step that is over: "File sent", not "Sending files" next to a check mark."""
+    from .agents.checks import ui_text
+    from .config import ui_lang
+    return ui_text(lang or ui_lang(), f"tdone_{tool}", "") or label(tool, lang)
+
+
+# the sign before a step's name (mcp_card.js)
+SIGN = {**dict.fromkeys(("web_search", "research", "fetch_url", "places", "google", "mcp_search"), "web"),
+        **dict.fromkeys(("write_file", "read_file", "edit_file", "delete_file", "list_dir", "search_code", "symbols", "impact"), "file"),
+        **dict.fromkeys(("make_doc", "read_document", "doc_template"), "doc"), "send_file": "send",
+        **dict.fromkeys(("run", "start", "stop", "process", "wsl_env", "mobile_env"), "run"),
+        **dict.fromkeys(("ask_model", "ask_models", "team", "external_agent", "list_models"), "model"),
+        **dict.fromkeys(("generate_image", "generate_video", "edit_video", "animate_image", "stock_photo", "render_diagram",
+                         "inspect_media", "text_to_speech", "speech_to_text"), "media"), "web_screenshot": "browser"}
+
+
+def sign(tool: str) -> str:
+    return SIGN.get(tool) or ("browser" if tool.startswith("browser_") else "")
+
+
+def target(name: str, args: dict, used: str = "") -> str:
+    """What a call works on, short enough for a line: the files, the address, the query, the model."""
+    if isinstance(args.get("paths"), list):
+        return ", ".join(Path(str(p)).name for p in args["paths"])[:120]
+    group = args.get("parts") or args.get("members")
+    if isinstance(group, list) and not used:
+        return ", ".join(str(p.get("title") or p.get("model") or "") for p in group if isinstance(p, dict)).strip(", ")[:120]
+    v = used or next((str(args.get(k)) for k in ("path", "url", "query", "command", "name", "title", "model", "agent",
+                                                  "server", "action") if args.get(k)), "")
+    return " ".join(v.split())[:120]
+
+
+def begin(tool: str, what: str, folder: str, session: str, client: str) -> dict:
+    row = {"id": secrets.token_hex(6), "tool": tool, "what": what, "folder": folder, "session": session, "client": client,
+           "at": time.time(), "ms": None, "ok": None, "files": [], "sub": [], "web": {}, "who": {}}
+    ROWS.append(row)
+    if "/" in folder:
+        moved(session, folder)
+    _keep()
+    return row
+
+
+def end(row: dict, ok: bool, what: str = "", files: list[Path] | None = None) -> None:
+    row.update(ms=int((time.time() - row["at"]) * 1000), ok=ok, what=what or row["what"], files=list(files or []))
+    _keep()
+
+
+CLI_LINES = {"$": "run", "~": "edit_file", "search:": "web_search"}  # how the agents' adapters write their steps
+
+
+def note(row: dict, root: Path, tool: str, args: dict, res=None, card: dict | None = None, trail: bool = True,
+         line: str = "") -> None:
+    """One step of a call: before it runs (res None) and after it. card: the model that does it - its steps, pages and files
+    are kept apart from the other models' (2026-12-20: two models' pages came in one heap)."""
+    from .config import redact
+    if card is None:
+        if res is not None:
+            found(row["web"], tool, args, res)
+        return
+    who = row["who"].setdefault(id(card), {"web": {}, "trail": [], "files": {}})
+    args = args if isinstance(args, dict) else {}
+    if line:  # a coding agent's own step, as its adapter writes it
+        head, _, what = line.partition(" ")
+        tool = CLI_LINES.get(head, head.removeprefix("mcp__aiiq__"))
+        for t in who["trail"]:
+            t["ok"] = True if t["ok"] is None else t["ok"]
+        who["trail"].append({"tool": tool, "what": redact(" ".join(what.split()))[:120], "ok": None, "key": 0})
+        if head == "~" and what:
+            who["files"][str(root / what.strip())] = None
+    elif trail and res is None:
+        who["trail"].append({"tool": tool, "what": redact(target(tool, args)), "ok": None, "key": id(args)})
+    elif trail:
+        for t in who["trail"]:
+            if t["key"] == id(args) and t["ok"] is None:
+                t["ok"] = bool(res.ok)
+    del who["trail"][:-60]
+    if res is not None:
+        found(who["web"], tool, args, res)
+        if res.ok and tool in ("write_file", "edit_file", "make_doc") and (res.data or {}).get("path"):
+            who["files"][str(root / str(res.data["path"]))] = None
+    _keep()
+
+
+def found(web: dict, tool: str, args: dict, res) -> None:
+    """The web pages a call found and read: the live card lists them as the app's own chat does."""
+    if not res.ok or tool not in ("web_search", "research", "fetch_url"):
+        return
+    data = res.data or {}
+    rows = data.get("results") or []
+    if tool == "fetch_url":
+        rows = [{"url": data.get("url") or args.get("url"), "title": data.get("title") or "", "read": True}]
+    for x in rows:
+        url = str(x.get("url") or "") if isinstance(x, dict) else ""
+        if not url.startswith(("http://", "https://")) or len(web) >= 60 and url not in web:
+            continue
+        old = web.get(url) or {}
+        web[url] = {"url": url, "title": str(x.get("title") or old.get("title") or "")[:140],
+                           "text": " ".join(str(x.get("snippet") or old.get("text") or "").split())[:160],
+                           "read": bool(x.get("read") or old.get("read"))}
+
+
+def _web(rows: list[dict], most: int = 90) -> dict:
+    """The pages of each step and of each model in it, read ones first; the newest first when there are too many."""
+    out: dict = {}
+    for r in reversed(rows):
+        for key, web in [(r["id"], r["web"]), *((k, w["web"]) for k, w in r["who"].items())]:
+            mine = sorted(web.values(), key=lambda x: not x["read"])[:max(0, min(24, most))]
+            most -= len(mine)
+            out[key] = mine
+    return out
+
+
+def running() -> list[dict]:
+    """Settings > MCP > Activity: the calls at work, newest first."""
+    return [{k: r[k] for k in ("id", "tool", "what", "folder", "client", "at")} for r in reversed(ROWS) if r["ms"] is None]
+
+
+def current(session: str) -> str:
+    r = next((r for r in reversed(ROWS) if r["ms"] is None and r["session"] == session), None)
+    return (label(r["tool"]) + (f": {r['what']}" if r["what"] else "")) if r else ""
+
+
+def open_live(title: str, folder: str, session: str) -> str:
+    now = time.time()
+    for k in [k for k, v in _lives.items() if now - v["at"] > KEEP]:
+        _lives.pop(k)
+    tok = secrets.token_hex(32)
+    _lives[tok] = {"title": " ".join(title.split())[:120], "folder": folder, "session": session, "at": now, "cards": {}, "also": set()}
+    while len(_lives) > 200:
+        _lives.pop(next(iter(_lives)))
+    _keep()
+    return tok
+
+
+def moved(session: str, folder: str) -> None:
+    """The conversation's folder is often made after the card: by open_folder, or by itself with the first call that
+    writes (2026-12-20: in VS Code, which names no folder, the card waited for the first step until the task was over)."""
+    for v in reversed(_lives.values()):
+        if session and v["session"] == session:
+            if "/" not in v["folder"] or not _steps(v):
+                v["folder"] = folder
+            elif folder != v["folder"] and "/" in folder:
+                # 2026-12-20, VS Code: the folder was changed in the middle of the task, and the card never showed the file
+                v["also"].add(folder)
+            return
+
+
+def forget() -> None:
+    _lives.clear()
+    _write()
+
+
+def _same(v: dict, o: dict) -> bool:
+    """o (a step or another card) belongs to v's conversation: the same folder, or the same session while one of them
+    had no folder of its own yet (a web search comes before the folder)."""
+    if v["session"] and o["session"] == v["session"] and (o["folder"] in v["also"] or not ("/" in v["folder"] and "/" in o["folder"])):
+        return True
+    # without a folder of its own a step of another session counts only when that session has no card itself
+    return o["folder"] == v["folder"] and ("/" in v["folder"] or not any(x["session"] == o["session"] for x in list(_lives.values())))
+
+
+def _steps(v: dict) -> list[dict]:
+    until = min((o["at"] for o in list(_lives.values()) if o is not v and o["at"] > v["at"] and _same(v, o)),
+                default=float("inf"))  # the next task of the same conversation has a card of its own
+    return [r for r in list(ROWS) if v["at"] <= r["at"] < until and r["tool"] not in QUIET and _same(v, r)]
+
+
+def _sub(card: dict, lang: str, who: dict | None = None, web: list | None = None) -> dict:
+    """One model at work inside a call (ask_model, ask_models, team): its name, what it does now, its steps."""
+    tool, _, what = str(card.get("last") or "").removeprefix("mcp__aiiq__").partition(" ")
+    provider, _, model = str(card.get("model") or "").rsplit("/", 1)[-1].partition(":")
+    trail = (who or {}).get("trail") or []
+    if card.get("state") == "running" and trail and (at := next((t for t in reversed(trail) if t["ok"] is None), None)):
+        tool, what = at["tool"], at["what"]
+    over = card.get("state") in ("done", "error")
+    t0, t1 = card.get("started"), card.get("finished")
+    return {"web": web or [], "files": list((who or {}).get("files") or {})[-8:],
+            "trail": [{"label": (finished if t["ok"] or over and t["ok"] is None else label)(t["tool"], lang), "what": t["what"],
+                       "state": "bad" if t["ok"] is False else "ok" if t["ok"] or over else "busy"} for t in trail[-24:]],
+            "secs": round((t1 or time.time()) - t0) if t0 and (t1 or not over) else 0,
+            "name": str(card.get("title") or "")[:60], "model": (model if len(model) > 4 else f"{provider}:{model}" if model else provider)[:60],
+            "state": {"done": "ok", "error": "bad", "running": "busy"}.get(card.get("state"), "wait"),
+            "steps": int(card.get("steps") or 0),
+            "now": (label(tool, lang) + (f": {what}" if what else ""))[:120] if tool and card.get("state") == "running" else ""}
+
+
+def changed(data: dict, have: str) -> dict:
+    """The card asks every two seconds: while nothing but the clock moved it gets one short line, not everything again."""
+    plain = {**data, "secs": 0, "steps": [{**s, "secs": 0, "sub": [{**m, "secs": 0} for m in s["sub"]]} for s in data["steps"]]}
+    ver = hashlib.sha256(json.dumps(plain, ensure_ascii=False, sort_keys=True, default=str).encode()).hexdigest()[:16]
+    return {"same": True, "ver": ver} if have == ver else {**data, "ver": ver}
+
+
+def state(tok: str, root: Path, base: str = "") -> dict | None:
+    """What the live card and page draw; None for a token that is not known (any more)."""
+    v = None if tok.startswith("#") else _lives.get(tok) or _lives.get("#" + _hash(tok))
+    if not v:
+        return None
+    from . import mcp_files
+    from .config import ui_lang
+    lang, now, rows = ui_lang(), time.time(), _steps(v)
+    busy = any(r["ms"] is None for r in rows)
+    last = max((r["at"] + (r["ms"] or 0) / 1000 for r in rows), default=v["at"])
+    newer = min(((o["at"], k) for k, o in list(_lives.items()) if o["at"] > v["at"] and _same(v, o)), default=None)
+    sent = bool(rows) and rows[-1]["tool"] == "send_file" and bool(rows[-1]["ok"])
+    made: dict[str, Path] = {}
+    for r in rows:
+        for p in [*(Path(f) for w in list(r["who"].values()) for f in list(w["files"])), *r["files"]]:
+            made.pop(str(p), None)  # a model's file shows as soon as it is written, not when the whole call ends
+            made[str(p)] = p
+    over = not busy and (sent or newer or now - last > (IDLE_MADE if made else IDLE))
+    files = []
+    for p in list(made.values())[-12:]:
+        try:
+            key = (str(p), p.stat().st_mtime, base)
+        except OSError:
+            continue  # deleted since
+        if key not in v["cards"]:  # asked every few seconds: pages and lines are counted once per version of the file
+            v["cards"][key] = mcp_files.card(p, root, base)
+        if v["cards"][key]:
+            files.append(v["cards"][key])
+    web = _web(rows[-40:])
+    return {"title": v["title"], "state": "done" if over else "busy" if busy else "wait",
+            "secs": round((last if over else now) - v["at"]),
+            "steps": [{"id": r["id"], "label": (finished if r["ms"] is not None and r["ok"] else label)(r["tool"], lang),
+                       "kind": sign(r["tool"]), "what": r["what"],
+                       "state": "busy" if r["ms"] is None else "ok" if r["ok"] else "bad",
+                       "web": web[r["id"]],
+                       "secs": round((now - r["at"]) if r["ms"] is None else r["ms"] / 1000, 1),
+                       "sub": [_sub(c if r["ms"] is None or c.get("state") in ("done", "error") else {**c, "state": "error"}, lang,
+                                    r["who"].get(id(c)), web.get(id(c)))
+                               for c in list(r["sub"])[:6]]} for r in rows[-40:]],
+            "hidden": max(0, len(rows) - 40), "files": files,
+            "next": newer[1] if over and newer and newer[1][0] != "#" else ""}
+
+
+_load()
+atexit.register(lambda: _timer and _write())

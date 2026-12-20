@@ -22,6 +22,7 @@ TAGS = [(f"<{DSML}invoke ", f"</{DSML}invoke>"),
         ("<|channel|>analysis<|message|>", "<|end|>"),  # gpt-oss (harmony) reasoning channel
         ("<|channel|>commentary to=", "<|call|>"),  # gpt-oss (harmony) tool call written as text
         ("<|tool_call_begin|>", "<|tool_call_end|>"),  # Kimi K2: functions.NAME:0<|tool_call_argument_begin|>{json}
+        ("<|content_invoke_tool_json|>", "<|end_message|>"),  # Inkling: {"name": "x", "args": {json}}
         ("<|tool_call>", "<|tool_call|>"),  # Gemma-style: <|tool_call>call:NAME{args}<tool_call|> (closer variants: GEMMA_END)
         ('<invoke name="', "</invoke>")]  # MiniMax M2: <invoke name="x"><parameter name="k">v</parameter></invoke>
 GEMMA_OPEN = "<|tool_call>"
@@ -39,6 +40,7 @@ STRAY = re.compile(r"<system>[^<\n]{0,60}</system>|</?system>|</?tool_call>|</fu
                    r"|<\|tool_calls_section_(?:begin|end)\|>|</?[\w-]+:tool_calls?>|<\|python_tag\|>|<\|e[om]t?_id\|>"
                    # Chat-template tokens of other families left in the text (Nemotron: "<|close|>think<|sep|>
                    # <|close|>message<|sep|>" at the end of a note), with the role word the token names
+                   r"|<\|(?:message_(?:model|user|system|tool)|content_[a-z_]{2,30}|end_message)\|>"
                    r"|<\|(?:close|sep|open|im_start|im_end|im_sep|eot|eos|bos|endoftext|end_of_turn|start_of_turn)\|>"
                    r"(?:think|message|assistant|user|system|model)?")
 # A reasoning closer with no opener: the template opened the block in the prompt (DeepSeek-R1 / QwQ style), so
@@ -287,6 +289,13 @@ def parse_tool(raw: str, names: set[str] | frozenset[str] = frozenset()) -> Tool
         except json.JSONDecodeError:
             args = None
         return ToolCall(m.group(1), {}, "", args) if m and isinstance(args, dict) else None
+    if raw.startswith("<|content_invoke_tool_json|>"):  # Inkling
+        try:
+            d = json.loads(raw[len("<|content_invoke_tool_json|>"):].removesuffix("<|end_message|>"))
+        except json.JSONDecodeError:
+            return None
+        args = next((d[k] for k in ("args", "arguments", "parameters") if isinstance(d.get(k), dict)), {}) if isinstance(d, dict) else {}
+        return ToolCall(str(d["name"]).removeprefix("functions."), {}, "", args) if isinstance(d, dict) and d.get("name") else None
     if raw.startswith(GEMMA_OPEN):  # <|tool_call>call:NAME[{"path": "a", "lines": 1030-1070}]<|tool_call|>
         m = re.match(r"<\|tool_call>\s*(?:call\s*:\s*)?(?:functions\.)?([\w.-]+)\s*(.*?)\s*(?:<\|?/?tool_call\|>)?\s*$",
                      raw, re.S)

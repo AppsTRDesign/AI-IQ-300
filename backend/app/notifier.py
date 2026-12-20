@@ -29,7 +29,7 @@ from xml.sax.saxutils import escape
 
 import httpx
 
-from .config import DATA_DIR, atomic_write, get_secret, load_settings, set_secret
+from .config import DATA_DIR, ROOT, atomic_write, get_secret, load_settings, set_secret
 
 log = logging.getLogger("aiiq.notify")
 CHANNELS = ("desktop", "push", "discord", "telegram", "sms")
@@ -92,7 +92,29 @@ $n = [Windows.UI.Notifications.ToastNotification]::new($x)
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($env:AIIQ_TOAST_APP).Show($n)
 """
 # PowerShell's own AppUserModelID: present on every Windows 10/11, so the toast shows without registering an app.
+_OWN_APP = "AppsTR.AIIQ300"
 _PS_APP = r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe"
+
+
+def _toast_app() -> str:
+    """Our own name and icon on the toast (it said "Windows PowerShell"): an AppUserModelID in the user's own registry
+    hive, which is all Windows needs for a program without a package. PowerShell's when that cannot be written."""
+    import winreg
+
+    from .config import DATA_DIR
+    try:
+        icon = DATA_DIR / "icons" / "app.png"
+        src = ROOT / "packaging" / "assets" / "icon.png"
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\AppUserModelId\{_OWN_APP}") as k:
+            winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, "AI IQ 300")
+            if src.is_file() and not icon.is_file():
+                icon.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(src, icon)
+            if icon.is_file():
+                winreg.SetValueEx(k, "IconUri", 0, winreg.REG_SZ, str(icon))
+        return _OWN_APP
+    except OSError:
+        return _PS_APP
 
 
 def desktop_method() -> str:
@@ -103,18 +125,54 @@ def desktop_method() -> str:
     return "notify-send" if shutil.which("notify-send") else ""
 
 
-def _desktop(title: str, text: str) -> None:
+def _page(url: str) -> str:
+    """The page on this computer a click on the notification opens."""
+    from .background import port
+    return f"http://127.0.0.1:{port()}{url if url.startswith('/') else '/'}"
+
+
+def _linux(title: str, text: str, url: str) -> None:
+    """notify-send answers a click only while it waits for it (libnotify 0.8); an older one shows it without."""
+    base = ["notify-send", "--app-name=AI IQ 300", f"--icon={ROOT / 'packaging' / 'assets' / 'icon-256.png'}"]
+    if shutil.which("xdg-open"):
+        p = subprocess.Popen([*base, "--action=default=AI IQ 300", "--wait", title, text], stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, text=True)
+
+        def wait() -> None:
+            try:
+                out, _ = p.communicate(timeout=1800)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                return
+            if "default" in (out or ""):
+                subprocess.Popen(["xdg-open", _page(url)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            if p.wait(timeout=1) == 0:
+                return
+        except subprocess.TimeoutExpired:  # it is on the screen
+            threading.Thread(target=wait, daemon=True, name="aiiq-notify-click").start()
+            return
+    subprocess.run([*base, title, text], check=True, capture_output=True, timeout=30)
+
+
+def _desktop(title: str, text: str, url: str = "/") -> None:
     title, text = title[:120], text[:400]
     if sys.platform == "win32":
-        xml = ("<toast><visual><binding template=\"ToastGeneric\"><text>AI IQ 300 · " + escape(title) + "</text><text>"
+        go = escape(_page(url), {'"': "&quot;"})
+        xml = (f'<toast activationType="protocol" launch="{go}"><visual>'
+               "<binding template=\"ToastGeneric\"><text>" + escape(title) + "</text><text>"
                + escape(text) + "</text></binding></visual></toast>")
-        env = {**os.environ, "AIIQ_TOAST_XML": xml, "AIIQ_TOAST_APP": _PS_APP}
+        env = {**os.environ, "AIIQ_TOAST_XML": xml, "AIIQ_TOAST_APP": _toast_app()}
         r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _PS_TOAST], env=env,
                            capture_output=True, text=True, timeout=30, creationflags=0x08000000)  # no console window
         if r.returncode:
             raise NotifyError((r.stderr or r.stdout or "toast failed").strip()[:300])
         return
     if sys.platform == "darwin":
+        if tn := shutil.which("terminal-notifier"):  # macOS gives osascript's notifications no click of their own
+            subprocess.run([tn, "-title", "AI IQ 300", "-subtitle", title, "-message", text or title, "-open", _page(url)],
+                           check=True, capture_output=True, timeout=30)
+            return
         if not shutil.which("osascript"):
             raise NotifyError("osascript is missing")
         subprocess.run(["osascript", "-e", "on run argv", "-e",
@@ -123,7 +181,7 @@ def _desktop(title: str, text: str) -> None:
         return
     if not shutil.which("notify-send"):
         raise NotifyError("notify-send is missing (install libnotify-bin)")
-    subprocess.run(["notify-send", "--app-name=AI IQ 300", title, text], check=True, capture_output=True, timeout=30)
+    _linux(title, text, url)
 
 
 # ---------- Web Push ----------
@@ -184,7 +242,8 @@ def _push(title: str, text: str, url: str = "/") -> int:
     vapid = _vapid()
     contact = str((load_settings().get("notify") or {}).get("push_contact") or "mailto:admin@example.com")
     sent, gone, errors = 0, [], []
-    data = json.dumps({"title": title[:120], "body": text[:400], "url": url, "tag": "aiiq-" + str(int(time.time()))})
+    data = json.dumps({"title": title[:120], "body": text[:400], "url": url,
+                       "tag": "aiiq-" + (url.split("chat=")[1] if "chat=" in url else str(int(time.time())))})
     for s in subs:
         try:
             webpush({"endpoint": s["endpoint"], "keys": s["keys"]}, data, vapid_private_key=vapid,
@@ -385,7 +444,7 @@ async def send(title: str, text: str = "", channels: list[str] | None = None, ur
     async def one(ch: str) -> None:
         try:
             if ch == "desktop":
-                await asyncio.to_thread(_desktop, title, text)
+                await asyncio.to_thread(_desktop, title, text, url)
             elif ch == "push":
                 await asyncio.to_thread(_push, title, text, url)
             elif ch == "discord":
@@ -459,7 +518,7 @@ def chat_turn_finished(session: dict, status: str, text: str) -> None:
     # to devices that turned it on, and the channels switched on in Settings > Notifications (Telegram, Discord ...)
     chans = list(dict.fromkeys(["desktop"] + (["push"] if _subs() else [])
                                + [c for c in (config().get("channels") or []) if c in CHANNELS and c != "push"]))
-    _fire(head, body, chans, url="/")
+    _fire(head, body, chans, url=f"/#chat={sid}")  # the page opens this chat and marks the finished answer
 
 
 def wants(event: str) -> bool:

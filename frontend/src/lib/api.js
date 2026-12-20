@@ -1,5 +1,7 @@
 // Thin REST client. All execution state lives in the backend.
 // Backend errors carry {code, message}; the code is translated (err_<code>) when a translation exists.
+import { moving } from "./appMove";
+
 let translate = null;
 export const setErrorTranslator = (fn) => { translate = fn; };
 
@@ -7,6 +9,7 @@ async function req(method, url, body, isForm) {
   // The tab's own language: side calls (workflow drafts, templates) answer in it, not in whatever language another
   // open tab last saved to the shared settings (2026-12-16: an English draft came out in Turkish).
   const lang = document.documentElement.lang || "";
+  while (moving()) await moving(); // the app is moving to the background: sent as soon as it answers
   const res = await fetch(url, {
     method,
     headers: { ...(body && !isForm ? { "Content-Type": "application/json" } : {}), ...(lang ? { "X-AIIQ-Lang": lang } : {}) },

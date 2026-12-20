@@ -2,15 +2,31 @@
 
 Every screen of the app, light and dark, desktop and phone. Back to the [README](README.md) · [Türkçe](SCREENSHOTS.tr.md)
 
-## New in v1.5.3: Claude Duet
+## New in v1.5.4: the live card, files in the chat, Internet address
 
-| **Claude Duet: five steps let Duet use this computer through AI IQ 300** |
-|---|
-| ![Claude Duet](screenshots/en-63-claude-duet.png) |
+The VS Code and Claude Duet pictures are a real task: Nemotron 3.5 120B, asked over MCP, researched the web and wrote the file (the task was in Turkish). The other pictures show sample data.
+
+<p align="center"><img src="screenshots/live-vscode-beside.png" alt="The live card beside a VS Code chat" width="95%"><br><i>VS Code: the chat with the finished file on the left, the live card beside it</i></p>
+
+| **VS Code: the model at work, step by step** | **VS Code: the finished file opened beside the chat** |
+|---|---|
+| ![Live card in VS Code](screenshots/live-vscode-working.png) | ![File in VS Code](screenshots/live-vscode-file.png) |
+| **Claude Duet: the live card in the chat** | **Claude Duet: a PDF with its first page, Open and Download** |
+| ![Live card in Claude Duet](screenshots/live-claude-duet.png) | ![File card in Claude Duet](screenshots/file-claude-duet.png) |
+| **The live page in the browser, dark: two models at once** | **The file view: tabs, Preview and Code** |
+| ![Live page](screenshots/en-68-live-page-dark.png) | ![File view](screenshots/en-69-file-view.png) |
+
+<p align="center"><img src="screenshots/en-70-live-phone.png" width="95%" alt="Live card and file view on the phone"><br><i>On the phone: the live page, the finished card in dark mode, a Markdown file</i></p>
+
+| **Internet address: one secret address for every MCP program, in four steps** | **Files: what each AI program made, conversation by conversation** |
+|---|---|
+| ![Internet address](screenshots/en-63-internet-address.png) | ![Files of the AI programs](screenshots/en-71-files-programs.png) |
+| **Files: folder tree, filters by kind, several files at once, zip** | **Processes: status, time and exit code of every command** |
+| ![Folder](screenshots/en-72-files-folder.png) | ![Processes](screenshots/en-73-processes.png) |
 
 ## New in v1.5: multi-agent and the MCP server
 
-| **AI IQ 300 as an MCP server: Codex, Claude, Cursor and others use its 59 tools** | **The same screen in dark mode** |
+| **AI IQ 300 as an MCP server: Codex, Claude, Cursor and others use its 65 tools** | **The same screen in dark mode** |
 |---|---|
 | ![MCP server](screenshots/en-55-mcp-server.png) | ![MCP server, dark](screenshots/en-56-mcp-server-dark.png) |
 | **Programs: one click adds AI IQ 300 to each program on this computer** | **Tools: what connected programs can use at the chosen access level** |

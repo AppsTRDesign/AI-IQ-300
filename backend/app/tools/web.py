@@ -244,6 +244,14 @@ async def _searxng(c: httpx.AsyncClient, q: str, base: str) -> list[dict]:
         r = await c.get(f"{base.rstrip('/')}/search", params={"q": q, "format": "json"})
     r.raise_for_status()
     data = r.json()
+    # After some minutes without a search all of its engines time out together, and the next search brings 45 results in a
+    # second (2026-12-20, its own log at 12:52, 13:00, 13:06): asked again at once, instead of 12-20 s with the backups.
+    t0 = time.monotonic()
+    while not data.get("results") and time.monotonic() - t0 < 4 and any(
+            "timeout" in str(u).lower() for u in data.get("unresponsive_engines") or []):
+        r = await c.get(f"{base.rstrip('/')}/search", params={"q": q, "format": "json"})
+        r.raise_for_status()
+        data = r.json()
     rows = data.get("results", [])
     used = sorted({e for x in rows for e in (x.get("engines") or [x.get("engine")]) if e})
     down = sorted({str(u[0] if isinstance(u, (list, tuple)) else u) for u in data.get("unresponsive_engines") or []})
@@ -323,10 +331,11 @@ BLOCK_REST = 120
 _RESTING: dict[str, float] = {}
 _FAILS: dict[str, int] = {}  # failures in a row (timeouts, connection errors): an engine that keeps failing rests
 QUORUM_ENGINES, QUORUM_RESULTS, QUORUM_GRACE = 2, 8, 1.5  # enough answers: the slower engines get 1.5 s more
+ONE_GRACE = 4  # one engine brought enough: the others get 4 s (2026-12-20: 9 s went by waiting for three that failed)
 # How long one engine may take before its group goes on without it. SearXNG asks its own engines with a 3 s timeout
 # and answered in ~1 s (2026-12-15, 8 queries); 8 s leaves room for a slow moment and sends a hung one to the backups
 # sooner than the old 15 s did.
-ENGINE_WAIT = {"browser": 35, "ddgs": 9, "searxng": 8, "searx": 16}  # searx-late: a start (~15 s) + its answer
+ENGINE_WAIT = {"browser": 35, "ddgs": 9, "searxng": 11, "searx": 16}  # searx-late: a start (~15 s) + its answer
 _CACHE: dict[str, tuple[float, list[dict], list[str]]] = {}
 CACHE_SECONDS = 600
 
@@ -359,9 +368,11 @@ async def _run(engines: list, query: str, report: dict, terms: set[str]) -> list
             # then fell to the slow browser engines)
             need = 1 if len(terms) < 3 else 2
             ok = [r for n, r in results.items() if isinstance(r, list) and r and not n.startswith("wiki")]
-            if grace_end is None and len(ok) >= QUORUM_ENGINES and sum(
-                    1 for rs in ok for r in rs if not terms or _relevance(terms, r) >= need) >= QUORUM_RESULTS:
-                grace_end = time.monotonic() + QUORUM_GRACE
+            hits = [sum(1 for r in rs if not terms or _relevance(terms, r) >= need) for rs in ok]
+            if len(ok) >= QUORUM_ENGINES and sum(hits) >= QUORUM_RESULTS:
+                grace_end = min(grace_end or float("inf"), time.monotonic() + QUORUM_GRACE)
+            elif grace_end is None and max(hits, default=0) >= QUORUM_RESULTS:
+                grace_end = time.monotonic() + ONE_GRACE
         for t in pending:
             t.cancel()
             report[tasks[t]] = "skipped (slow, enough results)"

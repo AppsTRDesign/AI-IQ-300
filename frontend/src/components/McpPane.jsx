@@ -683,6 +683,8 @@ export default function McpPane() {
     return () => clearInterval(h);
   }, [starting]);
   useEffect(() => () => Object.values(waiting).forEach((c) => c?.()), []);
+  const mcpTick = useStore((s) => s.mcpTick || 0);
+  useEffect(() => { if (mcpTick) load(); }, [mcpTick]);
   useEffect(() => { if (view !== "store") load(); }, [view]); // a server added elsewhere (chat, another tab) shows up
   const doFlash = (id, kind) => { setFlash((f) => ({ ...f, [id]: kind })); setTimeout(() => setFlash((f) => { const n = { ...f }; delete n[id]; return n; }), 1500); };
   const setB = (id, v) => setBusy((b) => { const n = { ...b }; if (v) n[id] = true; else delete n[id]; return n; });

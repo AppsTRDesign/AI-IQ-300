@@ -192,6 +192,14 @@ input[type="range"].slider::-moz-range-thumb { width: 14px; height: 14px; border
   25%, 75% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent); }
 }
 .flash-msg { animation: flashmsg 1.4s ease-in-out 2; border-radius: 18px; }
+/* Opened from a notification: the finished answer gets a blinking frame, which then fades. */
+@keyframes flashdone {
+  0%, 18%, 36%, 54%, 100% { box-shadow: 0 0 0 0 transparent; background: transparent; }
+  9%, 27%, 45%, 63%, 85% { box-shadow: 0 0 0 2px var(--accent), 0 0 22px 2px color-mix(in srgb, var(--accent) 35%, transparent);
+    background: color-mix(in srgb, var(--accent) 5%, transparent); }
+}
+.flash-done { animation: flashdone 6s ease-in-out 1; border-radius: 16px; scroll-margin: 16px; }
+@media (prefers-reduced-motion: reduce) { .flash-done { animation: none; box-shadow: 0 0 0 2px var(--accent); } }
 ::highlight(aiiq-flash) { background-color: color-mix(in srgb, var(--accent) 38%, transparent); color: var(--fg); }
 .dark ::highlight(aiiq-flash) { background-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 @keyframes chipflash { 0%, 100% { background: var(--hover); } 50% { background: color-mix(in srgb, var(--accent) 30%, var(--hover)); } }

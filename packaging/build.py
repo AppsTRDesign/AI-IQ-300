@@ -158,7 +158,7 @@ def linux_deb(src: Path, work: Path) -> Path | None:
     (root / "DEBIAN").mkdir()
     (root / "DEBIAN" / "control").write_text(
         f"Package: ai-iq-300\nVersion: {VERSION}\nSection: devel\nPriority: optional\nArchitecture: all\n"
-        f"Installed-Size: {kb}\nDepends: bash, coreutils\nRecommends: python3, git, curl, nodejs, npm\n"
+        f"Installed-Size: {kb}\nDepends: bash, coreutils, libnotify-bin, xdg-utils\nRecommends: python3, git, curl, nodejs, npm\n"
         "Maintainer: AppsTRDesign <74766936+AppsTRDesign@users.noreply.github.com>\n"
         "Homepage: https://github.com/AppsTRDesign/AI-IQ-300\n"
         "Description: Autonomous AI command center with local and cloud models\n"

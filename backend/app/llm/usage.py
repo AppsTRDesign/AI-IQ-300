@@ -97,6 +97,10 @@ def fail(model_id: str, code: str, message: str = "", reset_at: float | None = N
         until, key = now + 86400, model_id
     elif code == "auth":
         until, key = now + 86400, f"{provider_of(model_id)}:*"
+    elif code == "model_down":  # broken on the provider's side: asked again after ten minutes
+        until, key = now + 600, model_id
+    elif code == "model_closed":  # not open to this account: no task starts on it for a week
+        until, key = now + 7 * 86400, model_id
     elif code in ("overloaded", "unavailable"):
         until, key = reset_at or now + 90, model_id  # a busy model rests 90 s: the next tasks start on the fallback
     else:

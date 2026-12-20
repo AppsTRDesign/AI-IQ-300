@@ -930,7 +930,7 @@ export default function VideoStudio() {
   }
 
   const music = tl.music && (typeof tl.music === "string" ? { src: tl.music } : tl.music);
-  const musicUrl = music?.src ? (MUSIC.includes(music.src) ? `/api/video/music?kind=${music.src}&seconds=${Math.ceil(T + 2)}&seed=${music.seed || 0}` : raw(music.src)) : "";
+  const musicUrl = music?.src ? (MUSIC.includes(music.src) ? `/api/video/music?kind=${music.src}&seconds=${Math.ceil(T + 2)}&seed=${music.seed || 0}&sid=${st.sessionId || ""}` : raw(music.src)) : "";
   const sceneVolDefault = !music?.src && !hasVoice(tl);
   const selItem = sel?.kind === "scene" ? tl.scenes[sel.i] : sel?.kind === "clip" ? tl.clips[sel.i] : sel?.kind === "music" ? music
     : sel?.kind === "stext" ? tl.scenes[sel.i]?.[sel.key] : null;

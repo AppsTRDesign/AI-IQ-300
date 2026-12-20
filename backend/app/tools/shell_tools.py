@@ -94,13 +94,30 @@ def route_heredoc(shell: str, command: str) -> tuple[str, str]:
     return "powershell" if shell == "cmd" else shell, "\n".join(out)
 
 
+_FOUND: dict[tuple, tuple] = {}
+
+
+def _which(name: str, path: str | None = None, missing: bool = False) -> str | None:
+    """shutil.which, remembered for a minute: each command looked through all of PATH four times, and while it did nothing
+    else in the app went on (25 ms, measured 2026-12-20). missing: also that there is none; not for programs a task may
+    just have installed."""
+    key, now = (name, path), time.monotonic()
+    hit = _FOUND.get(key)
+    if hit and now - hit[1] < 60 and (hit[0] or missing):
+        return hit[0]
+    if len(_FOUND) > 200:
+        _FOUND.clear()
+    _FOUND[key] = (shutil.which(name, path=path), now)
+    return _FOUND[key][0]
+
+
 def _powershell(shell: str) -> tuple[str, bool]:
     """(executable, is PowerShell 7+): powershell = pwsh when installed, powershell5 = Windows PowerShell 5.1."""
-    pwsh = shutil.which("pwsh")
+    pwsh = _which("pwsh", missing=True)
     if shell == "pwsh" or (shell == "powershell" and pwsh):
         if pwsh:
             return pwsh, True
-    return shutil.which("powershell") or "powershell", False
+    return _which("powershell") or "powershell", False
 
 
 # Windows PowerShell 5.1 (the built-in one) has no && / || and its aliases reject the Unix/cmd habits models write
@@ -535,7 +552,7 @@ async def _spawn(ctx: ToolContext, args: dict, body: str, background: bool):
             # ("program '-m' is not installed", nemotron-3-ultra). The interpreter the shell names comes first.
             direct = [interp, *direct]
         if (asked_shell in ("bash", "powershell", "powershell5", "pwsh", "cmd")
-                and not shutil.which(direct[0], path=policy.minimal_env().get("PATH"))
+                and not _which(direct[0], policy.minimal_env().get("PATH"))
                 and not Path(direct[0]).is_file()):
             # argv=["Move-Item", ...] with shell=powershell, argv=["mv", ...] with shell=bash: a cmdlet or a shell
             # command is no program on PATH, so started directly it "is not installed" and nothing ran. It belongs
@@ -659,7 +676,7 @@ async def _spawn(ctx: ToolContext, args: dict, body: str, background: bool):
                                 "-Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8")
     if isinstance(direct, list) and direct and shell == "exec":
         argv = list(direct)
-        exe = shutil.which(argv[0], path=env.get("PATH"))
+        exe = _which(argv[0], env.get("PATH"))
         if Path(argv[0]).stem.lower() in ("pip", "pip3"):
             argv = [PYTHON, "-m", "pip", *argv[1:]]  # packages always go into the app's .venv (see venv_pip)
         elif argv[0].lower() in ("python", "python3", "py"):

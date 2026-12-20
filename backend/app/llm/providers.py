@@ -283,6 +283,10 @@ CF_CODES = {3036: "quota", 3040: "overloaded", 5035: "plan_required", 5016: "ter
             3007: "timeout", 3008: "timeout", 3003: "bad_request", 5004: "bad_request", 3039: "bad_request",
             5005: "bad_request", 5019: "bad_request", 10000: "auth"}
 BODY_PATTERNS = [  # more specific causes hidden behind generic statuses
+    # NVIDIA (measured 2026-12-20): a model whose own server is broken answers 400 "DEGRADED function cannot be invoked" to
+    # any request, and one that is not open to this account 404 "Function '...': Not found for account".
+    (r"DEGRADED function|function cannot be invoked", "model_down"),
+    (r"not found for account", "model_closed"),
     (r"workers paid plan|not available on the workers free plan|requires? (a )?paid plan|upgrade to access|"
      r"paid tier|not available on your plan", "plan_required"),
     (r"terms|şart", "terms"),
@@ -1695,7 +1699,7 @@ NOT_CHAT = re.compile(r"embed|rerank|nvclip|(^|/)clip|parakeet|whisper|canary|(^
                       r"retriever|nv-embed|arctic-embed|-ocr|paddleocr|cosmos-|imagen|veo-|flux|stable-diffusion|sdxl|"
                       r"-image-generation|dall-e|gpt-image|aqa$|nemoretriever|gliner|ai-detector|deplot|kosmos|"
                       # classifiers and agent products: not chat models a task can run on
-                      r"guard|safety|detector|calibration|reward|starcoder2|deep-research|antigravity|"
+                      r"guard|safety|detector|calibration|reward|-decider|-decision-|riva-translate|starcoder2|deep-research|antigravity|"
                       # speech / music models some listings mix in (Gemini transcribe, Lyria, Groq Orpheus / PlayAI)
                       r"transcribe|lyria|orpheus|playai|-audio\b|gpt-audio|realtime", re.I)
 _VISION_RE = re.compile(r"(\bvl\b|-vl|vl-|vision|llava|pixtral|multimodal|omni|gpt-4o|gpt-4\.1|gpt-5|(^|/)o[34]\b|"

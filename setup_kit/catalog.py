@@ -5,6 +5,7 @@ tts.<pack> · llamacpp · ngrok · agent.codex · agent.claude · agent.agy ("ag
 all three). installer.py turns a chosen set into its steps (steps_for)."""
 from __future__ import annotations
 
+import os
 from .picker import Group, Item
 
 # Turkish voice packs by tier (backend/app/voice/packs.py order): light runs anywhere, medium is slow on CPU, the
@@ -23,7 +24,8 @@ TXT = {
     "g_media": ("Medya", "Media"),
     "ffmpeg": ("ffmpeg (video, ses, ekran kaydı)", "ffmpeg (video, audio, screen recording)"),
     "ffmpeg_d": ("Video stüdyosu, ses dönüştürme ve konuşma için.", "For the video studio, audio conversion and speech."),
-    "deps": ("Git, GitHub CLI, Node.js + npm", "Git, GitHub CLI, Node.js + npm"),
+    "deps": ("Git, GitHub CLI, Node.js + npm", "Git, GitHub CLI, Node.js + npm") if os.name == "nt" else
+            ("Git, GitHub CLI, Node.js + npm, bildirimler", "Git, GitHub CLI, Node.js + npm, notifications"),
     "core": ("Python paketleri, tarayıcı motoru, arayüz", "Python packages, browser engine, interface"),
     "php": ("Windows PHP + 14 eklenti", "Windows PHP + 14 extensions"),
     "php_d": ("Modellerin PHP betiklerini bu bilgisayarda çalıştırması için (yönetici izni gerekmez).",
@@ -60,11 +62,11 @@ TXT = {
     "llamacpp": ("llama.cpp llama-server (yerel sohbet önbelleği diske)", "llama.cpp llama-server (local chat cache on disk)"),
     "llamacpp_d": ("Ollama'nın GGUF dosyalarını çalıştırır; uzun yerel sohbetler daha hızlı devam eder.",
                    "Runs Ollama's GGUF files; long local chats resume faster."),
-    "ngrok": ("ngrok (Claude Duet bağlantısı)", "ngrok (Claude Duet connection)"),
-    "ngrok_d": ("Claude Duet'in bu uygulamanın araçlarına ulaşması için https adresi verir. Ücretsiz ngrok hesabı ister; hesap "
-                "uygulamada Ayarlar > MCP > AI IQ 300 MCP > Claude Duet'te bağlanır.",
-                "Gives the https address through which Claude Duet reaches this app's tools. Needs a free ngrok account, "
-                "connected in the app: Settings > MCP > AI IQ 300 MCP > Claude Duet."),
+    "ngrok": ("ngrok (MCP internet adresi)", "ngrok (MCP internet address)"),
+    "ngrok_d": ("Claude, Codex ve diğer MCP programlarının bu uygulamanın araçlarına internetten ulaşması için https adresi verir. Ücretsiz ngrok hesabı ister; hesap "
+                "uygulamada Ayarlar > MCP > AI IQ 300 MCP > İnternet adresi'nde bağlanır.",
+                "Gives the https address through which Claude, Codex and other MCP programs reach this app's tools. Needs a free ngrok account, "
+                "connected in the app: Settings > MCP > AI IQ 300 MCP > Internet address."),
     "g_agents": ("Kodlama ajanları", "Coding agents"),
     "agent.codex": ("Codex CLI (OpenAI)", "Codex CLI (OpenAI)"),
     "agent.codex_d": ("ChatGPT aboneliğinizle çalışır.", "Runs with your ChatGPT subscription."),

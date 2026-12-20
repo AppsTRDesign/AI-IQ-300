@@ -426,7 +426,8 @@ async def _write_file(ctx, args, body):
         return ToolResult(True, f"{rel0} is unchanged: it already holds exactly this content (sent {same[rel0] + 1} "
                                 "times). Do not write it again; go on with the next step or answer.",
                           {"path": rel0, "changed": False, "repeat": same[rel0]})
-    if existed and str(args.get("append", "")).lower() not in ("true", "1", "yes") and rel0 not in ctx.files_changed:
+    if existed and str(args.get("append", "")).lower() not in ("true", "1", "yes") and rel0 not in ctx.files_changed \
+            and rel0 not in getattr(ctx, "own_files", ()):  # own_files: written by an earlier MCP call of this conversation
         # R3 (FINDINGS2 §A, 2026-12-11): EVREN's first step in l3_migrate_storage was write_file library/storage.py
         # over the given file it never read; it invented another API, the given tests failed and it edited them to
         # fit. A file that was here before this task and whose content has not been read in it is refused once, with

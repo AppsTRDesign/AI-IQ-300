@@ -1,4 +1,4 @@
-import { Brain, Eye, EyeOff, Wrench } from "lucide-react";
+import { Brain, Eye, EyeOff, Wrench, Hourglass, TriangleAlert } from "lucide-react";
 import { useT } from "../lib/store";
 
 // Capability badges from the provider's API (tools / vision / thinking). Tool use always works: natively when the
@@ -35,6 +35,8 @@ export function CapIcons({ m }) {
   if (!m) return null;
   return (
     <span className="flex shrink-0 items-center gap-1 text-subtle">
+      {m.down ? <TriangleAlert size={12} className="text-danger" title={t(`cd_${m.down}`)} />
+        : m.first_ms >= 15000 && <Hourglass size={11} className="text-warn" title={t("model_slow", { s: Math.round(m.first_ms / 1000) })} />}
       {m.tools && <Wrench size={11} className="text-ok" title={t("cap_tools_native")} />}
       {m.vision && <Eye size={11} className="text-violet-500" title={t("cap_vision")} />}
       {m.thinking && <Brain size={11} className="text-accent" title={t("cap_thinking")} />}

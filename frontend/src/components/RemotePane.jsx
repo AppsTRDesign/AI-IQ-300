@@ -4,6 +4,7 @@ import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
 import { notifyState, requestNotify } from "../lib/notify";
 import { Button, Toggle, inputCls } from "./ui";
+import BackgroundCard from "./BackgroundCard";
 
 // Settings > Remote control: the app on a phone while this PC stays on (backend/app/remote.py).
 // Off by default; a paired device needs a one-time QR code made here; only the computer changes these settings.
@@ -141,6 +142,7 @@ export default function RemotePane() {
   const on = st.enabled;
   return (
     <div className="space-y-4">
+      <BackgroundCard />
       <Section icon={Smartphone} title={t("rc_title")} desc={t("rc_desc")}>
         <Line label={t("rc_enable")} desc={st.error ? <span className="text-danger">{st.error}</span> : on && st.running ? t("rc_running", { n: st.urls.length }) : t("rc_enable_desc")}>
           {busy === "enabled" ? <Loader2 size={16} className="animate-spin text-accent" /> : <Toggle checked={on} onChange={(v) => put({ enabled: v }, "enabled")} />}

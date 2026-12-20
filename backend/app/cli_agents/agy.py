@@ -18,7 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .base import NO_WINDOW, CliAgent, _brief
+from .base import NO_WINDOW, CliAgent, _brief, _remove
 
 _OWN_MCP = re.compile(r"/\.gemini/antigravity-cli/mcp/", re.I)
 
@@ -72,6 +72,11 @@ def _win_build() -> int:
 
 
 class Agy(CliAgent):
+    def forget_session(self, sid: str) -> int:
+        home = Path.home() / ".gemini" / "antigravity-cli"
+        return _remove([*(home / "conversations").glob(f"{sid}.*"), *(home / "implicit").glob(f"{sid}.*"),
+                        *(p for p in [home / "brain" / sid] if p.exists())])
+
     id, name, pid = "agy", "Antigravity CLI", "antigravity-cli"
     aliases = ("antigravity", "antigravity-cli")
     named = r"antigravity|agy"
@@ -95,13 +100,17 @@ class Agy(CliAgent):
         if row["signed_in"]:
             row["usage"] = us[-1500:] if ucode == 0 else ""
 
-    def sub_argv(self, path, prompt, cwd, write, model, effort, out_file, structured=False):
+    def sub_argv(self, path, prompt, cwd, write, model, effort, out_file, structured=False, bridge=None):
+        from .. import agent_bridge
         # structured: stream-json (2026-12-17), so a team card counts its tool steps live (json: only the end)
         argv = [path, "-p", prompt if write else READ_NOTE + prompt, "--output-format", "stream-json" if structured else "text"]
         if write:
             argv += ["--dangerously-skip-permissions"]
         else:  # read: the default mode, where print mode refuses every ask - so read-only commands are granted up front
-            argv += ["--settings", json.dumps({"permissions": read_rules(cwd)})]
+            rules = read_rules(cwd)
+            if bridge:
+                rules = {**rules, "allow": [*(rules.get("allow") or []), f"mcp({agent_bridge.SERVER}/*)"]}
+            argv += ["--settings", json.dumps({"permissions": rules})]
         if model:
             argv += ["--model", model]
         if effort:

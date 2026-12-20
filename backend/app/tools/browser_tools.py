@@ -966,18 +966,80 @@ INFRA = re.compile(r"Executable doesn't exist|Failed to launch|browserType\.laun
                    r"Host system is missing dependencies|spawn .* ENOENT|crash", re.I)
 
 
+_TABS: dict[str, tuple] = {}  # who works in the browser -> (its tab, when it last did)
+TAB_KEEP = 600  # seconds after which a tab left alone may be used by another
+
+
+def _who(ctx) -> str:
+    return f"{getattr(ctx, 'tab', '') or str(getattr(ctx, 'owner', '') or '').split(':')[0]}|{getattr(ctx, 'agent', '')}"
+
+
+def _others(ctx, within: float = TAB_KEEP) -> list:
+    me, now = _who(ctx), time.monotonic()
+    return [p for w, (p, at) in _TABS.items() if w != me and now - at < within and p in AGENT.pages]
+
+
+async def _my_tab(ctx, steps: list[tuple[str, dict]]) -> None:
+    """Several at work in the one browser - programs, chats, the models asked - each keep the tab they opened (2026-12-20:
+    two models reading the web at the same time navigated the same tab away from each other)."""
+    page = _TABS.get(_who(ctx), (None, 0))[0]
+    if page in AGENT.pages:
+        if AGENT.active is not page:
+            AGENT.active = page
+            if not AGENT.headless:
+                await page.bring_to_front()
+    elif AGENT.active in _others(ctx) and any(a == "navigate" for a, _ in steps[:1]):
+        for w, (p, at) in sorted(_TABS.items(), key=lambda x: x[1][1]):
+            if len(AGENT.pages) >= 12 and p in AGENT.pages and time.monotonic() - at > TAB_KEEP:
+                _TABS.pop(w)
+                await p.close()
+        await AGENT._new_page()
+
+
+def _keep_tab(ctx) -> None:
+    if AGENT.active and AGENT.active not in _others(ctx):
+        _TABS[_who(ctx)] = (AGENT.active, time.monotonic())
+        for w in [w for w, (p, _) in _TABS.items() if p not in AGENT.pages]:
+            _TABS.pop(w)
+
+
+async def _window(ctx, steps: list[tuple[str, dict]]) -> None:
+    """An MCP program's web research puts no window on the user's screen (2026-12-20): pages of the web are opened and read
+    in the hidden browser. Its other browser work - the user's own pages, filling in and sending forms - keeps the window."""
+    if getattr(ctx, "grant", None) is None:
+        return await AGENT.ensure()
+    works = any(a in ("type", "form", "key", "select") for a, _ in steps)
+    urls = [str(x.get("url") or "") for a, x in steps if a == "navigate" and x.get("url") not in (None, "back", "forward", "reload")]
+    web_page = bool(urls) and all(re.match(r"https?://", u, re.I) and not is_local(u) for u in urls)
+    if AGENT.context is not None and AGENT.quiet and (works or urls and not web_page) and not _others(ctx, 60):
+        at = AGENT.active.url if AGENT.active and not urls else ""
+        await AGENT.close()
+        await AGENT.ensure()
+        if at.startswith("http"):  # the same page again, in the window; its references are given anew
+            await AGENT.page.goto(at, wait_until="domcontentloaded", timeout=30000)
+            await AGENT.settle(AGENT.page)
+            await AGENT.snapshot()
+        return
+    await AGENT.ensure(AGENT.quiet if AGENT.context is not None else web_page and not works)
+
+
 async def _act(ctx, action: str, args: dict) -> ToolResult:
     async with AGENT.lock:
         if not AGENT.pages and action in {"snapshot", "inspect", "screenshot", "find"}:
             return ToolResult(False, "No page is open. Call browser_navigate with the target URL or file.")
         try:
-            await AGENT.ensure()
+            await _my_tab(ctx, [])
+            await _window(ctx, [(action, args)])
+            await _my_tab(ctx, [(action, args)])
         except Exception as e:  # noqa: BLE001 - the browser did not start at all
             msg = f"The built-in browser did not start: {type(e).__name__}: {str(e).splitlines()[0][:300] if str(e) else ''}"
             return ToolResult(False, msg, {"infra": str(e).splitlines()[0][:120] if str(e) else type(e).__name__})
         try:
             AGENT.download_dir = ctx.root / "downloads"
-            text, data = await OPS[action](ctx, _target_keys(args, action))
+            try:
+                text, data = await OPS[action](ctx, _target_keys(args, action))
+            finally:
+                _keep_tab(ctx)
             if action not in NO_PAGE_AFTER and _flag(args.get("snapshot"), True) and AGENT.pages:
                 text += "\n\n" + await AGENT.snapshot(max_chars=AFTER_MAX)
             elif action in ("scroll", "wait") and AGENT.pages and (news := AGENT.news()):
@@ -1301,7 +1363,10 @@ async def browser_batch(ctx, args, body):
         if not AGENT.pages and _batch_step(steps[0]).get("action") in {"snapshot", "inspect", "screenshot", "find"}:
             return ToolResult(False, "No page is open. Start the batch with navigate and its target URL or file.")
         try:
-            await AGENT.ensure()
+            todo = [(str(x.get("action") or ""), x) for x in map(_batch_step, steps[:25])]
+            await _my_tab(ctx, [])
+            await _window(ctx, todo)
+            await _my_tab(ctx, todo)
             AGENT.download_dir = ctx.root / "downloads"
             for i, step in enumerate(steps[:25], 1):
                 step = _batch_step(step)
@@ -1309,7 +1374,10 @@ async def browser_batch(ctx, args, body):
                 if action not in OPS or action in ("batch", "handoff"):
                     raise BrowserError(f"step {i}: unknown action '{action}'. Actions: navigate, click, type, key, "
                                        "form, select, scroll, wait, find, snapshot, screenshot, js")
-                text, d = await OPS[action](ctx, step)
+                try:
+                    text, d = await OPS[action](ctx, step)
+                finally:
+                    _keep_tab(ctx)
                 data["completed_actions"].append(action)
                 if d.get("assertions"):
                     data.setdefault("assertions", []).extend(d["assertions"])

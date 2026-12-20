@@ -137,37 +137,52 @@ def _simpler(query: str) -> list[str]:
     return out
 
 
-def _cache_dir() -> Path:
-    from ..config import DATA_DIR
-    return DATA_DIR / "stock_cache"
+def _cache_dir(folder: Path) -> Path | None:
+    """Photos found before in this chat, inside the chat's own record: they go when the chat is deleted. None outside a
+    chat (one cache for all in data/ stayed for ever and nobody knew whose it was, 2026-12-20)."""
+    from .. import sessions
+    from ..llm.llamacpp import CURRENT_CHAT
+    sid = CURRENT_CHAT.get() or ""
+    if not sid:
+        try:
+            sid = folder.resolve().relative_to(sessions.CHAT_DIR.resolve()).parts[0]
+        except (ValueError, IndexError):
+            return None
+    try:
+        return sessions.path(sid) / "stock_cache"
+    except (ValueError, OSError):
+        return None
 
 
 def _from_cache(query: str, folder: Path, n: int, wide: bool) -> list[dict] | None:
     """Photos found before for the same query: copied at once (no search, no download)."""
     import json
     import shutil
-    meta = _cache_dir() / f"{_slug(query)}-{int(wide)}.json"
+    if not (cache := _cache_dir(folder)):
+        return None
+    meta = cache / f"{_slug(query)}-{int(wide)}.json"
     try:
         items = json.loads(meta.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    items = [x for x in items if (_cache_dir() / x["file"]).is_file()]
+    items = [x for x in items if (cache / x["file"]).is_file()]
     if len(items) < n:
         return None
     folder.mkdir(parents=True, exist_ok=True)
     out = []
     for i, x in enumerate(items[:n]):
         target = folder / _photo_name(query, i)
-        shutil.copyfile(_cache_dir() / x["file"], target)
+        shutil.copyfile(cache / x["file"], target)
         out.append({**{k: v for k, v in x.items() if k != "file"}, "path": target})
     return out
 
 
-def _to_cache(query: str, wide: bool, got: list[dict]) -> None:
+def _to_cache(query: str, folder: Path, wide: bool, got: list[dict]) -> None:
     import json
     import shutil
     try:
-        d = _cache_dir()
+        if not (d := _cache_dir(folder)):
+            return
         d.mkdir(parents=True, exist_ok=True)
         items = []
         for i, g in enumerate(got):
@@ -188,7 +203,7 @@ async def _find_one(query: str, folder: Path, n: int, wide: bool) -> list[dict]:
     except asyncio.TimeoutError:
         got = []
     if got:
-        _to_cache(query, wide, got)
+        _to_cache(query, folder, wide, got)
     return got
 
 

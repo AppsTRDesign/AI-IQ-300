@@ -14,7 +14,9 @@ self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const url = (e.notification.data && e.notification.data.url) || "/";
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
-    const open = list.find((c) => "focus" in c);
-    return open ? open.focus() : self.clients.openWindow(url);
+    const open = list.find((c) => c.focused) || list.find((c) => c.visibilityState === "visible") || list.find((c) => "focus" in c);
+    if (!open) return self.clients.openWindow(url);
+    open.postMessage({ type: "aiiq-open", url }); // the open page goes to the chat itself, without loading again
+    return open.focus();
   }));
 });

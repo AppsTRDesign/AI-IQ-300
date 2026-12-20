@@ -217,6 +217,26 @@ def set_extra_folders(key: str, paths: list[str]) -> list[str]:
     return out
 
 
+def forget(key: str) -> None:
+    """A deleted chat ("s:<id>") or project ("p:<id>"): its variables, its extra folders, the dates of its rules."""
+    with _LOCK:
+        for f in (ENV_FILE, FOLDERS_FILE):
+            data = _read(f)
+            if data.pop(key, None) is not None:
+                _write(f, data)
+        if key.startswith("p:"):
+            data = _read(MEMORY_LOG)
+            kept = {k: v for k, v in data.items() if not k.startswith(f"project|{key[2:]}|")}
+            if len(kept) != len(data):
+                _write(MEMORY_LOG, kept)
+
+
+def orphans(chats: set[str], projects: set[str]) -> list[str]:
+    """Keys whose chat or project no longer exists."""
+    keys = {*_read(ENV_FILE), *_read(FOLDERS_FILE)} | {"p:" + k.split("|")[1] for k in _read(MEMORY_LOG) if k.startswith("project|")}
+    return sorted(k for k in keys if k[:2] in ("s:", "p:") and k[2:] not in (chats if k[0] == "s" else projects))
+
+
 def folder_info(path: str) -> dict:
     p = Path(path)
     return {"path": str(p), "name": p.name or str(p), "git": (p / ".git").exists(),

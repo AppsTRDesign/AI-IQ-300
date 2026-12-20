@@ -34,7 +34,7 @@ from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
 from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
 from .checks import translation_request, RESUME_MESSAGES
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, VISUAL_STYLE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, fix_claimed_names, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .checks import wants_web, plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, VISUAL_STYLE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, fix_claimed_names, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 # Parts split into their own modules (round 2026-11-20); the names stay available here.
 from .learning import CTX_RATIO, LAST_REAL, FIXED_EST, _RATIO_FILE, _ratio_file, _learn_ratio, _BACKGROUND, SPEED, SLOW_MS_PER_1K, _SPEED_FILE, _speed_file, _learn_speed, is_slow, lean_for, _shown_tokens, think_switch_breaks_cache, think_switch_known, learn_think_switch, THINK_SWITCH  # noqa: F401
 from .runstate import Run, PERF, _timing, RUNS, _emit, _step, TOOL_TITLES, ACTION_KINDS  # noqa: F401
@@ -97,6 +97,7 @@ BUDGET_NOTE = {"tr": "Adım sınırına ulaşıldı ({n} adım) ve görev henüz
                "en": "The step limit was reached ({n} steps) before the task finished. Type \"continue\" to resume "
                      "where it stopped; the limit can be raised in Settings > Agent."}
 # Trace notes the app writes itself follow the reply language like everything else the user sees.
+WEB_LOOKS = {"web_search", "research", "fetch_url", "web_screenshot", "browser_navigate", "browser_batch", "run", "mcp", "external_agent", "team", "ask_model"}
 NOTES = {
     "no_native": {"tr": "Model yerel araç çağrısını desteklemiyor; metin protokolüne geçildi: {e}",
                   "en": "Native tool calling not supported; switched to the text protocol: {e}"},
@@ -750,6 +751,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         skill_limited = False
         chosen = ([catalog.agents().get(forced_role)] if forced_role else []) + [catalog.skills().get(s) for s in skill_names] \
             + [catalog.agents().get(a) for a in extra_agents]
+        run.unlocked |= groups_of(set().union(*map(catalog.uses, chosen)))  # what their texts tell the model to call
         if limit := {t for item in chosen if item for t in item.get("tools") or [] if t in TOOLS}:
             # A listed tool brings the tools it cannot work without (the /docs skill listed make_doc but not
             # doc_template: "Template Creator" asked for doc_template action=create and the model never had it).
@@ -799,6 +801,8 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                            "item, verify the result yourself and finish only when the goal is fully achieved.]")
         if not chat_only and not chosen and not run.factory:
             skill_note += tool_hint(clean_text)
+            if wants_web(clean_text):
+                run.unlocked.add("web")
             # A hint names a tool: its group is open from the first turn, so the model can call what it is told to
             # (P0-2/4, 2026-12-09: "word ve pdf ile raporla" got no docs tools and the model scripted python-docx).
             if asked_documents(clean_text):
@@ -942,6 +946,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         # Plan 17 (2026-12-09): the flags of notes removed in Sorun 12 (verify / looked / interact / repeat / source /
         # tests / calc / method / data, visual / read / research retries, pending nudges) and the unused
         # needs_sources guess are gone; only the notes still sent keep theirs.
+        web_asked = False  # an answer from memory to "look it up on the internet" was sent back once
         links_nudged = False  # dead source links in the answer / report were sent back once
         facts_nudged = False  # counts the system tools contradict (disks, MCP servers...) were told once
         edit_nudged = False  # an answer over edits that failed and were never applied was sent back once
@@ -2154,6 +2159,20 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                             base_opts, budget = {}, _budget(ctx_info)
                         prompts.clear()
                         continue
+                if e.code == "user_switch":
+                    # The button beside a model that does not answer: the same conversation goes on with the model named
+                    alt = run.__dict__.pop("switch_to", "")
+                    if alt and alt != model:
+                        busy_tried.add(model)
+                        retries = 0
+                        broke()
+                        _step(run, "fallback", alt, detail=str(e), data={"from": model, "to": alt, "reason": e.code})
+                        model = alt
+                        agent_off.add(role)
+                        ctx_info, native = await model_info(model)
+                        base_opts, budget = {}, _budget(ctx_info)
+                        prompts.clear()
+                    continue
                 # A provider that cannot be reached at all (connection refused, DNS) is not busy: two short retries,
                 # and switching only to models of another provider (the same server is down for all its models).
                 unreachable = e.code == "unavailable" and "unreachable" in str(e)
@@ -2218,7 +2237,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     # so far stay in the conversation, so nothing is redone.
                     run.split_hint = True
                     messages.append({"role": "user", "content": split_hint(run.model or "", run.tps)})
-                out_of_quota = e.code in ("quota", "payment", "auth", "plan_required") or (e.code in TRANSIENT and e.code != "looping" and retries >= 2)
+                out_of_quota = e.code in ("quota", "payment", "auth", "plan_required", "model_down", "model_closed") or (e.code in TRANSIENT and e.code != "looping" and retries >= 2)
                 # A rate limit that needs a long wait (a per-minute token cap): with the pool on, a free model
                 # continues at once instead of the task sitting out the window again and again.
                 if e.code == "rate_limit" and multi.get("enabled") and multi.get("auto_switch", True)                         and not getattr(e, "guessed", False) and (e.retry_at or 0) - time.time() > 8:
@@ -2247,7 +2266,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                         base_opts, budget = {}, _budget(ctx_info)
                         prompts.clear()
                         continue
-                if (e.code in ("quota", "payment", "plan_required") and switches < 3 and turn_model == model
+                if (e.code in ("quota", "payment", "plan_required", "model_down", "model_closed") and switches < 3 and turn_model == model
                         and not router.is_local(turn_model)):
                     # Quota / credits ran out and no pool picked a model (or the pool is off): the task used to end
                     # here. The fallback model, the pool, or the provider's own router takes over with the same
@@ -2612,6 +2631,18 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                   "tool, so this reply changed nothing (earlier steps stay as they are). Do it NOW in "
                                   "this reply by calling the tools - do not describe, do not say it is in progress. "
                                   "Then report only what the tool results show."}]  # plan 13: no chart advice for any request
+                    continue
+                elif (nudge_ok("essential") and not web_asked and work_mode and not chat_only and text_now and wants_web(clean_text)
+                      and "web" in run.unlocked and not any((s.get("data") or {}).get("tool") in WEB_LOOKS for s in run.steps)):
+                    # The user asked for an answer from the internet and nothing was looked up: what it says about a
+                    # source is made up. Once.
+                    web_asked = True
+                    nudges_sent += 1
+                    run.hold = True
+                    messages += [{"role": "assistant", "content": raw or text_now},
+                                 {"role": "user", "content": "[App note] The user asked you to look this up on the internet and no "
+                                  "web tool ran, so this answer comes from memory and any source in it was not opened. Call "
+                                  "web_search (or research / fetch_url) now, then answer from what the results show."}]
                     continue
                 elif (nudge_ok("essential") and used_tools and not edit_retry and work_mode and not ctx.files_changed and text_now
                       and FILE_EDIT_ASK.search(clean_text) and FILE_REF.search(clean_text)
@@ -3657,6 +3688,15 @@ def steer(session_id: str, text: str, display: str | None = None) -> Run | None:
     _step(run, "note", "steer", "done", display or text, receipt)
     run.steer.append(text)
     return run
+
+
+def switch_model(session_id: str, model: str) -> bool:
+    """The running task goes on with another model as soon as its own one is silent (asked for by the user)."""
+    run = next((r for r in RUNS.values() if r.session["id"] == session_id), None)
+    if not run:
+        return False
+    run.__dict__["switch_to"] = model
+    return True
 
 
 def start_run(session: dict, text: str, opts: dict) -> Run:

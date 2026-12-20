@@ -23,6 +23,8 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -403,14 +405,31 @@ def dep_rows(I) -> list[dict]:  # noqa: N803
     return rows
 
 
-def catalog_state(I, manage: bool) -> dict:  # noqa: N803
+def app_version(I) -> str:  # noqa: N803
+    f = I.ROOT / "VERSION"
+    return f.read_text(encoding="utf-8").strip() if f.exists() else ""
+
+
+def catalog_state(I, manage: bool, tell=None) -> dict:  # noqa: N803
+    """tell(id, value) is called as each check ends ("deps", "modules", "gpu", "net"): the page shows them live."""
+    def check(cid: str, fn, show):
+        value = fn()
+        if tell:
+            tell(cid, show(value))
+        return value
+
     names = I.tr("tts_names").split()
-    info = I.detect()
-    deps = dep_rows(I)
+    I.refresh_path()  # once, before the checks run side by side
+    with ThreadPoolExecutor(4) as pool:
+        f_deps = pool.submit(check, "deps", lambda: dep_rows(I), lambda r: f"{sum(d['ok'] for d in r)} / {len(r)}")
+        f_info = pool.submit(check, "modules", I.detect, lambda r: "")
+        f_gpu = pool.submit(check, "gpu", lambda: I.nvidia_gb(), lambda r: r)
+        f_net = pool.submit(check, "net", lambda: not I.net_problem(1), lambda r: r)
+        f_ff = pool.submit(I.dep_version, "ffmpeg")
+        deps, info, gb, online = f_deps.result(), f_info.result(), f_gpu.result(), f_net.result()
+        info["ffmpeg"] = bool(f_ff.result())
     info["deps"] = all(d["ok"] for d in deps)
-    info["ffmpeg"] = bool(I.dep_version("ffmpeg"))
     packs = I.pack_table()
-    gb = I.nvidia_gb()
     groups = I.catalog.build("en", names, packs, info)
     tiers = I.catalog.tts_tiers(names)
     out_groups = []
@@ -439,13 +458,13 @@ def catalog_state(I, manage: bool) -> dict:  # noqa: N803
     disk = shutil.disk_usage(I.ROOT)
     return {
         "platform": "windows" if os.name == "nt" else "macos" if sys.platform == "darwin" else "linux",
-        "version": (I.ROOT / "VERSION").read_text(encoding="utf-8").strip() if (I.ROOT / "VERSION").exists() else "",
+        "version": app_version(I),
         "root": str(I.ROOT), "free_gb": round(disk.free / 1e9, 1), "nvidia_gb": gb, "manage": manage,
         "deps": deps, "groups": out_groups, "installed": sorted(installed),
         "removable": sorted(m for m in installed if I.removable(m, agents)), "bundled": why,
         "profile": prof or "ultimate",
         "presets": {k: sorted(v) for k, v in sets.items()}, "profile_order": list(I.PROFILE_ORDER),
-        "offline": bool(I.net_problem(1)), "lang": I.LANG,
+        "offline": not online, "lang": I.LANG,
         "admin_needed": ["wsl", "docker"] if os.name == "nt" else [],
     }
 
@@ -476,6 +495,8 @@ def serve(I, manage: bool = False, open_window: bool = True) -> int:  # noqa: N8
     token = secrets.token_urlsafe(18)
     run = Run()
     cache: dict = {}
+    checks: dict = {}  # check id -> its result, filled while the first /api/state runs
+    checking = threading.Lock()  # a reloaded page waits for the check under way instead of starting a second one
     seen = [time.monotonic()]
     logo = I.ROOT / "frontend" / "public" / "favicon.svg"
 
@@ -519,9 +540,18 @@ def serve(I, manage: bool = False, open_window: bool = True) -> int:  # noqa: N8
                 return self._json({"error": "token"}, 403)
             seen[0] = time.monotonic()
             if path == "/api/state":
-                if "state" not in cache or "fresh" in self.path:
-                    cache["state"] = catalog_state(I, manage)
-                return self._json(cache["state"])
+                with checking:
+                    st = cache.get("state")
+                    if st is None or "fresh" in self.path:
+                        checks.clear()
+                        try:
+                            st = cache["state"] = catalog_state(I, manage, checks.__setitem__)
+                        except Exception as e:  # noqa: BLE001 - the page says so and offers to try again
+                            traceback.print_exc()
+                            return self._json({"error": f"{type(e).__name__}: {e}"}, 500)
+                return self._json(st)
+            if path == "/api/checks":
+                return self._json({"version": app_version(I), "done": dict(checks)})
             if path == "/api/progress":
                 return self._json(progress(I, run))
             if path == "/api/ping":

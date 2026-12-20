@@ -1,8 +1,10 @@
-"""Claude Duet connection: the app's tools as a custom connector on the user's Claude account.
+"""Internet address: the app's tools for every MCP program (Claude, Claude Duet, Codex...) over one secret https address.
 
 Claude reaches a connector from its own servers, so the app needs a public https address. Off by default. When it is on:
-- a small web server of its own listens on 127.0.0.1 and answers ONE path, /duet/<key>/mcp (the MCP protocol of
+- a small web server of its own listens on 127.0.0.1 and answers ONE path, /connect/<key>/mcp (the MCP protocol of
   mcp_server.py). The app's pages, its API and remote control are not behind this address.
+- the same server hands out single files the tools made, /connect/file/<token>/<name> (mcp_files.py), and shows what a task
+  is doing now, /connect/live/<token> (mcp_live.py).
 - ngrok gives that server the https address. Cloudflare quick tunnels cannot be used: they answer Claude's requests
   with 403 "Your request was blocked." (measured 2026-12-19: Claude-User and ClaudeBot blocked, other programs 200).
 The key is 256 random bits, kept with the other secrets, and can be renewed at any time. The access level is the
@@ -14,8 +16,11 @@ succeeds (S.refused), and docs/duet-notice.json of the project's repository brin
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import gzip
 import hmac
 import json
+import mimetypes
 import os
 import re
 import secrets
@@ -27,7 +32,8 @@ from pathlib import Path
 from .config import DATA_DIR, get_secret, load_settings, save_settings, set_secret
 
 KEY, TOKEN = "duet_key", "ngrok_authtoken"
-DEFAULTS = {"enabled": False, "access": "full", "domain": "", "last_base": "", "token_ok": False}
+PATH = "/connect"  # /duet until 2026-12-20: every MCP program uses this address, not only Claude Duet
+DEFAULTS = {"enabled": False, "access": "full", "domain": "", "last_base": "", "last_path": "/duet", "token_ok": False}
 NEWS_URL = "https://raw.githubusercontent.com/AppsTRDesign/AI-IQ-300/main/docs/duet-notice.json"
 ORIGINS = ("https://claude.ai", "https://claude.com")
 MAX_BODY = 8 * 1024 * 1024
@@ -77,6 +83,34 @@ def key() -> str:
     return k
 
 
+def fixed(host: str) -> bool:
+    """Not one of the names ngrok makes up for one session: 1a2b-203-0-113-7.ngrok-free.app, 9490551445c1.ngrok.app
+    (measured 2026-12-19, agent 3.39.11: without an address, and with --url https:// too, every start got another)."""
+    return bool(host) and not re.fullmatch(r"[0-9a-f-]+", host.split(".")[0])
+
+
+def _leftovers() -> None:
+    """Ends the ngrok of an earlier run whose app is gone: it keeps one of the account's 3 sessions and its address
+    (one from 19:53 was still open at 23:30 on 2026-12-19). Only this app's own command line, only with no parent."""
+    import psutil
+
+    from . import childguard
+    stale = []
+    for p in psutil.process_iter(["pid", "name", "ppid", "cmdline", "create_time"]):
+        try:
+            i = p.info
+            if not (i["name"] or "").lower().startswith("ngrok") or not re.match(
+                    r"http 127\.0\.0\.1:\d+ --log stdout --log-format json --inspect=false", " ".join((i["cmdline"] or [])[1:])):
+                continue
+            if i["ppid"] and psutil.pid_exists(i["ppid"]) and psutil.Process(i["ppid"]).create_time() <= i["create_time"]:
+                continue
+            stale.append(i["pid"])
+        except (psutil.Error, OSError, TypeError):
+            continue
+    if stale:
+        childguard.end(stale)
+
+
 def ngrok() -> str | None:
     """ngrok on PATH, or where winget / the Microsoft Store just put it (this process keeps its old PATH)."""
     if found := shutil.which("ngrok"):
@@ -92,23 +126,35 @@ def ngrok() -> str | None:
 
 
 # --- the one path --------------------------------------------------------------------------------------------------
-async def app(scope, receive, send):
-    if scope["type"] != "http":
-        return
-
+def answering(send, accept: str = ""):
     async def answer(status: int, body: bytes = b"", headers: dict | None = None):
+        headers = dict(headers or {})
+        if len(body) > 1400 and "gzip" in accept and "content-encoding" not in headers and \
+                not headers.get("content-type", "").startswith("image/"):
+            # the list of tools (74 KB) and the cards go over the user's own upload line: a quarter of it is enough
+            body = gzip.compress(body, 5)
+            headers["content-encoding"], headers["vary"] = "gzip", "accept-encoding"
         head = {"cache-control": "no-store", "content-length": str(len(body)), **(headers or {})}
         if body:
             head.setdefault("content-type", "application/json")
         await send({"type": "http.response.start", "status": status,
                     "headers": [(k.encode(), v.encode("latin-1")) for k, v in head.items()]})
         await send({"type": "http.response.body", "body": body})
+    return answer
 
-    m = re.fullmatch(r"/duet/([a-f0-9]{64})/mcp", scope["path"])
+
+async def app(scope, receive, send):
+    if scope["type"] != "http":
+        return
+
+    head = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]}
+    answer = answering(send, head.get("accept-encoding", ""))
+    if await page(scope, send, answer, file_base()):
+        return
+    m = re.fullmatch(PATH + r"/([a-f0-9]{64})/mcp", scope["path"])
     if not m or not hmac.compare_digest(m[1], key()):
         # also every /.well-known/ address: "there is no sign-in here", which Claude asks for before it connects
         return await answer(404)
-    head = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]}
     own = hmac.compare_digest(head.get("x-aiiq-check", "").encode(), _CHECK.encode())
 
     def refuse(what: str) -> None:
@@ -154,20 +200,121 @@ async def app(scope, receive, send):
             if method != "initialize":
                 S.refused = {}
     out = []
-    for x in msgs:
-        r = await mcp_server.handle(x, sid, access=conf()["access"], via="Duet")
+    extra = {"mcp-session-id": new} if new else {}
+    stream = isinstance(body, dict) and "text/event-stream" in head.get("accept", "")
+    got = await mcp_server.together([lambda x=x: mcp_server.answer_or_stream(
+        x, sid, conf()["access"], mcp_server.INTERNET, stream=stream) for x in msgs], msgs)
+    for x, (r, more) in zip(msgs, got, strict=True):
+        if more:
+            await send({"type": "http.response.start", "status": 200, "headers": [
+                (b"content-type", b"text/event-stream"), (b"cache-control", b"no-store"), (b"x-accel-buffering", b"no")]})
+            async for part in more:
+                await send({"type": "http.response.body", "body": part, "more_body": True})
+            return await send({"type": "http.response.body", "body": b""})
         if r:
             out.append(r)
+        if not isinstance(x, dict):
+            continue  # already answered as an invalid request
         if r and (r.get("error") or {}).get("code") == -32601:
-            refuse(f"MCP {x.get('method')}")
+            if x.get("method") != "server/discover":  # newer programs ask for it first and then go on with initialize
+                refuse(f"MCP {x.get('method')}")
         elif r and x.get("method") == "initialize":
             want = str((x.get("params") or {}).get("protocolVersion") or "")
             if want not in mcp_server.PROTOCOLS:  # answered with our newest version; told only if Claude stops there
                 refuse(f"MCP {want}")
-    extra = {"mcp-session-id": new} if new else {}
     if not out:
         return await answer(202, headers=extra)
     await answer(200, json.dumps(out if isinstance(body, list) else out[0], ensure_ascii=False).encode("utf-8"), extra)
+
+
+def file_base() -> str:
+    return S.base + PATH if S.base and S.state != "off" else ""
+
+
+async def page(scope, send, answer, base: str) -> bool:
+    """The pages of a delivered file and of a running task. The app serves them too, for the programs on this computer
+    (main.py), so both connections show the same."""
+    if m := re.fullmatch(PATH + r"/file/([a-f0-9]{64})(?:/.*)?", scope["path"]):
+        await _file(m[1], scope, send, answer)
+    elif m := re.fullmatch(PATH + r"/live/([a-f0-9]{64})", scope["path"]):
+        await _live(m[1], scope, answer, base)
+    else:
+        return False
+    return True
+
+
+async def _live(tok: str, scope, answer, base: str) -> None:
+    """The page that shows what a task is doing now, for whoever has its link; ?json=1 is what it asks for again."""
+    from . import mcp_live, mcp_server, mcp_view
+    if scope["method"] not in ("GET", "HEAD"):
+        return await answer(405, headers={"allow": "GET, HEAD"})
+    st = await asyncio.to_thread(mcp_live.state, tok, Path(mcp_server.cfg()["root"]), base)
+    if b"json=1" in scope.get("query_string", b""):
+        return await answer(200 if st else 404, json.dumps(st or {}, ensure_ascii=False).encode())
+    nonce = secrets.token_urlsafe(16)
+    await answer(200 if st else 404, mcp_view.live_page(st, nonce) if st else mcp_view.gone_page(), {
+        "content-type": "text/html; charset=utf-8", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
+        "content-security-policy": f"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'nonce-{nonce}'; "
+                                   "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
+
+
+async def _file(tok: str, scope, send, answer) -> None:
+    """One file a tool made, for whoever has its link. A browser gets a page with a preview and the download button,
+    every other program the file. ?raw=1 shows pictures, PDF, sound and video in the browser; nothing else is ever sent
+    as something a browser would run (an .html is text on the page and a download otherwise)."""
+    from urllib.parse import parse_qs, quote
+
+    from . import mcp_files, mcp_view
+    method, p = scope["method"], mcp_files.linked(tok)
+    ask = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]}
+    query = parse_qs(scope.get("query_string", b"").decode("latin-1"))
+    browser = "text/html" in ask.get("accept", "") and not query
+    page = {"content-type": "text/html; charset=utf-8", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
+            "content-security-policy": "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; "
+                                       "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"}
+    if not p:
+        return await answer(404, mcp_view.gone_page() if browser else b"", page if browser else None)
+    if browser and method == "GET":
+        return await answer(200, await asyncio.to_thread(mcp_view.file_page, p, mcp_files._size(p.stat().st_size)), page)
+    if method not in ("GET", "HEAD"):
+        return await answer(405, headers={"allow": "GET, HEAD"})
+    if "page" in query:  # one page of a document, drawn (mcp_office.py)
+        from . import mcp_office
+        try:
+            kind, data = await asyncio.to_thread(mcp_office.leaf, p, int(query["page"][0]))
+        except Exception:  # noqa: BLE001 - no such page, or a file that cannot be read
+            return await answer(404)
+        return await answer(200, data, {"content-type": kind, "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff",
+                                        "content-security-policy": "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox",
+                                        **({"content-encoding": "gzip"} if kind.endswith("svg+xml") else {})})
+    try:
+        f = await asyncio.to_thread(p.open, "rb")
+    except OSError:
+        return await answer(404)
+    with f:
+        size = os.fstat(f.fileno()).st_size
+        shown = mcp_view.INLINE.get(p.suffix.lower()) if query.get("raw") else None
+        status, first, last = 200, 0, size - 1
+        if (r := re.fullmatch(r"bytes=(\d*)-(\d*)", ask.get("range", ""))) and (r[1] or r[2]) and size:
+            # phones play video only from a server that answers ranges
+            first = int(r[1]) if r[1] else max(0, size - int(r[2]))
+            last = min(int(r[2]), size - 1) if r[1] and r[2] else size - 1
+            if first > last:
+                return await answer(416, headers={"content-range": f"bytes */{size}"})
+            status = 206
+        head = {"content-type": shown or ("application/octet-stream" if p.suffix.lower() in (".html", ".htm", ".svg", ".xml")
+                                          else mimetypes.guess_type(p.name)[0] or "application/octet-stream"),
+                "content-length": str(last - first + 1), "accept-ranges": "bytes",
+                **({"content-range": f"bytes {first}-{last}/{size}"} if status == 206 else {}), "cache-control": "no-store", "x-content-type-options": "nosniff",
+                "referrer-policy": "no-referrer", "content-disposition": f"{'inline' if shown else 'attachment'}; filename*=UTF-8''{quote(p.name)}"}
+        await send({"type": "http.response.start", "status": status,
+                    "headers": [(k.encode(), v.encode("latin-1")) for k, v in head.items()]})
+        left = 0 if method == "HEAD" else last - first + 1
+        f.seek(first)
+        while left > 0 and (part := await asyncio.to_thread(f.read, min(left, 262144))):
+            left -= len(part)
+            await send({"type": "http.response.body", "body": part, "more_body": True})
+        await send({"type": "http.response.body", "body": b""})
 
 
 # --- start / stop --------------------------------------------------------------------------------------------------
@@ -180,7 +327,7 @@ async def _serve() -> None:
     S.port = sock.getsockname()[1]
     S.server = uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False, lifespan="off", ws="none",
                                              proxy_headers=False, limit_concurrency=64, timeout_keep_alive=30))
-    S.server.install_signal_handlers = lambda: None  # the main server owns Ctrl+C
+    S.server.capture_signals = contextlib.nullcontext  # the main server owns Ctrl+C (uvicorn took it for this one)
     S.task = asyncio.create_task(S.server.serve(sockets=[sock]))
 
 
@@ -197,6 +344,7 @@ async def start() -> None:
         exe = ngrok()
         if not exe:
             return _fail("missing")
+        await asyncio.to_thread(_leftovers)
         await _serve()
         await _tunnel(exe, S.run)
 
@@ -249,8 +397,10 @@ async def _read(proc, exe: str, run: int, tries: int, with_token: bool, own_logi
             up, tries = True, 0
             S.own_login = own_login
             c = conf()
-            S.base, S.state, S.changed = url, "checking", bool(c["last_base"] and c["last_base"] != url)
+            S.base, S.state, S.changed = url, "checking", bool(c["last_base"] and (c["last_base"], c["last_path"]) != (url, PATH))
             save_settings({"duet": {"token_ok": True}})
+            if not c["domain"] and fixed(url[8:]):  # this account gets its own address: kept for every later start
+                save_settings({"duet": {"domain": url[8:]}})
             S.watch += 1
             asyncio.create_task(_watch(run, S.watch, url))
     await proc.wait()
@@ -319,8 +469,8 @@ def _tell() -> None:
     from .config import ui_lang
     lang = ui_lang()
     text = S.news[0]["text"] if what.startswith("news:") else ui_text(lang, {
-        "outdated": "duet_outdated", "changed": "duet_changed"}.get(what, f"duet_err_{what}"), "Claude Duet needs your attention")
-    asyncio.create_task(notifier.send(ui_text(lang, "duet_title", "Claude Duet connection"), text))
+        "outdated": "duet_outdated", "changed": "duet_changed"}.get(what, f"duet_err_{what}"), "The internet address of AI IQ 300 needs your attention")
+    asyncio.create_task(notifier.send(ui_text(lang, "duet_title", "Internet address (ngrok)"), text, url="/#settings=mcp"))
 
 
 async def _news() -> None:
@@ -354,7 +504,7 @@ async def _news() -> None:
 async def _verify(live, base: str) -> str:
     """Claude's first steps over the public address, under Claude's name: "" when they pass, else why not."""
     import httpx
-    url, why = f"{base}/duet/{key()}/mcp", ""
+    url, why = f"{base}{PATH}/{key()}/mcp", ""
     head = {"User-Agent": "Claude-User", "X-AIIQ-Check": _CHECK, "Accept": "application/json, text/event-stream"}
     for wait in (0, 2, 4, 8, 15):
         await asyncio.sleep(wait)
@@ -401,8 +551,13 @@ async def stop() -> None:
 
 # --- settings ------------------------------------------------------------------------------------------------------
 def clean_domain(raw: str) -> str:
-    """'https://name.ngrok-free.app/' -> 'name.ngrok-free.app'; '' stays ''. ValueError for anything else."""
-    d = re.sub(r"^https?://", "", raw.strip().lower()).rstrip("/")
+    """'https://name.ngrok-free.app/' -> 'name.ngrok-free.app', also out of the whole command of ngrok's page
+    ("ngrok http --url=name.ngrok-free.app 80"); '' stays ''. ValueError for anything else."""
+    raw = raw.strip().lower()
+    m = re.search(r"[a-z0-9-]+\.ngrok(?:-free)?\.(?:app|dev|pizza|io)\b", raw)
+    d = m[0] if m else re.sub(r"^https?://", "", raw).rstrip("/")
+    if d and not fixed(d):
+        raise ValueError("duet_domain_temp")  # the address of one session, copied from this very panel
     if d and (len(d) > 253 or not DOMAIN_RX.fullmatch(d)):
         raise ValueError("duet_domain")
     return d
@@ -429,15 +584,24 @@ async def update(enabled: bool | None, access: str | None, domain: str | None, a
     save_settings({"duet": patch})
     now = conf()
     if not now["enabled"]:
+        _forget()
         await stop()
     elif not before["enabled"] or authtoken is not None or now["domain"] != before["domain"]:
         await start()
+
+
+def _forget() -> None:
+    """The user closed the connection or made a new address: nothing given out before works any more."""
+    from . import mcp_files, mcp_live
+    mcp_files.forget_links()
+    mcp_live.forget()
 
 
 async def renew_key() -> None:
     """The old address stops at once; Claude needs the new one."""
     set_secret(KEY, None)
     key()
+    _forget()
     S.seen.clear()
     if conf()["enabled"]:
         await start()
@@ -446,7 +610,7 @@ async def renew_key() -> None:
 def address_taken() -> None:
     """The user copied the address: from now on a different one counts as changed."""
     if S.base:
-        save_settings({"duet": {"last_base": S.base}})
+        save_settings({"duet": {"last_base": S.base, "last_path": PATH}})
         S.changed = False
 
 
@@ -474,6 +638,6 @@ def status() -> dict:
     return {"enabled": c["enabled"], "access": c["access"], "domain": c["domain"], "ngrok": bool(ngrok()),
             "token_saved": bool(get_secret(TOKEN)), "token_ok": c["token_ok"], "own_login": S.own_login,
             "state": S.state, "error": S.error,
-            "detail": S.detail, "base": S.base, "url": f"{S.base}/duet/{key()}/mcp" if S.base else "",
+            "detail": S.detail, "base": S.base, "fixed": fixed(S.base[8:]) if S.base else bool(c["domain"]), "url": f"{S.base}{PATH}/{key()}/mcp" if S.base else "",
             "changed": S.changed, "outdated": outdated(), "news": S.news, "seen": dict(S.seen), "calls": S.calls, "tools": len(mcp_server.tool_names(c["access"])),
             "root": mcp_server.cfg()["root"]}

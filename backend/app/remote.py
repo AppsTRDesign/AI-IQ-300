@@ -13,6 +13,7 @@ kept from sleeping (the screen may still turn off)."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import hmac
 import io
@@ -255,7 +256,7 @@ async def start(app) -> None:
     cfg = uvicorn.Config(RemoteApp(app), host="0.0.0.0", port=S.port, log_level="warning", ws_ping_interval=20.0,
                          ws_ping_timeout=60.0, timeout_keep_alive=30, lifespan="off", proxy_headers=False)
     S.server = uvicorn.Server(cfg)
-    S.server.install_signal_handlers = lambda: None  # the main server owns Ctrl+C
+    S.server.capture_signals = contextlib.nullcontext  # the main server owns Ctrl+C (uvicorn took it for this one)
     S.task = asyncio.create_task(S.server.serve())
     await asyncio.sleep(0.4)
     if S.task.done():  # the port is taken, or the firewall / OS refused

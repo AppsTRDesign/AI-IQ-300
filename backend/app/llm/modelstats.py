@@ -161,6 +161,13 @@ def flush() -> None:
             _save()
 
 
+def first_ms(model: str) -> int | None:
+    """The usual wait for this model's first token (None: never measured)."""
+    _file()
+    v = (_STATS.get(model) or {}).get("first_ms")
+    return int(v) if v else None
+
+
 def fail_rate(model: str) -> float:
     _file()
     s = _STATS.get(model) or {}

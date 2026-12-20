@@ -1,9 +1,10 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { api } from "../lib/api";
 import { liveFiles } from "../lib/changes";
 import { providerHint, stripActionEcho } from "../lib/errors";
 import { formatTokens } from "../lib/fileTypes";
-import { ArrowDown, Brain, Check, ListChecks, Copy, CornerDownRight, FileUp, Folder, Laptop, Loader2, MessageSquarePlus, MessageSquareText, RotateCw, ShieldAlert, Square, Trash2, Volume2, WifiOff } from "lucide-react";
+import { ArrowDown, Brain, Check, ListChecks, Copy, CornerDownRight, FileUp, Folder, Laptop, Loader2, MessageSquarePlus, MessageSquareText, RotateCw, ShieldAlert, Square, Trash2, Volume2, WifiOff, Hourglass, Zap } from "lucide-react";
 import TaskBoard from "./TaskBoard";
 import ChangesCard from "./ChangesCard";
 import { onSpeech, speak, speakingId, speechOpts, speechSupported, stopSpeech } from "../lib/speech";
@@ -156,12 +157,59 @@ function SteerMessage({ m }) {
 
 // Under an unfinished task: go on from its saved progress. Shown only when the server says there is one (Sorun 40).
 // A task that stopped at a limit says which one, and offers more budget or an end (Sorun 39).
+// Beside a model that does not answer (queued or broken on its provider's side): a model that answers right now, really asked
+// just before. While the task runs it goes on with that model; after it ended, the saved task is resumed with it.
+function FasterModel({ sid, than, className = "", go }) {
+  const t = useT();
+  const [alt, setAlt] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let on = true;
+    api.get(`/api/models/fast?than=${encodeURIComponent(than)}`).then((r) => on && setAlt(r.model ? r : {})).catch(() => on && setAlt({}));
+    return () => { on = false; };
+  }, [than]);
+  if (!alt?.model) return null;
+  const pick = async () => {
+    setBusy(true);
+    try {
+      await useStore.getState().selectModel(alt.model);
+      if (go) go(); else await api.post(`/api/sessions/${sid}/switch_model`, { model: alt.model });
+    } catch (e) { useStore.getState().notify(e.message, "error"); setBusy(false); }
+  };
+  return (
+    <button onClick={pick} disabled={busy} className={`inline-flex max-w-full items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/10 px-3 py-1.5 text-[13px] font-medium text-accent hover:bg-accent/15 disabled:opacity-60 ${className}`}>
+      {busy ? <Loader2 size={13} className="animate-spin" /> : <Zap size={13} />}
+      <span className="truncate">{t("fast_go_on", { model: alt.model.split("/").pop().replace(/^[^:]*:/, "") })}</span>
+      <span className="shrink-0 text-[11.5px] font-normal opacity-80">{(alt.ms / 1000).toFixed(1)} {t("unit_s")}</span>
+    </button>
+  );
+}
+
+// The request arrived, but the provider has put it in the queue of this model: said plainly, with a way out.
+function QueueNotice({ sid, step }) {
+  const t = useT();
+  const d = step.data || {};
+  return (
+    <div className="fade-in my-2 rounded-2xl border border-line bg-panel/60 px-3.5 py-2.5 text-[13px]">
+      <div className="flex items-center gap-2 font-medium"><Hourglass size={14} className="shrink-0 text-warn" />{t("queue_title", { s: d.seconds || d.idle })}</div>
+      <div className="mt-0.5 text-[12.5px] leading-snug text-muted">{t("queue_text", { model: String(d.model).split("/").pop() })}</div>
+      <FasterModel sid={sid} than={d.model} className="mt-2" />
+    </div>
+  );
+}
+
 function ResumeBar({ m }) {
   const t = useT();
   const b = m.meta?.budget;
   const go = (budgetAdd) => useStore.getState().send(t("continue_prompt"), { resume: true, budgetAdd });
   const cls = "inline-flex items-center gap-1.5 rounded-xl border border-line bg-elev px-3 py-1.5 text-[13px] font-medium hover:border-accent hover:text-accent";
-  if (!b) return <button onClick={() => go(0)} className={`mt-2 ${cls}`}><RotateCw size={13} /> {t("resume_task")}</button>;
+  const slow = ["model_down", "model_closed", "timeout", "overloaded", "stalled"].includes(m.meta?.errorCode) && m.meta?.model;
+  if (!b) return (
+    <div className="mt-2 flex flex-wrap gap-2">
+      {slow && <FasterModel than={m.meta.model} go={() => go(0)} />}
+      <button onClick={() => go(0)} className={cls}><RotateCw size={13} /> {t("resume_task")}</button>
+    </div>
+  );
   return (
     <div className="mt-2 rounded-xl border border-warn/30 bg-warn/5 px-3 py-2.5">
       <div className="text-[12.5px] text-muted">{b.text}</div>
@@ -362,7 +410,16 @@ function useFlash(root) {
     if (!flash || !root.current) return;
     const el = root.current.querySelector(`[data-mid="${CSS.escape(String(flash.messageId))}"]`);
     if (!el) return;
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    // a finished answer is read from its beginning; a quoted message is shown in the middle
+    const tall = flash.done && el.offsetHeight > root.current.clientHeight * 0.8;
+    el.scrollIntoView({ behavior: "smooth", block: tall ? "start" : "center" });
+    if (flash.done) {
+      el.classList.remove("flash-done");
+      void el.offsetWidth;
+      el.classList.add("flash-done");
+      const end = setTimeout(() => el.classList.remove("flash-done"), 6500);
+      return () => { clearTimeout(end); el.classList.remove("flash-done"); };
+    }
     const body = el.querySelector(".msg-body") || el;
     body.classList.remove("flash-msg");
     void body.offsetWidth;
@@ -514,6 +571,9 @@ function LiveRun({ sid }) {
   if (!live) return null;
   const run = shownText === live.text ? live : { ...live, text: shownText };
   const waiting = [...run.steps].reverse().find((x) => x.kind === "retry" && x.status === "running");
+  const lastStep = run.steps[run.steps.length - 1];
+  const queued = !run.error && !waiting && lastStep?.kind === "prepare" && lastStep.status === "running" && lastStep.data?.phase === "first"
+    && !lastStep.data.local && (lastStep.data.seconds || 0) >= 12 ? lastStep : null;
   const running = run.steps.some((x) => x.status === "running");
   // The latest note only while nothing newer happened: a model that wrote "Here is my plan:" once and then worked
   // for an hour through thinking + tool steps kept showing that first note as if it were what it was saying now.
@@ -544,6 +604,7 @@ function LiveRun({ sid }) {
       {asAnswer && <Markdown text={text} live />}
       {run.factory ? <FactoryBoard todos={run.todos} live /> : <TodoList todos={run.todos} live />}
       <LiveChanges steps={run.steps} />
+      {queued && <QueueNotice sid={sid} step={queued} />}
       {waiting && !run.error && <RetryNotice key={waiting.id} step={waiting} />}
       {/* Before the first step: show that the task started (later the live step line shows the activity; toggling
           this indicator between steps made the chat blink). */}

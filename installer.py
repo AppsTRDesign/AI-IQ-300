@@ -70,9 +70,10 @@ T = {
                     "Another Java on the system PATH comes first: {p}. The app uses JDK 21 inside itself."),
     "java_where": ("Java (JDK, taşınabilir; Windows uygulama listesinde görünmez): {p}",
                    "Java (JDK, portable; not in the Windows app list): {p}"),
-    "deps": ("Gerekli araçlar (Git, GitHub CLI, Node.js + npm)", "Required tools (Git, GitHub CLI, Node.js + npm)"),
+    "deps": ("Gerekli araçlar (Git, GitHub CLI, Node.js + npm)", "Required tools (Git, GitHub CLI, Node.js + npm)") if os.name == "nt" else
+            ("Gerekli araçlar (Git, GitHub CLI, Node.js + npm, bildirimler)", "Required tools (Git, GitHub CLI, Node.js + npm, notifications)"),
     "ffmpeg": ("ffmpeg (video ve ses)", "ffmpeg (video and audio)"),
-    "ngrok": ("ngrok (Claude Duet bağlantısı)", "ngrok (Claude Duet connection)"),
+    "ngrok": ("ngrok (MCP internet adresi)", "ngrok (MCP internet address)"),
     "tools": ("PHP ve eklentileri", "PHP and extensions"),
     "venv": ("Python sanal ortamı", "Python virtual environment"),
     "pip": ("Python paketleri", "Python packages"),
@@ -772,7 +773,11 @@ DEPS = {  # name: (command, version arguments, winget id, Homebrew formula, Linu
     "ffmpeg": ("ffmpeg", ["-version"], "Gyan.FFmpeg", "ffmpeg", "ffmpeg"),
     "ngrok": ("ngrok", ["version"], "Ngrok.Ngrok", "ngrok", "ngrok"),
 }
-REQUIRED = ("git", "gh", "node")
+if os.name != "nt":  # desktop notifications whose click opens the finished chat (backend/app/notifier.py)
+    DEPS["notify"] = ("terminal-notifier", ["-help"], "", "terminal-notifier", "") if sys.platform == "darwin" else \
+        ("notify-send", ["--version"], "", "", "libnotify-bin xdg-utils")  # the names of apt; others in _linux_install
+REQUIRED = ("git", "gh", "node") + (("notify",) if os.name != "nt" else ())
+NOTIFY_PKGS = {"dnf": "libnotify xdg-utils", "pacman": "libnotify xdg-utils", "zypper": "libnotify-tools xdg-utils"}
 
 
 def refresh_path() -> None:
@@ -815,6 +820,8 @@ def dep_version(name: str) -> str:
     except (OSError, subprocess.TimeoutExpired):
         return ""
     first = (out.strip().splitlines() or [""])[0].strip()
+    if name == "notify":  # no version worth showing; a click needs xdg-open on Linux
+        return cmd if sys.platform == "darwin" or shutil.which("xdg-open") else ""
     if name == "node":
         m = re.match(r"v(\d+)", first)
         if not m or int(m[1]) < 20 or not shutil.which("npm"):
@@ -826,6 +833,8 @@ def _linux_install(ui, pkgs: str) -> int:
     mgr = next((m for m in ("apt-get", "dnf", "pacman", "zypper") if shutil.which(m)), "")
     if not mgr:
         raise StepError(f"no package manager found - install: {pkgs}")
+    if pkgs == DEPS["notify"][4]:
+        pkgs = NOTIFY_PKGS.get(mgr, pkgs)
     argv = {"apt-get": ["apt-get", "install", "-y"], "dnf": ["dnf", "install", "-y"],
             "pacman": ["pacman", "-S", "--noconfirm"], "zypper": ["zypper", "--non-interactive", "install"]}[mgr]
     argv += pkgs.split()
@@ -867,7 +876,7 @@ def step_deps(ui) -> str:
 
 
 def step_ngrok(ui) -> str:
-    """The https address of the Claude Duet connection (Settings > MCP > AI IQ 300 MCP > Claude Duet). Only the
+    """The internet address of the MCP server (Settings > MCP > AI IQ 300 MCP > Internet address). Only the
     program: the user's ngrok account is entered in the app."""
     refresh_path()
     if not dep_version("ngrok"):

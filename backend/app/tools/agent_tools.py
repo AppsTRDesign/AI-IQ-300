@@ -8,6 +8,7 @@ import hashlib
 import json
 import re
 import shutil
+import uuid
 from pathlib import Path
 from .. import policy
 from ..config import LANG_DIR, load_settings
@@ -179,7 +180,7 @@ def mcp_files_home(ctx, server: str, out: str) -> str:
         try:
             dst = root / "mcp_media" / m.group(1)
             dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(Path(media, m.group(1)), dst)
+            shutil.move(Path(media, m.group(1)), dst)  # moved: a copy in data/ would outlive the chat
             # the working-folder path and the full one: asked for "the file's path", a model ran Resolve-Path and
             # read the bytes back to find it
             out = out.replace(m.group(0), f"mcp_media/{m.group(1)} in the working folder (full path: {dst.as_posix()})")
@@ -219,6 +220,15 @@ def mcp_files_home(ctx, server: str, out: str) -> str:
 async def mcp(ctx, args, body):
     from .. import mcp_client
     server, name = args.get("server", ""), args.get("tool", "")
+    if not body.strip() and not args.get("arguments"):
+        # {"action": "call", "server": .., "tool": .., "args": {...}}, as other programs write an MCP call: the same
+        # arguments under another name (unless the server's tool has an argument of that name). Measured 2026-12-20:
+        # it was answered with "nothing you sent arrived".
+        own = ((mcp_client.find_tool(server, name) or {}).get("inputSchema") or {}).get("properties") or {}
+        for k in ("args", "params", "parameters", "input"):
+            if k in args and k not in own and str(args[k]).strip().startswith("{"):
+                args = {x: v for x, v in args.items() if x != k and not (x == "action" and x not in own)} | {"arguments": args[k]}
+                break
     raw = unwrap_arg(body.strip() or args.get("arguments") or "{}")
     if (inner := re.match(r"<(tool|mcp)\b([^>]*)(?:>(.*?))?(?:</(?:tool|mcp)>)?\s*$", raw, re.S)):
         # Another tag written as the body (<mcp server="git" tool="git_log" arguments>{}, <tool name="run" argv=..>):
@@ -885,6 +895,15 @@ async def ask_one(ctx, task: str, model: str = "", need: str | None = None, avoi
     if not task:
         return ToolResult(False, "Empty task.")
     kind = kind or _NEED_KIND.get(need or "", "other")
+    if ctx.grant is not None:
+        # asked by an MCP program: the model works with that connection's tools instead of only answering (user,
+        # 2026-12-20: "why can the pool models use no tools at all?")
+        from ..agents.team import named as find_named, run_alone
+        mid, why = await find_named(model, ctx) if model.strip() else ("", "")
+        if why:
+            return ToolResult(False, f"{why}. Name another model or leave model empty to let the app choose.", {"model": ""})
+        return (await run_alone(ctx, [{"task": task, "model": mid, "only": bool(mid), "need": need, "kind": kind,
+                                       "avoid": avoid, "system": system}]))[0]
     tried: set[str] = {ctx.model} | set(avoid or ())
     named = ""
     if model.strip():  # the model the user / the caller named: that one, or why not
@@ -922,7 +941,8 @@ async def ask_one(ctx, task: str, model: str = "", need: str | None = None, avoi
             secs = round(_time.monotonic() - t0, 1)
             head = [mid] + ([f"{meter.get('input', 0):,} in / {meter.get('output', 0):,} out tokens"] if meter else []) \
                 + [f"{secs} s"]
-            return ToolResult(True, clip(f"[{' · '.join(head)}]\n{text.strip()}"),
+            # 6,000 characters cut the middle out of a delegated report (2026-12-20)
+            return ToolResult(True, clip(f"[{' · '.join(head)}]\n{text.strip()}", 20_000),
                               {"model": mid, "need": need, "input": int(meter.get("input") or 0),
                                "output": int(meter.get("output") or 0), "secs": secs})
     return ToolResult(False, "The other models failed or returned nothing. Do this part yourself.", {"model": ""})
@@ -1042,15 +1062,50 @@ async def external_agent(ctx, args, body):
     lang_line = f"\n\nAnswer in {_lang_name(ctx.lang)}. Be concise: what you found or changed, with file paths."
     out_dir = (ctx.session_dir or ctx.root / ".aiiq") / "agents"
     out_dir.mkdir(parents=True, exist_ok=True)
-    out_file = str(out_dir / f"{agent}_{int(_time.time() * 1000)}.txt")
+    out_file = str(out_dir / f"{agent}_{int(_time.time() * 1000)}_{uuid.uuid4().hex[:6]}.txt")
     # JSON output (2026-12-15): the answer plus the run's token usage; the Processes panel shows the readable part
+    bridge, env = None, ext.child_env(agent)
+    if ctx.grant is not None:  # an MCP program's call: the agent also gets that connection's tools (browser, documents...)
+        # its own tools stay on beside them (user decision 2026-12-20); a connection that may only read: in their read mode
+        reads = "write_file" not in ctx.grant
+        write = write and not reads
+        from .. import agent_bridge
+        from ..agents.team import _run_tool
+
+        async def lend(name: str, arguments: dict) -> tuple[bool, str]:
+            got = await _run_tool(ctx, name, arguments)
+            return got.ok, clip(got.output, 60_000)
+
+        async def refuse(_tool: str, _data: dict) -> tuple[bool, str]:
+            return False, "Not allowed at this connection's access level; use the aiiq tools."
+        bridge = await agent_bridge.Bridge(lend, refuse, sorted(ctx.grant - {"external_agent"})).start()
+        await _CLI_REGISTRY[agent].prepare(ext.find(agent), bridge, env)
+        task += ("\n\nBesides your own tools, the 'aiiq' MCP server gives you the tools of AI IQ 300 ("
+                 + ("reading and searching files, web research" if reads else "web research, a browser, documents, images, files")
+                 + "): use them where your own tools are missing or not allowed. Research the web with web_search, research and "
+                 "fetch_url (they work in the background), not with a browser window."
+                 + (" This run may only read: change no file and give the result as your answer." if reads else ""))
     argv = ext.build(agent, task + lang_line, str(cwd), write, str(args.get("model") or ""), "", out_file,
-                     structured=True)
+                     structured=True, bridge=bridge)
     label = f"{ext.NAMES[agent]} ({'write' if write else 'read'}): {task[:120]}"
     acc: dict = {}
     adapter = _CLI_REGISTRY[agent]
     t0 = _time.monotonic()
     progress = args.get("_progress") if callable(args.get("_progress")) else None  # the team tool's card (not the model's)
+    if progress is None and ctx.grant is not None and ctx.live and ctx.step_id:  # asked over MCP: the live card shows its steps
+        card = {"title": "", "model": ext.NAMES[agent], "state": "running", "steps": 0, "last": ""}
+        ctx.live("team", "", "running", {"members": [card]}, ctx.step_id)
+        from ..agents.team import _reporter
+        tell = _reporter(ctx, card)
+        ctx.web_fn = _reporter(ctx, card, trail=False)
+
+        def progress(line: str, _acc: dict) -> None:
+            for one in line.strip().splitlines():
+                if one.startswith(("$ ", "~ ", "search: ", "tool: ")):
+                    card["steps"] += 1
+                    card["last"] = one.removeprefix("tool: ").replace(str(ctx.root), "").replace(" \\", " ")[:120]
+                    if tell:
+                        tell("", {}, line=card["last"])
 
     def line_fn(line):
         shown = adapter.sub_line(line, acc)
@@ -1060,12 +1115,19 @@ async def external_agent(ctx, args, body):
             except Exception:  # noqa: BLE001 - a card update never stops the agent
                 pass
         return shown
-    info = await manager.start(argv, str(cwd), ext.child_env(agent), owner=ctx.owner or "user", background=True,
+    info = await manager.start(argv, str(cwd), env, owner=ctx.owner or "user", background=True,
                                label=label, line_fn=line_fn)
     model = str(args.get("model") or (ext._cfg().get(agent) or {}).get("model") or "default")
     info.__dict__["result_fn"] = lambda: (_sub_head(agent, model, info, acc, _time.monotonic() - t0) + "\n"
                                           + ext.result_text(agent, info, out_file, acc)[-5800:])
     info.lifetime = "session"
+    if bridge:
+        async def close_bridge():
+            await info.done.wait()
+            await bridge.stop()
+        closing = asyncio.create_task(close_bridge())
+        _SUB_TASKS.add(closing)
+        closing.add_done_callback(_SUB_TASKS.discard)
     if write:
         info.__dict__["agent_write"] = str(cwd)
     task_ = asyncio.create_task(_sub_account(ctx, agent, model, info, acc, t0))
@@ -1073,6 +1135,8 @@ async def external_agent(ctx, args, body):
     task_.add_done_callback(_SUB_TASKS.discard)
     if str(args.get("wait", "true")).lower() in ("false", "0", "no"):
         info.job, info.notify = True, True
+        if fn := getattr(ctx, "job_fn", None):
+            fn(info)
         manager._emit(info, "state", state=info.state, background=True, job=True)
         return ToolResult(True, f"{ext.NAMES[agent]} started in the background (process_id={info.id}, model {model}). "
                                 "Go on with your own work; its answer reaches you when it ends. Wait for it with "
@@ -1098,7 +1162,7 @@ async def external_agent(ctx, args, body):
             **({"usage": u} if (u := _sub_usage(agent, acc)) else {})}
     if not ok:
         return ToolResult(False, clip(f"{head} failed.\n{(acc.get('error') or text)[-3000:]}"), data)
-    return ToolResult(True, clip(f"{head}\n{text}"), data)
+    return ToolResult(True, clip(f"{head}\n{text}", 20_000 if ctx.grant is None else 400_000), data)
 
 
 @tool("remember", '<tool name="remember" name="short title" type="user|feedback|project|reference" description="one line">the note</tool>',

@@ -17,7 +17,7 @@ import tomllib
 import uuid
 from pathlib import Path
 
-from .base import CliAgent, quiet_exit
+from .base import CliAgent, _remove, quiet_exit
 
 
 def _not_ourselves() -> list[str]:
@@ -92,6 +92,9 @@ def codex_quota() -> dict:
 
 
 class Codex(CliAgent):
+    def forget_session(self, sid: str) -> int:
+        return _remove([p for d in ("sessions", "archived_sessions") for p in (codex_home() / d).rglob(f"rollout-*{sid}.jsonl")])
+
     id, name, pid = "codex", "Codex CLI", "codex-cli"
     aliases = ("openai", "codex-cli")
     named = r"codex"
@@ -112,7 +115,8 @@ class Codex(CliAgent):
         row["efforts"] = sorted({e for m in row["models"] for e in m["efforts"]},
                                 key=lambda e: order.index(e) if e in order else 99)
 
-    def sub_argv(self, path, prompt, cwd, write, model, effort, out_file, structured=False):
+    def sub_argv(self, path, prompt, cwd, write, model, effort, out_file, structured=False, bridge=None):
+        from .. import agent_bridge
         argv = [path, "exec"] + (["--json"] if structured else []) + ["--skip-git-repo-check", "--ephemeral", "--color", "never",
                 "-s", "workspace-write" if write else "read-only", "-C", cwd]
         if out_file:
@@ -121,7 +125,7 @@ class Codex(CliAgent):
             argv += ["-m", model]
         if effort:
             argv += ["-c", f'model_reasoning_effort="{effort}"']
-        return argv + _not_ourselves() + [prompt]
+        return argv + _not_ourselves() + (agent_bridge.codex_config(bridge) if bridge else []) + [prompt]
 
     def sub_line(self, line, acc):
         # exec --json: thread.started, item.started / item.completed (agent_message, command_execution, file_change,

@@ -18,6 +18,11 @@
   let showLog = false;
   let pollTimer = 0;
   let lost = 0;
+  let checks = { version: "", done: {} }; // the computer check while /api/state is being worked out
+  let bootErr = "";
+  let closed = false;
+  let shownPage = ""; // the page #body holds: the same page is updated in place, another one is drawn anew
+  const openGroups = {}; // groups the user opened or closed: a tick elsewhere must not undo it
   let hint = ""; // what a tick also chose or dropped (its dependencies / dependents), shown above the list
 
   const PAGES = MANAGE ? ["features", "summary", "install", "finish"] : ["welcome", "required", "features", "summary", "install", "finish"];
@@ -41,7 +46,7 @@
     const opt = { headers: { "X-Token": TOKEN } };
     if (body !== undefined) Object.assign(opt, { method: "POST", body: JSON.stringify(body), headers: { "X-Token": TOKEN, "Content-Type": "application/json" } });
     const r = await fetch(path, opt);
-    if (!r.ok) throw new Error(`${r.status}`);
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `${r.status}`);
     return r.json();
   }
 
@@ -110,12 +115,26 @@
       <div class="alert ${S.offline ? "warn" : "info"}">${esc(S.offline ? t("net_off") : t("net_ok"))}</div>`;
   }
 
+  // the checks as they end: the first page is complete from the start, only these lines change
+  function checkCard() {
+    const row = (id, label, show) => {
+      const has = id in checks.done;
+      const v = checks.done[id];
+      const off = id === "net" && has && !v;
+      return `<div class="check"><span class="mark ${off ? "off" : ""}">${has ? (off ? "!" : "✓") : '<span class="spin"></span>'}</span>
+        <span class="name">${esc(label)}</span><span class="val">${has ? esc(show(v)) : ""}</span></div>`;
+    };
+    return `<div class="card"><h3>${esc(t("loading"))}</h3>${row("deps", t("step_required"), (v) => v)}${row("modules", t("chk_modules"), () => "")}
+      ${row("gpu", t("sys_gpu"), (v) => (v ? `${nf().format(v)} GB` : t("sys_gpu_none")))}${row("net", t("chk_net"), (v) => (v ? "" : t("net_off")))}</div>`;
+  }
+  const bootCard = () => (S ? sysCard() : bootErr ? `<div class="alert bad">${esc(t("chk_fail"))}<div class="ltr" style="margin-top:4px;font-size:12px">${esc(bootErr)}</div></div>` : checkCard());
+
   const views = {
     welcome() {
       return `<div class="card hero"><img src="/logo.svg" alt=""><div><h3 style="margin:0 0 4px;font-size:17px">${esc(t("title"))}</h3>
         <div style="color:var(--muted)">${esc(t("subtitle"))}</div></div></div>
         <div class="card"><ul class="bullets"><li>${esc(t("welcome_b1"))}</li><li>${esc(t("welcome_b2"))}</li><li>${esc(t("welcome_b3"))}</li></ul></div>
-        ${sysCard()}`;
+        ${bootCard()}`;
     },
     required() {
       const icon = { python: "Py", git: "Git", gh: "GH", node: "JS" };
@@ -153,13 +172,14 @@
             <div class="size">${have || !it.mb ? "—" : size(it.mb)}</div></label>`;
         }).join("");
         const count = g.items.filter((it) => chosen.has(it.id) || it.locked).length;
-        const open = g.id !== "core" && (!isTts || MANAGE || count > 0);
-        return `<details class="group" ${open ? "open" : ""}><summary><span>${esc(t("g_" + g.id))} <span class="badge">${count}/${g.items.length}</span></span><span class="chev">›</span></summary>
+        const open = openGroups[g.id] ?? (g.id !== "core" && (!isTts || MANAGE || count > 0));
+        return `<details class="group" data-group="${g.id}" ${open ? "open" : ""}><summary><span>${esc(t("g_" + g.id))} <span class="badge">${count}/${g.items.length}</span></span><span class="chev">›</span></summary>
           <div class="items">${rows}</div>${isTts ? `<div class="note">${esc(t("packs_note"))}</div>` : ""}</details>`;
       }).join("");
-      const top = hint ? `<div class="alert info">${esc(hint)}</div>` : "";
-      const help = `<div class="note" style="margin:0 0 12px">${esc(t(MANAGE ? "manage_help" : "install_help"))}</div>`;
-      return presets + help + top + groups;
+      // at the bottom edge of the list: above it, every tick would push the rows away from under the pointer
+      const note = hint ? `<div class="alert info hint">${esc(hint)}</div>` : "";
+      const help = `<div class="note" style="padding:0;margin:0 0 14px">${esc(t(MANAGE ? "manage_help" : "install_help"))}</div>`;
+      return presets + help + groups + note;
     },
     summary() {
       const list = pending();
@@ -171,7 +191,7 @@
       const rows = list.map((it) => `<div class="row"><div class="ico">+</div><div class="txt"><div class="t">${esc(title(it))}</div><div class="d">${esc(desc(it))}</div></div><div class="right">${it.mb ? size(it.mb) : "—"}</div></div>`).join("");
       const gone = removals();
       const rmRows = gone.map((it) => `<div class="row"><div class="ico" style="color:var(--bad)">−</div><div class="txt"><div class="t">${esc(title(it))}</div><div class="d">${esc(desc(it))}</div></div></div>`).join("");
-      return `<div class="grid2" style="margin-bottom:14px">
+      return `<div class="grid3" style="margin-bottom:14px">
           <div class="card" style="margin:0"><div class="k" style="color:var(--muted);font-size:12px">${esc(t("sum_download"))}</div><div style="font-size:22px;font-weight:700">${size(mb)}</div></div>
           <div class="card" style="margin:0"><div style="color:var(--muted);font-size:12px">${esc(t("sum_time"))}</div><div style="font-size:22px;font-weight:700">${esc(t("approx"))} ${clock(minutes * 60)}</div></div>
           <div class="card" style="margin:0"><div style="color:var(--muted);font-size:12px">${esc(t("sum_disk"))}</div><div style="font-size:22px;font-weight:700">${esc(nf().format(needGb))} GB</div></div></div>
@@ -219,28 +239,57 @@
       const p = prog || {};
       const ok = p.state === "done";
       const warns = (p.steps || []).filter((s) => s.state === "warn" || s.state === "fail");
-      const head = ok && !warns.length ? "fin_p_ok" : ok ? "fin_p_warn" : "fin_p_fail";
+      const head = ok && !warns.length ? (MANAGE ? "fin_p_managed" : "fin_p_ok") : ok ? "fin_p_warn" : "fin_p_fail";
       const issues = warns.map((s) => `<div class="row"><div class="ico" style="color:var(--${s.state === "fail" ? "bad" : "warn"})">${s.state === "fail" ? "×" : "!"}</div>
         <div class="txt"><div class="t">${esc(s.key.startsWith("rm:") ? t("s.rm", { x: title(byId(s.key.slice(3)) || { id: s.key.slice(3) }) }) : s.key.startsWith("agent.") ? title(byId(s.key) || { id: s.key }) : t("s." + s.key))}</div><div class="d ltr">${esc(s.note)}</div></div></div>`).join("");
       return `<div class="alert ${ok && !warns.length ? "info" : ok ? "warn" : "bad"}">${esc(t(head))}</div>
         ${issues ? `<div class="card">${issues}</div>` : ""}
-        <div class="card"><h3>${esc(t("guide_h"))}</h3><ol class="bullets">${[1, 2, 3, 4, 5].map((i) => `<li>${esc(t("guide_" + i))}</li>`).join("")}</ol></div>
+        ${MANAGE || !ok ? "" : `<div class="card"><h3>${esc(t("guide_h"))}</h3><ol class="bullets">${[1, 2, 3, 4, 5].map((i) => `<li>${esc(t("guide_" + i))}</li>`).join("")}</ol></div>`}
         ${p.log_file ? `<div class="card"><div class="kv"><span>${esc(t("log_file"))}</span><span class="ltr">${esc(p.log_file)}</span></div>
           <button class="btn small" type="button" id="open-log" style="margin-top:8px">${esc(t("open_log"))}</button></div>` : ""}`;
     },
   };
 
   // ------------------------------------------------------------------ render
+  // Brings the nodes on the page to the new HTML without replacing them. The install page is drawn every 0.8 s: with
+  // innerHTML the moving bars and spinners started over each time, the log jumped to its top, and a tick lost the focus.
+  function morph(from, to) {
+    const a = [...from.childNodes], b = [...to.childNodes];
+    b.forEach((n, i) => {
+      const o = a[i];
+      if (!o) return from.appendChild(n);
+      if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) return o.replaceWith(n);
+      if (o.nodeType !== 1) { if (o.data !== n.data) o.data = n.data; return undefined; }
+      [...o.attributes].forEach((x) => { if (!n.hasAttribute(x.name)) o.removeAttribute(x.name); });
+      [...n.attributes].forEach((x) => { if (o.getAttribute(x.name) !== x.value) o.setAttribute(x.name, x.value); });
+      if (o.nodeName === "INPUT") o.checked = n.checked;
+      return morph(o, n);
+    });
+    a.slice(b.length).forEach((n) => n.remove());
+  }
+
+  function paint(name, html) {
+    const body = $("body");
+    if (shownPage !== name) {
+      body.innerHTML = html;
+      body.scrollTop = 0;
+      shownPage = name;
+      return;
+    }
+    const tpl = document.createElement("template");
+    tpl.innerHTML = html;
+    morph(body, tpl.content);
+  }
+
   function render() {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
     document.title = MANAGE ? `AI IQ 300 · ${t("manage_h")}` : t("title");
     $("lang-label").textContent = t("language");
-    $("loading") && ($("loading").textContent = t("loading"));
-    $("ver").textContent = S && S.version ? `v${S.version}${MANAGE ? " · " + t("manage_h") : ""}` : "";
+    const version = S ? S.version : checks.version;
+    $("ver").textContent = version ? `v${version}${MANAGE ? " · " + t("manage_h") : ""}` : "";
     const name = PAGES[page];
     $("steps").innerHTML = PAGES.map((k, i) => `<li class="${i < page ? "done" : i === page ? "cur" : ""}"><span class="dot">${i < page ? "✓" : i + 1}</span>${esc(t(PAGE_KEY[k]))}</li>`).join("");
-    if (!S) return;
     const heads = {
       welcome: ["welcome_h", "welcome_p"], required: ["req_h", "req_p"], features: MANAGE ? ["manage_h", "manage_p"] : ["feat_h", "feat_p"],
       summary: ["sum_h", "sum_p"], install: ["inst_h", "inst_p"],
@@ -249,32 +298,58 @@
     $("kicker").textContent = `${page + 1} / ${PAGES.length} · ${t(PAGE_KEY[name])}`;
     $("h").textContent = t(heads[name][0]);
     $("p").textContent = heads[name][1] ? t(heads[name][1]) : "";
-    const scroll = $("body").scrollTop;
     const logEl = $("log");
     const logAtEnd = logEl ? logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 8 : true;
-    $("body").innerHTML = views[name]();
-    $("body").scrollTop = scroll;
+    paint(name, S || name === "welcome" ? views[name]() : bootCard());
     const nl = $("log");
     if (nl && logAtEnd) nl.scrollTop = nl.scrollHeight;
     const back = $("back"), next = $("next");
     back.textContent = t("back");
-    back.style.visibility = page > 0 && !["install", "finish"].includes(name) ? "visible" : "hidden";
-    next.disabled = false;
+    const failed = name === "finish" && !!prog && prog.state === "failed";
+    back.style.visibility = failed || (page > 0 && !["install", "finish"].includes(name)) ? "visible" : "hidden";
+    back.disabled = closed;
+    next.disabled = closed;
+    if (closed) { $("foot-note").textContent = t("closed_note"); return; }
+    if (!S) { // checking (or the check failed): real labels from the first moment, the step opens when it is done
+      next.textContent = t(bootErr ? "retry" : "next");
+      next.disabled = !bootErr;
+      $("foot-note").textContent = bootErr ? "" : t("loading");
+      return;
+    }
+    if (failed) back.textContent = t("close");
     if (name === "summary") next.textContent = !pending().length && removals().length ? t("apply") : t("install");
     else if (name === "install") { next.textContent = t("next"); next.disabled = !prog || prog.state === "running"; }
-    else if (name === "finish") next.textContent = prog && prog.state === "done" ? t("launch") : t("close");
+    else if (name === "finish") next.textContent = failed ? t("retry") : MANAGE ? t("close") : t("launch");
     else next.textContent = t("next");
-    $("foot-note").textContent = name === "install" && prog && prog.state === "running" ? t("keep_open") : name === "features" ? `${t("sum_download")}: ${size(pending().reduce((a, it) => a + (it.mb || 0), 0))}${removals().length ? ` · ${t("sum_remove")}: ${removals().length}` : ""}` : "";
-    bindBody();
+    $("foot-note").textContent = name === "install" && lost > 5 ? t("conn_lost") : name === "install" && prog && prog.state === "running" ? t("keep_open") : name === "features" ? `${t("sum_download")}: ${size(pending().reduce((a, it) => a + (it.mb || 0), 0))}${removals().length ? ` · ${t("sum_remove")}: ${removals().length}` : ""}` : "";
   }
 
-  function bindBody() {
-    document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => { applyPreset(b.dataset.preset); render(); }));
-    document.querySelectorAll("input[data-mod]").forEach((c) => c.addEventListener("change", () => { toggle(c.dataset.mod, c.checked); render(); }));
-    const tl = $("toggle-log");
-    if (tl) tl.addEventListener("click", () => { showLog = !showLog; render(); });
-    const ol = $("open-log");
-    if (ol) ol.addEventListener("click", () => api("/api/open-log", {}).catch(() => {}));
+  $("body").addEventListener("click", (e) => {
+    const preBtn = e.target.closest("[data-preset]");
+    if (preBtn) { applyPreset(preBtn.dataset.preset); render(); }
+    else if (e.target.closest("#toggle-log")) { showLog = !showLog; render(); }
+    else if (e.target.closest("#open-log")) api("/api/open-log", {}).catch(() => {});
+    const sum = e.target.closest("summary");
+    if (sum) openGroups[sum.parentNode.dataset.group] = !sum.parentNode.open; // the click turns it right after this
+  });
+  $("body").addEventListener("change", (e) => {
+    if (e.target.dataset.mod) { toggle(e.target.dataset.mod, e.target.checked); render(); }
+  });
+
+  // a question in the wizard's own look and language (window.confirm says "127.0.0.1:53211 says" with the browser's buttons)
+  function ask(text, list, yes) {
+    return new Promise((done) => {
+      const d = $("ask");
+      $("ask-text").textContent = text;
+      $("ask-list").innerHTML = list.map((x) => `<span class="badge">${esc(x)}</span>`).join("");
+      $("ask-yes").textContent = yes;
+      $("ask-no").textContent = t("back");
+      let answer = false;
+      $("ask-yes").onclick = () => { answer = true; d.close(); };
+      $("ask-no").onclick = () => d.close();
+      d.onclose = () => done(answer); // Esc too
+      d.showModal();
+    });
   }
 
   async function poll() {
@@ -284,7 +359,6 @@
       lost = 0;
     } catch {
       lost += 1;
-      if (lost > 5) { $("foot-note").textContent = t("conn_lost"); }
     }
     if (prog && (prog.state === "done" || prog.state === "failed")) {
       page = PAGES.indexOf("finish");
@@ -295,34 +369,57 @@
     pollTimer = setTimeout(poll, 800);
   }
 
+  async function startInstall() {
+    const next = $("next");
+    $("back").disabled = next.disabled = true;
+    next.innerHTML = `<span class="spin"></span>${esc(next.textContent)}`;
+    try {
+      await api("/api/install", { modules: [...chosen], remove: removals().map((it) => it.id), profile: preset || S.profile, lang: lang === "tr" ? "tr" : "en" });
+    } catch {
+      render();
+      $("foot-note").textContent = t("start_fail");
+      return;
+    }
+    prog = null;
+    page = PAGES.indexOf("install");
+    render();
+    poll();
+  }
+
+  async function shut() {
+    await api("/api/close", {}).catch(() => {});
+    closed = true;
+    clearInterval(pinger);
+    window.close();
+    render(); // a browser tab the wizard may not close itself: say that it can be closed
+  }
+
   $("next").addEventListener("click", async () => {
     const name = PAGES[page];
+    if (!S) { check(); return; }
     if (name === "summary") {
       const admin = pending().filter((it) => S.admin_needed.includes(it.id));
-      if (admin.length && !window.confirm(`${t("sum_admin")}\n\n${admin.map(title).join(", ")}`)) return;
+      if (admin.length && !(await ask(t("sum_admin"), admin.map(title), t("install")))) return;
       const gone = removals();
-      if (gone.length && !window.confirm(`${t("rm_confirm")}\n\n${gone.map(title).join(", ")}`)) return;
-      $("next").disabled = true;
-      try {
-        await api("/api/install", { modules: [...chosen], remove: gone.map((it) => it.id), profile: preset || S.profile, lang: lang === "tr" ? "tr" : "en" });
-      } catch { $("next").disabled = false; return; }
-      page += 1;
-      render();
-      poll();
+      if (gone.length && !(await ask(t("rm_confirm"), gone.map(title), t("apply")))) return;
+      startInstall();
       return;
     }
     if (name === "finish") {
-      if (prog && prog.state === "done") await api("/api/launch", {}).catch(() => {});
-      await api("/api/close", {}).catch(() => {});
-      window.close();
+      if (!prog || prog.state !== "done") { startInstall(); return; } // "try again": the finished steps are skipped
+      if (!MANAGE) await api("/api/launch", {}).catch(() => {}); // the module manager is opened by the running app
+      shut();
       return;
     }
-    if (page < PAGES.length - 1) { page += 1; render(); $("body").scrollTop = 0; }
+    if (page < PAGES.length - 1) { page += 1; hint = ""; render(); }
   });
-  $("back").addEventListener("click", () => { if (page > 0) { page -= 1; render(); } });
+  $("back").addEventListener("click", () => {
+    if (PAGES[page] === "finish") shut();
+    else if (page > 0) { page -= 1; hint = ""; render(); }
+  });
   $("lang").addEventListener("change", (e) => { lang = e.target.value; try { localStorage.setItem("aiiq_setup_lang", lang); } catch { /* private mode */ } render(); });
   window.addEventListener("beforeunload", (e) => { if (prog && prog.state === "running") { e.preventDefault(); e.returnValue = ""; } });
-  setInterval(() => api("/api/ping").catch(() => {}), 3000);
+  const pinger = setInterval(() => api("/api/ping").catch(() => {}), 3000);
 
   async function boot() {
     I18N = await (await fetch("/i18n.json")).json();
@@ -331,8 +428,26 @@
     const nav = (navigator.language || "en").slice(0, 2).toLowerCase();
     lang = [params.get("lang"), saved, nav].find((x) => LANGS.includes(x)) || "en";
     $("lang").innerHTML = LANGS.map((l) => `<option value="${l}" ${l === lang ? "selected" : ""}>${esc(I18N._names[l])}</option>`).join("");
+    await check();
+  }
+
+  async function check() {
+    bootErr = "";
+    checks.done = {};
     render();
-    S = await api("/api/state");
+    const watch = setInterval(async () => {
+      const c = await api("/api/checks").catch(() => null);
+      if (c && !S && !bootErr) { checks = c; render(); }
+    }, 250);
+    try {
+      S = await api("/api/state");
+    } catch (e) {
+      bootErr = String(e.message || e);
+      render();
+      return;
+    } finally {
+      clearInterval(watch);
+    }
     hint = "";
     if (MANAGE) chosen = new Set([...S.installed, "core", "deps"]);
     else applyPreset(S.profile_order.includes(S.profile) ? S.profile : "ultimate");

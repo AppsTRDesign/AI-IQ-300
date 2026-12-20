@@ -386,6 +386,7 @@ def test_family_table_2026_12():
 # --- 25a / 25h: every family dialect reaches the same call (a fixture per dialect) --------------------------------------
 
 DIALECTS = {
+    "inkling": '<|content_invoke_tool_json|>{"name":"run", "args":{"shell":"cmd"}}<|end_message|>',
     "qwen_xml": "<tool_call>\n<function=run>\n<parameter=shell>\ncmd\n</parameter>\n</function>\n</tool_call>",
     "hermes": '<tool_call>{"name": "run", "arguments": {"shell": "cmd"}}</tool_call>',
     "glm": "<tool_call>run<arg_key>shell</arg_key><arg_value>cmd</arg_value></tool_call>",

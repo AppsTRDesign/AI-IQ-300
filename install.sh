@@ -84,6 +84,8 @@ probe() {
     python) find_python && "$PY" -V ;;
     node) node_ready && echo "$(node -v) / npm $(npm -v)" ;;
     ffmpeg) ffmpeg -version ;;
+    notify) if [[ $(uname) == Darwin ]]; then command -v terminal-notifier
+      else command -v notify-send && command -v xdg-open; fi ;;
     *) "$1" --version ;;
   esac
 }
@@ -92,6 +94,11 @@ install_required() {
     python) install_python ;;
     node) install_node ;;
     ffmpeg) if [[ $pm == dnf ]]; then packages ffmpeg-free; else packages ffmpeg; fi ;;
+    notify) case "$pm" in  # desktop notifications that open the finished chat
+        brew) packages terminal-notifier ;;
+        apt-get) packages libnotify-bin xdg-utils ;;
+        *) packages libnotify xdg-utils ;;
+      esac ;;
     *) packages "$1" ;;
   esac
 }
@@ -100,7 +107,7 @@ if [[ $mode == install && ${AIIQ_CONSOLE:-0} != 1 && -z ${AIIQ_MODULES:-} && -z 
     [[ $(uname) == Darwin || -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
   wizard=1  # the wizard installs node / git / gh / ffmpeg itself, with real progress
 fi
-tools="python node ffmpeg git gh"
+tools="python node ffmpeg git gh notify"
 (( wizard )) && tools="python"
 failed=""
 for tool in $tools; do
@@ -108,7 +115,7 @@ for tool in $tools; do
     started=$SECONDS
     case "$tool" in
       python) estimate=90 ;; node) estimate=75 ;; ffmpeg) estimate=120 ;;
-      git) estimate=80 ;; gh) estimate=40 ;;
+      git) estimate=80 ;; gh) estimate=40 ;; notify) estimate=15 ;;
     esac
     echo "[+] $tool  |  $pm  |  ETA ~$estimate s"
     install_required "$tool" || echo "[!] $tool / package manager"
@@ -123,7 +130,7 @@ for tool in $tools; do
   fi
 done
 if [[ -n $failed ]]; then
-  echo "[X] Eksik veya uyumsuz / Missing or incompatible:$failed (Python 3.12 + venv, Node 20+ + npm, FFmpeg, Git, gh)"
+  echo "[X] Eksik veya uyumsuz / Missing or incompatible:$failed (Python 3.12 + venv, Node 20+ + npm, FFmpeg, Git, gh, notify-send / terminal-notifier)"
   exit 1
 fi
 [[ $mode == install ]] || exit 0

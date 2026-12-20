@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import sys
+import uuid
 from dataclasses import dataclass, field
 
 
@@ -473,7 +474,7 @@ def _save_media(sid: str, data: str, mime: str, uri: str) -> str:
         folder.mkdir(parents=True, exist_ok=True)
         for old in sorted(folder.iterdir(), key=lambda p: p.stat().st_mtime)[:-200]:  # keep the newest 200
             old.unlink(missing_ok=True)
-        name = re.sub(r"[^\w-]", "_", sid)[:32] + f"-{int(time.time() * 1000)}.{ext}"
+        name = re.sub(r"[^\w-]", "_", sid)[:32] + f"-{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}.{ext}"
         (folder / name).write_bytes(raw)
     except OSError as e:
         return f"[{mime or 'binary'} content, {len(raw)} bytes, not saved: {e}]"

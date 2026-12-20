@@ -34,20 +34,24 @@ https://github.com/user-attachments/assets/432c7c36-d5d4-4584-b428-7778c1c38847
 
 AI IQ 300 runs on your own computer behind a clean chat. Give it a goal and it plans, writes and edits files, runs commands, tests the result in a real browser and reports back. Its tools, its model pool and the coding agents you already pay for (Codex, Claude Code, Antigravity) are one MCP address away for every other AI program on the computer, so Codex or Claude can hand parts of a job to a team of models and get their work checked.
 
-### 🆕 What's new in v1.5.3
+### 🆕 What's new in v1.5.4
 
-**Claude Duet can now work on your computer.** Connect it in five steps in Settings > MCP > AI IQ 300 MCP > Claude Duet, and Duet uses your files, commands, browser, model pool and coding agents through AI IQ 300.
+**Watch the work while it happens.** Ask for a job in VS Code, Claude, Claude Duet or Cursor and a live card opens right in that chat: every step, what each model is doing now, the pages it read and the files it made. Below, VS Code asked Nemotron through AI IQ 300, with the card open beside the chat.
 
-<p align="center"><img src="screenshots/en-63-claude-duet.png" alt="Claude Duet connection in five steps" width="85%"></p>
+<p align="center"><img src="screenshots/live-vscode-beside.png" alt="The live card beside a VS Code chat, with the finished file" width="95%"></p>
+
+| **The same card in Claude Duet** | **The finished file, read inside VS Code** |
+|---|---|
+| ![Live card in Claude Duet](screenshots/live-claude-duet.png) | ![File opened beside the chat](screenshots/live-vscode-file.png) |
 
 | | |
 |---|---|
-| 🎼 | **Claude Duet connection:** the app starts ngrok itself, reconnects each time it opens and gives one secret address for Claude. Read-only, standard or full access, off until you turn it on |
-| 🔔 | **It notices changes:** the address is checked every 10 minutes, and a blocked or changed connection is told with what to do |
-| ✅ | **No false success:** every step of a command keeps its own result, and an answer whose last check failed is marked unverified |
-| 🎚️ | **Task budget you can see:** a long task closes with an answer, then you raise the budget and continue or finish as it is |
-| 🔑 | **MCP sign-in for every service:** an access token or your own client ID where a service has no automatic sign-in |
-| 🧹 | **Cleaner background jobs and chats:** stuck jobs are found and stopped with their child processes, and deleting a chat tells what goes and what stays |
+| 📡 | **Live card:** it opens beside the chat, in the browser or on the phone, fits every width, and is still there after the app restarts |
+| 📎 | **Files arrive in the chat:** PDF, Word, Excel, PowerPoint, Markdown, code and pictures come as cards with a preview, and open page by page without leaving the chat |
+| 🤝 | **Asked models have the same tools:** pool models, local models, Codex, Claude Code and Antigravity search, read and write with the access you gave the connection |
+| 🌐 | **One internet address for every program:** Claude, Claude Duet, Codex, Cursor and others reach your computer through one secret address that stays the same |
+| 🌙 | **Runs in the background:** close the terminal and MCP and remote control go on, with one switch |
+| 📁 | **New Files and Processes:** a folder for each conversation, several files at once, zip download, and a status for every command, on desktop and phone |
 
 Every version: [CHANGELOG.md](CHANGELOG.md)
 
@@ -55,8 +59,9 @@ Every version: [CHANGELOG.md](CHANGELOG.md)
 
 | | |
 |---|---|
-| 🔌 **One MCP server for every AI program** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI and Antigravity get 59 tools, the model pool and the coding agents with one click |
-| 🎼 **Claude Duet on your computer** | Duet reaches the same tools through one secret https address, at the access level you choose |
+| 🔌 **One MCP server for every AI program** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI and Antigravity get 65 tools, the model pool and the coding agents with one click |
+| 🌐 **Your computer from anywhere** | Claude, Claude Duet, Codex or Cursor on another computer reach the same tools through one secret https address, at the access level you choose |
+| 📡 **You see the work** | A live card in the chat shows each step, model, page and file while it happens, and finished files open right there |
 | 🤝 **A team, not a chatbot** | Parts of a job run in parallel on different models, an independent model reviews them when one is free, staged teams pass results on, and Multi-agent mode mixes cloud models with your coding agents |
 | 🏠 **Local first** | Ollama, LM Studio and llama.cpp on your own hardware, no telemetry, keys encrypted on disk; 31 cloud providers when you want them |
 | 🛠️ **Real work, verified** | Files written and edited in place, commands and long jobs, a real browser that checks pages, and no "done" while the asked-for file is missing |
@@ -76,8 +81,8 @@ flowchart LR
   U(["You, in the AI IQ 300 chat"])
   You -- "MCP · one address · one token" --> S["AI IQ 300"]
   U --> S
-  D["Claude Duet"] -- "secret https address" --> S
-  S --> T["59 tools<br/>files · commands · web · browser<br/>documents · media · memory"]
+  D["Claude · Claude Duet<br/>programs on other computers"] -- "secret https address" --> S
+  S --> T["65 tools<br/>files · commands · web · browser<br/>documents · media · memory"]
   S --> P["Cloud model pool<br/>parallel parts · review · quota"]
   S --> L["Local models<br/>Ollama · LM Studio · llama.cpp"]
   S --> A["Coding agents<br/>Codex · Claude Code · Antigravity"]

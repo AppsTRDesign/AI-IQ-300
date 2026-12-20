@@ -278,13 +278,14 @@ def prompt_section() -> str:
 
 
 def build(agent: str, prompt: str, cwd: str, write: bool, model: str = "", effort: str = "",
-          out_file: str = "", structured: bool = False) -> list[str]:
+          out_file: str = "", structured: bool = False, bridge=None) -> list[str]:
     """The command line for one non-interactive run. Read-only by default; write lets it edit files in cwd only.
-    structured: JSON output with the answer and the token usage (read by the adapter's sub_line)."""
+    structured: JSON output with the answer and the token usage (read by the adapter's sub_line).
+    bridge: an agent_bridge.Bridge whose tools the run gets as well."""
     cfg = _cfg().get(agent) or {}
     return REGISTRY[agent].sub_argv(find(agent), prompt[:MAX_PROMPT], cwd, write,
                                     (model or cfg.get("model") or "").strip(), (effort or cfg.get("effort") or "").strip(),
-                                    out_file, structured)
+                                    out_file, structured, **({"bridge": bridge} if bridge else {}))
 
 
 def result_text(agent: str, info, out_file: str = "", acc: dict | None = None) -> str:

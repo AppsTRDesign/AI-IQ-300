@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   Activity, AlertTriangle, Check, CheckCircle2, ChevronDown, Copy, Eye, EyeOff, FolderOpen, KeyRound, Loader2, Lock,
   Plug, RefreshCw, Search, Server, ShieldCheck, Terminal, Trash2, XCircle,
@@ -7,45 +7,13 @@ import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
 import { Button, Toggle, inputCls } from "./ui";
 import DuetPanel from "./DuetPanel";
+import { CodeBox, GROUP_ORDER, MASK, MONO, TINT, snippet, useCopy } from "./McpConfig";
+import BackgroundCard from "./BackgroundCard";
 
 // Settings > MCP > AI IQ 300 MCP: this app as an MCP server for the other AI programs on this computer
 // (backend/app/mcp_server.py, mcp_clients.py). Overview (connection, access, folder), Programs (one-click add / remove
 // / update in each program's own configuration, or copy it by hand), Tools (grouped, searchable) and Activity.
 
-const MASK = "••••••••••••••••••••";
-const GROUP_ORDER = ["files", "commands", "web", "browser", "documents", "media", "system", "agents", "memory", "mcp", "other"];
-const TINT = {
-  claude_desktop: "#d97757", claude_code: "#c2410c", codex: "#111827", antigravity: "#1a73e8", cursor: "#0f172a", vscode: "#0078d4", vscode_insiders: "#24bfa5",
-  windsurf: "#0f766e", gemini: "#4f46e5", generic: "#64748b",
-};
-const MONO = { claude_desktop: "CD", claude_code: "CC", codex: "CX", antigravity: "AG", cursor: "CU", vscode: "VS", vscode_insiders: "VI", windsurf: "WS", gemini: "GE", generic: "{ }" };
-
-// The clients' own configuration formats (checked against each program, 2026-12-17; Codex measured with `codex mcp list`)
-function snippet(id, info, tok) {
-  const { url, name } = info;
-  const auth = `Bearer ${tok}`;
-  const json = (o) => JSON.stringify(o, null, 2);
-  switch (id) {
-    case "claude_code": return { lang: "shell", code: `claude mcp add --scope user --transport http ${name} ${url} --header "Authorization: ${auth}"` };
-    case "antigravity":
-    case "claude_desktop": return { lang: "json", code: json({ mcpServers: { [name]: { command: info.python, args: [info.proxy, url], env: { AIIQ_MCP_TOKEN: tok } } } }) };
-    case "codex": return { lang: "toml", code: `[mcp_servers.aiiq_300]\nurl = "${url}"\nhttp_headers = { "Authorization" = "${auth}" }\ntool_timeout_sec = 3600` };
-    case "cursor": return { lang: "json", code: json({ mcpServers: { [name]: { url, headers: { Authorization: auth } } } }) };
-    case "vscode_insiders":
-    case "vscode": return { lang: "json", code: json({ servers: { [name]: { type: "http", url, headers: { Authorization: auth } } } }) };
-    case "windsurf": return { lang: "json", code: json({ mcpServers: { [name]: { serverUrl: url, headers: { Authorization: auth } } } }) };
-    case "gemini": return { lang: "json", code: json({ mcpServers: { [name]: { httpUrl: url, headers: { Authorization: auth } } } }) };
-    default: return { lang: "json", code: json({ name, transport: "streamable-http", url, headers: { Authorization: auth } }) };
-  }
-}
-
-function useCopy() {
-  const [done, setDone] = useState("");
-  const copy = async (text, key = "x") => {
-    try { await navigator.clipboard.writeText(text); setDone(key); setTimeout(() => setDone(""), 1500); } catch { /* clipboard refused */ }
-  };
-  return [done, copy];
-}
 
 function IconBtn({ title, onClick, disabled, children }) {
   return (
@@ -76,21 +44,6 @@ function Stat({ label, children, mono }) {
     <div className="min-w-0 rounded-xl bg-bg/70 px-3 py-2.5 ring-1 ring-line">
       <div className="text-[11px] text-subtle">{label}</div>
       <div className={`mt-0.5 truncate text-[13px] font-medium ${mono ? "font-mono text-[12.5px]" : ""}`}>{children}</div>
-    </div>
-  );
-}
-
-function CodeBox({ lang, label, code, copyText }) {
-  const t = useT();
-  const [done, copy] = useCopy();
-  return (
-    <div className="overflow-hidden rounded-xl border border-line bg-bg">
-      <div className="flex items-center justify-between border-b border-line bg-hover/40 px-3 py-1">
-        <span className="font-mono text-[11px] text-subtle">{label} · {lang}</span>
-        <button onClick={() => copy(copyText)} className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] text-muted hover:bg-hover hover:text-fg">
-          {done ? <Check size={13} className="text-ok" /> : <Copy size={13} />}{done ? t("mcps_copied") : t("mcps_copy")}</button>
-      </div>
-      <pre className="max-h-64 overflow-auto px-3 py-2.5 font-mono text-[12px] leading-relaxed"><code>{code}</code></pre>
     </div>
   );
 }
@@ -187,7 +140,7 @@ function Overview({ info, save, busy, setBusy, notify }) {
               <Button disabled={!info.local} onClick={pick}><FolderOpen size={14} />{t("mcps_pick")}</Button>
               <Button variant="primary" disabled={!info.local || folder === info.root || busy === "root"} onClick={() => save({ root: folder }, "root")}>{t("mcps_save")}</Button>
             </div>
-            <p className="mt-1 text-[11.5px] leading-snug text-subtle">{t("mcps_folder_hint")}</p>
+            <p className="mt-1 text-[11.5px] leading-snug text-subtle">{t("mcps_folder_layout")} {t("mcps_folder_hint")}</p>
           </div>
         </Card>
       </div>
@@ -252,13 +205,14 @@ function Programs({ info, act, busy }) {
                   <div className="flex shrink-0 items-center gap-1.5">
                     {isBusy && <Loader2 size={14} className="animate-spin text-accent" />}
                     {state === "outdated" && <Button variant="primary" className="!py-1 text-xs" disabled={isBusy} onClick={() => act(c, "add")}><RefreshCw size={13} />{t("mcps_c_update")}</Button>}
-                    {(state === "ready" || state === "missing") && c.id !== "generic" && <Button variant={state === "ready" ? "primary" : "default"} className="!py-1 text-xs" disabled={isBusy || !info.local} onClick={() => act(c, "add")}><Plug size={13} />{t("mcps_c_add")}</Button>}
+                    {(state === "ready" || state === "missing") && c.id !== "generic" && <Button variant="primary" className="!py-1 text-xs" disabled={isBusy || !info.local || state === "missing"} onClick={() => act(c, "add")}><Plug size={13} />{t("mcps_c_add")}</Button>}
                     {(state === "added" || state === "outdated") && <Button className="!py-1 text-xs" disabled={isBusy} onClick={() => act(c, "remove")}><Trash2 size={13} />{t("mcps_c_remove")}</Button>}
                     <button onClick={() => setOpen(open === c.id ? "" : c.id)} aria-expanded={open === c.id}
                       className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] text-muted hover:bg-hover hover:text-fg">
                       {t("mcps_c_manual")}<ChevronDown size={13} className={`transition ${open === c.id ? "rotate-180" : ""}`} /></button>
                   </div>
                 </div>
+                {c.id === "claude_desktop" && state === "added" && <p className="mt-2 ps-12 text-[12px] leading-snug text-muted">{t("mcps_claude_two")}</p>}
                 {state === "unreadable" && <p className="mt-2 ps-12 text-[12px] text-danger">{t("mcps_c_unreadable_hint")}</p>}
                 {open === c.id && (
                   <div className="mt-3 space-y-2 ps-12">
@@ -277,13 +231,16 @@ function Programs({ info, act, busy }) {
 }
 
 // ---------- Tools ----------
+// For people in the active language (wft_<tool>, shared with Workflows); the registry's English text, written for
+// models, only when a language has none
+const toolDesc = (t, x) => { const k = `wft_${x.name}`, v = t(k); return v && v !== k ? v : x.description; };
 function Tools({ info }) {
   const t = useT();
   const [q, setQ] = useState("");
   const [kind, setKind] = useState("all");
   const avail = info.access === "read" ? info.tools.filter((x) => x.read) : info.tools;
   const list = avail.filter((x) => (kind === "all" || (kind === "read" ? x.read : !x.read))
-    && (!q || `${x.name} ${x.description}`.toLowerCase().includes(q.toLowerCase())));
+    && (!q || `${x.name} ${toolDesc(t, x)} ${x.description}`.toLowerCase().includes(q.toLowerCase())));
   const groups = GROUP_ORDER.map((g) => [g, list.filter((x) => x.group === g)]).filter(([, xs]) => xs.length);
   return (
     <Card title={t("mcps_tools", { n: avail.length })} desc={t("mcps_tools_desc")} pad={false}>
@@ -311,7 +268,7 @@ function Tools({ info }) {
                     {x.read && <span className="rounded-md bg-ok/10 px-1.5 text-[10.5px] text-ok">{t("mcps_read_tag")}</span>}
                     {x.destructive && <span className="rounded-md bg-warn/10 px-1.5 text-[10.5px] text-warn">{t("mcps_tag_changes")}</span>}
                   </div>
-                  <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-muted" title={x.description}>{x.description}</p>
+                  <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-muted" title={toolDesc(t, x)}>{toolDesc(t, x)}</p>
                 </div>
               ))}
             </div>
@@ -330,22 +287,47 @@ const ago = (t, ts) => {
 
 function ActivityView({ info }) {
   const t = useT();
+  const [open, setOpen] = useState(-1);
+  const [why, setWhy] = useState(-1);
+  const claude = info.sessions.some((s) => s.via) && info.sessions.some((s) => s.client === "Claude Desktop");
+  const line = (s) => `${s.listed ? t("mcps_listed_n", { n: s.listed }) : t("mcps_listed_none")} · ${t("mcps_calls_n", { n: s.calls })} · ${ago(t, s.last)}`;
   return (
     <div className="space-y-4">
       <Card title={t("mcps_sessions")} desc={t("mcps_sessions_desc")}>
-        {info.sessions.length === 0 ? <p className="text-[12.5px] text-muted">{t("mcps_sessions_empty")}</p> : (
-          <ul className="grid gap-2 @2xl:grid-cols-2">
+        {info.sessions.length === 0 ? <p className="text-[12.5px] text-muted">{t("mcps_sessions_empty")}</p> : (<>
+          {claude && <p className="mb-3 max-w-[80ch] rounded-xl bg-accent-soft px-3 py-2 text-[12.5px] leading-snug">{t("mcps_two_ways")}</p>}
+          <ul className="grid items-start gap-2 @2xl:grid-cols-2">
             {info.sessions.map((s, i) => (
-              <li key={i} className="flex items-center gap-3 rounded-xl border border-line bg-bg/60 px-3 py-2">
-                <span className={`h-2 w-2 shrink-0 rounded-full ${Date.now() / 1000 - s.last < 300 ? "bg-ok" : "bg-subtle"}`} />
-                <div className="min-w-0 flex-1"><div className="truncate text-[13px] font-medium">{s.client}{s.version ? <span className="ms-1.5 font-normal text-subtle">{s.version}</span> : null}</div>
-                  <div className="text-[11.5px] text-muted">{s.listed ? t("mcps_listed_n", { n: s.listed }) : t("mcps_listed_none")} · {t("mcps_calls_n", { n: s.calls })} · {ago(t, s.last)}</div></div>
+              <li key={i} className={`flex gap-3 rounded-xl border border-line bg-bg/60 px-3 py-2 ${s.parts ? "items-start" : "items-center"}`}>
+                <span className={`h-2 w-2 shrink-0 rounded-full ${s.parts ? "mt-1.5" : ""} ${Date.now() / 1000 - s.last < 300 ? "bg-ok" : "bg-subtle"}`} />
+                <div className="min-w-0 flex-1"><div className="truncate text-[13px] font-medium">{s.via ? t("mcps_claude_account") : s.client}{s.version ? <span className="ms-1.5 font-normal text-subtle">{s.version}</span> : null}</div>
+                  <div className="text-[11.5px] text-muted">{line(s)}</div>
+                  {s.parts && <button onClick={() => setOpen(open === i ? -1 : i)} aria-expanded={open === i} className="mt-1 inline-flex items-center gap-1 text-[11.5px] text-muted hover:text-fg">
+                    {t("mcps_claude_parts", { n: s.parts.length })}<ChevronDown size={12} className={`transition ${open === i ? "rotate-180" : ""}`} /></button>}
+                  {s.parts && open === i && <div className="mt-1.5 space-y-1.5 border-t border-line pt-1.5">
+                    <p className="text-[11.5px] leading-snug text-muted">{t(s.via ? "mcps_claude_parts_hint" : "mcps_parts_local")}</p>
+                    {s.parts.map((p) => (
+                      <div key={p.client} className="text-[11.5px]"><span className="font-medium">{p.client}</span>{p.version && <span className="ms-1.5 text-subtle">{p.version}</span>}
+                        <div className="text-muted">{line(p)}</div></div>))}
+                  </div>}</div>
+              </li>
+            ))}
+          </ul></>
+        )}
+      </Card>
+      <Card title={t("mcps_log")} pad={false}>
+        {info.running?.length > 0 && (
+          <ul className="divide-y divide-line border-b border-line" aria-live="polite">
+            {info.running.map((r) => (
+              <li key={r.id} className="flex items-center gap-2.5 px-4 py-2 text-[12px] @md:px-5">
+                <Loader2 size={13} className="shrink-0 animate-spin text-accent motion-reduce:animate-none" aria-label={t("mcps_running")} />
+                <div className="min-w-0 flex-1"><div className="truncate font-medium">{t(`tool_${r.tool}`) === `tool_${r.tool}` ? r.tool : t(`tool_${r.tool}`)}{r.client && <span className="ms-1.5 font-normal text-subtle">{r.client}</span>}</div>
+                  {r.what && <div className="truncate text-[11.5px] text-muted" dir="auto" title={r.what}>{r.what}</div>}</div>
+                <span className="shrink-0 tabular-nums text-muted">{Math.max(0, Math.round(Date.now() / 1000 - r.at))} {t("unit_s")}</span>
               </li>
             ))}
           </ul>
         )}
-      </Card>
-      <Card title={t("mcps_log")} pad={false}>
         {info.log.length === 0 ? <p className="px-4 py-4 text-[12.5px] text-muted @md:px-5">{t("mcps_log_empty")}</p> : (
           <div className="overflow-x-auto">
             <table className="w-full text-[12px]">
@@ -355,13 +337,14 @@ function ActivityView({ info }) {
                 <th className="px-4 py-2 text-end font-medium @md:px-5">{t("mcps_col_when")}</th></tr></thead>
               <tbody className="divide-y divide-line">
                 {info.log.map((l, i) => (
-                  <tr key={i}>
-                    <td className="px-4 py-1.5 @md:px-5"><span className="inline-flex items-center gap-1.5">{l.ok ? <CheckCircle2 size={12} className="text-ok" /> : <XCircle size={12} className="text-danger" />}<code className="font-mono">{l.tool}</code></span></td>
-                    <td className="max-w-[260px] truncate px-2 py-1.5 text-muted" title={l.what}>{l.what || "—"}</td>
+                  <Fragment key={i}><tr onClick={() => l.why && setWhy(why === i ? -1 : i)} className={l.why ? "cursor-pointer hover:bg-hover" : ""}>
+                    <td className="px-4 py-1.5 @md:px-5"><span className="inline-flex items-center gap-1.5">{l.ok ? <CheckCircle2 size={12} className="text-ok" /> : <XCircle size={12} className="text-danger" />}<code className="font-mono">{l.tool}</code>{l.why && <ChevronDown size={12} className={`text-subtle transition ${why === i ? "rotate-180" : ""}`} />}</span></td>
+                    <td className="max-w-[260px] truncate px-2 py-1.5 text-muted" title={[l.folder, l.what].filter(Boolean).join(" · ")}>{l.what || "—"}</td>
                     <td className="px-2 py-1.5 text-muted">{l.client || "—"}</td>
                     <td className="px-2 py-1.5 text-end tabular-nums text-muted">{(l.ms / 1000).toFixed(1)} {t("unit_s")}</td>
                     <td className="px-4 py-1.5 text-end tabular-nums text-subtle @md:px-5">{new Date(l.at * 1000).toLocaleTimeString()}</td>
                   </tr>
+                  {why === i && <tr><td colSpan={5} className="bg-danger/5 px-4 py-2 @md:px-5"><div className="mb-1 text-[11px] font-medium text-danger">{t("mcps_why")}</div><pre className="max-h-48 overflow-auto whitespace-pre-wrap font-mono text-[11.5px] leading-snug [overflow-wrap:anywhere]">{l.why}</pre></td></tr>}</Fragment>
                 ))}
               </tbody>
             </table>
@@ -436,7 +419,12 @@ export default function McpServerPanel() {
           <Stat label={t("mcps_stat_clients")}>{t("mcps_stat_clients_v", { added: counts.added, live: counts.live })}</Stat>
         </div>
         {!info.local && <p className="border-t border-line px-4 py-2.5 text-[12px] text-muted @md:px-5">{t("mcps_remote_note")}</p>}
+        {info.turned?.at && Date.now() / 1000 - info.turned.at < 86400 && (
+          <button onClick={() => setTab("clients")} className="flex w-full items-start gap-2.5 border-t border-line bg-warn/10 px-4 py-3 text-start text-[12.5px] leading-snug text-warn hover:bg-warn/15 @md:px-5">
+            <AlertTriangle size={14} className="mt-0.5 shrink-0" /><span className="min-w-0 break-words">{t("mcps_turned", { client: info.turned.client || "?" })}</span></button>
+        )}
       </section>
+      <BackgroundCard />
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="inline-flex rounded-xl bg-hover p-1" role="tablist">

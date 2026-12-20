@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import time
+import uuid
 from pathlib import Path
 from .. import policy
 
@@ -166,7 +167,7 @@ def _keep_earlier(ctx, target: Path) -> tuple[Path, str]:
       "![](file.png); styling, cover and page numbers are added. pptx: each h1/h2 is a slide. xlsx: JSON rows, "
       "{\"sheets\": {\"Name\": rows}} or Markdown tables. Several formats: write the text to a file once, then one "
       "make_doc per format with the same source=. The file is ready when the result says generated.",
-      {"type": S("Document type", enum=["pdf", "docx", "pptx", "xlsx", "html"]), "path": S("Output path"),
+      {"type": S("Document type the user asked for; left out without a path: pdf", enum=["pdf", "docx", "pptx", "xlsx", "html"]), "path": S("Output path"),
        "content": S("The whole document: HTML / Markdown, or JSON rows for xlsx"),
        "source": S("Instead of content: a .html/.md/.json/.csv file in the working folder with the whole document"),
        "theme": S("Color theme", enum=["corporate", "blue", "green", "red", "purple", "orange", "teal", "gray", "dark"]),
@@ -267,7 +268,9 @@ async def make_doc(ctx, args, body):
 
     # --- generate into a temp file next to the target (same disk: the commit is one atomic rename) ---
     existed = target.is_file()
-    build = target.parent / f".aiiq-build-{os.getpid()}-{int(time.time() * 1000) % 10**8}"
+    # never named after the clock alone: documents begun in the same moment shared one folder, and the first to finish
+    # deleted it under the others (2026-12-20: "path not found" for some of 8 made at once)
+    build = target.parent / f".aiiq-build-{os.getpid()}-{uuid.uuid4().hex[:8]}"
     tmp = build / target.name  # the same file name: renderers use it as the fallback title
     try:
         try:

@@ -18,5 +18,6 @@ export default defineConfig({
       "/ws": { target: backend.replace("http", "ws"), ws: true },
     },
   },
-  build: { chunkSizeWarningLimit: 6000 },
+  // render.html: Word and PowerPoint as pages for the MCP cards (src/render.jsx)
+  build: { chunkSizeWarningLimit: 6000, rollupOptions: { input: ["index.html", "render.html"] } },
 });

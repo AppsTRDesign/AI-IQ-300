@@ -16,7 +16,7 @@ from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 
-from fastapi import FastAPI, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Form, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from typing import Any
@@ -55,6 +55,12 @@ def _quiet_disconnects(loop: asyncio.AbstractEventLoop) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from . import background
+    background.LOOP = asyncio.get_running_loop()
+    # Python gives 4 threads more than the processor has (8 on a small computer). They mostly wait, for pages and files:
+    # six models at work at once took them all, and everything else in the app waited behind (2026-12-20).
+    from concurrent.futures import ThreadPoolExecutor
+    background.LOOP.set_default_executor(ThreadPoolExecutor(max(32, (os.cpu_count() or 4) + 4), "aiiq"))
     if sys.platform == "win32":
         _quiet_disconnects(asyncio.get_running_loop())
     # Processes from a previous backend instance (dev servers the agent started, then the app was closed hard) are
@@ -135,6 +141,8 @@ async def lifespan(app: FastAPI):
     from . import duet
     if duet.conf()["enabled"]:  # the Claude Duet connection - off by default
         _bg(duet.start())
+    from . import background
+    _bg(asyncio.to_thread(background.refresh))
     from . import leftovers
     _bg(leftovers.watch())  # folders of deleted chats that could not be removed yet are tried again
     yield
@@ -318,6 +326,21 @@ def _origin_ok(origin: str | None, host: str | None = None, remote: bool = False
     return bool(host) and origin == f"http://{host}" and host.rsplit(":", 1)[0] in LOOPBACK
 
 
+def _tell_windows(method: str, path: str, status: int) -> None:
+    """Every window (a second tab, the phone, the desktop window) follows a change made in one of them: which list it
+    touched goes to all of them over the socket. Before, only the window that made the change saw it."""
+    if method in ("GET", "HEAD", "OPTIONS") or not path.startswith("/api/"):
+        return
+    part = path.split("/")[2:]
+    if len(part) > 2 and (part[2] in ("fs", "file", "upload", "undo", "rollback")):
+        bus.publish("files", "changed", {"session_id": part[1]})  # also after a delete that stopped half way
+    elif status < 400:
+        if part[0] == "projects" or (part[0] == "sessions" and (len(part) < 3 or part[2] in ("delete", "fork"))):
+            bus.publish("lists", "changed", {"what": "chats"})
+        elif part[0] in ("skills", "agents", "mcp"):
+            bus.publish("lists", "changed", {"what": part[0]})
+
+
 @app.middleware("http")
 async def origin_guard(request: Request, call_next):
     # Blocks cross-site browser requests to the control API (backend binds to loopback by default).
@@ -327,7 +350,9 @@ async def origin_guard(request: Request, call_next):
     from .config import REQUEST_LANG
     tok = REQUEST_LANG.set((request.headers.get("x-aiiq-lang") or "").strip()[:12])
     try:
-        return await call_next(request)
+        answer = await call_next(request)
+        _tell_windows(request.method, request.url.path, answer.status_code)
+        return answer
     finally:
         REQUEST_LANG.reset(tok)
 
@@ -418,6 +443,8 @@ async def remove_project(pid: str, files: bool = False):
     # its running tasks stop first (a task kept writing into a deleted chat), and every window drops the chats
     await asyncio.gather(*(orchestrator.cancel_session(r["id"], wait=3.0) for r in chats), return_exceptions=True)
     from .agents import quota_resume
+    from . import chat_data
+    cli: dict[str, list[dict]] = {}
     for srow in chats:
         db.execute("DELETE FROM messages WHERE session_id=?", (srow["id"],))
         quota_resume.cancel(srow["id"])
@@ -426,32 +453,19 @@ async def remove_project(pid: str, files: bool = False):
     db.execute("DELETE FROM projects WHERE id=?", (pid,))
     for srow in chats:  # big chat folders are deleted in the background, tried again and reported when one stays
         sessions.GONE.add(srow["id"])
-        _forget_chat(srow["id"])
+        cli[srow["id"]] = chat_data.cli_sessions(srow["id"])
         _bg(leftovers.purge(sessions.CHAT_DIR / srow["id"], (proj or {}).get("name") or ""))
-    from . import memory as _memory
-    _memory.forget_scope(f"project:{pid}")
-    from . import environment
-    environment.set_env(f"p:{pid}", [])  # its variables (secrets) go with it
-    environment.set_extra_folders(f"p:{pid}", [])
+    chat_data.forget_project(pid)  # its notes, its variables (secrets), its extra folders
 
     async def release() -> None:  # its servers first: they hold the folder's files open
         await _release_owned(f"p:{pid}", [r["id"] for r in chats])
+        for srow in chats:  # after its servers stopped: their last lines are records too
+            await asyncio.to_thread(chat_data.forget_chat, srow["id"], cli[srow["id"]])
+        await asyncio.to_thread(chat_data.pack)
         if files and folder and leftovers.deletable(folder):
             await leftovers.purge(folder, proj.get("name") or folder.name, float(proj.get("created") or 0))
     _bg(release())
     return {"ok": True, "path": str(folder or ""), "files_deleted": bool(files and folder and leftovers.deletable(folder))}
-
-
-def _forget_chat(sid: str) -> None:
-    """The small records of a chat kept outside its folder: its bell, its own memory notes, its saved KV caches."""
-    from . import memory as _memory, notifier
-    from .llm import llamacpp
-    for step in (lambda: notifier.set_chat_flag(sid, False) if notifier.chat_flags().get(sid) else None,
-                 lambda: _memory.forget_scope(f"chat:{sid}"), lambda: llamacpp.forget_chat(sid)):
-        try:
-            step()
-        except Exception:  # noqa: BLE001 - a record that cannot be cleared never stops the delete
-            pass
 
 
 def _alive_owners() -> set[str]:
@@ -569,14 +583,38 @@ def app_quit(request: Request):
     """Stops this app (the next run.bat closes an older one that still holds the port). 127.0.0.1 only, and only with
     the token launcher.py wrote into data/app_control.json, so a web page cannot stop the app."""
     import secrets
-    import signal
+
+    from . import background
     host = request.client.host if request.client else ""
     token = os.environ.get("AIIQ_CONTROL_TOKEN", "")
     if host not in ("127.0.0.1", "::1", "localhost") or not token \
             or not secrets.compare_digest(request.headers.get("x-aiiq-control", ""), token):
         raise HTTPException(403, "local launcher only")
-    threading.Thread(target=lambda: (time.sleep(0.3), signal.raise_signal(signal.SIGINT)), daemon=True).start()
+    background.end()
     return {"ok": True, "pid": os.getpid()}
+
+
+class BackgroundIn(BaseModel):
+    enabled: bool
+
+
+@app.get("/api/app/background")
+def background_status(request: Request):
+    from . import background
+    _local_only(request)
+    return background.status()
+
+
+@app.put("/api/app/background")
+def background_set(body: BackgroundIn, request: Request):
+    """On: the app goes on without a window when its window is closed; off: a windowless app ends (background.py)."""
+    from . import background
+    _local_only(request)
+    try:
+        background.set_enabled(body.enabled)
+    except OSError as e:
+        raise to_http(e, 500)
+    return background.status()
 
 
 @app.post("/api/modules/manager")
@@ -1313,8 +1351,19 @@ class LeftoverIn(BaseModel):
 
 @app.get("/api/leftovers")
 async def list_leftovers():
-    from . import leftovers
-    return {"items": await asyncio.to_thread(leftovers.orphans)}
+    from . import chat_data, leftovers
+    return {"items": await asyncio.to_thread(leftovers.orphans), "data": await asyncio.to_thread(chat_data.remains)}
+
+
+@app.post("/api/leftovers/clear")
+async def clear_leftovers():
+    """What deleted chats left in data/ (Settings > General), all of it; project folders are deleted one by one only."""
+    from . import chat_data, leftovers
+    await asyncio.to_thread(chat_data.clear_remains)
+    for o in await asyncio.to_thread(leftovers.orphans):
+        if not o["project"]:
+            await leftovers.purge(Path(o["path"]), o["title"] or o["name"], 1.0)
+    return await list_leftovers()
 
 
 @app.post("/api/leftovers/delete")
@@ -1339,8 +1388,9 @@ async def delete_session(sid: str, cancelled: bool = False):
              if str(p.get("owner", "")).startswith(f"{sid}:") and p.get("state") in ("queued", "running")]
     if owned:
         await asyncio.gather(*(manager.stop(i) for i in owned), return_exceptions=True)
-    from . import leftovers
+    from . import chat_data, leftovers
     rows = db.query("SELECT project_id, title, created FROM sessions WHERE id=?", (sid,))
+    cli = chat_data.cli_sessions(sid) if rows else []  # read before its folder goes
     sessions.GONE.add(sid)  # a task that is still stopping cannot write its record back
     db.execute("DELETE FROM messages WHERE session_id=?", (sid,))
     db.execute("DELETE FROM sessions WHERE id=?", (sid,))
@@ -1352,10 +1402,11 @@ async def delete_session(sid: str, cancelled: bool = False):
     async def remove_files() -> None:
         if own_root:  # a project's sites belong to the project, which stays
             await _release_owned(f"s:{sid}")
-        await asyncio.to_thread(_forget_chat, sid)
+        await asyncio.to_thread(chat_data.forget_chat, sid, cli)
         if rows and re.fullmatch(r"[0-9a-f]{6,32}", sid):
             await leftovers.purge(sessions.CHAT_DIR / sid, rows[0]["title"] or "",
                                   float(rows[0]["created"] or 0) if own_root else 0.0)
+        await asyncio.to_thread(chat_data.pack)
     _bg(remove_files())
     return {"ok": True}
 
@@ -1550,6 +1601,11 @@ def _root(sid: str, project_id: str | None = None) -> Path:
     """sid 'new' = a chat not created yet: the project folder if one is selected (else no folder yet)."""
     if sid == "new":
         return workspace.session_root(None, project_id)
+    if sid == "mcp":  # Files > AI programs: the folders of the programs connected over MCP
+        from . import mcp_server
+        root = Path(mcp_server.cfg()["root"])
+        root.mkdir(parents=True, exist_ok=True)
+        return root
     return workspace.session_root(_session(sid))
 
 
@@ -1634,8 +1690,12 @@ def fs_list(sid: str, path: str = "", project_id: str | None = None, hidden: boo
         # A chat that does not exist yet has no folder: chat/<id>/ is made with its first message.
         return {"root": "", "path": "", "items": [], "pending": True}
     d = _resolve(sid, path or ".", project_id)
-    if not d.is_dir():
+    if d.is_file():
         raise fail(404, "folder_not_found", "Folder not found")
+    while not d.is_dir() and d != root:  # deleted meanwhile, here or in Windows: the nearest folder that is still there
+        d = d.parent
+    if not d.is_dir():
+        return {"root": str(root), "path": "", "items": []}
     items = []
     try:
         for c in d.iterdir():
@@ -1648,6 +1708,25 @@ def fs_list(sid: str, path: str = "", project_id: str | None = None, hidden: boo
         raise to_http(e, 403)
     items.sort(key=lambda e: (not e["dir"], e["name"].lower()))
     return {"root": str(root), "path": "" if d == root else d.relative_to(root).as_posix(), "items": items[:5000]}
+
+
+@app.get("/api/sessions/{sid}/fs/stamp")
+def fs_stamp(sid: str, path: str = "", project_id: str | None = None):
+    """Changes when something was added to or taken out of the folder on screen: asked every second, costs one look."""
+    if sid == "new" and not project_id:
+        return {"stamp": ""}
+    root = _root(sid, project_id)
+    d = _resolve(sid, path or ".", project_id)
+
+    def at(p: Path) -> int:
+        try:
+            return p.stat().st_mtime_ns
+        except OSError:
+            return 0
+    seen = [at(d)]
+    if sid == "mcp" and not path and d.is_dir():  # the programs page also shows each program's conversations
+        seen += [at(p) for p in sorted(root.iterdir()) if p.is_dir()]
+    return {"stamp": "-".join(map(str, seen))}
 
 
 class FsOp(BaseModel):
@@ -1681,11 +1760,45 @@ def fs_op(sid: str, body: FsOp, project_id: str | None = None):
             return _entry(new, root)
         if body.op == "delete":
             from .config import rmtree_long
-            rmtree_long(target, strict=True) if target.is_dir() else target.unlink()
+            rmtree_long(target, strict=True) if target.is_dir() else target.unlink(missing_ok=True)
             return {"ok": True}
     except OSError as e:
         raise to_http(e, 400)
     raise fail(400, "unknown_op", "Unknown operation")
+
+
+@app.get("/api/mcp-files")
+def mcp_files_overview():
+    """Every MCP program's conversation folders, newest first."""
+    from . import mcp_server, mcp_spaces
+    names = {mcp_spaces.service(s.get("client") or "", s.get("via") or "") for s in mcp_server.clients_seen()}
+    return mcp_spaces.overview(_root("mcp"), names)
+
+
+@app.get("/api/sessions/{sid}/fs/zip")
+async def fs_zip(sid: str, path: list[str] = Query(...), project_id: str | None = None):
+    """The chosen files and folders as one .zip."""
+    import tempfile
+
+    from starlette.background import BackgroundTask
+
+    from . import mcp_files
+    root = _root(sid, project_id).resolve()
+    items = [p for p in (_resolve(sid, x or ".", project_id) for x in path[:500]) if p.exists()]
+    if not items:
+        raise HTTPException(404)
+    base = items[0] if items[0] == root else items[0].parent
+    if any(not p.is_relative_to(base) for p in items):
+        base = root
+    fd, tmp = tempfile.mkstemp(suffix=".zip", prefix="aiiq-")
+    os.close(fd)
+    try:
+        await asyncio.to_thread(mcp_files.write_zip, tmp, base, items)
+    except OSError as e:
+        os.unlink(tmp)
+        raise to_http(e, 400)
+    name = (items[0].stem if items[0].is_file() else items[0].name) if len(items) == 1 else base.name
+    return FileResponse(tmp, filename=f"{name or 'files'}.zip", background=BackgroundTask(os.unlink, tmp))
 
 
 @app.post("/api/sessions/{sid}/fs/upload")
@@ -1983,14 +2096,17 @@ async def video_ai(sid: str, body: StudioAIIn):
 
 
 @app.get("/api/video/music")
-async def video_music(kind: str = "ambient", seconds: int = 30, seed: int = 0):
+async def video_music(kind: str = "ambient", seconds: int = 30, seed: int = 0, sid: str = ""):
     """Original background music of a style for the studio's live preview (the render makes the same track)."""
-    from .config import DATA_DIR
     from .tools import video_edit
     if kind not in video_edit.GENERATED:
         raise fail(400, "bad_music", "unknown music style")
     seconds = max(5, min(int(seconds), 600))
-    d = DATA_DIR / "music_cache"
+    import tempfile
+    try:  # with the chat whose video it is for, so it goes with the chat
+        d = sessions.path(_session(sid)["id"]) / "music_cache"
+    except (HTTPException, ValueError, OSError):
+        d = Path(tempfile.gettempdir()) / "aiiq-music"
     d.mkdir(parents=True, exist_ok=True)
     p = d / f"{kind}-{seconds}-{int(seed)}.wav"
     if not p.is_file():
@@ -2251,6 +2367,8 @@ def fs_slides(sid: str, path: str, project_id: str | None = None):
 @app.get("/api/sessions/{sid}/history")
 async def history(sid: str, project_id: str | None = None):
     root = _root(sid, project_id)
+    if sid == "mcp":
+        return []
     return [] if root.parent == workspace.CHATS_DIR or not root.exists() else await workspace.git_history(root)
 
 
@@ -2292,6 +2410,8 @@ async def task_trace(sid: str, run_id: str):
 
 @app.post("/api/sessions/{sid}/rollback/{sha}")
 async def rollback(sid: str, sha: str, project_id: str | None = None):
+    if sid == "mcp":
+        raise fail(404, "unknown_op", "Unknown operation")
     try:
         return {"sha": await workspace.git_rollback(_root(sid, project_id), sha)}
     except (ValueError, RuntimeError) as e:
@@ -2638,6 +2758,23 @@ async def models_of(pid: str, refresh: bool = False):
             await external_agents.info(force=refresh)
         return external_agents.picker_models(pid)
     return await router.models_for(pid, refresh)
+
+
+@app.get("/api/models/fast")
+async def fast_model(than: str):
+    """A model that answers right now, for a task whose model is slow or broken on its provider's side."""
+    return await router.fast_alternative(than)
+
+
+class SwitchIn(BaseModel):
+    model: str
+
+
+@app.post("/api/sessions/{sid}/switch_model")
+def switch_model(sid: str, body: SwitchIn):
+    _session(sid)
+    router.split_model_id(body.model)
+    return {"ok": orchestrator.switch_model(sid, body.model)}
 
 
 @app.get("/api/models/context")
@@ -3761,7 +3898,9 @@ async def mcp_delete(sid: str):
 # providers want https (or loopback), and a phone can reach it; otherwise the address this page was opened on.
 # Google is not among them: its client is a Desktop app, which Google sends back to the loopback address on any port.
 # ---------- AI IQ 300 as an MCP server for other programs (mcp_server.py) ----------
-def _mcp_reject(why: str) -> JSONResponse:
+def _mcp_reject(why: str, headers) -> JSONResponse:
+    from . import mcp_server
+    mcp_server.turned_away(headers, why)
     return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": -32001, "message": why}},
                         status_code=401 if "token" in why else 403)
 
@@ -3774,25 +3913,49 @@ async def mcp_endpoint(request: Request):
     why = mcp_server.allowed_request(request.headers, request.client.host if request.client else "",
                                      bool(request.scope.get("aiiq_remote")))
     if why:
-        return _mcp_reject(why)
+        return _mcp_reject(why, request.headers)
+    mcp_server.turned_away(request.headers, "")
     try:
         body = await request.json()
     except ValueError:
         return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}},
                             status_code=400)
+    mcp_server._local["base"] = _loopback_base(request) + "/connect"
     sid = request.headers.get("mcp-session-id") or ""
     new = ""
     first = body[0] if isinstance(body, list) and body else body
     if isinstance(first, dict) and first.get("method") == "initialize":
         new = sid = _secrets.token_hex(16)
     if isinstance(body, list):
-        out = [r for r in [await mcp_server.handle(m, sid) for m in body] if r]
+        out = [r for r in await mcp_server.together([lambda m=m: mcp_server.handle(m, sid) for m in body], body) if r]
     else:
-        out = await mcp_server.handle(body, sid)
+        # a stdio proxy of before 2026-12-20 that is still running reads plain JSON only
+        events = "text/event-stream" in request.headers.get("accept", "") and \
+            request.headers.get("user-agent") != "aiiq-mcp-stdio-proxy"
+        out, more = await mcp_server.answer_or_stream(body, sid, None, "", stream=events)
+        if more:
+            from fastapi.responses import StreamingResponse
+            return StreamingResponse(more, media_type="text/event-stream", headers={"Cache-Control": "no-store"})
     headers = {"Mcp-Session-Id": new} if new else {}
     if not out:
         return Response(status_code=202, headers=headers)
     return JSONResponse(out, headers=headers)
+
+
+class _CardPage(Response):
+    """What a card links to, for the programs on this computer: the pages the internet address has (duet.page)."""
+    async def __call__(self, scope, receive, send):
+        from . import duet
+        answer = duet.answering(send)
+        if scope.get("aiiq_remote") or not await duet.page(scope, send, answer, self.base):
+            await answer(404)
+
+
+@app.api_route("/connect/{rest:path}", methods=["GET", "HEAD"], include_in_schema=False)
+def card_page(rest: str, request: Request):
+    r = _CardPage()
+    r.base = _loopback_base(request) + "/connect"
+    return r
 
 
 @app.get("/mcp")
@@ -3816,7 +3979,7 @@ def _mcp_paths() -> tuple[str, str]:
 
 
 def _mcp_server_info(request: Request) -> dict:
-    from . import mcp_clients, mcp_server
+    from . import mcp_clients, mcp_live, mcp_server
     from .tools.registry import TOOLS
     c = mcp_server.cfg()
     local = not request.scope.get("aiiq_remote")
@@ -3831,7 +3994,7 @@ def _mcp_server_info(request: Request) -> dict:
                                                   or "").split(". ")[0][:240], "read": n in read,
                        "destructive": n in mcp_server.DESTRUCTIVE, "group": mcp_server.group_of(n)}
                       for n in names if n in TOOLS or n in mcp_server.OWN_TOOLS],
-            "active": len(mcp_server.tool_names()), "log": list(mcp_server.LOG)[:40],
+            "active": len(mcp_server.tool_names()), "running": mcp_live.running(), "turned": dict(mcp_server.turned) if local else {}, "log": list(mcp_server.LOG)[:40],
             "sessions": mcp_server.clients_seen(),
             "clients": mcp_clients.status(url, tok) if local else []}
 
@@ -5011,6 +5174,7 @@ def remote_whoami(request: Request):
 # ---------- events websocket ----------
 @app.websocket("/ws/events")
 async def events_ws(ws: WebSocket):
+    from . import background
     if not _origin_ok(ws.headers.get("origin"), ws.headers.get("host"), bool(ws.scope.get("aiiq_remote"))):
         await ws.close(code=4403)
         return
@@ -5029,7 +5193,8 @@ async def events_ws(ws: WebSocket):
     fresh = truncated or not since or (bool(boot) and boot != bus.boot)
     now = time.time()
     first = [{"seq": bus.last_seq, "ts": now, "topic": "system", "type": "hello",
-              "payload": {"boot": bus.boot, "reset": fresh, "net": _net_snapshot()}}]
+              "payload": {"boot": bus.boot, "reset": fresh, "net": _net_snapshot(),
+                          "background": background.enabled()}}]
     if fresh:
         first += [{"seq": bus.last_seq, "ts": now, "topic": "run", "type": "snapshot", "payload": r.snapshot()}
                   for r in orchestrator.RUNS.values()]
@@ -5176,7 +5341,7 @@ def health():
     except (OSError, ValueError):
         prof = ""
     return {"ok": True, "version": VERSION, "install_profile": prof, "runs": list(orchestrator.RUNS), "processes": len(manager.procs),
-            "perf": {k: p[k] for k in ("tasks", "first_ms", "model_wait_ms", "tools_ms", "overhead_ms")}}
+            "boot": bus.boot, "perf": {k: p[k] for k in ("tasks", "first_ms", "model_wait_ms", "tools_ms", "overhead_ms")}}
 
 
 # ---------- frontend ----------

@@ -3,13 +3,14 @@ import { AlertTriangle, Check, Copy, ExternalLink, Eye, EyeOff, Info, Loader2, R
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
 import { Button, Toggle, inputCls } from "./ui";
+import { InternetConfigs } from "./McpConfig";
 
-// Settings > MCP > AI IQ 300 MCP > Claude Duet: the app's tools as a custom connector on the user's Claude account
-// (backend/app/duet.py), step by step: ngrok, its account, the connection, the address in Claude, the first request.
+// Settings > MCP > AI IQ 300 MCP > Internet address: the app's tools for every MCP program over one secret https address
+// (backend/app/duet.py), step by step: ngrok, its account, the connection, the address in the program. It began as the
+// Claude Duet connection; the names in the code and in the address stayed, so addresses already in use keep working.
 
 const LINKS = { token: "https://dashboard.ngrok.com/get-started/your-authtoken", domain: "https://dashboard.ngrok.com/domains",
-  claude: "https://claude.ai/settings/connectors", usage: "https://claude.ai/settings/usage" };
-const time = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  claude: "https://claude.ai/settings/connectors" };
 
 function Link({ to, children }) {
   return <a href={to} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[12.5px] text-accent hover:underline">{children}<ExternalLink size={12} /></a>;
@@ -74,8 +75,6 @@ export default function DuetPanel() {
     if (await confirm({ title: t("duet_renew"), message: t("duet_renew_q"), confirmLabel: t("duet_renew"), danger: true })) run("key", () => api.post("/api/duet/key"));
   };
   const starting = s.state === "starting" || s.state === "checking";
-  const heard = s.seen["tools/list"] || s.seen["tools/call"];
-  const example = t("duet_example");
   const icon = "rounded-lg p-1.5 text-muted hover:bg-hover hover:text-fg";
 
   return (
@@ -137,39 +136,40 @@ export default function DuetPanel() {
             <p className="mt-1.5 max-w-[78ch] text-[12px] leading-snug text-muted">{t(`mcps_access_${s.access}_desc`)} {t("duet_tools", { n: s.tools })}</p>
             {s.access === "full" && <p className="mt-1 max-w-[78ch] text-[12px] leading-snug text-warn">{t("duet_full_note")}</p>}
           </div>
-          <div className="pt-1">
-            <div className="mb-1 text-[12px] font-medium text-muted">{t("duet_domain")}</div>
+          <div className={s.fixed === false && s.enabled ? "max-w-3xl rounded-2xl border border-warn/40 bg-warn/5 p-3" : "pt-1"}>
+            {s.fixed === false && s.enabled && <p className="mb-2 flex items-start gap-2 text-[12.5px] font-medium leading-snug"><AlertTriangle size={14} className="mt-0.5 shrink-0 text-warn" />{t("duet_temp")}</p>}
+            <div className="mb-1 flex items-center gap-1.5 text-[12px] font-medium text-muted">{t("duet_domain")}{s.domain && <span className="inline-flex items-center gap-1 rounded-full bg-ok/10 px-2 py-0.5 text-[11px] text-ok"><Check size={11} />{t("duet_fixed")}</span>}</div>
             <form className="flex max-w-xl gap-2" onSubmit={async (e) => { e.preventDefault(); if (await put("domain", { domain: domain ?? "" })) setDomain(null); }}>
-              <input aria-label={t("duet_domain")} className={`${inputCls} font-mono text-[12.5px]`} value={domain ?? s.domain} onChange={(e) => setDomain(e.target.value)} placeholder="name.ngrok-free.app" />
+              <input aria-label={t("duet_domain")} className={`${inputCls} font-mono text-[12.5px]`} value={domain ?? s.domain} onChange={(e) => setDomain(e.target.value)} placeholder="name.ngrok-free.app"
+                onPaste={(e) => { // the address, also inside ngrok's whole command: taken and saved at once
+                  const m = e.clipboardData.getData("text").toLowerCase().match(/[a-z0-9-]+\.ngrok(?:-free)?\.(?:app|dev|pizza|io)/);
+                  if (m && m[0] !== s.domain) { e.preventDefault(); setDomain(m[0]); put("domain", { domain: m[0] }).then((ok) => ok && setDomain(null)); }
+                }} />
               <Button type="submit" disabled={domain === null || domain.trim() === s.domain || !!busy}>{t("mcps_save")}</Button>
             </form>
             <p className="mt-1.5 max-w-[78ch] text-[12px] leading-snug text-muted">{t("duet_domain_hint")} <Link to={LINKS.domain}>{t("duet_domain_link")}</Link></p>
           </div>
         </Step>
 
-        <Step n={4} title={t("duet_s4")} done={!!heard && !s.changed}>
+        <Step n={4} title={t("duet_s4")}>
           {s.changed && <p className="max-w-[78ch] rounded-xl bg-warn/10 px-3 py-2 text-[12.5px] leading-snug text-warn">{t("duet_changed")}</p>}
           <Hint>{t("duet_s4_hint")}</Hint>
           {s.url ? (
             <div className="flex max-w-3xl items-center gap-1 rounded-xl border border-line bg-bg px-3 py-1.5">
-              <code className="min-w-0 flex-1 break-all text-[12px]">{show ? s.url : `${s.base}/duet/••••••••/mcp`}</code>
+              <code className="min-w-0 flex-1 break-all text-[12px]">{show ? s.url : `${s.base}/connect/••••••••/mcp`}</code>
               <button title={t(show ? "duet_hide" : "duet_show")} aria-label={t(show ? "duet_hide" : "duet_show")} onClick={() => setShow(!show)} className={icon}>{show ? <EyeOff size={14} /> : <Eye size={14} />}</button>
               <button title={t("mcps_copy")} aria-label={t("mcps_copy")} onClick={() => copy("url", s.url)} className={icon}>{copied === "url" ? <Check size={14} className="text-ok" /> : <Copy size={14} />}</button>
             </div>
           ) : <p className="text-[12.5px] text-subtle">{t("duet_no_url")}</p>}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <Link to={LINKS.claude}>{t("duet_s4_link")}</Link>
+          <dl className="max-w-3xl divide-y divide-line rounded-xl border border-line text-[12.5px] leading-snug">
+            <div className="px-3 py-2"><dt className="font-medium">Claude</dt><dd className="mt-0.5 text-muted">{t("duet_s4_claude")} <Link to={LINKS.claude}>{t("duet_s4_link")}</Link></dd></div>
+          </dl>
+          <div className="pt-1 text-[13px] font-medium">{t("duet_s4_other")}</div>
+          <Hint>{t("duet_s4_other_hint")}</Hint>
+          {s.url && <InternetConfigs url={s.url} base={s.base} />}
+          <div>
             <button onClick={renew} disabled={!!busy} className="text-[12.5px] text-muted hover:text-fg hover:underline">{t("duet_renew")}</button>
           </div>
-        </Step>
-
-        <Step n={5} title={t("duet_s5")} done={!!s.seen["tools/call"]}>
-          <Hint>{s.seen["tools/call"] ? t("duet_seen_call", { time: time(s.seen["tools/call"]), n: s.calls }) : heard ? t("duet_seen_list", { time: time(heard) }) : t("duet_seen_none")}</Hint>
-          <div className="flex max-w-3xl items-start gap-1 rounded-xl bg-hover/60 px-3 py-2">
-            <p className="min-w-0 flex-1 text-[12.5px] leading-relaxed">{example}</p>
-            <button title={t("mcps_copy")} aria-label={t("mcps_copy")} onClick={() => copy("ex", example)} className={icon}>{copied === "ex" ? <Check size={14} className="text-ok" /> : <Copy size={14} />}</button>
-          </div>
-          <Hint>{t("duet_credit")} <Link to={LINKS.usage}>{t("duet_credit_link")}</Link></Hint>
         </Step>
       </ol>
     </section>

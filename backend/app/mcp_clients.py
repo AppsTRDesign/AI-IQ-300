@@ -93,6 +93,12 @@ def _vscode(folder: str, command: str, install: str) -> bool:
     return Path("/usr/share", command).is_dir()
 
 
+def _copilot() -> Path:
+    """Copilot's own MCP list. VS Code offers to move the servers of its mcp.json here ("Keep your customizations
+    working"), and takes them out of mcp.json when it does (seen 2026-12-20)."""
+    return Path(os.environ.get("COPILOT_HOME") or HOME / ".copilot") / "mcp-config.json"
+
+
 def _clients() -> list[dict]:
     app = _appdata()
     cd, cd_more, cd_on = _claude_desktop()
@@ -108,10 +114,11 @@ def _clients() -> list[dict]:
         {"id": "cursor", "label": "Cursor", "kind": "json", "key": "mcpServers", "style": "url",
          "path": HOME / ".cursor" / "mcp.json", "probe": HOME / ".cursor"},
         {"id": "vscode", "label": "VS Code", "kind": "json", "key": "servers", "style": "vscode",
-         "path": app / "Code" / "User" / "mcp.json", "probe": app / "Code" / "User",
+         "path": app / "Code" / "User" / "mcp.json", "probe": app / "Code" / "User", "moved": _copilot(),
          "found": _vscode("Code", "code", "Microsoft VS Code")},
         {"id": "vscode_insiders", "label": "VS Code Insiders", "kind": "json", "key": "servers", "style": "vscode",
          "path": app / "Code - Insiders" / "User" / "mcp.json", "probe": app / "Code - Insiders" / "User",
+         "moved": _copilot(),
          "found": _vscode("Code - Insiders", "code-insiders", "Microsoft VS Code Insiders")},
         {"id": "windsurf", "label": "Windsurf", "kind": "json", "key": "mcpServers", "style": "windsurf",
          "path": HOME / ".codeium" / "windsurf" / "mcp_config.json", "probe": HOME / ".codeium" / "windsurf"},
@@ -206,6 +213,25 @@ def _read_json(path: Path) -> dict:
     return data
 
 
+def _moved(c: dict) -> dict | None:
+    """Our entry in the file the program moved it to (Copilot's), None when it is not there."""
+    try:
+        e = (_read_json(c["moved"]).get("mcpServers") or {}).get(NAME) if c.get("moved") else None
+        return e if isinstance(e, dict) else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def _write_moved(c: dict, new: dict | None) -> None:
+    """Our entry there brought up to date (None: taken out); what the program added to it stays."""
+    data = _read_json(c["moved"])
+    if new is None:
+        data["mcpServers"].pop(NAME)
+    else:
+        data["mcpServers"][NAME] |= new
+    _write(c["moved"], json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+
+
 def _current(c: dict) -> dict | None:
     """Our entry in this client's configuration (None when absent)."""
     try:
@@ -222,7 +248,7 @@ def _current(c: dict) -> dict | None:
         if c["kind"] == "cli":
             e = (data.get("mcpServers") or {}).get(NAME)
         else:
-            e = (data.get(c["key"]) or {}).get(NAME)
+            e = (data.get(c["key"]) or {}).get(NAME) or _moved(c)
         if not isinstance(e, dict):
             return None
         url = e.get("url") or e.get("serverUrl") or e.get("httpUrl") or ((e.get("args") or [None, ""])[-1])
@@ -236,7 +262,10 @@ def status(url: str, token: str) -> list[dict]:
     out = []
     for c in _clients():
         cur = _current(c)
-        out.append({"id": c["id"], "label": c["label"], "installed": _installed(c), "path": str(c["path"]),
+        path = c["path"]
+        if _moved(c) and not (cur or {}).get("unreadable") and NAME not in (_read_json(path).get(c["key"]) or {}):
+            path = c["moved"]
+        out.append({"id": c["id"], "label": c["label"], "installed": _installed(c), "path": str(path),
                     "method": c["kind"], "added": bool(cur and not cur.get("unreadable")),
                     "unreadable": bool(cur and cur.get("unreadable")),
                     "current": bool(cur and cur.get("url") == url and cur.get("token") == token)})
@@ -274,6 +303,13 @@ def add(cid: str, url: str, token: str, python: str, proxy: str) -> None:
     except ValueError as e:
         raise RuntimeError(f"{c['path']} could not be read ({e}); it was left as it is") from e
     servers = data.get(c["key"]) if isinstance(data.get(c["key"]), dict) else {}
+    if _moved(c):
+        _write_moved(c, entry(c["style"], url, token))
+        if NAME not in servers:  # moved there by the program: a second entry would give every tool twice
+            return
+    elif c.get("moved") and c["moved"].is_file() and not c["moved"].read_text(encoding="utf-8-sig").strip():
+        # an empty file there stops VS Code's move and every start of its Copilot agent ("must contain valid JSON")
+        _write(c["moved"], '{\n  "mcpServers": {}\n}\n')
     servers[NAME] = entry(c["style"], url, token, python, proxy)
     data[c["key"]] = servers
     _write(c["path"], json.dumps(data, indent=2, ensure_ascii=False) + "\n")
@@ -296,6 +332,8 @@ def remove(cid: str) -> None:
         if code and "not found" not in out.lower():
             raise RuntimeError(out[-400:] or f"claude mcp remove exited with {code}")
         return
+    if _moved(c):
+        _write_moved(c, None)
     if not c["path"].is_file() and not any(p.is_file() for p in c.get("also") or []):
         return
     if c["kind"] == "toml":

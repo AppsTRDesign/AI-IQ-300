@@ -101,7 +101,7 @@ def disk_breach(cwd: str, start_free: int | None) -> str:
     return ""
 
 
-MAX_CONCURRENT = 8
+MAX_CONCURRENT = max(8, min(24, os.cpu_count() or 8))  # commands at the same time; more wait their turn
 TAIL_LINES = 400
 JOB_MAX_HOURS = 6  # a background job (download, install) is stopped after this long
 KEEP_FINISHED = 60  # finished processes kept in memory (with their output tail) for the process panel
@@ -285,7 +285,16 @@ class ProcessManager:
     def _emit(self, info: ProcInfo, type_: str, **payload) -> None:
         bus.publish("process", type_, {"process_id": info.id, "owner": info.owner, **payload})
 
+    def forget(self, sid: str) -> None:
+        """A deleted chat's commands: out of the list and out of the database."""
+        for k in [k for k, p in self.procs.items() if p.owner.split(":")[0] == sid and p.state in TERMINAL]:
+            del self.procs[k]
+        db.execute("DELETE FROM processes WHERE owner=? OR owner LIKE ?", (sid, f"{sid}:%"))
+
     def _persist(self, info: ProcInfo) -> None:
+        from .sessions import GONE
+        if info.owner.split(":")[0] in GONE:
+            return
         db.execute(
             "INSERT OR REPLACE INTO processes(id,pid,argv,cwd,state,exit_code,started,ended,owner) VALUES(?,?,?,?,?,?,?,?,?)",
             (info.id, info.pid, json.dumps(info.argv), info.cwd, info.state, info.exit_code, info.started,

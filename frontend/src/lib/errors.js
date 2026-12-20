@@ -4,7 +4,7 @@ const KNOWN = new Set([
   "missing_credentials", "missing_account", "auth", "forbidden", "terms", "payment", "quota", "rate_limit", "context_length", "no_tools",
   "model_not_found", "not_found", "bad_request", "too_large", "timeout", "unavailable", "overloaded", "server",
   "bad_gateway", "moderation", "disabled", "unknown_provider", "bad_model", "empty", "internal", "load_failed",
-  "provider", "http", "request", "network", "unknown_kind", "plan_required", "no_checkpoint", "leftover_in_use",
+  "provider", "http", "request", "network", "unknown_kind", "plan_required", "no_checkpoint", "leftover_in_use", "model_down", "model_closed",
 ]);
 
 // A service test's raw error (search engines, maps, image and photo services answer in English, with HTTP codes)
@@ -32,6 +32,7 @@ const SERVICE_RULES = [
 // What a provider's own (English) message means, in the app's language: the specific cause behind a generic code
 // ("high demand" behind 503, a per-minute limit behind 429...). The raw text stays under "technical detail".
 const PROVIDER_HINTS = [
+  [/DEGRADED function|function cannot be invoked/i, "err_model_down"],
   [/high demand|currently experiencing|spikes in demand|temporarily overloaded|server is busy|overloaded_error/i, "hint_high_demand"],
   [/per.?minute|requests per min|rpm|tokens per min|tpm|too many requests|rate.?limit/i, "hint_rate_minute"],
   [/per.?day|daily|requests per day|rpd|free tier.*(limit|quota)|exceeded your current quota|RESOURCE_EXHAUSTED/i, "hint_quota_daily"],

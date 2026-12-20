@@ -42,6 +42,13 @@ def _save_state(sdir: Path, data: dict) -> None:
     try:
         sdir.mkdir(parents=True, exist_ok=True)
         (sdir / STATE_FILE).write_text(json.dumps(data), encoding="utf-8")
+        every = sdir / "main_sessions.json"  # all of this chat's sessions: they go when the chat is deleted
+        try:
+            rows = json.loads(every.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            rows = []
+        if data.get("id") and not any(r.get("id") == data["id"] for r in rows):
+            every.write_text(json.dumps([*rows, {"agent": data.get("agent"), "id": data["id"]}]), encoding="utf-8")
     except OSError:
         pass
 

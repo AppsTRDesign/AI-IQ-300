@@ -48,6 +48,7 @@ class ToolContext:
     evidence: set = field(default_factory=set)
     read_seen: dict = field(default_factory=dict)  # path -> (mtime, size) of whole-file reads in this task
     agent: str = ""  # which agent of the task calls the tools: "" the main agent, a team member's title otherwise
+    tab: str = ""  # whose browser tab: the conversation of an MCP program (a chat of the app is known by owner)
     seen_sha: dict = field(default_factory=dict)  # path -> sha of the version this agent last read or wrote (safe_io)
     started: float = field(default_factory=time.time)  # when this task began (files newer than this are its own)
     read_limit: int = 20000  # characters one read_file returns (set per turn from the model's window)
@@ -61,6 +62,11 @@ class ToolContext:
     doc_sources: set = field(default_factory=set)
     verifications: dict = field(default_factory=dict)  # target -> last Verification Engine result (verification/)
     tool_groups: dict[str, set[str]] | None = None
+    # A call of an MCP program (mcp_server.py): the tools its access level gives it. The pool models, local models, CLI
+    # agents and team members it hands work to get exactly these (user decision 2026-12-20). None: a task of the app.
+    grant: frozenset | None = None
+    web_fn: object = None  # set with grant: reports the web pages a call found (mcp_live.found)
+    job_fn: object = None  # set with grant: an agent that goes on after the call (mcp_live)
 
     def delivery_files(self):
         """Changed paths eligible for implicit app checks, excluding intermediate document sources."""
@@ -104,7 +110,7 @@ def tool(name: str, usage: str, description: str, params: dict | None = None, ma
 
 
 # Tools that change nothing on the computer: offered alone for plain knowledge questions.
-READ_ONLY = {"health_check", "recall", "read_file", "list_dir", "search_code", "symbols", "impact", "web_search", "fetch_url", "research", "use_skill", "web_screenshot",
+READ_ONLY = {"health_check", "app_settings", "recall", "read_file", "list_dir", "search_code", "symbols", "impact", "web_search", "fetch_url", "research", "use_skill", "web_screenshot",
              "places", "read_document", "my_location", "system_info", "hardware_info", "software_info", "mobile_info", "browser_snapshot", "browser_find", "browser_inspect",
              "browser_screenshot", "browser_scroll", "browser_wait"}
 
@@ -375,7 +381,9 @@ def change_preview(kind: str, before: str | None, after: str | None, rel: str) -
 
 
 def extra_roots(ctx: ToolContext) -> list[str]:
-    """The environment's other folders (Edit environment > Folders > Add)."""
+    """The environment's other folders (Edit environment > Folders > Add); an MCP call's other conversations."""
+    if more := getattr(ctx, "extra_dirs", None):
+        return list(more)
     try:
         from .. import environment
         return environment.extra_folders(environment.owner_key(getattr(ctx, "project", None),

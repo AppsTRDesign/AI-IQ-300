@@ -420,11 +420,13 @@ class BrowserAgent:
         self.downloads: list[str] = []
         self.download_dir: Path | None = None
         self.seen_console: dict = {}  # tab id -> console count already reported
+        self.names: dict = {}  # tab id -> role + name of its refs
         self.located: dict = {}  # tab id -> (page url, task) of the syntax check that places a SyntaxError
         self.bad: dict = {}  # tab id -> failed requests not reported yet (4xx / 5xx, failed loads)
         self.last = 0.0
         self.reaper: asyncio.Task | None = None
         self.headless = False
+        self.quiet = False
         self.fast = False
         self.channel = ""
         self.crashes: dict[str, int] = {}  # host -> renderer crashes in this browser session
@@ -494,7 +496,11 @@ class BrowserAgent:
                 "tabs": [{"id": self.ids.get(p), "url": p.url, "active": p is self.active} for p in self.pages],
                 "profile": PROFILE_DIR.exists(), "profile_bytes": size}
 
-    async def ensure(self):
+    async def ensure(self, quiet: bool = False):
+        """quiet: the call comes from an MCP program: its browsing never puts a window on the user's screen
+        (2026-12-20). A window a chat of the app has open is used as it is."""
+        if self.context is not None and self.quiet and not quiet and time.monotonic() - self.last > 60:
+            await self.close()  # a chat of the app takes over: in the window the user chose in the settings
         if self.context is not None:
             self.last = time.monotonic()
             if not self.pages:
@@ -517,7 +523,8 @@ class BrowserAgent:
         # force_visible: a CAPTCHA/sign-in was handed to the user, who needs a real window (and images) to do it.
         force = getattr(self, "force_visible", False) and not no_display
         self.fast = self.channel == "fast" and not force
-        self.headless = not force and (self.fast or os.environ.get("AIIQ_BROWSER_HEADLESS") == "1"
+        self.quiet = quiet
+        self.headless = quiet or not force and (self.fast or os.environ.get("AIIQ_BROWSER_HEADLESS") == "1"
                                        or not cfg.get("visible", True) or no_display)
         PROFILE_DIR.mkdir(parents=True, exist_ok=True)
         self.pw = await async_playwright().start()
@@ -629,7 +636,7 @@ class BrowserAgent:
             self.active = self.pages[-1] if self.pages else None
         tid = self.ids.get(page)
         if tid:  # a long test opens and closes many tabs: their logs do not stay in memory
-            for d in (self.console, self.network, self.bad, self.seen_console, self.located):
+            for d in (self.console, self.network, self.bad, self.seen_console, self.located, self.names):
                 d.pop(tid, None)
 
     def _on_page_error(self, tid, page, e) -> None:
@@ -1023,9 +1030,14 @@ class BrowserAgent:
             text = text[:max_chars] + "\n... (cut: use browser_find or a ref for one part of the page)"
         return text
 
+    @property
+    def ref_names(self) -> dict:
+        """Of the tab in use: every tab counts its refs from e1."""
+        return self.names.get(self.tab_id(), {})
+
     def remember_refs(self, text: str) -> None:
         """role + name of every ref a snapshot showed (a stale ref is found again by them)."""
-        names = getattr(self, "ref_names", {})
+        names = self.ref_names
         seen: dict[tuple, int] = {}
         found = REF_LINE.findall(text or "")
         totals: dict[tuple, int] = {}
@@ -1041,7 +1053,7 @@ class BrowserAgent:
             seen[key] = seen.get(key, 0) + 1
         if len(names) > 4000:
             names = dict(list(names.items())[-2000:])
-        self.ref_names = names
+        self.names[self.tab_id()] = names
 
     def news(self) -> str:
         """Console errors, dialogs and downloads since the last report."""

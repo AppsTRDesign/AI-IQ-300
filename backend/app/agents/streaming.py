@@ -325,6 +325,8 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                 # goes on in a smaller window (see the 'memory' branch in execute). The model stays loaded.
                 raise ProviderError("memory", "free memory is critically low; the task continues in a smaller window")
             if t == "idle":
+                if run.__dict__.get("switch_to"):
+                    raise ProviderError("user_switch", f"{model}: the user moved the task to a faster model")
                 if (got_output and evt["seconds"] >= CAP_QUIET and (cap := router.request_cap(model))
                         and probe["last"] - t_req >= cap * 0.9):
                     # This provider ends every request after ~cap s (measured on earlier requests) and this one has

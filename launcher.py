@@ -15,6 +15,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "backend"))
 
+if sys.stdout is None:  # pythonw: launcher.py --keep has no console
+    sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")
 TTY = sys.stdout.isatty()
 if os.name == "nt":
     os.system("")  # ANSI colours in the Windows console
@@ -33,11 +35,15 @@ def ui_lang() -> str:
 LANG = ui_lang()
 TXT = {"tr": {"ready": "Hazır", "open": "Tarayıcıda aç", "data": "Veri klasörü", "stop": "Durdurmak için Ctrl+C",
               "log": "Kayıt", "quiet": "(sık yoklamalar gizli; tümü için: run.bat --verbose)",
+              "bg": "AI IQ 300 arka planda bir görev üzerinde çalışıyor; sayfası açılıyor. Görev bitince yeniden başlatırsanız bu pencereye geçer.",
+              "goes": "Bu pencereyi kapatırsanız arka planda çalışmaya devam eder",
               "old": "Açık olan eski AI IQ 300 kapatılıyor",
               "busy": "Port {port} başka bir program tarafından kullanılıyor. O programı kapatın ya da "
                       "başka bir port seçin: run.bat 8310"},
        "en": {"ready": "Ready", "open": "Open in the browser", "data": "Data folder", "stop": "Press Ctrl+C to stop",
               "log": "Log", "quiet": "(frequent polling hidden; everything: run.bat --verbose)",
+              "bg": "AI IQ 300 is working on a task in the background; its page opens. Start again after the task to have it in this window.",
+              "goes": "Closing this window leaves it running in the background",
               "old": "Closing the older AI IQ 300 that is still open",
               "busy": "Port {port} is used by another program. Close it or pick another port: run.bat 8310"}}[LANG]
 
@@ -77,7 +83,7 @@ def banner(url: str, verbose: bool) -> None:
     w = 64
     print(f"\n{C['cy']}╭{'─' * w}╮{C['r']}")
     rows = [(f"  AI IQ 300  v{ver}", C["b"]), (f"  {TXT['open']}: {url}", C["gr"]), (f"  {TXT['data']}: {data}", C["d"]),
-            (f"  {TXT['stop']}", C["d"])]
+            (f"  {TXT['goes' if wants_background() else 'stop']}", C["d"])]
     for text, style in rows:
         text = text if len(text) <= w else text[: w - 1] + "…"
         print(f"{C['cy']}│{C['r']}{style}{text}{C['r']}{' ' * (w - len(text))}{C['cy']}│{C['r']}")
@@ -165,6 +171,7 @@ def close_old(host: str, port: int) -> bool:
     end = time.time() + (20 if ctl.get("token") else 0)  # no token: an older app without /api/app/quit
     while time.time() < end and port_busy(host, port):
         time.sleep(0.5)
+    wait_gone(ctl["pid"])  # the port is free before the app has ended: two at a time wrote the same log and database
     if port_busy(host, port):  # still there: stop that process (it is the one our control file names)
         if os.name == "nt":
             subprocess.run(["taskkill", "/PID", str(int(ctl["pid"])), "/T", "/F"], capture_output=True)
@@ -177,6 +184,14 @@ def close_old(host: str, port: int) -> bool:
         while time.time() < end and port_busy(host, port):
             time.sleep(0.5)
     return not port_busy(host, port)
+
+
+def wait_gone(pid, limit: float = 15.0) -> None:
+    try:
+        import psutil
+        psutil.Process(int(pid)).wait(limit)
+    except Exception:  # noqa: BLE001 - gone, no psutil, or still there: close_leftovers sees to it
+        pass
 
 
 def close_leftovers(port: int) -> None:
@@ -216,6 +231,133 @@ def close_leftovers(port: int) -> None:
             continue
 
 
+def data_dir() -> Path:
+    return Path(os.environ.get("AIIQ_DATA") or ROOT / "data")
+
+
+def wants_background() -> bool:
+    import json
+    try:
+        return bool((json.loads((data_dir() / "settings.json").read_text(encoding="utf-8")).get("app") or {}).get("background"))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def busy_hidden(port: int) -> bool:
+    """This app already works on a task without a window: bringing it into this one would cut the task."""
+    import json
+    import urllib.request
+    try:
+        ctl = json.loads(control_file().read_text(encoding="utf-8"))
+        if ctl.get("port") != port or not ctl.get("background") or ctl.get("version") != version():
+            return False
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=3) as r:
+            return bool(json.loads(r.read().decode("utf-8")).get("runs"))
+    except Exception:  # noqa: BLE001 - nothing there, or not ours
+        return False
+
+
+def version() -> str:
+    try:
+        return (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def only_keeper(limit: float):
+    """The lock of the one --keep process per data folder (the open file holds it), None when another keeps it."""
+    f = (data_dir() / "app_keep.lock").open("a+b")
+    end = time.time() + limit
+    while True:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return f
+        except OSError:
+            if time.time() > end:
+                f.close()
+                return None
+            time.sleep(0.5)
+
+
+def replaced(me: str) -> bool:
+    """Another start took this app's place, or the user switched the background off: nothing to start again."""
+    return control().get("keep", me) != me or not wants_background()
+
+
+def control() -> dict:
+    import json
+    try:
+        return json.loads(control_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"pid": 0, "keep": ""}
+
+
+def window_closed(pid: int, port: int) -> bool:
+    """Waits while the app works in its window. True when that window was closed and the switch is on: the app goes on
+    from here. False when it was asked to quit, a newer start took its place, or the switch went off."""
+    import psutil
+    try:
+        app = psutil.Process(pid)
+        while True:
+            try:
+                app.wait(2)
+                break
+            except psutil.TimeoutExpired:
+                if not wants_background():
+                    return False
+    except psutil.Error:
+        pass
+    time.sleep(1)
+    now = control()
+    return now.get("pid") == pid and not now.get("ended") and wants_background() and not port_busy("127.0.0.1", port)
+
+
+def keep(port: int, after: int = 0) -> None:
+    """The process that stays while the app runs without a window: starts it, and again when it ends by itself.
+    Exit code 0 (quit), a newer start or another program on the port ends this one too."""
+    import secrets
+    import subprocess
+    data_dir().mkdir(parents=True, exist_ok=True)
+    if not after and port_busy("127.0.0.1", port):
+        return  # started with the computer, and the app is already there
+    lock = only_keeper(40)
+    if lock is None or (after and not window_closed(after, port)):
+        return
+    me = secrets.token_hex(8)
+    log = data_dir() / "logs" / "app.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    exe = Path(sys.executable)
+    if os.name == "nt" and exe.name.lower() == "pythonw.exe":
+        exe = exe.with_name("python.exe")  # with a hidden console, so that what the app starts opens no windows
+    fails, first = 0, True
+    while True:
+        if not first and port_busy("127.0.0.1", port):
+            return
+        if log.is_file() and log.stat().st_size > 5_000_000:
+            os.replace(log, log.with_suffix(".old.log"))
+        began = time.time()
+        with log.open("a", encoding="utf-8") as out:
+            p = subprocess.Popen([str(exe), "-u", str(ROOT / "launcher.py"), "--port", str(port), "--no-browser"], cwd=str(ROOT),
+                                 env={**os.environ, "AIIQ_BACKGROUND": "1", "AIIQ_KEEP": me, "PYTHONIOENCODING": "utf-8"}, stdin=subprocess.DEVNULL, stdout=out, stderr=out,
+                                 creationflags=0x08000000 if os.name == "nt" else 0)
+            code = p.wait()
+        first = False
+        if code in (0, 3) or replaced(me):
+            return
+        fails = 0 if time.time() - began > 600 else fails + 1
+        if fails > 5:
+            return  # it cannot start at all: the reason is in the log
+        time.sleep(min(60, 3 * 2 ** fails))
+        if replaced(me):
+            return
+
+
 def write_control(port: int) -> None:
     import json
     import secrets
@@ -224,7 +366,9 @@ def write_control(port: int) -> None:
     try:
         f = control_file()
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps({"pid": os.getpid(), "port": port, "token": token}), encoding="utf-8")
+        f.write_text(json.dumps({"pid": os.getpid(), "port": port, "token": token, "version": version(),
+                                 "background": os.environ.get("AIIQ_BACKGROUND") == "1",
+                                 "keep": os.environ.get("AIIQ_KEEP", "")}), encoding="utf-8")
     except OSError:
         pass
 
@@ -240,12 +384,26 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8300)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--verbose", action="store_true", help="Log every request, also the frequent polling")
+    parser.add_argument("--keep", action="store_true", help="Run without a window and start again after a crash")
+    parser.add_argument("--after", type=int, default=0, help="With --keep: only when the app with this PID has lost its window")
     args = parser.parse_args()
+    if args.keep:
+        return keep(args.port, args.after)
+    windowed = os.environ.get("AIIQ_BACKGROUND") != "1"
+    if windowed and busy_hidden(args.port):
+        print(f"  {C['gr']}{TXT['bg']}{C['r']}", flush=True)
+        if not args.no_browser:
+            webbrowser.open(f"http://127.0.0.1:{args.port}")
+            time.sleep(6)  # time to read it: the window closes with this process
+        return None
     if not close_old(args.host, args.port):
         print(f"{C['re']}  {TXT['busy'].format(port=args.port)}{C['r']}", flush=True)
         sys.exit(3)
     close_leftovers(args.port)
     write_control(args.port)
+    if windowed and wants_background() and args.host == "127.0.0.1":
+        from app import background
+        background.follow()
 
     import uvicorn
 
@@ -269,7 +427,8 @@ def main() -> None:
     code = 0
     try:
         uvicorn.run("app.main:app", host=args.host, port=args.port, log_level="info", log_config=log_config,
-                    ws_ping_interval=20.0, ws_ping_timeout=60.0, timeout_keep_alive=30)
+                    ws_ping_interval=20.0, ws_ping_timeout=60.0, timeout_keep_alive=30,
+                    timeout_graceful_shutdown=3)  # an open page must not hold the app back when it ends
     except KeyboardInterrupt:
         pass
     except SystemExit as e:

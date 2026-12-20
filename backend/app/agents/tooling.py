@@ -2053,7 +2053,7 @@ def skill_tools_opened(run: Run, res: ToolResult) -> ToolResult:
     like a question is real work once the model loads a skill with work tools: the read-only limit is lifted, as
     need_tools does."""
     skill = catalog.skills().get(str((res.data or {}).get("skill") or ""))
-    listed = set((skill or {}).get("tools") or []) & set(TOOLS)
+    listed = catalog.uses(skill)
     if not listed:
         return res
     opened = groups_of(listed) - run.unlocked

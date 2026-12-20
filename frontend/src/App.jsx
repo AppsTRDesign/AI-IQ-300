@@ -93,7 +93,12 @@ function Main() {
   useTheme();
   useEffect(() => {
     st.bootstrap().then(() => st.loadContext()).catch(() => {});
-    return connectEvents();
+    const go = (e) => st.openLink(e.detail || location.hash); // a notification was clicked while the page is open
+    const hash = () => location.hash.length > 1 && st.openLink(location.hash);
+    addEventListener("aiiq-open", go);
+    addEventListener("hashchange", hash);
+    const off = connectEvents();
+    return () => { removeEventListener("aiiq-open", go); removeEventListener("hashchange", hash); off?.(); };
   }, []);
   const View = VIEWS[view] || ChatView;
   const docked = useWide("(min-width: 1280px)"); // a column beside the chat only where the chat keeps its width

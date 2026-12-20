@@ -49,6 +49,7 @@ export function connectEvents() {
     mine.onclose = () => {
       if (ws !== mine) return; // an older socket closing after a newer one opened
       useStore.setState({ connected: false });
+      if (!stopped && useStore.getState().bgOn && ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) useStore.getState().moveApp("background");
       if (!stopped) retry = setTimeout(open, (delay = Math.min(delay * 2, 8000)));
     };
     mine.onerror = () => { try { mine.close(); } catch {} };

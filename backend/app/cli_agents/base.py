@@ -31,6 +31,19 @@ def quiet_exit(code, output: str) -> bool:
     return os.name == "nt" and code == 1 and bool(out) and not any(e.lower() in out.lower() for e in PS_ERROR)
 
 
+def _remove(paths) -> int:
+    """Files and folders of one session, named by its exact id; what is held open stays for the program itself."""
+    import shutil
+    n = 0
+    for p in paths:
+        try:
+            shutil.rmtree(p) if p.is_dir() and not p.is_symlink() else p.unlink()
+            n += 1
+        except OSError:
+            continue
+    return n
+
+
 class CliAgent:
     id = ""  # short id used everywhere ("codex")
     name = ""  # shown name ("Codex CLI")
@@ -63,7 +76,7 @@ class CliAgent:
 
     # ---- command lines
     def sub_argv(self, path: str, prompt: str, cwd: str, write: bool, model: str, effort: str,
-                 out_file: str, structured: bool = False) -> list[str]:
+                 out_file: str, structured: bool = False, bridge=None) -> list[str]:
         """One non-interactive sub-agent run (external_agent tool): read-only unless write. structured: the program
         writes JSON (its answer and its token usage), read by sub_line; otherwise plain text."""
         raise NotImplementedError

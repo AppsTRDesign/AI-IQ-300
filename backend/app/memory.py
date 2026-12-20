@@ -109,6 +109,8 @@ def save(name: str, body: str, description: str = "", type_: str = "user", scope
         raise ValueError("a note needs a name and a text")
     type_ = type_ if type_ in TYPES else "user"
     scope = scope if scope == "global" or re.fullmatch(r"(project|chat):[\w-]{1,80}", scope or "") else "global"
+    if scope in GONE:
+        raise ValueError("this chat or project was deleted")
     with _LOCK:
         MEM_DIR.mkdir(parents=True, exist_ok=True)
         old = get(note_id) if note_id else None
@@ -170,10 +172,14 @@ def prompt_block(project_id: str | None, lean: bool = False, session_id: str | N
 HISTORY_NAME = {"tr": "Proje geçmişi", "en": "Project history"}
 CHAT_HISTORY_NAME = {"tr": "Sohbet geçmişi", "en": "Chat history"}
 HISTORY_LINES = 25
+GONE: set[str] = set()  # scopes deleted while the app runs
 
 
 def forget_scope(scope: str) -> int:
-    """Deleting a chat (chat:<id>) or a project (project:<id>) deletes the notes only it could read."""
+    """Deleting a chat (chat:<id>) or a project (project:<id>) deletes the notes only it could read; a task of it that
+    is still stopping cannot write one again."""
+    if scope != "global":
+        GONE.add(scope)
     gone = [n for n in all_notes() if n["scope"] == scope and scope != "global"]
     return sum(1 for n in gone if delete(n["id"]))
 
@@ -187,6 +193,8 @@ def log_event(project_id: str | None, line: str, lang: str = "en", session_id: s
     if not line or not (project_id or session_id):
         return
     scope = f"project:{project_id}" if project_id else f"chat:{session_id}"
+    if scope in GONE:
+        return
     table = HISTORY_NAME if project_id else CHAT_HISTORY_NAME
     names = set(table.values())
     old = next((n for n in all_notes() if n["scope"] == scope and n["name"] in names), None)

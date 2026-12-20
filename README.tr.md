@@ -34,20 +34,24 @@ https://github.com/user-attachments/assets/da7a9fef-7175-43c6-bd39-2f601a33119f
 
 AI IQ 300 kendi bilgisayarınızda, sade bir sohbet arayüzünün arkasında çalışır. Bir hedef verirsiniz: planlar, dosyaları yazar ve düzenler, komutları çalıştırır, sonucu gerçek bir tarayıcıda test eder ve size raporlar. Araçları, model havuzu ve zaten ödediğiniz kodlama ajanları (Codex, Claude Code, Antigravity) bilgisayardaki diğer bütün yapay zekâ programlarına tek bir MCP adresiyle açıktır. Böylece Codex ya da Claude bir işin parçalarını bir model ekibine dağıtabilir ve yapılan işi denetletebilir.
 
-### 🆕 v1.5.3'te yeni
+### 🆕 v1.5.4'te yeni
 
-**Claude Duet artık bilgisayarınızda çalışabiliyor.** Ayarlar > MCP > AI IQ 300 MCP > Claude Duet ekranında beş adımda bağlayın, Duet dosyalarınızı, komutlarınızı, tarayıcınızı, model havuzunuzu ve kodlama ajanlarınızı AI IQ 300 üzerinden kullansın.
+**Yapılan işi o anda izleyin.** VS Code'da, Claude'da, Claude Duet'te ya da Cursor'da bir iş isteyin, aynı sohbette canlı bir kart açılsın: her adım, her modelin o an ne yaptığı, okuduğu sayfalar ve oluşturduğu dosyalar. Aşağıda VS Code, AI IQ 300 üzerinden Nemotron'a iş verdi, kart da sohbetin yanında açık.
 
-<p align="center"><img src="screenshots/tr-63-claude-duet.png" alt="Beş adımda Claude Duet bağlantısı" width="85%"></p>
+<p align="center"><img src="screenshots/live-vscode-beside.png" alt="VS Code sohbetinin yanında canlı kart ve biten dosya" width="95%"></p>
+
+| **Aynı kart Claude Duet'te** | **Biten dosya VS Code'un içinde okunuyor** |
+|---|---|
+| ![Claude Duet'te canlı kart](screenshots/live-claude-duet.png) | ![Sohbetin yanında açılan dosya](screenshots/live-vscode-file.png) |
 
 | | |
 |---|---|
-| 🎼 | **Claude Duet bağlantısı:** uygulama ngrok'u kendisi başlatıyor, her açılışta yeniden bağlanıyor ve Claude için tek bir gizli adres veriyor. Salt okuma, standart veya tam erişim, siz açana kadar kapalı |
-| 🔔 | **Değişiklikleri fark ediyor:** adres 10 dakikada bir denetleniyor, engellenen ya da değişen bağlantı ne yapılacağıyla birlikte bildiriliyor |
-| ✅ | **Yanlış başarı yok:** komutun her adımı kendi sonucunu koruyor, son denetimi başarısız olan cevap doğrulanmadı diye işaretleniyor |
-| 🎚️ | **Görünen görev bütçesi:** uzun görev bir cevapla kapanıyor, sonra bütçeyi artırıp devam ediyor ya da bu hâliyle bitiriyorsunuz |
-| 🔑 | **Her hizmet için MCP girişi:** otomatik girişi olmayan hizmette erişim anahtarı ya da kendi istemci kimliğiniz |
-| 🧹 | **Daha temiz arka plan işleri ve sohbetler:** takılan işler bulunup alt işlemleriyle durduruluyor, sohbet silerken neyin gidip neyin kaldığı yazıyor |
+| 📡 | **Canlı kart:** sohbetin yanında, tarayıcıda ya da telefonda açılıyor, her genişliğe uyuyor ve uygulama yeniden başlasa da yerinde duruyor |
+| 📎 | **Dosyalar sohbete geliyor:** PDF, Word, Excel, PowerPoint, Markdown, kod ve resimler önizlemeli kartla geliyor, sohbetten çıkmadan sayfa sayfa açılıyor |
+| 🤝 | **Görev verilen modellerin araçları aynı:** havuz modelleri, yerel modeller, Codex, Claude Code ve Antigravity bağlantıya verdiğiniz yetkiyle arıyor, okuyor ve yazıyor |
+| 🌐 | **Her program için tek internet adresi:** Claude, Claude Duet, Codex, Cursor ve diğerleri bilgisayarınıza değişmeyen tek bir gizli adresten ulaşıyor |
+| 🌙 | **Arka planda çalışıyor:** terminali kapatın, MCP ve uzaktan kontrol sürsün; tek anahtar yeter |
+| 📁 | **Yeni Dosyalar ve Süreçler:** her konuşmaya bir klasör, çoklu seçim, zip indirme ve her komutun durumu, masaüstünde ve telefonda |
 
 Her sürüm: [CHANGELOG.tr.md](CHANGELOG.tr.md)
 
@@ -55,8 +59,9 @@ Her sürüm: [CHANGELOG.tr.md](CHANGELOG.tr.md)
 
 | | |
 |---|---|
-| 🔌 **Her yapay zekâ programı için tek MCP sunucusu** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI ve Antigravity tek tıkla 59 araca, model havuzuna ve kodlama ajanlarına kavuşuyor |
-| 🎼 **Claude Duet bilgisayarınızda** | Duet aynı araçlara tek bir gizli https adresinden, seçtiğiniz erişim düzeyiyle ulaşır |
+| 🔌 **Her yapay zekâ programı için tek MCP sunucusu** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI ve Antigravity tek tıkla 65 araca, model havuzuna ve kodlama ajanlarına kavuşuyor |
+| 🌐 **Bilgisayarınız her yerden** | Başka bir bilgisayardaki Claude, Claude Duet, Codex ya da Cursor aynı araçlara tek bir gizli https adresinden, seçtiğiniz erişim düzeyiyle ulaşır |
+| 📡 **Yapılan işi görürsünüz** | Sohbetteki canlı kart her adımı, modeli, sayfayı ve dosyayı o anda gösterir, biten dosyalar orada açılır |
 | 🤝 **Sohbet botu değil, ekip** | Bir işin parçaları farklı modellerde aynı anda çalışıyor, mümkün olduğunda bağımsız bir model denetliyor, aşamalı ekipler sonuçları aktarıyor, Çoklu ajan modu bulut modellerini kodlama ajanlarınızla birleştiriyor |
 | 🏠 **Önce yerel** | Ollama, LM Studio ve llama.cpp kendi donanımınızda; telemetri yok, anahtarlar diskte şifreli; istediğinizde 31 bulut sağlayıcı |
 | 🛠️ **Gerçek iş, doğrulanmış** | Dosyalar yerinde yazılıp düzenleniyor, komutlar ve uzun işler çalışıyor, gerçek bir tarayıcı sayfaları denetliyor; istenen dosya yokken "bitti" denmiyor |
@@ -76,8 +81,8 @@ flowchart LR
   U(["Siz, AI IQ 300 sohbetinde"])
   You -- "MCP · tek adres · tek token" --> S["AI IQ 300"]
   U --> S
-  D["Claude Duet"] -- "gizli https adresi" --> S
-  S --> T["59 araç<br/>dosyalar · komutlar · web · tarayıcı<br/>belgeler · medya · hafıza"]
+  D["Claude · Claude Duet<br/>başka bilgisayardaki programlar"] -- "gizli https adresi" --> S
+  S --> T["65 araç<br/>dosyalar · komutlar · web · tarayıcı<br/>belgeler · medya · hafıza"]
   S --> P["Bulut model havuzu<br/>paralel parçalar · denetim · kota"]
   S --> L["Yerel modeller<br/>Ollama · LM Studio · llama.cpp"]
   S --> A["Kodlama ajanları<br/>Codex · Claude Code · Antigravity"]

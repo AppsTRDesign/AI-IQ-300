@@ -2,15 +2,31 @@
 
 Uygulamanın bütün ekranları, açık ve koyu tema, masaüstü ve telefon. [README](README.tr.md) sayfasına dön · [English](SCREENSHOTS.md)
 
-## v1.5.3 ile gelenler: Claude Duet
+## v1.5.4 ile gelenler: canlı kart, sohbette dosyalar, İnternet adresi
 
-| **Claude Duet: beş adımda Duet bu bilgisayarı AI IQ 300 üzerinden kullanıyor** |
-|---|
-| ![Claude Duet](screenshots/tr-63-claude-duet.png) |
+VS Code ve Claude Duet görüntüleri gerçek bir işten: MCP üzerinden görev verilen Nemotron 3.5 120B web'i araştırdı ve dosyayı yazdı. Diğer görüntülerde örnek veri var.
+
+<p align="center"><img src="screenshots/live-vscode-beside.png" alt="VS Code sohbetinin yanında canlı kart" width="95%"><br><i>VS Code: solda sohbet ve biten dosya, yanında canlı kart</i></p>
+
+| **VS Code: model çalışırken, adım adım** | **VS Code: biten dosya sohbetin yanında açık** |
+|---|---|
+| ![VS Code'da canlı kart](screenshots/live-vscode-working.png) | ![VS Code'da dosya](screenshots/live-vscode-file.png) |
+| **Claude Duet: sohbetteki canlı kart** | **Claude Duet: ilk sayfasıyla PDF, Aç ve İndir** |
+| ![Claude Duet'te canlı kart](screenshots/live-claude-duet.png) | ![Claude Duet'te dosya kartı](screenshots/file-claude-duet.png) |
+| **Tarayıcıdaki canlı sayfa, koyu: aynı anda iki model** | **Dosya görünümü: sekmeler, Önizleme ve Kod** |
+| ![Canlı sayfa](screenshots/tr-68-live-page-dark.png) | ![Dosya görünümü](screenshots/tr-69-file-view.png) |
+
+<p align="center"><img src="screenshots/tr-70-live-phone.png" width="95%" alt="Telefonda canlı kart ve dosya görünümü"><br><i>Telefonda: canlı sayfa, koyu temada biten kart, bir Markdown dosyası</i></p>
+
+| **İnternet adresi: her MCP programı için tek gizli adres, dört adımda** | **Dosyalar: her AI programının yaptıkları, konuşma konuşma** |
+|---|---|
+| ![İnternet adresi](screenshots/tr-63-internet-address.png) | ![AI programlarının dosyaları](screenshots/tr-71-files-programs.png) |
+| **Dosyalar: klasör ağacı, türe göre süzme, çoklu seçim, zip** | **Süreçler: her komutun durumu, süresi ve çıkış kodu** |
+| ![Klasör](screenshots/tr-72-files-folder.png) | ![Süreçler](screenshots/tr-73-processes.png) |
 
 ## v1.5 ile gelenler: çoklu ajan ve MCP sunucusu
 
-| **MCP sunucusu olarak AI IQ 300: Codex, Claude, Cursor ve diğerleri 59 aracını kullanıyor** | **Aynı ekran koyu temada** |
+| **MCP sunucusu olarak AI IQ 300: Codex, Claude, Cursor ve diğerleri 65 aracını kullanıyor** | **Aynı ekran koyu temada** |
 |---|---|
 | ![MCP sunucusu](screenshots/tr-55-mcp-server.png) | ![MCP sunucusu, koyu](screenshots/tr-56-mcp-server-dark.png) |
 | **Programlar: tek tıkla AI IQ 300'ü bu bilgisayardaki her programa ekleyin** | **Araçlar: bağlı programların seçilen erişim düzeyinde kullanabildikleri** |

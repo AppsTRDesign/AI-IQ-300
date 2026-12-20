@@ -15,6 +15,9 @@ export async function requestNotify() {
 let reg = null;
 export function registerWorker() {
   if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
+  navigator.serviceWorker.addEventListener("message", (e) => {
+    if (e.data?.type === "aiiq-open") window.dispatchEvent(new CustomEvent("aiiq-open", { detail: e.data.url }));
+  });
   navigator.serviceWorker.register("/sw.js").then((r) => { reg = r; }).catch(() => {});
 }
 
@@ -57,8 +60,8 @@ export async function disablePush(api) {
 }
 
 // Only when the page is not in front: the user already sees what happens on an open page.
-export function systemNotify(title, body, tag) {
+export function systemNotify(title, body, tag, url = "/") {
   if (notifyState() !== "on" || !document.hidden) return;
-  const opts = { body: (body || "").replace(/[#*_`>]/g, "").slice(0, 180), tag, icon: "/favicon.svg", badge: "/favicon.svg" };
+  const opts = { body: (body || "").replace(/[#*_`>]/g, "").slice(0, 180), tag, icon: "/favicon.svg", badge: "/favicon.svg", data: { url } };
   (reg ? reg.showNotification(title, opts) : navigator.serviceWorker.ready.then((r) => r.showNotification(title, opts))).catch(() => {});
 }

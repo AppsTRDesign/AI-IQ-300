@@ -7,13 +7,83 @@ stdin and stdout are read and written as UTF-8 bytes: under pythonw (no console)
 text mode would write the tool descriptions in the local code page and the client could not parse the line. Every
 answer goes out as one line of JSON-RPC: an HTTP refusal (wrong token, server switched off) or an app that is not
 running becomes a JSON-RPC error for each request, never a bare error page the client cannot read.
+
+The app may start after the program (2026-12-19: Claude opened first, its one try failed and AI IQ 300 was missing there
+until the user restarted Claude). So the start never fails for that: initialize is answered here, the tools are the ones
+of the last time (data/mcp-tools.json), and when the app answers the program is told to read the list again.
 """
 import json
 import os
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
+
+
+CACHE = os.path.join(os.environ.get("AIIQ_DATA") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data"),
+                     "mcp-tools.json")
+
+
+def _cached() -> list:
+    try:
+        with open(CACHE, encoding="utf-8") as f:
+            return json.load(f)["tools"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def _known(server: dict | None = None) -> dict:
+    """The server's own card (name, logo) and what it can do, as it last said, for a start while the app is closed: a program
+    that started first did not know that there are cards and never showed one, also not once the app was open."""
+    path = CACHE.replace("mcp-tools", "mcp-info")
+    try:
+        if server:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(server, f, ensure_ascii=False)
+            return server
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {"name": "AI IQ 300", "title": "AI IQ 300", "version": "-"}
+
+
+def _keep(tools: list) -> None:
+    # without the tools only a card calls: a program without cards would offer them to its model
+    tools = [t for t in tools if "app" not in (((t.get("_meta") or {}).get("ui") or {}).get("visibility") or [])]
+    if tools == _cached():
+        return
+    try:
+        tmp = f"{CACHE}.{os.getpid()}"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"tools": tools}, f, ensure_ascii=False)
+        os.replace(tmp, CACHE)
+    except OSError:
+        pass
+
+
+def _offline(msg) -> bytes:
+    """The answer to a start-up request while the app is closed; b"" for anything else."""
+    m = msg.get("method") if isinstance(msg, dict) else None
+    lists = {"resources/list": "resources", "resources/templates/list": "resourceTemplates", "prompts/list": "prompts"}
+    if m == "initialize":
+        server = _known()
+        can = server.pop("_can", None) or {"resources": {}, "extensions": {
+            "io.modelcontextprotocol/ui": {"mimeTypes": ["text/html;profile=mcp-app"]}}}
+        res = {"protocolVersion": (msg.get("params") or {}).get("protocolVersion") or "2025-06-18",
+               "capabilities": {**can, "tools": {"listChanged": True}},
+               "serverInfo": server,
+               "instructions": "AI IQ 300 lends its tools to this program. The app is closed right now: ask the user to "
+                               "open AI IQ 300, then call the tool again."}
+    elif m == "tools/list":
+        res = {"tools": _cached()}
+    elif m == "ping":
+        res = {}
+    elif m in lists:
+        res = {lists[m]: []}
+    else:
+        return b""
+    return json.dumps({"jsonrpc": "2.0", "id": msg.get("id"), "result": res}, ensure_ascii=False).encode("utf-8")
 
 
 def _ids(msg) -> list:
@@ -65,18 +135,40 @@ def _silent(stdin, stdout) -> None:
         stdout.flush()
 
 
-def _answer(raw: bytes, msg, url: str, tok: str, state: dict) -> bytes:
+def _events(r, tell) -> bytes:
+    """The answer of a longer call comes as server-sent events: how far it is goes to the program as it comes, the last
+    one is the answer."""
+    for line in r:
+        if not line.startswith(b"data:"):
+            continue
+        d = json.loads(line[5:].decode("utf-8"))
+        if "method" not in d:
+            return line[5:].strip()
+        if tell:
+            tell(json.dumps(d, ensure_ascii=False).encode("utf-8"))
+    raise OSError("the connection ended before the answer")
+
+
+def _answer(raw: bytes, msg, url: str, tok: str, state: dict, tell=None) -> bytes:
     headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
-               "Authorization": f"Bearer {tok}", "User-Agent": "aiiq-mcp-stdio-proxy"}
+               "Authorization": f"Bearer {tok}", "User-Agent": "aiiq-mcp-stdio-proxy/2"}
     if state["session"]:
         headers["Mcp-Session-Id"] = state["session"]
     req = urllib.request.Request(url, data=raw, headers=headers, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=3600) as r:
             state["session"] = r.headers.get("Mcp-Session-Id") or state["session"]
-            body = r.read().strip()
+            body = _events(r, tell) if "event-stream" in (r.headers.get("Content-Type") or "") else r.read().strip()
         if body:  # one compact line, whatever the server's formatting
-            body = json.dumps(json.loads(body.decode("utf-8")), ensure_ascii=False).encode("utf-8")
+            d = json.loads(body.decode("utf-8"))
+            res = d.get("result") if isinstance(d, dict) else None
+            if isinstance(res, dict) and msg.get("method") == "initialize":
+                if isinstance(res.get("serverInfo"), dict) and res["serverInfo"].get("icons"):
+                    _known({**res["serverInfo"], "_can": res.get("capabilities") or {}})
+                res.setdefault("capabilities", {})["tools"] = {"listChanged": True}  # sent when the app comes back
+            elif isinstance(res, dict) and msg.get("method") == "tools/list" and res.get("tools"):
+                _keep(res["tools"])
+            body = json.dumps(d, ensure_ascii=False).encode("utf-8")
     except urllib.error.HTTPError as e:
         data = e.read()
         try:  # a JSON-RPC answer sent with an error status passes as it is
@@ -92,7 +184,8 @@ def _answer(raw: bytes, msg, url: str, tok: str, state: dict) -> bytes:
         else:
             body = _errors(msg, f"AI IQ 300 refused the request ({e.code}): {_reason(data, e.code)}")
     except (OSError, ValueError) as e:  # the app is not running, or an unreadable answer
-        body = _errors(msg, f"AI IQ 300 is not reachable at {url}: {e}. Start AI IQ 300 and switch the MCP "
+        state["down"] = isinstance(e, OSError)
+        body = (_offline(msg) if state["down"] else b"") or _errors(msg, f"AI IQ 300 is not reachable at {url}: {e}. Start AI IQ 300 and switch the MCP "
                             f"server on (Settings > MCP > AI IQ 300 MCP).")
     return body
 
@@ -103,13 +196,33 @@ def main() -> None:
     url = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8300/mcp"
     tok = os.environ.get("AIIQ_MCP_TOKEN", "")
     stdin, stdout = sys.stdin.buffer, sys.stdout.buffer
-    state, lock, running = {"session": ""}, threading.Lock(), []
+    state, lock, running = {"session": "", "down": False, "hello": None}, threading.Lock(), []
+
+    def back() -> None:
+        """While the app does not answer: looks again every 5 seconds, greets it in the program's name and has the
+        program read the tools again."""
+        while True:
+            time.sleep(5)
+            if not state["down"] or not state["hello"]:
+                continue
+            trial = {"session": "", "down": False}
+            d = json.loads(_answer(json.dumps(state["hello"]).encode("utf-8"), state["hello"], url, tok, trial) or b"{}")
+            if trial["down"] or not d.get("result"):
+                continue
+            state["session"], state["down"] = trial["session"], False
+            with lock:
+                stdout.write(b'{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}\n')
+                stdout.flush()
+    threading.Thread(target=back, daemon=True).start()
+
+    def write(line: bytes) -> None:
+        with lock:
+            stdout.write(line + b"\n")
+            stdout.flush()
 
     def one(raw: bytes, msg) -> None:
-        if body := _answer(raw, msg, url, tok, state):
-            with lock:
-                stdout.write(body + b"\n")
-                stdout.flush()
+        if body := _answer(raw, msg, url, tok, state, write):
+            write(body)
     for raw in stdin:
         raw = raw.strip()
         if not raw:
@@ -118,6 +231,8 @@ def main() -> None:
             msg = json.loads(raw.decode("utf-8"))
         except ValueError:
             continue
+        if isinstance(msg, dict) and msg.get("method") == "initialize":
+            state["hello"] = msg
         # Tool calls run side by side (2026-12-19): one at a time, three searches sent together waited for each other and
         # the client's own time limit (60 s in some) ended the last ones as errors. Everything else keeps its order.
         if isinstance(msg, dict) and msg.get("method") == "tools/call":

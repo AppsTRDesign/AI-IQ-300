@@ -64,6 +64,14 @@ def _load(d: Path) -> dict[str, dict]:
     return {m["name"]: m for m in map(_parse, sorted(d.glob("*.md")))}
 
 
+def uses(item: dict | None) -> set[str]:
+    """The tools a skill or an agent role works with: its `tools:` line, else the tools its text names (measured
+    2026-12-20: /webapp, @tester ... told the model to look at the page in the browser while no browser tool was offered)."""
+    from ..tools.registry import TOOLS
+    listed = set((item or {}).get("tools") or [])
+    return (listed or set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", (item or {}).get("prompt") or ""))) & set(TOOLS)
+
+
 def agents() -> dict[str, dict]:
     return _load(AGENTS_DIR)
 

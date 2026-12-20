@@ -128,7 +128,7 @@ function useModelOptions(vision = false, cloudOnly = false) {
       value: `${pid}:${m.id}`, label: m.id, group: `${p.name} · ${p.local ? t("local") : p.subscription ? t("subscription") : t("cloud")}`,
       badge: m.context ? formatTokens(m.context) : undefined,
       icons: <CapIcons m={m} />, keywords: capsHint(t, m),
-      hint: [vision && m.vision === false && `⚠ ${t("cap_no_vision")}`, m.size && `${(m.size / 1e9).toFixed(1)} GB`].filter(Boolean).join(" · ") || undefined,
+      hint: [m.down && `⚠ ${t(`cd_${m.down}`)}`, !m.down && m.first_ms >= 15000 && `⚠ ${t("model_slow", { s: Math.round(m.first_ms / 1000) })}`, vision && m.vision === false && `⚠ ${t("cap_no_vision")}`, m.size && `${(m.size / 1e9).toFixed(1)} GB`].filter(Boolean).join(" · ") || undefined,
       rank: vision ? (m.vision ? 0 : m.vision == null ? 1 : 2) : 0,
     }));
     return vision ? list.sort((a, b) => a.rank - b.rank) : list;
@@ -232,7 +232,43 @@ function General() {
     </Card>
     <GlobalRules />
     <VoiceCard />
+    <Remains />
     </div>
+  );
+}
+
+// What deleted chats of earlier versions left in the app's data folder: listed, deleted with one button. Hidden when
+// nothing is left (backend/app/chat_data.py).
+function Remains() {
+  const t = useT();
+  const { notify, confirm } = useStore.getState();
+  const [rows, setRows] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const read = (r) => {
+    const folders = (r.items || []).filter((x) => !x.project);
+    setRows([...(r.data || []), ...(folders.length ? [{ kind: "folders", count: folders.length, bytes: folders.reduce((n, x) => n + x.bytes, 0), names: folders.map((x) => x.title || x.name) }] : [])]);
+  };
+  useEffect(() => { api.get("/api/leftovers").then(read).catch(() => {}); }, []);
+  if (!rows.length) return null;
+  const clear = async () => {
+    if (!(await confirm({ title: t("rem_title"), message: t("rem_ask"), confirmLabel: t("rem_clear"), danger: true }))) return;
+    setBusy(true);
+    try { read(await api.post("/api/leftovers/clear")); notify(t("rem_done"), "ok"); } catch (e) { notify(e.message, "error"); } finally { setBusy(false); }
+  };
+  return (
+    <Card title={t("rem_title")}>
+      <p className="px-5 py-3 text-[12.5px] leading-snug text-muted">{t("rem_desc")}</p>
+      <ul className="divide-y divide-line px-5">
+        {rows.map((r) => (
+          <li key={r.kind} className="flex items-baseline gap-3 py-2.5 text-[13px]">
+            <div className="min-w-0 flex-1"><div className="font-medium">{t(`rem_${r.kind}`)}</div>
+              <div className="truncate text-[12px] text-subtle" title={r.names.join("\n")}>{r.names.join(", ")}</div></div>
+            <span className="shrink-0 text-[12.5px] tabular-nums text-muted">{r.count}{r.bytes >= 1024 && ` · ${r.bytes >= 1048576 ? `${(r.bytes / 1048576).toFixed(1)} MB` : `${Math.round(r.bytes / 1024)} KB`}`}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="flex justify-end px-5 pb-4 pt-1"><Button variant="danger" disabled={busy} onClick={clear}>{busy ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}{t("rem_clear")}</Button></div>
+    </Card>
   );
 }
 

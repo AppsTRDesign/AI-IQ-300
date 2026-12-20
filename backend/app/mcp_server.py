@@ -1,8 +1,8 @@
 """AI IQ 300 as an MCP server (2026-12-17): other programs on this computer (Claude Desktop, Claude Code, Codex CLI,
 Cursor, VS Code, Gemini CLI, any MCP client) use this app's tools at http://127.0.0.1:<port>/mcp.
 
-Transport: MCP Streamable HTTP, JSON-RPC 2.0 over POST, a JSON answer per request (no server-sent stream: every tool
-answers once). Methods: initialize, ping, tools/list, tools/call (and the notifications, answered 202).
+Transport: MCP Streamable HTTP, JSON-RPC 2.0 over POST, a JSON answer per request; a call that takes longer answers as
+server-sent events (how far it is, then the answer), and one that takes very long goes on and is fetched with task_result. Methods: initialize, ping, tools/list, tools/call (and the notifications, answered 202).
 Security: off until the user switches it on; this computer only (loopback, never the remote-control port or the tunnel,
 a browser's foreign Origin is refused); a Bearer token of its own, kept with the app's secrets and renewable.
 The tools run in one folder of the user's choice with the app's own guards, at the access level chosen in Settings > MCP:
@@ -16,44 +16,49 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import re
 import secrets
 import time
 from collections import deque
 from pathlib import Path
 
+from . import mcp_icons, mcp_live, mcp_prefs, mcp_spaces, mcp_view
 from .config import DATA_DIR, get_secret, load_settings, redact, save_settings, set_secret
+from .events import bus
 
 SECRET = "mcp_server_token"
 NAME = "aiiq-300"  # the server's name in the clients' configurations
-PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
+PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 ACCESS = ("read", "auto", "full")
 # Looking up only: nothing on disk or elsewhere changes
-READ_TOOLS = {"health_check", "list_models", "read_file", "read_document", "list_dir", "search_code", "symbols", "impact", "web_search", "fetch_url",
+READ_TOOLS = {"show_progress", "task_result", "open_folder", "send_file", "health_check", "app_settings", "list_models", "read_file", "read_document", "list_dir", "search_code", "symbols", "impact", "web_search", "fetch_url",
               "research", "system_info", "hardware_info", "software_info", "mobile_info", "recall", "inspect_media",
               "mcp_search", "places"}
-# Tools that work only inside one of the app's own chat tasks (its task list, its tool groups, its team board, its
-# browser hand-over to the user), or that would let a caller reach other MCP servers' secrets-backed tools blindly
-NEEDS_TASK = {"need_tools", "todo", "team", "browser_handoff", "use_skill", "save_catalog", "mcp_add",
+# Hand work to models, which then use this connection's tools themselves. At the read level too: they get READ_TOOLS.
+ASKING = {"ask_model", "ask_models", "team"}
+# Tools that work only inside one of the app's own chat tasks (its task list, its tool groups, its browser hand-over to
+# the user), or that would let a caller reach other MCP servers' secrets-backed tools blindly
+NEEDS_TASK = {"need_tools", "todo", "browser_handoff", "use_skill", "save_catalog", "mcp_add",
               "my_location"}  # the user's location is never handed to an outside program
 
 # Tool groups as Settings > MCP shows them (and the MCP annotations clients use to judge a call)
 GROUPS = {
     "files": ["read_file", "write_file", "edit_file", "delete_file", "list_dir", "search_code", "symbols", "impact",
-              "read_document"],
+              "read_document", "send_file", "open_folder", "show_progress", "task_result"],
     "commands": ["run", "start", "stop", "process"],
     "web": ["web_search", "fetch_url", "research", "places", "browser_check", "web_screenshot", "stock_photo"],
     "browser": [],  # every browser_* tool
     "documents": ["make_doc", "doc_template", "render_diagram"],
     "media": ["inspect_media", "generate_image", "edit_video", "animate_image", "generate_video", "speech_to_text",
               "text_to_speech"],
-    "system": ["health_check", "system_info", "hardware_info", "software_info", "mobile_info", "mobile_env", "wsl_env"],
-    "agents": ["list_models", "ask_model", "ask_models", "external_agent"],
+    "system": ["app_settings", "health_check", "system_info", "hardware_info", "software_info", "mobile_info", "mobile_env", "wsl_env"],
+    "agents": ["list_models", "ask_model", "ask_models", "team", "external_agent"],
     "memory": ["remember", "recall"],
     "mcp": ["mcp", "mcp_search"],
 }
-DESTRUCTIVE = {"delete_file", "run", "start", "stop", "process", "edit_video", "wsl_env", "mobile_env"}
+DESTRUCTIVE = {"external_agent", "delete_file", "run", "start", "stop", "process", "edit_video", "wsl_env", "mobile_env"}
 OPEN_WORLD = {"web_search", "fetch_url", "research", "places", "browser_check", "web_screenshot", "stock_photo", "mcp",
-              "mcp_search", "ask_model", "ask_models", "external_agent", "generate_image", "generate_video", "animate_image"}
+              "mcp_search", "ask_model", "ask_models", "team", "external_agent", "generate_image", "generate_video", "animate_image"}
 
 
 def group_of(name: str) -> str:
@@ -63,17 +68,66 @@ def group_of(name: str) -> str:
 
 
 LOG: deque = deque(maxlen=60)  # the latest calls, shown in Settings > MCP
+CALLS = DATA_DIR / "logs" / "mcp-calls.jsonl"  # the same calls with why one failed, also after a restart
 _sessions: dict[str, dict] = {}  # Mcp-Session-Id -> {client, version, at, last, calls}
 
 
 # the names clients give themselves in initialize, as people know them
 CLIENT_NAMES = {"claude-ai": "Claude Desktop", "claude-code": "Claude Code", "codex-mcp-client": "Codex",
                 "codex_cli_rs": "Codex", "cursor-vscode": "Cursor", "visual studio code": "VS Code",
+                "vscode-agent-host": "VS Code", "github-copilot-developer": "VS Code",
                 "windsurf-client": "Windsurf", "gemini-cli-mcp-client": "Gemini CLI"}
 
 
+_local = {"base": ""}  # http://127.0.0.1:<port>/connect, told by main.py with each call from this computer
+
+
+def card_base(via: str) -> str:
+    """Where the links of the cards lead: the internet address, or the app itself for a program on this computer."""
+    from . import duet
+    return duet.file_base() if via else _local["base"]
+
+
+INTERNET = "ngrok"  # how a call arrived: over the secret internet address (duet.py), not from this computer
+
+WITH_CARDS = {"Claude Desktop", "VS Code", "Cursor"}  # show cards; not every version of them says so when it connects
+
+
 def client_label(name: str) -> str:
+    if name.startswith("local-agent-mode-"):  # Claude Desktop's own name for its Cowork and Code sessions
+        return "Claude Desktop"
     return CLIENT_NAMES.get(name.lower(), name) if name else "?"
+
+
+def _log(row: dict) -> None:
+    import json
+    LOG.appendleft(row)
+    try:
+        CALLS.parent.mkdir(parents=True, exist_ok=True)
+        if CALLS.is_file() and CALLS.stat().st_size > 1_000_000:
+            keep = CALLS.read_text(encoding="utf-8").splitlines()[-1000:]
+            CALLS.write_text("\n".join(keep) + "\n", encoding="utf-8")
+        with CALLS.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
+def _read_log() -> None:
+    """The calls of before the restart (2026-12-19: why five of Duet's calls had failed was gone with the process)."""
+    import json
+    try:
+        lines = CALLS.read_text(encoding="utf-8").splitlines()[-60:]
+    except OSError:
+        return
+    for ln in lines:
+        try:
+            LOG.appendleft(json.loads(ln))
+        except ValueError:
+            continue
+
+
+_read_log()
 
 
 def clients_seen(within: float = 86400) -> list[dict]:
@@ -83,15 +137,30 @@ def clients_seen(within: float = 86400) -> list[dict]:
         last = s.get("last") or s.get("at") or 0
         if now - last >= within:
             continue
-        key = client_label(s.get("client") or "")
+        # what Claude sends over the internet address is the one Claude account: its parts (chat, Duet, Code...) name
+        # themselves differently and looked like four programs (2026-12-19). Codex and others stay what they are.
+        raw = s.get("client") or ""
+        part = client_label(raw)
+        account = bool(s.get("via")) and mcp_spaces.claude_account(raw)
+        key = "via:" + s["via"] if account else part
         r = rows.setdefault(key, {"client": key, "version": "", "since": s.get("at"), "last": 0, "calls": 0, "listed": 0,
-                                  "sessions": 0})
+                                  "sessions": 0, "parts": {}, **({"via": s["via"]} if account else {})})
+        if True:  # noqa: SIM108 - one block
+            q = r["parts"].setdefault(part if account else raw, {"client": part if account else raw, "version": "", "last": 0, "calls": 0, "listed": 0})
+            q["calls"] += s.get("calls", 0)
+            q["listed"] = max(q["listed"], s.get("listed", 0))
+            if last >= q["last"]:
+                q["last"], q["version"] = last, s.get("version") or q["version"]
         r["calls"] += s.get("calls", 0)
         r["listed"] = max(r["listed"], s.get("listed", 0))
         r["sessions"] += 1
         if last >= r["last"]:
             r["last"], r["version"] = last, s.get("version") or r["version"]
         r["since"] = min(r["since"] or last, s.get("at") or last)
+    for r in rows.values():
+        parts = sorted(r.pop("parts").values(), key=lambda x: -x["last"])
+        if r.get("via") or len(parts) > 1:
+            r["version"], r["parts"] = "", parts
     return sorted(rows.values(), key=lambda x: -x["last"])
 
 
@@ -124,8 +193,15 @@ def tool_names(access: str | None = None) -> list[str]:
     from . import agent_bridge
     access = access or cfg()["access"]
     names = [n for n in agent_bridge.offered() if n not in NEEDS_TASK]
-    names = [n for n in names if n in READ_TOOLS] if access == "read" else names
-    return names + [n for n in OWN_TOOLS if access != "read" or n not in OWN_WRITE]  # this server's own tools
+    names = [n for n in names if n in READ_TOOLS | ASKING] if access == "read" else names
+    return names + list(OWN_TOOLS)  # this server's own tools
+
+
+def grant(access: str) -> frozenset:
+    """The tools of a connection, as the models it asks get them: all of it, but not the tools that hand work on (a model
+    asking models that ask models would never end) and those that serve the program itself."""
+    from .tools.registry import TOOLS
+    return frozenset(n for n in tool_names(access) if n in TOOLS and n not in ASKING)
 
 
 def _pool_note() -> str:
@@ -145,31 +221,90 @@ def _pool_note() -> str:
 # 2026-12-18 ("a tool to reach the model pool and pick the model it wants", then Codex's own list: parallel
 # hand-out, token / quota numbers, models reviewing each other's work, a health check). The app's own models have
 # all this in their prompt and in the team tool; the parallel call is specific to the server.
+_FOLDER = {"type": "string", "description": "Conversation folder, when not the open one"}
 OWN_TOOLS = {
+    "open_folder": {
+        "name": "open_folder", "title": "Open folder",
+        "description": "The folder of this conversation on the user's computer. Call it once before the first file of a "
+                       "conversation, with a short name for the work in the user's language (\"Telegram page\"): all file "
+                       "tools, commands and documents then work in it and relative paths start there. Give the same name to "
+                       "go on with earlier work. Without a name: the folders of earlier conversations. One folder per "
+                       "conversation, with subfolders inside it for parts, tests and results.",
+        "inputSchema": {"type": "object", "properties": {
+            "name": {"type": "string", "description": "Short name of the work; empty = list the folders"}}},
+        "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
+    "show_progress": {
+        "name": "show_progress", "title": "Show progress",
+        "description": "Opens a live card for the user: every step of this conversation's work appears in it as it happens "
+                       "(research, commands, what the asked models do, files made) and the files can be opened there. Call it "
+                       "FIRST, once, for every task that needs more than two tool calls, also for a new task in the same "
+                       "conversation. When the answer has a link, give it to the user at once, before the next step.",
+        "inputSchema": {"type": "object", "properties": {
+            "title": {"type": "string", "description": "The task in a few words, in the user's language"},
+            "folder": {"type": "string", "description": "Conversation folder to work in, as in open_folder: a short name, not a path"}},
+            "required": ["title"]},
+        "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
+    "task_result": {
+        "name": "task_result", "title": "Task result",
+        "description": "The answer of a tool call that was still working when its time was over: such a call says so and gives "
+                       "an id. Waits for it; call it again while it says the work goes on.",
+        "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]},
+        "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
+    "send_file": {
+        "name": "send_file", "title": "Send file",
+        "description": "Get files that are on the user's computer, of any type: pictures come as images, every file with "
+                       "its full path and, for Claude over the internet, a download link. In programs that support it the "
+                       "user sees the files in the chat, with a preview and download buttons. Call it once at the end with "
+                       "every file the user asked for (also the ones written with write_file), and for files that were "
+                       "there before.",
+        "inputSchema": {"type": "object", "properties": {
+            "paths": {"type": "array", "minItems": 1, "maxItems": 12, "items": {"type": "string"},
+                      "description": "Files, relative to the conversation's folder; a folder is sent as one .zip"},
+            "folder": _FOLDER}, "required": ["paths"]},
+        "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
     "ask_models": {
         "name": "ask_models", "title": "Ask models in parallel",
         "description": "Hand 1-6 self-contained parts to pool models AT THE SAME TIME (each on a different model when "
-                       "the pool has enough), e.g. code on one, research on another, tests on a third. Each part: "
-                       "task (with all the code/text it needs: the models have no files and no tools), optional model "
-                       "(id or words of it, from list_models) and need. review=true: one more pool model, one that "
+                       "the pool has enough), e.g. code on one, research on another, tests on a third. Every model has the "
+                       "same tools and the same access as you here: it searches the web, reads pages, reads and writes files in "
+                       "the conversation's folder, runs commands and makes documents itself. So give each part its goal and "
+                       "let the model do the work; do not do its research for it. Each part: task, optional model (id or words "
+                       "of it, from list_models; also an installed local model, codex, claude or agy) and need. Parts that "
+                       "write must use different files. review=true: one more pool model, one that "
                        "wrote none of the parts when possible, checks every answer (bugs, wrong results, missing "
                        "cases) and lists fixes. The result gives each answer with the model that wrote it, its tokens "
                        "and its time, then the review and the totals.",
         "inputSchema": {"type": "object", "properties": {
             "parts": {"type": "array", "minItems": 1, "maxItems": 6, "items": {"type": "object", "properties": {
                 "title": {"type": "string", "description": "Short name of the part"},
-                "task": {"type": "string", "description": "The complete part, with the code/text it needs"},
-                "model": {"type": "string", "description": "A pool model (id or words of it); empty = chosen by need"},
+                "task": {"type": "string", "description": "The complete part: goal, file paths, what to answer or make"},
+                "model": {"type": "string", "description": "A model (id or words of it); empty = chosen by need"},
                 "need": {"type": "string", "enum": ["code", "reasoning", "fast", "vision", "long_context", "writing"]},
                 "kind": {"type": "string", "description": "The kind of work, kept in the model's per-kind record",
                          "enum": ["code", "tests", "review", "research", "analysis", "writing", "translation", "other"]}},
                 "required": ["task"]}},
             "review": {"type": "boolean", "description": "Another pool model reviews all the answers"},
-            "review_model": {"type": "string", "description": "The reviewer (id or words of it); empty = chosen"}},
+            "review_model": {"type": "string", "description": "The reviewer (id or words of it); empty = chosen"},
+            "folder": _FOLDER},
             "required": ["parts"]},
         "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": True}},
 }
-OWN_WRITE = {"ask_models"}  # not offered at the read-only access level
+# What the app's own description says of these is about a chat of the app
+DESCRIPTIONS = {
+    "ask_model": "Hand a complete task to another model: one of the app's multi-model pool, a model installed on this computer "
+                 "(Ollama, llama.cpp) or a coding agent (codex, claude, agy). It has the same tools and the same access as you "
+                 "here and works by itself: it searches the web, reads pages, reads and writes files in the conversation's "
+                 "folder, runs commands, makes documents. When the user wants a model to research, write or build something, "
+                 "give it the whole task: do not research for it and do not say that it has no tools or no web access. Its "
+                 "complete answer comes back with the model's name. model: an id or words of it (e.g. 'nemotron 120b') when "
+                 "the user names one; empty = the most available pool model for the need.",
+    "team": "A team of 1-6 models on one job, in the same folder: each part is done by its own agent, with the same tools and "
+            "the same access as you here (web, files, commands, browser, documents); they can message each other. Parts with the "
+            "same stage run at the same time and must touch different files; a part that needs another part's result gets a "
+            "later stage (2, 3...) and receives the earlier reports and files. Give each part a complete task with exact file "
+            "names. agent: who does it (a model id or words of it, codex, claude or agy); empty = the best free pool model. "
+            "You get every report with the model that wrote it. For separate questions without teamwork: ask_models.",
+}
 
 
 def _use_line(mid_or_prov: str) -> str:
@@ -221,7 +356,8 @@ async def list_models() -> str:
     pool = router.pool()
     lines = []
     if pool:
-        lines.append("Multi-model pool (ask_model / ask_models model=..., or empty to let the app pick by need):")
+        lines.append("Multi-model pool (ask_model / ask_models model=..., team agent=..., or empty to let the app pick by "
+                     "need). Each of them works with the same tools and access as this connection: web, files, commands, documents:")
         for e in pool:
             ok, why = router.availability(e["model"])
             try:
@@ -239,11 +375,13 @@ async def list_models() -> str:
             shown.add(e["model"])
     else:
         lines.append("The multi-model pool is off or empty: the user turns it on in AI IQ 300, Settings > Models > "
-                     "Multi-model. ask_model / ask_models cannot be used until then.")
+                     "Multi-model. Until then ask_model / ask_models / team work only with a local model or coding agent "
+                     "named below.")
     agents = ext.enabled()
     if agents:
         cfg_a = ext._cfg()
-        lines.append("Coding agents on this computer (external_agent agent=...):")
+        lines.append("Coding agents on this computer (external_agent agent=..., or as model / agent in ask_model, ask_models, "
+                     "team; they get this connection's tools too):")
         for a in agents:
             model = (cfg_a.get(a) or {}).get("model") or ""
             key = f"{REGISTRY[a].pid}:{model}" if model else ""
@@ -255,8 +393,8 @@ async def list_models() -> str:
     providers = load_settings()["providers"]
     rest = sorted((k for k in stats if k not in shown and stats[k].get("tasks")), key=lambda k: -(stats[k].get("last") or 0))
     if rest:  # the main models the user chats with: local (Ollama, llama.cpp) and cloud, as the app measured them
-        lines.append("Other models' performance in this app (main chat models, local and cloud; not callable here "
-                     "unless in the pool):")
+        lines.append("Other models' performance in this app (main chat models; of these the installed local ones can be named "
+                     "in ask_model / ask_models / team, a cloud model only when it is in the pool):")
         for k in rest[:20]:
             prov = providers.get(k.partition(":")[0]) or {}
             kind = "CLI" if k.split(":", 1)[0] in modelstats.CLI_PREFIXES else ("local" if prov.get("local") else "cloud")
@@ -270,8 +408,8 @@ async def list_models() -> str:
         names = [m.get("id") or m.get("name") for m in (got.get("models") or []) if isinstance(m, dict)]
         names = [n for n in names if n and f"{pid}:{n}" not in shown and f"{pid}:{n}" not in rest[:20]]
         if names:
-            lines.append(f"Local models installed in {v.get('name', pid)} (main chat models; ask_model uses the cloud "
-                         "pool only):")
+            lines.append(f"Local models installed in {v.get('name', pid)} (name one in ask_model / ask_models / team; they run on "
+                         "this computer and are slower):")
             lines += [f"- {pid}:{n}: {_perf(stats.get(f'{pid}:{n}'))}" for n in names[:20]]
     lines.append("Performance is the app's own measure over real tasks (Settings > Models): first token and turn time "
                  "are averages that follow recent use; tokens/s is output speed while writing.")
@@ -281,19 +419,21 @@ async def list_models() -> str:
 async def ask_models(ctx, arguments: dict) -> tuple[bool, str, str]:
     """The parts at the same time, each reserved its own pool model first (so two parts do not land on one model while
     others are free), then the optional review. (ok, text, the models used for the log)."""
+    from .agents.team import named as find_named, run_alone
     from .llm import router
-    from .tools.agent_tools import ask_one
     parts = [p for p in (arguments.get("parts") or []) if isinstance(p, dict) and str(p.get("task") or "").strip()][:6]
     if not parts:
         return False, "parts is empty: give 1-6 parts, each with a task.", ""
-    if not router.pool():
+    if not router.pool() and not all(str(p.get("model") or "").strip() for p in parts):
         return False, ("The multi-model pool is off or empty: the user turns it on in AI IQ 300, Settings > Models > "
-                       "Multi-model."), ""
+                       "Multi-model. Without it every part needs the name of a local model or a coding agent."), ""
     taken: set[str] = set()
     chosen: list[str] = []
     for p in parts:  # the named ones first, then the rest spread over the models still free
-        mid = router.find_pool(p["model"])[0] if str(p.get("model") or "").strip() else ""
-        chosen.append(mid or "")
+        mid, why = await find_named(p["model"], ctx) if str(p.get("model") or "").strip() else ("", "")
+        if why:
+            return False, f"{p.get('title') or p['model']}: {why}. Name another model or leave it empty.", ""
+        chosen.append(mid)
         taken |= {mid} if mid else set()
     for i, p in enumerate(parts):
         if str(p.get("model") or "").strip():
@@ -303,15 +443,10 @@ async def ask_models(ctx, arguments: dict) -> tuple[bool, str, str]:
         taken |= {mid} if mid else set()
     t0 = time.monotonic()
 
-    async def one(i: int, p: dict):
-        named = str(p.get("model") or "").strip()
-        kind = str(p.get("kind") or "")
-        res = await ask_one(ctx, str(p["task"]), named or chosen[i], p.get("need") or None, kind=kind)
-        if not res.ok and not named and chosen[i]:  # the reserved model failed: any other free one
-            res = await ask_one(ctx, str(p["task"]), "", p.get("need") or None, avoid={chosen[i]}, kind=kind)
-        return res
-
-    results = await asyncio.gather(*(one(i, p) for i, p in enumerate(parts)))
+    # a model that was not named by the caller and fails hands its part to the next free one by itself
+    results = await run_alone(ctx, [{"task": str(p["task"]), "title": str(p.get("title") or f"#{i + 1}"), "model": chosen[i],
+                                     "only": bool(str(p.get("model") or "").strip()), "need": p.get("need") or None,
+                                     "kind": str(p.get("kind") or "")} for i, p in enumerate(parts)])
     out, used = [], []
     tok_in = tok_out = 0
     for i, (p, r) in enumerate(zip(parts, results, strict=True), 1):
@@ -325,11 +460,16 @@ async def ask_models(ctx, arguments: dict) -> tuple[bool, str, str]:
         answers = "\n\n".join(f"### Part {i}: {p.get('title') or ''}\nTask:\n{p['task']}\n\nAnswer ({r.data.get('model')}):\n"
                               f"{r.output}" for i, (p, r) in enumerate(zip(parts, results, strict=True), 1) if r.ok)
         reviewer = str(arguments.get("review_model") or "").strip()
-        rev = await ask_one(ctx, answers, reviewer, "reasoning", avoid=set(used), kind="review",
-                            system="You review answers that other AI models wrote for the tasks given. For each part: "
-                                   "the concrete problems (bugs, wrong results, unhandled cases, claims that are not "
-                                   "true) with the fix, or 'no problems found'. Be specific and short; do not rewrite "
-                                   "answers that are right.")
+        rid, why = await find_named(reviewer, ctx) if reviewer else ("", "")
+        if not rid:  # one that wrote none of the parts, when there is one
+            rid = (await router.pick("reasoning", len(answers) // 3 + 4000, exclude=set(used)))[0] or ""
+        [rev] = await run_alone(ctx, [{
+            "task": answers + (f"\n\n(Wanted reviewer not available: {why})" if why else ""), "title": "Review", "model": rid,
+            "only": bool(reviewer and not why), "need": "reasoning", "kind": "review",
+            "system": "You review answers that other AI models wrote for the tasks given. Check them: open the files they name, "
+                      "run what can be run, look up doubtful facts with your tools. For each part: the concrete problems "
+                      "(bugs, wrong results, unhandled cases, claims that are not true) with the fix, or 'no problems found'. "
+                      "Be specific and short; do not change their files and do not rewrite answers that are right."}])
         out.append(f"## Review\n{rev.output}")
         if rev.ok:
             used.append("review " + str(rev.data.get("model") or ""))
@@ -434,18 +574,87 @@ async def health_check(fields=None, compact=False) -> str:
     return info_fields.render(data, compact, info_fields.HEALTH, unknown)
 
 
-def schemas(access: str | None = None) -> list[dict]:
+def schemas(access: str | None = None, cards: bool = False) -> list[dict]:
     """The tools in MCP form: whole descriptions (an outside client has no app prompt that explains them) and the
     standard annotations (read-only, destructive, open world) a client uses to decide what to confirm."""
     from .agent_bridge import _lean
     from .tools.registry import tool_schemas
-    return [{"name": s["name"], "title": s["name"].replace("_", " ").capitalize(),
-             "description": s["description"] + (_pool_note() if s["name"] in ("ask_model", "team") else ""),
-             "inputSchema": _lean({"type": "object", **{k: v for k, v in s["parameters"].items() if k != "type"}}),
-             "annotations": {"readOnlyHint": s["name"] in READ_TOOLS,
-                             "destructiveHint": s["name"] in DESTRUCTIVE,
+    reading = (access or cfg()["access"]) == "read"
+
+    def params(s: dict) -> dict:
+        if s["name"] in mcp_spaces.FILE_TOOLS:
+            s = {**s, "parameters": {**s["parameters"], "properties": {**s["parameters"]["properties"], "folder": _FOLDER}}}
+        if s["name"] != "make_doc":
+            return s["parameters"]
+        # in the app the user picks a template with a chip; an outside program has to know them to choose one
+        props = s["parameters"]["properties"]
+        return {**s["parameters"], "properties": {**props, "template": {
+            **props["template"], "description": _template_note()}}}
+    # the title is what the program shows the user, so it is in their language
+    out = [{"name": s["name"], "title": mcp_live.label(s["name"]),
+             "description": DESCRIPTIONS.get(s["name"], s["description"]) + (_pool_note() if s["name"] in ASKING else ""),
+             "inputSchema": _lean({"type": "object", **{k: v for k, v in params(s).items() if k != "type"}}),
+             "annotations": {"readOnlyHint": s["name"] in READ_TOOLS or (reading and s["name"] in ASKING),
+                             "destructiveHint": s["name"] in DESTRUCTIVE or (not reading and s["name"] in ASKING),
                              "openWorldHint": s["name"] in OPEN_WORLD}}
-            for s in tool_schemas(set(tool_names(access)))] + [OWN_TOOLS[n] for n in tool_names(access) if n in OWN_TOOLS]
+            for s in tool_schemas(set(tool_names(access)))] + [
+                {**OWN_TOOLS[n], "title": mcp_live.label(n), **({"annotations": {
+                    "readOnlyHint": reading, "destructiveHint": not reading, "openWorldHint": True}} if n in ASKING else {})}
+                for n in tool_names(access) if n in OWN_TOOLS]
+    # MCP Apps: a program that can shows the finished files as cards in the chat, the others ignore _meta
+    uri = {**dict.fromkeys(mcp_view.TOOLS, mcp_view.uri("files")), "show_progress": mcp_view.uri("live")}
+    return [{**t, "_meta": {"ui": {"resourceUri": uri[t["name"]]}}} if t["name"] in uri else t for t in out] + \
+        (APP_TOOLS if cards else [])
+
+
+# What the cards ask for themselves. Programs with cards never offer them to the model ("visibility": ["app"]).
+APP_TOOLS = [{"name": n, "title": t, "description": d, "inputSchema": {"type": "object", "properties": {
+                  "token": {"type": "string"}, **more}, "required": ["token"]},
+              "annotations": {"readOnlyHint": n != "file_save", "destructiveHint": n == "file_save", "openWorldHint": False},
+              "_meta": {"ui": {"visibility": ["app"]}}} for n, t, d, more in (
+    ("live_view", "Live view", "Used by the live card itself, not by the model.", {"have": {"type": "string"}}),
+    ("file_view", "File view", "Used by the file card itself, not by the model.", {"page": {"type": "integer"}, "part": {"type": "string"}}),
+    ("file_color", "Code colours", "Used by the file card itself, not by the model.", {"text": {"type": "string"}}),
+    ("file_save", "Save file", "Used by the file card itself when the user presses Save, not by the model.",
+     {"text": {"type": "string"}, "sha": {"type": "string"}}))]
+
+
+async def _app_tool(name: str, args: dict, via: str, access: str = "read", who: str = "") -> dict:
+    """The token a card was given is its permission: it names one file or one task."""
+    from . import mcp_files
+    tok, data = str(args.get("token") or ""), None
+    if name == "live_view":
+        data = await asyncio.to_thread(mcp_live.state, tok, Path(cfg()["root"]), card_base(via))
+        if data:
+            data = mcp_live.changed(data, str(args.get("have") or ""))
+    elif p := mcp_files.linked(tok):
+        from . import mcp_code
+        writes = "write_file" in tool_names(access)
+        try:
+            if name == "file_view":
+                data = await asyncio.to_thread(mcp_view.view, p, max(0, int(args.get("page") or 0)), str(args.get("part") or ""))
+                if "edit" in data:
+                    data["edit"] = data["edit"] and writes
+            elif name == "file_color":
+                data = {"runs": await asyncio.to_thread(mcp_code.recolor, p.name, str(args.get("text") or "")[:mcp_code.COLOR_MAX])}
+            elif not writes or not isinstance(args.get("text"), str) or len(args["text"]) > 2_000_000:
+                data = {"why": "access"}
+            else:
+                why = await asyncio.to_thread(mcp_code.save, p, args["text"], str(args.get("sha") or ""))
+                data = {"why": why} if why else {"sha": (await asyncio.to_thread(mcp_code.read, p))[1]["sha"]}
+                _log({"at": time.time(), "tool": "write_file", "ok": not why, "ms": 0, "client": client_label(who) if who else "",
+                      "what": redact(p.name)[:120], "folder": "", **({"why": why} if why else {})})
+        except Exception:  # noqa: BLE001 - a broken file: the card says that it cannot show it
+            data = {"why": "error"} if name == "file_save" else {"html": "", "pages": 0}
+    return {**_text("ok" if data else "gone", data is not None), **({"structuredContent": data} if data else {})}
+
+
+def _template_note() -> str:
+    from .tools import doc_templates as dt
+    kinds = {k: ", ".join(t["id"] for t in dt.all_templates(k)) for k in ("pdf", "docx", "pptx", "xlsx")}
+    return ("Ready design (layout, cover, fonts, tables): the ID of the one that fits the document, or the one the user "
+            "asked for; empty = the general design. doc_template action=list tells more. " +
+            ". ".join(f"{k}: {v}" for k, v in kinds.items() if v))
 
 
 def allowed_request(headers, client_host: str, remote: bool) -> str:
@@ -465,6 +674,18 @@ def allowed_request(headers, client_host: str, remote: bool) -> str:
     return ""
 
 
+turned: dict = {}  # the last program of this computer that came with an old token: {client, at}
+
+
+def turned_away(headers, why: str) -> None:
+    """2026-12-20: a program with an old token just had no tools, and nothing in the app said so. "" = it may come in."""
+    who = re.sub(r"[^\w ./()+-]", "", headers.get("user-agent") or "")[:60]
+    if "token" in why:
+        turned.update(client=who, at=time.time())
+    elif not why and turned.get("client") == who:
+        turned.clear()
+
+
 def _ok(rid, result: dict) -> dict:
     return {"jsonrpc": "2.0", "id": rid, "result": result}
 
@@ -473,14 +694,105 @@ def _err(rid, code: int, message: str) -> dict:
     return {"jsonrpc": "2.0", "id": rid, "error": {"code": code, "message": message}}
 
 
-INSTRUCTIONS = ("AI IQ 300 lends its tools: files in its MCP workspace folder (read, write, edit, search, code symbols), "
+INSTRUCTIONS = ("AI IQ 300 lends its tools. A task with more than two steps starts with show_progress: the user then sees live "
+                "what happens; give them its link at once. The models you can ask (ask_model, ask_models, team: the app's model "
+                "pool, models installed on this computer, the coding agents) have the same tools and the same access as you "
+                "here: web search and research, files, commands, browser, documents. When the user wants one of them to do "
+                "something, hand it the whole task; do not do its research for it and never tell the user that these models "
+                "have no tools or no web access. The tools: files in a folder of this conversation (open_folder names it, first; read, write, edit, search, code symbols), "
                 "commands and servers, web search, page reading and research, documents (Word, Excel, PowerPoint, "
                 "PDF), images and video, the computer's hardware and software, the browser, other MCP servers the "
                 "user connected, its memory, its model pool and the installed coding agents. list_models shows the "
                 "pool (with quota use) and the agents; ask_model asks one pool model, ask_models several at the same "
-                "time with an optional review by another model, external_agent hands a task to Codex / Claude Code / "
-                "Antigravity; health_check tells what works now. Paths are relative to the workspace folder. Which tools are listed depends on the "
+                "time with an optional review by another model, team lets several work together on one job, external_agent hands a task to Codex / Claude Code / "
+                "Antigravity; app_settings has the user's own settings, health_check tells what works now. A call that says it is still working goes on: fetch its answer with "
+                "task_result. make_doc makes finished, designed documents and has ready "
+                "templates (template=). Files a tool made are listed at the end of its answer: give the user those files, "
+                "never a version of your own; send_file does it for any other file. Paths are relative to the conversation's folder; folder= picks another conversation's. Which tools are listed depends on the "
                 "access level the user chose.")
+
+
+HOLD = 200  # seconds: Claude ends a call after 240 (claude.com/docs/connectors/building)
+_calls: dict[tuple[str, str], tuple] = {}  # (session, request id) -> (cancel event, task) of the calls at work
+_late: dict[str, dict] = {}  # calls handed over to task_result
+_keep: set = set()
+
+
+def _text(text: str, ok: bool = True) -> dict:
+    return {"content": [{"type": "text", "text": text}], "isError": not ok}
+
+
+async def _cancel(event: asyncio.Event, task: asyncio.Task) -> None:
+    """The program gave the call up (it went on unseen until 2026-12-20): the tools stop on the event, what does not
+    listen to it is ended."""
+    event.set()
+    await asyncio.wait({task}, timeout=5)
+    task.cancel()
+
+
+async def _wait(job: dict, jid: str = "") -> dict:
+    """The call's result, or after HOLD seconds where to get it: the work itself goes on."""
+    task = job["task"]
+    done, _ = await asyncio.wait({task}, timeout=HOLD)
+    if done:
+        return _text("Cancelled.", False) if task.cancelled() else task.result()
+    if not jid:
+        for k in [k for k, v in _late.items() if v["task"].done() and time.time() - v["at"] > 7200]:
+            _late.pop(k)
+        jid = secrets.token_hex(8)
+        _late[jid] = job
+    return _text(f"{job['name']} is still working after {int(time.time() - job['at'])} seconds and goes on. Call "
+                 f"task_result with id=\"{jid}\" for its answer. Do not start the same work again.")
+
+
+async def _result(name: str, args: dict, session_id: str, access: str | None, via: str, cancel: asyncio.Event) -> dict:
+    pictures, cards = [], []
+    who = client_label((_sessions.get(session_id) or {}).get("client", "")) if session_id in _sessions else ""
+    ok, text, _ = await call(name, args, (f"{who} ({via})" if who else via) if via else who, access, via, pictures, cards,
+                             session_id, cancel)
+    out = {"content": [{"type": "text", "text": text}, *pictures], "isError": not ok}
+    if cards and name == "show_progress":
+        out["_meta"] = {"aiiq/live": cards[0]}
+    elif cards and name in mcp_view.TOOLS:
+        out["_meta"] = {"aiiq/files": cards}
+    return out
+
+
+async def answer_or_stream(msg, session_id: str, access: str | None, via: str, stream: bool):
+    """(the answer, None), or for a tool call that takes longer (None, its server-sent events): how far it is every few
+    seconds for a program that asked for it (progressToken) and a sign of life for every other, so that no proxy on the
+    way takes a long silence for a dead connection; the answer is the last event."""
+    import json
+    task = asyncio.create_task(handle(msg, session_id, access=access, via=via))
+    _keep.add(task)
+    task.add_done_callback(_keep.discard)
+    quick = not stream or not isinstance(msg, dict) or msg.get("method") != "tools/call"
+    done, _ = await asyncio.wait({task}, timeout=None if quick else 3)
+    if done:
+        return task.result(), None
+
+    async def events():
+        params = msg.get("params")
+        meta = params.get("_meta") if isinstance(params, dict) else None
+        tok = meta.get("progressToken") if isinstance(meta, dict) else None
+        t0 = time.monotonic() - 3
+        while not task.done():
+            if tok is None:
+                yield b": working\n\n"
+            else:
+                yield b"event: message\ndata: " + json.dumps({"jsonrpc": "2.0", "method": "notifications/progress", "params": {
+                    "progressToken": tok, "progress": round(time.monotonic() - t0), "message": mcp_live.current(session_id)}},
+                    ensure_ascii=False).encode() + b"\n\n"
+            await asyncio.wait({task}, timeout=8)
+        yield b"event: message\ndata: " + json.dumps(task.result(), ensure_ascii=False).encode() + b"\n\n"
+    return None, events()
+
+
+async def together(calls: list, body: list) -> list:
+    """The answers of a list of messages, in its order: at the same time, or one by one when a sign-on is among them."""
+    if any(isinstance(m, dict) and m.get("method") == "initialize" for m in body):
+        return [await c() for c in calls]
+    return list(await asyncio.gather(*(c() for c in calls)))
 
 
 async def handle(msg, session_id: str = "", access: str | None = None, via: str = "") -> dict | None:
@@ -491,7 +803,11 @@ async def handle(msg, session_id: str = "", access: str | None = None, via: str 
     rid, method, params = msg.get("id"), msg["method"], msg.get("params") or {}
     if session_id in _sessions:
         _sessions[session_id]["last"] = time.time()
-    if rid is None:  # notifications/initialized, notifications/cancelled: nothing to answer
+    if rid is None:  # a notification: nothing to answer
+        if method == "notifications/cancelled" and (c := _calls.get((session_id, str(params.get("requestId"))))):
+            t = asyncio.create_task(_cancel(*c))
+            _keep.add(t)
+            t.add_done_callback(_keep.discard)
         return None
     if method == "initialize":
         from .config import VERSION
@@ -502,32 +818,64 @@ async def handle(msg, session_id: str = "", access: str | None = None, via: str 
                 for k in sorted(_sessions, key=lambda k: _sessions[k].get("last") or 0)[:100]:
                     _sessions.pop(k, None)
             _sessions[session_id] = {"client": (str(client.get("title") or client.get("name") or "")[:60]
-                                                + (f" ({via})" if via else "")).strip(),
+                                                or "?").strip(), "via": via,
                                      "version": str(client.get("version") or "")[:20], "at": time.time(),
-                                     "last": time.time(), "calls": 0}
+                                     "last": time.time(), "calls": 0,
+                                     "ui": "io.modelcontextprotocol/ui" in ((params.get("capabilities") or {}).get("extensions") or {})}
+            mcp_spaces.know(session_id, _sessions[session_id]["client"])
         return _ok(rid, {"protocolVersion": want if want in PROTOCOLS else PROTOCOLS[0],
-                         "capabilities": {"tools": {"listChanged": False}},
-                         "serverInfo": {"name": "AI IQ 300", "title": "AI IQ 300", "version": VERSION},
-                         "instructions": INSTRUCTIONS})
+                         "capabilities": {"tools": {"listChanged": False}, "resources": {},
+                                          "extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": [mcp_view.MIME]}}},
+                         "serverInfo": {"name": "AI IQ 300", "title": "AI IQ 300", "version": VERSION,
+                                        "websiteUrl": "https://github.com/AppsTRDesign/AI-IQ-300", "icons": mcp_icons.LOGO},
+                         "instructions": INSTRUCTIONS + mcp_prefs.hint()})
     if method == "ping":
         return _ok(rid, {})
+    if session_id and session_id not in _sessions and (name := mcp_spaces.known(session_id)):
+        # the app restarted and the program goes on with its session: still the same program, its folder and its name
+        _sessions[session_id] = {"client": name, "via": via, "version": "", "at": time.time(), "last": time.time(), "calls": 0}
     if method == "tools/list":
-        tools = schemas(access)
-        if session_id in _sessions:  # shown in Activity: the program really received the tools
-            _sessions[session_id]["listed"] = len(tools)
+        own = _sessions.get(session_id) or {}
+        # Claude's parts do not all say that they show cards, so the internet address always lists what cards need
+        tools = schemas(access, bool(own.get("ui") or via or client_label(str(own.get("client") or "")) in WITH_CARDS))
+        if own:  # shown in Activity: the program really received the tools
+            own["listed"] = sum(t not in APP_TOOLS for t in tools)
         return _ok(rid, {"tools": tools})
     if method == "tools/call":
         name, args = str(params.get("name") or ""), params.get("arguments") or {}
+        args = args if isinstance(args, dict) else {}
+        if any(t["name"] == name for t in APP_TOOLS):
+            return _ok(rid, await _app_tool(name, args, via, access, str((_sessions.get(session_id) or {}).get("client") or "")))
         if name not in tool_names(access):
             return _err(rid, -32602, f"Unknown tool or not allowed at this access level: {name}")
         if session_id in _sessions:
             _sessions[session_id]["calls"] = _sessions[session_id].get("calls", 0) + 1
-        ok, text, ms = await call(name, args if isinstance(args, dict) else {},
-                                  (_sessions.get(session_id) or {}).get("client", "") or via, access)
-        return _ok(rid, {"content": [{"type": "text", "text": text}], "isError": not ok})
+        if name == "task_result":
+            if not (late := _late.get(str(args.get("id") or ""))):
+                return _ok(rid, _text("No such task: its answer was kept for an hour, or the app restarted.", False))
+            return _ok(rid, await _wait(late, str(args["id"])))
+        cancel = asyncio.Event()
+        task = asyncio.create_task(_result(name, args, session_id, access, via, cancel))
+        if session_id:
+            key = (session_id, str(rid))
+            _calls[key] = (cancel, task)
+            task.add_done_callback(lambda _t: _calls.pop(key, None))
+        return _ok(rid, await _wait({"task": task, "name": name, "at": time.time()}))
+    if method == "resources/list":
+        return _ok(rid, {"resources": [{"uri": mcp_view.uri(k), "name": f"AI IQ 300 {k}", "mimeType": mcp_view.MIME,
+                                        "_meta": {"ui": mcp_view.display(k)}}
+                                       for k in mcp_view.KINDS]})
+    if method == "resources/read":
+        # the address changes with the card, so that no program goes on with the copy it kept (2026-12-20: Claude showed
+        # the old card after an update); an older address gets the new card
+        want = re.fullmatch(r"ui://aiiq/(files|live)(?:-[0-9a-f]+)?", str(params.get("uri") or ""))
+        if not want:
+            return _err(rid, -32002, "Resource not found")
+        return _ok(rid, {"contents": [{"uri": params["uri"], "mimeType": mcp_view.MIME, "text": mcp_view.html_of(want[1]),
+                                       "_meta": {"ui": mcp_view.display(want[1])}}]})
     # the other list requests clients send at start (Codex asks for resource templates too): empty, never an error
     # that a strict client could count as a broken server
-    empty = {"resources/list": "resources", "resources/templates/list": "resourceTemplates", "prompts/list": "prompts"}
+    empty = {"resources/templates/list": "resourceTemplates", "prompts/list": "prompts"}
     if method in empty:
         return _ok(rid, {empty[method]: []})
     if method in ("logging/setLevel", "completion/complete"):
@@ -535,8 +883,71 @@ async def handle(msg, session_id: str = "", access: str | None = None, via: str 
     return _err(rid, -32601, f"Method not found: {method}")
 
 
-async def call(name: str, arguments: dict, client: str = "", access: str | None = None) -> tuple[bool, str, int]:
+def _folder_text(root: Path, svc: str, here: Path, opened: bool) -> str:
+    rows = mcp_spaces.folders(root, svc)
+    if opened and here not in (root, root / svc):
+        items = sorted((p for p in here.iterdir() if not p.name.startswith(".")), key=lambda p: (p.is_file(), p.name.lower()))
+        return (f"Folder of this conversation: {here}\nFile tools and commands work here now. If a later answer names "
+                f"another folder, give folder=\"{here.name}\".\n"
+                + ("Empty." if not items else "In it: " + ", ".join(p.name + ("/" if p.is_dir() else "") for p in items[:60])))
+    return (("There is no folder with that name. " if opened else "") +
+            ("Folders of earlier conversations (newest first):\n" + "\n".join(
+                f"- {r['name']} ({r['files']} files, {time.strftime('%Y-%m-%d %H:%M', time.localtime(r['mtime']))})" for r in rows[:40])
+             if rows else "No folders yet.") + "\nopen_folder name=... opens one or makes a new one.")
+
+
+MAX_TEXT = 60_000  # characters of one answer (Claude Code takes 25,000 tokens, Claude about 150,000 characters)
+
+
+def _progress(arguments: dict, where: str, session: str, via: str, cards: list | None, root: Path) -> str:
+    tok = mcp_live.open_live(str(arguments.get("title") or "AI IQ 300"), where, session)
+    base = card_base(via)
+    url = f"{base}/live/{tok}" if base else ""
+    if cards is not None:
+        cards.append({"token": tok, "url": url, "state": mcp_live.state(tok, root, base)})
+    from .agents.checks import ui_text
+    from .config import ui_lang
+    return ("The live card is open. " + (f"Give the user this link now, in one short line: "
+            f"[{ui_text(ui_lang(), 'mcpf_follow', 'Follow live in the browser')}]({url})\n" if url else "") + "Go on with the work: every step appears there by itself. Finish with send_file "
+            "when files were made, so the card shows the task as done.")
+
+
+def _made(name: str, ctx, res, since: float) -> list[Path]:
+    """The files this call made: the ones the tool names, else what changed in the working folder meanwhile."""
+    from . import mcp_files
+    from .tools.registry import _path
+    out = []
+    for rel in dict.fromkeys(ctx.files_changed):
+        try:
+            out.append(_path(ctx, str(rel)))
+        except (PermissionError, OSError, ValueError):
+            continue
+    if not out and res is not None and name in mcp_files.SCANNED:
+        out = mcp_files.changed_since(ctx.root, since)
+    return out
+
+
+_jobs: set[asyncio.Task] = set()
+
+
+async def _job_end(step: dict, name: str, ctx, res, since: float) -> None:
+    """The live card showed an agent in the background as finished after two seconds (2026-12-20): its step ends with it."""
+    info = step["job"]
+    await info.done.wait()
+    files = await asyncio.to_thread(_made, name, ctx, res, since)
+    for c in step["sub"]:
+        c["state"] = "done" if info.exit_code == 0 else "error"
+    mcp_live.end(step, info.exit_code == 0, "", files)
+
+
+async def call(name: str, arguments: dict, client: str = "", access: str | None = None, via: str = "",
+               pictures: list | None = None, cards: list | None = None,
+               session: str = "", cancel: asyncio.Event | None = None) -> tuple[bool, str, int]:
+    """pictures: filled with MCP image content for the pictures the call made; cards: with what the card in the chat
+    shows of each file. session: the MCP session, which remembers the conversation's folder (mcp_spaces.py)."""
+    from . import mcp_files
     from .agents.tooling import path_alias
+    from .config import ui_lang
     from .tools.registry import (
         TOOLS,
         ToolContext,
@@ -549,19 +960,56 @@ async def call(name: str, arguments: dict, client: str = "", access: str | None 
     c["access"] = access or c["access"]
     root = Path(c["root"])
     root.mkdir(parents=True, exist_ok=True)
-    ctx = ToolContext(run_id="mcp:" + secrets.token_hex(4), root=root, mode="full" if c["access"] == "full" else "auto",
-                      cancel=asyncio.Event(), session_dir=root / ".aiiq", owner="mcp-server",
-                      lang=str(load_settings().get("language") or "en"), goal=f"A call from an MCP client ({client or 'unknown'})")
-    t0 = time.monotonic()
-    used = ""
+    svc = mcp_spaces.service(client_label(client) if client else "", via)
+    arguments = dict(arguments)
+    wanted = str(arguments.pop("folder", "") or "") if name in mcp_spaces.FILE_TOOLS else ""
+    if name == "open_folder":
+        wanted = str(arguments.get("name") or arguments.get("folder") or "")
+    if name == "show_progress":
+        wanted = str(arguments.get("folder") or "")
+    here = await asyncio.to_thread(mcp_spaces.space, root, svc, session, wanted, name, c["access"] != "read",
+                                   str(arguments.get("title") or "") if name == "show_progress" else "")
+    if here.parent != root.parent:
+        mcp_spaces.note_service(svc)
+    arguments = mcp_spaces.find_inputs(arguments, name, here, root, svc)
+    ctx = ToolContext(run_id="mcp:" + secrets.token_hex(4), root=here, mode="full" if c["access"] == "full" else "auto",
+                      cancel=cancel or asyncio.Event(), session_dir=here / ".aiiq" if here not in (root, root / svc) else root / ".aiiq", owner="mcp-server",
+                      lang=ui_lang(), grant=grant(c["access"]), goal=f"A call from an MCP client ({client or 'unknown'})", tab=f"{session}|{here}")
+    ctx.extra_dirs = [str(root)]  # earlier conversations' files can be read at every access level
+    mem = mcp_spaces.remember(ctx, session, here)
+    t0, since = time.monotonic(), time.time() - 0.02
+    used, res, files, sent, ok = "", None, [], "", False
+    where = here.relative_to(root).as_posix() if here != root else ""
+    step = mcp_live.begin(name, redact(mcp_live.target(name, arguments)), where, session, client_label(client) if client else "")
+    # the models at work inside this call (team.py) report here: the live card shows what each of them does
+    ctx.step_id, ctx.live = step["id"], lambda _k, _t, _s, data, sid=None: step.update(sub=data.get("members") or []) or sid or ""
+    # what each model does, finds and writes, for its own place on the live card
+    ctx.web_fn = report = lambda tool, a, r=None, **kw: mcp_live.note(step, ctx.root, tool, a, r, **kw)
+    ctx.job_fn = lambda info: step.update(job=info)  # a coding agent that goes on after this call (external_agent wait=false)
     try:
-        if name == "ask_models":
+        if name == "show_progress":
+            ok, text = True, _progress(arguments, where, session, via, cards, root)
+        elif name == "open_folder":
+            mcp_live.moved(session, where)
+            ok, text = True, await asyncio.to_thread(_folder_text, root, svc, here, bool(wanted))
+        elif name == "send_file":
+            from .tools.registry import _path
+            want = arguments.get("paths") or arguments.get("path") or []
+            want = [want] if isinstance(want, str) else list(want)[:mcp_files.MAX_LISTED]
+            files = [_path(ctx, str(p)) for p in want]
+            files = [await asyncio.to_thread(mcp_files.zipped, p) if p.is_dir() else p for p in files]
+            gone = [str(w) for w, p in zip(want, files) if not p.is_file()]
+            ok = bool(files) and len(gone) < len(files)
+            text = "Give paths=[...]." if not want else ("Not found: " + ", ".join(gone) + "\n" if gone else "")
+        elif name == "ask_models":
             ok, text, used = await ask_models(ctx, arguments)
         else:
             args, body = split_args(name, path_alias(name, arguments))
             issue = invalid_call(name, args, body)
             res = ToolResult(False, issue) if issue else await TOOLS[name].fn(ctx, args, body)
+            report(name, arguments, res)
             ok, text, used = res.ok, res.output or "", str((res.data or {}).get("model") or "")
+            files = await asyncio.to_thread(_made, name, ctx, res, since)
     except PermissionError as e:
         ok, text = False, f"DENIED: {e}"
     except KeyError as e:
@@ -569,17 +1017,49 @@ async def call(name: str, arguments: dict, client: str = "", access: str | None 
     except Exception as e:  # noqa: BLE001 - a tool bug goes back to the caller as its result
         ok, text = False, f"{type(e).__name__}: {e}"
     finally:
+        mcp_spaces.keep(ctx, mem)
+        if step.get("job") and ok:
+            job = asyncio.create_task(_job_end(step, name, ctx, res, since))
+            _jobs.add(job)
+            job.add_done_callback(_jobs.discard)
+        else:
+            mcp_live.end(step, ok, redact(mcp_live.target(name, arguments, used)), files)  # also when the call was cancelled
+        if name in ASKING and here not in (root, root / svc):
+            try:
+                here.rmdir()  # a folder for a question that needed none goes again; one with anything in it stays
+            except OSError:
+                pass
         if getattr(ctx, "scratch", None):
             from .process_manager import manager
             from .tools.task_scratch import cleanup
             if not any(p.owner == ctx.owner and p.state in ("running", "queued") for p in manager.procs.values()):
                 cleanup(ctx)
+    if files or ctx.files_changed or name == "open_folder":  # Files > AI programs shows it at once
+        bus.publish("files", "changed", {"session_id": "mcp"})
+    if files:
+        base = card_base(via)
+        sent, pics = await asyncio.to_thread(mcp_files.deliver, files, root, base, cards if name in mcp_view.TOOLS else None)
+        if pictures is not None:
+            pictures += pics
     ms = int((time.monotonic() - t0) * 1000)
     # the target shown in Settings > MCP: the model that answered (ask_model), the agent, the path / address / query
-    what = used or next((str(arguments.get(k)) for k in ("path", "url", "query", "command", "name", "model", "agent",
-                                                          "server", "action") if arguments.get(k)), "")
-    LOG.appendleft({"at": time.time(), "tool": name, "ok": ok, "ms": ms, "client": client_label(client) if client else "", "what": what[:120]})
-    return ok, clip(redact(text), 60_000), ms
+    what = mcp_live.target(name, arguments, used)
+    text = redact(text)
+    if len(text) > MAX_TEXT:  # nothing is lost: the whole answer is a file the program can read on in
+        if c["access"] != "read":
+            f = here / ".aiiq" / f"answer-{time.strftime('%H%M%S')}-{secrets.token_hex(2)}.txt"
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(text, encoding="utf-8")
+            text = (text[:MAX_TEXT] + f"\n\n[The first {MAX_TEXT:,} of {len(text):,} characters. The whole answer: read_file "
+                    f"path=\"{f.relative_to(here).as_posix()}\", further on with its line range]")
+        else:
+            text = clip(text, MAX_TEXT)
+    row = {"at": time.time(), "tool": name, "ok": ok, "ms": ms, "client": client_label(client) if client else "",
+           "what": redact(what)[:120], "folder": where}
+    if not ok:  # a command's reason is at its end, every other tool's at the beginning
+        row["why"] = (text[-600:] if name in ("run", "start") else text[:600]).strip()
+    _log(row)
+    return ok, (text.rstrip() + "\n\n" + sent).strip() if sent else text, ms
 
 
 def set_config(enabled: bool | None = None, access: str | None = None, root: str | None = None) -> dict:

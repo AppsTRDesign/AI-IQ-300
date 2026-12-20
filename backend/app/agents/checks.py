@@ -219,7 +219,7 @@ GROUP_TOOLS = {
     # downloads that never happened)
     "media": {"inspect_media", "speech_to_text", "text_to_speech", "generate_image", "edit_video", "stock_photo",
               "animate_image", "generate_video", "render_diagram"},
-    "system": {"health_check", "system_info", "hardware_info", "software_info", "mobile_info"},
+    "system": {"health_check", "app_settings", "system_info", "hardware_info", "software_info", "mobile_info"},
     "mobile": {"mobile_env"},
     "wsl": {"wsl_env"},
 }
@@ -301,6 +301,22 @@ GROUP_WORDS = {
                         r"sese\s*[çc]evir|yaz[ıi]ya\s*(d[öo]k|[çc]evir)|konu[şs]ma|dublaj|altyaz|subtitle|tts\b|"
                         r"\bstt\b|speech|voice|narrat|\.(png|jpe?g|webp|gif|bmp|mp4|mov|mkv|webm|avi|mp3|wav|m4a|ogg|flac)\b", re.I),
 }
+
+
+# The request says itself that the answer is to come from the internet ("İnternetten bak", "search the web"): the web
+# tools are there from the first turn, and an answer without one look is sent back once. Seen live 2026-12-20: without
+# them two models announced a search they could not make, a third wrote an old version number as if it had looked.
+WEB_ASKED = re.compile(
+    r"internet(?:'|’)?(?:te|ten|i)\b|\b(?:web|google)(?:'|’)?(?:de|da|den|dan)\s+(?:ara|bak|bul)|[çc]evrim\s?i[çc]i\s+(?:ara|bak|bul)|"
+    r"(?:search|browse|check|look\s+(?:it\s+)?up)\s+(?:it\s+)?(?:on\s+|in\s+)?(?:the\s+)?(?:web|internet|online|google)|(?:on|from)\s+the\s+(?:web|internet)\b|"
+    r"im\s+(?:internet|web|netz)\s+\w*|sur\s+(?:internet|le\s+web)|(?:na|da)\s+(?:internet|web)\b|en\s+(?:internet|la\s+web)|su\s+internet|"
+    r"в\s+интернете|(?:في|من|على|عبر)\s+(?:الإنترنت|الانترنت)|网上|上网|联网搜|(?:インターネット|ネット|ウェブ)で", re.I)
+_WEB_NOT = re.compile(r"internet\S*\s+(?:bakma|arama\s+yapma|kullanma|girme)|(?:without|don'?t|do not|no)\s+(?:\w+\s+){0,3}(?:web|internet)|"
+                      r"internetsiz|ohne\s+internet|sans\s+internet|sem\s+internet", re.I)
+
+
+def wants_web(text: str) -> bool:
+    return bool(WEB_ASKED.search(text or "")) and not _WEB_NOT.search(text or "")
 
 
 def tool_groups(text: str) -> dict:
@@ -707,6 +723,15 @@ CLAIMED_FILE = re.compile(r"(?<![\w/\\.-])([\w./\\-]*\w\.(?:pdf|docx|xlsx|pptx|p
                           r"zip|csv|html?))\b(?![\w-]|\.\w)", re.I | re.U)
 
 
+_NAMED_EXTS = (".pdf", ".docx", ".xlsx", ".pptx", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".mp4", ".mp3", ".wav",
+               ".zip", ".csv", ".html", ".htm")
+
+
+def _unquote(s: str) -> str:
+    from urllib.parse import unquote
+    return unquote(s)
+
+
 def _shown_files(missing: list[str]) -> str:
     """'*.pdf' (a requested kind) reads as 'PDF' for the user; file names stay as they are."""
     return ", ".join(m[2:].upper() if m.startswith("*.") else m for m in missing)
@@ -887,6 +912,16 @@ def missing_deliverables(request: str, answer: str, root: Path, since: float) ->
     request = re.sub(url_rx, " ", request)
     request = own_paths(request, root)
     prose = own_paths(re.sub(url_rx, " ", FENCE.sub(" ", PLACEHOLDER.sub(" ", answer))), root)
+    # A name with spaces ("Adı Kahve.docx", "Ad%C4%B1%20Kahve.docx" in a link) was read from its last word on:
+    # "Kahve.docx is not on disk" over a finished document, two needless rounds and a false warning (2026-12-20)
+    prose = re.sub(r"(?:%[0-9A-Fa-f]{2})+", lambda m: _unquote(m.group(0)), prose)
+    spaced = {Path(f).name for f in workspace.files_since(root, _NAMED_EXTS, since - 2) if " " in Path(f).name}
+    for n in sorted(spaced, key=len, reverse=True):
+        prose = re.sub(r"[\w./\\-]*" + re.escape(n), " ", prose, flags=re.I)
+        low, at = fold_name(n), 0
+        if len(fold_name(prose)) == len(prose):
+            while (at := fold_name(prose).find(low, at)) >= 0:
+                prose = prose[:at] + " " * len(n) + prose[at + len(n):]
     prose = re.sub(r"\b\d{2,5}/\S+", " ", prose)  # a URL's path written without its host (25888/site/x.html)
     # A command shown in `code` (usage: `python export.py source.json target.csv`) names arguments, not files the
     # answer says it made: without brackets the placeholder was a "missing" file and a correct task ended as not
@@ -1392,7 +1427,7 @@ def language_rule(code: str, lean: bool = False) -> str:
             f"The agent, skill and instruction texts above may be written in other languages (English, Chinese, ...); "
             f"follow what they say, but they never change the reply language: always answer in {name}.")
 
-__all__ = ['plan_steps', 'request_steps', 'request_parts', 'error_playbook', 'ERROR_PLAYBOOK', 'NOT_FOUND', 'LANG_NAMES', 'SCRIPTS', 'TR_CHARS', 'TR_WORDS', 'EN_WORDS', '_CJK', '_load_intents', 'INTENTS', 'intent_alt', '_extend', '_lang_rx', 'LANG_WORD_RX', '_lang_counts', 'reply_language', 'SMALL_TALK', 'ACTION', 'WORK', 'QUESTION', 'CORE_TOOLS', 'WEB_WORDS', 'GROUP_TOOLS', 'GROUPED', 'GROUP_WORDS', 'tool_groups', 'STRONG_BROWSER', 'BROWSER_WORDS', 'CODE_NOT_RUN', 'HOWTO', 'SHELL_FENCES', 'FENCE', 'CMD_START', 'fenced_commands', 'is_small_talk', 'FILE_NAME', 'CURRENT_INFO', 'needs_research', 'is_knowledge_question', 'ANNOUNCE', 'PROMISE', 'is_promise', 'is_announcement', 'FILE_CLAIM', 'ACTION_ECHO', 'CHANGE_REQUEST', 'CHANGE_CLAIM', 'FILE_EDIT_ASK', 'FILE_REF', 'DELIVER_VERB', 'DELIVERABLES', 'CLAIMED_FILE', '_shown_files', 'tool_hint', 'missing_deliverables', 'FOREIGN_SCRIPT', 'TRANSLATE_HINT', 'LATIN_LANGS', 'CONTINUE_WORDS', 'wrong_language', '_LANG_FILES', 'ui_text', 'think_reply_reminder', 'language_rule', 'SKILL_COMPANIONS', 'groups_of', 'DELIVER_FORMAT', 'asked_documents']
+__all__ = ['plan_steps', 'request_steps', 'request_parts', 'error_playbook', 'ERROR_PLAYBOOK', 'NOT_FOUND', 'LANG_NAMES', 'SCRIPTS', 'TR_CHARS', 'TR_WORDS', 'EN_WORDS', '_CJK', '_load_intents', 'INTENTS', 'intent_alt', '_extend', '_lang_rx', 'LANG_WORD_RX', '_lang_counts', 'reply_language', 'SMALL_TALK', 'ACTION', 'WORK', 'QUESTION', 'CORE_TOOLS', 'WEB_WORDS', 'GROUP_TOOLS', 'GROUPED', 'GROUP_WORDS', 'tool_groups', 'wants_web', 'STRONG_BROWSER', 'BROWSER_WORDS', 'CODE_NOT_RUN', 'HOWTO', 'SHELL_FENCES', 'FENCE', 'CMD_START', 'fenced_commands', 'is_small_talk', 'FILE_NAME', 'CURRENT_INFO', 'needs_research', 'is_knowledge_question', 'ANNOUNCE', 'PROMISE', 'is_promise', 'is_announcement', 'FILE_CLAIM', 'ACTION_ECHO', 'CHANGE_REQUEST', 'CHANGE_CLAIM', 'FILE_EDIT_ASK', 'FILE_REF', 'DELIVER_VERB', 'DELIVERABLES', 'CLAIMED_FILE', '_shown_files', 'tool_hint', 'missing_deliverables', 'FOREIGN_SCRIPT', 'TRANSLATE_HINT', 'LATIN_LANGS', 'CONTINUE_WORDS', 'wrong_language', '_LANG_FILES', 'ui_text', 'think_reply_reminder', 'language_rule', 'SKILL_COMPANIONS', 'groups_of', 'DELIVER_FORMAT', 'asked_documents']
 
 # The request asks to run the tests / show they pass ("then run the tests and show they pass", "testleri çalıştır").
 ASKS_TESTS = re.compile(r"\b(?:run|execute|show)\b[^.\n]{0,40}\btests?\b|\btests?\b[^.\n]{0,30}\bpass|"

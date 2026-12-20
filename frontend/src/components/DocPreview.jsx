@@ -135,7 +135,7 @@ function WordView({ path }) {
 
 // One slide drawn from its real shapes (positions in % of the slide, font sizes scaled to the box width with
 // container units), so pictures, colour bands, tables and charts look like PowerPoint shows them.
-function Slide({ s, ratio, widthPt }) {
+export function Slide({ s, ratio, widthPt }) {
   const fs = (pt) => `calc(${pt || 18} / ${widthPt || 720} * 100cqw)`;
   const plain = !s.shapes?.length;
   return (

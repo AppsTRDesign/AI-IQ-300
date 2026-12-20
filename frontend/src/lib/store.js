@@ -1,3 +1,4 @@
+import { waitForApp } from "./appMove";
 import { create } from "zustand";
 import { api, setErrorTranslator } from "./api";
 import { docKind, formatTokens, isAudio, isImage, isSqlite, isTextFile, isVideo, isWebPage } from "./fileTypes";
@@ -115,6 +116,7 @@ export const useStore = create((set, get) => ({
   saveState: { state: "idle", at: null, error: null }, // settings persistence indicator
   lastSeq: 0,
   boot: "", // the backend's start id: a different one after a reconnect means the app restarted (see socket.js)
+  fileScope: "", // Files: "" = the chat's or project's folder, "mcp" = the folders of the programs connected over MCP
   fsTick: 0, // bumps whenever an agent writes/deletes a file -> file manager refreshes at once
   memoryTick: 0, // bumps when a memory note is saved or deleted (by the model, the app or the user)
   ledgerTick: 0,
@@ -124,7 +126,27 @@ export const useStore = create((set, get) => ({
   setView: (view) => set({ view, sidebarOpen: false }),
   toggle: (k) => set((s) => ({ [k]: !s[k] })),
   setPref: (k, v) => { const prefs = { ...get().prefs, [k]: v }; savePrefs(prefs); set({ prefs }); },
+  // The app's window was closed and it goes on in the background ("background"), or the user ended it ("end"): one small
+  // notice, the page stays usable and requests that fail meanwhile say nothing (lib/appMove.js).
+  appMove: "",
+  bgOn: false, // "Run in the background" is on: a lost connection on this computer means the app comes back by itself
+  moveApp(to) {
+    if (get().appMove) return;
+    const { t, boot, notify, dismiss } = get();
+    const ended = to === "end";
+    let id = ended ? notify(t("bg_ended"), "info", t("bg_ended_desc"), { sticky: true }) : null;
+    set({ appMove: to });
+    waitForApp({ boot, ended,
+      late: () => { if (!ended) id = notify(t("bg_moving"), "busy", t("bg_moving_desc")); },
+      done: (ok, changed) => {
+        set({ appMove: "" });
+        if (id) dismiss(id);
+        if (!ok) notify(t("bg_slow"), "error", "", { sticky: true });
+        else if (changed && id) notify(t("bg_back"), "ok");
+      } });
+  },
   notify(text, kind = "info", detail, { sticky = false, actions } = {}) {
+    if (get().appMove && kind === "error") return "";
     const id = Math.random().toString(36).slice(2);
     set((s) => ({ toasts: [...s.toasts.filter((x) => x.text !== text), { id, text, kind, detail, actions }].slice(-4) }));
     if (kind !== "busy" && !sticky) setTimeout(() => get().dismiss(id), kind === "error" ? 7000 : 3500);
@@ -164,7 +186,8 @@ export const useStore = create((set, get) => ({
   },
   // File API base for the current chat; before a chat exists it targets the selected project (else no folder yet).
   fileApi(path) {
-    const { sessionId, scope, projectId } = get();
+    const { sessionId, scope, projectId, view, fileScope } = get();
+    if (view === "files" && fileScope === "mcp") return `/api/sessions/mcp${path}`;
     const q = !sessionId && scope === "project" && projectId ? `project_id=${projectId}` : "";
     const sep = path.includes("?") ? "&" : "?";
     return `/api/sessions/${sessionId || "new"}${path}${q ? sep + q : ""}`;
@@ -216,6 +239,7 @@ export const useStore = create((set, get) => ({
     let tab = {};
     try { tab = JSON.parse(sessionStorage.getItem("aiiq_tab") || "{}"); } catch { /* none */ }
     const want = new URLSearchParams(location.search).get("session") || tab.session;
+    if (location.hash.length > 1 && await get().openLink(location.hash)) return; // a notification was clicked
     if (want && sessions.some((x) => x.id === want)) {
       await get().openSession(want);
       if (tab.dialog && tab.session === want && Date.now() - (tab.at || 0) < 60000) set({ dialog: tab.dialog });
@@ -622,6 +646,23 @@ export const useStore = create((set, get) => ({
   quotes: [],
   addQuote(q) { set((s) => ({ quotes: [...s.quotes, { ...q, id: Math.random().toString(36).slice(2) }] })); },
   removeQuote(id) { set((s) => ({ quotes: s.quotes.filter((q) => q.id !== id) })); },
+  // Where a notification leads: "/#chat=<id>" opens the chat and marks its newest answer, "#workflows" and
+  // "#settings=<section>" open those pages. The address is cleared, so a reload does not jump there again.
+  async openLink(url) {
+    const hash = String(url || "").split("#")[1] || "";
+    const [what, id] = hash.split("=");
+    if (!what) return false;
+    if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+    if (what === "workflows") { set({ view: "workflows", sidebarOpen: false }); return true; }
+    if (what === "settings") { set({ view: "settings", settingsTab: id || "general", sidebarOpen: false }); return true; }
+    if (what !== "chat") return false;
+    if (!get().sessions.some((x) => x.id === id)) await get().refreshSessions().catch(() => {});
+    if (!get().sessions.some((x) => x.id === id)) { get().notify(get().t("notify_chat_gone"), "info"); return false; }
+    if (get().sessionId !== id || get().view !== "chat" || !get().messages.length) await get().openSession(id);
+    const last = [...get().messages].reverse().find((m) => m.role === "assistant");
+    if (last && get().sessionId === id) setTimeout(() => set({ flash: { messageId: last.id, text: "", at: Date.now(), done: true } }), 250); // drawn first
+    return true;
+  },
   flash: null, // { messageId, text, at }: the quoted text blinks in its message
   flashQuote(q) { set({ flash: { messageId: q.messageId, text: q.text, at: Date.now() } }); },
   async moveSession(id, projectId) {
@@ -805,7 +846,8 @@ export const useStore = create((set, get) => ({
       get().notify(e.message || get().t("save_failed"), "error", path);
       return;
     }
-    get().openBuffer({ id: path, path, content, saved: content });
+    const base = get().fileApi(""); // saving goes back to this folder, also from another page or chat
+    get().openBuffer({ id: base.includes("/mcp") ? `mcp:${path}` : path, path, base, content, saved: content });
   },
   openBuffer(tab) {
     set((s) => {
@@ -827,7 +869,7 @@ export const useStore = create((set, get) => ({
     const tab = get().editor.tabs.find((t) => t.id === id);
     if (!tab) return;
     if (tab.onSave) await tab.onSave(tab.content);
-    else if (tab.path) await api.put(get().fileApi("/file"), { path: tab.path, content: tab.content });
+    else if (tab.path) await api.put(tab.base?.includes("/sessions/mcp") ? "/api/sessions/mcp/file" : get().fileApi("/file"), { path: tab.path, content: tab.content });
     else return;
     set((s) => ({ editor: { ...s.editor, tabs: s.editor.tabs.map((t) => (t.id === id ? { ...t, saved: t.content } : t)) } }));
     get().notify(get().t("saved"), "ok");
@@ -836,7 +878,24 @@ export const useStore = create((set, get) => ({
   // After a reconnect that could not be filled from the replay buffer (or a restarted app): what may have changed
   // while this page was not listening is read again - the chat list, the open chat's messages (an answer that
   // finished meanwhile) and the processes. Running tasks arrive as snapshots through the socket itself.
+  // A chat, project, skill, agent or MCP server was made, renamed, pinned or deleted in any window: read once, a
+  // moment after the last change of a row of them.
+  listsChanged(what) {
+    const w = (get()._lists ||= {});
+    clearTimeout(w[what]);
+    w[what] = setTimeout(async () => {
+      try {
+        if (what === "chats") {
+          const projects = await api.get("/api/projects");
+          set((st) => ({ projects, ...(st.projectId && !projects.some((x) => x.id === st.projectId) ? { projectId: null } : {}) }));
+          await get().refreshSessions();
+        } else if (what === "mcp") { set((st) => ({ mcpTick: (st.mcpTick || 0) + 1 })); await get().loadMcpTools(); }
+        else await get().loadCatalog();
+      } catch { /* the app is restarting: resync() reads them */ }
+    }, 250);
+  },
   async resync() {
+    get().listsChanged("chats");
     const sid = get().sessionId;
     get().refreshSessions().catch(() => {});
     api.get("/api/processes").then((list) => set({ processes: Object.fromEntries(list.map((p) => [p.id, p])) })).catch(() => {});
@@ -879,9 +938,12 @@ export const useStore = create((set, get) => ({
       }
       if (e.topic === "system") {
         if (e.type === "net") netEvt = p;
+        if (e.type === "ended") get().moveApp("end");
+        if (e.type === "background") set({ bgOn: p.on });
         if (e.type === "hello") {
           if (p.net) netEvt = { ...p.net, quiet: p.net.online }; // a (re)connect: say nothing when all is fine
           boot = p.boot;
+          if (get().bgOn !== !!p.background) set({ bgOn: !!p.background });
           if (p.reset) {
             // The full state follows (a new page, the app restarted, or this client was away longer than the replay
             // buffer reaches): the server's numbering counts from here, and every running task arrives as a snapshot.
@@ -902,6 +964,8 @@ export const useStore = create((set, get) => ({
         continue;
       }
       if (e.topic === "servers") { serversTick += 1; continue; }
+      if (e.topic === "lists") { if (Date.now() / 1000 - e.ts < 60) get().listsChanged(p.what); continue; }
+      if (e.topic === "files") { fsTick += 1; continue; } // made, renamed, deleted in any window or by an MCP program
       if (e.topic === "workflow") {
         if (wfLive === s.wfLive) wfLive = { ...wfLive };
         if (e.type === "run") {
@@ -945,6 +1009,7 @@ export const useStore = create((set, get) => ({
       if (e.topic === "session" && e.type === "deleted") { // deleted here or in another window: gone from the list
         if (Date.now() / 1000 - e.ts < 60) refresh = true;
         serversTick += 1; // its servers / sites go with it: the Servers list reloads
+        if (p.session_id === s.sessionId) setTimeout(() => get().sessionId === p.session_id && get().newChat(), 0); // open here, deleted in another window
         continue;
       }
       if (e.topic === "session" && e.type === "context") { // compressed in the background (or its start / end)
@@ -982,7 +1047,7 @@ export const useStore = create((set, get) => ({
       }
       if (e.type.startsWith("approval.") && String(p.run_id || "").startsWith("wf-")) { // a workflow step asks
         wfApprovals = [...wfApprovals.filter((x) => x.approval_id !== p.approval_id), ...(e.type === "approval.request" ? [p] : [])];
-        if (e.type === "approval.request" && Date.now() / 1000 - e.ts < 20) systemNotify(get().t("rc_n_approval"), p.op?.tool || "", `approval-${p.run_id}`);
+        if (e.type === "approval.request" && Date.now() / 1000 - e.ts < 20) systemNotify(get().t("rc_n_approval"), p.op?.tool || "", `approval-${p.run_id}`, "/#workflows");
         continue;
       }
       if (e.type.startsWith("approval.")) {
@@ -991,7 +1056,7 @@ export const useStore = create((set, get) => ({
         const run = touchRun(sid);
         const rest = run.approvals.filter((x) => x.approval_id !== p.approval_id);
         run.approvals = e.type === "approval.request" ? [...rest, p] : rest;
-        if (e.type === "approval.request" && Date.now() / 1000 - e.ts < 20) systemNotify(get().t("rc_n_approval"), p.summary || p.tool || "", `approval-${sid}`);
+        if (e.type === "approval.request" && Date.now() / 1000 - e.ts < 20) systemNotify(get().t("rc_n_approval"), p.summary || p.tool || "", `approval-${sid}`, `/#chat=${sid}`);
         continue;
       }
       const sid = p.session_id;
@@ -1007,7 +1072,7 @@ export const useStore = create((set, get) => ({
         // The error may have arrived in this same batch (only in the local copy yet): read it before the run goes.
         const live = runs[sid] || s.runs[sid];
         if (live && Date.now() / 1000 - e.ts < 20 && !bells.has(sid)) systemNotify(get().t(p.status === "ok" ? "rc_n_done" : "rc_n_stopped"),
-          `${s.sessions.find((x) => x.id === sid)?.title || ""}${p.text ? " — " + p.text : ""}`, `done-${sid}`);
+          `${s.sessions.find((x) => x.id === sid)?.title || ""}${p.text ? " — " + p.text : ""}`, `done-${sid}`, `/#chat=${sid}`);
         if (runs[sid]) { if (runs === s.runs) runs = { ...runs }; delete runs[sid]; }
         // A replayed "done" (the page loaded after the task ended) of an answer already loaded from the chat is not
         // added a second time (it showed twice, and the copy could not be selected or deleted).

@@ -148,6 +148,9 @@ async def fetch_url(ctx, args, body):
         required = required or f"gradle-{version}/bin/gradle"
     if required and not save:
         return ToolResult(False, "Specify save for an archive URL without a known extension.")
+    if save and ctx.grant is not None and "write_file" not in ctx.grant:
+        return ToolResult(False, "This connection may only read, so nothing is saved on the computer. Read a page instead, "
+                          "or the user raises the access level in Settings > MCP.")
     if msg := await registry._network_gate(ctx, {"tool": "fetch_url", "url": url}):
         return ToolResult(False, msg)
     if save:
@@ -428,6 +431,16 @@ async def software_info(ctx, args, body):
       + info_fields.description(info_fields.MOBILE), info_fields.params(info_fields.MOBILE))
 async def mobile_info(ctx, args, body):
     return await _sysinfo(ctx, args, "mobile", "mobile_info")
+
+
+@tool("app_settings", '<tool name="app_settings"></tool>',
+      "The user's own settings in AI IQ 300 that matter for the work: their language and standing rules, access level, working "
+      "folder, main model, model pool, coding agents, the services set up for search, images, video, photos and voices, "
+      "connected MCP servers, limits. Read it once before larger work and go by it. Keys and passwords are never in it.", {})
+async def app_settings(ctx, args, body):
+    from .. import mcp_prefs
+    access = ("read" if "write_file" not in ctx.grant else ctx.mode) if ctx.grant is not None else ""
+    return ToolResult(True, await asyncio.to_thread(mcp_prefs.text, access, ctx.root))
 
 
 @tool("health_check", '<tool name="health_check"></tool>',
