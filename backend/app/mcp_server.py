@@ -726,6 +726,21 @@ def _text(text: str, ok: bool = True) -> dict:
     return {"content": [{"type": "text", "text": text}], "isError": not ok}
 
 
+def _own_tool(args: dict) -> str:
+    """2026-12-20, VS Code: told to open the card, its model looked for show_progress on "aiiq-300" through the mcp tool, which
+    reaches the other servers only, and a red step stood on the card. It is told the way; nothing runs through here, since the
+    user's program asks for its permissions by the tool's own name."""
+    from . import mcp_client
+    server, tool = str(args.get("server") or ""), str(args.get("tool") or "")
+    if not server and "/" in tool:
+        server, tool = tool.split("/", 1)
+    if re.sub(r"[^a-z0-9]", "", server.lower()) not in ("aiiq300", "aiiq") or server in mcp_client.servers_cfg():
+        return ""
+    what = tool if tool in tool_names() else "each of its tools"
+    return (f"Nothing was run. {NAME} is this connection itself, and mcp reaches only the other servers. Call {what} directly, "
+            "as you called this tool; when your program loads tools on demand, search for it by that name first.")
+
+
 async def _cancel(event: asyncio.Event, task: asyncio.Task) -> None:
     """The program gave the call up (it went on unseen until 2026-12-20): the tools stop on the event, what does not
     listen to it is ended."""
@@ -850,6 +865,8 @@ async def handle(msg, session_id: str = "", access: str | None = None, via: str 
         args = args if isinstance(args, dict) else {}
         if any(t["name"] == name for t in APP_TOOLS):
             return _ok(rid, await _app_tool(name, args, via, access, str((_sessions.get(session_id) or {}).get("client") or "")))
+        if name == "mcp" and (own := _own_tool(args)):
+            return _ok(rid, _text(own))
         if name not in tool_names(access):
             return _err(rid, -32602, f"Unknown tool or not allowed at this access level: {name}")
         if session_id in _sessions:
@@ -1066,7 +1083,7 @@ async def call(name: str, arguments: dict, client: str = "", access: str | None 
     if ok and name not in mcp_live.QUIET and mcp_live.unseen(step):
         # VS Code loads tools by name and never read the instructions: its model worked without a card (2026-12-20)
         sent = (sent + "\n\n[The user sees no live card of this work yet. When another step follows, call show_progress with a "
-                "title before it.]").strip()
+                "title before it: a tool of this same connection, called like this one, not through mcp.]").strip()
     row = {"at": time.time(), "tool": name, "ok": ok, "ms": ms, "client": client_label(client) if client else "",
            "what": redact(what)[:120], "folder": where}
     if not ok:  # a command's reason is at its end, every other tool's at the beginning
