@@ -642,6 +642,8 @@ async def _app_tool(name: str, args: dict, via: str, access: str = "read", who: 
     tok, data = str(args.get("token") or ""), None
     if name in ("live_view", "file_view") and (m := re.fullmatch(r"card(\d)", str(args.get("part") or ""))):
         data = mcp_view.card_piece("live" if name == "live_view" else "files", int(m[1]))  # the card brings itself up to date
+    elif name in ("live_view", "file_view") and args.get("part") in ("open", "save"):
+        data = {"opened": True} if await asyncio.to_thread(_open_own, name, tok, via, args["part"] == "save") else None
     elif name == "live_view" and not tok:
         # the card of a call that is still at work knows what was asked, not yet its token
         data = {"live": got["aiiq/live"]} if (got := _shown.get((session, _asked(args.get("input"))))) else None
@@ -669,6 +671,24 @@ async def _app_tool(name: str, args: dict, via: str, access: str = "read", who: 
         except Exception:  # noqa: BLE001 - a broken file: the card says that it cannot show it
             data = {"why": "error"} if name == "file_save" else {"html": "", "pages": 0}
     return {**_text("ok" if data else "gone", data is not None), **({"structuredContent": data} if data else {})}
+
+
+def _open_own(name: str, tok: str, via: str, save: bool) -> bool:
+    """The user pressed a button of a card whose program opens no page of this computer (Codex): the app opens its own page
+    in the browser. Only what the token names, and never for a program that came over the internet."""
+    from urllib.parse import quote
+
+    from . import environment, mcp_files
+    if via or not _local["base"]:
+        return False
+    if name == "live_view":
+        path = f"/live/{tok}" if mcp_live.state(tok, Path(cfg()["root"])) else ""
+    else:
+        path = f"/file/{tok}/{quote(p.name)}{'?dl=1' * save}" if (p := mcp_files.linked(tok)) else ""
+    try:
+        return bool(path) and environment.browse(_local["base"] + path)
+    except OSError:  # no browser here (a server without a screen): the card tries the program's own way
+        return False
 
 
 _shown: dict[tuple[str, str], dict] = {}  # (session, what was asked) -> the live card of that call

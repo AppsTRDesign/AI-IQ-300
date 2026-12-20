@@ -19,7 +19,17 @@ const svg=(d,c)=>{const x=document.createElementNS('http://www.w3.org/2000/svg',
 const icon=(b,d,label)=>{b.setAttribute('aria-label',label);b.title=label;b.replaceChildren(svg(d),el('span','',label));return b};
 const OPEN='M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6',DOWN='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3',
  EYE='M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',X='M18 6 6 18M6 6l12 12',OK='M20 6 9 17l-5-5',SPIN='M21 12a9 9 0 1 1-6.2-8.5',SIDE='M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1M14 4v16',LIVE='M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0';
-const go=u=>PAGE?window.open(u,'_blank','noopener'):ask('ui/open-link',{url:u}).catch(()=>window.open(u,'_blank'));
+// A page of this computer (http://127.0.0.1) is opened by the app itself where the program does not: Codex lets only https through
+// and drops the rest without a word (2026-12-20: "Watch in the browser" did nothing there). A program that says no, and one where
+// the same button is pressed again, is treated alike.
+const own=async u=>{const m=/^http:\/\/[^/]+\/connect\/(live|file)\/([a-f0-9]{64})/.exec(u);if(!m)return false;
+ try{return!!(await call(m[1]+'_view',{token:m[2],part:/[?&]dl=1/.test(u)?'save':'open'})).opened}catch(e){return false}};
+let went={};const go=async u=>{if(PAGE)return void window.open(u,'_blank','noopener');
+ const deaf=/chatgpt|codex/i.test(hc.host||''),twice=went.u===u&&Date.now()-went.t>1200&&Date.now()-went.t<60000;went={u,t:Date.now()};
+ if((deaf||twice)&&await own(u))return;
+ if(deaf&&!/^http:\/\/(127\.|localhost|\[)/i.test(u))u=u.replace(/^http:/i,'https:');
+ try{const r=await ask('ui/open-link',{url:u});if(!(r&&r.isError))return}catch(e){if(e&&e.timeout)return}
+ if(!await own(u))window.open(u,'_blank')};
 const link=(b,u)=>{b.onclick=()=>go(u);return b};
 const badge=ext=>{const k=C.kinds[ext]||C.none,b=el('span','badge');b.style.background=k[0];b.append(svg(C.signs[k[1]]),el('b','',ext.slice(0,5).toUpperCase()));return b};
 const extOf=f=>(f.name.includes('.')?f.name.split('.').pop():f.name.length<11?f.name:'').toLowerCase();
@@ -323,5 +333,5 @@ else{addEventListener('message',e=>{if(dead||e.source!==parent)return;const m=e.
  else if(m.id!=null)send(m.method==='ping'?{id:m.id,result:{}}:{id:m.id,error:{code:-32601,message:'Method not found'}})});
 if(boot){try{can=boot.can;ctx(boot.hc);show(boot.last);boot.ver=VER}catch(e){dead=true;throw e}}
 else ask('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'AI IQ 300',version:'1'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}})
- .then(r=>{ctx(r&&r.hostContext);send({method:'ui/notifications/initialized',params:{}});size()}).catch(()=>{})}
+ .then(r=>{hc.host=r&&r.hostInfo&&r.hostInfo.name||'';ctx(r&&r.hostContext);send({method:'ui/notifications/initialized',params:{}});size()}).catch(()=>{})}
 })();

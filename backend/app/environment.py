@@ -259,6 +259,15 @@ def reveal(path: Path) -> None:
         subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)])
 
 
+def browse(url: str) -> bool:
+    """Opens a page of this app in the user's browser."""
+    if sys.platform == "win32":
+        os.startfile(url)  # noqa: S606 - the caller passes addresses of this app only
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return True
+
+
 def open_terminal(path: Path) -> str:
     """A terminal window in the folder, on the computer the app runs on."""
     import shutil
