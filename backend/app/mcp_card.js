@@ -247,6 +247,7 @@ const fold=(open,what,fn,c)=>{const b=el('button','more'+(c||''));b.setAttribute
 function paint(s){const c=el('div','card live '+s.state),h=el('div','lhead'),t=el('div','txt'),lim=LEVELS[level];
  const sum=W.steps.replace('{n}',s.count),m=el('div','mut meta'),ck=el('span','',dots([sum,span(s.secs+since())]));if(s.state!=='done'){ck.dataset.s=s.secs;ck.dataset.f=sum}
  m.append(el('b','sw '+s.state,W['live_'+s.state]),ck);t.append(el('div','name',s.title),m);const lg=el('span','logo'),li=el('img');li.alt='';li.onerror=()=>li.remove();li.src=C.logo;lg.append(li,el('span','dot '+s.state));h.append(lg,t,el('span','pill '+s.state,W['live_'+s.state]));c.append(h);
+ if(live.small&&!side()){h.classList.add('only');return c}
  const steps=s.steps,list=el('ol','steps'),n=open_steps?steps.length:lim[0],rest=s.count-steps.slice(-n).reduce((a,x)=>a+x.n,0);list.dataset.k='steps';
  // the newest work on top, the first step at the bottom (the user's choice)
  for(const x of steps.slice(-n).reverse()){const li=el('li',x.state),b=el('div','txt'),l=el('div','st'),name=el('b','');li.dataset.k=x.id;name.append(svg(KINDS[x.kind]||KINDS.tool,'kd'));name.append(el('span','',x.label));if(x.n>1)name.append(el('span','mut x','×'+x.n));l.append(name);
@@ -280,7 +281,10 @@ async function tick(){at.clearTimeout(timer);if(dead)return;if(cur){timer=at.set
   const w=e&&e.gone?0:[3000,8000,20000,45000][live.tries||0];if(w){live.tries=(live.tries||0)+1;timer=at.setTimeout(()=>{can=null;tick()},w)}return}
   if(++miss<40)timer=at.setTimeout(tick,Math.min(20000,3000*miss))}}
 function lost(){live.lost=true;root.querySelectorAll('.steps>li').forEach(x=>x.dataset.k==='none'&&x.remove());const f=root.querySelector('.lhead .pill');if(f){f.textContent=W.snapshot;f.className='pill'}root.querySelectorAll('.sw').forEach(x=>{x.textContent=W.snapshot;x.className='sw'});root.querySelectorAll('.card.live').forEach(x=>x.classList.remove('busy','wait'));root.querySelectorAll('.mk.busy').forEach(x=>x.classList.add('still'));root.querySelectorAll('.dot').forEach(x=>x.className='dot');const b=root.querySelector('.lfoot .btn');if(b)b.classList.add('main');size()}
-function showLive(r){live=((r._meta||{})['aiiq/live'])||null;
+// The card of a tool that is still at work (VS Code draws it at once): it asks for its place by what the tool was asked
+let probing=0;async function probe(input,n){if(dead||live||KIND!=='live')return;try{const d=await call('live_view',{token:'',input});if(live||dead)return;if(d&&d.live){live=d.live;tick();return}}catch(e){if(can===false)return}
+ if(n<40)probing=setTimeout(()=>probe(input,n+1),n<8?500:3000)}
+function showLive(r){clearTimeout(probing);const now=((r._meta||{})['aiiq/live'])||null;if(!now&&live&&live.token)return tick();live=now;if(live&&!live.state){tick();return}
  if(!live){const m=((r.content||[]).map(b=>b.text||'').join('\n')).match(/(https:\/\/\S+\/live\/([a-f0-9]{64}))/);if(!m){root.replaceChildren(el('div','mut',W.none));size();return}live={url:m[1],token:m[2]}}
  if(live.state){seen=live.seen||Date.now();drawLive(live.state)}tick()}
 
@@ -312,6 +316,7 @@ if(PAGE){live={url:''};news(PAGE);drawLive(PAGE);tick()}
 else{addEventListener('message',e=>{if(dead||e.source!==parent)return;const m=e.data;if(!m||m.jsonrpc!=='2.0')return;
  if(m.id!=null&&!m.method){const w=wait[m.id];if(w){delete wait[m.id];m.error?w[1](m.error):w[0](m.result)}return}
  if(m.method==='ui/notifications/tool-result')show(m.params||{});
+ else if(m.method==='ui/notifications/tool-input')probe((m.params||{}).arguments||{},0);
  else if(m.method==='ui/notifications/host-context-changed')ctx(m.params);
  else if(m.method==='ui/resource-teardown'){clearTimeout(timer);if(m.id!=null)send({id:m.id,result:{}})}
  else if(m.id!=null)send(m.method==='ping'?{id:m.id,result:{}}:{id:m.id,error:{code:-32601,message:'Method not found'}})});

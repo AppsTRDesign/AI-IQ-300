@@ -55,7 +55,7 @@ def _write() -> None:
         since = time.time() - KEEP
         tmp = STORE.with_suffix(f".{secrets.token_hex(4)}.tmp")
         try:
-            lives = {k if k[0] == "#" else "#" + _hash(k): {**{x: v.get(x, 0) for x in ("title", "folder", "session", "at", "done", "from")}, "also": sorted(v["also"])}
+            lives = {k if k[0] == "#" else "#" + _hash(k): {**{x: v.get(x, 0) for x in ("title", "folder", "session", "at", "done", "from", "own")}, "also": sorted(v["also"])}
                      for k, v in list(_lives.items()) if v["at"] > since}
             if not lives:
                 return STORE.unlink(missing_ok=True)
@@ -284,6 +284,70 @@ def moved(session: str, folder: str) -> None:
             return
 
 
+def _newest(session: str) -> dict | None:
+    return next((v for v in reversed(list(_lives.values())) if session and v["session"] == session), None)
+
+
+def _over(v: dict, rows: list[dict], now: float) -> bool:
+    """The task is finished: told so, its files sent, the next task has a card, or nothing came for a while."""
+    if any(r["ms"] is None for r in rows):
+        return False
+    last = max((r["at"] + (r["ms"] or 0) / 1000 for r in rows), default=v["at"])
+    return bool(rows and rows[-1]["tool"] == "send_file" and rows[-1]["ok"]
+                or any(o["at"] > v["at"] and _same(v, o) for o in list(_lives.values()))
+                or (v.get("done") or 0) >= (rows[-1]["at"] if rows else v["at"])
+                or now - last > (IDLE_LAST if rows and rows[-1]["tool"] in LAST else IDLE))
+
+
+def attach(session: str, title: str) -> tuple[str, bool]:
+    """The card of a call that brings its own (VS Code, Cursor): a new one, or the open one of the work it belongs to.
+    (its token, it is shown above already)"""
+    v = _newest(session)
+    rows = _steps(v) if v else []
+    # a card that came with a call ends with it: the next request may follow within seconds (the user's second one after 15)
+    if not v or _over(v, rows, time.time()) or v.get("own") and not any(r["ms"] is None for r in rows):
+        tok = open_live(title, "", session)
+        _lives[tok]["own"] = True
+        return tok, False
+    tok = secrets.token_hex(32)  # the same card under one more address: the first one may be known by its hash only
+    _lives[tok] = v
+    return tok, True
+
+
+def working(session: str) -> bool:
+    return any(r["ms"] is None and r["session"] == session and r["tool"] not in QUIET for r in list(ROWS))
+
+
+def covered(session: str) -> bool:
+    """The next step would go to a card whose task has not been declared done."""
+    v = _newest(session)
+    if not v:
+        return False
+    rows = _steps(v)
+    end = max((r["at"] + (r["ms"] or 0) / 1000 for r in rows), default=v["at"])
+    quiet = time.time() - end
+    sent = rows and rows[-1]["tool"] == "send_file" and rows[-1]["ok"]
+    return any(r["ms"] is None for r in rows) or not v.get("done") and quiet < (IDLE if sent else BREAK)
+
+
+def begun(session: str) -> bool:
+    """There are steps of this work already, and no card shows them."""
+    return bool(_before(session))
+
+
+def asking() -> bool:
+    """A model is at work inside a call: what it does over a connection of its own belongs to that call."""
+    return any(r["ms"] is None and r["tool"] in LAST - {"make_doc"} for r in list(ROWS))
+
+
+def done_before(session: str, tok: str) -> tuple[list[str], str, int]:
+    """For the program that just opened this card: the finished steps on it; the conversation's finished work before it."""
+    v = _lives[tok]
+    rows, old = [r for r in _steps(v) if r["ms"] is not None], _last(session)
+    return ([label(r["tool"], "en") + (f" ({r['what']})" if r["what"] else "") for r in rows],
+            *((old["title"], len(_steps(old))) if old and old is not v else ("", 0)))
+
+
 def finish(session: str) -> None:
     """The program says that its task is done: the newest card of its conversation ends."""
     for k, v in reversed(list(_lives.items())):
@@ -379,19 +443,19 @@ def state(tok: str, root: Path, base: str = "") -> dict | None:
         return None
     from . import mcp_files
     from .config import ui_lang
-    lang, now, rows = ui_lang(), time.time(), _steps(v)
+    lang, now, rows, borrowed = ui_lang(), time.time(), _steps(v), False
+    if not rows and _over(v, rows, now) and (old := _last(v["session"])) and old is not v and v["at"] - old["at"] < BREAK * 6:
+        v, rows = old, _steps(old)  # opened only to see the work before it; its own first step brings it back
+        borrowed = True
     busy = any(r["ms"] is None for r in rows)
-    last = max((r["at"] + (r["ms"] or 0) / 1000 for r in rows), default=v["at"])
     newer = min(((o["at"], k) for k, o in list(_lives.items()) if o["at"] > v["at"] and _same(v, o)), default=None)
-    sent = bool(rows) and rows[-1]["tool"] == "send_file" and bool(rows[-1]["ok"])
     made: dict[str, Path] = {}
     for r in rows:
         for p in [*(Path(f) for w in list(r["who"].values()) for f in list(w["files"])), *r["files"]]:
             made.pop(str(p), None)  # a model's file shows as soon as it is written, not when the whole call ends
             made[str(p)] = p
     done = v.get("done") or 0
-    over = not busy and (sent or newer or done >= (rows[-1]["at"] if rows else v["at"]) or
-                         now - last > (IDLE_LAST if rows and rows[-1]["tool"] in LAST else IDLE))
+    over = _over(v, rows, now)
     files = []
     for p in list(made.values())[-12:]:
         try:
@@ -414,7 +478,7 @@ def state(tok: str, root: Path, base: str = "") -> dict | None:
     return {"title": v["title"], "state": "done" if over else "busy" if busy else "wait",
             "secs": round(_spent(v.get("from") or v["at"], rows, None if over else now, done), 1),
             "steps": steps, "count": len(rows), "hidden": len(rows) - len(steps), "files": files,
-            "next": newer[1] if over and newer and newer[1][0] != "#" else ""}
+            "next": newer[1] if over and newer and not borrowed and newer[1][0] != "#" else ""}
 
 
 _load()

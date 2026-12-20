@@ -51,7 +51,7 @@ AI IQ 300 kendi bilgisayarınızda, sade bir sohbet arayüzünün arkasında ça
 | 🎨 | **Her yerde aynı görünüm:** simgeler, ayrıntılar ve tekrar eden adımlar ×2, ×3 olarak, yerel bağlantıda da internet adresinde de |
 | 🔄 | **Kart kendini yeniliyor:** eski kartı saklayan program, bu sürümden sonra yenisini kendiliğinden alıyor |
 | ✅ | **Biten iş bitti görünüyor:** kart "Düşünüyor"da kalmıyor, görevle birlikte kapanıyor ve iş sürerse yeniden açılıyor |
-| 🕘 | **Sonradan açılsa da eksiksiz:** iş yapıldıktan sonra açılan kart, yapılmış adımları gösteriyor |
+| 🕘 | **Kart her zaman açılıyor:** hiçbir programda modele bırakılmıyor; "adımları göster" deyince biten iş gösteriliyor, hiçbir şey yeniden çalışmıyor |
 | 📁 | **Her adım kendi kartında:** sonraki görev, biten görevin kartına adım eklemiyor |
 
 Her sürüm: [CHANGELOG.tr.md](CHANGELOG.tr.md)

@@ -12,7 +12,9 @@ AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam dur
 - **Kart kendini yeniliyor:** Claude, uygulama güncellendikten sonra da eski kartı saklıyordu, bu yüzden sohbette tarayıcıdakinden eski bir tasarım çıkıyordu. Bu sürümden sonra eskimiş kart yenisini kendisi alır ve aynı görevle sürer. Claude, araç listesini yeniden okuyana kadar elindeki eski kartı gösterir: Claude'da Ayarlar > Bağlayıcılar bölümünden bağlayıcının araçlarını bir kez yenileyin ya da bağlayıcıyı kaldırıp yeniden ekleyin.
 - **Her adım kendi kartında:** Sonraki görev, biten görevin klasöründen dosya okuyunca adımları biten karta da yazılıyor, kart yeniden "düşünüyor" oluyordu.
 - **Biten iş bitti görünüyor:** Dosya üretmeyen görev, cevap geldikten sonra on dakika "Düşünüyor"da kalıyordu. Artık program işi bitince karta bunu söyler; söylemezse kart bir iki dakikalık sessizlikten sonra kendisi kapanır ve yeni adımla yeniden açılır.
-- **Sonradan açılan kart boş değil:** Program önce çalışıp kartı sonra açınca (VS Code) kart "0 adım, Bitti" diyordu. Artık yapılmış adımlarla başlıyor; programlara da modellere sormadan önce kartı açmaları söyleniyor.
+- **Sonradan açılan kart boş değil:** Program önce çalışıp kartı sonra açınca (VS Code) kart "0 adım, Bitti" diyordu. Artık yapılmış adımlarla başlıyor.
+- **Kart her zaman açılıyor:** Bu artık programdaki modele bırakılmıyor. VS Code ve Cursor'da modelleri çalıştıran araçlar kartı kendisi getiriyor; diğer bütün programlarda, yerelde ve internette, AI IQ 300 kart açılmadan bu işleri ve ikinci adımı başlatmıyor.
+- **"Adımları göster" hiçbir şeyi yeniden çalıştırmıyor:** Biten kart yeniden gösteriliyor. Ardından gelen yeni görev kendi kartını alıyor.
 - **Düğmeler yalnız çalıştıkları yerde:** "Küçük pencerede izle" yalnız gerçek tarayıcıda çıkar; ChatGPT, Codex, Claude ya da VS Code içindeki tarayıcılarda hiçbir şey açmıyordu. Penceresi açılmayan düğme kaybolur.
 - **Sonradan süren görev:** Sohbetteki biten kart bunu on dakika değil, saatler boyunca fark eder.
 

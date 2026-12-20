@@ -51,7 +51,7 @@ AI IQ 300 runs on your own computer behind a clean chat. Give it a goal and it p
 | 🎨 | **The same look everywhere:** signs, details and repeated steps as ×2, ×3, over the local connection and the internet address |
 | 🔄 | **The card updates itself:** a program that kept an older card gets the new one by itself from this version on |
 | ✅ | **Finished means finished:** the card ends with the task instead of going on "Thinking", and opens again when the work goes on |
-| 🕘 | **Opened late, still complete:** a card opened after the work shows the steps already done |
+| 🕘 | **The card always opens:** not left to the model any more, in every program; "show me the steps" shows the finished work and runs nothing again |
 | 📁 | **Each step on its own card:** the next task no longer adds its steps to the finished one |
 
 Every version: [CHANGELOG.md](CHANGELOG.md)

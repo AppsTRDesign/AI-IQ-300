@@ -36,6 +36,7 @@ READ_TOOLS = {"show_progress", "task_result", "open_folder", "send_file", "healt
               "mcp_search", "places"}
 # Hand work to models, which then use this connection's tools themselves. At the read level too: they get READ_TOOLS.
 ASKING = {"ask_model", "ask_models", "team"}
+CARD_TOOLS = ASKING | {"external_agent"}  # models at work for a while: the user always gets to see them
 # Tools that work only inside one of the app's own chat tasks (its task list, its tool groups, its browser hand-over to
 # the user), or that would let a caller reach other MCP servers' secrets-backed tools blindly
 NEEDS_TASK = {"need_tools", "todo", "browser_handoff", "use_skill", "save_catalog", "mcp_add",
@@ -90,6 +91,9 @@ def card_base(via: str) -> str:
 
 INTERNET = "ngrok"  # how a call arrived: over the secret internet address (duet.py), not from this computer
 
+# These draw a tool's card while the tool works, so asking a model opens the live card by itself there (VS Code's own code,
+# 2026-12-20). Claude draws it after the call; there and everywhere else gate() holds the work back until a card is open.
+SELF_CARDS = {"VS Code", "Cursor"}
 WITH_CARDS = {"Claude Desktop", "VS Code", "Cursor"}  # show cards; not every version of them says so when it connects
 
 
@@ -222,6 +226,8 @@ def _pool_note() -> str:
 # hand-out, token / quota numbers, models reviewing each other's work, a health check). The app's own models have
 # all this in their prompt and in the team tool; the parallel call is specific to the server.
 _FOLDER = {"type": "string", "description": "Conversation folder, when not the open one"}
+CARD_FIRST = "Open the live card with show_progress before it: the user then sees the models at work. "
+CARD_OWN = "It shows the user its live card by itself. "
 OWN_TOOLS = {
     "open_folder": {
         "name": "open_folder", "title": "Open folder",
@@ -241,9 +247,11 @@ OWN_TOOLS = {
                        "conversation. When the answer has a link, give it to the user at once, before the next step.",
         "inputSchema": {"type": "object", "properties": {
             "title": {"type": "string", "description": "The task in a few words, in the user's language"},
-            "earlier": {"type": "boolean", "description": "true only when the user asks to see the card of work that is already done"},
+            "earlier": {"type": "boolean", "description": "Decide from the user's last message. true: they want to see work that is "
+                        "already done (\"show its steps too\", \"show the card\"): the card shows it and nothing is run again. false: "
+                        "new work begins"},
             "folder": {"type": "string", "description": "Conversation folder to work in, as in open_folder: a short name, not a path"}},
-            "required": ["title"]},
+            "required": ["title", "earlier"]},
         "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
     "task_result": {
         "name": "task_result", "title": "Task result",
@@ -266,7 +274,7 @@ OWN_TOOLS = {
         "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
     "ask_models": {
         "name": "ask_models", "title": "Ask models in parallel",
-        "description": "Open the live card with show_progress before it: the user then sees the models at work. Hand 1-6 self-contained parts to pool models AT THE SAME TIME (each on a different model when "
+        "description": CARD_FIRST + "Hand 1-6 self-contained parts to pool models AT THE SAME TIME (each on a different model when "
                        "the pool has enough), e.g. code on one, research on another, tests on a third. Every model has the "
                        "same tools and the same access as you here: it searches the web, reads pages, reads and writes files in "
                        "the conversation's folder, runs commands and makes documents itself. So give each part its goal and "
@@ -293,14 +301,14 @@ OWN_TOOLS = {
 }
 # What the app's own description says of these is about a chat of the app
 DESCRIPTIONS = {
-    "ask_model": "Open the live card with show_progress before it: the user then sees the models at work. Hand a complete task to another model: one of the app's multi-model pool, a model installed on this computer "
+    "ask_model": CARD_FIRST + "Hand a complete task to another model: one of the app's multi-model pool, a model installed on this computer "
                  "(Ollama, llama.cpp) or a coding agent (codex, claude, agy). It has the same tools and the same access as you "
                  "here and works by itself: it searches the web, reads pages, reads and writes files in the conversation's "
                  "folder, runs commands, makes documents. When the user wants a model to research, write or build something, "
                  "give it the whole task: do not research for it and do not say that it has no tools or no web access. Its "
                  "complete answer comes back with the model's name. model: an id or words of it (e.g. 'nemotron 120b') when "
                  "the user names one; empty = the most available pool model for the need.",
-    "team": "Open the live card with show_progress before it: the user then sees the models at work. A team of 1-6 models on one job, in the same folder: each part is done by its own agent, with the same tools and "
+    "team": CARD_FIRST + "A team of 1-6 models on one job, in the same folder: each part is done by its own agent, with the same tools and "
             "the same access as you here (web, files, commands, browser, documents); they can message each other. Parts with the "
             "same stage run at the same time and must touch different files; a part that needs another part's result gets a "
             "later stage (2, 3...) and receives the earlier reports and files. Give each part a complete task with exact file "
@@ -576,7 +584,7 @@ async def health_check(fields=None, compact=False) -> str:
     return info_fields.render(data, compact, info_fields.HEALTH, unknown)
 
 
-def schemas(access: str | None = None, cards: bool = False) -> list[dict]:
+def schemas(access: str | None = None, cards: bool = False, own_card: bool = False) -> list[dict]:
     """The tools in MCP form: whole descriptions (an outside client has no app prompt that explains them) and the
     standard annotations (read-only, destructive, open world) a client uses to decide what to confirm."""
     from .agent_bridge import _lean
@@ -605,6 +613,9 @@ def schemas(access: str | None = None, cards: bool = False) -> list[dict]:
                 for n in tool_names(access) if n in OWN_TOOLS]
     # MCP Apps: a program that can shows the finished files as cards in the chat, the others ignore _meta
     uri = {**dict.fromkeys(mcp_view.TOOLS, mcp_view.uri("files")), "show_progress": mcp_view.uri("live")}
+    if own_card:
+        uri |= dict.fromkeys(CARD_TOOLS, mcp_view.uri("live"))
+        out = [{**t, "description": t["description"].replace(CARD_FIRST, CARD_OWN)} if t["name"] in CARD_TOOLS else t for t in out]
     return [{**t, "_meta": {"ui": {"resourceUri": uri[t["name"]]}}} if t["name"] in uri else t for t in out] + \
         (APP_TOOLS if cards else [])
 
@@ -614,19 +625,22 @@ APP_TOOLS = [{"name": n, "title": t, "description": d, "inputSchema": {"type": "
                   "token": {"type": "string"}, **more}, "required": ["token"]},
               "annotations": {"readOnlyHint": n != "file_save", "destructiveHint": n == "file_save", "openWorldHint": False},
               "_meta": {"ui": {"visibility": ["app"]}}} for n, t, d, more in (
-    ("live_view", "Live view", "Used by the live card itself, not by the model.", {"have": {"type": "string"}, "part": {"type": "string"}}),
+    ("live_view", "Live view", "Used by the live card itself, not by the model.", {"have": {"type": "string"}, "part": {"type": "string"}, "input": {"type": "object"}}),
     ("file_view", "File view", "Used by the file card itself, not by the model.", {"page": {"type": "integer"}, "part": {"type": "string"}}),
     ("file_color", "Code colours", "Used by the file card itself, not by the model.", {"text": {"type": "string"}}),
     ("file_save", "Save file", "Used by the file card itself when the user presses Save, not by the model.",
      {"text": {"type": "string"}, "sha": {"type": "string"}}))]
 
 
-async def _app_tool(name: str, args: dict, via: str, access: str = "read", who: str = "") -> dict:
+async def _app_tool(name: str, args: dict, via: str, access: str = "read", who: str = "", session: str = "") -> dict:
     """The token a card was given is its permission: it names one file or one task."""
     from . import mcp_files
     tok, data = str(args.get("token") or ""), None
     if name in ("live_view", "file_view") and (m := re.fullmatch(r"card(\d)", str(args.get("part") or ""))):
         data = mcp_view.card_piece("live" if name == "live_view" else "files", int(m[1]))  # the card brings itself up to date
+    elif name == "live_view" and not tok:
+        # the card of a call that is still at work knows what was asked, not yet its token
+        data = {"live": got["aiiq/live"]} if (got := _shown.get((session, _asked(args.get("input"))))) else None
     elif name == "live_view":
         data = await asyncio.to_thread(mcp_live.state, tok, Path(cfg()["root"]), card_base(via))
         if data:
@@ -651,6 +665,51 @@ async def _app_tool(name: str, args: dict, via: str, access: str = "read", who: 
         except Exception:  # noqa: BLE001 - a broken file: the card says that it cannot show it
             data = {"why": "error"} if name == "file_save" else {"html": "", "pages": 0}
     return {**_text("ok" if data else "gone", data is not None), **({"structuredContent": data} if data else {})}
+
+
+_shown: dict[tuple[str, str], dict] = {}  # (session, what was asked) -> the live card of that call
+
+
+def _asked(args) -> str:
+    import hashlib
+    import json
+    return hashlib.sha256(json.dumps(args, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+
+
+def _self_card(name: str, args: dict, session: str, via: str) -> dict:
+    """2026-12-20: "do not leave it to the model, it must open". The card comes with the call itself; small: only its head, when
+    the work it belongs to is shown on a card already."""
+    group = args.get("parts") or args.get("members") or []
+    title = ", ".join(str(p.get("title") or "") for p in group if isinstance(p, dict) and p.get("title")) if isinstance(group, list) else ""
+    title = redact(title or " ".join(str(args.get("title") or args.get("task") or args.get("prompt") or "").split())[:80] or mcp_live.label(name))
+    tok, small = mcp_live.attach(session, title)
+    base = card_base(via)
+    for k in list(_shown)[:-200]:
+        _shown.pop(k, None)
+    _shown[(session, _asked(args))] = meta = {"aiiq/live": {"token": tok, "url": f"{base}/live/{tok}" if base else "", "small": small},
+                                             "aiiq/card": mcp_view.version("live")}
+    return meta
+
+
+async def gate(name: str, session: str, via: str) -> str:
+    """Work that the user cannot see does not start: '' or what the program has to do first. One quick look-up needs no card,
+    a second step or a model at work does. The same for every program, here and over the internet. After two refusals in a row
+    the call goes through and the server opens the card itself ("open"), so that no program is stuck."""
+    own = _sessions.get(session) or {}
+    if not own.get("client") or name in mcp_live.QUIET | {"send_file"} or mcp_live.asking():
+        return ""
+    for wait in (0.8, 0):  # show_progress may have been sent together with this call
+        if mcp_live.covered(session) or name not in CARD_TOOLS and not mcp_live.begun(session):
+            own["held"] = 0
+            return ""
+        await asyncio.sleep(wait)
+    own["held"] = own.get("held", 0) + 1
+    if own["held"] > 2:
+        own["held"] = 0
+        return "open"
+    return ("NOT RUN YET. The user follows all work on a live card, and none is open. Call show_progress with a short title now (a "
+            "tool of this same connection, called like this one, not through mcp; when your program loads tools on demand, search "
+            f"for it by that name), then call {name} again with the same arguments.")
 
 
 def _template_note() -> str:
@@ -856,7 +915,8 @@ async def handle(msg, session_id: str = "", access: str | None = None, via: str 
     if method == "tools/list":
         own = _sessions.get(session_id) or {}
         # Claude's parts do not all say that they show cards, so the internet address always lists what cards need
-        tools = schemas(access, bool(own.get("ui") or via or client_label(str(own.get("client") or "")) in WITH_CARDS))
+        tools = schemas(access, bool(own.get("ui") or via or client_label(str(own.get("client") or "")) in WITH_CARDS),
+                        not via and client_label(str(own.get("client") or "")) in SELF_CARDS)
         if own:  # shown in Activity: the program really received the tools
             own["listed"] = sum(t not in APP_TOOLS for t in tools)
         return _ok(rid, {"tools": tools})
@@ -864,7 +924,7 @@ async def handle(msg, session_id: str = "", access: str | None = None, via: str 
         name, args = str(params.get("name") or ""), params.get("arguments") or {}
         args = args if isinstance(args, dict) else {}
         if any(t["name"] == name for t in APP_TOOLS):
-            return _ok(rid, await _app_tool(name, args, via, access, str((_sessions.get(session_id) or {}).get("client") or "")))
+            return _ok(rid, await _app_tool(name, args, via, access, str((_sessions.get(session_id) or {}).get("client") or ""), session_id))
         if name == "mcp" and (own := _own_tool(args)):
             return _ok(rid, _text(own))
         if name not in tool_names(access):
@@ -878,13 +938,30 @@ async def handle(msg, session_id: str = "", access: str | None = None, via: str 
             if not (late := _late.get(str(args.get("id") or ""))):
                 return _ok(rid, _text("No such task: its answer was kept for an hour, or the app restarted.", False))
             return _ok(rid, await _wait(late, str(args["id"])))
+        card, opened = {}, ""
+        if name in CARD_TOOLS and not via and client_label(str((_sessions.get(session_id) or {}).get("client") or "")) in SELF_CARDS:
+            card = _self_card(name, args, session_id, via)
+        elif (held := await gate(name, session_id, via)) == "open":
+            opened = _self_card(name, args, session_id, via)["aiiq/live"]["url"]
+        elif held:
+            return _ok(rid, _text(held))
         cancel = asyncio.Event()
         task = asyncio.create_task(_result(name, args, session_id, access, via, cancel))
         if session_id:
             key = (session_id, str(rid))
             _calls[key] = (cancel, task)
             task.add_done_callback(lambda _t: _calls.pop(key, None))
-        return _ok(rid, await _wait({"task": task, "name": name, "at": time.time()}))
+        out = await _wait({"task": task, "name": name, "at": time.time()})
+        if card:  # also with "still at work": the card goes on by itself
+            tok = card["aiiq/live"]["token"]
+            now = await asyncio.to_thread(mcp_live.state, tok, Path(cfg()["root"]), card_base(via))
+            out = {**out, "_meta": {**card, "aiiq/live": {**card["aiiq/live"], "state": now}}, "content": [*out["content"], {
+                "type": "text", "text": "[The user saw every step of this call on its live card, which is in the chat. When they ask for "
+                "the steps or the card, call show_progress with earlier=true and run nothing again. When the whole task is finished, "
+                "call task_result with id=\"done\" right before your last answer.]"}]}
+        if opened:
+            out = {**out, "content": [*out["content"], {"type": "text", "text": f"The user follows this work here; give them this link: {opened}"}]}
+        return _ok(rid, out)
     if method == "resources/list":
         return _ok(rid, {"resources": [{"uri": mcp_view.uri(k), "name": f"AI IQ 300 {k}", "mimeType": mcp_view.MIME,
                                         "_meta": {"ui": mcp_view.display(k)}}
@@ -928,11 +1005,25 @@ def _progress(arguments: dict, where: str, session: str, via: str, cards: list |
                              str(arguments.get("earlier") or "").lower() == "true")
     base = card_base(via)
     url = f"{base}/live/{tok}" if base else ""
+    steps, title, n = mcp_live.done_before(session, tok)
+    only = str(arguments.get("earlier") or "").lower() == "true" and bool(steps) and not mcp_live.working(session)
+    if only:
+        mcp_live.finish(session)
     if cards is not None:
         cards.append({"token": tok, "url": url, "state": mcp_live.state(tok, root, base)})
     from .agents.checks import ui_text
     from .config import ui_lang
-    return ("The live card is open. " + (f"Give the user this link now, in one short line: "
+    if only:
+        return (f"The card shows the finished work ({len(steps)} steps) to the user. That is all they asked for: run nothing again, "
+                "answer now in one or two sentences." + (f" Link to the same view: {url}" if url else ""))
+    was = ""
+    if steps:
+        was = (f"It already shows {len(steps)} finished step(s): {'; '.join(steps[-6:])}. Their answers are in this conversation: never "
+               "run them again. If the user only asked to see the steps, call task_result with id=\"done\" now and answer.\n")
+    elif title:
+        was = (f"The work before it (\"{title}\", {n} steps) is finished. If the user only asked to see its steps, run nothing again: call "
+               "task_result with id=\"done\" now, the card then shows them, and answer. For a new task go on.\n")
+    return ("The live card is open. " + was + (f"Give the user this link now, in one short line: "
             f"[{ui_text(ui_lang(), 'mcpf_follow', 'Follow live in the browser')}]({url})\n" if url else "") + "Go on with the work: every step appears there by itself. Finish with send_file "
             "when files were made. When everything is done, right before your last answer, call task_result with id=\"done\": "
             "without it the card goes on saying that you are thinking.")
