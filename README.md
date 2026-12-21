@@ -22,10 +22,10 @@ https://github.com/user-attachments/assets/432c7c36-d5d4-4584-b428-7778c1c38847
 <p align="center">▶ <a href="https://www.youtube.com/watch?v=_nV8ldMJAvk"><b>Full video</b> on YouTube</a> · <a href="https://www.youtube.com/watch?v=yKLe3h8cD8Y">🇹🇷 Türkçe video</a></p>
 
 <p align="center">
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-Setup-1.5.5.exe"><img src="https://img.shields.io/badge/Windows-Download%20.exe-0078D4?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==&logoColor=white" alt="Download for Windows"></a>
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/ai-iq-300_1.5.5_all.deb"><img src="https://img.shields.io/badge/Linux-Download%20.deb-E95420?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Download for Debian and Ubuntu"></a>
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-1.5.5-linux.run"><img src="https://img.shields.io/badge/Linux-Download%20.run-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Download for any Linux"></a>
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI_IQ_300_v1.5.5.zip"><img src="https://img.shields.io/badge/macOS-Download%20.zip-111111?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-Setup-1.5.6.exe"><img src="https://img.shields.io/badge/Windows-Download%20.exe-0078D4?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==&logoColor=white" alt="Download for Windows"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/ai-iq-300_1.5.6_all.deb"><img src="https://img.shields.io/badge/Linux-Download%20.deb-E95420?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Download for Debian and Ubuntu"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-1.5.6-linux.run"><img src="https://img.shields.io/badge/Linux-Download%20.run-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Download for any Linux"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI_IQ_300_v1.5.6.zip"><img src="https://img.shields.io/badge/macOS-Download%20.zip-111111?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS"></a>
 </p>
 
 ---
@@ -34,25 +34,20 @@ https://github.com/user-attachments/assets/432c7c36-d5d4-4584-b428-7778c1c38847
 
 AI IQ 300 runs on your own computer behind a clean chat. Give it a goal and it plans, writes and edits files, runs commands, tests the result in a real browser and reports back. Its tools, its model pool and the coding agents you already pay for (Codex, Claude Code, Antigravity) are one MCP address away for every other AI program on the computer, so Codex or Claude can hand parts of a job to a team of models and get their work checked.
 
-### 🆕 What's new in v1.5.5
+### 🆕 What's new in v1.5.6
 
-**One live card, the same wherever you look.** In the chat, beside it, in the small window and in the browser the card now tells the same time and shows the same steps, with one button that opens the whole list and folds it again.
-
-<p align="center"><img src="screenshots/en-74-live-same.png" alt="The same task in the chat, beside it and in the browser" width="95%"></p>
-
-| **The card beside a VS Code chat** | **The card in Claude Duet** |
-|---|---|
-| ![Live card beside a VS Code chat](screenshots/live-vscode-beside.png) | ![Live card in Claude Duet](screenshots/live-claude-duet.png) |
+**Models no longer forget their own code.** Every write is checked by a real language server or compiler: when a change breaks a file that uses it (a renamed method, a new required parameter, a removed field), the model is told the exact lines at once and fixes them before it says "done". A message also carries an exact map of the project, so a 30-page site is never written from memory.
 
 | | |
 |---|---|
-| ⏱️ | **The same time everywhere:** the clock no longer jumps back when you open the card beside the chat, and a break after the task is finished does not count as work |
-| 🔽 | **Show all, show less:** steps and files fold and unfold in every view, and the view beside the chat starts short too |
-| 🎨 | **The same look everywhere:** signs, details and repeated steps as ×2, ×3, over the local connection and the internet address |
-| 🔄 | **The card updates itself:** a program that kept an older card gets the new one by itself from this version on |
-| ✅ | **Finished means finished:** the card ends with the task instead of going on "Thinking", and opens again when the work goes on |
-| 🕘 | **The card always opens:** not left to the model any more, in every program; "show me the steps" shows the finished work and runs nothing again |
-| 📁 | **Each step on its own card:** the next task no longer adds its steps to the finished one |
+| 🧠 | **Exact project map in every message:** functions with their parameters, classes with their methods, page ids and who uses what, made by the app from the files, never guessed |
+| 🔎 | **Code check in five languages:** Python and JavaScript/TypeScript (pyright, TypeScript), PHP (PHPStan), Java (the JDK's javac) and Kotlin (the Kotlin compiler); only new, certain errors, 0 false alarms on real Spring, WordPress and Android projects |
+| 🤝 | **For every model:** cloud and local models, team members, Codex and Claude Code get the same map and the same check |
+| 📈 | **Measured:** a rename across 9 files went from 0–3/9 to 9/9 with Nemotron 30B and 120B in all five languages; a florist site with Qwen4 took half the time and half the steps |
+| 📦 | **Installed with its module:** PHP brings PHPStan, the Android SDK brings the Kotlin compiler, the base install brings pyright and TypeScript, on Windows, Linux and macOS |
+| 📱 | **Flutter SDK** is a new mobile module, in the setup wizard and in Settings > Modules alike |
+| ☕ | **"Register the JDK" tells the truth:** it is no longer shown as done while an old Java comes first in the system path |
+| ✅ | **No false "done", no false "not finished":** a plan that was only announced is sent back, and a finished task is not marked unfinished by a listing command |
 
 Every version: [CHANGELOG.md](CHANGELOG.md)
 

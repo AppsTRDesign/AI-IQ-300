@@ -148,6 +148,11 @@ async def finish(ctx, jobs, ok):
         if not paths:
             row_errors.append(f"No new {pattern}. Run the task with --rerun-tasks.")
         extra = {}
+        if stage == "output" and paths and all((s := stamp(p)) and s[1] and s == before.get(p) for p in paths):
+            # the command made none of them and they are all there from before (a listing - `dir out` - given
+            # expected_outputs, 120B 2026-12-21): the model is told (the error below), but it proves nothing about the
+            # task, so it is no "not finished" row. A real build command is still a check by its runner.
+            extra["unchanged_only"] = True
         try:
             for path in paths:
                 now = stamp(path)
@@ -212,7 +217,7 @@ def unmatched(rows, todo):
     if todo.get("kind") == "test" or re.search(r"\btest", text, re.IGNORECASE):
         wanted.add("coverage")
     for row in rows.values():
-        if row["state"] == "PASSED":
+        if row["state"] == "PASSED" or row.get("unchanged_only"):
             continue
         paths = todo.get("paths") or []
         if paths and not any(Path(row["module"]).name in Path(p).parts or
@@ -233,7 +238,7 @@ def gaps(run):
     lang = getattr(ctx, "lang", "") or "en"
     return [ui_text(lang, "ai_gap_package", "{file}: not in the package: {missing}", file=Path(p).name,
                     missing=", ".join(m)) for p, m in (getattr(ctx, "package_gaps", None) or {}).items() if Path(p).exists()] + [f"{row['stage']} · {row['state']} · {Path(row['module']).name}" for row in rows.values()
-            if row["state"] != "PASSED" and (row.get("required", True) or
+            if row["state"] != "PASSED" and not row.get("unchanged_only") and (row.get("required", True) or
                 any(unmatched({"row": row}, todo) for todo in run.todos))][:10]
 
 

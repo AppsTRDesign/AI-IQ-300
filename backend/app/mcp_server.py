@@ -138,8 +138,13 @@ _read_log()
 
 
 def clients_seen(within: float = 86400) -> list[dict]:
-    """One row per program (a program opens a new session each time it starts or checks its servers)."""
+    """One row per program (a program opens a new session each time it starts or checks its servers). last: any message,
+    also the pings and checks an open program sends on its own; used: its last tool call, which is what the screen shows
+    (2026-12-20: Codex and VS Code said "just now" while nobody used them)."""
     now, rows = time.time(), {}
+    logged: dict[str, float] = {}  # calls of before a restart are known from the log only
+    for row in list(LOG):
+        logged[row.get("client") or ""] = max(logged.get(row.get("client") or "", 0), row.get("at") or 0)
     for s in list(_sessions.values()):
         last = s.get("last") or s.get("at") or 0
         if now - last >= within:
@@ -150,14 +155,17 @@ def clients_seen(within: float = 86400) -> list[dict]:
         part = client_label(raw)
         account = bool(s.get("via")) and mcp_spaces.claude_account(raw)
         key = "via:" + s["via"] if account else part
-        r = rows.setdefault(key, {"client": key, "version": "", "since": s.get("at"), "last": 0, "calls": 0, "listed": 0,
+        used = max(s.get("used") or 0, logged.get(f"{part} ({s['via']})" if s.get("via") else part, 0))
+        r = rows.setdefault(key, {"client": key, "version": "", "since": s.get("at"), "last": 0, "used": 0, "calls": 0, "listed": 0,
                                   "sessions": 0, "parts": {}, **({"via": s["via"]} if account else {})})
         if True:  # noqa: SIM108 - one block
-            q = r["parts"].setdefault(part if account else raw, {"client": part if account else raw, "version": "", "last": 0, "calls": 0, "listed": 0})
+            q = r["parts"].setdefault(part if account else raw, {"client": part if account else raw, "version": "", "last": 0, "used": 0, "calls": 0, "listed": 0})
+            q["used"] = max(q["used"], used)
             q["calls"] += s.get("calls", 0)
             q["listed"] = max(q["listed"], s.get("listed", 0))
             if last >= q["last"]:
                 q["last"], q["version"] = last, s.get("version") or q["version"]
+        r["used"] = max(r["used"], used)
         r["calls"] += s.get("calls", 0)
         r["listed"] = max(r["listed"], s.get("listed", 0))
         r["sessions"] += 1
@@ -976,6 +984,7 @@ async def _handle(msg, session_id: str = "", access: str | None = None, via: str
             return _err(rid, -32602, f"Unknown tool or not allowed at this access level: {name}")
         if session_id in _sessions:
             _sessions[session_id]["calls"] = _sessions[session_id].get("calls", 0) + 1
+            _sessions[session_id]["used"] = time.time()
         if name == "task_result":
             if str(args.get("id") or "").strip().lower() == "done":
                 mcp_live.finish(session_id)

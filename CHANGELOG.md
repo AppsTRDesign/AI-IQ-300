@@ -4,6 +4,20 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](PROJECT_STATE.md).
 
+## New in v1.5.6 (models no longer forget their own code)
+
+- **A code check after every write:** a real language server or compiler looks at the file before and after the change. When the change breaks a file that uses it, the model gets the exact lines at once: a method that no longer exists, a missing argument, a removed field, `Cart::total` after a rename, a Kotlin type that does not fit. Only new and certain errors are said: a class from a library that is not installed, or a name only a framework knows, is never reported. Real projects with every file judged as new: Spring Petclinic, Sunflower, Now in Android and four WordPress projects, 0 false alarms.
+- **Five languages:** Python (pyright), JavaScript and TypeScript (TypeScript), PHP (PHPStan 2.4), Java (the JDK's own javac) and Kotlin (Kotlin compiler 2.5). Java takes 0.4–1.2 s per edit, Kotlin 2.5–5 s, PHP about 3 s.
+- **An exact map of the project in every message:** functions with their parameters, classes with their methods, the ids of every page and which file uses which, made by the app from the files. Cloud models with a large window get more of it, files cut from an older message keep an outline, and the tool work of the last task goes along whole.
+- **The same for everyone:** team members get the map, Codex and Claude Code get the map and their changes are checked the same way, and what broke is told to them in the next message.
+- **Measured with real models:** the same rename (9 files that use the changed code) without and with the check: Nemotron 30B and 120B from 0–3/9 to 9/9 in Python, PHP, Java and Kotlin, 2/7 to 7/7 in JavaScript; a team of 120B and Qwen4 5/9 to 9/9 in Java and 0/9 to 9/9 in Kotlin. Codex, Claude Code and Qwen4 were already right and stayed right, no slower. A florist site in three messages with Qwen4: 10/10 both times, 624 s and 99 steps instead of 1361 s and 204.
+- **The code map works again:** `impact` and `symbols` were silently off, and so was the syntax check of PHP and TypeScript; Kotlin's names were not found at all.
+- **Setup wizard and Settings > Modules:** the PHP module now installs on Linux (apt, dnf, pacman, zypper) and macOS (brew) too and brings PHPStan; the Android SDK brings the Kotlin compiler; the base install brings pyright and TypeScript. A module counts as installed only with its check. New mobile module: **Flutter SDK** (stable, for this system and processor, SHA-256 checked, set up with the app's Android SDK and JDK, with the packages Linux needs). Both screens show the same names and descriptions in all eight languages.
+- **"Register the JDK" tells the truth:** an older Java first in the system path (Oracle's java8path) made `java` start Java 8 while the step was shown as done. Now it is done only when JDK 21 comes first; running it puts JDK 21 at the front of the system path with your admin approval, and removes nothing.
+- **No false "done":** when a model only wrote what it was going to change and stopped, the app ticked its list itself. Items whose files were never written stay open and go back to the model once.
+- **No false "not finished":** a listing command given expected files that already existed marked a finished task as not finished.
+- **MCP > Activity:** Codex and VS Code no longer show "just now" when nobody used them.
+
 ## New in v1.5.5 (the live card is the same in every view)
 
 - **The same time everywhere:** the card in the chat, beside it, in the small window and in the browser run on one clock. Before, the time jumped back to the last answer whenever the card was drawn again, for example beside the chat. A break after a finished task is no longer counted as working time.

@@ -13,7 +13,7 @@ from .. import policy
 from ..verification.file_check import text_sha
 from .registry import EMPTY_OK, PREVIEW_LIMIT, S, TEMP_NAME, ToolResult, _current_file_note, _path, _rel, _syntax_note, _text_of, app_placeholder, broken_chars_note, change_preview, clean_file_content, clip, content_from_args, garbled_path, gate, js_check, tool, unwrap_content_tag, with_charset  # noqa: F401
 from .shell_tools import _did_you_mean
-from . import ports, safe_io, undo
+from . import langserver, ports, safe_io, undo
 
 DOC_START = re.compile(r"(?i)\s*(<!doctype|<html\b|<\?php|<\?xml)")
 
@@ -315,12 +315,13 @@ async def _commit_stage(ctx, target: Path, rel: str, stage: dict, content: str, 
     from .android_project import migration_guard
     if issue := await migration_guard(ctx, target, joined):
         return ToolResult(False, issue)
-    undo.before(ctx, target)
-    safe_io.wrote(ctx, target, safe_io.atomic_write_text(target, joined))
-    undo.after(ctx, target)
+    async with langserver.watch(ctx, target, joined) as uses:
+        undo.before(ctx, target)
+        safe_io.wrote(ctx, target, safe_io.atomic_write_text(target, joined))
+        undo.after(ctx, target)
     staging.drop(ctx.root, rel)
     ctx.files_changed.append(rel)
-    note = await _syntax_note(target) + broken_chars_note(rest)
+    note = await _syntax_note(target) + uses.note + broken_chars_note(rest)
     return ToolResult(True, f"{'updated' if existed else 'created'} {rel}: your saved part ({len(saved)} chars) and "
                             f"this continuation ({len(rest)} chars) were joined into the file, now {len(joined)} chars."
                             + note, {"path": rel, "language": target.suffix.lstrip("."), "created": not existed,
@@ -475,14 +476,15 @@ async def _write_file(ctx, args, body):
         if looped2 and not looped:
             loop_note = (f" Warning: the appended part repeated a block already in the file ({looped2} times); it is "
                          "kept once. Read the end of the file and continue with what is really missing.")
-        undo.before(ctx, target)
-        safe_io.wrote(ctx, target, safe_io.atomic_write_text(target, joined))
-        undo.after(ctx, target)
+        async with langserver.watch(ctx, target, joined) as uses:
+            undo.before(ctx, target)
+            safe_io.wrote(ctx, target, safe_io.atomic_write_text(target, joined))
+            undo.after(ctx, target)
         rel = _rel(ctx, target)
         ctx.files_changed.append(rel)
         added = content.count("\n") + (0 if content.endswith("\n") else 1)
         diff = "@@ appended @@\n" + "\n".join("+" + line for line in content.splitlines()[:4000])
-        loop_note += broken_chars_note(content)
+        loop_note += broken_chars_note(content) + uses.note
         # The joined file is checked too: appends skipped the check, so a file finished in parts with a broken
         # seam was reported done (and an earlier recorded error was cleared by the append).
         if syn := await _syntax_note(target):
@@ -543,16 +545,17 @@ async def _write_file(ctx, args, body):
     from .android_project import migration_guard
     if issue := await migration_guard(ctx, target, content):
         return ToolResult(False, issue)
-    undo.before(ctx, target)
-    safe_io.wrote(ctx, target, safe_io.atomic_write_text(target, content))
-    undo.after(ctx, target)
+    async with langserver.watch(ctx, target, content) as uses:
+        undo.before(ctx, target)
+        safe_io.wrote(ctx, target, safe_io.atomic_write_text(target, content))
+        undo.after(ctx, target)
     ctx.files_changed.append(rel)
     note = restart_note or ((" Note: this file was already written earlier in this task - for further changes use "
                              "edit_file with the changed part only; never recreate a finished file.") if again
                             else unread_rewrite)
     if js := await js_check(target):
         note += "\n" + js
-    note += await _syntax_note(target) + broken_chars_note(content)
+    note += await _syntax_note(target) + uses.note + broken_chars_note(content)
     if not existed and TEMP_NAME.search(target.name):
         # AndroidManifest.xml.tmp, themes.xml.tmpbad, tmp2.txt were written and deleted again in one task: two extra
         # calls each, and a project with stray files when the task broke off.
@@ -896,16 +899,17 @@ async def _edit_file(ctx, args, body):
         return ToolResult(False, msg)
     if safe_io.sha_file(target) != safe_io.sha_text(before):
         return ToolResult(False, "File changed during edit. Read its current lines and retry a narrow patch.")
-    undo.before(ctx, target)
-    safe_io.wrote(ctx, target, safe_io.atomic_write_text(target, after))
-    undo.after(ctx, target)
+    async with langserver.watch(ctx, target, after) as uses:
+        undo.before(ctx, target)
+        safe_io.wrote(ctx, target, safe_io.atomic_write_text(target, after))
+        undo.after(ctx, target)
     rel = _rel(ctx, target)
     ctx.files_changed.append(rel)
     patch = diff(before.replace("\r\n", "\n"), text, rel)
     added = sum(1 for l in patch.splitlines() if l.startswith("+") and not l.startswith("+++"))
     removed = sum(1 for l in patch.splitlines() if l.startswith("-") and not l.startswith("---"))
     js = await js_check(target)
-    js += await _syntax_note(target)
+    js += await _syntax_note(target) + uses.note
     if failed:
         js += ("\n" + "\n".join(failed) + "\nThe other edits WERE saved. Send only the failed ones again, copied from "
                "the file as it is now (read_file it)." + _current_file_note(text, rel))
@@ -1210,11 +1214,12 @@ async def delete_file(ctx, args, body):
         return ToolResult(False, msg)
     if target.is_file():
         rel = _rel(ctx, target)
-        undo.before(ctx, target)
-        target.unlink()
-        undo.after(ctx, target)
+        async with langserver.watch(ctx, target, None) as uses:
+            undo.before(ctx, target)
+            target.unlink()
+            undo.after(ctx, target)
         ctx.files_changed.append(rel)
         ctx.doc_results.pop(rel, None)
         source_changed(ctx, rel)
-        return ToolResult(True, f"deleted {rel}", {"path": rel, "changed": True})
+        return ToolResult(True, f"deleted {rel}{uses.note}", {"path": rel, "changed": True})
     return ToolResult(False, "not a file")

@@ -290,7 +290,7 @@ function ActivityView({ info }) {
   const [open, setOpen] = useState(-1);
   const [why, setWhy] = useState(-1);
   const claude = info.sessions.some((s) => s.via) && info.sessions.some((s) => s.client === "Claude Desktop");
-  const line = (s) => `${s.listed ? t("mcps_listed_n", { n: s.listed }) : t("mcps_listed_none")} · ${t("mcps_calls_n", { n: s.calls })} · ${ago(t, s.last)}`;
+  const line = (s) => `${s.listed ? t("mcps_listed_n", { n: s.listed }) : t("mcps_listed_none")} · ${t("mcps_calls_n", { n: s.calls })} · ${s.used ? t("mcps_used", { when: ago(t, s.used) }) : t("mcps_unused")}`;
   return (
     <div className="space-y-4">
       <Card title={t("mcps_sessions")} desc={t("mcps_sessions_desc")}>
@@ -299,7 +299,7 @@ function ActivityView({ info }) {
           <ul className="grid items-start gap-2 @2xl:grid-cols-2">
             {info.sessions.map((s, i) => (
               <li key={i} className={`flex gap-3 rounded-xl border border-line bg-bg/60 px-3 py-2 ${s.parts ? "items-start" : "items-center"}`}>
-                <span className={`h-2 w-2 shrink-0 rounded-full ${s.parts ? "mt-1.5" : ""} ${Date.now() / 1000 - s.last < 300 ? "bg-ok" : "bg-subtle"}`} />
+                <span className={`h-2 w-2 shrink-0 rounded-full ${s.parts ? "mt-1.5" : ""} ${Date.now() / 1000 - s.used < 300 ? "bg-ok" : "bg-subtle"}`} />
                 <div className="min-w-0 flex-1"><div className="truncate text-[13px] font-medium">{s.via ? t("mcps_claude_account") : s.client}{s.version ? <span className="ms-1.5 font-normal text-subtle">{s.version}</span> : null}</div>
                   <div className="text-[11.5px] text-muted">{line(s)}</div>
                   {s.parts && <button onClick={() => setOpen(open === i ? -1 : i)} aria-expanded={open === i} className="mt-1 inline-flex items-center gap-1 text-[11.5px] text-muted hover:text-fg">
@@ -386,7 +386,7 @@ export default function McpServerPanel() {
     setBusy("");
   };
 
-  const counts = useMemo(() => info && ({ added: info.clients.filter((c) => c.added).length, live: info.sessions.filter((s) => Date.now() / 1000 - s.last < 300).length }), [info]);
+  const counts = useMemo(() => info && ({ added: info.clients.filter((c) => c.added).length, live: info.sessions.filter((s) => Date.now() / 1000 - s.used < 300).length }), [info]);
   if (!info) return <div className="grid h-40 place-items-center"><Loader2 size={18} className="animate-spin text-accent" /></div>;
   const on = info.enabled;
   const outdated = info.clients.some((c) => c.added && !c.current);

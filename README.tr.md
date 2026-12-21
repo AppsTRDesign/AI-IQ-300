@@ -22,10 +22,10 @@ https://github.com/user-attachments/assets/da7a9fef-7175-43c6-bd39-2f601a33119f
 <p align="center">▶ <a href="https://www.youtube.com/watch?v=yKLe3h8cD8Y">YouTube'da <b>tam video</b></a> · <a href="https://www.youtube.com/watch?v=_nV8ldMJAvk">🇬🇧 English video</a></p>
 
 <p align="center">
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-Setup-1.5.5.exe"><img src="https://img.shields.io/badge/Windows-.exe%20indir-0078D4?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==&logoColor=white" alt="Windows için indir"></a>
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/ai-iq-300_1.5.5_all.deb"><img src="https://img.shields.io/badge/Linux-.deb%20indir-E95420?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Debian ve Ubuntu için indir"></a>
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-1.5.5-linux.run"><img src="https://img.shields.io/badge/Linux-.run%20indir-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Her Linux için indir"></a>
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI_IQ_300_v1.5.5.zip"><img src="https://img.shields.io/badge/macOS-.zip%20indir-111111?style=for-the-badge&logo=apple&logoColor=white" alt="macOS için indir"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-Setup-1.5.6.exe"><img src="https://img.shields.io/badge/Windows-.exe%20indir-0078D4?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==&logoColor=white" alt="Windows için indir"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/ai-iq-300_1.5.6_all.deb"><img src="https://img.shields.io/badge/Linux-.deb%20indir-E95420?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Debian ve Ubuntu için indir"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-1.5.6-linux.run"><img src="https://img.shields.io/badge/Linux-.run%20indir-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Her Linux için indir"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI_IQ_300_v1.5.6.zip"><img src="https://img.shields.io/badge/macOS-.zip%20indir-111111?style=for-the-badge&logo=apple&logoColor=white" alt="macOS için indir"></a>
 </p>
 
 ---
@@ -34,25 +34,20 @@ https://github.com/user-attachments/assets/da7a9fef-7175-43c6-bd39-2f601a33119f
 
 AI IQ 300 kendi bilgisayarınızda, sade bir sohbet arayüzünün arkasında çalışır. Bir hedef verirsiniz: planlar, dosyaları yazar ve düzenler, komutları çalıştırır, sonucu gerçek bir tarayıcıda test eder ve size raporlar. Araçları, model havuzu ve zaten ödediğiniz kodlama ajanları (Codex, Claude Code, Antigravity) bilgisayardaki diğer bütün yapay zekâ programlarına tek bir MCP adresiyle açıktır. Böylece Codex ya da Claude bir işin parçalarını bir model ekibine dağıtabilir ve yapılan işi denetletebilir.
 
-### 🆕 v1.5.5'te yeni
+### 🆕 v1.5.6'da yeni
 
-**Nereden bakarsanız bakın aynı canlı kart.** Kart artık sohbette, sohbetin yanında, küçük pencerede ve tarayıcıda aynı süreyi ve aynı adımları gösteriyor. Tek düğme bütün listeyi açıyor, aynı düğme kısaltıyor.
-
-<p align="center"><img src="screenshots/tr-74-live-same.png" alt="Aynı görev sohbette, sohbetin yanında ve tarayıcıda" width="95%"></p>
-
-| **VS Code sohbetinin yanında kart** | **Claude Duet'te kart** |
-|---|---|
-| ![VS Code sohbetinin yanında canlı kart](screenshots/live-vscode-beside.png) | ![Claude Duet'te canlı kart](screenshots/live-claude-duet.png) |
+**Modeller kendi yazdıkları kodu artık unutmuyor.** Her yazma gerçek bir dil sunucusu ya da derleyiciyle denetleniyor: bir değişiklik onu kullanan dosyayı bozarsa (adı değişen metot, yeni zorunlu parametre, silinen alan) model hemen satırlarıyla öğreniyor ve "bitti" demeden düzeltiyor. Her mesaj projenin kesin haritasını da taşıyor; 30 sayfalık bir site artık ezberden yazılmıyor.
 
 | | |
 |---|---|
-| ⏱️ | **Her yerde aynı süre:** kartı sohbetin yanında açınca saat geri atlamıyor, görev bittikten sonraki ara çalışma süresine eklenmiyor |
-| 🔽 | **Hepsini göster, kısalt:** adımlar ve dosyalar her görünümde açılıp kapanıyor, sohbetin yanındaki görünüm de kısa başlıyor |
-| 🎨 | **Her yerde aynı görünüm:** simgeler, ayrıntılar ve tekrar eden adımlar ×2, ×3 olarak, yerel bağlantıda da internet adresinde de |
-| 🔄 | **Kart kendini yeniliyor:** eski kartı saklayan program, bu sürümden sonra yenisini kendiliğinden alıyor |
-| ✅ | **Biten iş bitti görünüyor:** kart "Düşünüyor"da kalmıyor, görevle birlikte kapanıyor ve iş sürerse yeniden açılıyor |
-| 🕘 | **Kart her zaman açılıyor:** hiçbir programda modele bırakılmıyor; "adımları göster" deyince biten iş gösteriliyor, hiçbir şey yeniden çalışmıyor |
-| 📁 | **Her adım kendi kartında:** sonraki görev, biten görevin kartına adım eklemiyor |
+| 🧠 | **Her mesajda kesin proje haritası:** parametreleriyle fonksiyonlar, metotlarıyla sınıflar, sayfa id'leri ve neyi kimin kullandığı; uygulama dosyalardan çıkarıyor, tahmin yok |
+| 🔎 | **Beş dilde kod denetimi:** Python ve JavaScript/TypeScript (pyright, TypeScript), PHP (PHPStan), Java (JDK'nın javac'ı) ve Kotlin (Kotlin derleyicisi); yalnız yeni ve kesin hatalar, gerçek Spring, WordPress ve Android projelerinde 0 yanlış alarm |
+| 🤝 | **Her model için:** bulut ve yerel modeller, takım üyeleri, Codex ve Claude Code aynı haritayı ve aynı denetimi alıyor |
+| 📈 | **Ölçüldü:** 9 dosyaya yayılan ad değişikliği Nemotron 30B ve 120B ile beş dilde 0–3/9'dan 9/9'a çıktı; Qwen4 çiçekçi sitesini yarı sürede ve yarı adımda bitirdi |
+| 📦 | **Modülüyle kuruluyor:** PHP ile PHPStan, Android SDK ile Kotlin derleyicisi, temel kurulumla pyright ve TypeScript; Windows, Linux ve macOS'ta |
+| 📱 | **Flutter SDK** yeni mobil modül; kurulum sihirbazında ve Ayarlar > Modüller'de aynı |
+| ☕ | **"JDK'yı sisteme tanıt" doğruyu söylüyor:** sistem yolunda eski bir Java öndeyken artık tamam görünmüyor |
+| ✅ | **Yanlış "bitti" de yanlış "tamamlanmadı" da yok:** yalnız duyurulan plan geri gönderiliyor, biten iş bir listeleme komutu yüzünden yarım sayılmıyor |
 
 Her sürüm: [CHANGELOG.tr.md](CHANGELOG.tr.md)
 

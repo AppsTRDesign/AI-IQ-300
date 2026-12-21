@@ -981,13 +981,34 @@ def explained_in_answer(item: dict, answer: str) -> bool:
     return len(words & have) / len(words) >= 0.7
 
 
-def settle_open_todos(run: "Run") -> int:
-    """Closes the open items silently (the work is on disk, see deliverables_ready). Returns how many."""
+def _norm(p) -> str:
+    return str(p).replace("\\", "/").lstrip("./")
+
+
+def untouched_todos(run: "Run", changed: list[str]) -> list[dict]:
+    """Open items of the list that name files of which none was written in this task."""
+    done = {_norm(p) for p in changed or []}
+    out = []
+    for t in run.todos:
+        named = [_norm(p) for p in t.get("paths") or []]
+        if t.get("status") != "completed" and named and t.get("kind") not in ("run", "test", "research") \
+                and not t.get("check") and not any(
+                p == d or p.endswith("/" + d) or d.endswith("/" + p) for p in named for d in done):
+            out.append(t)
+    return out
+
+
+def settle_open_todos(run: "Run", changed: list[str] | None = None) -> int:
+    """Closes the open items silently (the work is on disk, see deliverables_ready). Returns how many.
+    changed: the files this task wrote. An item naming files of which none was written stays open: 120B ended a rename
+    on a plan ("I will change Pricing.java, Cart.java...") with no edit, and the app ticked the whole list (2026-12-21)."""
     n = 0
     for t in run.todos:
         if t.get("status") != "completed":
             from ..tools.task_proof import unmatched
             if unmatched(getattr(run, "proofs", {}), t):
+                continue
+            if changed is not None and t in untouched_todos(run, changed):
                 continue
             t["status"] = "completed"
             if t.get("verify") == "failed":

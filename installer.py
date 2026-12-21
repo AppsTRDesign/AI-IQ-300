@@ -66,6 +66,12 @@ T = {
     "docker": ("Docker Desktop (konteyner motoru)", "Docker Desktop (container engine)"),
     "java": ("JDK'yı Windows'a tanıtma (JAVA_HOME + kullanıcı PATH)", "Registering the JDK with Windows (JAVA_HOME + user PATH)"),
     "java_none": ("JDK bulunamadı: önce mobil SDK modülü kurulmalı", "No JDK found: the mobile SDK module comes first"),
+    "java_first": ("Sistem PATH'inde daha eski bir Java önce geliyordu ({p}); JDK 21 sistem PATH'inin başına eklendi.",
+                   "An older Java came first on the system PATH ({p}); JDK 21 was put at the front of the system PATH."),
+    "java_still": ("Sistem PATH'indeki başka bir Java hâlâ önce geliyor ({p}): yönetici izni verilmedi. Terminalde 'java' "
+                   "o sürümü açar; uygulama kendi içinde JDK 21'i kullanır.",
+                   "Another Java still comes first on the system PATH ({p}): administrator permission was not given. "
+                   "'java' in a terminal opens that one; the app itself uses JDK 21."),
     "java_shadow": ("Sistem PATH'indeki başka bir Java önce gelir: {p}. Uygulama kendi içinde JDK 21'i kullanır.",
                     "Another Java on the system PATH comes first: {p}. The app uses JDK 21 inside itself."),
     "java_where": ("Java (JDK, taşınabilir; Windows uygulama listesinde görünmez): {p}",
@@ -891,16 +897,45 @@ def step_ffmpeg(ui) -> str:
     return "ok"
 
 
+PHP_PKGS = {"apt-get": "php-cli php-mbstring php-xml php-curl php-zip", "dnf": "php-cli php-mbstring php-xml php-pdo",
+            "pacman": "php", "zypper": "php8 php8-mbstring php8-xmlreader php8-zip"}
+
+
+def checkers(ui: UI, kinds: list[str]) -> str:
+    """The code checkers a module brings (PHPStan with PHP, the Kotlin compiler with the mobile SDK): the app's own
+    download code (backend/app/toolchain.py, SHA-256 checked), run in the app's environment. "" when all are there."""
+    code = ("import json, sys; sys.path.insert(0, 'backend'); from app import toolchain; "
+            f"print('CHECKERS ' + json.dumps(toolchain.install_checkers({kinds!r})))")
+    r = subprocess.run([str(VENV_PY), "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=900,
+                       env={**os.environ, "AIIQ_DATA": str(Path(os.getenv("AIIQ_DATA") or ROOT / "data"))})
+    line = next((ln for ln in reversed(r.stdout.splitlines()) if ln.startswith("CHECKERS ")), "")
+    st = json.loads(line[9:]) if line else {k: (r.stderr or "no answer")[-200:] for k in kinds}
+    ui.line("code check: " + ", ".join(f"{k} {v}" for k, v in st.items()))
+    bad = [f"{k}: {v}" for k, v in st.items() if v not in ("phpstan.phar", "kotlinc")]
+    return "; ".join(bad)
+
+
 def step_tools(ui: UI) -> str:
-    if "php" not in PROFILES[PROFILE]["tools"]:
-        return "skip"
     if not _php_exe() and not OFFLINE:
-        sh(ui, ["winget", "install", "--id", "PHP.PHP.8.4", "--exact", "--silent",
-                "--accept-source-agreements", "--accept-package-agreements"])
+        if os.name == "nt":
+            sh(ui, ["winget", "install", "--id", "PHP.PHP.8.4", "--exact", "--silent",
+                    "--accept-source-agreements", "--accept-package-agreements"])
+        elif sys.platform == "darwin":
+            if shutil.which("brew"):
+                sh(ui, ["brew", "install", "php"])
+        else:
+            mgr = next((m for m in PHP_PKGS if shutil.which(m)), "")
+            if mgr:
+                _linux_install(ui, PHP_PKGS[mgr])
+        refresh_path()
     if not _php_exe():
         ui.cur.note = "PHP"
         return "warn"
-    ui.cur.note = _php_extensions(ui) or "PHP"
+    note = _php_extensions(ui) or "PHP"
+    if not OFFLINE and (bad := checkers(ui, ["php"])):  # the PHP module is not complete without its code check
+        ui.cur.note = f"{note} · PHPStan: {bad}"
+        return "warn"
+    ui.cur.note = f"{note} + PHPStan"
     return "ok"
 
 
@@ -1276,13 +1311,20 @@ def step_mobile(ui: UI) -> str:
                         ui.clear()
                         ui.finish(subprocess.call(prefix + [pm, *args]))
                     break
+    if "flutter" in MOBILE_PARTS and sys.platform.startswith("linux"):
+        mgr = next((m for m in FLUTTER_PKGS if shutil.which(m)), "")
+        if mgr:
+            _linux_install(ui, FLUTTER_PKGS[mgr])
     code = sh(ui, [str(VENV_PY), str(ROOT / "backend" / "mobile_setup.py"), "--parts", ",".join(MOBILE_PARTS or ["sdk"])])
     if code != 0:
         me.note = (ui.err or "")[:120]
     return "ok" if code == 0 else "warn"
 
 
-MOBILE_PARTS: list[str] = []  # the chosen parts of the mobile module (sdk / emulator / maestro)
+MOBILE_PARTS: list[str] = []  # the chosen parts of the mobile module (sdk / emulator / maestro / flutter)
+# what Flutter needs on Linux besides the SDK (docs.flutter.dev, Linux setup); macOS and Windows need only git (deps)
+FLUTTER_PKGS = {"apt-get": "curl git unzip xz-utils zip libglu1-mesa", "dnf": "curl git unzip xz zip mesa-libGLU",
+                "pacman": "curl git unzip xz zip glu", "zypper": "curl git unzip xz zip Mesa-libGLU1"}
 
 
 def step_llamacpp(ui: UI) -> str:
@@ -1471,8 +1513,36 @@ def app_jdk() -> str:
     return jdk if jdk and (Path(jdk) / "bin" / "java.exe").is_file() else ""
 
 
+_SYS_ENV = r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"
+
+
+def _reg_path(hive, sub: str) -> list[str]:
+    import winreg
+    try:
+        with winreg.OpenKey(hive, sub) as key:
+            return [x for x in str(winreg.QueryValueEx(key, "Path")[0]).split(";") if x.strip()]
+    except OSError:
+        return []
+
+
+def java_shadow(jdk: str) -> str:
+    """The folder of another java.exe that a new terminal finds before the app's JDK ("" when none): Windows puts the
+    system PATH before the user's, so Oracle's java8path there answered a bare "java" with Java 8 although JAVA_HOME
+    and the user PATH named JDK 21 and the wizard showed the step as done (user, 2026-12-21)."""
+    import winreg
+    want = os.path.normcase(os.path.abspath(str(Path(jdk) / "bin")))
+    for x in _reg_path(winreg.HKEY_LOCAL_MACHINE, _SYS_ENV) + _reg_path(winreg.HKEY_CURRENT_USER, "Environment"):
+        d = os.path.normcase(os.path.abspath(os.path.expandvars(x.strip().rstrip("\\"))))
+        if d == want:
+            return ""
+        if (Path(d) / "java.exe").is_file():
+            return d
+    return ""
+
+
 def java_env_ok() -> bool:
-    """The app's JDK is the user's JAVA_HOME and its bin folder is on the user's PATH (what step_java writes)."""
+    """The app's JDK is the user's JAVA_HOME, its bin folder is on the PATH, and no other Java comes before it there
+    (what step_java writes)."""
     jdk = app_jdk()
     if os.name != "nt" or not jdk:
         return False
@@ -1489,7 +1559,7 @@ def java_env_ok() -> bool:
     bin_dir = str(Path(jdk) / "bin").rstrip("\\").lower()
     same = lambda a, b: os.path.normcase(os.path.abspath(os.path.expandvars(a.rstrip("\\")))) == \
         os.path.normcase(os.path.abspath(b))  # noqa: E731
-    return bool(home) and same(home, jdk) and any(x and same(x, bin_dir) for x in path.split(";"))
+    return bool(home) and same(home, jdk) and any(x and same(x, bin_dir) for x in path.split(";")) and not java_shadow(jdk)
 
 
 def step_java(ui: UI) -> str:
@@ -1513,10 +1583,23 @@ def step_java(ui: UI) -> str:
             winreg.SetValueEx(key, "Path", 0, kind, ";".join([bin_dir, *parts]))
         winreg.SetValueEx(key, "JAVA_HOME", 0, winreg.REG_SZ, jdk)
     ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x1A, 0, "Environment", 2, 5000, None)  # WM_SETTINGCHANGE
-    # Windows puts the system PATH before the user's: an older Java there still answers a bare "java"
-    other = next((x for x in os.environ.get("PATH", "").split(";") if x and (Path(x) / "java.exe").is_file()
-                  and Path(x).resolve() != Path(bin_dir).resolve()), "")
-    me.note = tr("java_shadow", p=other) if other else jdk
+    # Windows puts the system PATH before the user's: an older Java there (Oracle's java8path) still answers a bare
+    # "java". The JDK goes to the front of the system PATH then (administrator permission, UAC); nothing is removed.
+    other = java_shadow(jdk)
+    if other:
+        ps = ("$p='HKLM:\\" + _SYS_ENV + "'; $v=(Get-Item $p).GetValue('Path','','DoNotExpandEnvironmentNames'); "
+              f"Set-ItemProperty -Path $p -Name Path -Type ExpandString -Value ('{bin_dir};' + $v)")
+        import base64
+        enc = base64.b64encode(ps.encode("utf-16-le")).decode()  # no quoting through two shells
+        sh(ui, ["powershell", "-NoProfile", "-Command",
+                f"Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile','-EncodedCommand','{enc}'"])
+        ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x1A, 0, "Environment", 2, 5000, None)
+        if java_shadow(jdk):
+            me.note = tr("java_still", p=other)
+            return "warn"
+        me.note = tr("java_first", p=other)
+        return "ok"
+    me.note = jdk
     return "ok"
 
 
@@ -1620,12 +1703,15 @@ def mobile_check() -> dict:
              ROOT / "data" / "mobile" / "android-sdk"]
     sdk = next((p for p in sdks if p.is_dir() and any((p / d).is_dir() for d in ("platform-tools", "cmdline-tools", "platforms"))), None)
     jdk = None
+    exe = "java.exe" if os.name == "nt" else "java"
     for pat in ("C:/Program Files/Eclipse Adoptium/jdk-*", "C:/Program Files/Java/jdk-*", "C:/Program Files/Microsoft/jdk-*",
-                "C:/Program Files/Android/Android Studio/jbr", str(ROOT / "data/mobile/jdk/jdk-*")):
+                "C:/Program Files/Android/Android Studio/jbr", str(ROOT / "data/mobile/jdk/jdk-*"),
+                str(ROOT / "data/mobile/jdk/jdk-*/Contents/Home"), "/Library/Java/JavaVirtualMachines/*/Contents/Home",
+                "/usr/lib/jvm/*", "/Applications/Android Studio.app/Contents/jbr/Contents/Home", "/opt/android-studio/jbr"):
         import glob
         for d in sorted(glob.glob(pat), reverse=True):
-            m = re.search(r"jdk-?(\d+)", d)
-            if (Path(d) / "bin" / "java.exe").exists() and (not m or int(m.group(1)) >= 17):
+            m = re.search(r"(?:jdk|openjdk|temurin)-?(\d+)", d)
+            if (Path(d) / "bin" / exe).exists() and (not m or int(m.group(1)) >= 17):
                 jdk = jdk or d
     gradle = saved.get("gradle") or next(iter(sorted((ROOT / "data/mobile/gradle").glob("gradle-*/bin/gradle*"))), None) \
         or shutil.which("gradle")
@@ -1637,7 +1723,9 @@ def mobile_check() -> dict:
     return {"sdk": str(sdk) if sdk else None, "sdk_found": bool(sdk), "jdk": jdk, "gradle": str(gradle) if gradle else None,
             "platforms": _dirs(sdk / "platforms") if sdk else [], "build_tools": _dirs(sdk / "build-tools") if sdk else [],
             "images": images,
-            "maestro": str(home / ".maestro" / "bin") if (home / ".maestro" / "bin").is_dir() else shutil.which("maestro")}
+            "maestro": str(home / ".maestro" / "bin") if (home / ".maestro" / "bin").is_dir() else shutil.which("maestro"),
+            "flutter": str(f) if (f := ROOT / "data/mobile/flutter/bin").is_dir() else shutil.which("flutter"),
+            "kotlinc": (ROOT / "data/bin/kotlinc/lib/kotlin-compiler.jar").is_file()}
 
 
 # --- setup profiles -----------------------------------------------------------------------------------------------
@@ -1703,12 +1791,15 @@ def detect() -> dict:
     marked = {p.name.removesuffix(".ready.json") for p in (data / "tts").glob("*/*.ready.json")}
     docker = _docker()
     java_env = java_env_ok()
-    return {"core": VENV_PY.exists() and (FRONT / "node_modules" / "vite").is_dir(),
-            "php": bool(_php_exe()) and (data / "bin/php.ini").is_file(), "wsl": (wsl_check() or {}) if nt else {},
+    # core brings the Python / JS / TS code check (npm: pyright, typescript)
+    return {"core": VENV_PY.exists() and all((FRONT / "node_modules" / n).is_dir() for n in ("vite", "pyright", "typescript")),
+            # PHP counts with its code check (PHPStan): the module installs both
+            "php": bool(_php_exe()) and ((data / "bin/php.ini").is_file() or not nt) and (data / "bin/phpstan.phar").is_file(),
+            "php_exe": bool(_php_exe()), "wsl": (wsl_check() or {}) if nt else {},
             "searxng": sx_installed(), "searxng_backend": sx_backend(),
             "docker": bool(docker), "docker_up": bool(docker) and _docker_up(docker),
             "docker_left": nt and not docker and (Path(os.environ.get("APPDATA", "")) / "Docker").is_dir(),
-            "java_env": java_env, "mobile": mobile_check() if nt else {},
+            "java_env": java_env, "mobile": mobile_check(),
             "voices": any((data / "tts/piper").glob("*.onnx")), "tts": marked, "ngrok": nt and bool(dep_version("ngrok")),
             "llamacpp": (data / "bin/llama.cpp/llama-server.exe").is_file(), "agents": agents_here()}
 
@@ -1752,7 +1843,7 @@ def _legacy(mods: set[str], names: list[str]) -> tuple[set[str], bool]:
             elif x in names:
                 want.add(x)
         mods |= {f"tts.{n}" for n in want}
-    for env, group in (("AIIQ_MOBILE", {"mobile.sdk", "mobile.emulator", "mobile.maestro"}), ("AIIQ_WSL", {"wsl"}),
+    for env, group in (("AIIQ_MOBILE", {"mobile.sdk", "mobile.emulator", "mobile.maestro", "mobile.flutter"}), ("AIIQ_WSL", {"wsl"}),
                        ("AIIQ_SEARXNG", {"searxng"})):
         v = os.environ.get(env, "").strip().lower()
         if v in yes:
@@ -1919,7 +2010,7 @@ def restore(steps, choices):
 # What each module removes. Folders are deleted only inside this app's data folder; a program the module installed
 # with a package manager is uninstalled with the same one. Never removable here: core, deps (the app itself) and wsl
 # (the Ubuntu distro holds the user's databases and sites - Windows' own "wsl --unregister" is the user's call).
-REMOVABLE = ("ffmpeg", "php", "searxng", "docker", "mobile.sdk", "mobile.emulator", "mobile.maestro", "java.env",
+REMOVABLE = ("ffmpeg", "php", "searxng", "docker", "mobile.sdk", "mobile.emulator", "mobile.maestro", "mobile.flutter", "java.env",
              "voices", "llamacpp", "ngrok")
 
 
@@ -2019,6 +2110,7 @@ def remove_module(ui, mid: str) -> str:
         for p in (data / "bin" / "php.d",):
             _rmtree(ui, p)
         (data / "bin" / "php.ini").unlink(missing_ok=True)
+        (data / "bin" / "phpstan.phar").unlink(missing_ok=True)  # its code check goes with it
         _user_env(drop_var="PHP_INI_SCAN_DIR")
         refresh_path()
         if _php_exe():
@@ -2061,6 +2153,11 @@ def remove_module(ui, mid: str) -> str:
             me.note = f"not installed by this app: {mob['maestro']}"
             return "warn"
         return "ok"
+    if mid == "mobile.flutter":
+        if not _rmtree(ui, data / "mobile" / "flutter") and mob.get("flutter"):
+            me.note = f"not installed by this app: {mob['flutter']}"
+            return "warn"
+        return "ok"
     if mid == "mobile.emulator":
         if sdk and not _inside(sdk, data):
             me.note = f"the Android SDK is not this app's ({sdk}): left as it is"
@@ -2079,6 +2176,7 @@ def remove_module(ui, mid: str) -> str:
         if jdk:
             _user_env(drop_var="JAVA_HOME", drop_path=str(Path(jdk) / "bin"))
         _rmtree(ui, data / "mobile")
+        _rmtree(ui, data / "bin" / "kotlinc")  # its Kotlin code check goes with it
         if sdk and not _inside(sdk, data):
             me.note = f"the Android SDK at {sdk} is not this app's: left as it is"
             return "warn"
@@ -2151,7 +2249,7 @@ def remove_agent(ui, cmd: str) -> str:
 def removal_steps(mods: list[str]) -> list:
     """Steps for the module manager, dependents first (the emulator before the SDK it lives in)."""
     # SearXNG before Docker: its container is removed with Docker's own command
-    order = {"mobile.emulator": 0, "mobile.maestro": 0, "java.env": 0, "searxng": 0, "mobile.sdk": 1, "docker": 1}
+    order = {"mobile.emulator": 0, "mobile.maestro": 0, "mobile.flutter": 0, "java.env": 0, "searxng": 0, "mobile.sdk": 1, "docker": 1}
     out = []
     for mid in sorted((m for m in mods if removable(m)), key=lambda m: (order.get(m, 0), m)):
         out.append(Step(f"rm:{mid}", 120 if mid in ("docker", "ffmpeg", "php") else 40 if mid.startswith("agent.") else 20,
@@ -2174,8 +2272,8 @@ def build_plan(chosen: set[str], profile: str = "ultimate") -> tuple[list, dict,
              Step("searxng", 300, step_searxng),
              *(Step(AGENT_MOD[a[1]], 45, lambda ui, c=a[1]: step_agent(ui, c)) for a in AGENTS)]
     wanted = catalog.steps_for(chosen)
-    if os.name != "nt":
-        wanted -= {"tools", "wsl", "llamacpp", "voices", "docker", "java", "ngrok", *AGENT_MOD.values()}
+    if os.name != "nt":  # PHP ("tools") is installed with brew / the distribution's packages there
+        wanted -= {"wsl", "llamacpp", "voices", "docker", "java", "ngrok", *AGENT_MOD.values()}
     deps_step = next(s for s in steps if s.key == "deps")
     missing = [n for n in REQUIRED if not dep_version(n)]
     deps_step.weight = 75 * len(missing)
@@ -2208,7 +2306,7 @@ def build_plan(chosen: set[str], profile: str = "ultimate") -> tuple[list, dict,
         tts_step.state = "skip"
     else:  # the weight follows the download (~3 s per 10 MB)
         tts_step.weight = max(300, sum(catalog.TIER_MB[catalog.tts_tiers(names)[n]] for n in TTS_PICK if n in names) * 0.3)
-    MOBILE_PARTS[:] = [p for p in ("sdk", "emulator", "maestro") if f"mobile.{p}" in chosen]
+    MOBILE_PARTS[:] = [p for p in ("sdk", "emulator", "maestro", "flutter") if f"mobile.{p}" in chosen]
     info = mobile_check() if "mobile" in wanted and os.name == "nt" else None
     mobile = "mobile" in wanted
     mobile_step = next(s for s in steps if s.key == "mobile")

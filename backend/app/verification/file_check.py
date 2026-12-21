@@ -47,13 +47,14 @@ def parse_errors(path: Path, text: str) -> tuple[list[str], list[str]]:
     except Exception as e:  # noqa: BLE001 - each parser has its own error type; any of them means "does not parse"
         return [f"{s[1:].upper()} does not parse: {str(e).splitlines()[0][:200] if str(e) else type(e).__name__}"], []
     try:
-        from ..tools.syntax import syntax_errors
-        errs = syntax_errors(path)
+        from ..tools.syntax import LANG, check_syntax
+        errs = check_syntax(path)
     except Exception:  # noqa: BLE001 - no grammar / no Node: not checked
         return [], []
     if errs:
         return [f"line {ln}: {txt}" for ln, txt in errs], []
-    return [], ["syntax"] if s in (".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".php", ".html", ".htm") else []
+    # None: nothing looked at it. It was reported as checked all the same, so a broken .php / .ts passed (2026-12-20).
+    return [], ["syntax"] if errs is not None and (s in LANG or s in (".html", ".htm")) else []
 
 
 def verify(path: Path, expected_text: str | None = None, expected_sha: str | None = None) -> Result:

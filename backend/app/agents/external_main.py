@@ -252,7 +252,13 @@ def _context(session: dict, project: dict | None, root: Path, user_text: str, fi
         team = roster(model_id, f"the '{agent_bridge.SERVER}' MCP server") if model_id else ""
     except Exception:  # noqa: BLE001 - a help, never a failure
         team = ""
-    sigs = {"rules_sig": hashlib.sha1((rules + "\0" + folder).encode("utf-8", "replace")).hexdigest()[:12],
+    try:  # the project map, as the app's own models get it: sent again only when the code's names changed
+        from ..tools.symbols import project_map
+        code_map = project_map(root, 6000)
+    except Exception:  # noqa: BLE001 - a help, never a failure
+        code_map = ""
+    sigs = {"map_sig": hashlib.sha1(code_map.encode("utf-8", "replace")).hexdigest()[:12],
+            "rules_sig": hashlib.sha1((rules + "\0" + folder).encode("utf-8", "replace")).hexdigest()[:12],
             "mem_sig": hashlib.sha1((mem or "").encode("utf-8", "replace")).hexdigest()[:12],
             "team_sig": hashlib.sha1(team.encode("utf-8", "replace")).hexdigest()[:12]}
     old = state or {}
@@ -262,6 +268,9 @@ def _context(session: dict, project: dict | None, root: Path, user_text: str, fi
         parts.append(("[The user's rules - always follow them]\n" if first else
                       "[The user's rules were updated - follow these from now on]\n")
                      + (rules[:4000] + "\n" if rules else "") + (f"({workspace.RULES_FILE})\n{folder[:6000]}" if folder else ""))
+    if (first or old.get("map_sig") != sigs["map_sig"]) and code_map:
+        parts.append(("[Code map of the project: definitions per file with parameters, page ids, and what each file uses "
+                      "- read from the files as they are now]\n" if first else "[Code map, updated]\n") + code_map)
     if (first or old.get("mem_sig") != sigs["mem_sig"]) and mem:
         parts.append(mem[:6000] if first else "[Memory notes, updated]\n" + mem[:6000])
     if state is not None:
@@ -548,6 +557,35 @@ def cli_checks(run, lang: str) -> tuple[list[str], list[str]]:
                      cmd=name(c)) for c in unseen][:5])
 
 
+async def _program_breaks(run: Run, root: Path) -> str:
+    """What the program's own edits broke in the files that use them ("" when nothing or not checked): the same
+    language-server comparison the app's own writes get, from the folder as it was before the turn (2026-12-20)."""
+    from ..tools import langserver
+    snap = run.folder_snap
+    if not snap or not snap.done() or snap.exception():
+        return ""
+    s = snap.result()
+    olds: dict[str, str | None] = {}
+    for rel, sig in s.files.items():
+        if langserver.kind_of(Path(rel)) is None:
+            continue
+        try:
+            st = (root / rel).stat()
+            now = (st.st_size, st.st_mtime_ns)
+        except OSError:
+            now = None
+        if now != sig and s.texts.get(rel) is not None:
+            olds[rel] = s.texts[rel]
+    for family in (langserver.PY, langserver.TS):
+        for p in await asyncio.to_thread(langserver._project, root, family) or {}:
+            rel = Path(p).relative_to(root).as_posix()
+            if rel not in s.files:
+                olds[rel] = None
+    if not olds or len(olds) > 60:
+        return ""
+    return await asyncio.wait_for(langserver.check_changed(root, olds), 60)
+
+
 async def _finish(run: Run, ctx: ToolContext, session: dict, root: Path, before: dict, request: str, answer: str,
                   status: str, model_id: str, lang: str) -> tuple[list, dict | None, list]:
     """The end of a task as the app's own loop does it (orchestrator.execute): output and document cards, the change
@@ -733,6 +771,11 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         state = _state(sdir)
         resume = state.get("id") if state.get("agent") == agent else ""
         prompt = user_text
+        if left := state.pop("broken_uses", ""):  # the last turn's edits broke these: the program hears it first
+            _save_state(sdir, state)
+            user_text = ("[App note] After your last changes the language server found code that no longer fits them "
+                         "(fix these first, then do the request):\n" + left + "\n\n" + user_text)
+            prompt = user_text
         from . import task_environment
         selection = await asyncio.to_thread(task_environment.scope, root, user_text)
         if note := await task_environment.brief(ctx, selection, bridge.names):
@@ -1056,6 +1099,16 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
     timing = _timing(run)
     from .task_record import end_activity
     from ..tools.task_proof import gaps
+    try:  # what the program's edits broke in other files: said under the answer and to the program next time
+        if status == "ok" and (broken := await _program_breaks(run, root)):
+            rows = re.findall(r"(?m)^- (.+?) line (\d+): (.*)$", broken)
+            answer += "\n\n" + ui_text(lang, "ai_unverified_work", "Unverified work") + "\n" + "\n".join(
+                "- " + ui_text(lang, "ai_status_broken_use", "does not fit the changed code: {path} ({why})",
+                               path=f"`{p}:{ln}`", why=why[:160]) for p, ln, why in rows[:6])
+            status = "budget"
+            _save_state(sdir, {**_state(sdir), "broken_uses": broken})
+    except Exception:  # noqa: BLE001 - a check never breaks the end of a task
+        pass
     failed, unseen = cli_checks(run, lang)
     if proof := {"PASSED": "yes", "FAILED": "no", "STALE": "stale"}.get(run.evidence.overall(run.cli_changes)):
         timing["verified"] = proof

@@ -28,8 +28,8 @@ TXT = {
             ("Git, GitHub CLI, Node.js + npm, bildirimler", "Git, GitHub CLI, Node.js + npm, notifications"),
     "core": ("Python paketleri, tarayıcı motoru, arayüz", "Python packages, browser engine, interface"),
     "php": ("Windows PHP + 14 eklenti", "Windows PHP + 14 extensions"),
-    "php_d": ("Modellerin PHP betiklerini bu bilgisayarda çalıştırması için (yönetici izni gerekmez).",
-              "So models can run PHP scripts on this computer (no admin rights)."),
+    "php_d": ("Modellerin PHP betiklerini bu bilgisayarda çalıştırması için (yönetici izni gerekmez). PHPStan kod denetimi de kurulur.",
+              "So models can run PHP scripts on this computer (no admin rights). The PHPStan code check comes with it."),
     "wsl": ("PHP / MySQL test sunucusu (WSL2 Ubuntu + Apache + MySQL + phpMyAdmin)",
             "PHP / MySQL test server (WSL2 Ubuntu + Apache + MySQL + phpMyAdmin)"),
     "wsl_d": ("Laravel, WordPress ve MySQL siteleri burada çalışır. WSL yoksa yönetici izni ve yeniden başlatma ister.",
@@ -42,12 +42,15 @@ TXT = {
     "docker_d": ("Konteyner motoru (yönetici izni ister, WSL2 kullanır). SearXNG, Docker çalışıyorsa onda, değilse WSL'de kurulur.",
                  "Container engine (admin rights, uses WSL2). SearXNG goes into Docker when it runs, else into WSL."),
     "msdk": ("Android SDK + JDK 21 + Gradle", "Android SDK + JDK 21 + Gradle"),
-    "msdk_d": ("Android uygulamalarını derlemek için temel (kullanıcı klasörüne, yönetici izni gerekmez).",
-               "The base for building Android apps (user folder, no admin rights)."),
+    "msdk_d": ("Android uygulamalarını derlemek için temel (kullanıcı klasörüne, yönetici izni gerekmez). Java/Kotlin kod denetimi (Kotlin derleyicisi) de kurulur.",
+               "The base for building Android apps (user folder, no admin rights). The Java/Kotlin code check (Kotlin compiler) comes with it."),
     "memu": ("Android emülatörü + sistem görüntüsü + Pixel cihazı", "Android emulator + system image + Pixel device"),
     "memu_d": ("Uygulamayı sanal telefonda açıp ekran görüntüsü almak için (en büyük parça).",
                "To open the app on a virtual phone and take screenshots (the largest part)."),
     "mmae": ("Maestro (arayüz test akışları)", "Maestro (UI test flows)"),
+    "mflu": ("Flutter SDK", "Flutter SDK"),
+    "mflu_d": ("Tek koddan Android ve iOS uygulaması; Android SDK ve JDK 21 ile çalışır (yönetici izni gerekmez, ~1,8 GB).",
+               "One codebase for Android and iOS apps; works with the Android SDK and JDK 21 (no admin rights, ~1.8 GB)."),
     "mmae_d": ("Mobil uygulamada dokunma / yazma adımlarını otomatik dener.", "Runs tap / type steps on the mobile app."),
     "java": ("JDK'yı Windows'a tanıt (JAVA_HOME + kullanıcı PATH)", "Register the JDK with Windows (JAVA_HOME + user PATH)"),
     "java_d": ("Kurulan taşınabilir JDK, uygulama dışındaki terminallerde de 'java' / 'javac' olarak görünür. Uygulama "
@@ -131,7 +134,7 @@ def build(lang: str, names: list[str], packs: dict, info: dict) -> list[Group]:
         Group("media", t("g_media"), [Item("ffmpeg", t("ffmpeg"), t("ffmpeg_d"), 0 if info.get("ffmpeg") else 90,
                                            0.2 if info.get("ffmpeg") else 2, note=have(info.get("ffmpeg")))], open=False),
         Group("servers", t("g_servers"), [
-            Item("php", t("php"), t("php_d"), 0 if info.get("php") else 40, 0.3 if info.get("php") else 1,
+            Item("php", t("php"), t("php_d"), 0 if info.get("php") else 32 if info.get("php_exe") else 72, 0.3 if info.get("php") else 1,
                  note=have(info.get("php"))),
             Item("wsl", t("wsl"), t("wsl_d"), wsl_mb, 0.5 if w.get("ready") else 15 if not w.get("ubuntu") else 6,
                  note=t("ready") if w.get("ready") else t("partial") if w.get("ubuntu") else ""),
@@ -144,7 +147,7 @@ def build(lang: str, names: list[str], packs: dict, info: dict) -> list[Group]:
                  else t("docker_gone") if info.get("docker_left") else t("absent")),
         ]),
         Group("mobile", t("g_mobile"), [
-            Item("mobile.sdk", t("msdk"), t("msdk_d"), 0 if sdk_full else 120 if mob.get("sdk_found") else 1500,
+            Item("mobile.sdk", t("msdk"), t("msdk_d"), (0 if sdk_full else 120 if mob.get("sdk_found") else 1500) + (0 if mob.get("kotlinc") else 91),
                  0.5 if sdk_full else 2 if mob.get("sdk_found") else 10,
                  note=t("sdk_full") if sdk_full else t("partial") if mob.get("sdk_found") else ""),
             Item("mobile.emulator", t("memu"), t("memu_d"), 0 if mob.get("images") else 3000, 0.5 if mob.get("images") else 15,
@@ -153,6 +156,8 @@ def build(lang: str, names: list[str], packs: dict, info: dict) -> list[Group]:
             Item("mobile.maestro", t("mmae"), t("mmae_d"), 0 if mob.get("maestro") else 60, 0.2 if mob.get("maestro") else 1,
                  needs=("mobile.sdk",),
                  note=have(bool(mob.get("maestro")))),
+            Item("mobile.flutter", t("mflu"), t("mflu_d"), 0 if mob.get("flutter") else 1800, 0.3 if mob.get("flutter") else 12,
+                 needs=("mobile.sdk",), note=have(bool(mob.get("flutter")))),
             Item("java.env", t("java"), t("java_d"), 0, 0.2, needs=("mobile.sdk",),
                  note=t("java_on") if info.get("java_env") else t("java_off") if mob.get("jdk") else ""),
         ], open=True),
@@ -233,7 +238,7 @@ def from_env(raw: str, names: list[str], base: set[str]) -> set[str]:
         drop = word.startswith("-")
         word = word.lstrip("-+")
         if word == "mobile":
-            mods = {"mobile.sdk", "mobile.emulator", "mobile.maestro"}
+            mods = {"mobile.sdk", "mobile.emulator", "mobile.maestro", "mobile.flutter"}
         elif word == "tts":
             mods = {f"tts.{n}" for n, t in tiers.items() if t == "light"}
         elif word == "tts.all":

@@ -252,6 +252,8 @@ def env() -> dict:
                                             Path.home() / ".maestro/bin"]
     if (g := gradle_bin()):
         extra.append(Path(g).parent)
+    if (FLUTTER_DIR / "bin").is_dir():
+        extra.append(FLUTTER_DIR / "bin")
     e["PATH"] = os.pathsep.join([*(str(p) for p in extra), e.get("PATH", "")])
     return e
 
@@ -532,7 +534,61 @@ def _java_major(version_line: str) -> int:
     return int(m.group(2) or 0) if major == 1 else major  # "1.8.0" is Java 8
 
 
-MOBILE_PARTS = ("sdk", "emulator", "maestro")
+MOBILE_PARTS = ("sdk", "emulator", "maestro", "flutter")
+FLUTTER_DIR = ROOT / "flutter"
+
+
+def flutter_bin() -> str | None:
+    """The Flutter the app installed (data/mobile/flutter/bin), else one on PATH."""
+    local = FLUTTER_DIR / "bin" / ("flutter.bat" if sys.platform == "win32" else "flutter")
+    return str(local) if local.is_file() else shutil.which("flutter")
+
+
+async def install_flutter(on=None) -> str:
+    """Flutter SDK, stable channel, from Google's release list for this OS and processor, checked against the SHA-256
+    it publishes; unpacked into data/mobile/flutter (no admin). It uses the app's Android SDK and JDK."""
+    import hashlib
+    import tarfile
+    osname = {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
+    async with httpx.AsyncClient(follow_redirects=True, timeout=60) as c:
+        rel = (await c.get(f"https://storage.googleapis.com/flutter_infra_release/releases/releases_{osname}.json")).json()
+    arm = platform.machine().lower() in ("arm64", "aarch64")
+    stable = [r for r in rel["releases"] if r["hash"] == rel["current_release"]["stable"]]
+    pick = next((r for r in stable if (r.get("dart_sdk_arch") == "arm64") == arm), stable[0])
+    ROOT.mkdir(parents=True, exist_ok=True)
+    archive = ROOT / Path(pick["archive"]).name
+    await _fetch(f"{rel['base_url']}/{pick['archive']}", archive, (lambda f, d: on(f * 0.85, d)) if on else None,
+                 f"Flutter {pick['version']}")
+    sha = hashlib.sha256()
+    with open(archive, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            sha.update(chunk)
+    if sha.hexdigest() != pick["sha256"]:
+        archive.unlink(missing_ok=True)
+        raise RuntimeError("Flutter download does not match its published SHA-256")
+    if on:
+        on(0.9, f"Flutter {pick['version']} · unpacking")
+    tmp = ROOT / "_flutter_tmp"
+    shutil.rmtree(tmp, ignore_errors=True)
+    if archive.suffix == ".zip":
+        await asyncio.to_thread(lambda: zipfile.ZipFile(archive).extractall(tmp))
+    else:
+        await asyncio.to_thread(lambda: tarfile.open(archive).extractall(tmp))
+    shutil.rmtree(FLUTTER_DIR, ignore_errors=True)
+    (tmp / "flutter").rename(FLUTTER_DIR)
+    shutil.rmtree(tmp, ignore_errors=True)
+    archive.unlink(missing_ok=True)
+    if sys.platform != "win32":
+        for x in (FLUTTER_DIR / "bin").iterdir():
+            if x.is_file():
+                x.chmod(0o755)
+    fl = flutter_bin()
+    await _run(fl, "config", "--no-analytics", timeout=300)
+    await _run(fl, "config", f"--android-sdk={sdk_root()}", timeout=300)
+    if (jh := java_home()):
+        await _run(fl, "config", f"--jdk-dir={jh}", timeout=300)
+    await _run(fl, "precache", "--android", timeout=1800)  # the Android engine once, not at the first build
+    return fl
 
 
 async def setup(progress=None, meter=None, parts=None) -> dict:
@@ -570,7 +626,8 @@ async def setup(progress=None, meter=None, parts=None) -> dict:
                       "licenses": 4, "packages": sum(PKG_MB.get(p.split(";")[0], 50) for p in missing),
                       "update": 120 if found else 0, "gradle": 0 if gradle_bin() else 135,
                       "avd": 0 if avd_there or not emu else 8,
-                      "maestro": 0 if _which("maestro") or "maestro" not in parts else 60})
+                      "maestro": 0 if _which("maestro") or "maestro" not in parts else 60,
+                      "flutter": 0 if flutter_bin() or "flutter" not in parts else 1800, "kotlinc": 0 if (DATA_DIR / "bin" / "kotlinc" / "lib" / "kotlin-compiler.jar").is_file() else 91})
     say(f"Android SDK: {sdk} ({'found on this machine' if found else 'new, user-level'})")
     if jdk_ok:
         say(f"JDK: {jh} (found, kept)")
@@ -635,6 +692,17 @@ async def setup(progress=None, meter=None, parts=None) -> dict:
         say("installing Maestro (UI test flows)")
         m.start("maestro", "Maestro")
         await install_maestro(on=m.emit)
+    if "flutter" in parts and not flutter_bin():
+        say("installing Flutter (stable, uses this Android SDK and JDK)")
+        m.start("flutter", "Flutter")
+        await install_flutter(on=m.emit)
+    # the code check of Kotlin files (Android = Kotlin) comes with the SDK: the JDK is here now
+    m.start("kotlinc", "Kotlin compiler (code check)")
+    from ..toolchain import _kotlinc
+    try:
+        say(f"Kotlin compiler (code check): {await _kotlinc()}")
+    except Exception as e:  # noqa: BLE001 - the app tries again at its next start
+        say(f"Kotlin compiler (code check) not installed now: {e}")
     m.finish("ready")
     return await status()
 

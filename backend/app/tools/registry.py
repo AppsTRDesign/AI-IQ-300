@@ -61,6 +61,12 @@ class ToolContext:
     # build failed and no verdict was recorded for it.
     doc_sources: set = field(default_factory=set)
     verifications: dict = field(default_factory=dict)  # target -> last Verification Engine result (verification/)
+    # langserver.py: what each file's checker said before this task touched it, the uses the task's changes broke and
+    # left open ({path: [{line, say}]}), and when they were last looked at (files changed, commands run)
+    uses_base: dict = field(default_factory=dict)
+    broken_uses: dict = field(default_factory=dict)
+    uses_seen: tuple = ()
+    uses_gone: set = field(default_factory=set)
     tool_groups: dict[str, set[str]] | None = None
     # A call of an MCP program (mcp_server.py): the tools its access level gives it. The pool models, local models, CLI
     # agents and team members it hands work to get exactly these (user decision 2026-12-20). None: a task of the app.

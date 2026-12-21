@@ -477,8 +477,9 @@ def installed_modules(I, info: dict, names: list[str]) -> set[str]:  # noqa: N80
                     ("searxng", info.get("searxng")), ("docker", info.get("docker")), ("java.env", info.get("java_env")),
                     ("voices", info.get("voices")), ("llamacpp", info.get("llamacpp")), ("ffmpeg", info.get("ffmpeg")),
                     ("ngrok", info.get("ngrok")),
-                    ("mobile.sdk", mob.get("sdk_found") and mob.get("jdk")), ("mobile.emulator", mob.get("images")),
-                    ("mobile.maestro", mob.get("maestro"))):
+                    # the SDK module brings the Kotlin code check; without it the module is not complete
+                    ("mobile.sdk", mob.get("sdk_found") and mob.get("jdk") and mob.get("kotlinc")), ("mobile.emulator", mob.get("images")),
+                    ("mobile.maestro", mob.get("maestro")), ("mobile.flutter", mob.get("flutter"))):
         if ok:
             have.add(key)
     have |= {I.AGENT_MOD[c] for c in (info.get("agents") or {}) if c in I.AGENT_MOD}

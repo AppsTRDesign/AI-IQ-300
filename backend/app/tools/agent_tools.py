@@ -42,7 +42,11 @@ async def impact(ctx, args, body):
         return ToolResult(False, "Syntax trees are not installed (tree-sitter-language-pack); use search_code.")
     f = _path(ctx, target) if ("/" in target or "." in target) else None
     rel = _rel(ctx, f) if f is not None and f.is_file() else target
-    return ToolResult(True, clip(await asyncio.to_thread(analyse, ctx.root.resolve(), rel)), {"target": target})
+    from . import langserver
+    from .syntax import impact_spots
+    root = ctx.root.resolve()
+    real = await langserver.real_users(root, *await asyncio.to_thread(impact_spots, root, rel))
+    return ToolResult(True, clip(await asyncio.to_thread(analyse, root, rel, real)), {"target": target})
 
 
 # Names models use for an MCP argument the tool calls otherwise (Playwright: ref -> target, path -> filename,

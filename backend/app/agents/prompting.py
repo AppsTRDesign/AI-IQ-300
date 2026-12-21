@@ -499,7 +499,8 @@ def _system_prompt(role: str, root, session_id: str, project: dict | None, skill
             sizes["system"] += tokens.count(parts[-1])
     if project:
         parts.append("# Project files\n" + workspace.summarize_tree(root, 30 if lean else 60))
-        code_map = "" if lean else project_map(root)  # lean: the symbols / search_code tools answer the same on demand
+        # lean (local, small windows): a short map; others: room for a whole small project's names and parameters
+        code_map = project_map(root, 1800 if lean else 9000)
         if code_map:  # where things are defined: search_code / symbols / read_file lines=... go straight there
             parts[-1] += "\n\n# Code map (definitions per file)\n" + code_map
         sizes["project"] = sizes.get("project", 0) + tokens.count(parts[-1])

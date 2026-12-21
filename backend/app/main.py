@@ -166,6 +166,8 @@ async def lifespan(app: FastAPI):
     await manager.shutdown()
     from . import mcp_client
     await mcp_client.shutdown()
+    from .tools import langserver
+    await langserver.shutdown()
     db.checkpoint()  # the write-ahead log is folded into the database file
     from .llm import modelstats
     modelstats.flush()

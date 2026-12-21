@@ -101,6 +101,80 @@ async def _composer() -> str:
     return "composer.phar"
 
 
+# PHPStan for the code check of PHP files (tools/langserver.py): a fixed release, checked against the SHA-256 GitHub
+# publishes for it. Phpactor would be a real language server but needs PHP's posix extension, which Windows lacks.
+PHPSTAN = ("2.4.0", "1c11abdb3f030d51decea6c533be6d1f7145c672a06bb1213e466857c2a57b76")
+
+
+async def _phpstan() -> str:
+    if not shutil.which("php"):
+        return "no-php"
+    phar = BIN / "phpstan.phar"
+    if phar.is_file():
+        return "phpstan.phar"
+    version, want = PHPSTAN
+    async with httpx.AsyncClient(timeout=180, follow_redirects=True) as c:
+        data = (await c.get(f"https://github.com/phpstan/phpstan/releases/download/{version}/phpstan.phar")).content
+    if hashlib.sha256(data).hexdigest() != want:
+        return "checksum-mismatch"
+    BIN.mkdir(parents=True, exist_ok=True)
+    part = phar.with_suffix(".part")
+    part.write_bytes(data)
+    part.replace(phar)
+    return "phpstan.phar"
+
+
+# The Kotlin compiler for the code check of .kt files (tools/langserver.py), with the app's JDK: JetBrains' release
+# zip, checked against the SHA-256 GitHub publishes. Installed with the mobile module (Android = Kotlin).
+KOTLINC = ("2.5.0", "eed3e0c994d7588d27f74e80c5623a97118006d78ed2c5bb756af97903815a27")
+
+
+async def _kotlinc() -> str:
+    from .tools.mobile import java_home
+    home = BIN / "kotlinc"
+    if (home / "lib" / "kotlin-compiler.jar").is_file():
+        return "kotlinc"
+    if not java_home():
+        return "no-jdk"
+    import tempfile
+    import zipfile
+    version, want = KOTLINC
+    BIN.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=BIN, prefix="kotlinc-") as tmp:
+        zpath, sha = Path(tmp) / "kotlinc.zip", hashlib.sha256()
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30, read=300), follow_redirects=True) as c:
+            async with c.stream("GET", f"https://github.com/JetBrains/kotlin/releases/download/v{version}/"
+                                       f"kotlin-compiler-{version}.zip") as r:
+                r.raise_for_status()
+                with open(zpath, "wb") as f:
+                    async for chunk in r.aiter_bytes(1 << 16):
+                        f.write(chunk)
+                        sha.update(chunk)
+        if sha.hexdigest() != want:
+            return "checksum-mismatch"
+        await asyncio.to_thread(lambda: zipfile.ZipFile(zpath).extractall(tmp))
+        shutil.rmtree(home, ignore_errors=True)
+        (Path(tmp) / "kotlinc").replace(home)
+    if sys.platform != "win32":
+        for x in (home / "bin").iterdir():
+            x.chmod(0o755)
+    return "kotlinc"
+
+
+CHECKERS = {"php": _phpstan, "kotlin": _kotlinc}
+
+
+def install_checkers(kinds: list[str]) -> dict[str, str]:
+    """For the installer (a module chosen there brings its checkers): {kind: status}. Never raises."""
+    out = {}
+    for k in kinds:
+        try:
+            out[k] = asyncio.run(CHECKERS[k]())
+        except Exception as e:  # noqa: BLE001
+            out[k] = f"error: {e}"
+    return out
+
+
 async def ensure() -> dict[str, str]:
     """Run once at start in the background; failures only leave a note (the tool stays unavailable)."""
     setup_paths()
@@ -112,5 +186,14 @@ async def ensure() -> dict[str, str]:
         STATUS["composer"] = await _composer()
     except Exception as e:  # noqa: BLE001
         STATUS["composer"] = f"error: {e}"
+    try:
+        STATUS["phpstan"] = await _phpstan()
+    except Exception as e:  # noqa: BLE001
+        STATUS["phpstan"] = f"error: {e}"
+    if (DATA_DIR / "mobile" / "paths.json").is_file():  # the mobile module is installed: its Kotlin checker too
+        try:
+            STATUS["kotlinc"] = await _kotlinc()
+        except Exception as e:  # noqa: BLE001
+            STATUS["kotlinc"] = f"error: {e}"
     log.info("toolchain: %s", STATUS)
     return STATUS

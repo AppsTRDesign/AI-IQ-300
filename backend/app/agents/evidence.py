@@ -269,6 +269,7 @@ class Evidence:
     def record(self, command: str, ok: bool, output: str, changes: int, cwd: str | None = None,
                proofs=None) -> Check | None:
         scoped = _syntax_scope(command, cwd)
+        proofs = [p for p in proofs or [] if not p.get("unchanged_only")]  # see task_proof.finish
         if proofs:
             selected = [p for p in proofs if p["stage"] in ("unit", "device")]
             runner = "verified-test" if selected else "verified-build"

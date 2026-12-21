@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+from pathlib import Path
 
 from .. import db, sessions, tokens
 from ..config import load_settings
@@ -238,10 +239,58 @@ def shrink_old_steps(messages: list[dict], first: int, keep_reads: int = 0, memo
     return lost
 
 
+TRAIL_MIN_WINDOW = 400_000  # models with at least this window get the earlier tasks' tool traffic back
+TRAIL_MAX_CHARS = 2_400_000  # a task's tool traffic larger than this is not kept (the summary path takes over)
+
+
+def keeps_trail(info: dict) -> bool:
+    """A cloud model with a big window: like Claude Code, it gets every earlier task's tool calls and results again
+    (what it read and wrote), not only the answers. Before (2026-12-20), each new message started with the file names
+    only, and a 1M model rewrote a 30-file site from memory it did not have (the user's florist site)."""
+    return not info.get("local") and float(info.get("current") or 0) >= TRAIL_MIN_WINDOW
+
+
+def _trail_file(session_id: str, msg_id: int) -> Path:
+    return sessions.path(session_id, create=False) / "trails" / f"{int(msg_id)}.json"
+
+
+def save_trail(session_id: str, msg_id: int, model: str, msgs: list[dict]) -> None:
+    """Keep a finished task's tool traffic (its messages after the user's request, without the final answer)."""
+    try:
+        rows = []
+        for m in msgs:
+            c = m.get("content")
+            if isinstance(c, list):  # images are not kept: their text parts are
+                c = "\n".join(p.get("text", "") for p in c if isinstance(p, dict) and p.get("type") == "text")
+            rows.append({**m, "content": c if isinstance(c, str) else ""})
+        while rows and rows[-1].get("role") == "assistant" and not rows[-1].get("tool_calls"):
+            rows.pop()  # the answer itself is the stored message
+        if not msg_id or not rows:
+            return
+        text = json.dumps({"model": model, "messages": rows}, ensure_ascii=False, default=str)
+        if len(text) > TRAIL_MAX_CHARS:
+            return
+        f = _trail_file(session_id, msg_id)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text, encoding="utf-8")
+    except (OSError, ValueError, TypeError):
+        pass
+
+
+def _trail(session_id: str, msg_id: int, model: str) -> list[dict]:
+    """That task's tool traffic, when the same model asks (another model may speak another tool format)."""
+    try:
+        d = json.loads(_trail_file(session_id, msg_id).read_text(encoding="utf-8"))
+        return d["messages"] if d.get("model") == model and isinstance(d.get("messages"), list) else []
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
 def _history(session_id: str, before_id: int | None = None, limit: int = HISTORY_MESSAGES,
-             stepped: bool = False, sent: bool | None = None) -> list[dict]:
+             stepped: bool = False, sent: bool | None = None, trails: str = "") -> list[dict]:
     """Messages after the last compression point, preceded by the stored summary. stepped: the window moves in
-    steps (local models, see KV plan 1.6); otherwise exactly the last `limit` messages, as before."""
+    steps (local models, see KV plan 1.6); otherwise exactly the last `limit` messages, as before. trails: the model
+    that asks, when it keeps the earlier tasks' tool traffic (keeps_trail)."""
     sess = db.query("SELECT summary, summary_upto FROM sessions WHERE id=?", (session_id,))
     summary, upto = (sess[0]["summary"], sess[0]["summary_upto"] or 0) if sess else (None, 0)
     # KV plan 1.6 (2026-12-10), local models only: the window moves in steps, not by one task at a time. A window that
@@ -258,10 +307,20 @@ def _history(session_id: str, before_id: int | None = None, limit: int = HISTORY
                     "AND role IN ('user','assistant') ORDER BY id DESC LIMIT ?",
                     (session_id, upto, before_id or 1 << 62, total - drop)) if total - drop > 0 else []
     msgs = []
+    last_answer = next((r["id"] for r in rows if r["role"] == "assistant"), None)  # rows are newest first
     for r in reversed(rows):
         content = r["content"] or ""
         if r["role"] == "assistant":
-            content += _action_log(r["meta"])
+            if trails and (tr := _trail(session_id, r["id"], trails)):
+                # The last task comes back whole (the work goes on from it); earlier ones lighter: the bodies of the
+                # files they wrote become outlines and long results are clipped. The project map in the prompt says
+                # what every file holds now, so nothing has to be guessed and the tokens stay low.
+                if r["id"] != last_answer:
+                    tr = json.loads(json.dumps(tr))
+                    shrink_messages(tr, keep_last=0)
+                msgs.extend(tr)
+            else:
+                content += _action_log(r["meta"])
         elif (stepped if sent is None else sent) and (as_sent := _sent_request(r["meta"])):
             # local, on a server that can go back to where that request ended: the request as it went to the model
             # (see save_sent_request). Ollama with a hybrid model cannot, and the longer requests only cost there.
@@ -304,7 +363,8 @@ def next_request(session_id: str, model: str, static: dict, local: bool, rewind:
     """(tokens the next message will carry, its parts): the history exactly as the next task sends it plus the fixed
     part (static: system, tools, skills... already in the provider's units). One count for every place that shows it,
     so the meter, its parts and a compression step never disagree (Sorun 61, 2026-12-19)."""
-    hist = _history(session_id, None, LOCAL_HISTORY if local else HISTORY_MESSAGES, stepped=local, sent=bool(local and rewind))
+    hist = _history(session_id, None, LOCAL_HISTORY if local else HISTORY_MESSAGES, stepped=local, sent=bool(local and rewind),
+                    trails="" if local else model)
     used = _shown_tokens(estimate_tokens(hist), model) + int(sum(static.values()))
     return used, {**context_breakdown(static, hist, used), "_next_estimate": used}
 
@@ -508,6 +568,29 @@ def estimate_tokens(messages: list[dict]) -> int:
 SHRUNK = "[{n} characters omitted to save context; read_file shows the current file]"
 
 
+def outline(path: str, text: str, size: int = 700) -> str:
+    """What a written file offers the rest of the project, for the place its body is taken out of the context: its
+    functions and classes with their parameters, the ids and classes of a page, a style sheet's selectors. Without it
+    a model forgot what it had written itself and called names that were not there (user, 2026-12-20)."""
+    try:
+        from ..tools import syntax
+        p = Path(path or "x.txt")
+        rows = text.split("\n")
+        parts = [re.sub(r"\s+", " ", rows[a - 1].strip())[:90] for a, _, _, _ in (syntax.definitions_of(p, text.encode()) or [])
+                 if 0 < a <= len(rows)]
+        if p.suffix.lower() in (".html", ".htm", ".php", ".vue", ".svelte", ".jsx", ".tsx"):
+            ids = dict.fromkeys(re.findall(r"""\bid=["']([\w:-]+)""", text))
+            refs = dict.fromkeys(re.findall(r"""\b(?:src|href)=["']([^"'#?]+\.(?:js|css|html|php))""", text))
+            parts += [" ".join("#" + i for i in ids)] if ids else []
+            parts += ["uses " + ", ".join(refs)] if refs else []
+        elif p.suffix.lower() in (".css", ".scss", ".less"):
+            parts += [" ".join(dict.fromkeys(re.findall(r"(?m)^\s*([#.][\w-]+)", text)))]
+        body = "; ".join(x for x in parts if x)
+    except Exception:  # noqa: BLE001 - only a hint
+        body = ""
+    return f". It holds: {body[:size]}" if body else ""
+
+
 def shrink_messages(messages: list[dict], keep_last: int, keep_reads: int = 0) -> bool:
     """Context relief inside a long task: file bodies sent with earlier tool calls and long earlier tool results
     are replaced by short notes (the files are on disk). The last `keep_last` messages stay intact, and so do the
@@ -530,7 +613,7 @@ def shrink_messages(messages: list[dict], keep_last: int, keep_reads: int = 0) -
                 args = dict(c["arguments"])
                 for k in ("content", "body"):
                     if isinstance(args.get(k), str) and len(args[k]) > 600:
-                        args[k] = SHRUNK.format(n=len(args[k]))
+                        args[k] = SHRUNK.format(n=len(args[k]))[:-1] + outline(str(args.get("path") or ""), args[k]) + "]"
                         changed = True
                 calls.append({**c, "arguments": args})
             messages[i] = {**m, "tool_calls": calls}
@@ -549,7 +632,9 @@ def shrink_messages(messages: list[dict], keep_last: int, keep_reads: int = 0) -
                 changed = True
         elif m["role"] == "assistant" and "<tool" in content and len(content) > 1500:
             new = re.sub(r'(<tool name="write_file"[^>]*>)(.{600,}?)(</tool>)',
-                         lambda g: g.group(1) + SHRUNK.format(n=len(g.group(2))) + g.group(3), content, flags=re.S)
+                         lambda g: g.group(1) + SHRUNK.format(n=len(g.group(2)))[:-1] + outline(
+                             (re.search(r'path="([^"]+)"', g.group(1)) or [None, ""])[1], g.group(2)) + "]" + g.group(3),
+                         content, flags=re.S)
             if new != content:
                 messages[i] = {**messages[i], "content": new}
                 changed = True

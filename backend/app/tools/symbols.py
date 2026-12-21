@@ -94,33 +94,72 @@ def detail(root: Path, base: Path, limit: int = 400) -> str:
     return "\n".join(lines) if lines else "No functions, classes or definitions found."
 
 
+_PARAMS = re.compile(r"([\w$]+)\s*(?:=\s*(?:async\s*)?(?:function\s*)?)?\(([^()]*(?:\([^()]*\)[^()]*)*)\)")
+_USES = re.compile(r"""(?:\bfrom\s+|\bimport\s+|\brequire(?:_once)?\s*\(?\s*|\binclude(?:_once)?\s*\(?\s*|\b(?:src|href|action)=)["']"""
+                   r"""((?:\.{0,2}/)?[\w./-]+\.(?:js|mjs|jsx|ts|tsx|css|php|html|py))["']""")
+_PY_FROM = re.compile(r"(?m)^\s*from\s+(\.*[\w.]+)\s+import\b")
+_IDS = re.compile(r"""\bid=["']([\w:-]+)["']""")
+
+
+def _entry(p: Path, rel: str, text: str) -> str:
+    """One line of the map: what the file offers (functions with their parameters, classes with their methods, a
+    page's ids) and which project files it uses. Read from the file itself: never a guess."""
+    from .syntax import definitions_of
+    rows = text.split("\n")
+    defs = definitions_of(p, text.encode("utf-8", errors="replace")) or []
+    items, cls, cls_end = [], None, 0
+    for start, end, kind, name in defs:
+        head = rows[start - 1].strip() if 0 < start <= len(rows) else name
+        m = _PARAMS.search(head[head.find(name):] if name in head else head)
+        args = re.sub(r"^(?:self|cls)\s*(?:,\s*|$)", "", re.sub(r"\s+", " ", m.group(2)).strip()) if m and m.group(1) == name else None
+        sig = f"{name}({args[:60]})" if args is not None else name
+        if kind in ("class", "struct", "interface", "trait", "enum", "impl"):
+            cls, cls_end = [f"class {name}" if kind == "class" else f"{kind} {name}", []], end
+            items.append(cls)
+        elif cls is not None and start <= cls_end and kind == "method":
+            cls[1].append(sig)
+        else:
+            cls = None
+            items.append(sig)
+    parts = [f"{c[0]} {{{', '.join(c[1][:12])}{' …' if len(c[1]) > 12 else ''}}}" if isinstance(c, list) and c[1]
+             else (c[0] if isinstance(c, list) else c) for c in items]
+    ext = p.suffix.lower()
+    if ext in (".html", ".htm", ".php", ".vue", ".svelte", ".jsx", ".tsx"):
+        if ids := list(dict.fromkeys(_IDS.findall(text))):
+            parts.append(" ".join("#" + i for i in ids[:20]) + (" …" if len(ids) > 20 else ""))
+    uses = list(dict.fromkeys(u for u in _USES.findall(text) if not u.startswith(("http", "//"))))
+    if ext == ".py":
+        uses += [u for u in dict.fromkeys(_PY_FROM.findall(text)) if not u.startswith("__")]
+    line = f"{rel}: {'; '.join(parts)}" if parts else f"{rel}:"
+    return line + (f"  [uses {', '.join(uses[:8])}]" if uses else "")
+
+
 def project_map(root: Path, max_chars: int = 2500) -> str:
-    """Compact map for the system prompt: 'path: name, name(), Class' per file, most-defining files first."""
-    from .syntax import prefetch
-    rows = []
+    """The project as it is on disk, one line per file: functions with parameters, classes with methods, page ids and
+    the files each one uses. Sent with every message, so a model that wrote a file several messages ago still knows
+    its names exactly (user, 2026-12-20: "it forgets everything it wrote") without the files themselves being sent."""
+    from .syntax import prefetch, read_many
     files = []
     for i, p in enumerate(_files(root)):
         if i >= 1500:
             break
-        files.append(p)
+        if p.suffix.lower() not in (".css", ".scss", ".sql"):
+            files.append(p)
     prefetch(files)  # parallel read + one parse per changed file (later maps come from the cache)
-    for p in files:
-        syms = [s for s in file_symbols(p) if s[1] not in ("selector", "id")]
-        if not syms:
+    out, used, rows = [], 0, 0
+    for p, src in zip(files, read_many(files)):
+        if not src:
             continue
         try:
             rel = p.relative_to(root).as_posix()
-        except ValueError:
+            line = _entry(p, rel, src.decode("utf-8", errors="replace"))
+        except (ValueError, OSError):
             continue
-        names = [f"{n}()" if k in ("def", "function", "func", "fn", "method") else n for _, k, n in syms]
-        rows.append((rel, names))
-        if len(rows) > 400:
-            break
-    out, used = [], 0
-    for rel, names in rows:
-        line = f"{rel}: {', '.join(names[:14])}{' …' if len(names) > 14 else ''}"
+        if line.endswith(":"):
+            continue
+        rows += 1
         if used + len(line) > max_chars:
-            out.append(f"... {len(rows) - len(out)} more files (use the symbols tool)")
+            out.append("... more files (use the symbols tool for them)")
             break
         out.append(line)
         used += len(line) + 1

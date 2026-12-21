@@ -43,10 +43,28 @@ process.stdin.on('end', () => {
 });
 """
 
+# Node's own TypeScript parser (22.13+). "Unsupported" (enum, namespace) is valid code it only cannot strip.
+TS_CHECKER = r"""
+const strip = require('module').stripTypeScriptTypes;
+let data = '';
+process.removeAllListeners('warning');
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', d => data += d);
+process.stdin.on('end', () => {
+  if (!strip) return process.stdout.write('?');
+  try { strip(data); process.stdout.write('ok'); } catch (e) {
+    process.stdout.write(e.code === 'ERR_INVALID_TYPESCRIPT_SYNTAX' ? 'bad' : e.code === 'ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX' ? 'ok' : '?');
+  }
+});
+"""
+
 JS_EXT = {".js", ".mjs", ".cjs"}
 PAGE_EXT = {".html", ".htm", ".php", ".phtml", ".twig", ".tpl", ".ejs", ".hbs", ".vue", ".svelte"}
 _SCRIPT = re.compile(r"<script\b([^>]*)>(.*?)</script\s*>", re.S | re.I)
 _PHP = re.compile(r"<\?(?:php\b|=)?(.*?)(?:\?>|$)", re.S)
+# What ends PHP code: a ?> that is not inside a string, a comment or a heredoc.
+_PHP_TOKEN = re.compile(r"""'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|/\*.*?\*/|(?://|\#(?!\[))(?:(?!\?>)[^\n])*"""
+                        r"""|<<<[ \t]*(['"]?)(\w+)\1\r?\n.*?\n[ \t]*\2\b|\?>""", re.S)
 _TPL = re.compile(r"\{\{.*?\}\}|\{%.*?%\}|@\{.*?\}", re.S)
 _MODULE = re.compile(r"(?m)^[ \t]*(?:import\s+(?:[\w*{]|['\"])|export\s+(?:default|const|let|var|function|class|async|\{|\*))")
 _JS_TYPES = ("", "text/javascript", "application/javascript", "module")
@@ -85,6 +103,20 @@ def check(items: list[dict], timeout: float = 20) -> list[dict | None] | None:
         return None
 
 
+def ts_parses(text: str, timeout: float = 20) -> bool | None:
+    """Does this TypeScript parse? None when Node is missing or too old to say."""
+    exe = node()
+    if not exe:
+        return None
+    try:
+        r = subprocess.run([exe, "--no-warnings", "-e", TS_CHECKER], input=text, capture_output=True, text=True,
+                           encoding="utf-8", timeout=timeout,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    return {"ok": True, "bad": False}.get(r.stdout.strip())
+
+
 def _blank(m: re.Match, value: str = "") -> str:
     """Server template code inside a script: an echoed value becomes null, a statement nothing; lines are kept."""
     return value + "\n" * m.group(0).count("\n")
@@ -96,10 +128,24 @@ def _php_part(m: re.Match) -> str:
     return _blank(m, "null" if echo else "")
 
 
+def _php_spans(text: str) -> list[tuple[int, int]]:
+    spans, at = [], 0
+    while m := re.compile(r"<\?(?:php\b|=)", re.I).search(text, at):
+        end = next((t.end() for t in _PHP_TOKEN.finditer(text, m.end()) if t.group(0) == "?>"), len(text))
+        spans.append((m.start(), end))
+        at = end
+    return spans
+
+
 def inline_scripts(text: str) -> list[dict]:
     """The page's inline scripts: code (template parts neutralised), first line in the file, module or not."""
     out = []
+    # A "<script" inside PHP code is a string or a regex of the program ('#<script\\b[^>]*>#'), not a script of the page:
+    # four sound files of a WordPress plugin were called broken for it (2026-12-20).
+    php = _php_spans(text)
     for m in _SCRIPT.finditer(text):
+        if any(a <= m.start() < b for a, b in php):
+            continue
         attrs, body = m.group(1), m.group(2)
         kind = (re.search(r"\btype\s*=\s*[\"']?([\w/+.-]+)", attrs, re.I) or [None, ""])[1].lower()
         if kind not in _JS_TYPES or not body.strip() or re.search(r"\bsrc\s*=", attrs, re.I):

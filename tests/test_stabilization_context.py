@@ -22,20 +22,28 @@ def _run():
     return Run(id="r", session={"id": "s"})
 
 
-def test_a_big_window_does_not_mean_a_big_request(ctx):
-    assert request_cap({"current": 1_000_000}, _run()) == 96000
+def test_a_mid_window_does_not_mean_a_big_request(ctx):
+    assert request_cap({"current": 200_000}, _run()) == 96000
+
+
+def test_a_1m_window_carries_up_to_30_and_at_most_45_percent(ctx):
+    # 2026-12-20: at 96K a 1M model lost the files it had written and went round in circles (the user's florist site)
+    run = _run()
+    assert request_cap({"current": 1_000_000}, run) == 300000
+    run.budget_boost = 16
+    assert request_cap({"current": 1_000_000}, run) == 450000
 
 
 def test_the_cap_grows_when_trimming_could_not_get_under_it_but_never_past_the_hard_cap(ctx):
     run = _run()
     run.budget_boost = 1.25
-    assert request_cap({"current": 1_000_000}, run) == 120000
+    assert request_cap({"current": 200_000}, run) == 120000
     run.budget_boost = 16
-    assert request_cap({"current": 1_000_000}, run) == 200000
+    assert request_cap({"current": 200_000}, run) == 200000
 
 
 def test_the_fixed_prompt_always_fits(ctx):
-    assert request_cap({"current": 1_000_000}, _run(), fixed=90000) == 106000
+    assert request_cap({"current": 200_000}, _run(), fixed=90000) == 106000
 
 
 def test_local_models_keep_their_window_rule(ctx):
@@ -46,7 +54,7 @@ def test_no_hard_cap_set_means_only_the_window_rule_above_the_soft_target(ctx):
     ctx["context"]["max_request_tokens"] = 0
     run = _run()
     run.budget_boost = 4
-    assert request_cap({"current": 1_000_000}, run) == 384000
+    assert request_cap({"current": 200_000}, run) == 384000
 
 
 def test_one_result_is_capped_and_says_what_was_left_out():

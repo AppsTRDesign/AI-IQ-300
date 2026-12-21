@@ -4,6 +4,20 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md) dosyasında.
 
+## v1.5.6 ile gelenler (modeller kendi yazdığı kodu unutmuyor)
+
+- **Her yazmadan sonra kod denetimi:** gerçek bir dil sunucusu ya da derleyici dosyaya değişiklikten önce ve sonra bakıyor. Değişiklik onu kullanan bir dosyayı bozarsa model satırları hemen alıyor: artık olmayan metot, eksik argüman, silinen alan, ad değişikliğinden sonra `Cart::total`, uymayan bir Kotlin tipi. Yalnız yeni ve kesin hatalar söyleniyor: kurulu olmayan bir kütüphanenin sınıfı ya da yalnız bir çatının bildiği ad asla bildirilmiyor. Her dosyası yeni yazılmış sayılan gerçek projeler: Spring Petclinic, Sunflower, Now in Android ve dört WordPress projesi, 0 yanlış alarm.
+- **Beş dil:** Python (pyright), JavaScript ve TypeScript (TypeScript), PHP (PHPStan 2.4), Java (JDK'nın kendi javac'ı) ve Kotlin (Kotlin derleyicisi 2.5). Düzenleme başına Java 0,4–1,2 sn, Kotlin 2,5–5 sn, PHP yaklaşık 3 sn.
+- **Her mesajda projenin kesin haritası:** parametreleriyle fonksiyonlar, metotlarıyla sınıflar, her sayfanın id'leri ve hangi dosyanın neyi kullandığı; uygulama dosyalardan çıkarıyor. Büyük pencereli bulut modeller daha fazlasını alıyor, eski mesajdan kısaltılan dosyalar özetini koruyor, son görevin araç çalışması bütün gidiyor.
+- **Herkes için aynı:** takım üyeleri haritayı alıyor; Codex ve Claude Code haritayı alıyor, değişiklikleri aynı şekilde denetleniyor ve bozulan şey sonraki mesajda onlara söyleniyor.
+- **Gerçek modellerle ölçüldü:** aynı ad değişikliği (değişen kodu kullanan 9 dosya) denetimsiz ve denetimli: Nemotron 30B ve 120B Python, PHP, Java ve Kotlin'de 0–3/9'dan 9/9'a, JavaScript'te 2/7'den 7/7'ye; 120B ile Qwen4 takımı Java'da 5/9'dan 9/9'a, Kotlin'de 0/9'dan 9/9'a. Codex, Claude Code ve Qwen4 zaten doğruydu, doğru kaldı ve yavaşlamadı. Qwen4 ile üç mesajlık çiçekçi sitesi: iki seferde de 10/10, 1361 sn ve 204 adım yerine 624 sn ve 99 adım.
+- **Kod haritası yeniden çalışıyor:** `impact` ve `symbols` sessizce kapalıydı, PHP ve TypeScript yazım denetimi de; Kotlin'in adları hiç bulunamıyordu.
+- **Kurulum sihirbazı ve Ayarlar > Modüller:** PHP modülü artık Linux'ta (apt, dnf, pacman, zypper) ve macOS'ta (brew) da kuruluyor ve PHPStan'ı getiriyor; Android SDK Kotlin derleyicisini, temel kurulum pyright ve TypeScript'i getiriyor. Bir modül denetimiyle birlikte kurulu sayılıyor. Yeni mobil modül: **Flutter SDK** (kararlı sürüm, bu sistem ve işlemciye göre, SHA-256 doğrulanır, uygulamanın Android SDK ve JDK'sıyla ayarlanır, Linux'ta gereken paketlerle). İki ekran sekiz dilde aynı adları ve açıklamaları gösteriyor.
+- **"JDK'yı sisteme tanıt" doğruyu söylüyor:** sistem yolunda önde duran eski bir Java (Oracle'ın java8path'i) `java` komutunda Java 8'i açarken adım tamam görünüyordu. Artık yalnız JDK 21 öndeyken tamam; çalıştırınca yönetici onayıyla JDK 21'i sistem yolunun başına ekliyor, hiçbir şey silmiyor.
+- **Yanlış "bitti" yok:** model yalnız neyi değiştireceğini yazıp durduğunda uygulama listesini kendisi işaretliyordu. Dosyaları hiç yazılmamış işler açık kalıyor ve bir kez modele geri gidiyor.
+- **Yanlış "tamamlanmadı" yok:** zaten var olan dosyalar beklenen çıktı olarak verilen bir listeleme komutu biten işi yarım gösteriyordu.
+- **MCP > Etkinlik:** Codex ve VS Code, kimse kullanmadığı halde "az önce" göstermiyor.
+
 ## v1.5.5 ile gelenler (canlı kart her görünümde aynı)
 
 - **Her yerde aynı süre:** Sohbetteki, sohbetin yanındaki, küçük penceredeki ve tarayıcıdaki kart tek saatle çalışır. Önceden kart her yeniden çizildiğinde, örneğin sohbetin yanında açılınca, süre son cevaptaki değere geri atlıyordu. Biten görevden sonraki ara artık çalışma süresine eklenmez.

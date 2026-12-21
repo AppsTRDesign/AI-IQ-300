@@ -248,7 +248,7 @@ regex>=2024.9
 #
 # tree-sitter + tree-sitter-language-pack: Parse source code into Abstract Syntax Trees (AST) for multi-language code analysis.
 tree-sitter>=0.23
-tree-sitter-language-pack>=0.7
+tree-sitter-language-pack>=0.7,<3
 #
 # pyautogui / mss / pywinauto / pywin32: (Use only when explicitly requested) Desktop screenshots (mss), mouse/keyboard control (pyautogui), native Windows UI/COM/Clipboard (pywinauto, pywin32).
 mss>=9.0

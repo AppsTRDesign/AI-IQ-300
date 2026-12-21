@@ -5,6 +5,7 @@ shows every member's stage, model, state, step count and report."""
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 import dataclasses
 import functools
 import json
@@ -365,6 +366,13 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                 "file_versions": card.get("file_versions", {}), "proofs": getattr(sub, "proofs", {}),
                 "attempts": handoff.attempts(transfer_steps), "todos": [{"content": m["task"]}],
             })
+        try:  # the project as it is on disk (names, parameters, page ids, who uses what), as the lead model gets it:
+            # members wrote calls to functions a teammate had named differently (2026-12-20)
+            from ..tools.symbols import project_map
+            if code_map := await asyncio.to_thread(project_map, Path(ctx.root), 2500 if window < 60_000 else 6000):
+                system += "\n\n# Code map of the project (definitions per file, as on disk now)\n" + code_map
+        except Exception:  # noqa: BLE001 - a help, never a failure
+            pass
         messages = [{"role": "system", "content": system},
                     {"role": "user", "content": m["task"] + team_note + progress}]
         retries = 0
