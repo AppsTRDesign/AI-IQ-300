@@ -664,10 +664,8 @@ function ActivityTrace({ steps: given, live, timing, started, tps, tpsAt, tpsHol
   // not lay out and re-render every step on each live update.
   const shown = open && !all && steps.length > STEP_WINDOW ? steps.slice(-STEP_WINDOW) : steps;
   const errors = steps.filter((s) => s.status === "error").length;
-  // The closed list still shows one step (2026-12-21, the user: "the last step shows while it works and when it is
-  // over"): while it works the step at work, once over the last piece of work (the final note is the answer itself).
-  const current = live ? [...steps].reverse().find((s) => s.status === "running") || steps[steps.length - 1]
-    : [...steps].reverse().find((s) => !TALK.has(s.kind)) || steps[steps.length - 1];
+  // Closed, the list shows the step at work while the task runs; a finished task shows only its heading (the user, 2026-12-21).
+  const current = live ? [...steps].reverse().find((s) => s.status === "running") || steps[steps.length - 1] : null;
   const shots = shotsOf(steps);
   return (
     <div className="mb-2">
