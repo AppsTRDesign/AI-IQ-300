@@ -81,7 +81,11 @@ def _claude_desktop() -> tuple[Path, list[Path], bool]:
 def _vscode(folder: str, command: str, install: str) -> bool:
     """VS Code or VS Code Insiders: its settings folder (made at first start), its command on PATH, or its install
     folder (user and system installs on Windows, the app bundle on macOS, /usr/share on Linux)."""
-    if (_appdata() / folder / "User").is_dir() or shutil.which(command):
+    # 2026-12-21 ("VS Code Insiders shows as installed, adding to one adds to both"): a "User" folder alone is no
+    # sign - this app's own mcp.json made one for an Insiders that was never installed. Only what the program
+    # itself leaves counts: its global storage or cache, its command, its install folder.
+    base = _appdata() / folder
+    if (base / "User" / "globalStorage").is_dir() or (base / "CachedData").is_dir() or shutil.which(command):
         return True
     if sys.platform == "win32":
         roots = [_local() / "Programs", Path(os.environ.get("ProgramFiles") or r"C:\Program Files"),
@@ -285,6 +289,8 @@ def add(cid: str, url: str, token: str, python: str, proxy: str) -> None:
     c = next((x for x in _clients() if x["id"] == cid), None)
     if not c:
         raise ValueError(f"Unknown program: {cid}")
+    if c["kind"] != "cli" and not _installed(c):  # never a settings file for a program that is not on this computer
+        raise ValueError(f"{c['label']} is not installed on this computer")
     if c["kind"] == "cli":
         if _current(c):
             _run_claude(["mcp", "remove", "--scope", "user", NAME])

@@ -698,11 +698,14 @@ async def setup(progress=None, meter=None, parts=None) -> dict:
         await install_flutter(on=m.emit)
     # the code check of Kotlin files (Android = Kotlin) comes with the SDK: the JDK is here now
     m.start("kotlinc", "Kotlin compiler (code check)")
-    from ..toolchain import _kotlinc
+    from .. import toolchain
+    toolchain.ON_BYTES = lambda label, got, size: m.emit(got / size * 0.9, f"{label} · {_mb(got)} / {_mb(size)}")
     try:
-        say(f"Kotlin compiler (code check): {await _kotlinc()}")
+        say(f"Kotlin compiler (code check): {await toolchain._kotlinc()}")
     except Exception as e:  # noqa: BLE001 - the app tries again at its next start
         say(f"Kotlin compiler (code check) not installed now: {e}")
+    finally:
+        toolchain.ON_BYTES = None
     m.finish("ready")
     return await status()
 

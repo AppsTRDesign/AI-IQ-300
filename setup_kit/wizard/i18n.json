@@ -202,7 +202,8 @@
     "chk_net": "İnternet",
     "chk_fail": "Bilgisayar denetlenemedi. Yeniden deneyin; sürerse sihirbazı kapatıp yeniden açın.",
     "start_fail": "Kurulum başlatılamadı. Yeniden deneyin.",
-    "closed_note": "Bu pencereyi kapatabilirsiniz."
+    "closed_note": "Bu pencereyi kapatabilirsiniz.",
+    "finishing": "Son işlemler"
   },
   "en": {
     "apply": "Apply",
@@ -397,7 +398,8 @@
     "chk_net": "Internet",
     "chk_fail": "The computer could not be checked. Try again; if it keeps happening, close the wizard and open it again.",
     "start_fail": "The installation could not be started. Try again.",
-    "closed_note": "You can close this window."
+    "closed_note": "You can close this window.",
+    "finishing": "Finishing up"
   },
   "ja": {
     "apply": "適用",
@@ -592,7 +594,8 @@
     "chk_net": "インターネット",
     "chk_fail": "コンピューターを確認できませんでした。もう一度お試しください。続く場合はウィザードを閉じて開き直してください。",
     "start_fail": "インストールを開始できませんでした。もう一度お試しください。",
-    "closed_note": "このウィンドウは閉じてかまいません。"
+    "closed_note": "このウィンドウは閉じてかまいません。",
+    "finishing": "仕上げ中"
   },
   "zh": {
     "apply": "应用",
@@ -787,7 +790,8 @@
     "chk_net": "互联网",
     "chk_fail": "无法检查此计算机。请重试；如果问题仍然存在，请关闭向导后重新打开。",
     "start_fail": "无法开始安装。请重试。",
-    "closed_note": "您可以关闭此窗口。"
+    "closed_note": "您可以关闭此窗口。",
+    "finishing": "正在收尾"
   },
   "ar": {
     "apply": "تطبيق",
@@ -982,7 +986,8 @@
     "chk_net": "الإنترنت",
     "chk_fail": "تعذّر فحص الحاسوب. حاول مجددًا، وإذا استمرت المشكلة فأغلق المعالج وافتحه من جديد.",
     "start_fail": "تعذّر بدء التثبيت. حاول مجددًا.",
-    "closed_note": "يمكنك إغلاق هذه النافذة."
+    "closed_note": "يمكنك إغلاق هذه النافذة.",
+    "finishing": "جارٍ الإنهاء"
   },
   "pt": {
     "apply": "Aplicar",
@@ -1177,7 +1182,8 @@
     "chk_net": "Internet",
     "chk_fail": "Não foi possível verificar o computador. Tente novamente; se continuar, feche o assistente e abra-o de novo.",
     "start_fail": "Não foi possível iniciar a instalação. Tente novamente.",
-    "closed_note": "Pode fechar esta janela."
+    "closed_note": "Pode fechar esta janela.",
+    "finishing": "A concluir"
   },
   "fr": {
     "apply": "Appliquer",
@@ -1372,7 +1378,8 @@
     "chk_net": "Internet",
     "chk_fail": "L'ordinateur n'a pas pu être vérifié. Réessayez ; si cela persiste, fermez l'assistant et rouvrez-le.",
     "start_fail": "L'installation n'a pas pu démarrer. Réessayez.",
-    "closed_note": "Vous pouvez fermer cette fenêtre."
+    "closed_note": "Vous pouvez fermer cette fenêtre.",
+    "finishing": "Finalisation"
   },
   "de": {
     "apply": "Anwenden",
@@ -1567,6 +1574,7 @@
     "chk_net": "Internet",
     "chk_fail": "Der Computer konnte nicht geprüft werden. Versuchen Sie es erneut; falls es weiter auftritt, schließen Sie den Assistenten und öffnen Sie ihn neu.",
     "start_fail": "Die Installation konnte nicht gestartet werden. Versuchen Sie es erneut.",
-    "closed_note": "Sie können dieses Fenster schließen."
+    "closed_note": "Sie können dieses Fenster schließen.",
+    "finishing": "Wird abgeschlossen"
   }
 }

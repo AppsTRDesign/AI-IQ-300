@@ -206,13 +206,14 @@
       const cur = p.current;
       const stepTitle = (k) => (k.startsWith("rm:") ? t("s.rm", { x: title(byId(k.slice(3)) || { id: k.slice(3) }) })
         : k.startsWith("agent.") ? title(byId(k) || { id: k }) : t("s." + k));
-      const stat = (k, v) => `<div class="stat"><div class="k">${esc(t(k))}</div><div class="v">${v}</div></div>`;
-      const dl = `${size(p.downloaded_mb || 0)} / ${size(Math.max(p.total_mb || 0, p.downloaded_mb || 0))}`;
-      const curBytes = cur && cur.mb >= 1 ? `${size(cur.got_mb || 0)} / ${size(Math.max(cur.mb, cur.got_mb || 0))}` : "";
-      const detail = cur ? [
-        cur.count ? t("pkg_count", { n: cur.count[0], t: cur.count[1] }) : "",
-        cur.package ? `${cur.package}${cur.pkg_mb ? ` · ${size(cur.pkg_got_mb || 0)} / ${size(cur.pkg_mb)}` : ""}` : cur.item,
-      ].filter(Boolean).join(" · ") : "";
+      // 2026-12-21 ("time left everywhere, make it one and beautiful"): the time left is shown once, at the top; the
+      // panel below tells what is being done now and its bytes, never the tool's command line
+      const chip = (cls, k, v) => `<div class="chip ${cls}"><i aria-hidden="true"></i><div><div class="k">${esc(t(k))}</div><div class="v">${v}</div></div></div>`;
+      const dl = `${size(p.downloaded_mb || 0)} <small>/ ${size(Math.max(p.total_mb || 0, p.downloaded_mb || 0))}</small>`;
+      const sub = cur ? (cur.package || (cur.scripted ? cur.last : cur.item) || "") : "";
+      const subBytes = cur && cur.package && cur.pkg_mb ? `${size(cur.pkg_got_mb || 0)} / ${size(cur.pkg_mb)}`
+        : cur && cur.count ? t("pkg_count", { n: cur.count[0], t: cur.count[1] }) : "";
+      const tail = cur && !cur.scripted && cur.last && cur.last.replace(/^>\s*/, "") !== sub ? cur.last : "";
       const steps = (p.steps || []).filter((s) => !(s.state === "skip" && !s.note)).map((s) => {
         const running = cur && cur.key === s.key && p.state === "running";
         const st = running ? "run" : s.state;
@@ -222,14 +223,17 @@
           <div class="txt"><div class="t">${esc(stepTitle(s.key))}</div>${s.note && st !== "run" ? `<div class="d">${esc(s.note === "resumed" || s.note === "önceki kurulum" || s.note === "verified" || s.note === "app" ? t("installed") : s.note)}</div>` : ""}</div>
           <div class="right"><span class="badge ${st === "ok" ? "ok" : st === "warn" ? "warn" : st === "fail" ? "bad" : st === "run" ? "acc" : ""}">${esc(t("state_" + st))}</span><div>${esc(right)}</div></div></div>`;
       }).join("");
-      return `<div class="card"><div class="big-pct"><b>${Math.floor(frac * 100)}%</b><span style="color:var(--muted)">${esc(t("remaining"))}: <b>${clock(p.eta)}</b></span></div>
-          <div class="bar"><i style="width:${(frac * 100).toFixed(1)}%"></i></div>
-          <div class="stats">${stat("downloaded", dl)}${stat("speed", p.speed_mbs ? nf().format(p.speed_mbs) + " MB/s" : "—")}${stat("elapsed", clock(p.elapsed || 0))}${stat("remaining", clock(p.eta))}</div>
-          ${cur ? `<div class="cur"><div class="t"><span>${esc(t("current"))}: ${esc(stepTitle(cur.key))}</span><span>${esc(curBytes)}${curBytes ? " · " : ""}${cur.eta != null ? `${esc(t("left_short"))} ${clock(cur.eta)}` : ""}</span></div>
+      const running = p.state === "running";
+      return `<div class="card prog">
+          <div class="prog-top"><div class="pct"><b>${Math.floor(frac * 100)}</b><span>%</span></div>
+            <div class="eta"><span>${esc(t("remaining"))}</span><b class="${p.finishing ? "fin" : ""}">${p.finishing ? esc(t("finishing")) : running || p.eta ? clock(p.eta) : "0:00"}</b></div></div>
+          <div class="bar big ${running ? "live" : ""}"><i style="width:${(frac * 100).toFixed(1)}%"></i></div>
+          <div class="chips">${chip("dl", "downloaded", dl)}${chip("sp", "speed", p.speed_mbs ? `${nf().format(p.speed_mbs)} <small>MB/s</small>` : "—")}${chip("tm", "elapsed", clock(p.elapsed || 0))}</div>
+          ${cur ? `<div class="now"><div class="now-head"><span class="spin"></span><div class="now-title"><small>${esc(t("current"))}</small>${esc(stepTitle(cur.key))}</div><b class="now-pct">${Math.round((cur.sub || 0) * 100)}%</b></div>
             <div class="bar thin ${cur.sub ? "" : "indet"}"><i style="width:${((cur.sub || 0) * 100).toFixed(1)}%"></i></div>
-            ${detail ? `<div class="d" style="margin-top:8px;font-size:12.5px">${esc(detail)}</div>
-            <div class="bar thin ${cur.part ? "" : "indet"}" style="margin-top:6px"><i style="width:${((cur.part || 0) * 100).toFixed(1)}%"></i></div>` : ""}
-            <div class="last ltr">${esc(cur.last)}</div></div>` : ""}</div>
+            ${sub ? `<div class="now-sub"><span class="ltr">${esc(sub)}</span>${subBytes ? `<span>${esc(subBytes)}</span>` : ""}</div>
+            ${cur.package ? `<div class="bar hair ${cur.part ? "" : "indet"}"><i style="width:${((cur.part || 0) * 100).toFixed(1)}%"></i></div>` : ""}` : ""}
+            ${tail ? `<div class="last ltr">${esc(tail)}</div>` : ""}</div>` : ""}</div>
         <div class="card slist">${steps}</div>
         <div class="alert info">${esc(t("resume_note"))}</div>
         <button class="btn small" type="button" id="toggle-log">${esc(showLog ? t("hide_details") : t("details"))}</button>

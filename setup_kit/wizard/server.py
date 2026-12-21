@@ -129,6 +129,7 @@ class Run:
         self.cur_mark = 0  # meter bytes when that step started
         self.cur_got = 0.0  # MB the current step has received
         self.parsed = False  # the current step's numbers come from its tool
+        self.pre = 0.0  # MB counted for the current step before its tool printed its first number
         self.hist: list[tuple[float, float]] = []  # (time, MB received in the whole run) for the speed
         self.rate = 0.0  # bytes/s while bytes are moving (smoothed)
         self.eta = None  # the time left shown (smoothed, counts down)
@@ -143,6 +144,7 @@ class Run:
         self.pred = 0.0  # the current step's predicted seconds when it started
         self.step_t = 0.0  # when the current step started
         self.shown = 0.0  # the percentage shown so far (it never goes back)
+        self.over = False  # the last step runs past its prediction: "finishing", not a standing clock
 
 
 ASSUMED_BPS = 4e6  # before a download is measured
@@ -164,19 +166,26 @@ def account(run: Run) -> None:
             if run.pred >= 3:  # how long it really took against the prediction: the steps to come follow
                 ratio = min(4.0, max(0.25, (now - run.step_t) / run.pred))
                 run.scale = min(4.0, max(0.25, 0.5 * run.scale + 0.5 * ratio))
-        run.cur_key, run.cur_mark, run.cur_got, run.parsed = key, run.meter.now, 0.0, False
+        run.cur_key, run.cur_mark, run.cur_got, run.parsed, run.pre = key, run.meter.now, 0.0, False, 0.0
         run.step_t, run.pred = now, 0.0
     if cur:
         est = run.est.get(key, 0.0)
         got, size = ui.dl_bytes()
         if got > 0 or size > 0:  # the tool's own numbers
+            if not run.parsed:  # what the computer counted before the tool's first number stays counted (never back)
+                run.pre = run.cur_got if getattr(ui, "scripted", False) else 0.0
             run.parsed = True
-            run.cur_got = got / 1e6
+            run.cur_got = run.pre + got / 1e6
             done, total = ui.count
             if key == "pip" and total:  # many files, sizes known one by one: what is left follows the requirements
                 run.mb[key] = run.cur_got + est * max(0.0, 1 - done / total)
             elif key == "searxng":  # docker layers appear one by one
                 run.mb[key] = max(size / 1e6, est, run.cur_got)
+            elif getattr(ui, "scripted", False):
+                # one of our setup scripts (several downloads one after another, its fraction weighted by MB): the
+                # known files plus what its fraction says is still to come, never the estimate frozen at the start
+                left_known = max(0.0, size - got) / 1e6
+                run.mb[key] = max(size / 1e6, run.cur_got + max(left_known, est * max(0.0, 1 - ui.sub)))
             else:
                 run.mb[key] = max(size / 1e6, run.cur_got)
         elif not run.parsed:  # no numbers from the tool: the adapters' counter, never more than this step's size
@@ -197,6 +206,7 @@ def account(run: Run) -> None:
 
     future = sum(inst_secs(s) + run.mb.get(s.key, 0.0) * 1e6 / bps for s in active if s.state == "wait" and s is not cur)
     left = 0.0
+    run.over = False
     if cur:
         e = now - ui.cur_t
         cur_mb = run.mb.get(key, 0.0)
@@ -217,6 +227,9 @@ def account(run: Run) -> None:
             left = min(0.5 * (e * (1 - sub) / sub) + 0.5 * model, model + run.pred)
         else:
             left = model
+        # 2026-12-21 ("0:04 for minutes while Flutter unpacked"): the last step past its prediction with nothing
+        # left to measure says "finishing" instead of a clock that stands still
+        run.over = left < 3.0 and future < 1 and e > run.pred
         left = max(left, 3.0)  # still running: a few seconds, never 0:00 or a time that climbs
     run.cur_left = left
     raw = left + future
@@ -236,6 +249,15 @@ def speed(run: Run) -> float:
         return 0.0
     (t0, b0), (t1, b1) = run.hist[0], run.hist[-1]
     return (b1 - b0) * 1e6 / (t1 - t0) if t1 - t0 >= 1 else 0.0
+
+
+def shown_speed(run: Run, cur) -> float:
+    """The speed shown: the counted downloads' own; a step whose tool prints no bytes (npm, wsl, apt) shows this
+    computer's download speed while it runs, instead of a dash (2026-12-21: "the speed never works")."""
+    own = speed(run)
+    if own > 0 or not cur or run.parsed or run.est.get(cur.key, 0.0) < 1:
+        return own
+    return run.meter.speed() if run.meter.on else 0.0
 
 
 def step_fraction(run: Run, cur) -> float:
@@ -376,12 +398,14 @@ def progress(I, run: Run) -> dict:  # noqa: N803
         pkg = ui.dl.get(ui.package) if cur and ui.package else None
         return {
             "state": run.state, "fraction": round(min(1.0, frac), 4), "elapsed": round((run.t1 or now) - run.t0),
-            "eta": None if eta is None else round(eta), "downloaded_mb": round(got, 1),
-            "total_mb": round(total, 1), "speed_mbs": round(speed(run) / 1e6, 2), "measured": True,
+            "eta": None if eta is None else round(eta), "finishing": bool(run.over and run.state == "running"),
+            "downloaded_mb": round(got, 1),
+            "total_mb": round(total, 1), "speed_mbs": round(shown_speed(run, cur) / 1e6, 2), "measured": True,
             "current": None if not cur else {
                 "key": cur.key, "title": I.tr(cur.key), "sub": round(sub, 4),
                 "got_mb": round(run.cur_got, 1), "mb": round(run.mb.get(cur.key, 0.0), 1), "exact": run.parsed,
                 "part": round(ui.part, 4), "item": ui.item, "package": ui.package,
+                "scripted": bool(getattr(ui, "scripted", False)),
                 "pkg_got_mb": round(pkg[0] / 1e6, 1) if pkg else None, "pkg_mb": round(pkg[1] / 1e6, 1) if pkg else None,
                 "count": list(ui.count) if ui.count[1] else None,
                 "last": ui.last[:240],

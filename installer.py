@@ -333,6 +333,7 @@ class Step:
         self.state, self.secs, self.note = "wait", 0.0, ""
 
 
+SIZE_PAIR = re.compile(r"(\d+(?:[.,]\d+)?)\s*([KMG]i?B)?\s*/\s*(\d+(?:[.,]\d+)?)\s*([KMG]i?B)", re.I)
 ANSI = re.compile(r"\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07]*\x07")
 
 
@@ -357,6 +358,9 @@ class UI:
         # "12 MB / 600 MB", docker pull layers): file or layer -> [received, size]. Empty: the tool printed none.
         self.dl: dict[str, list[float]] = {}
         self.count = (0, 0)  # pip: requirements resolved / requirements in the file
+        # the step is one of our own setup scripts ("PROGRESS <0..1> <detail>"): its fraction is weighted by MB, so
+        # what is still to come = the step's size x (1 - fraction) (the wizard's total follows it)
+        self.scripted = False
         self.history_file = LOG_DIR / "durations.json"
         try:
             data = json.loads(self.history_file.read_text(encoding="utf-8"))
@@ -385,7 +389,12 @@ class UI:
             if size := re.search(r"^Downloading\s+\S+\s+\((\d+(?:\.\d+)?)\s*([kMG]?B)\)", text.strip()):
                 self.dl.setdefault(self.package, [0.0, 0.0])[1] = _bytes(size[1], size[2])  # pip: "x.whl (15.3 MB)"
             layer = re.search(r"^([0-9a-f]{12}): (Downloading|Download complete|Pull complete|Extracting)", text.strip())
-            if m := re.search(r"(\d+(?:[.,]\d+)?)\s*([KMG]i?B)?\s*/\s*(\d+(?:[.,]\d+)?)\s*([KMG]i?B)", text, re.I):
+            if pw := re.search(r"(\d{1,3}(?:\.\d+)?)%\s+of\s+(\d+(?:[.,]\d+)?)\s*([KMG]i?B)", text):
+                size = _bytes(pw[2], pw[3])  # Playwright: "|■■■■   |  40% of 172.8 MiB"
+                if size:
+                    self.part = min(1.0, float(pw[1]) / 100)
+                    self.dl[self.package or self.item] = [size * self.part, size]
+            elif m := SIZE_PAIR.search(text):
                 cur, size = _bytes(m[1], m[2] or m[4]), _bytes(m[3], m[4])
                 if size:
                     self.part = min(1.0, cur / size)
@@ -395,6 +404,18 @@ class UI:
                 self.dl[layer[1]][0] = self.dl[layer[1]][1]
             elif m := re.search(r"(?<![\d.])(\d{1,3}(?:\.\d+)?)\s*%", text):
                 self.part = min(1.0, float(m[1]) / 100)
+
+    def script_bytes(self, detail: str) -> None:
+        """2026-12-21 ("1.9 GB downloaded while Flutter was at 410 MB, no speed"): our setup scripts print the bytes
+        of each download in their PROGRESS detail ("Flutter 3.50.3 · 410 MB / 1.87 GB", "12/40 MB"). Without them the
+        wizard counted the whole computer's traffic up to the step's estimate and stood there."""
+        with self.lock:
+            self.scripted = True
+            if m := SIZE_PAIR.search(detail):
+                cur, size = _bytes(m[1], m[2] or m[4]), _bytes(m[3], m[4])
+                if size:
+                    label = detail[:m.start()].split(" · ")[0].strip(" ·") or self.item
+                    self.dl[label] = [min(cur, size), size]
 
     def raw_progress(self, cur: int, size: int) -> None:
         """pip --progress-bar raw: "Progress <received> of <size>" for the file being downloaded."""
@@ -533,7 +554,7 @@ class UI:
                     self.cur_t, self.sub, self.last = time.monotonic(), 0.0, ""
                     self.cur = s
                     self.err = ""
-                    self.dl, self.count = {}, (0, 0)
+                    self.dl, self.count, self.scripted = {}, (0, 0), False
                 self.line(f"== {tr(s.key)}")
                 try:
                     res = s.fn(self)
@@ -659,6 +680,7 @@ def consume(ui, p, total_lines, count):
                 except ValueError:
                     continue
                 ui.last = detail.strip()
+                ui.script_bytes(ui.last)
                 if int(ui.sub * 20) != getattr(ui, "_logged", -1):  # the log gets every 5 %, not every redraw
                     ui._logged = int(ui.sub * 20)
                     ui.log.write(f"{int(ui.sub * 100):3d}% {detail.strip()}\n")
@@ -904,12 +926,17 @@ PHP_PKGS = {"apt-get": "php-cli php-mbstring php-xml php-curl php-zip", "dnf": "
 def checkers(ui: UI, kinds: list[str]) -> str:
     """The code checkers a module brings (PHPStan with PHP, the Kotlin compiler with the mobile SDK): the app's own
     download code (backend/app/toolchain.py, SHA-256 checked), run in the app's environment. "" when all are there."""
-    code = ("import json, sys; sys.path.insert(0, 'backend'); from app import toolchain; "
-            f"print('CHECKERS ' + json.dumps(toolchain.install_checkers({kinds!r})))")
-    r = subprocess.run([str(VENV_PY), "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=900,
-                       env={**os.environ, "AIIQ_DATA": str(Path(os.getenv("AIIQ_DATA") or ROOT / "data"))})
-    line = next((ln for ln in reversed(r.stdout.splitlines()) if ln.startswith("CHECKERS ")), "")
-    st = json.loads(line[9:]) if line else {k: (r.stderr or "no answer")[-200:] for k in kinds}
+    # run live (backend/checkers_setup.py prints PROGRESS lines with the bytes): the bar and the byte counter move
+    # while PHPStan / the Kotlin compiler come down, instead of a silent wait
+    out = LOG_DIR / f"checkers-{os.getpid()}.json"
+    out.unlink(missing_ok=True)
+    sh(ui, [str(VENV_PY), str(ROOT / "backend" / "checkers_setup.py"), "--out", str(out), *kinds],
+       env={"AIIQ_DATA": str(Path(os.getenv("AIIQ_DATA") or ROOT / "data"))})
+    try:
+        st = json.loads(out.read_text(encoding="utf-8"))
+        out.unlink(missing_ok=True)
+    except (OSError, ValueError):
+        st = {k: (ui.err or "no answer")[-200:] for k in kinds}
     ui.line("code check: " + ", ".join(f"{k} {v}" for k, v in st.items()))
     bad = [f"{k}: {v}" for k, v in st.items() if v not in ("phpstan.phar", "kotlinc")]
     return "; ".join(bad)

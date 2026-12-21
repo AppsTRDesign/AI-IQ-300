@@ -17,6 +17,9 @@ AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam dur
 - **Yanlış "bitti" yok:** model yalnız neyi değiştireceğini yazıp durduğunda uygulama listesini kendisi işaretliyordu. Dosyaları hiç yazılmamış işler açık kalıyor ve bir kez modele geri gidiyor.
 - **Yanlış "tamamlanmadı" yok:** zaten var olan dosyalar beklenen çıktı olarak verilen bir listeleme komutu biten işi yarım gösteriyordu.
 - **MCP > Etkinlik:** Codex ve VS Code, kimse kullanmadığı halde "az önce" göstermiyor.
+- **Kurulum sihirbazı gerçek indirmeyi sayıyor:** toplam, adımın tahmininde duruyordu (Flutter 410 MB'tayken 1,9 GB) ve hız çizgi gösteriyordu; kendi sayısını vermeyen adımlar bilgisayarın bütün trafiğini sayıyordu. Artık her indirme kendi baytını bildiriyor: mobil parçalar, llama.cpp, sesler, PHPStan ve Kotlin derleyicisi (sessiz bekleme yerine canlı çubukla) ve Playwright. Toplam, gerçek boyut belli olur olmaz ona iniyor; hız indirme yapan her adımda görünüyor.
+- **Tek kalan süre, daha açık bir ilerleme kartı:** kalan süre bir kez, üstte yüzdenin yanında görünüyor; altında indirilen, hız ve geçen süre, ardından şu an yapılan iş ve baytları, aracın komut satırı yerine. Tahminini aşan son adım, 0:04'te duran bir saat yerine "Son işlemler" yazıyor.
+- **VS Code Insiders yalnızca varsa:** bu uygulamanın açtığı bir ayar klasörü kurulu bir VS Code Insiders sanılıyordu, bu yüzden VS Code'un yanında kurulu görünüyordu. Artık yalnızca programın kendi izleri sayılıyor ve bilgisayarda olmayan bir program için ayar dosyası yazılmıyor.
 
 ## v1.5.5 ile gelenler (canlı kart her görünümde aynı)
 

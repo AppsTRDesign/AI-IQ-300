@@ -101,6 +101,27 @@ async def _composer() -> str:
     return "composer.phar"
 
 
+# who wants the bytes of a checker download as they come (the installer's live bar, mobile setup's meter):
+# ON_BYTES(label, received, size)
+ON_BYTES = None
+
+
+async def _download(url: str, label: str, sink=None) -> bytes:
+    """GET with the bytes reported to ON_BYTES; chunks go to sink(chunk), or are returned when there is no sink."""
+    parts: list[bytes] = []
+    async with httpx.AsyncClient(timeout=httpx.Timeout(30, read=300), follow_redirects=True) as c:
+        async with c.stream("GET", url) as r:
+            r.raise_for_status()
+            size, got, shown = int(r.headers.get("content-length") or 0), 0, 0
+            async for chunk in r.aiter_bytes(1 << 16):
+                (sink or parts.append)(chunk)
+                got += len(chunk)
+                if ON_BYTES and size and (got - shown >= 1 << 20 or got >= size):
+                    shown = got
+                    ON_BYTES(label, got, size)
+    return b"".join(parts)
+
+
 # PHPStan for the code check of PHP files (tools/langserver.py): a fixed release, checked against the SHA-256 GitHub
 # publishes for it. Phpactor would be a real language server but needs PHP's posix extension, which Windows lacks.
 PHPSTAN = ("2.4.0", "1c11abdb3f030d51decea6c533be6d1f7145c672a06bb1213e466857c2a57b76")
@@ -113,8 +134,8 @@ async def _phpstan() -> str:
     if phar.is_file():
         return "phpstan.phar"
     version, want = PHPSTAN
-    async with httpx.AsyncClient(timeout=180, follow_redirects=True) as c:
-        data = (await c.get(f"https://github.com/phpstan/phpstan/releases/download/{version}/phpstan.phar")).content
+    data = await _download(f"https://github.com/phpstan/phpstan/releases/download/{version}/phpstan.phar",
+                           f"PHPStan {version}")
     if hashlib.sha256(data).hexdigest() != want:
         return "checksum-mismatch"
     BIN.mkdir(parents=True, exist_ok=True)
@@ -142,14 +163,10 @@ async def _kotlinc() -> str:
     BIN.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=BIN, prefix="kotlinc-") as tmp:
         zpath, sha = Path(tmp) / "kotlinc.zip", hashlib.sha256()
-        async with httpx.AsyncClient(timeout=httpx.Timeout(30, read=300), follow_redirects=True) as c:
-            async with c.stream("GET", f"https://github.com/JetBrains/kotlin/releases/download/v{version}/"
-                                       f"kotlin-compiler-{version}.zip") as r:
-                r.raise_for_status()
-                with open(zpath, "wb") as f:
-                    async for chunk in r.aiter_bytes(1 << 16):
-                        f.write(chunk)
-                        sha.update(chunk)
+        with open(zpath, "wb") as f:
+            await _download(f"https://github.com/JetBrains/kotlin/releases/download/v{version}/"
+                            f"kotlin-compiler-{version}.zip", f"Kotlin compiler {version}",
+                            lambda chunk: (f.write(chunk), sha.update(chunk)))
         if sha.hexdigest() != want:
             return "checksum-mismatch"
         await asyncio.to_thread(lambda: zipfile.ZipFile(zpath).extractall(tmp))

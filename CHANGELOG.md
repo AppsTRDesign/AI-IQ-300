@@ -17,6 +17,9 @@ What each AI IQ 300 version brought, newest first. The full state of the project
 - **No false "done":** when a model only wrote what it was going to change and stopped, the app ticked its list itself. Items whose files were never written stay open and go back to the model once.
 - **No false "not finished":** a listing command given expected files that already existed marked a finished task as not finished.
 - **MCP > Activity:** Codex and VS Code no longer show "just now" when nobody used them.
+- **The setup wizard counts the real download:** the total stood at the step's estimate (1.9 GB while Flutter was at 410 MB) and the speed showed a dash, because steps without numbers of their own counted the whole computer's traffic. Every download now reports its own bytes: the mobile parts, llama.cpp, the voices, PHPStan and the Kotlin compiler (now with a live bar instead of a silent wait) and Playwright. The total shrinks to the real size as soon as it is known, and the speed is shown in every step that downloads.
+- **One time left, a clearer progress card:** the time left is shown once, at the top, beside the percentage; below it the downloaded size, the speed and the elapsed time, then what is being done now with its bytes, instead of the tool's command line. A last step that runs past its prediction says "Finishing up" instead of a clock standing at 0:04.
+- **VS Code Insiders only when it is there:** a settings folder this app had made was taken as an installed VS Code Insiders, so it showed as installed next to VS Code. Only the program's own traces count now, and no settings file is written for a program that is not on the computer.
 
 ## New in v1.5.5 (the live card is the same in every view)
 
