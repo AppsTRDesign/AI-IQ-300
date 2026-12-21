@@ -258,16 +258,29 @@ function paint(s){const c=el('div','card live '+s.state),h=el('div','lhead'),t=e
  const sum=W.steps.replace('{n}',s.count),m=el('div','mut meta'),ck=el('span','',dots([sum,span(s.secs+since())]));if(s.state!=='done'){ck.dataset.s=s.secs;ck.dataset.f=sum}
  m.append(el('b','sw '+s.state,W['live_'+s.state]),ck);t.append(el('div','name',s.title),m);const lg=el('span','logo'),li=el('img');li.alt='';li.onerror=()=>li.remove();li.src=C.logo;lg.append(li,el('span','dot '+s.state));h.append(lg,t,el('span','pill '+s.state,W['live_'+s.state]));c.append(h);
  if(live.small&&!side()){h.classList.add('only');return c}
- const steps=s.steps,list=el('ol','steps'),n=open_steps?steps.length:lim[0],rest=s.count-steps.slice(-n).reduce((a,x)=>a+x.n,0);list.dataset.k='steps';
- // the newest work on top, the first step at the bottom (the user's choice)
- for(const x of steps.slice(-n).reverse()){const li=el('li',x.state),b=el('div','txt'),l=el('div','st'),name=el('b','');li.dataset.k=x.id;name.append(svg(KINDS[x.kind]||KINDS.tool,'kd'));name.append(el('span','',x.label));if(x.n>1)name.append(el('span','mut x','×'+x.n));l.append(name);
+ // 2026-12-21 ("group the steps, let them open and close"): equal kinds of work in a row are one group with its count, its
+ // names and its time; opened it shows every step. A step with models or pages at work stays on its own row.
+ const steps=s.steps,groups=[];for(const x of steps){const g=groups[groups.length-1],alone=(x.sub||[]).length||(x.web||[]).length;
+  if(g&&!alone&&!g.alone&&g.kind===x.kind)g.m.push(x);else groups.push({kind:x.kind,alone,m:[x]})}
+ const list=el('ol','steps'),n=open_steps?groups.length:lim[0],gs=groups.slice(-n),rest=s.count-gs.reduce((a,g)=>a+g.m.reduce((c,x)=>c+x.n,0),0);list.dataset.k='steps';
+ const row=(x,li)=>{const b=el('div','txt'),l=el('div','st'),name=el('b','');name.append(svg(KINDS[x.kind]||KINDS.tool,'kd'));name.append(el('span','',x.label));if(x.n>1)name.append(el('span','mut x','×'+x.n));l.append(name);
   const w=short(x.what||'');if(w&&!((x.sub||[]).length&&x.sub.every(m=>w.includes(m.model)||m.name&&w.includes(m.name)))){const q=el('span','mut what',w);q.title=x.what;l.append(q)}
   const secs=el('span','mut t',x.secs>=1?span(x.secs+(x.state==='busy'?since():0)):'');if(x.state==='busy')secs.dataset.s=x.secs;l.append(secs);b.append(l);
   (x.sub||[]).forEach((m,i)=>b.append(modelOf(m,x.id+'m'+i,s)));
   if(x.web&&x.web.length)b.append(pagesOf(x));
-  li.append(mark(x.state),b);list.append(li)}
+  li.append(mark(x.state),b);return li};
+ // the newest work on top, the first step at the bottom (the user's choice)
+ for(const g of gs.slice().reverse()){const x=g.m[g.m.length-1];if(g.m.length===1){const li=row(x,el('li',x.state));li.dataset.k=x.id;list.append(li);continue}
+  const id='g'+g.m[0].id,on=shown.has(id),st=g.m.some(y=>y.state==='busy')?'busy':g.m.some(y=>y.state==='bad')?'bad':'ok',li=el('li',st+' grp'+(on?' on':'')),b=el('div','txt'),l=el('button','st gt'),name=el('b','');li.dataset.k=id;
+  const labels=[...new Set(g.m.map(y=>y.label))],cnt=g.m.reduce((a,y)=>a+y.n,0),secs=g.m.reduce((a,y)=>a+(y.secs||0),0);
+  name.append(svg(KINDS[g.kind]||KINDS.tool,'kd'),el('span','',labels.slice(0,2).join(' · ')),el('span','mut x','×'+cnt));l.append(name);
+  const what=[...new Set(g.m.map(y=>short(y.what||'')).filter(Boolean))],q=el('span','mut what',st==='busy'?short(x.what||''):what.slice(-3).reverse().join(', ')+(what.length>3?' …':''));q.title=what.join('\n');l.append(q);
+  const t=el('span','mut t',secs>=1?span(secs+(st==='busy'?since():0)):'');if(st==='busy')t.dataset.s=secs;l.append(t,svg(on?UP:DN,'chev'));
+  l.setAttribute('aria-expanded',on);l.onclick=()=>more_(()=>on?shown.delete(id):shown.add(id));b.append(l);
+  if(on){const o=el('ol','steps inner');o.dataset.k='in';for(const y of g.m.slice().reverse()){const i=row(y,el('li',y.state));i.dataset.k=y.id;o.append(i)}b.append(o)}
+  li.append(mark(st),b);list.append(li)}
  const older=W.earlier.replace('{n}',rest);if(open_steps&&rest>0){const li=el('li');li.dataset.k='older';li.append(el('span','mut older',older));list.append(li)}
- if(open_steps?steps.length>LEVELS[0][0]:rest>0){const li=el('li',open_steps?'fold':'');li.dataset.k='more';li.append(fold(open_steps,older,()=>{open_steps=!open_steps}));list.append(li)}
+ if(open_steps?groups.length>LEVELS[0][0]:rest>0){const li=el('li',open_steps?'fold':'');li.dataset.k='more';li.append(fold(open_steps,older,()=>{open_steps=!open_steps}));list.append(li)}
  if(!s.steps.length&&s.state!=='done'){const li=el('li');li.dataset.k='none';li.append(mark('busy'),el('div','mut',W.live_none));list.append(li)}
  c.append(list);
  if(s.files.length){const g=el('div','lfiles');g.dataset.k='files';const fs=newest(s),most=open_files?fs.length:lim[1];for(const f of fs.slice(0,most)){const d=el('div','many');d.dataset.k=f.path;d.append(fileRow(f,true,'',fs));g.append(d)}

@@ -46,6 +46,7 @@ AI IQ 300 kendi bilgisayarınızda, sade bir sohbet arayüzünün arkasında ça
 | 📈 | **Ölçüldü:** 9 dosyaya yayılan ad değişikliği Nemotron 30B ve 120B ile beş dilde 0–3/9'dan 9/9'a çıktı; Qwen4 çiçekçi sitesini yarı sürede ve yarı adımda bitirdi |
 | 📦 | **Modülüyle kuruluyor:** PHP ile PHPStan, Android SDK ile Kotlin derleyicisi, temel kurulumla pyright ve TypeScript; Windows, Linux ve macOS'ta |
 | ⏱️ | **Doğruyu söyleyen kurulum sihirbazı:** her indirmenin gerçek baytı ve hızı, tek yerde kalan süre, duran bir saat yerine "Son işlemler"; VS Code Insiders yalnızca kuruluysa (dosyalar 21 Aralık'ta yenilendi) |
+| 🗂️ | **Gruplu adımlar:** modelin her turu açılıp kapanan bir kart, canlı kart arka arkaya gelen aynı işleri birleştirir, görevin sayıları telefona da sığan döşemeler ve tek süre çubuğu; Modüller sayfası 8 dilde çevrili (dosyalar 21 Aralık'ta yenilendi) |
 | 📱 | **Flutter SDK** yeni mobil modül; kurulum sihirbazında ve Ayarlar > Modüller'de aynı |
 | ☕ | **"JDK'yı sisteme tanıt" doğruyu söylüyor:** sistem yolunda eski bir Java öndeyken artık tamam görünmüyor |
 | ✅ | **Yanlış "bitti" de yanlış "tamamlanmadı" da yok:** yalnız duyurulan plan geri gönderiliyor, biten iş bir listeleme komutu yüzünden yarım sayılmıyor |

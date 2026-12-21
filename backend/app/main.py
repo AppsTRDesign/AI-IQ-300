@@ -5203,26 +5203,42 @@ async def events_ws(ws: WebSocket):
         first += bus.recent("process")  # the process panel keeps its output after a reload
     else:
         first += replay
+    # 2026-12-21 (a traceback when the app ended with a page open): the page sends nothing on this socket, so a
+    # receive that returns means it closed - the server closing it at shutdown included. Waiting only on the queue
+    # noticed that at the next 15 s ping, after uvicorn's 3 s grace, and the cancelled task printed a traceback.
+    recv = None
     try:
         for i in range(0, len(first), 200):
             await ws.send_json(first[i:i + 200])
+        recv = asyncio.ensure_future(ws.receive())
         while True:
-            try:
-                batch = [await asyncio.wait_for(q.get(), 15)]
-            except asyncio.TimeoutError:
+            getter = asyncio.ensure_future(q.get())
+            done, _ = await asyncio.wait({getter, recv}, timeout=15, return_when=asyncio.FIRST_COMPLETED)
+            if getter not in done:
+                getter.cancel()
+            if recv in done:
+                if recv.result().get("type") == "websocket.disconnect":
+                    break
+                recv = asyncio.ensure_future(ws.receive())  # a message from a client: nothing to do with it
+                if getter not in done:
+                    continue
+            if getter not in done:
                 # Keep-alive: the client reconnects by itself when nothing arrives for a while (a connection that
                 # died without closing - sleep, network change - used to leave the chat frozen until a reload).
                 await ws.send_json({"seq": 0, "ts": time.time(), "topic": "system", "type": "ping", "payload": {}})
                 continue
+            batch = [getter.result()]
             while len(batch) < 300 and not q.empty():
                 batch.append(q.get_nowait())
             batch = _coalesce(batch)
             await ws.send_json(batch if len(batch) > 1 else batch[0])
-    except (WebSocketDisconnect, RuntimeError):
-        pass
+    except (WebSocketDisconnect, RuntimeError, asyncio.CancelledError):
+        pass  # closed, or cancelled at the end of the app: nothing to print
     except Exception:  # noqa: BLE001 - a connection that broke mid-send
         pass
     finally:
+        if recv and not recv.done():
+            recv.cancel()
         bus.unsubscribe(q)  # disconnect does not stop runs or processes
 
 

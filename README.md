@@ -46,6 +46,7 @@ AI IQ 300 runs on your own computer behind a clean chat. Give it a goal and it p
 | 📈 | **Measured:** a rename across 9 files went from 0–3/9 to 9/9 with Nemotron 30B and 120B in all five languages; a florist site with Qwen4 took half the time and half the steps |
 | 📦 | **Installed with its module:** PHP brings PHPStan, the Android SDK brings the Kotlin compiler, the base install brings pyright and TypeScript, on Windows, Linux and macOS |
 | ⏱️ | **A setup wizard that tells the truth:** the real bytes and speed of every download, the time left in one place, "Finishing up" instead of a standing clock; VS Code Insiders only when it is installed (files renewed on 21 December) |
+| 🗂️ | **Steps in groups:** each turn of the model is one card that opens and closes, the live card joins equal work in a row, the task's numbers are tiles and one time bar that fit a phone; the Modules page is translated in all 8 languages (files renewed on 21 December) |
 | 📱 | **Flutter SDK** is a new mobile module, in the setup wizard and in Settings > Modules alike |
 | ☕ | **"Register the JDK" tells the truth:** it is no longer shown as done while an old Java comes first in the system path |
 | ✅ | **No false "done", no false "not finished":** a plan that was only announced is sent back, and a finished task is not marked unfinished by a listing command |

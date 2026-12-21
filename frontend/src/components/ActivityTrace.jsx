@@ -405,34 +405,80 @@ function prepareLabel(t, d, title) {
   return text + probe + model;
 }
 
-// Where a finished task spent its time: first answer, the model (waiting for its first token), tools, team, overhead.
+// Where a finished task spent its time. 2026-12-21 ("the performance lines are a tangle, make them tidy and fit a phone"):
+// the main numbers as tiles, where the time went as one coloured bar with its legend, the rest as label / value rows.
+// The tiles and rows wrap by the room they have (auto-fit), so a phone shows two columns and a wide chat four.
+const SPLIT = [["model_ms", "timing_model", "bg-accent"], ["tools_ms", "timing_tools", "bg-ok"], ["team_ms", "timing_team", "bg-[#8b5cf6]"],
+  ["side_ms", "timing_side", "bg-[#06b6d4]"], ["retry_ms", "timing_retry", "bg-warn"], ["overhead_ms", "timing_app", "bg-subtle"]];
+
 function TimingRow({ timing }) {
   const t = useT();
   const u = t("unit_s");
-  const tools = Object.entries(timing.tools || {}).sort((a, b) => b[1].ms - a[1].ms).slice(0, 4);
-  const parts = [
-    timing.first_ms != null && [t("timing_first"), `${sec(timing.first_ms)} ${u}`],
-    [t("timing_model"), `${sec(timing.model_ms)} ${u}` + (timing.turns ? ` · ${t("timing_turns", { n: timing.turns })}` : "")
-      + (timing.model_wait_ms ? ` · ${t("timing_wait")} ${sec(timing.model_wait_ms)} ${u}` : "")],
+  const num = (n) => (n || 0).toLocaleString();
+  const tools = Object.entries(timing.tools || {}).sort((a, b) => b[1].ms - a[1].ms).slice(0, 6);
+  const tiles = [
+    timing.first_ms != null && [t("timing_first"), `${sec(timing.first_ms)} ${u}`, ""],
+    [t("timing_model"), `${sec(timing.model_ms)} ${u}`, [timing.turns && t("timing_turns", { n: timing.turns }),
+      timing.model_wait_ms && `${t("timing_wait")} ${sec(timing.model_wait_ms)} ${u}`].filter(Boolean).join(" · ")],
+    timing.out_tokens > 0 && [t("timing_output"), num(timing.out_tokens), [t("unit_tokens"), timing.tps && `${fmtTps(timing.tps)} ${t("unit_tps")} ${t("speed_avg_short")}`].filter(Boolean).join(" · ")],
+    timing.budget?.cap > 0 && [t("timing_budget"), `${Math.min(100, Math.round(timing.budget.used / timing.budget.cap * 100))}%`,
+      `${num(timing.budget.used)} / ${num(timing.budget.cap)}`, timing.budget.used / timing.budget.cap],
+  ].filter(Boolean);
+  const split = SPLIT.map(([k, label, color]) => [t(label), timing[k] || 0, color]).filter(([, ms]) => ms > 0);
+  const whole = split.reduce((a, [, ms]) => a + ms, 0) || 1;
+  const rows = [
     (timing.cached_tokens || timing.fresh_tokens) && [t("timing_prompt"),
-      t("timing_prompt_split", { fresh: (timing.fresh_tokens || 0).toLocaleString(), cached: (timing.cached_tokens || 0).toLocaleString() })],
-    timing.out_tokens > 0 && [t("timing_output"), `${timing.out_tokens.toLocaleString()} ${t("unit_tokens")}`],
-    timing.budget?.cap > 0 && [t("timing_budget"), `${timing.budget.used.toLocaleString()} / ${timing.budget.cap.toLocaleString()}`],
-    timing.repeats > 0 && [t("timing_repeats"), timing.repeats],
-    timing.verified && [t("timing_verified"), t(`verified_${timing.verified}`)],
-    timing.tools_ms > 0 && [t("timing_tools"), `${sec(timing.tools_ms)} ${u}` + (tools.length ? " (" + tools.map(([k, v]) => `${k} ${sec(v.ms)}${v.n > 1 ? `×${v.n}` : ""}`).join(", ") + ")" : "")],
-    timing.team_ms > 0 && [t("timing_team"), `${sec(timing.team_ms)} ${u}`],
-    timing.agents?.n > 0 && [t("timing_agents"), t("timing_agents_split", { n: timing.agents.n, input: (timing.agents.input || 0).toLocaleString(),
-      cached: (timing.agents.cached || 0).toLocaleString(), output: (timing.agents.output || 0).toLocaleString() })
+      t("timing_prompt_split", { fresh: num(timing.fresh_tokens), cached: num(timing.cached_tokens) })],
+    tools.length > 0 && [t("timing_tools"), tools.map(([k, v]) => `${k} ${sec(v.ms)} ${u}${v.n > 1 ? ` ×${v.n}` : ""}`).join(" · ")],
+    timing.agents?.n > 0 && [t("timing_agents"), t("timing_agents_split", { n: timing.agents.n, input: num(timing.agents.input),
+      cached: num(timing.agents.cached), output: num(timing.agents.output) })
       + ` · ${sec(timing.agents.secs * 1000)} ${u}` + (timing.agents.cost ? ` · $${timing.agents.cost.toFixed(4)}` : "")
       + (timing.agents.failed ? ` · ${t("timing_agents_failed", { n: timing.agents.failed })}` : "")],
-    timing.side_ms > 0 && [t("timing_side"), `${sec(timing.side_ms)} ${u}`],
-    timing.retry_ms > 0 && [t("timing_retry"), `${sec(timing.retry_ms)} ${u}`],
-    [t("timing_app"), `${sec(timing.overhead_ms)} ${u}`],
+    timing.repeats > 0 && [t("timing_repeats"), timing.repeats],
+    timing.verified && [t("timing_verified"), t(`verified_${timing.verified}`)],
   ].filter(Boolean);
   return (
-    <div className="mb-1 ms-2 flex flex-wrap gap-x-3 gap-y-0.5 border-s border-line ps-2 text-[11.5px] text-subtle">
-      {parts.map(([k, v]) => <span key={k}><span className="text-muted">{k}</span> {v}</span>)}
+    <div className="fade-in mb-1.5 overflow-hidden rounded-xl border border-line bg-panel/40 text-[12px]">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(118px,1fr))] gap-px bg-line">
+        {tiles.map(([k, v, sub, frac]) => (
+          <div key={k} className="min-w-0 bg-elev px-3 py-2">
+            <div className="truncate text-[11px] text-subtle">{k}</div>
+            <div className="truncate text-[15px] font-semibold tabular-nums text-fg">{v}</div>
+            {frac != null && (
+              <div className="mt-1 h-1 overflow-hidden rounded-full bg-hover">
+                <div className={`h-full rounded-full ${frac > 0.9 ? "bg-danger" : frac > 0.7 ? "bg-warn" : "bg-accent"}`} style={{ width: `${Math.max(2, Math.min(100, frac * 100))}%` }} />
+              </div>
+            )}
+            {sub && <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug tabular-nums text-muted" title={sub}>{sub}</div>}
+          </div>
+        ))}
+      </div>
+      {split.length > 1 && (
+        <div className="border-t border-line px-3 py-2">
+          <div className="mb-1.5 text-[11px] text-subtle">{t("timing_where")}</div>
+          <div className="flex h-2 gap-px overflow-hidden rounded-full bg-hover">
+            {split.map(([label, ms, color]) => <div key={label} className={color} style={{ width: `${ms / whole * 100}%` }} title={`${label} ${sec(ms)} ${u}`} />)}
+          </div>
+          <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+            {split.map(([label, ms, color]) => (
+              <span key={label} className="inline-flex items-center gap-1.5 text-[11.5px] text-muted">
+                <span className={`h-2 w-2 shrink-0 rounded-sm ${color}`} />{label}
+                <span className="tabular-nums text-fg/80">{sec(ms)} {u}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      {rows.length > 0 && (
+        <dl className="divide-y divide-line/70 border-t border-line">
+          {rows.map(([k, v]) => (
+            <div key={k} className="flex flex-col gap-0.5 px-3 py-1.5 sm:flex-row sm:gap-3">
+              <dt className="shrink-0 text-subtle sm:w-36">{k}</dt>
+              <dd className="min-w-0 break-words tabular-nums text-muted">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </div>
   );
 }
@@ -521,6 +567,82 @@ function SpeedMeter({ tps, at, avg, hold = 3000 }) {
   );
 }
 
+// 2026-12-21 ("our steps are a tangle, group them and let them open and close"): every turn of the model is one
+// group - a thinking step starts it, its note and its tool steps belong to it. The group's heading is what the model
+// said it was doing in that turn (or what its tools did), with icons and counts, errors and time; finished turns stay
+// closed, the turn at work is open. The step labels are the ones of the steps, so every language has them.
+const TALK = new Set(["thinking", "note", "compress"]);
+export function groupsOf(steps) {
+  const out = [];
+  for (const s of steps) {
+    if (!out.length || (s.kind === "thinking" && out[out.length - 1].steps.some((x) => !TALK.has(x.kind) || x.kind === "thinking"))) {
+      out.push({ id: s.id, steps: [] });
+    }
+    out[out.length - 1].steps.push(s);
+  }
+  return out;
+}
+
+function groupFacts(t, g) {
+  const tools = g.steps.filter((s) => !TALK.has(s.kind) && !(s.kind === "note"));
+  const counts = new Map();
+  for (const s of tools) {
+    const k = stepKey(s);
+    const c = counts.get(k) || { key: k, kind: s.kind, n: 0 };
+    c.n += 1;
+    counts.set(k, c);
+  }
+  const said = g.steps.find((s) => s.kind === "note" && !isAppNote(s) && s.title !== "steer");
+  const line = said ? stripActionEcho(said.detail || "").split("\n").find((l) => l.trim())?.replace(/[#*`>_]/g, "").trim() : "";
+  const summary = [...counts.values()].map((c) => (c.n > 1 ? `${t(c.key)} ×${c.n}` : t(c.key))).join(" · ");
+  const first = g.steps[0], last = g.steps[g.steps.length - 1];
+  const ms = last.ts && (first.t0 || first.ts) ? Math.max(0, (last.ts - (first.t0 || first.ts)) * 1000 + (last.ms || 0)) : 0;
+  return {
+    title: line || summary || t(g.steps.some((s) => s.status === "running") ? "thinking" : "thought"),
+    summary: line ? summary : "", counts: [...counts.values()],
+    running: g.steps.some((s) => s.status === "running"), errors: g.steps.filter((s) => s.status === "error").length, ms,
+  };
+}
+
+const Group = memo(function Group({ g, live, steps }) {
+  const t = useT();
+  const f = groupFacts(t, g);
+  const [open, setOpen] = useState(null);  // null: follows the work (open while the turn runs), then the user's choice
+  const isOpen = open ?? (live && f.running);
+  return (
+    <div className={`trace-group ${isOpen ? "open" : ""}`}>
+      <button type="button" onClick={() => setOpen(!isOpen)} aria-expanded={isOpen}
+        className="flex w-full items-center gap-2.5 px-3 py-2 text-start hover:bg-hover/70">
+        <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-lg ${f.running ? "bg-accent-soft text-accent" : f.errors ? "bg-danger/10 text-danger" : "bg-ok/10 text-ok"}`}>
+          {f.running ? <Loader2 size={13} className="animate-spin" /> : f.errors ? <AlertTriangle size={13} /> : <Check size={13} />}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className={`block truncate text-[13.5px] font-medium ${f.running ? "shimmer" : "text-fg/90"}`}>{f.title}</span>
+          {f.summary && <span className="block truncate text-[12px] text-subtle">{f.summary}</span>}
+        </span>
+        <span className="hidden shrink-0 items-center gap-1 sm:flex">
+          {f.counts.slice(0, 4).map((c) => {
+            const [Icon] = KIND[c.kind] || [AlertTriangle];
+            return (
+              <span key={c.key} title={t(c.key)} className="inline-flex items-center gap-0.5 rounded-md bg-hover px-1.5 py-0.5 text-[11px] tabular-nums text-muted">
+                <Icon size={11} />{c.n > 1 ? c.n : ""}
+              </span>
+            );
+          })}
+        </span>
+        {f.errors > 0 && <span className="shrink-0 rounded-md bg-danger/10 px-1.5 py-0.5 text-[11px] font-medium text-danger">{f.errors}</span>}
+        {f.ms >= 1000 && !f.running && <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-subtle">{fmtDur(t, f.ms)}</span>}
+        {isOpen ? <ChevronDown size={14} className="shrink-0 text-subtle" /> : <ChevronRight size={14} className="shrink-0 text-subtle" />}
+      </button>
+      {isOpen && (
+        <div className="fade-in border-t border-line/70 px-2 py-1.5">
+          {g.steps.map((s) => <Step key={s.id} step={s} bar={barAt(steps, s)} />)}
+        </div>
+      )}
+    </div>
+  );
+});
+
 // How much of the task's token budget is used (Sorun 37), once it matters (from 10%).
 function BudgetMeter({ budget }) {
   const t = useT();
@@ -542,7 +664,10 @@ function ActivityTrace({ steps: given, live, timing, started, tps, tpsAt, tpsHol
   // not lay out and re-render every step on each live update.
   const shown = open && !all && steps.length > STEP_WINDOW ? steps.slice(-STEP_WINDOW) : steps;
   const errors = steps.filter((s) => s.status === "error").length;
-  const current = live ? [...steps].reverse().find((s) => s.status === "running") || steps[steps.length - 1] : null;
+  // The closed list still shows one step (2026-12-21, the user: "the last step shows while it works and when it is
+  // over"): while it works the step at work, once over the last piece of work (the final note is the answer itself).
+  const current = live ? [...steps].reverse().find((s) => s.status === "running") || steps[steps.length - 1]
+    : [...steps].reverse().find((s) => !TALK.has(s.kind)) || steps[steps.length - 1];
   const shots = shotsOf(steps);
   return (
     <div className="mb-2">
@@ -559,13 +684,17 @@ function ActivityTrace({ steps: given, live, timing, started, tps, tpsAt, tpsHol
       <TraceExport steps={steps} timing={timing} model={model} />
       {open && timing?.total_ms != null && <TimingRow timing={timing} />}
       {(open || current) && (
-        <div className="ms-2 mt-1 border-s border-line ps-2">
+        <div className={open ? "mt-1.5" : "ms-2 mt-1 border-s border-line ps-2"}>
           {open && shown.length < steps.length && (
             <button onClick={() => setAll(true)} className="mb-1 rounded-lg px-1.5 py-0.5 text-[12px] text-accent hover:bg-hover">
               {t("steps_earlier", { n: steps.length - shown.length })}
             </button>
           )}
-          {open ? shown.map((s) => <Step key={s.id} step={s} bar={barAt(shown, s)} />) : <Step key={current.id} step={current} />}
+          {open ? (
+            <div className="trace-groups divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel/40">
+              {groupsOf(shown).map((g) => <Group key={g.id} g={g} live={live} steps={shown} />)}
+            </div>
+          ) : <Step key={current.id} step={current} />}
         </div>
       )}
       {shots.length > 0 && <ShotStrip shots={shots} />}
