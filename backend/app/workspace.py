@@ -13,7 +13,8 @@ from .config import WORKSPACE_DIR
 from .sessions import CHAT_DIR, SESSION
 from .errors import AppError
 
-IGNORED = {".git", "node_modules", ".venv", "__pycache__", ".aiiq", SESSION, "dist", "vendor"}
+IGNORED = {".git", "node_modules", ".venv", "__pycache__", ".aiiq", SESSION, "dist", "vendor", ".pytest_cache", ".mypy_cache",
+           ".ruff_cache"}
 # Projects created without choosing a folder live next to the chats.
 PROJECTS_DIR = CHAT_DIR / "projects"
 
@@ -330,7 +331,7 @@ def output_files(root: Path) -> dict[str, float]:
 
 
 def files_since(root: Path, exts: tuple[str, ...], since: float, names: set[str] | None = None) -> list[str]:
-    """Files with one of `exts` (or, with `names`, of those base names) written at/after `since` (bounded walk).
+    """Files with one of `exts` (() = any file; or, with `names`, of those base names) written at/after `since` (bounded walk).
     The proof a task really produced the PDF/Excel/... it was asked for."""
     found: list[str] = []
     seen = 0
@@ -351,7 +352,7 @@ def files_since(root: Path, exts: tuple[str, ...], since: float, names: set[str]
             try:
                 if p.is_dir():
                     walk(p, depth + 1, hidden)
-                elif (p.name.lower() in low if low else p.suffix.lower() in exts) and p.stat().st_mtime >= since:
+                elif (p.name.lower() in low if low else not exts or p.suffix.lower() in exts) and p.stat().st_mtime >= since:
                     found.append(p.relative_to(root).as_posix())
             except OSError:
                 continue

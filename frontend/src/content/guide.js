@@ -33,7 +33,10 @@ const tr = {
 ` },
       { id: "providers", title: "Sağlayıcı ekleme", summary: "Yerel ve bulut model kaynakları, anahtarlar, Test.", md: `
 ## Yerel modeller
-- **Ollama** ve **LM Studio** anahtar istemez; uygulama açıkken modeller otomatik listelenir.
+- **Ollama** ve **LM Studio** anahtar istemez; uygulama açıkken modeller otomatik listelenir. Sağlayıcının anahtarı sunucuyu da yönetir: açınca Ollama ve LM Studio başlar, kapatınca modeller RAM'den çıkar ve sunucu kapanır. Colibri ve llama.cpp, model seçilince başlar.
+- **Ortak model havuzu** (Sağlayıcılar, yerel modellerin altında): bir modeli hangi program indirmiş olursa olsun diğerleri de kullanır; dosya kopyalanmaz.
+- **Colibri**'de model olarak bir Colibri klasörü ya da diskinizdeki bir \`.gguf\` dosyası verilir; dosya kopyalanmadan okunur.
+- LM Studio anlamsız metin üretiyorsa ekran kartınız Vulkan motoruyla uyuşmuyor olabilir: LM Studio'da **Runtime** bölümünden CPU motorunu seçin.
 - **Sağlayıcı ekle > Hazır yerel sağlayıcı**: Ollama, LM Studio ya da Colibri seçilince kimlik, adres ve yerel ayarlar kendiliğinden dolar. Zaten ekli olanı yeniden seçerseniz ikinci bir örnek olarak eklenir (ör. \`ollama-2\`); başka bir portta çalışıyorsa adresi değiştirin. Colibri yalnızca bir kez eklenebilir.
 - Var olan bir kimlikle kayıt yapılamaz: uygulama uyarır, eski sağlayıcının üzerine yazılmaz.
 - Yerel bir modele geçildiğinde diğer yerel modeller bellekten boşaltılır.
@@ -43,12 +46,12 @@ const tr = {
 - Çalışırken boş bellek azalırsa sırayla: uygulamanın kendi önbellekleri boşaltılır, kullanılmayan modeller bellekten çıkarılır, sonra çalışan modelin bağlam penceresi küçültülür (ör. 16K → 8K).
 - **Çalışan model kapatılmaz** ve sohbet hafızası silinmez: mesajlar, özet ve görev ilerlemesi uygulamada tutulur; görev küçük pencerede kaldığı yerden sürer.
 - Ekran kartı olan bilgisayarlarda VRAM de izlenir (NVIDIA, AMD, Intel; Windows ve Linux). Eşikler bilgisayarın toplam belleğine göre kendiliğinden ayarlanır.
-- Ayarlar > Güvenlik > "Yerel model belleği" bölümünden korumayı kapatabilir ya da "acil durumda modeli çıkar" seçeneğini açabilirsiniz (varsayılan kapalı).
+- Ayarlar > Sağlayıcılar > "Bellek koruması" bölümünden korumayı kapatabilir ya da "acil durumda modeli çıkar" seçeneğini açabilirsiniz (varsayılan kapalı).
 
 ## İlk istem boyutu
 - Yavaş modeller (CPU'da yerel modeller, yoğun ücretsiz bulut modelleri) görevin ilk isteğindeki kuralları ve araç tanımlarını okurken bekletir. **Yalın istem** aynı bilgiyi yaklaşık yarı token ile verir: kısa kurallar, tek paragraflık yetenek dizini, kısa araç tanımları.
 - Model yeteneklerini bu dizinden bilir; gereken araç grubunu \`need_tools\`, beceriyi \`use_skill\` ile kendisi açar. Bir sohbette açılan gruplar o sohbetin sonraki görevlerinde açık kalır.
-- Ayarlar > Güvenlik > "İlk istem boyutu": Otomatik (yerel, küçük pencereli ve yavaş ölçülen modellerde yalın), Yalın ya da Tam.
+- Ayarlar > Ajan ve güvenlik > "İlk istem boyutu": Otomatik (yerel, küçük pencereli ve yavaş ölçülen modellerde yalın), Yalın ya da Tam.
 
 ## Bulut API'leri
 1. **Ayarlar > Sağlayıcılar**'ı açın, sağlayıcıyı etkinleştirin.
@@ -77,7 +80,7 @@ const tr = {
 - **Resimden video** sohbetin çalışma klasöründeki resimleri ve mesaja eklenenleri gösterir; yeni resim de yüklenebilir.
 
 ## Sesler (yerel ve çevrimiçi)
-- **Ayarlar > Sesler**: her dil için varsayılan ses, ton (hız, perde, duygu, cümle arası duraklama), stüdyo işlemesi ve motor sırası. Sesli yanıtlar, yazıyı sese çevirme, video seslendirme ve Video Stüdyo aynı ayarları kullanır.
+- **Ayarlar > Sesler** altı sekmedir: **Varsayılan ses** (dili seçin, **Değiştir** ile sesi; altında hız ve duygu, perde ve stüdyo **Gelişmiş**'te), **Yerel sesler**, **Bulut sesleri**, **Kendi sesim** (klonlama), **Yedek sırası** (ses konuşamazsa sıradaki) ve **Duygu rehberi**. Dil bütün sekmelerde aynıdır. Sesli yanıtlar, yazıyı sese çevirme, video seslendirme ve Video Stüdyo aynı sesi kullanır.
 - **Yerel motorlar (internetsiz):** Piper (hızlı, 50+ dil; Türkçe: Fettah kadın, Eren / Dfki / Fahrettin erkek), Kokoro (çok doğal İngilizce + 5 dil), Chatterbox (en doğal ve duygulu, 23 dil, kendi sesiniz; ayrı ortama kurulur, ~4 GB, işlemcide yavaş). Microsoft'un çevrimiçi sesleri yedektir.
 - Sesler ilk dinlemede ya da seçildiğinde indirilir (data/tts). Cinsiyet bilgisi olmayan seslerin kadın/erkek etiketi, sesin perdesi ölçülerek otomatik belirlenir.
 - **Stüdyo:** Doğal, Podcast, Yayın (-23 LUFS), Video (-14 LUFS), Sıcak anlatım veya Ham. EQ, de-esser, sıkıştırma ve ses düzeyi standardı tek geçişte uygulanır; isteğe bağlı oda yankısı.
@@ -196,7 +199,7 @@ Bir komut hata verirse **hata ayıklayıcı** rolü kendiliğinden devreye girer
 | make_doc | Word/Excel/PDF/PPT üretimi |
 | todo | Canlı yapılacaklar listesi |
 | ask_model / team | Başka modele sorma, ajan takımı (bkz. *Çoklu model ve takımlar*) |
-| remember | Kalıcı kural kaydetme |
+| remember | Belleğe kalıcı not kaydetme, güncelleme, silme |
 | mcp | Bağlı MCP sunucularının araçları |
 ` },
       { id: "review", title: "Değişiklik inceleme kartı", summary: "Bir turun klasörde bıraktığı tüm farklar.", md: `
@@ -344,8 +347,8 @@ Alt kısımda ortak **görev listesi** ve üyeler arası **mesajlar** görünür
 
 **Örnek:** *"Takım kur: biri Flask API'yi (api/app.py), biri HTML arayüzü (web/index.html), biri README'yi yazsın."*
 ` },
-      { id: "factory", title: "Uygulama fabrikası (App Factory)", summary: "Tek komutla çalışan, test edilmiş, paketlenmiş uygulama: 8 aşama.", md: `
-Mesaj kutusundaki **+** menüsünden **Uygulama fabrikası**'nı seçip isteği yazın (ör. *PHP ve MySQL tabanlı, Türkçe ve İngilizce destekleyen bir emlak ilan platformu oluştur*). Görev, sekiz sabit aşamalı bir **fabrika panosu** ile başlar; her aşama sırayla gerçekten yapılır:
+      { id: "factory", title: "Web Fabrikası", summary: "Tek komutla çalışan, test edilmiş, paketlenmiş web sitesi / web uygulaması: 8 aşama.", md: `
+Mesaj kutusundaki **+** menüsünden **Web Fabrikası**'nı seçip isteği yazın (ör. *PHP ve MySQL tabanlı, Türkçe ve İngilizce destekleyen bir emlak ilan platformu oluştur*). Görev, sekiz sabit aşamalı bir **fabrika panosu** ile başlar; her aşama sırayla gerçekten yapılır:
 1. **Sistem mimarı:** yığın, klasör yapısı, veri modeli; \`docs/ARCHITECTURE.md\`.
 2. **Backend ajanı:** sunucu kodu / API, doğrulama, hazırlanmış sorgular, istenen her dil.
 3. **Frontend ajanı:** her sayfa çalışır ve mobil uyumlu.
@@ -356,6 +359,19 @@ Mesaj kutusundaki **+** menüsünden **Uygulama fabrikası**'nı seçip isteği 
 8. **Yayın ajanı:** README, örnek ayar dosyası, SQL ve \`dist/<ad>-<sürüm>.zip\` paketi.
 
 Panonun altındaki düğmeler: **Canlı önizleme** (çalışan site), **Sunucu logları** (Süreçler paneli), **Veritabanı** (phpMyAdmin ya da SQL dosyası), **Proje paketi** (zip). Çok modelli havuz varsa model bir aşamanın bağımsız parçalarını \`team\` ile paralel yaptırabilir.
+` },
+      { id: "app-factory", title: "Uygulama Fabrikası (Android / iPhone)", summary: "Tek komutla telefonda çalışan uygulama ve APK: 8 aşama.", md: `
+Mesaj kutusundaki **+** menüsünden **Uygulama Fabrikası**'nı seçip isteği yazın (ör. *Android ve iPhone için, internetsiz de çalışan bir harcama takip uygulaması yap*). Sekiz aşama sırayla yapılır:
+1. **Uygulama mimarı:** platform ve çatı seçimi (ikisi birden: Flutter ya da Expo, yalnız Android: Kotlin), ekranlar, veri modeli; \`docs/PLAN.md\`.
+2. **Tasarım ajanı:** tema (açık / koyu), gezinme, uygulama adı ve simgesi, istenen diller.
+3. **Özellik ajanı:** her ekran gerçek içerikle çalışır; boş, yükleniyor ve hata durumları vardır.
+4. **Veri ajanı:** cihazda saklama; uygulama kapanınca veri kaybolmaz.
+5. **Derleme ajanı:** kod denetimi, testler ve Android APK.
+6. **Test ajanı:** uygulama emülatöre kurulur, ana akışlar denenir, ekran görüntüleri alınır.
+7. **İnceleme ajanı:** izinler, gizlilik, erişilebilirlik; \`docs/REVIEW.md\`.
+8. **Yayın ajanı:** \`dist/\` içinde APK / AAB, iPhone projesi ve README.
+
+Panonun altındaki düğmeler: **Cihazda çalıştır** (APK'yı emülatöre kurar ve açar), **Süreçler**, **Ekran görüntüleri**, **Uygulama dosyası**. iPhone derlemesi yalnız Mac'te yapılabilir; başka bilgisayarda proje derlemeye hazır teslim edilir.
 ` },
       { id: "pipeline", title: "Aşamalı takım (sıralı iş akışı)", summary: "1. takımın çıktısını 2. takımın kullandığı zincirler.", md: `
 Bazı işler birbirine bağlıdır: 2. takım 1. takımın çıktısına ihtiyaç duyar. Bunun için üyelere **aşama** (\`stage\`) verilir.
@@ -471,10 +487,31 @@ Ana model başka bir model olsa da Codex ve Claude Code iş alabilir: \`external
 - Uzun görevlerde önce eski dosya içerikleri kırpılır, gerekirse adımlar özetlenir.
 - Özetin sonuna **yapılmış araç çağrılarının kesin listesi** eklenir; model aynı adımları tekrarlamaz ve yapmadığı bir şeyi yaptım demez.
 ` },
-      { id: "memory", title: "Proje hafızası ve kurallar", summary: "AIIQ.md, genel kurallar, bunu hatırla.", md: `
-- **Proje kuralları** (proje menüsü ya da **Ortam paneli > Talimatlar**) proje kökünde \`AIIQ.md\` dosyasına yazılır ve o projedeki her sohbete eklenir.
-- **Ayarlar > Genel > Genel kurallar** tüm sohbetlere eklenir.
-- Sohbette **"bunu hatırla"** dediğinizde model kuralı kendisi kaydeder.
+      { id: "memory", title: "Bellek ve kurallar", summary: "Otomatik notlar, projenin ortak belleği, içe aktarma, AIIQ.md.", md: `
+Model her sohbette öğrendiği kalıcı bilgileri kendisi saklar; "bunu hatırla" demeniz gerekmez.
+- **Yeri:** projesiz sohbetin belleği yalnızca o sohbete aittir (\`chat/<sohbet>/.session/memory/\`). Bir projenin belleğini projedeki bütün sohbetler paylaşır (\`data/memory/projects/\`). Bir sohbetin ya da projenin belleği başka yerde görünmez; her sohbette geçerli olmasını istediğiniz kuralları **Ayarlar > Genel > Genel kurallar**'a yazın.
+- **Ne saklanır:** sizin hakkınızda bilgiler ve tercihleriniz, düzeltmeleriniz ve nedenleri, proje kararları, adresler. Dosyalarda zaten görünen şeyler, yapılan adımlar, şifre ve anahtarlar saklanmaz.
+- **Nasıl:** her not ayrı bir \`.md\` dosyasıdır; \`MEMORY.md\` **not listesidir** ve her görevin başında okunur. Sığmayan notların yalnızca satırı gider, model gerekeni \`recall\` ile açar. Bir karar başka sohbette değişirse projedeki eski sohbet yeni kararı kullanır.
+- **Görev bitince:** cevabın altında ne kaydedildiğini gösteren bir kart çıkar; notu orada silebilirsiniz.
+- **Token:** hangi mesajın saklanacak bilgi içerebileceğini, ilgili notları ve kopyaları uygulama kendisi belirler; model yalnızca küçük bir çağrı yapar, arka arkaya gelen mesajlar tek çağrıda işlenir. Bulutta havuzdaki hafif model kullanılır. Yerel modelde hiçbir şey bilgisayarınızdan çıkmaz: aynı model, siz ara verince son isteğin devamında çalışır ve yeni mesajınızda hemen durur.
+- **Ekip:** ekip üyeleri, havuz modelleri, Codex, Claude Code ve Antigravity aynı belleği okur; üyelerin notları görev sonunda birleştirilip bir kez yazılır. MCP ile bağlanan programların kendi belleği vardır (**Ayarlar > MCP > Başka programlar**).
+- **İçe aktar:** **Ortam > Bellek > İçe aktar**, bu bilgisayardaki Claude Code, Codex, Gemini CLI, Cursor, Windsurf, Copilot, Cline ve diğer ajanların \`.md\` hafıza ve kural dosyalarını bulur; kendi \`.md\` dosyalarınızı da ekleyebilirsiniz. Notları önce görür, istediklerinizi seçersiniz. Öteki programların dosyaları değişmez, şifre ve anahtarlar gizlenir.
+- **Defter ile farkı:** defter uygulamanın o sohbette gerçekten yapılanları (dosyalar, komutlar, hatalar) yazdığı kayıttır; bellek sonraki sohbetlerde de gereken bilgidir.
+- **Proje kuralları** (proje menüsü ya da **Ortam paneli > Talimatlar**) proje kökünde \`AIIQ.md\` dosyasındadır; **Ayarlar > Genel > Genel kurallar** her sohbete eklenir.
+` },
+      { id: "places", title: "Komutların çalıştığı yer (WSL, SSH, Codespaces)", summary: "Bu bilgisayar, Ubuntu (WSL), uzak makine, GitHub Codespaces ve Dev Tunnel arasında seçim.", md: `
+Modellerin komutları varsayılan olarak bu bilgisayarda çalışır. Yer düğmesiyle başka bir yer seçebilirsiniz: yeni sohbette başlığın altında, süren sohbette mesaj kutusunun altında durur. Projede seçilen yer projenin bütün sohbetleri için, projesiz sohbette seçilen yer yalnızca o sohbet için geçerlidir.
+- **Bu bilgisayar:** Windows, macOS ya da Linux'un kendisi.
+- **WSL:** kurulu Linux dağıtımlarınız (ör. Ubuntu-24.04) açık ya da kapalı durumuyla listelenir; kapalı olan seçilince açılır. Aynı dosyaların üzerinde çalışır.
+- **SSH ile bağlan:** \`kullanıcı@sunucu\`, \`~/.ssh/config\` içindeki bir ad ya da bütün \`ssh\` komutu yazılır. SSH anahtarınız varsa o kullanılır. Yoksa **İlk giriş** penceresi açılır: oradaki şifrenizi bir kez yazarsınız, uygulama makineye bir anahtar ekler, şifre saklanmaz ve bir daha sorulmaz. Şifreyle girişi kapalı sunucular için aynı pencerede anahtar dosyası seçme ve anahtarı elle ekleme seçenekleri vardır. İlk bağlantıda makinenin anahtarı gösterilir ve onayınız istenir; anahtar sonradan değişirse bağlantı durur.
+- **GitHub Codespaces:** hesabınızdaki codespace'ler listelenir (\`gh\` programı gerekir; giriş ve izin aynı pencereden, GitHub sayfasına yazılan bir kodla verilir). Pencereden bağlanır, durdurur, siler ya da deponuz için yenisini oluşturursunuz. Açık codespace GitHub kotanızı kullanır; buradan oluşturulan 30 dakika boş kalınca kapanır, uygulama kendiliğinden oluşturmaz.
+- **Dev Tunnel:** adresi olmayan başka bir Linux, macOS ya da Windows bilgisayara (ör. evdeki) bağlanır; adresi olan sunucu için SSH yeterlidir. Pencerede bu bilgisayarda giriş yapılır ve **Satırı hazırla** denir: uygulama tüneli açar, öbür bilgisayar için 24 saat geçerli tek bir satır verir. Satır **öbür bilgisayarda** çalıştırılır (Windows'ta yönetici olarak açılmış PowerShell'de); orada giriş gerekmez, satır kullanıcı adını da yazar. Tünel açılınca listede kendiliğinden görünür.
+- **Uzak Windows:** SSH ya da Dev Tunnel ile bağlanılan makine Windows ise (OpenSSH Sunucusu açık olmalı) komutlar orada PowerShell'de çalışır; dosyalar, sunucular ve klasör seçimi Linux'taki gibidir. Kullanıcı adında boşluk olabilir (ör. \`Ayşe Yılmaz@sunucu\`).
+- **Bağlanınca** oradaki klasörler ve dosyalar gösterilir. Var olan bir projenin klasörünü seçin, **Yeni klasör** ile yenisini oluşturun ya da yeni iş için klasörü uygulamaya bırakın; siz seçmeden hiçbir dosya taşınmaz.
+- **Dosyalar:** uzak yerde sohbetin klasörü oradaki bir klasörle eşit tutulur. Değişen dosyalar her komuttan önce gider, sonra değişenler geri gelir. \`.git\`, \`node_modules\` ve sanal ortamlar taşınmaz. Oradaki klasörü menüden kendiniz de seçebilirsiniz.
+- **Sunucular:** orada başlatılan bir web sunucusu bu bilgisayarda \`http://localhost:PORT\` adresinde açılır; durdurunca orada da kapanır.
+- **Bütün modeller bilir:** bulut ve yerel modeller, ekip üyeleri, Codex ve Claude Code komutlarını seçtiğiniz yerde çalıştırır. "Bu makine" diye sorulan bilgi (ad, çekirdek, disk) o yerin bilgisidir; kendi bilgisayarınızı ayrıca sorabilirsiniz. MCP ile bağlanan programların yeri ayrı seçilir: **Ayarlar > MCP > Başka programlar**.
+- Yere ulaşılamazsa komut başka yerde çalıştırılmaz; nedeni söylenir. Yeri yalnızca siz değiştirebilirsiniz.
 ` },
       { id: "remote", title: "Uzaktan kontrol (telefondan)", summary: "QR ile eşleştirme, yerel ağ ya da tünel, onay modu, bildirimler.", md: `
 Bilgisayar açık kaldıkça uygulamayı telefondan kullanabilirsiniz: görev verin, ilerlemeyi izleyin, adımları onaylayın.
@@ -482,7 +519,7 @@ Bilgisayar açık kaldıkça uygulamayı telefondan kullanabilirsiniz: görev ve
 - **Telefon eşleştir:** QR kodu telefonun kamerasıyla okutun ya da bağlantıyı açıp 8 karakterlik kodu yazın. Kod 10 dakika geçerli ve tek kullanımlıktır. Eşleşen her cihaz listede görünür; çöp kutusuyla erişimi hemen kaldırılır. Eşleşmemiş bir cihaz hiçbir veriye ulaşamaz.
 - **Güvenlik:** telefondan gönderilen görevler varsayılan olarak **Onay iste** modunda çalışır. Uzaktan kontrol ayarları yalnızca bilgisayarda değiştirilir. **Bilgisayarı uyanık tut** açıkken Windows uykuya geçmez.
 - **Ev dışından (Cloudflare tüneli):** ücretsiz, hesap gerektirmeyen bir https adresi verir; mobil veriyle de bağlanılır. \`cloudflared\` yoksa aynı yerden kurulur. Adres her açılışta değişir: yeniden eşleştirmek gerekebilir.
-- **Bildirimler:** sayfa arka plandayken görev bitince ya da onay beklerken bildirim gelir. Tarayıcılar bunu yalnızca https'te (tünel) ya da bilgisayarın kendisinde izin verir.
+- **Bildirimler:** yalnızca **Ayarlar > Bildirimler**'de açık olan kanallardan gelir; hepsi kapalıysa hiçbir yerden gelmez. Hangi olayların bildirileceğini de oradan seçersiniz. Sohbet ve onay bildirimleri uygulama ekranda değilken gelir. Tarayıcı bildirimi yalnızca https'te (tünel) ya da bilgisayarın kendisinde açılabilir.
 ` },
       { id: "environment", title: "Ortam paneli", summary: "Çalışma alanı, klasörler, talimatlar, bellek, uzaktan kontrol, bağlam ve çıktılar; Claude'daki gibi.", md: `
 Üst çubuktaki **panel düğmesi** sohbetin yanına **Ortam** panelini açar; açık/kapalı durumu ve açık bölümler hatırlanır. Geniş ekranda sohbetin yanında sütundur (başlıktaki düğmeyle **sola ya da sağa** taşınır), tablette sohbetin üstüne açılan çekmece, telefonda alt sayfadır; açılan her pencere telefonda tam ekrandır.
@@ -490,9 +527,9 @@ Bilgisayar açık kaldıkça uygulamayı telefondan kullanabilirsiniz: görev ve
 - **Eklenen klasörler** panelde ana klasörün altında görünür, gezginde açılır ya da çıkarılır; model onları istemde görür ve araçlar ana klasör gibi okuyup yazabilir.
 - **Klasör:** sohbetin çalıştığı klasör; menüsünde **Gezginde göster**, **Yolu kopyala**, **Dosyalar**, **Terminalde aç**.
 - **Talimatlar:** klasörün \`AIIQ.md\` dosyası (projesiz sohbette de); model her görevin başında okur. **Yapay zekâ ile taslak** klasörü okuyup bir taslak yazar. **Kişisel talimatlar** her sohbette geçerli genel kurallardır.
-- **Bellek:** modelin ve sizin kaydettiğiniz notlar (\`data/memory/\`): başlık, açıklama, tür (Kullanıcı / Geri bildirim / Proje / Kaynak), kapsam ve tarih. **Her sohbetin ve projenin kendi belleği vardır:** notlar **Bu sohbetin belleği / Projenin belleği / Tüm sohbetler için** diye gruplanır; yeni not varsayılan olarak bu sohbete (ya da projesine) kaydedilir, yalnızca tercihler ve geri bildirimler tüm sohbetlerde geçerlidir. Not açılır, düzenlenir, silinir; **Yeni not** ile siz eklersiniz. Model öğrendiği kalıcı bilgileri ve önemli olayları kendisi kaydeder; uygulama da site, veritabanı, sunucu, plan ve biten adımları **görev sürerken** Sohbet / Proje geçmişi notuna yazar. Ayrıca her turda modele diskten okunan bir çalışma belleği gider (dosyalar, ilişkileri, eksik dosya / tablo / çeviri anahtarları). **Otomatik bellek** kapalıyken yalnızca sizin notlarınız kullanılır.
+- **Bellek:** bu sohbetin ya da projenin notları (başlık, tür, kimin yazdığı, tarih) ve **not listesi** (\`MEMORY.md\`). Notu açın, düzenleyin, silin; **Yeni not** ile ekleyin, **İçe aktar** ile Claude Code, Codex ve diğer ajanların notlarını alın. Uygulama ayrıca site, veritabanı, sunucu ve biten görevleri geçmiş notuna yazar. **Otomatik bellek** kapalıyken yalnızca sizin notlarınız kullanılır.
 - **Uzaktan kontrol:** telefondan kullanımı tek dokunuşla açar / kapatır.
-- **Tur bitince bildir:** yalnızca bu sohbet için; açıkken her yanıt bittiğinde işletim sisteminin kendi bildirimi gelir (Windows 10/11, macOS, Linux). Uzaktan moddaki telefonda zili bir kez açın: telefon push bildirimine abone olur ve uygulama kapalıyken de bildirim alır (https tüneli gerekir).
+- **Tur bitince bildir:** yalnızca bu sohbet için; açıkken her yanıt bittiğinde, Ayarlar > Bildirimler'de açık olan kanallardan bildirim gelir. Zilin altında o kanalların adı yazar. Telefonun, uygulama kapalıyken de bildirim alması için telefonda Ayarlar > Bildirimler > **Telefon ve tarayıcı bildirimi**'ni açın (https tüneli gerekir).
 - **Ortam değişkenleri** (Ortamı düzenle içinde): \`DATABASE_URL\`, API anahtarları gibi değerler \`run\`, \`start\` ve \`wsl_env run\` komutlarına verilir; \`data/\` içinde saklanır, adında KEY, TOKEN, SECRET, PASS geçenler geri gösterilmez.
 - **Sunucular:** görevlerin başlattığı sunucular ve WSL PHP siteleri \`localhost:port\` adresleriyle; adrese tıklayınca sayfa uygulama içi tarayıcıda açılır (çerçeveye izin vermeyen PHP sayfaları da), kare düğme durdurur; durdurulan site kaydını, portunu, dosyalarını ve veritabanını korur, ▶ ile yeniden başlar. Yeni sunucular ve yazılan dosyalar panele anında gelir. Sunucular görev bitince de açık kalır; WSL siteleri uygulama yeniden başlasa bile saniyeler içinde geri gelir. **Arka plan görevleri:** bu sohbetin çalışan komutları (süre, Durdur), biten ve başarısız sayısı; satır süreç panelini açar.
 - **Bağlam:** her kategorinin payı, boş alan, **sıkıştırma eşiği** ve **Şimdi sıkıştır**. **Çıktılar:** bu sohbette yazılan dosyalar.
@@ -524,7 +561,7 @@ Model **web_search** (sonuç listesi), **research** (arar ve en iyi kaynakları 
 ## Arama sırası
 | Sıra | Kaynak | Ne zaman |
 |---|---|---|
-| 1 | **Anahtarlı API'ler**: Google, Yandex, Bing, Brave, Tavily, SearXNG | Ayarlar > Web'de anahtar girildiyse; yeterli sonuç verirse başka motora sorulmaz |
+| 1 | **Anahtarlı API'ler**: Google, Yandex, Bing, Brave, Tavily, SearXNG | Ayarlar > Web ve medya'da anahtar girildiyse; yeterli sonuç verirse başka motora sorulmaz |
 | 2 | **ddgs kütüphanesi**: Google, Yahoo, Bing, Yandex, Brave arka uçları paralel | API yoksa veya az sonuç verdiyse; ücretsiz, anahtarsız |
 | 3 | **Wikipedia ve Wikidata** | Her aramada başvuru kaynağı olarak |
 | 4 | **Yerleşik motorlar** (DuckDuckGo, Bing sayfaları) | 2. adımla birlikte |
@@ -543,7 +580,7 @@ Model **web_search** (sonuç listesi), **research** (arar ve en iyi kaynakları 
 - Bot doğrulaması (CAPTCHA vb.) çözülmeye çalışılmaz; model başka kaynağa geçer ve uydurmaz.
 - Güncel bilgi ya da kaynak isteyen bir soruyu model ezberden cevaplarsa (fiyat, haber, hava durumu), cevap bir kez geri çevrilir ve önce araştırma yapması sağlanır.
 
-**Test:** Ayarlar > Web > Aramayı test et her motorun durumunu (çalıştı, sonuç yok, konu dışı, dinleniyor) gösterir.
+**Test:** Ayarlar > Web ve medya > Aramayı test et her motorun durumunu (çalıştı, sonuç yok, konu dışı, dinleniyor) gösterir.
 ` },
       { id: "doc-reading", title: "Belge okuma, OCR ve sayfa numaraları", summary: "PDF, Office, OpenDocument, CSV; taranmış sayfalar.", md: `
 Model belgeleri **read_document** (bilgisayardaki dosyalar) ve **fetch_url** (web'deki belgeler) ile okur; web araştırması da kaynak olarak bulduğu belgeleri okur.
@@ -564,7 +601,7 @@ Model belgeleri **read_document** (bilgisayardaki dosyalar) ve **fetch_url** (we
 - Eski ikili Office biçimleri (.doc, .xls, .ppt) için önce .docx/.xlsx/.pptx ya da PDF olarak kaydetmeniz istenir.
 ` },
       { id: "search-apis", title: "Arama API'lerini kurma", summary: "Google, Yandex, Bing, Brave, Tavily, SearXNG adım adım.", md: `
-Hiçbir anahtar şart değil; ücretsiz katman yeterli değilse aşağıdakilerden birini ekleyin. Anahtarlar **Ayarlar > Web**'e girilir ve yalnızca bilgisayarınızda saklanır.
+Hiçbir anahtar şart değil; ücretsiz katman yeterli değilse aşağıdakilerden birini ekleyin. Anahtarlar **Ayarlar > Web ve medya**'ya girilir ve yalnızca bilgisayarınızda saklanır.
 
 ## Brave Search API
 1. **api-dashboard.search.brave.com** adresinde hesap açın ve bir plan seçin (ücretsiz katman mevcut).
@@ -604,7 +641,7 @@ Model **places** aracıyla bir semt, adres ya da koordinat çevresindeki mekânl
 | Sağlayıcı | Anahtar | Notlar |
 |---|---|---|
 | **OpenStreetMap** (Nominatim + Overpass) | Gerekmez | Her zaman açık; Overpass yoğunsa Nominatim'e geçer |
-| **Google Places API (New)** | Ayarlar > Web > Harita servisleri | Google Cloud'da Places API (New) etkin olmalı |
+| **Google Places API (New)** | Ayarlar > Web ve medya > Harita servisleri | Google Cloud'da Places API (New) etkin olmalı |
 | **Yandex Places API** | Aynı yer | developer.tech.yandex.com'dan alınır; Türkiye'de işletme bilgisi zengindir |
 
 ## Anlık konum
@@ -659,7 +696,7 @@ Model artık **gerçek, görünür bir tarayıcı penceresinde** bir kullanıcı
 
 ## Pencere ve oturum
 - Pencere **kalıcı bir profille** açılır (\`data/browser-profile\`): bir sitede bir kez elle giriş yaparsanız, çerezler bu profilde kalır ve **sonraki görevlerde model sizi zaten giriş yapmış bulur**.
-- Profil yalnızca bu bilgisayarda saklanır, hiçbir yere gönderilmez. **Ayarlar > Web > Tarayıcı ajanı**'ndan pencereyi kapatabilir, görünür/gizli yapabilir veya tüm girişleri tek tıkla unutturabilirsiniz (profili siler).
+- Profil yalnızca bu bilgisayarda saklanır, hiçbir yere gönderilmez. **Ayarlar > Web ve medya > Ajanın tarayıcısı**'ndan pencereyi kapatabilir, görünür/gizli yapabilir veya tüm girişleri tek tıkla unutturabilirsiniz (profili siler).
 - Modelin kendi okuma tarayıcısından (araştırma, fetch_url) tamamen ayrıdır: o hep gizli çalışır ve hiçbir çerez tutmaz.
 
 ## Nasıl "görür"
@@ -713,7 +750,7 @@ Model ekran görüntüsünden tahmin etmez: sayfayı **erişilebilirlik ağacı*
 - **(+) > Oluştur > AI klip** ya da "şu sahneden video üret" deyin: model \`generate_video\` aracını kullanır.
 - **Yazıdan video:** önce açıklamadan ilk kare üretilir (anahtarlı görsel servisleri, yoksa ücretsiz FLUX), sonra Wan 2.2 ile gerçek hareket eklenir. **Resimden video:** \`image=\` ile verilen fotoğraf canlandırılır.
 - Klip 1,5-5 sn; daha uzun bir film için birkaç klip Video Stüdyosunda müzik, ses ve yazıyla birleştirilir.
-- **Ayarlar > Web araştırması > AI video motorları:** Wan 2.2 ve AnimateLCM-SVD'nin canlı durumu (çalışıyor / uykuda). Kurulum ve ücret yok.
+- **Ayarlar > Web ve medya > Görsel ve video:** Wan 2.2 ve AnimateLCM-SVD'nin canlı durumu (çalışıyor / uykuda). Kurulum ve ücret yok.
 - **Kota:** anahtarsız paylaşılan ücretsiz kota kullanılır; **Görsel üretimi > Hugging Face** kartına ücretsiz bir anahtar girerseniz kendi günlük kotanız kullanılır.
 ` },
       { id: "voices", title: "Ses kütüphanesi, yazıdan ses, sesten yazı", summary: "400+ doğal ses, arama, dinleme, MP3 ve SRT.", md: `
@@ -729,7 +766,7 @@ Model ekran görüntüsünden tahmin etmez: sayfayı **erişilebilirlik ağacı*
 5. **PNG indir (saydam)** ya da **Sohbet klasörüne kaydet** (\`logos/\`). Kayıtlı logo Video Stüdyosunda logo katmanı olur.
 ` },
       { id: "image-services", title: "Görsel üretim ve stok fotoğraf servisleri", summary: "Anahtarlar, kota, otomatik geçiş, ücretsiz yedek.", md: `
-**Ayarlar > Web araştırması:**
+**Ayarlar > Web ve medya:**
 - **Görsel üretimi:** Google Gemini, Cloudflare (FLUX), Hugging Face, Together, OpenAI, Stability. Kartı açın, anahtarı kaydedin, **Test** edin; anahtarlı servisler sırayla denenir.
 - Bir servisin kotası / hız sınırı dolarsa sıfırlanana kadar atlanır, sıradaki kullanılır; hepsi kapalıysa ücretsiz **Pollinations (FLUX)** devreye girer (sistem servisleri yeşil görünür, test gerekmez).
 - **Stok fotoğraf:** Pexels, Pixabay, Unsplash (anahtarla), sonra Openverse ve Wikimedia Commons. Adım satırında fotoğrafın hangi sağlayıcıdan geldiği yazar; sayfalara yazar/lisans satırı eklenir.
@@ -769,8 +806,8 @@ Bir iş akışı, uygulamanın araçlarını (web araması, resim üretimi, sesl
       { id: "workflow-schedule", title: "Zamanlanmış çalıştırma ve izinler", summary: "Açık/Kapalı, kaçan çalıştırmalar, uyku modu, onay gereken adımlar.", md: `
 - Zamanlı bir akış yalnızca **Açık** iken ve uygulama çalışırken kendiliğinden çalışır. Listede bir sonraki çalıştırma saati görünür.
 - **Kaçan çalıştırmayı yap:** planlanan saatte uygulama kapalıysa açıldığında bir kez çalışır; kapalıysa o çalıştırma atlanır.
-- **Bilgisayarı açık tut** (Ayarlar > Bildirimler): zamanlı bir akış açıkken ya da bir çalıştırma sürerken bilgisayar uyku moduna geçmez (Windows, Linux, macOS); ekran yine kapanabilir. Seçenekler: *Kapalı*, *İş çalışırken*, *Zamanlanmış otomasyon açıkken*.
-- **Bildirim kanalları** (Ayarlar > Bildirimler): bilgisayarın kendi bildirimleri (Windows 10/11, Linux, macOS), uygulama sekmesi kapalıyken de gelen **push** bildirimleri (bu bilgisayar ve uzaktan modda eşlenen telefonlar), **Discord**, **Telegram** ve **SMS** (Netgsm, İleti Merkezi, Verimor, Mutlucell, Twilio, Vonage, Plivo, MessageBird, Infobip, Sinch, Telnyx, ClickSend). Her kanalın **Dene** düğmesi vardır; bir Bildirim adımı kendi kanallarını da seçebilir.
+- **Bilgisayarı açık tut** (Ayarlar > Bildirimler): zamanlı bir akış açıkken ya da bir çalıştırma sürerken bilgisayar uyku moduna geçmez (Windows, Linux, macOS); ekran yine kapanabilir. Seçenekler: *Kapalı*, *Otomasyon çalışırken*, *Zamanlanmış otomasyon varken*.
+- **Bildirim kanalları** (Ayarlar > Bildirimler): bilgisayarın kendi bildirimleri (Windows 10/11, Linux, macOS), uygulama sekmesi kapalıyken de gelen **push** bildirimleri (bu bilgisayar ve uzaktan modda eşlenen telefonlar), **Discord**, **Telegram** ve **SMS** (Netgsm, İleti Merkezi, Verimor, Mutlucell, Twilio, Vonage, Plivo, MessageBird, Infobip, Sinch, Telnyx, ClickSend). Her kanalın **Dene** düğmesi vardır; bir Bildirim adımı açık kanallar arasından kendi seçimini de yapabilir. Kapalı bir kanala hiçbir şey gönderilmez.
 - **İzinler** sohbetteki modların aynısıdır: **Onay iste**, **Benim için onayla**, **Tam erişim**. *Onay iste* modunda onay gereken her adım editörün üstünde ve bildirimle sizi bekler.
 - Şablonlar ve cümleden oluşturulan akışlar **kapalı** başlar: adımlarına bakın, sonra açın.
 ` },
@@ -787,7 +824,7 @@ Bir iş akışı, uygulamanın araçlarını (web araması, resim üretimi, sesl
       { id: "emotion", title: "Duygulu seslendirme ve bulut sesleri", summary: "Duygu, satır içi etiketler, ElevenLabs kütüphanesi, klon, bakiye.", md: `
 ## Tek duygu sistemi
 Her seslendirme (sesli yanıt, yazıdan ses, Video Stüdyosu seslendirmesi, \`text_to_speech\` aracı, klon stüdyosu, önizlemeler) aynı üç ayarı kullanır:
-- **Duygu (ruh hâli):** Doğal, Mutlu, Heyecanlı, Sakin, Üzgün, Kızgın, Şaşkın, Fısıltı, Meraklı, Gizemli, Alaycı, Korkmuş, Şefkatli, Ciddi. Varsayılanı **Ayarlar > Sesler > Varsayılan ses ve ton** sekmesinde seçilir; her pencerede ayrıca değiştirilebilir.
+- **Duygu (ruh hâli):** Doğal, Mutlu, Heyecanlı, Sakin, Üzgün, Kızgın, Şaşkın, Fısıltı, Meraklı, Gizemli, Alaycı, Korkmuş, Şefkatli, Ciddi. Varsayılanı **Ayarlar > Sesler > Varsayılan ses** sekmesinde seçilir; her pencerede ayrıca değiştirilebilir.
 - **Duygu yoğunluğu:** 0 sakin … 1 çok canlı.
 - **Satır içi etiketler:** cümlenin başına \`[laughs]\`, \`[sighs]\`, \`[whispers]\`, \`[sad]\`, \`[excited]\`… yazın (metin kutusunun altındaki düğmeler ekler). Etiket hiçbir zaman sesli okunmaz; altyazıda da görünmez.
 
@@ -806,8 +843,9 @@ Seçili sesin yanında yeşil rozet duyguyu tam uyguladığını, gri rozet yaln
 ## ElevenLabs tam entegrasyon
 - **Modeller:** hesabınızın kullanabildiği tüm metinden sese modeller (v4, v4 Turbo, v3, v3 Conversational, Multilingual v2, Flash/Turbo v2.5…) canlı listelenir; yeni model güncelleme beklemeden görünür.
 - **Ses kütüphanesi:** ElevenLabs'in topluluk kütüphanesi uygulamanın içinde: arama, dil, aksan, kullanım alanı (sohbet, anlatı, karakter, sosyal medya, eğitim, reklam, eğlence), cinsiyet, yaş, plan ve sıralama (öne çıkanlar, en yeni, en çok kullanılan, en çok karakter). ▶ dinleyin, **Ekle** ile hesabınıza ekleyin, ★ ile varsayılan yapın.
-- **Hesabımdaki sesler:** dinleme, varsayılan yapma, kendi eklediğiniz/klonladığınız sesi silme (yuva boşaltır).
-- **Ayarlar:** model, stabilite, benzerlik, stil, konuşmacı güçlendirme, dil zorlama ve ses kalitesi **Bulut sesleri** sekmesinde; varsayılan ses seçicisini ElevenLabs'e süzdüğünüzde aynı ayarlar, kalan kredi ve kütüphane seçicinin hemen altında da açılır. Otomatik bırakılan ayar duygu yoğunluğunu izler.
+- **Hesabımdakiler:** dinleme, varsayılan yapma, sesi hesaptan çıkarma (yuva boşaltır). Kütüphaneden eklediğiniz ses *kütüphaneden*, kendi klonunuz *kendi klonum* etiketiyle görünür.
+- **Ayarlar:** model, stabilite, benzerlik, stil, konuşmacı güçlendirme, dil zorlama ve ses kalitesi **Bulut sesleri** sekmesindeki ElevenLabs bölümünde. Varsayılan ses ElevenLabs'tense modeli ve kalan kredi onun altında da görünür. Otomatik bırakılan ayar duygu gücünü izler.
+- **Kapatınca** servis hiçbir listede görünmez ve kredi harcamaz; seçtiğiniz ses, servisi yeniden açınca geri gelir.
 - **Klon:** Klon stüdyosunda temizlenen kayıt ya da kayıtlı kendi sesiniz **ElevenLabs'e gönder** ile anlık ses klonu olur (ücretli plan ve boş ses yuvası gerekir; isteğe bağlı ElevenLabs gürültü temizliği).
 
 ## Kalan kredi / bakiye
@@ -817,7 +855,7 @@ Seçili sesin yanında yeşil rozet duyguyu tam uyguladığını, gri rozet yaln
 ` },
       { id: "speech", title: "Sesli yanıt ve sesli komut", summary: "Okutma, ses seçimi, komutlar.", md: `
 ## Sesli yanıt
-Cevabın altındaki hoparlöre basın veya **Ayarlar > Genel > Sesli yanıt**'tan otomatik okumayı açın. Doğal Microsoft sesleri kadın/erkek etiketiyle listelenir. Emojiler ve semboller okunmaz.
+Cevabın altındaki hoparlöre basın veya **Ayarlar > Genel > Sesli yanıt**'tan otomatik okumayı açın. Okuyan ses, **Ayarlar > Sesler**'deki varsayılan sestir. Emojiler ve semboller okunmaz.
 
 ## Sesli komut
 Mesaj kutusundaki **dalga** simgesi:
@@ -889,7 +927,10 @@ const en = {
 ` },
       { id: "providers", title: "Adding providers", summary: "Local and cloud model sources, keys, Test.", md: `
 ## Local models
-- **Ollama** and **LM Studio** need no key; their models are listed automatically while they run.
+- **Ollama** and **LM Studio** need no key; their models are listed automatically while they run. A provider's switch also runs its server: on starts Ollama and LM Studio, off takes the models out of the RAM and stops the server. Colibri and llama.cpp start when you pick a model.
+- **Shared model pool** (Providers, under the local models): whichever program downloaded a model, the others can use it too; the file is not copied.
+- **Colibri** takes a Colibri model folder or a \`.gguf\` file on your disk; the file is read in place, without a copy.
+- If LM Studio writes meaningless text, your graphics card may not work with its Vulkan engine: choose the CPU engine under **Runtime** in LM Studio.
 - **Add provider > Ready local provider**: picking Ollama, LM Studio or Colibri fills in the id, address and local settings. Picking one that is already added adds a second instance (e.g. \`ollama-2\`); change the address if it runs on another port. Colibri can be added only once.
 - An id that already exists cannot be saved: the app warns you, and the existing provider is never overwritten.
 - Switching to a local model unloads the other local models from memory.
@@ -899,12 +940,12 @@ const en = {
 - While running, when free memory gets low, in this order: the app's own caches are released, unused models are unloaded, then the context window of the model in use is made smaller (e.g. 16K → 8K).
 - **The model in use is not closed** and no chat memory is lost: messages, the summary and the task's progress live in the app; the task continues in the smaller window where it stopped.
 - On computers with a graphics card, VRAM is watched too (NVIDIA, AMD, Intel; Windows and Linux). The limits follow the computer's total memory by themselves.
-- Settings > Security > "Local model memory" turns the guard off or turns "unload the model in an emergency" on (off by default).
+- Settings > Providers > "Memory guard" turns the guard off or turns "unload the model in an emergency" on (off by default).
 
 ## First prompt size
 - Slow models (local models on a CPU, busy free cloud models) make you wait while they read the rules and tool definitions of a task's first request. The **lean prompt** says the same in about half the tokens: short rules, a one-paragraph capability index, short tool definitions.
 - The model knows its abilities from that index; it opens the tool group it needs with \`need_tools\` and a skill with \`use_skill\`. Groups opened in a chat stay open for that chat's next tasks.
-- Settings > Security > "First prompt size": Automatic (lean for local models, small windows and models measured as slow), Lean or Full.
+- Settings > Agent and security > "First prompt size": Automatic (lean for local models, small windows and models measured as slow), Lean or Full.
 
 ## Cloud APIs
 1. Open **Settings > Providers** and enable the provider.
@@ -933,7 +974,7 @@ const en = {
 - **Image to video** shows the pictures in the chat's working folder and the ones attached to the message; you can also upload a new one.
 
 ## Voices (local and online)
-- **Settings > Voices**: the default voice per language, tone (speed, pitch, emotion, pause between sentences), the studio finish and the engine order. Spoken replies, text to speech, video voice-overs and the Video Studio all use them.
+- **Settings > Voices** has six tabs: **Default voice** (pick the language, then the voice with **Change**; speed and emotion below, pitch and studio under **Advanced**), **Local voices**, **Cloud voices**, **My own voice** (cloning), **Backup order** (who speaks when a voice fails) and **Emotion guide**. The language is the same on every tab. Spoken replies, text to speech, video voice-overs and the Video Studio all use the same voice.
 - **Local engines (offline):** Piper (fast, 50+ languages; Turkish: Fettah female, Eren / Dfki / Fahrettin male), Kokoro (very natural English + 5 languages), Chatterbox (the most natural and expressive, 23 languages, your own voice; installed into its own environment, ~4 GB, slow on a CPU). Microsoft's online voices are the fallback.
 - Voices download the first time they are played or chosen (data/tts). A voice without gender metadata is labelled female/male by measuring its pitch.
 - **Studio:** Natural, Podcast, Broadcast (-23 LUFS), Video (-14 LUFS), Warm narration or Raw. EQ, de-esser, compression and a loudness standard in one pass; optional room echo.
@@ -1052,7 +1093,7 @@ When a command fails, the **debugger** role takes over by itself.
 | make_doc | Word/Excel/PDF/PPT files |
 | todo | Live to-do list |
 | ask_model / team | Asking another model, agent teams (see *Multi-model and teams*) |
-| remember | Saves a lasting rule |
+| remember | Saves, updates or removes a lasting note |
 | mcp | Tools of connected MCP servers |
 ` },
       { id: "review", title: "Change review card", summary: "Every difference a turn left in the folder.", md: `
@@ -1200,8 +1241,8 @@ The shared **task list** and the **messages** between members are shown below.
 
 **Example:** *"Form a team: one writes the Flask API (api/app.py), one the HTML UI (web/index.html), one the README."*
 ` },
-      { id: "factory", title: "App Factory", summary: "One command: a running, tested, packaged application in 8 stages.", md: `
-Pick **App Factory** in the **+** menu of the message box and write the request (e.g. *build a real-estate listing platform on PHP and MySQL, in Turkish and English*). The task starts with a **factory board** of eight fixed stages, each really done in order:
+      { id: "factory", title: "Web Factory", summary: "One command: a running, tested, packaged website or web app in 8 stages.", md: `
+Pick **Web Factory** in the **+** menu of the message box and write the request (e.g. *build a real-estate listing platform on PHP and MySQL, in Turkish and English*). The task starts with a **factory board** of eight fixed stages, each really done in order:
 1. **System architect:** stack, folder layout, data model; \`docs/ARCHITECTURE.md\`.
 2. **Backend agent:** server code / API, validation, prepared statements, every language asked.
 3. **Frontend agent:** every page working and mobile-friendly.
@@ -1212,6 +1253,19 @@ Pick **App Factory** in the **+** menu of the message box and write the request 
 8. **Release agent:** README, a sample config, the SQL and a \`dist/<name>-<version>.zip\` package.
 
 The buttons under the board: **Live preview** (the running site), **Server logs** (the Processes panel), **Database** (phpMyAdmin or the SQL file), **Project package** (the zip). With a multi-model pool the model may run independent parts of a stage in parallel with \`team\`.
+` },
+      { id: "app-factory", title: "App Factory (Android / iPhone)", summary: "One command: an app running on a phone, and its APK, in 8 stages.", md: `
+Pick **App Factory** in the **+** menu of the message box and write the request (e.g. *build an expense tracker for Android and iPhone that also works offline*). Eight stages are done in order:
+1. **App architect:** platforms and framework (both: Flutter or Expo; Android only: Kotlin), screens, data model; \`docs/PLAN.md\`.
+2. **Design agent:** theme (light / dark), navigation, app name and icon, the languages asked for.
+3. **Feature agent:** every screen works with real content, with empty, loading and error states.
+4. **Data agent:** storage on the device; closing the app loses nothing.
+5. **Build agent:** code check, tests and the Android APK.
+6. **Test agent:** the app is installed on the emulator, its main flows are tried, screenshots are taken.
+7. **Review agent:** permissions, privacy, accessibility; \`docs/REVIEW.md\`.
+8. **Release agent:** the APK / AAB in \`dist/\`, the iPhone project and a README.
+
+The buttons under the board: **Run on device** (installs the APK on the emulator and opens it), **Processes**, **Screenshots**, **App file**. An iPhone build needs a Mac; on another computer the project is delivered ready to build.
 ` },
       { id: "pipeline", title: "Staged team (a pipeline)", summary: "Chains where team 2 uses team 1's output.", md: `
 Some jobs depend on each other: team 2 needs what team 1 made. For that, members get a **stage**.
@@ -1327,10 +1381,31 @@ With another main model, Codex and Claude Code can still take work: the \`extern
 - In long tasks old file bodies are trimmed first, then steps are summarized if needed.
 - The summary ends with an **exact list of the tool calls already made**, so the model does not repeat steps or claim things it did not do.
 ` },
-      { id: "memory", title: "Project memory and rules", summary: "AIIQ.md, global rules, remember this.", md: `
-- **Project rules** (project menu or **Environment panel > Instructions**) are written to \`AIIQ.md\` at the project root and added to every chat of the project.
-- **Settings > General > Global rules** are added to all chats.
-- Say **"remember this"** in a chat and the model saves the rule itself.
+      { id: "memory", title: "Memory and rules", summary: "Automatic notes, the project's shared memory, import, AIIQ.md.", md: `
+In every chat the model keeps lasting facts by itself; you do not have to say "remember this".
+- **Where:** the memory of a chat without a project belongs to that chat alone (\`chat/<chat>/.session/memory/\`). A project's memory is shared by all its chats (\`data/memory/projects/\`). The memory of a chat or project is not seen anywhere else; write rules that should hold in every chat into **Settings > General > Global rules**.
+- **What is kept:** facts about you and your preferences, your corrections and their reasons, project decisions, addresses. What the files already show, the steps that were done, passwords and keys are not kept.
+- **How:** every note is a \`.md\` file of its own; \`MEMORY.md\` is the **note list**, read at the start of every task. Of notes that do not fit only the line goes along, and the model opens the one it needs with \`recall\`. When a decision changes in another chat, the project's older chat uses the new one.
+- **When a task ends:** a card under the answer shows what was saved; you can delete the note there.
+- **Tokens:** the app itself decides which messages can hold something to keep, which notes are related and which are doubles; the model makes one small call, and messages that follow each other quickly share it. In the cloud a light model of the pool does it. With a local model nothing leaves your computer: the same model works on the end of its last request while you pause, and stops at once when you write.
+- **Teams:** team members, pool models, Codex, Claude Code and Antigravity read the same memory; the members' notes are merged and written once when the task ends. Programs connected over MCP have a memory of their own (**Settings > MCP > Other programs**).
+- **Import:** **Environment > Memory > Import** finds the \`.md\` memory and rule files of Claude Code, Codex, Gemini CLI, Cursor, Windsurf, Copilot, Cline and other agents on this computer; you can add \`.md\` files of your own. You see the notes first and pick the ones you want. The other programs' files stay unchanged, passwords and keys are hidden.
+- **Not the ledger:** the ledger is the app's record of what was really done in the chat (files, commands, errors); memory is what later chats need too.
+- **Project rules** (project menu or **Environment panel > Instructions**) are in \`AIIQ.md\` at the project root; **Settings > General > Global rules** are added to every chat.
+` },
+      { id: "places", title: "Where commands run (WSL, SSH, Codespaces)", summary: "Choose between this computer, Ubuntu (WSL), a remote machine, GitHub Codespaces and a Dev Tunnel.", md: `
+The models' commands run on this computer by default. The place button chooses another place: in a new chat it is under the title, in a running chat below the message box. A place chosen in a project counts for all its chats, one chosen in a chat without a project for that chat alone.
+- **This computer:** Windows, macOS or Linux itself.
+- **WSL:** your installed Linux distributions (for example Ubuntu-24.04), shown as running or stopped; a stopped one starts when you choose it. It works on the same files.
+- **Connect with SSH:** type \`user@server\`, a name from \`~/.ssh/config\` or a whole \`ssh\` command. Your SSH key is used when you have one. Otherwise the **First sign-in** window opens: you type your password for that machine once, the app adds a key there, and the password is neither stored nor asked for again. For servers that take no passwords the same window lets you choose a key file or add the key by hand. The first connection shows the machine's key and asks you to confirm it; if the key changes later, the connection stops.
+- **GitHub Codespaces:** your account's codespaces are listed (this needs the \`gh\` program; signing in and the permission happen in the same window with a code you type on GitHub's page). From the window you connect, stop, delete or create one for a repository of yours. An open codespace uses your GitHub quota; one created here stops after 30 idle minutes, and the app never creates one by itself.
+- **Dev Tunnel:** reaches another Linux, macOS or Windows computer without an address of its own (at home, say); for a server with an address SSH is enough. You sign in on this computer and press **Prepare the line**: the app opens the tunnel and gives one line for the other computer that works for 24 hours. Run it **on the other computer** (on Windows in PowerShell opened as administrator); no sign-in is needed there and the line prints the user name too. The tunnel appears in the list by itself once it is open.
+- **Remote Windows:** when the machine reached over SSH or a Dev Tunnel runs Windows (with OpenSSH Server on), commands run there in PowerShell; files, servers and the folder choice work as on Linux. A user name may hold spaces (\`Jane Doe@server\`, say).
+- **Once connected,** the folders and files there are shown. Choose the folder of an existing project, make one with **New folder**, or leave the folder to the app for new work; no file is carried before you choose.
+- **Files:** at a remote place the chat's folder is kept equal to a folder there. Changed files go over before every command, and what changed comes back after it. \`.git\`, \`node_modules\` and virtual environments are not carried. You can also choose the folder there from the menu.
+- **Servers:** a web server started there opens on this computer at \`http://localhost:PORT\`; stopping it closes it there too.
+- **Every model knows:** "this machine" (its name, cores, disk) means the place; you can still ask about your own computer. Cloud and local models, team members, Codex and Claude Code run their commands at the place you chose. Programs connected over MCP have a place of their own: **Settings > MCP > Other programs**.
+- When a place cannot be reached, the command is not run somewhere else; you are told why. Only you can change the place.
 ` },
       { id: "remote", title: "Remote control (from your phone)", summary: "QR pairing, local network or tunnel, ask mode, notifications.", md: `
 While this PC stays on you can use the app from your phone: give tasks, watch progress, approve steps.
@@ -1338,7 +1413,7 @@ While this PC stays on you can use the app from your phone: give tasks, watch pr
 - **Pair a phone:** scan the QR code with the phone's camera, or open the link and type the 8-character code. A code works once, for 10 minutes. Every paired device is listed; the bin removes its access at once. A device that is not paired reaches no data.
 - **Safety:** tasks sent from the phone run in **Ask** mode by default. Remote control settings can only be changed on the computer. With **Keep the PC awake** on, Windows does not go to sleep.
 - **From outside (Cloudflare tunnel):** a free https address with no account; works on mobile data too. Without \`cloudflared\` it is installed from the same place. The address changes on each start, so you may need to pair again.
-- **Notifications:** when the page is in the background you get one when a task finishes or waits for approval. Browsers allow this only on https (the tunnel) or on the computer itself.
+- **Notifications:** they come only through the channels switched on in **Settings > Notifications**; with all of them off, none comes from anywhere. What is announced is chosen there too. Chat and approval notifications come while the app is not in view. A browser notification can be switched on only on https (the tunnel) or on the computer itself.
 ` },
       { id: "environment", title: "Environment panel", summary: "Workspace, folders, instructions, memory, remote control, context and outputs, as in Claude.", md: `
 The **panel button** in the top bar opens the **Environment** panel next to the chat; open/closed and the open sections are remembered. On wide screens it is a column beside the chat (the button in its header moves it **left or right**), on tablets a drawer over the chat, on phones a bottom sheet; every dialog it opens is full screen on phones.
@@ -1346,9 +1421,9 @@ The **panel button** in the top bar opens the **Environment** panel next to the 
 - **Added folders** show under the main folder in the panel and can be revealed or removed; the model sees them in its prompt and the tools read and write there like in the main folder.
 - **Folder:** the folder the chat works in; its menu has **Show in Explorer**, **Copy path**, **Files**, **Open in terminal**.
 - **Instructions:** the folder's \`AIIQ.md\` (also for a chat without a project); the model reads it at the start of every task. **Draft with AI** reads the folder and writes a draft. **Personal instructions** are the global rules for every chat.
-- **Memory:** notes the model and you saved (\`data/memory/\`): title, description, type (User / Feedback / Project / Reference), scope and date. **Every chat and project has its own memory:** notes are grouped as **This chat's memory / Project memory / For every chat**; a new note goes to this chat (or its project) by default, and only preferences and feedback apply to every chat. Open, edit or delete a note; add one with **New note**. The model saves lasting facts and important events by itself, and the app writes the site, database, server, plan and finished steps to the Chat / Project history note **while the task runs**. Every turn also gets a working memory read from disk (the files, how they connect, missing files / tables / translation keys). With **Auto memory** off only your notes are used.
+- **Memory:** the notes of this chat or project (title, type, who wrote it, date) and the **note list** (\`MEMORY.md\`). Open, edit or delete a note, add one with **New note**, or take over the notes of Claude Code, Codex and other agents with **Import**. The app also writes sites, databases, servers and finished tasks to the history note. With **Auto memory** off only your own notes are used.
 - **Remote Control:** turns use from your phone on or off.
-- **Notify when a turn ends:** this chat only; while it is on, the operating system's own notification appears when each answer is finished (Windows 10/11, macOS, Linux). On a phone in remote mode turn the bell on once there: the phone subscribes to push notifications and gets them with the app closed too (needs the https tunnel).
+- **Notify when a turn ends:** this chat only; while it is on, a notification comes through the channels switched on in Settings > Notifications when each answer is finished. Their names stand under the bell. For a phone to get them with the app closed too, switch on Settings > Notifications > **Phone and browser notification** on the phone (needs the https tunnel).
 - **Environment variables** (in Edit environment): values like \`DATABASE_URL\` or API keys go to \`run\`, \`start\` and \`wsl_env run\`; stored in \`data/\`, names with KEY, TOKEN, SECRET or PASS are never shown back.
 - **Servers:** servers tasks started and WSL PHP sites with their \`localhost:port\`; the address opens the page in the in-app browser (PHP pages that refuse frames too), the square stops it; a stopped site keeps its record, port, files and database and ▶ starts it again. New servers and written files reach the panel at once. Servers keep running after the task; WSL sites come back within seconds even after the app restarts. **Background tasks:** this chat's running commands (time, Stop) and how many finished and failed; a row opens the process panel.
 - **Context:** each category's share, free space, the **compression threshold** and **Compress now**. **Outputs:** the files this chat wrote.
@@ -1380,7 +1455,7 @@ The model uses **web_search** (a result list), **research** (searches and reads 
 ## Search order
 | Step | Source | When |
 |---|---|---|
-| 1 | **APIs with a key**: Google, Yandex, Bing, Brave, Tavily, SearXNG | When a key is set in Settings > Web; if they find enough, nothing else is asked |
+| 1 | **APIs with a key**: Google, Yandex, Bing, Brave, Tavily, SearXNG | When a key is set in Settings > Web and media; if they find enough, nothing else is asked |
 | 2 | **ddgs library**: Google, Yahoo, Bing, Yandex, Brave backends in parallel | No API, or too few results; free, no key |
 | 3 | **Wikipedia and Wikidata** | In every search, as reference sources |
 | 4 | **Built-in engines** (DuckDuckGo, Bing pages) | Together with step 2 |
@@ -1399,7 +1474,7 @@ The model uses **web_search** (a result list), **research** (searches and reads 
 - Bot checks (CAPTCHAs etc.) are never solved; the model moves to other sources instead of guessing.
 - When the model answers a question about current facts or sources (prices, news, weather) from memory, the answer is sent back once and it researches first.
 
-**Test:** Settings > Web > Test search shows each engine's state (ok, no results, off-topic, resting).
+**Test:** Settings > Web and media > Test search shows each engine's state (ok, no results, off-topic, resting).
 ` },
       { id: "doc-reading", title: "Reading documents, OCR and page numbers", summary: "PDF, Office, OpenDocument, CSV; scanned pages.", md: `
 The model reads documents with **read_document** (files on the computer) and **fetch_url** (documents on the web); web research reads the documents it finds as sources too.
@@ -1420,7 +1495,7 @@ The model reads documents with **read_document** (files on the computer) and **f
 - Old binary Office formats (.doc, .xls, .ppt) must be saved as .docx/.xlsx/.pptx or PDF first.
 ` },
       { id: "search-apis", title: "Setting up search APIs", summary: "Google, Yandex, Bing, Brave, Tavily, SearXNG step by step.", md: `
-No key is required; if the free layer is not enough, add one of these. Keys go in **Settings > Web** and stay on your computer.
+No key is required; if the free layer is not enough, add one of these. Keys go in **Settings > Web and media** and stay on your computer.
 
 ## Brave Search API
 1. Sign up at **api-dashboard.search.brave.com** and pick a plan (a free tier exists).
@@ -1460,7 +1535,7 @@ With the **places** tool the model finds venues around a district, address or co
 | Provider | Key | Notes |
 |---|---|---|
 | **OpenStreetMap** (Nominatim + Overpass) | None | Always on; falls back to Nominatim when Overpass is busy |
-| **Google Places API (New)** | Settings > Web > Map services | Enable Places API (New) in Google Cloud |
+| **Google Places API (New)** | Settings > Web and media > Map services | Enable Places API (New) in Google Cloud |
 | **Yandex Places API** | Same place | From developer.tech.yandex.com; rich business data in Türkiye |
 
 ## Current location
@@ -1515,7 +1590,7 @@ The model can now navigate a **real, visible browser window** like a person: ope
 
 ## Window and sign-ins
 - The window opens with a **lasting profile** (\`data/browser-profile\`): sign in once by hand on a site, and the cookies stay in that profile, so **later tasks find you already signed in**.
-- The profile is kept only on this computer and never sent anywhere. **Settings > Web > Browser agent** can close the window, make it visible or hidden, and forget every sign-in with one click (deletes the profile).
+- The profile is kept only on this computer and never sent anywhere. **Settings > Web and media > The agent's browser** can close the window, make it visible or hidden, and forget every sign-in with one click (deletes the profile).
 - It is entirely separate from the model's own reading browser (research, fetch_url): that one always runs hidden and never keeps cookies.
 
 ## How it "sees" the page
@@ -1569,7 +1644,7 @@ When you say "test this", the model no longer just reads code: it starts the pro
 - **(+) > Create > AI clip**, or say "make a video clip of …": the model uses the \`generate_video\` tool.
 - **Text to video:** the first frame is generated from the description (keyed image services, else free FLUX), then Wan 2.2 adds real motion. **Image to video:** the photo given with \`image=\` is animated.
 - A clip is 1.5-5 s; for a longer film several clips are joined with music, voice and titles in the Video Studio.
-- **Settings > Web research > AI video engines:** the live state of Wan 2.2 and AnimateLCM-SVD (running / sleeping). Nothing to install or pay.
+- **Settings > Web and media > Images and video:** the live state of Wan 2.2 and AnimateLCM-SVD (running / sleeping). Nothing to install or pay.
 - **Quota:** without a key the shared free quota is used; a free key in the **Image generation > Hugging Face** card uses your own daily quota.
 ` },
       { id: "voices", title: "Voice library, text to speech, speech to text", summary: "400+ natural voices, search, listen, MP3 and SRT.", md: `
@@ -1585,7 +1660,7 @@ When you say "test this", the model no longer just reads code: it starts the pro
 5. **Download PNG (transparent)** or **Save to the chat folder** (\`logos/\`). A saved logo becomes a logo layer in the Video Studio.
 ` },
       { id: "image-services", title: "Image generation and stock photo services", summary: "Keys, quotas, automatic switching, free backup.", md: `
-**Settings > Web research:**
+**Settings > Web and media:**
 - **Image generation:** Google Gemini, Cloudflare (FLUX), Hugging Face, Together, OpenAI, Stability. Open a card, save the key, press **Test**; keyed services are tried in order.
 - A service out of quota or rate limited is skipped until it resets and the next one is used; when all are off the free **Pollinations (FLUX)** steps in (system services show green without a test).
 - **Stock photos:** Pexels, Pixabay, Unsplash (with keys), then Openverse and Wikimedia Commons. The step line names the provider a photo came from; pages get an author/licence line.
@@ -1625,8 +1700,8 @@ A workflow is a set of steps that run the app's tools in order (web search, imag
       { id: "workflow-schedule", title: "Scheduled runs and permissions", summary: "On/off, missed runs, sleep, steps that need approval.", md: `
 - A timed workflow runs by itself only while it is switched **On** and the app is running. The list shows the next run time.
 - **Catch up missed runs:** if the app was closed at the scheduled time, the workflow runs once when it opens; otherwise that run is skipped.
-- **Keep the computer awake** (Settings > Notifications): while a timed workflow is on or a run is going on, the computer does not go to sleep (Windows, Linux, macOS); the screen may still turn off. Choices: *Off*, *While a run is going on*, *While scheduled automations are on*.
-- **Notification channels** (Settings > Notifications): the computer's own notifications (Windows 10/11, Linux, macOS), **push** notifications that arrive also with no app tab open (this computer and phones paired in remote mode), **Discord**, **Telegram** and **SMS** (Netgsm, İleti Merkezi, Verimor, Mutlucell, Twilio, Vonage, Plivo, MessageBird, Infobip, Sinch, Telnyx, ClickSend). Each channel has a **Test** button; a Notify step can also pick its own channels.
+- **Keep the computer awake** (Settings > Notifications): while a timed workflow is on or a run is going on, the computer does not go to sleep (Windows, Linux, macOS); the screen may still turn off. Choices: *Off*, *While an automation runs*, *While one is scheduled*.
+- **Notification channels** (Settings > Notifications): the computer's own notifications (Windows 10/11, Linux, macOS), **push** notifications that arrive also with no app tab open (this computer and phones paired in remote mode), **Discord**, **Telegram** and **SMS** (Netgsm, İleti Merkezi, Verimor, Mutlucell, Twilio, Vonage, Plivo, MessageBird, Infobip, Sinch, Telnyx, ClickSend). Each channel has a **Test** button; a Notify step can also pick its own among the ones that are on. Nothing is sent to a channel that is off.
 - **Permissions** are the same modes as the chat: **Ask for approval**, **Approve for me**, **Full access**. With *Ask for approval*, each step that needs it waits for you above the editor and as a notification.
 - Templates and workflows made from a sentence start **switched off**: check their steps, then switch them on.
 ` },
@@ -1643,7 +1718,7 @@ The **From a sentence** button: write a sentence such as *"Every weekday at 08:3
       { id: "emotion", title: "Emotional voice-over and cloud voices", summary: "Mood, inline cues, ElevenLabs library, cloning, balance.", md: `
 ## One emotion system
 Every reading (spoken replies, text to speech, the Video Studio voice-over, the \`text_to_speech\` tool, the clone studio, previews) uses the same three settings:
-- **Mood:** Neutral, Happy, Excited, Calm, Sad, Angry, Surprised, Whisper, Curious, Mysterious, Sarcastic, Fearful, Tender, Serious. The default is set in **Settings > Voices > Default voice and tone**; every window can change it.
+- **Mood:** Neutral, Happy, Excited, Calm, Sad, Angry, Surprised, Whisper, Curious, Mysterious, Sarcastic, Fearful, Tender, Serious. The default is set in **Settings > Voices > Default voice**; every window can change it.
 - **Intensity:** the emotion slider, 0 calm … 1 vivid.
 - **Inline cues:** put \`[laughs]\`, \`[sighs]\`, \`[whispers]\`, \`[sad]\`, \`[excited]\`… in front of a sentence (the buttons under the text box add them). A cue is never read aloud and never shows in subtitles.
 
@@ -1662,8 +1737,9 @@ A green badge next to the chosen voice means it really acts the emotion; a grey 
 ## ElevenLabs, fully integrated
 - **Models:** every text-to-speech model your account can use (v4, v4 Turbo, v3, v3 Conversational, Multilingual v2, Flash/Turbo v2.5…) is listed live; new models appear without an update.
 - **Voice library:** ElevenLabs' community library inside the app: search, language, accent, use case (conversational, narration, characters, social media, educational, advertisement, entertainment), gender, age, plan and sort (trending, newest, most users, most characters). ▶ listen, **Add** to your account, ★ make it the default.
-- **My voices:** listen, make default, remove a voice you added or cloned (frees a slot).
-- **Settings:** model, stability, similarity, style, speaker boost, force language and audio quality are in the **Cloud voices** tab; when you filter the default voice picker to ElevenLabs the same settings, the credit left and the library also open right under the picker. A setting left on automatic follows the emotion intensity.
+- **In my account:** listen, make default, take a voice out of the account (frees a slot). A voice added from the library is marked *from the library*, your own clone *my clone*.
+- **Settings:** model, stability, similarity, style, speaker boost, force language and audio quality are in the ElevenLabs part of the **Cloud voices** tab. When the default voice is an ElevenLabs one, its model and the credit left also show under it. A setting left on automatic follows the emotion strength.
+- **Switched off**, the service shows in no list and spends no credits; the voice you chose comes back when you switch it on again.
 - **Cloning:** a recording cleaned in the clone studio, or a saved own voice, becomes an Instant Voice Clone with **Send to ElevenLabs** (needs a paid plan and a free voice slot; optional ElevenLabs noise removal).
 
 ## Credit left / balance
@@ -1673,7 +1749,7 @@ A green badge next to the chosen voice means it really acts the emotion; a grey 
 ` },
       { id: "speech", title: "Spoken replies and voice commands", summary: "Reading aloud, voices, commands.", md: `
 ## Spoken replies
-Press the speaker under an answer, or turn on automatic reading in **Settings > General > Spoken replies**. Natural Microsoft voices are listed with a female/male label. Emoji and symbols are not read.
+Press the speaker under an answer, or turn on automatic reading in **Settings > General > Spoken replies**. The voice is the default one of **Settings > Voices**. Emoji and symbols are not read.
 
 ## Voice commands
 The **wave** icon in the message box:

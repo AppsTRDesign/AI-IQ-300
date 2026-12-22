@@ -32,6 +32,18 @@ const SERVICE_RULES = [
 // What a provider's own (English) message means, in the app's language: the specific cause behind a generic code
 // ("high demand" behind 503, a per-minute limit behind 429...). The raw text stays under "technical detail".
 const PROVIDER_HINTS = [
+  // the app's own messages first (2026-12-22: a provider's cut read "check your connection")
+  [/stream was closed by the provider mid-answer/i, "hint_stream_closed"],
+  [/provider stopped for \d+ s in the middle|sent nothing for \d+ s while|ends a request after about \d+ s/i, "hint_provider_stall"],
+  [/no answer from the model for \d+ s/i, "hint_no_answer"],
+  [/sent only blank lines/i, "hint_blank_stream"],
+  [/answers a new request with a server error/i, "hint_server_new"],
+  [/unreachable - a new request does not get through/i, "hint_unreachable"],
+  [/word salad|kept writing one|repeated the same block|without an action; continuing|same reasoning as an earlier turn|repetition in reasoning|one call grew past/i, "hint_looping"],
+  [/free memory is critically low/i, "hint_memory_low"],
+  [/model declined this request/i, "hint_refused"],
+  [/user moved the task to a faster model/i, "hint_user_switch"],
+  [/handoff declined|handoff was not approved/i, "hint_handoff_declined"],
   [/DEGRADED function|function cannot be invoked/i, "err_model_down"],
   [/high demand|currently experiencing|spikes in demand|temporarily overloaded|server is busy|overloaded_error/i, "hint_high_demand"],
   [/per.?minute|requests per min|rpm|tokens per min|tpm|too many requests|rate.?limit/i, "hint_rate_minute"],
@@ -93,6 +105,7 @@ export const stripActionEcho = (s) => (s || "").replace(ACTION_ECHO, "").trim();
 
 // A failed tool step's English output (written for the model) -> one line in the app's language above it.
 const TOOL_RULES = [
+  [/^Not run: the command is empty/i, "te_no_command"],
   [/snippet was not found|No edit (given|found)|matches \d+ places|occurs \d+ times/i, "te_edit"],
   [/^not found:|no such (file|folder)|does not exist|cannot find path|ENOENT/im, "te_missing"],
   [/is not installed or not on PATH|not recognized as|command not found/i, "te_program"],

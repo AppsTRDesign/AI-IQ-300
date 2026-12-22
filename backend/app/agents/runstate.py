@@ -18,8 +18,8 @@ from ..tools.browser_tools import BROWSER_TOOLS
 # Prompt texts and the intent/check rules live in their own modules; their names are re-exported here.
 from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
-from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, SCREENSHOT_RULE, ENV_SECTION, WEB_RULES, TAG_PROTOCOL  # noqa: F401
+from .checks import error_playbook, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, CORE_TOOLS, GROUP_TOOLS, GROUPED, FENCE, CMD_START, FILE_NAME, ANNOUNCE, PROMISE, is_promise, is_announcement, ACTION_ECHO, CLAIMED_FILE, _shown_files, missing_deliverables, FOREIGN_SCRIPT, LATIN_LANGS, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 
 
 
@@ -54,6 +54,10 @@ class Run:
     turn_idx: int = 0  # tool rounds so far (fail_streak counts one per round)
     counted: dict = field(default_factory=dict)  # call pattern with numbers masked -> calls (counting loops)
     media_calls: dict = field(default_factory=dict)  # media tool -> calls in this task (MEDIA_CAP)
+    fixed_est: int = 0  # our estimate of the fixed part (system, tools, task context) of the last request
+    ctx_sent: int = 0  # of that, the task context as it was really sent
+    workmem_tok: int = 0  # the working-memory map in full
+    ctx_whole: int = 0  # the size of the task context when nothing of it is in the conversation yet
     ctx_peak: int = 0  # the largest context a turn of this task sent (the meter shows it after the task)
     ctx_window: int = 0  # the window of the current turn: the live meter is capped at it
     workmem_lines: set | None = None  # working-memory lines already written into the history (local models)
@@ -72,8 +76,6 @@ class Run:
     written_names: set = field(default_factory=set)  # file names written in this task (to-do items naming several)
     overthought: int = 0  # turns cut for reasoning far too long without acting (THINK_CAP)
     search_hinted: bool = False  # the "web_search this error" hint was given (once per task)
-    soft_gate: bool = False  # tools limited to read-only because the request's words looked like a question
-    gate_lifted: bool = False  # the model asked for work tools (need_tools): lift that limit next turn
     todos_auto: bool = False  # the list was opened by the app (from the request / the written plan), not the model
     auto_ticked: int = 0  # items the app ticked itself since the model's last todo call (its advance means those)
     todo_noops: int = 0  # todo calls in a row that changed nothing
@@ -133,14 +135,13 @@ class Run:
     # Where the time went: model turns (wait for the first token, total), tool calls, side calls (summaries, fixes).
     perf: dict = field(default_factory=lambda: {"turns": [], "tools": [], "side_ms": 0.0, "first_ms": None, "prep_ms": None})
 
-    chat: bool = False  # a conversation reply: streamed into the chat as the answer (see reply_mode)
     finishing: bool = False  # the task is storing its result: a second stop must not interrupt that
     memory_relief: int = 0  # times this task's local window was made smaller because RAM ran low
-    factory: bool = False  # App Factory mode: the to-do list is the eight factory stages (agents/factory.py)
+    factory: str = ""  # "web" / "app": the to-do list is that factory's eight stages (agents/factory.py)
 
     def snapshot(self) -> dict:
         return {"run_id": self.id, "session_id": self.session["id"], "text": self.text, "steps": self.steps,
-                "role": self.role, "todos": self.todos, "started": self.started, "chat": self.chat, "factory": self.factory,
+                "role": self.role, "todos": self.todos, "started": self.started, "factory": self.factory,
                 "approvals": approvals.pending_for(self.id), "seq": bus.last_seq, "budget": getattr(self, "budget", None)}
 
 
@@ -228,8 +229,6 @@ def _emit(run: Run, type_: str, **payload) -> None:
         run.text += payload["text"]
     elif type_ == "reset_text":
         run.text = ""
-    elif type_ == "reply_mode":
-        run.chat = bool(payload.get("chat"))
     elif type_ == "context" and run.model:
         payload.setdefault("model", run.model)  # the meter compares against this model's window
     bus.publish("run", type_, {"run_id": run.id, "session_id": run.session["id"], **payload})

@@ -38,7 +38,7 @@ def test_working_memory_maps_files_and_flags_what_is_missing(tmp_path):
     assert text.startswith(workmem.WORKMEM_TAG)
     assert "index.php" in text and "uses config.php" in text and "db()" in text
     assert "includes/footer.php (in index.php)" in text and "css/style.css" in text  # not on disk
-    assert "comments (in index.php)" in text and "tasks (in" not in text.split("created in no SQL")[1].split("\n")[0]
+    assert "comments (in index.php)" in text and "tasks (in" not in text.split("created in none of")[1].split("\n")[0]
     assert "login" in text.split("Translation keys")[1].split("\n")[0]
     assert "Plan (docs/ARCHITECTURE.md" in text and "Tables: users, tasks" in text
 
@@ -55,14 +55,14 @@ def test_working_memory_rides_on_the_last_message_only():
 
 
 def test_every_chat_has_its_own_memory():
-    a = memory.save("Site of chat A", "http://localhost:8090", "", "project", "chat:chatA")
-    g = memory.save("Reply in Turkish", "always Turkish", "", "user", "global")
+    a = memory.save("Site of chat A", "http://localhost:8090", "", "project", "chat:aaaaaaaaaaaa")
+    g = memory.save("Reply in Turkish", "always Turkish", "", "user", "chat:aaaaaaaaaaaa")
     try:
-        mine = {n["name"] for n in memory.notes_for(None, "chatA")}
-        other = {n["name"] for n in memory.notes_for(None, "chatB")}
+        mine = {n["name"] for n in memory.notes_for(None, "aaaaaaaaaaaa")}
+        other = {n["name"] for n in memory.notes_for(None, "bbbbbbbbbbbb")}
         assert {"Site of chat A", "Reply in Turkish"} <= mine
-        assert "Site of chat A" not in other and "Reply in Turkish" in other
-        assert "Site of chat A" not in memory.prompt_block(None, session_id="chatB")
+        assert "Site of chat A" not in other and "Reply in Turkish" not in other
+        assert "Site of chat A" not in memory.prompt_block(None, session_id="bbbbbbbbbbbb")
     finally:
         memory.delete(a["id"])
         memory.delete(g["id"])
@@ -73,11 +73,11 @@ def test_remember_keeps_work_facts_in_the_chat(monkeypatch):
     from app.tools import registry
     remember = registry.remember
     monkeypatch.setattr(environment, "auto_memory", lambda: True)
-    ctx = SimpleNamespace(owner="chatR:run1", project=None)
+    ctx = SimpleNamespace(owner="cccccccccccc:run1", project=None, proposals=None, agent="", model="")
     r = asyncio.run(remember(ctx, {"name": "DB name", "type": "project"}, "gorev_takip on WSL MariaDB"))
-    assert r.ok and r.data["scope"] == "chat:chatR"
+    assert r.ok and r.data["scope"] == "chat:cccccccccccc"
     r2 = asyncio.run(remember(ctx, {"name": "Short answers", "type": "feedback"}, "always short answers"))
-    assert r2.data["scope"] == "global"
+    assert r2.data["scope"] == "chat:cccccccccccc"
     for n in memory.all_notes():
         if n["name"] in ("DB name", "Short answers"):
             memory.delete(n["id"])
@@ -91,9 +91,9 @@ def test_events_are_noted_while_the_task_runs(monkeypatch):
     db = {"id": "w2", "status": "done", "data": {"tool": "wsl_env", "args": {"action": "db", "name": "task_app"}}}
     run = _run(site, db, todos=[{"content": "Architect", "status": "completed"}, {"content": "Backend", "status": "pending"},
                                 {"content": "Frontend", "status": "pending"}])
-    assert workmem.note_events(run, "chatE", None, "en") == 3
-    assert workmem.note_events(run, "chatE", None, "en") == 0  # each event once
-    note = next(n for n in memory.notes_for(None, "chatE") if n["scope"] == "chat:chatE")
+    assert workmem.note_events(run, "eeeeeeeeeeee", None, "en") == 3
+    assert workmem.note_events(run, "eeeeeeeeeeee", None, "en") == 0  # each event once
+    note = next(n for n in memory.notes_for(None, "eeeeeeeeeeee") if n["scope"] == "chat:eeeeeeeeeeee")
     assert note["name"] == "Chat history"
     assert "http://localhost:8091/" in note["body"] and "task_app" in note["body"] and "Architect" in note["body"]
     memory.delete(note["id"])

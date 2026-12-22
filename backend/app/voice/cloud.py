@@ -218,7 +218,7 @@ _BG: set = set()
 
 
 def _fp(sid: str) -> str:
-    return f"{hashlib.sha256(key_of(sid).encode()).hexdigest()[:12]}:{region()}:{model_of(sid)}"
+    return f"{hashlib.sha256(key_of(sid).encode()).hexdigest()[:12]}:{region()}:{model_of(sid)}:2"  # 2: the entry's shape
 
 
 def _disk() -> dict:
@@ -281,7 +281,7 @@ async def voices(lang: str = "") -> list[dict]:
                         "gender": v["gender"] if v["gender"] in ("female", "male") else "unknown",
                         "quality": v["quality"], "offline": False, "installed": True, "cloud": True, "speed": "fast",
                         **({"langs": MULTI} if multi else {}), **({"own": True} if v.get("own") else {}),
-                        **{k: v[k] for k in ("preview", "category", "accent", "age", "use_case", "desc") if v.get(k)}})
+                        **{k: v[k] for k in ("source", "original", "preview", "category", "accent", "age", "use_case", "desc") if v.get(k)}})
     return out
 
 
@@ -298,13 +298,19 @@ def _https(v) -> str:
 
 
 def _eleven_voice(v: dict) -> dict:
-    """An account voice of /v2/voices as a raw entry (labels, preview clip, whether the user made it)."""
+    """An account voice of /v2/voices as a raw entry. source: "made" (the user's own clone or design), "library" (a
+    community voice added to the account; it was shown as the user's clone, because its category is "professional"
+    too), "builtin" (ElevenLabs' standard voices)."""
     lab = v.get("labels") or {}
+    share = v.get("sharing") if isinstance(v.get("sharing"), dict) else {}
     g = _txt(lab.get("gender"), 20).lower()
     cat = _txt(v.get("category"), 20)
+    copied = v.get("is_owner") is False or str(share.get("status") or "").startswith("copied")
+    source = "library" if copied and cat != "premade" else "made" if cat in ("cloned", "generated", "professional") else "builtin"
     return {"name": v["voice_id"], "label": _txt(v.get("name"), 80) or v["voice_id"],
             "gender": g if g in ("female", "male") else "unknown", "quality": "studio",
-            "own": cat in ("cloned", "generated", "professional"), "category": cat,
+            "own": source == "made", "source": source, "category": cat,
+            "original": _txt(share.get("original_voice_id"), 80) if source == "library" else "",
             "preview": _https(v.get("preview_url")), "accent": _txt(lab.get("accent"), 40),
             "age": _txt(lab.get("age"), 20).lower().replace(" ", "_"),
             "use_case": _txt(lab.get("use_case") or lab.get("use case"), 40), "desc": _txt(v.get("description"), 200)}
@@ -391,8 +397,12 @@ async def eleven_library(search: str = "", language: str = "", gender: str = "",
 
 
 async def eleven_add(owner: str, voice_id: str, name: str) -> dict:
-    """A library voice joins the account once; then text-to-speech (and every picker) can use it."""
+    """A library voice joins the account once; then text-to-speech (and every picker) can use it. One that is there
+    already is not added again (each copy takes a voice slot)."""
     key = _eleven_key()
+    for v in await _cached("elevenlabs"):
+        if voice_id in (v["name"], v.get("original")):
+            return {"id": v["name"], "voice": f"elevenlabs:{v['name']}", "there": True}
     async with _client() as c:
         r = await c.post(f"{ELEVEN}/v1/voices/add/{owner}/{voice_id}", headers={"xi-api-key": key},
                          json={"new_name": name[:80] or voice_id})
@@ -560,7 +570,7 @@ async def balance() -> list[dict]:
     spend this month with the free tier it counts against (an estimate, marked as such)."""
     out = []
     for sid, c in CLOUD.items():
-        if not ready(sid):
+        if sid not in active():  # a service that is switched off is not asked and not listed
             continue
         row = {"id": sid, "name": c["name"], "billing": BILLING[sid], "usage": usage(sid), "exact": False}
         if sid == "elevenlabs":
@@ -664,6 +674,8 @@ async def _synth(sid: str, name: str, text: str, opts: dict) -> tuple[np.ndarray
     key = key_of(sid)
     if not ready(sid):
         raise CloudError(f"{CLOUD[sid]['name']}: no API key (Settings > Voices > Cloud voices)")
+    if sid not in active():  # switched off: no text leaves and no credit is spent, whoever still names its voice
+        raise CloudError(f"{CLOUD[sid]['name']} is switched off (Settings > Voices > Cloud voices)")
     rate = max(0.5, min(2.0, float(opts.get("rate") or 1.0)))
     emo = max(0.0, min(1.0, float(opts.get("emotion", 0.5))))
     model = model_of(sid)

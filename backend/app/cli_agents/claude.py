@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shutil
+from collections import Counter
 from pathlib import Path
 
 from .base import NO_WINDOW, CliAgent, _brief, _remove
@@ -40,6 +41,57 @@ def claude_default() -> str:
         return str(json.loads((Path.home() / ".claude" / "settings.json").read_text(encoding="utf-8")).get("model") or "")
     except (OSError, ValueError):
         return ""
+
+
+_KNOWN: dict[tuple, list] = {}
+# In the program file the names stand one after another without a gap ("claude-sonnet-5-6tier_8_40"): only a digit
+# may not follow. A name may have no second number ("claude-opus-6").
+_MODEL_ID = re.compile(rb"claude-([a-z]{3,12})-(\d{1,2})(?:-(\d{1,2}))?(?!\d)")
+# A family is one the program can also ask a cloud for ("us.anthropic.claude-sonnet-5-6"); Mythos is not open to accounts
+_CLOUD_FAMILY = re.compile(rb"anthropic\.claude-([a-z]{3,12})-\d")
+_NOT_OFFERED = {"mythos", "instant"}
+
+
+def known_models(path: str) -> list[dict]:
+    """The models the installed Claude Code itself knows, read from its program file (cached per file and change
+    time, ~0.3 s for 300 MB): a new model (Opus 5.6, 2026-12-22) shows up with the program's update, no app release.
+    The newest version of each family (as the desktop picker shows them); older ones come from the fixed list."""
+    try:
+        key = (path, os.path.getmtime(path))
+    except OSError:
+        return []
+    if key not in _KNOWN:
+        seen: Counter = Counter()
+        fams: set[str] = {"opus", "sonnet", "haiku", "fable"}
+        try:
+            with open(path, "rb") as fh:
+                while chunk := fh.read(64 << 20):
+                    seen.update((m[1].decode(), int(m[2]), int(m[3] or 0)) for m in _MODEL_ID.finditer(chunk))
+                    fams.update(m[1].decode() for m in _CLOUD_FAMILY.finditer(chunk))
+        except OSError:
+            seen = Counter()
+        # a two-digit number seen once may be the start of the next text
+        found = {k for k, n in seen.items() if k[0] in fams - _NOT_OFFERED and (max(k[1:]) < 10 or n > 1)}
+        top = max((major for _, major, _ in found), default=0)
+        newest: dict[str, tuple] = {}
+        for fam, a, b in found:
+            if a >= top and (fam not in newest or (a, b) > newest[fam][1:]):
+                newest[fam] = (fam, a, b)
+        keep = sorted(newest.values(), key=lambda x: (-x[1], -x[2], x[0]))
+        _KNOWN[key] = [{"id": f"claude-{fam}-{a}" + (f"-{b}" if b else ""),
+                         "name": f"Claude {fam.capitalize()} {a}" + (f".{b}" if b else "")} for fam, a, b in keep]
+    return _KNOWN[key]
+
+
+def models_for(path: str) -> list[dict]:
+    """The aliases, then what the program knows (newest first), then the fixed list for anything it did not name."""
+    aliases = [m for m in CLAUDE_MODELS if "-" not in m["id"]]
+    seen = {m["id"] for m in aliases}
+    out = list(aliases)
+    for m in known_models(path) + [m for m in CLAUDE_MODELS if "-" in m["id"]]:
+        if m["id"] not in seen:
+            seen.add(m["id"]); out.append(m)
+    return out
 
 
 def _ver_key(p: str) -> tuple:
@@ -80,6 +132,9 @@ class Claude(CliAgent):
         packaged = glob.glob(os.path.join(local, "Packages", "AnthropicPBC.Claude_*", "LocalCache", "Roaming",
                                           "Claude", "claude-code", "*", "*", "claude.exe"))
         packaged += glob.glob(os.path.join(roaming, "Claude", "claude-code", "*", "*", "claude.exe"))
+        # Claude desktop (Store build, 2026-12): its own Claude Code, kept up to date by the desktop app, lives in
+        # %LOCALAPPDATA%\Claude-Data\claude_<id>\claude-code\<version>\<hash>\claude.exe
+        packaged += glob.glob(os.path.join(local, "Claude-Data", "claude_*", "claude-code", "*", "*", "claude.exe"))
         cands += sorted(packaged, key=_ver_key, reverse=True)
         # a .bat wrapper may point Claude Code somewhere else (a local model server): only the npm shim is taken
         found = shutil.which("claude") or ""
@@ -87,7 +142,7 @@ class Claude(CliAgent):
 
     async def probe(self, path, row, run_short):
         from .. import external_agents as ext
-        row["models"], row["default_model"], row["efforts"] = CLAUDE_MODELS, claude_default(), CLAUDE_EFFORTS
+        row["models"], row["default_model"], row["efforts"] = models_for(path), claude_default(), CLAUDE_EFFORTS
         row["auth"] = (ext._cfg().get("claude") or {}).get("auth") or "login"
         code, st = await run_short([path, "auth", "status"], agent="claude")
         try:
@@ -101,6 +156,9 @@ class Claude(CliAgent):
         # measured from Claude Code's own modelUsage.contextWindow (2026-12-14): haiku / sonnet / opus resolve to the
         # 5.5 models with a 1M window; others (Fable) show the window only after a run here records it
         return 1_000_000 if re.fullmatch(r"(?:claude-)?(?:opus|sonnet|haiku)(?:-5-5)?", model_id) else None
+
+    def no_shell(self, argv):
+        return [*argv, "--disallowedTools", "Bash,PowerShell,Monitor"]
 
     def child_env(self, env, cfg):
         if cfg.get("auth") == "api_key":
@@ -253,7 +311,7 @@ class Claude(CliAgent):
                             "Write": "file", "Edit": "edit", "MultiEdit": "edit", "Grep": "grep", "Glob": "list",
                             "WebSearch": "search", "WebFetch": "fetch", "TodoWrite": "note"}.get(name, "mcp")
                     if name == "TodoWrite":
-                        if not turn.run.factory:  # in App Factory the eight stages stay the list
+                        if not turn.run.factory:  # in a factory the eight stages stay the list
                             turn.run.todos = [{"content": str(x.get("content") or ""), "status": x.get("status") or
                                                "pending"} for x in inp.get("todos") or []]
                             _emit(turn.run, "todos", todos=turn.run.todos)

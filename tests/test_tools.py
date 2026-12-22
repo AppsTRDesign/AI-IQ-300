@@ -112,12 +112,6 @@ def test_photo_file_names_keep_turkish_words_readable():
     assert _slug("iç mekan") == "ic-mekan" and _slug("Müşteriler") == "musteriler"
 
 
-def test_numbered_requests_get_the_todo_hint():
-    from app.agents.checks import tool_hint
-    assert "todo" in tool_hint("Şunu yap: 1) dosya oluştur 2) çalıştır 3) sonucu yaz")
-    assert tool_hint("merhaba") == ""
-
-
 def test_slide_layout_has_pictures_and_positions(tmp_path):
     from pptx import Presentation
     from pptx.util import Inches
@@ -135,13 +129,6 @@ def test_slide_layout_has_pictures_and_positions(tmp_path):
     kinds = [x["kind"] for x in d["slides"][0]["shapes"]]
     assert "image" in kinds and kinds.count("text") >= 2
     assert d["slides"][0]["title"] == "Başlık"
-
-
-def test_a_written_plan_becomes_the_todo_list():
-    from app.agents.checks import plan_steps
-    plan = "Plan:\n1. **Veritabanı:** tablo\n2. **API:** uç\n3) Arayüz\n   * alt madde\n4. **Takvim Modülü:** aylık"
-    assert plan_steps(plan) == ["Veritabanı", "API", "Arayüz", "Takvim Modülü"]
-    assert plan_steps("Tek satır, plan yok.") == []
 
 
 def test_tag_attributes_in_single_quotes_are_read():
@@ -297,15 +284,6 @@ def test_a_failed_run_whose_report_was_then_read_is_resolved(tmp_path):
     assert output_checked(gone, "read_file", {"path": "out/x.mp4"}, "", True, tmp_path, since) == gone
 
 
-def test_a_research_question_is_not_a_run_and_test_request():
-    # "...çalıştırabileceğimiz github ... araştırır mısın": the full answer was sent back for a browser test and wiped
-    from app.agents.tooling import VERIFY_ASK
-    q = ("ai iq 300 de çalıştırabileceğimiz github açık ücretsiz kaynakları web'den araştırır mısın yapay zeka ile "
-         "ilgili olanları güncel tarihe göre")
-    assert not VERIFY_ASK.search(q)
-    assert VERIFY_ASK.search("uygulamayı çalıştır ve tarayıcıda dene") and VERIFY_ASK.search("çalıştırıp test et")
-
-
 def test_home_folder_paths_resolve(tmp_path):
     from pathlib import Path
     from app.policy import resolve_in
@@ -335,8 +313,7 @@ def test_powershell_head_tail_wc_and_bash(tmp_path):
 
 def test_a_cli_task_without_a_page_is_tested_by_running_it():
     from types import SimpleNamespace
-    from app.agents.tooling import VERIFY_ASK, _verified
-    assert VERIFY_ASK.search("bunu test et") and VERIFY_ASK.search("run a test of it") and not VERIFY_ASK.search("btestb")
+    from app.agents.tooling import _verified
     ran = {"kind": "tool", "status": "done", "data": {"tool": "run", "command": "rea-video survey v.mp4 -o out"}}
     assert _verified(SimpleNamespace(steps=[ran]))
     web = {"kind": "tool", "status": "done", "data": {"tool": "write_file", "args": {"path": "src/index.html"}}}

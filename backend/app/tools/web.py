@@ -274,7 +274,7 @@ async def _searx_late(c: httpx.AsyncClient, q: str, base: str) -> list[dict]:
 def api_engines(query: str) -> list[tuple[str, object]]:
     """The search APIs the user configured (a key, plus an ID where the API needs one): these are used first."""
     cfg = load_settings().get("search", {})
-    off = set(cfg.get("disabled") or [])  # engines switched off in Settings > Web research
+    off = set(cfg.get("disabled") or [])  # engines switched off in Settings > Web and media
     out = []
     for name, fn in _api_engines(query, cfg):
         if name not in off:
@@ -283,7 +283,7 @@ def api_engines(query: str) -> list[tuple[str, object]]:
 
 
 async def test_engine(engine: str, query: str) -> dict:
-    """Settings > Web research > Test: one engine alone, with its own error (no fallback to others)."""
+    """Settings > Web and media > Test: one engine alone, with its own error (no fallback to others)."""
     cfg = load_settings().get("search", {})
     table = dict(_api_engines(query, cfg, need_key=False))
     table.update({"duckduckgo": lambda c: _ddg_any(c, query), "bing": lambda c: _bing(c, query),
@@ -336,7 +336,7 @@ ONE_GRACE = 4  # one engine brought enough: the others get 4 s (2026-12-20: 9 s 
 # and answered in ~1 s (2026-12-15, 8 queries); 8 s leaves room for a slow moment and sends a hung one to the backups
 # sooner than the old 15 s did.
 ENGINE_WAIT = {"browser": 35, "ddgs": 9, "searxng": 11, "searx": 16}  # searx-late: a start (~15 s) + its answer
-_CACHE: dict[str, tuple[float, list[dict], list[str]]] = {}
+_CACHE: dict[str, tuple[float, list[dict], list[str], str]] = {}  # words -> (when, results, engines, search settings)
 CACHE_SECONDS = 600
 
 
@@ -441,6 +441,14 @@ async def _ddg_any(c: httpx.AsyncClient, q: str) -> list[dict]:
             _DDG_LAST[0] = time.monotonic()
 
 
+def switched_off(name: str, off: set[str]) -> bool:
+    """Whether a free engine belongs to a card the user switched off in Settings (2026-12-22: with "Wikipedia / Wikidata"
+    off Wikidata was still asked, and with DDGS and DuckDuckGo off the Bing page and the background browser went on)."""
+    site = name.removeprefix("browser-")
+    card = "duckduckgo" if site == "duckduckgo" else "wikipedia" if site.startswith("wiki") else "ddgs"
+    return name in off or card in off
+
+
 async def search(query: str, limit: int = 8, report: dict | None = None) -> tuple[list[dict], list[str]]:
     """Order: 1) the primary group - the search APIs with a key and SearXNG, at once; 2) the backup group - ddgs'
     back ends, DuckDuckGo/Bing pages, Wikipedia/Wikidata - only when the primary group is off, failed, timed out or
@@ -452,18 +460,18 @@ async def search(query: str, limit: int = 8, report: dict | None = None) -> tupl
     q = re.sub(r"\s+", " ", query).strip()
     # the same words in another order ("2026 best laptops" / "best laptops 2026") are the same search
     ckey = " ".join(sorted(q.lower().split()))
-    if (hit := _CACHE.get(ckey)) and time.monotonic() - hit[0] < CACHE_SECONDS:
+    cfg = load_settings().get("search") or {}
+    sig = json.dumps(cfg, sort_keys=True)  # an engine switched on or off counts at once, not after the cache's 10 minutes
+    if (hit := _CACHE.get(ckey)) and hit[3] == sig and time.monotonic() - hit[0] < CACHE_SECONDS:
         report["cache"] = "hit"
         return hit[1][: limit * 2], hit[2]
     terms = _terms(q)
     free = [(f"ddgs-{b}", lambda c, b=b: _ddgs(q, b)) for b in DDGS_BACKENDS] + [
         ("wikipedia", lambda c: _wikipedia(c, q)), ("wikidata", lambda c: _wikidata(c, q))]
     scrapers = [("duckduckgo", lambda c: _ddg_any(c, q)), ("bing", lambda c: _bing(c, q))]
-    off = set((load_settings().get("search") or {}).get("disabled") or [])
-    if off:  # engines the user switched off (Settings > Web research); "ddgs" covers all its back ends
-        keep = lambda n: n not in off and not (n.startswith("ddgs-") and "ddgs" in off)  # noqa: E731
-        free = [e for e in free if keep(e[0])]
-        scrapers = [e for e in scrapers if keep(e[0])]
+    off = set(cfg.get("disabled") or [])
+    free = [e for e in free if not switched_off(e[0], off)]
+    scrapers = [e for e in scrapers if not switched_off(e[0], off)]
     apis = api_engines(q)
     # Configured APIs first: when they found enough, nothing else is asked (fast, and their quota is the user's choice).
     lists = await _run(apis, q, report, terms) if apis else []
@@ -471,12 +479,12 @@ async def search(query: str, limit: int = 8, report: dict | None = None) -> tupl
     # so ddgs was never asked and the search went straight to the slow background browser.
     if len(_fuse(lists, terms)) < 5:
         # One remote engine is asked once: an engine whose API was just asked is not asked again through ddgs, and
-        # the Bing page is read directly only when ddgs cannot ask Bing (switched off or resting).
+        # the Bing page is read directly only when ddgs cannot ask Bing now (resting).
         asked = {SAME_ENGINE[a] for a in report if a in SAME_ENGINE and not str(report[a]).startswith(("error", "resting"))}
         fb = [e for e in free if e[0].removeprefix("ddgs-") not in asked or not e[0].startswith("ddgs-")]
         bing_by_ddgs = any(n == "ddgs-bing" for n, _ in fb) and _RESTING.get("ddgs-bing", 0) <= time.monotonic()
         late = []
-        base = (load_settings().get("search") or {}).get("searxng_url") or ""
+        base = cfg.get("searxng_url") or ""
         if str(report.get("searxng", "")).startswith("error") and "searxng" not in off:
             from . import searx_local
             if searx_local.local_url(base) and searx_local.load().get("backend"):
@@ -484,16 +492,16 @@ async def search(query: str, limit: int = 8, report: dict | None = None) -> tupl
         lists += await _run(late + fb + [e for e in scrapers if not (e[0] == "bing" and (bing_by_ddgs or "bing" in asked))],
                             q, report, terms)
     else:
-        lists += await _run(free[-2:], q, report, terms)  # Wikipedia/Wikidata always add reference pages
+        lists += await _run([e for e in free if e[0].startswith("wiki")], q, report, terms)  # Wikipedia/Wikidata always add reference pages
     merged = _fuse(lists, terms)
     if sum(1 for r in merged if not r["engines"][0].startswith("wiki")) < 4:
         # Still thin (APIs off or out of quota, fast engines refusing): the same search pages in the background
         # browser, which renders them like a normal visit. Challenges are never solved: such an engine is skipped.
-        lists += await _run(BROWSER_ENGINES(q), q, report, terms)
+        lists += await _run([e for e in BROWSER_ENGINES(q) if not switched_off(e[0], off)], q, report, terms)
         merged = _fuse(lists, terms)
     used = [n for n, _ in lists]
     if merged:
-        _CACHE[ckey] = (time.monotonic(), merged, used)
+        _CACHE[ckey] = (time.monotonic(), merged, used, sig)
         if len(_CACHE) > 300:
             _CACHE.pop(next(iter(_CACHE)))
     return merged[: limit * 2], used

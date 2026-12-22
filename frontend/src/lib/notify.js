@@ -1,6 +1,8 @@
-// System notifications for a phone or a background tab: a task finished, an approval is waiting.
-// Browsers allow them only on https or localhost (a LAN http address cannot show them - the tunnel can), and phones
+// Web Push for this browser. The page shows no notification of its own: the server sends them, through the channels that
+// are switched on in Settings > Notifications and nothing else (backend/app/notifier.py). Browsers allow them only on https or localhost (a LAN http address cannot show them - the tunnel can), and phones
 // only through a service worker (public/sw.js).
+import { api as http } from "./api";
+
 export const notifyState = () => {
   if (typeof Notification === "undefined" || !("serviceWorker" in navigator)) return "unsupported";
   if (!window.isSecureContext) return "insecure";
@@ -18,17 +20,47 @@ export function registerWorker() {
   navigator.serviceWorker.addEventListener("message", (e) => {
     if (e.data?.type === "aiiq-open") window.dispatchEvent(new CustomEvent("aiiq-open", { detail: e.data.url }));
   });
-  navigator.serviceWorker.register("/sw.js").then((r) => { reg = r; }).catch(() => {});
+  navigator.serviceWorker.register("/sw.js").then((r) => { reg = r; return checkPush(); }).catch(() => {});
 }
 
 // Web Push: this device gets automation messages from the app's server even when no app tab is open
 // (backend/app/notifier.py). Needs https or localhost, like the notifications themselves.
 const PUSH_FLAG = "aiiq_push_on";
-// Chats whose bell is on (right panel): the server notifies their finished turns, so the page does not add its own.
-export const bells = new Set();
 // The bell switched on in a new chat that has no id yet: applied when the chat is created (store.ensureSession).
 export const pendingBell = { on: false };
 export const pushOn = () => { try { return localStorage.getItem(PUSH_FLAG) === "1"; } catch { return false; } };
+
+// What the device list calls this browser: "Chrome · Windows"
+function deviceName() {
+  const ua = navigator.userAgent || "";
+  const find = (list) => (list.find(([re]) => re.test(ua)) || [])[1];
+  const app = find([[/Edg\//, "Edge"], [/OPR\//, "Opera"], [/Firefox\//, "Firefox"], [/SamsungBrowser/, "Samsung Internet"], [/Chrome\//, "Chrome"], [/Safari\//, "Safari"]]);
+  const os = find([[/Android/, "Android"], [/iPhone|iPad/, "iOS"], [/Windows/, "Windows"], [/Mac OS/, "macOS"], [/Linux/, "Linux"]]);
+  return [app, os].filter(Boolean).join(" · ") || navigator.platform || "";
+}
+
+// Is push really on here? The remembered switch alone is not enough: the permission can be taken back in the browser,
+// the subscription can end, or this device can be removed on another one. A switch left on that way also silenced the
+// page's own notifications. Returns this device's id in the server's list ("" = off).
+export async function checkPush() {
+  if (!pushOn() || !("serviceWorker" in navigator)) return "";
+  try {
+    const r = reg || await navigator.serviceWorker.ready;
+    const sub = await r.pushManager.getSubscription();
+    if (notifyState() === "on" && !sub) { // the browser renewed it: subscribe again, the user had it on
+      await enablePush(http);
+      return await checkPush();
+    }
+    const { id, expired } = sub && notifyState() === "on" ? await http.post("/api/notify/push/known", { endpoint: sub.endpoint }) : { id: "" };
+    if (!id && expired) { // the browser's push service ended it, the user did not: a new one takes its place
+      await sub.unsubscribe().catch(() => {});
+      await enablePush(http);
+      return await checkPush();
+    }
+    if (!id) { await sub?.unsubscribe().catch(() => {}); localStorage.removeItem(PUSH_FLAG); }
+    return id;
+  } catch { return "?"; } // the app does not answer: nothing is decided
+}
 
 function keyBytes(b64) {
   const pad = "=".repeat((4 - (b64.length % 4)) % 4);
@@ -44,7 +76,7 @@ export async function enablePush(api, label) {
   const { key } = await api.get("/api/notify/push/key");
   let sub = await r.pushManager.getSubscription();
   if (!sub) sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
-  const res = await api.post("/api/notify/push/subscribe", { subscription: sub.toJSON(), label: label || navigator.platform || "" });
+  const res = await api.post("/api/notify/push/subscribe", { subscription: sub.toJSON(), label: label || deviceName() });
   try { localStorage.setItem(PUSH_FLAG, "1"); } catch { /* private mode */ }
   return res;
 }
@@ -57,11 +89,4 @@ export async function disablePush(api) {
     await sub.unsubscribe().catch(() => {});
   }
   try { localStorage.removeItem(PUSH_FLAG); } catch { /* private mode */ }
-}
-
-// Only when the page is not in front: the user already sees what happens on an open page.
-export function systemNotify(title, body, tag, url = "/") {
-  if (notifyState() !== "on" || !document.hidden) return;
-  const opts = { body: (body || "").replace(/[#*_`>]/g, "").slice(0, 180), tag, icon: "/favicon.svg", badge: "/favicon.svg", data: { url } };
-  (reg ? reg.showNotification(title, opts) : navigator.serviceWorker.ready.then((r) => r.showNotification(title, opts))).catch(() => {});
 }

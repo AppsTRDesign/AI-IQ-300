@@ -2,7 +2,7 @@
 import asyncio
 
 from app.agents.stream_parser import attrs
-from app import mcp_client
+
 from app.tools import agent_tools
 
 
@@ -40,11 +40,3 @@ def test_mcp_body_with_other_tool_tag(tmp_path):
     assert not res.ok and "`run`" in res.output
 
 
-def test_github_words(monkeypatch):
-    class S:
-        alive = True
-    monkeypatch.setattr(mcp_client, "_servers", {"github": S(), "git": S()})
-    monkeypatch.setattr(mcp_client, "hidden_servers", lambda: set())
-    assert "github" in mcp_client.named_servers("AI-IQ-300 deposundaki 1 numaralı issue'yu göster")
-    assert "github" in mcp_client.named_servers("açık pull request'leri listele")
-    assert "github" not in mcp_client.named_servers("Python'da liste nasıl sıralanır?")

@@ -230,7 +230,7 @@ async def _exec(wf: dict, node: dict, ctx: dict, root: Path, run: dict, cancel: 
         out = f"{title}\n{text}".strip()
         from .. import notifier
         chans = p.get("channels") if isinstance(p.get("channels"), list) and p.get("channels") else None
-        if chans or notifier.wants("workflow_notify"):  # desktop, push, Discord, Telegram, SMS (Settings > Notifications)
+        if notifier.wants("workflow_notify"):  # to the step's own channels, else to all that are on: desktop, push, Discord, Telegram, SMS (Settings > Notifications)
             sent = await notifier.send(title, text, chans, url="/#workflows")
             if sent:
                 out += "\n\n" + "\n".join(f"{k}: {v}" for k, v in sent.items())

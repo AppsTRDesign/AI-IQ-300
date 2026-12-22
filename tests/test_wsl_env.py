@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from app.agents.checks import GROUP_TOOLS, GROUP_WORDS
+from app.agents.checks import GROUP_TOOLS
 from app.tools import wsl
 from app.tools.registry import TOOLS
 
@@ -148,6 +148,4 @@ def test_not_set_up_says_setup(monkeypatch):
 
 def test_tool_is_offered_for_php_work():
     assert "wsl_env" in TOOLS and GROUP_TOOLS["wsl"] == {"wsl_env"}
-    rx = GROUP_WORDS["wsl"]
-    assert rx.search("PHP ile e-ticaret sitesi kur") and rx.search("Laravel projemi test et") and rx.search("index.php hatası")
-    assert not rx.search("phpstorm ayarları") and not rx.search("python ile hesap makinesi")
+

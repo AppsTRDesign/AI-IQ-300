@@ -19,9 +19,9 @@ from .stream_parser import THINK_OPENERS, StreamSplitter, parse_tool
 # Prompt texts and the intent/check rules live in their own modules; their names are re-exported here.
 from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
-from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
-from .learning import CTX_RATIO, LAST_REAL, _learn_ratio, _learn_speed, _shown_tokens  # noqa: F401
+from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, SCREENSHOT_RULE, ENV_SECTION, WEB_RULES, TAG_PROTOCOL  # noqa: F401
+from .checks import error_playbook, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, CORE_TOOLS, GROUP_TOOLS, GROUPED, FENCE, CMD_START, FILE_NAME, ANNOUNCE, PROMISE, is_promise, is_announcement, ACTION_ECHO, CLAIMED_FILE, _shown_files, missing_deliverables, FOREIGN_SCRIPT, LATIN_LANGS, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .learning import CTX_RATIO, LAST_REAL, _learn_ratio, _learn_speed, _shown_tokens, learn_text, text_ratio  # noqa: F401
 from .runstate import Run, _emit, _step  # noqa: F401
 from .guards import _loop_cut  # noqa: F401
 from .continuity import _drop_partial_file, _file_loop_check, _persist_partial  # noqa: F401
@@ -40,7 +40,7 @@ def _ws(text: str) -> str:
     return " ".join(text.split())
 
 
-PREP_NAME = re.compile(r'<function\s*=\s*["\']?([\w.-]+)|<tool\s+name="([\w.-]+)"|"name"\s*:\s*"([\w.-]+)"')
+PREP_NAME = re.compile(r'<function\s*=\s*["\']?([\w.-]+)|<tool\s+name="([\w.-]+)"|"name"\s*:\s*"([\w.-]+)"|<tool_call>\s*([\w.-]+)\s*<arg_key>')
 
 
 async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list[str],
@@ -114,7 +114,7 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
         written = out["n"] + out["tool"] * 2 // 7  # streamed tool arguments (JSON/code): ~3.5 characters per token
         # The same conversion as every other count of the meter, and never past the window: the next request carries
         # at most what fits (the meter stood at 100%+ after a long file, 2026-12-09).
-        used = base + _shown_tokens(written, model)
+        used = base + int(written * text_ratio(model))
         if (win := getattr(run, "ctx_window", 0)) > 0:
             used = min(used, win)
         if used != run.session.get("context_used"):
@@ -200,15 +200,11 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                     and run.overthought < (4 if local_work else 2)  # local: a long task has many turns to keep moving
                     and len("".join(visible).strip()) < 200):  # a line of text before the reasoning is no action either
                 # Reasoning for many minutes without acting (40-60K characters: the same version question weighed
-                # again and again, "you think too much" from the user). The plan so far is carried over and the
-                # next request goes without reasoning, so the model acts on it now.
+                # again and again, "you think too much" from the user). What it has so far goes along and the next
+                # request goes without reasoning. Only the length is known here, so nothing more is claimed.
                 run.overthought += 1
-                run.__dict__["think_cut"] = True  # the carried reasoning is told apart from a plan cut by a drop
-                _step(run, "note", "loop", "done", ui_text(
-                    opts.get("lang") or load_settings().get("language") or "en", "ai_note_overthink",
-                    "The model reasoned for a very long time without acting, going in circles; it was stopped and asked "
-                    "to read the files it relies on from disk, then act."))
-                raise ProviderError("looping", "very long reasoning without an action; continuing from its plan")
+                run.__dict__["think_cut"] = "long"
+                raise ProviderError("think_time", "the reasoning reached its length limit; continuing from it")
             past = run.__dict__.get("past_thinking")
             if (past and not tags and not calls and out["think_len"] >= 2 * XTURN_PROBE
                     and out["think_len"] - out.get("xturn_at", 0) >= XTURN_PROBE
@@ -359,7 +355,7 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                     # A cloud provider that sends a tool call only when it is complete. The turn is NOT cut here any
                     # more: cutting it threw away the call that was being generated (minutes of work), the retry
                     # thought everything through again, and the user saw "timeout, then it starts writing". The
-                    # generation goes on (the stream timeout in Settings > Agent still catches a real hang); once
+                    # generation goes on (the stream timeout in Settings > Agent and security still catches a real hang); once
                     # this call arrives whole, the next turns use the streamed text protocol (see whole_calls), and
                     # if the provider does drop, the switch happens at the retry (silent_writer).
                     run.silent_writer = True
@@ -496,9 +492,10 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                     # A partial count (Ollama) below 85% of the estimate is a cache hit even when no ratio is known
                     # yet: taken as the size, it pulled the meter down step by step during a task (42% -> 20% ...)
                     # and taught the model's ratio a too-small value, so every later number was too low.
-                    cached = evt.get("partial") and run.prompt_est > 500 and r < (known or 1.0) * 0.85
+                    cached = evt.get("partial") and run.prompt_est > 500 and r < (known or 1.0) * (0.95 if known else 0.85)
                     if cached:
-                        run.session["usage_input"] = base = int(run.prompt_est * (known or 1.0))
+                        # the size shown before the request: the last full count plus what was added since
+                        run.session["usage_input"] = base = run.prompt_real or int(run.prompt_est * (known or 1.0))
                     else:
                         run.session["usage_input"] = base = evt["input"]
                     turn["in_tokens"] = base  # prompt size of this request: wait time is read against it (trace)
@@ -512,7 +509,10 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                         turn["cached_tokens"], turn["fresh_tokens"] = hit, max(0, int(evt["input"]) - hit)
                     if not cached:
                         LAST_REAL[run.session["id"]] = (model, evt["input"])
-                        run.anchor = (model, run.prompt_est, evt["input"])
+                        if (was := run.anchor) and was[0] == model:
+                            learn_text(model, run.prompt_est - was[1], evt["input"] - was[2])
+                        run.anchor = (model, run.prompt_est, evt["input"], run.fixed_est - run.ctx_sent,
+                                      run.ctx_whole + run.workmem_tok)
                         if run.prompt_est > 500 and r <= 1.6 and not (evt.get("partial") and known and r < known):
                             _learn_ratio(model, r)
                 if evt.get("output"):  # final count: no more estimates for this turn
@@ -701,11 +701,16 @@ TRANSIENT = {"overloaded", "rate_limit", "server", "bad_gateway", "timeout", "ne
 
 
 # Seconds a cloud provider may stay silent while it writes a native tool call before the turn is redone with the
-# streamed text protocol (Settings > Agent > stream timeout still applies to everything else).
+# streamed text protocol (Settings > Agent and security > stream timeout still applies to everything else).
 SILENT_TOOL_LIMIT = 75
 
 
-THINK_CAP = 48000  # characters of reasoning in one turn with no action before it is cut and acted on (twice per task)
+# Characters of reasoning in one turn with no action before it is cut and acted on (twice per task). Measured on
+# 2026-12-22 on 243 cloud turns that acted: 240 stayed under 20,000 (the other three went over the same doubt about a
+# tool missing from the list); at 48,000 a small website cost EVREN's DeepSeek 537 s of thought and no file.
+THINK_CAP = 30000
+# The same for a local model: about 170 s on a CPU. A limit in seconds (40 s, one day in 2026-12) made tasks longer: the
+# request after the cut was read again and the thought started over (109-165 s with the cut, 61-80 s without it).
 LOCAL_THINK_CAP = 6000
 VISIBLE_CAP = 64000  # characters of plain reply text in one turn with no tool call before it is cut (twice per task)
 VISIBLE_KEEP = 6000  # of which the start is kept and continued
@@ -722,7 +727,7 @@ PROBE_FIRST = 45  # before the first token (the provider may still be reading a 
 PROBE_CUT = int(__import__("os").environ.get("AIIQ_PROBE_CUT") or 90)
 PROBE_CUT_FIRST = 90
 
-# The defaults above; Settings > Agent > model connection overrides them (an AIIQ_PROBE_* variable wins, for tests).
+# The defaults above; Settings > Agent and security > model connection overrides them (an AIIQ_PROBE_* variable wins, for tests).
 _WD = {"silent_tool_limit": ("SILENT_TOOL_LIMIT", 20), "midcall_stall": ("MIDCALL_STALL", 30),
        "probe_after": ("PROBE_AFTER", 5), "probe_first": ("PROBE_FIRST", 10), "probe_cut": ("PROBE_CUT", 10)}
 

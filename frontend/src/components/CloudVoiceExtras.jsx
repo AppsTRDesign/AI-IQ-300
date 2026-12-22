@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AudioLines, Check, ExternalLink, Library, Loader2, Pause, Play, Plus, RefreshCw, Search, SlidersHorizontal, Sparkles, Star, Trash2, Users, Wallet } from "lucide-react";
-import { ENGINE_LABEL } from "../lib/voices";
+import { ENGINE_LABEL, langName, loadVoices, useVoices } from "../lib/voices";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
 import { Button, inputCls } from "./ui";
 import Select from "./Select";
 import { GenderIcon } from "./VoiceLibrary";
+import { Advanced } from "./settings/parts";
 
-// Settings > Voices > Cloud voices, below the service cards:
+const SECRET = { elevenlabs: "elevenlabs_api_key", openai: "openai_api_key", google: "google_tts_api_key", gemini: "gemini_api_key", azure: "azure_speech_key" };
+// The service has a key and is switched on
+export const useCloudOn = (id) => useStore((x) => !!x.settings?.secrets?.[SECRET[id]] && !(x.settings?.voice_cloud?.disabled || []).includes(id));
+
+// Settings > Voices > Cloud voices, below the service cards. Everything of ElevenLabs is in one panel (ElevenPanel):
+// what is left, model and settings, the account's voices and the library. A service that is switched off shows nothing.
 // - CloudBalance: what is left on every keyed cloud voice service. ElevenLabs tells it exactly (characters left in
 //   the plan, reset date, voice slots); the others publish no balance through their keys, so the app's own spend this
 //   month is shown against the service's free tier (an estimate) with a link to the service's billing page.
@@ -29,12 +35,13 @@ function Bar({ used, limit }) {
 let player = null;
 const stopPlayer = () => { try { player?.pause(); } catch {} player = null; };
 
-export function CloudBalance() {
+// skip: a service whose balance the page shows elsewhere
+export function CloudBalance({ skip = "" }) {
   const t = useT();
-  const keys = useStore((x) => JSON.stringify(x.settings?.secrets || {}));
+  const keys = useStore((x) => JSON.stringify([x.settings?.secrets, x.settings?.voice_cloud?.disabled]));
   const [rows, setRows] = useState(null);
   const [busy, setBusy] = useState(false);
-  const load = () => { setBusy(true); api.get("/api/voices/cloud/balance").then((d) => setRows(d.services || [])).catch(() => setRows([])).finally(() => setBusy(false)); };
+  const load = () => { setBusy(true); api.get("/api/voices/cloud/balance").then((d) => setRows((d.services || []).filter((r) => r.id !== skip))).catch(() => setRows([])).finally(() => setBusy(false)); };
   useEffect(load, [keys]);
   return (
     <div className="space-y-2.5 px-4 py-3.5 sm:px-5">
@@ -89,9 +96,7 @@ export function CloudBalance() {
   );
 }
 
-const LANGS = [["tr", "Türkçe"], ["en", "English"], ["de", "Deutsch"], ["fr", "Français"], ["es", "Español"], ["it", "Italiano"],
-  ["ar", "العربية"], ["ru", "Русский"], ["pt", "Português"], ["ja", "日本語"], ["ko", "한국어"], ["zh", "中文"], ["hi", "हिन्दी"], ["nl", "Nederlands"],
-  ["pl", "Polski"], ["sv", "Svenska"], ["uk", "Українська"], ["az", "Azərbaycan"], ["el", "Ελληνικά"], ["id", "Indonesia"], ["vi", "Tiếng Việt"]];
+const LANGS = () => ["tr", "en", "de", "fr", "es", "it", "ar", "ru", "pt", "ja", "ko", "zh", "hi", "nl", "pl", "sv", "uk", "az", "el", "id", "vi"].map((l) => [l, langName(l)]);
 const USE_CASES = ["conversational", "narrative_story", "characters_animation", "social_media", "informative_educational", "advertisement", "entertainment_tv"];
 const SORTS = ["trending", "created_date", "cloned_by_count", "usage_character_count_1y"];
 const EMPTY = { search: "", language: "", accent: "", use_case: "", gender: "", age: "", category: "", sort: "trending", plan: "", featured: false };
@@ -102,16 +107,16 @@ function Chip({ on, onClick, children }) {
     className={`rounded-lg border px-2 py-1 text-[11.5px] transition ${on ? "border-accent bg-accent-soft font-medium text-accent" : "border-line text-muted hover:bg-hover"}`}>{children}</button>;
 }
 
-export function ElevenStudio({ onChanged, lang }) {
+const RANK = { made: 0, library: 1, builtin: 2 }; // the user's own first, then what they added, then the standard voices
+function ElevenStudio({ lang, onLang }) {
   const t = useT();
   const st = useStore.getState();
   const uiLang = useStore((x) => x.prefs?.lang) || "tr";
-  const ui = lang || uiLang; // the language whose default voice ★ sets (the one chosen above the picker)
-  const keyed = useStore((x) => !!x.settings?.secrets?.elevenlabs_api_key);
-  const on = useStore((x) => !(x.settings?.voice_cloud?.disabled || []).includes("elevenlabs"));
+  const ui = lang || uiLang; // the language whose default voice ★ sets
   const defaults = useStore((x) => x.settings?.voice?.defaults) || {};
   const [tab, setTab] = useState("library");
-  const [mine, setMine] = useState(null);
+  const all = useVoices();
+  const mine = useMemo(() => all && (all.voices || []).filter((v) => v.engine === "elevenlabs"), [all]);
   const [lib, setLib] = useState([]);
   const [total, setTotal] = useState(0);
   const [more, setMore] = useState(false);
@@ -125,14 +130,9 @@ export function ElevenStudio({ onChanged, lang }) {
   const [accents, setAccents] = useState({});
   const seq = useRef(0);
   const set = (p) => { setF((x) => ({ ...x, ...p })); setPage(0); };
-  const loadMine = () => api.get("/api/tts/voices").then((d) => {
-    const seen = new Set();
-    setMine((d.voices || []).filter((v) => v.engine === "elevenlabs" && !seen.has(v.id) && seen.add(v.id)));
-  }).catch(() => setMine([]));
-  useEffect(() => { if (keyed && on) loadMine(); }, [keyed, on]);
   useEffect(() => () => stopPlayer(), []);
   useEffect(() => {
-    if (tab !== "library" || !keyed) return undefined;
+    if (tab !== "library") return undefined;
     const my = ++seq.current;
     const timer = setTimeout(() => {
       setLoading(true); setErr("");
@@ -149,7 +149,7 @@ export function ElevenStudio({ onChanged, lang }) {
         .finally(() => { if (my === seq.current) setLoading(false); });
     }, page ? 0 : 350);
     return () => clearTimeout(timer);
-  }, [tab, keyed, f.search, f.language, f.accent, f.use_case, f.gender, f.age, f.category, f.sort, f.featured, f.plan, page]);
+  }, [tab, f.search, f.language, f.accent, f.use_case, f.gender, f.age, f.category, f.sort, f.featured, f.plan, page]);
 
   const listen = (v) => {
     stopPlayer();
@@ -160,24 +160,24 @@ export function ElevenStudio({ onChanged, lang }) {
     player.play().catch(() => setPlaying(""));
   };
   const makeDefault = async (vid, name) => {
-    await st.updateSettings({ voice: { defaults: { ...defaults, [ui]: vid } } });
-    st.notify(t("el_default_set", { name }), "ok"); onChanged?.();
+    try { await st.updateSettings({ voice: { defaults: { [ui]: vid } } }); } catch { return; } // the frame shows a failed save
+    st.notify(t("el_default_set", { name, lang: langName(ui) }), "ok");
   };
-  const accountIdOf = (v) => mine?.find((m) => m.id === `elevenlabs:${v.id}` || (m.own && m.name === v.name))?.id;
+  const accountIdOf = (v) => mine?.find((m) => m.id === `elevenlabs:${v.id}` || m.original === v.id)?.id;
   const add = async (v, asDefault) => {
     setBusy(v.id);
     try {
       const d = await api.post("/api/voices/cloud/elevenlabs/add", { owner: v.owner, voice_id: v.id, name: v.name });
-      st.notify(t("el_added", { name: v.name }), "ok");
-      await loadMine(); onChanged?.();
+      await loadVoices(true).catch(() => {});
       if (asDefault) await makeDefault(d.voice, v.name);
+      else st.notify(t("el_added", { name: v.name }), "ok");
     } catch (e) { st.notify(t("el_add_failed"), "error", e.message); }
     setBusy("");
   };
   const remove = async (v) => {
-    if (!(await st.confirm({ title: t("delete"), message: t("el_remove_q", { name: v.name }), confirmLabel: t("delete"), danger: true }))) return;
+    if (!(await st.confirm({ title: t("delete"), message: t(v.own ? "el_remove_q" : "el_remove_lib_q", { name: v.name }), confirmLabel: t("delete"), danger: true }))) return;
     setBusy(v.id);
-    try { await api.del(`/api/voices/cloud/elevenlabs/voice/${encodeURIComponent(v.id.split(":")[1])}`); st.notify(t("el_removed", { name: v.name }), "ok"); await loadMine(); onChanged?.(); }
+    try { await api.del(`/api/voices/cloud/elevenlabs/voice/${encodeURIComponent(v.id.split(":")[1])}`); st.notify(t("el_removed", { name: v.name }), "ok"); await loadVoices(true).catch(() => {}); }
     catch (e) { st.notify(t("el_remove_failed"), "error", e.message); }
     setBusy("");
   };
@@ -188,17 +188,16 @@ export function ElevenStudio({ onChanged, lang }) {
     if (tab === "library") return lib;
     const w = f.search.trim().toLocaleLowerCase();
     return (mine || []).filter((v) => (!w || [v.name, v.accent, v.desc, v.use_case].join(" ").toLocaleLowerCase().includes(w))
-      && (!f.gender || v.gender === f.gender)).sort((a, b) => (b.own ? 1 : 0) - (a.own ? 1 : 0));
+      && (!f.gender || v.gender === f.gender)).sort((a, b) => RANK[a.source || "builtin"] - RANK[b.source || "builtin"]);
   }, [tab, mine, lib, f.search, f.gender]);
   const active = Object.entries(f).filter(([k, v]) => v && v !== EMPTY[k] && k !== "search" && !(k === "language" && v === ui)).length;
 
-  if (!keyed) return null;
   const filters = (
     <div className="space-y-2.5 rounded-xl border border-line bg-bg/50 p-3">
       {tab === "library" && <>
         <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 @2xl:grid-cols-4">
-          <Select size="sm" value={f.language} onChange={(v) => set({ language: v, accent: "" })} ariaLabel={t("vl_lang")} searchable
-            options={[{ value: "", label: t("el_all_langs") }, ...LANGS.map(([v, l]) => ({ value: v, label: l, badge: v.toUpperCase() }))]} />
+          <Select size="sm" value={f.language} onChange={(v) => { set({ language: v, accent: "" }); if (v) onLang?.(v); }} ariaLabel={t("vl_lang")} searchable
+            options={[{ value: "", label: t("el_all_langs") }, ...LANGS().map(([v, l]) => ({ value: v, label: l, badge: v.toUpperCase() }))]} />
           <Select size="sm" value={f.accent} onChange={(v) => set({ accent: v })} ariaLabel={t("el_accent")} searchable
             options={[{ value: "", label: t("el_all_accents") }, ...[...new Set([...(accents[f.language || "*"] || []), ...(f.accent ? [f.accent] : [])])].map((a) => ({ value: a, label: a }))]} />
           <Select size="sm" value={f.category} onChange={(v) => set({ category: v })} ariaLabel={t("el_category")}
@@ -239,7 +238,6 @@ export function ElevenStudio({ onChanged, lang }) {
           ))}
         </div>
       </div>
-      {!on && <div className="text-[12px] text-warn">{t("el_switched_off")}</div>}
       <div className="flex gap-2">
         <label className="relative min-w-0 flex-1">
           <Search size={14} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-subtle" />
@@ -285,19 +283,19 @@ export function ElevenStudio({ onChanged, lang }) {
                   {v.uses > 0 && <span className="inline-flex items-center gap-0.5" title={t("el_uses", { n: n(v.uses) })}><Users size={10} />{compact(v.uses)}</span>}
                   {v.chars_1y > 0 && <span className="inline-flex items-center gap-0.5" title={t("el_chars_1y", { n: n(v.chars_1y) })}><AudioLines size={10} />{compact(v.chars_1y)}</span>}
                   {tab === "library" && !v.free && <span className="rounded bg-warn/10 px-1 text-warn">{t("el_paid")}</span>}
-                  {tab === "account" && v.own && <span className="rounded bg-accent-soft px-1 text-accent">{t("el_own")}</span>}
+                  {tab === "account" && v.source !== "builtin" && <span className="rounded bg-accent-soft px-1 text-accent">{t(v.own ? "vl_src_clone" : "vl_src_library")}</span>}
                 </div>
                 {v.desc && <div className="mt-0.5 line-clamp-1 text-[10.5px] text-subtle" title={v.desc}>{v.desc}</div>}
               </div>
               <div className="flex shrink-0 items-center gap-0.5">
                 {tab === "account" ? (
                   <>
-                    {!isDef && <button onClick={() => makeDefault(v.id, v.name)} title={t("el_make_default")} className="rounded-lg p-1.5 text-subtle hover:bg-hover"><Star size={14} /></button>}
-                    {v.own && <button disabled={busy === v.id} onClick={() => remove(v)} title={t("delete")} className="rounded-lg p-1.5 text-subtle hover:bg-hover hover:text-danger">
+                    {!isDef && <button onClick={() => makeDefault(v.id, v.name)} title={t("el_make_default", { lang: langName(ui) })} className="rounded-lg p-1.5 text-subtle hover:bg-hover"><Star size={14} /></button>}
+                    {v.source && v.source !== "builtin" && <button disabled={busy === v.id} onClick={() => remove(v)} title={t("delete")} className="rounded-lg p-1.5 text-subtle hover:bg-hover hover:text-danger">
                       {busy === v.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}</button>}
                   </>
                 ) : accId ? (
-                  !isDef ? <button onClick={() => makeDefault(accId, v.name)} title={t("el_make_default")} className="rounded-lg p-1.5 text-subtle hover:bg-hover"><Star size={14} /></button>
+                  !isDef ? <button onClick={() => makeDefault(accId, v.name)} title={t("el_make_default", { lang: langName(ui) })} className="rounded-lg p-1.5 text-subtle hover:bg-hover"><Star size={14} /></button>
                     : <Check size={15} className="m-1.5 text-ok" />
                 ) : (
                   <>
@@ -325,6 +323,7 @@ export function EmotionGuide() {
   const [d, setD] = useState(null);
   const sig = useStore((x) => JSON.stringify([x.settings?.voice_cloud, x.settings?.voice?.order, Object.keys(x.settings?.secrets || {}).length]));
   useEffect(() => { api.get("/api/voices/emotion").then(setD).catch(() => setD({ engines: [] })); }, [sig]);
+  const has = (k) => ((d?.engines || []).some((e) => e.kind === k) ? 1 : 0); // the kinds the user has come first
   const strong = (k) => ["tags", "direction", "moods", "style"].includes(k);
   return (
     <section className="rounded-2xl border border-line bg-elev">
@@ -333,10 +332,10 @@ export function EmotionGuide() {
         <p className="mt-0.5 text-xs leading-snug text-muted">{t("emo_guide_desc")}</p>
       </div>
       <div className="grid gap-2 px-4 py-3.5 @md:px-5 @xl:grid-cols-2">
-        {["tags", "direction", "style", "moods", "intensity", "prosody"].map((k) => {
+        {["tags", "direction", "style", "moods", "intensity", "prosody"].sort((a, b) => has(b) - has(a)).map((k) => {
           const es = (d?.engines || []).filter((e) => e.kind === k);
           return (
-            <div key={k} className="rounded-xl border border-line px-3 py-2">
+            <div key={k} className={`rounded-xl border border-line px-3 py-2 ${es.length ? "" : "opacity-55"}`}>
               <div className="flex items-center gap-2 text-[12.5px] font-medium">
                 <span className={`h-2 w-2 rounded-full ${strong(k) ? "bg-ok" : k === "intensity" ? "bg-warn" : "bg-active"}`} />{t(`emo_kind_${k}`)}
               </div>
@@ -372,7 +371,7 @@ export function VoiceModelSelect({ sid }) {
   useEffect(() => { api.get(`/api/voices/cloud/models/${sid}`).then((x) => { modelCache[sid] = x; setD(x); }).catch(() => setD({ choices: [] })); }, [sid]);
   if (!d) return <div className="flex items-center gap-2 text-[12px] text-muted"><Loader2 size={13} className="animate-spin" />{t("el_loading")}</div>;
   const list = d.choices || [];
-  const cur = chosen || d.current || d.default;
+  const cur = chosen || d.default || d.current; // back to the default shows the default at once
   const opts = list.includes(cur) || !cur ? list : [cur, ...list];
   const expressive = new Set(d.expressive || []);
   const live = new Set(d.live || []);
@@ -428,7 +427,8 @@ export function ElevenSettings() {
         <VoiceModelSelect sid="elevenlabs" />
         <div className="text-[11px] leading-snug text-subtle">{t(v3 || v4 ? "es_model_tags" : "es_model_plain")}</div>
       </div>
-      <div className="grid gap-3.5 @xl:grid-cols-2">
+      <div className="overflow-hidden rounded-xl border border-line"><Advanced title={t("es_fine")}>
+      <div className="grid gap-3.5 p-3.5 @xl:grid-cols-2">
         <Slider label={t("es_stability")} desc={t(v3 ? "es_stability_v3" : "es_stability_d")} value={es.stability} auto={es.stability == null}
           steps={v3 ? [[0, t("es_v3_creative")], [0.5, t("es_v3_natural")], [1, t("es_v3_robust")]] : null}
           onAuto={(a, v) => save({ stability: a ? null : v })} onChange={(v) => save({ stability: v })} />
@@ -446,7 +446,7 @@ export function ElevenSettings() {
         <div className={`space-y-1 ${langOk ? "" : "opacity-45"}`}>
           <div className="text-[12.5px] font-medium">{t("es_lang")}</div>
           <Select size="sm" value={es.lang || ""} disabled={!langOk} searchable ariaLabel={t("es_lang")} onChange={(v) => save({ lang: v })}
-            options={EL_LANGS.map((l) => ({ value: l, label: l ? LANGS.find((x) => x[0] === l)?.[1] || l : t("es_auto"), badge: l ? l.toUpperCase() : undefined }))} />
+            options={EL_LANGS.map((l) => ({ value: l, label: l ? langName(l) : t("es_auto"), badge: l ? l.toUpperCase() : undefined }))} />
           <div className="text-[11px] leading-snug text-subtle">{langOk ? t("es_lang_d") : t("es_not_for_model")}</div>
         </div>
         <div className="space-y-1">
@@ -456,6 +456,7 @@ export function ElevenSettings() {
           <div className="text-[11px] leading-snug text-subtle">{t("es_format_d")}</div>
         </div>
       </div>
+      </Advanced></div>
       {any && <button type="button" onClick={() => save({ stability: null, similarity: null, style: null, boost: null, lang: "", format: "" })}
         className="flex items-center gap-1 text-[11.5px] text-accent hover:underline"><RefreshCw size={11} />{t("es_reset")}</button>}
     </div>
@@ -466,7 +467,8 @@ export function ElevenSettings() {
 export function BalanceLine({ sid }) {
   const t = useT();
   const [r, setR] = useState(undefined);
-  useEffect(() => { api.get("/api/voices/cloud/balance").then((d) => setR((d.services || []).find((x) => x.id === sid) || null)).catch(() => setR(null)); }, [sid]);
+  const slots = (useVoices()?.voices || []).filter((v) => v.engine === sid).length; // a voice added or removed: a slot too
+  useEffect(() => { api.get("/api/voices/cloud/balance").then((d) => setR((d.services || []).find((x) => x.id === sid) || null)).catch(() => setR(null)); }, [sid, slots]);
   if (r === undefined) return <span className="flex items-center gap-1 text-[11px] text-subtle"><Loader2 size={11} className="animate-spin" />{t("cb_title")}</span>;
   if (!r) return null;
   return (
@@ -483,42 +485,38 @@ export function BalanceLine({ sid }) {
   );
 }
 
-// Under the default voice picker: the chosen cloud engine's own model and settings, its balance and (ElevenLabs) the library
-export function CloudEnginePanel({ engine, lang, onChanged, onOpenCloud }) {
+// Settings > Voices > Cloud: all of ElevenLabs in one place, only while it is switched on
+export function ElevenPanel({ lang, onLang }) {
   const t = useT();
-  const secret = { elevenlabs: "elevenlabs_api_key", openai: "openai_api_key", google: "google_tts_api_key", gemini: "gemini_api_key", azure: "azure_speech_key" }[engine];
-  const keyed = useStore((x) => !!x.settings?.secrets?.[secret]);
-  const [lib, setLib] = useState(false);
+  const on = useCloudOn("elevenlabs");
+  if (!on) return null;
+  return (
+    <section className="divide-y divide-line rounded-2xl border border-line bg-elev">
+      <div className="space-y-3 px-4 py-3.5 sm:px-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="min-w-0 flex-1 basis-40 text-[14px] font-semibold">{t("es_title")}</h3>
+          <BalanceLine sid="elevenlabs" />
+        </div>
+        <ElevenSettings />
+      </div>
+      <ElevenStudio lang={lang} onLang={onLang} />
+    </section>
+  );
+}
+
+// Under the default voice picker while the default is a cloud voice: its model (what most changes the sound), what is
+// left, and the way to everything else of that service
+export function CloudEnginePanel({ engine, onOpenCloud }) {
+  const t = useT();
   const name = ENGINE_LABEL[engine] || engine;
   return (
-    <div className="space-y-3 rounded-xl border border-indigo-500/25 bg-indigo-500/[0.04] p-3 @md:p-4">
+    <div className="space-y-2.5 rounded-xl border border-line bg-bg/50 p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1 basis-40">
-          <div className="text-[13px] font-semibold">{t("cp_title", { name })}</div>
-          <div className="text-[11.5px] leading-snug text-muted">{t(`cp_desc_${engine}`)}</div>
-        </div>
-        {keyed && <BalanceLine sid={engine} />}
+        <span className="min-w-0 flex-1 basis-40 text-[12.5px] font-medium">{t("cp_title", { name })}</span>
+        <BalanceLine sid={engine} />
       </div>
-      {!keyed ? (
-        <div className="flex flex-wrap items-center gap-2 text-[12px] text-warn">{t("cp_no_key", { name })}
-          {onOpenCloud && <Button className="!px-2.5 !py-1 text-[11.5px]" onClick={onOpenCloud}>{t("cp_open_cloud")}</Button>}</div>
-      ) : engine === "elevenlabs" ? (
-        <>
-          <ElevenSettings />
-          <div className="border-t border-line pt-3">
-            <Button className="w-full justify-center @md:w-auto" onClick={() => setLib((x) => !x)}><Library size={14} />{t(lib ? "cp_hide_library" : "cp_library")}</Button>
-          </div>
-          {lib && <div className="-mx-3 -mb-3 rounded-b-xl border-t border-line bg-elev @md:-mx-4 @md:-mb-4"><ElevenStudio key={lang} lang={lang} onChanged={onChanged} /></div>}
-        </>
-      ) : ["openai", "gemini"].includes(engine) ? (
-        <div className="space-y-1">
-          <div className="text-[12.5px] font-medium">{t("ct_model")}</div>
-          <VoiceModelSelect sid={engine} />
-          <div className="text-[11px] leading-snug text-subtle">{t("cp_direction_note")}</div>
-        </div>
-      ) : (
-        <div className="text-[11.5px] leading-snug text-subtle">{t(engine === "azure" ? "cp_azure_note" : "cp_google_note")}</div>
-      )}
+      {["elevenlabs", "openai", "gemini"].includes(engine) && <VoiceModelSelect sid={engine} />}
+      <Button className="!px-2.5 !py-1 text-[12px]" onClick={onOpenCloud}>{engine === "elevenlabs" ? <Library size={13} /> : <SlidersHorizontal size={13} />}{t(engine === "elevenlabs" ? "cp_open_eleven" : "cp_open_cloud")}</Button>
     </div>
   );
 }

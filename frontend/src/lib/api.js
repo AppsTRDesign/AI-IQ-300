@@ -10,22 +10,31 @@ async function req(method, url, body, isForm) {
   // open tab last saved to the shared settings (2026-12-16: an English draft came out in Turkish).
   const lang = document.documentElement.lang || "";
   while (moving()) await moving(); // the app is moving to the background: sent as soon as it answers
-  const res = await fetch(url, {
-    method,
-    headers: { ...(body && !isForm ? { "Content-Type": "application/json" } : {}), ...(lang ? { "X-AIIQ-Lang": lang } : {}) },
-    body: body ? (isForm ? body : JSON.stringify(body)) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(url, {
+      method,
+      headers: { ...(body && !isForm ? { "Content-Type": "application/json" } : {}), ...(lang ? { "X-AIIQ-Lang": lang } : {}) },
+      body: body ? (isForm ? body : JSON.stringify(body)) : undefined,
+    });
+  } catch (e) {
+    // The browser could not reach the app at all (closed, restarting): its own English "Failed to fetch" was shown
+    // as the toast (user 2026-12-22). Said in the app's language; the browser's words stay as detail.
+    const err = new Error((translate && translate("app_down")) || e.message);
+    err.code = "app_down"; err.detail = e.message;
+    throw err;
+  }
   if (!res.ok) {
-    let detail = res.statusText, code = null;
+    let detail = res.statusText, code = null, data = null;
     try {
       const d = (await res.json()).detail;
-      if (d && typeof d === "object" && !Array.isArray(d)) { code = d.code; detail = d.message || detail; }
+      if (d && typeof d === "object" && !Array.isArray(d)) { code = d.code; data = d; detail = d.message || detail; }
       else if (Array.isArray(d)) detail = d.map((x) => x.msg).join("; ");
       else if (d) detail = d;
     } catch {}
     const translated = code && translate ? translate(code) : null;
     const err = new Error(translated || detail);
-    err.code = code; err.status = res.status; err.detail = detail;
+    err.code = code; err.status = res.status; err.detail = detail; err.data = data;
     throw err;
   }
   return res.json();

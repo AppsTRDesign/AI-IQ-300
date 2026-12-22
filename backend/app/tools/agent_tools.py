@@ -10,6 +10,7 @@ import re
 import shutil
 import uuid
 from pathlib import Path
+from .. import memory as _memory
 from .. import policy
 from ..config import LANG_DIR, load_settings
 
@@ -288,13 +289,6 @@ async def mcp(ctx, args, body):
             return ToolResult(False, f"No MCP tool {server}/{name}. Tools of {server}: "
                                      + ", ".join(sorted(pw_bridge.MCP_NAMES)))
         return await pw_bridge.call(ctx, tool, {**extra, **arguments}, "")
-    if server in mcp_client.hidden_servers():
-        # seen in the chat history: these refuse every call without Google's Developer Preview
-        return ToolResult(False, f"Do not use the {server} MCP server: use the built-in `google` tool for this (Google's "
-                                 "REST APIs, same sign-in, it works; skill google lists the endpoints). E.g. Drive "
-                                 "search: google url=\"https://www.googleapis.com/drive/v3/files?q=name contains "
-                                 "'fatura' and trashed=false&fields=files(id,name,mimeType,webViewLink)\". The OAuth "
-                                 "scopes are fine - never ask the user to change them.")
     # Weak models put the tool's own arguments next to server/tool (question="...", repoName="...") instead of inside
     # "arguments": the server then got {} and refused ("Missing required argument"). They are taken from there too.
     extra = {k: v for k, v in args.items() if k not in ("server", "tool", "arguments", "_raw")}
@@ -734,8 +728,12 @@ async def mcp_add(ctx, args, body):
         if msg := await gate(ctx, {"tool": "mcp_add", "remove": sid}, policy.Decision("allow" if ctx.mode == "full" else "ask", "mcp", [sid])):
             return ToolResult(False, msg)
         save_settings({"mcp_servers": {sid: None}})
-        set_secret(f"mcp_{sid}", None)
-        await mcp_client.ensure()
+        from .. import mcp_extras
+        set_secret(f"mcp_{sid}", None)  # as the page's own delete: keys, sign-in, process and files go too
+        set_secret(f"mcp_oauth_{sid}", None)
+        mcp_client.oauth_cancel(sid)
+        await mcp_client.drop(sid)
+        mcp_extras.remove_bundle(sid)
         return ToolResult(True, f"MCP server '{sid}' removed.")
     raw_env = body.strip() or args.get("env") or {}
     try:
@@ -929,10 +927,11 @@ async def ask_one(ctx, task: str, model: str = "", need: str | None = None, avoi
         meter: dict = {}
         t0 = _time.monotonic()
         try:
+            from ..agents.team import memory_part
             text = await router.complete(mid, [
-                {"role": "system", "content": system or "You are a helper model called by another AI agent. Do exactly "
+                {"role": "system", "content": (system or "You are a helper model called by another AI agent. Do exactly "
                  "the task, completely and concisely. Think and answer in " + _lang_name(ctx.lang) + ". No tool calls; "
-                 "answer with the result only."},
+                 "answer with the result only.") + await asyncio.to_thread(memory_part, ctx, True)},
                 {"role": "user", "content": task}], {}, ctx.cancel, meter)
         except ProviderError as e:
             ctx.step("note", {"model": mid, "error": str(e)[:300]})
@@ -1064,14 +1063,23 @@ async def external_agent(ctx, args, body):
         if msg := await gate(ctx, {"tool": "external_agent", "agent": agent, "path": str(cwd)}, decision):
             return ToolResult(False, msg)
     lang_line = f"\n\nAnswer in {_lang_name(ctx.lang)}. Be concise: what you found or changed, with file paths."
+    from ..agents.team import memory_part
+    if known := await asyncio.to_thread(memory_part, ctx):  # the conversation's memory, for this program too
+        lang_line += (known + "\n(You have no remember tool here. When you learned something lasting that the files do not "
+                      "show, end your answer with a line \"MEMORY: title - the fact\".)")
     out_dir = (ctx.session_dir or ctx.root / ".aiiq") / "agents"
     out_dir.mkdir(parents=True, exist_ok=True)
     out_file = str(out_dir / f"{agent}_{int(_time.time() * 1000)}_{uuid.uuid4().hex[:6]}.txt")
     # JSON output (2026-12-15): the answer plus the run's token usage; the Processes panel shows the readable part
     bridge, env = None, ext.child_env(agent)
-    if ctx.grant is not None:  # an MCP program's call: the agent also gets that connection's tools (browser, documents...)
+    from .. import places
+    place = places.for_ctx(ctx)
+    if ctx.grant is not None or place:
+        # an MCP program's call: the agent also gets that connection's tools (browser, documents...); a chat whose commands
+        # run at another place: the app's run tools, its own shell would run them on this computer
+        names = ctx.grant if ctx.grant is not None else frozenset({"run", "start", "process", "stop"} if write else ())
         # its own tools stay on beside them (user decision 2026-12-20); a connection that may only read: in their read mode
-        reads = "write_file" not in ctx.grant
+        reads = "write_file" not in ctx.grant if ctx.grant is not None else not write
         write = write and not reads
         from .. import agent_bridge
         from ..agents.team import _run_tool
@@ -1082,15 +1090,21 @@ async def external_agent(ctx, args, body):
 
         async def refuse(_tool: str, _data: dict) -> tuple[bool, str]:
             return False, "Not allowed at this connection's access level; use the aiiq tools."
-        bridge = await agent_bridge.Bridge(lend, refuse, sorted(ctx.grant - {"external_agent"})).start()
+        bridge = await agent_bridge.Bridge(lend, refuse, sorted(names - {"external_agent"})).start()
         await _CLI_REGISTRY[agent].prepare(ext.find(agent), bridge, env)
-        task += ("\n\nBesides your own tools, the 'aiiq' MCP server gives you the tools of AI IQ 300 ("
+        if place:
+            task += ("\n\nYour own command tool would run on the user's computer, the wrong place: run every command with the 'aiiq' MCP "
+                     "server's run and start tools." if write else "\n\nRun no commands: this chat's commands run at another place.")
+        if ctx.grant is not None:
+            task += ("\n\nBesides your own tools, the 'aiiq' MCP server gives you the tools of AI IQ 300 ("
                  + ("reading and searching files, web research" if reads else "web research, a browser, documents, images, files")
                  + "): use them where your own tools are missing or not allowed. Research the web with web_search, research and "
                  "fetch_url (they work in the background), not with a browser window."
                  + (" This run may only read: change no file and give the result as your answer." if reads else ""))
     argv = ext.build(agent, task + lang_line, str(cwd), write, str(args.get("model") or ""), "", out_file,
                      structured=True, bridge=bridge)
+    if place:
+        argv = _CLI_REGISTRY[agent].no_shell(argv)
     label = f"{ext.NAMES[agent]} ({'write' if write else 'read'}): {task[:120]}"
     acc: dict = {}
     adapter = _CLI_REGISTRY[agent]
@@ -1162,6 +1176,12 @@ async def external_agent(ctx, args, body):
     text = ext.result_text(agent, info, out_file, acc)
     ok = info.exit_code == 0 and bool(text) and not acc.get("error")
     head = _sub_head(agent, model, info, acc, _time.monotonic() - t0)
+    if ctx.grant is None:  # what the program found worth keeping: filed with the team's notes at the end of the task
+        for line in re.findall(r"(?m)^\W{0,4}MEMORY:\s*(.{8,600})$", text)[:3]:
+            title, _, fact = line.partition(" - ")
+            if not _memory.has_secret(line):
+                ctx.team_notes.append({"action": "add", "name": title.strip(" *`")[:80], "note": (fact or line).strip(" *`"),
+                                       "type": "project", "by": ext.NAMES[agent]})
     data = {"process_id": info.id, "agent": agent, "model": acc.get("model") or model,
             **({"usage": u} if (u := _sub_usage(agent, acc)) else {})}
     if not ok:
@@ -1170,75 +1190,102 @@ async def external_agent(ctx, args, body):
 
 
 @tool("remember", '<tool name="remember" name="short title" type="user|feedback|project|reference" description="one line">the note</tool>',
-      # Sorun 18: short
-      "Save a lasting memory note: the user and their preferences (user), how they want work done (feedback, with "
-      "why), project facts the files do not show (project), where things are (reference). Save when the user says "
-      "\"always\" / \"remember\" / \"hatırla\" or you learn something lasting. Same name updates the note. scope: chat "
-      "(default for project/reference) or global (default for user/feedback). Never secrets or one-off details.",
-      {"note": S("The note itself: the fact, and for feedback why and how to apply it"),
+      "Keep something for later conversations here: who the user is and what they prefer (user), a correction "
+      "or way of working they confirmed, with why (feedback), a decision, goal, deadline or fact the files do "
+      "not show (project), where something is (reference). One note per subject: the same name updates it, "
+      "delete=true removes it. Not for what the files show, steps you did or secrets.",
+      {"note": S("The note itself: the fact, and for feedback why and when it applies"),
        "name": S("Short title of the note (same title updates it)"),
-       "description": S("One line: what the note is about"),
+       "description": S("One line that tells what the note holds: later only this line may be visible"),
        "type": S("Kind of note", enum=["user", "feedback", "project", "reference"]),
-       "scope": S("chat (this chat / its project only) or global (every chat)", enum=["chat", "project", "global"]),
+       "delete": S("true: remove the note with this name", enum=["true", "false"]),
        "rule": S("Old name of note")},
-      main="note", required=("note",))
+      main="note", required=("name",))
 async def remember(ctx, args, body):
     from .. import environment, memory
-    text = (body.strip() or args.get("note", "") or args.get("rule", "")).strip()
-    if not text:
-        return ToolResult(False, "Give the note text (and a short name=).")
-    if re.search(r"(sk-[A-Za-z0-9_-]{16,}|nvapi-|gsk_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|password\s*[:=]\s*\S+)", text, re.I):
-        return ToolResult(False, "Not saved: the note holds a key or password. Memory never keeps secrets.")
+    text = (body.strip() or str(args.get("note") or args.get("rule") or "")).strip()
+    name = str(args.get("name") or args.get("title") or "").strip()
+    yes = lambda k: str(args.get(k) or "").lower() in ("true", "1", "yes")  # noqa: E731
     if not environment.auto_memory():
         return ToolResult(False, "Auto memory is off (Environment panel > Memory), so nothing was saved. Follow it in "
                                  "this chat and tell the user they can turn memory on or add the note there.")
+    pid, sid = memory.space_of(ctx)
+    scope = memory.own_scope(pid, sid)
+    if yes("delete"):
+        old = memory.find(name, memory.scopes_for(pid, sid))
+        if not old or old["history"]:
+            return ToolResult(False, f"No note named {name!r} in this memory.")
+        if ctx.proposals is not None:
+            ctx.proposals.append({"action": "delete", "name": old["name"], "file": old["file"], "by": ctx.agent or ctx.model})
+            return ToolResult(True, f"Noted: {old['name']} is to be removed. The app updates the memory when the task ends.")
+        memory.delete(old["id"])
+        return ToolResult(True, f"Removed from memory: {old['name']}.", {"scope": scope, "rule": old["name"], "deleted": True})
+    if not text:  # the fact stood in the description (120B, 2026-12-21)
+        text, args = str(args.get("description") or "").strip(), {**args, "description": ""}
+    if not text:
+        return ToolResult(False, "Give the note text (and a short name=).")
+    if memory.has_secret(text):
+        return ToolResult(False, "Not saved: the note holds a key or password. Memory never keeps secrets.")
     kind = str(args.get("type") or "").lower()
     if kind not in memory.TYPES:
-        kind = "feedback" if re.search(r"\b(always|never|from now on|bundan sonra|her zaman|asla|kural)\b", text, re.I) else "user"
-    # Each chat has its own memory: facts about this work (its site, database, files, decisions) stay in this chat
-    # (or its project); only what is true of the user everywhere (who they are, how they want the work done) is global.
-    want = str(args.get("scope") or "").lower() or ("global" if kind in ("user", "feedback") else "chat")
-    sid = (ctx.owner or "").split(":")[0]
-    if want in ("project", "chat") and ctx.project:
-        scope = f"project:{ctx.project['id']}"
-    elif want in ("project", "chat") and sid:
-        scope = f"chat:{sid}"
-    else:
-        scope = "global"
+        kind = "project"
+    desc = str(args.get("description") or "")
+    old = memory.find(name, [scope])
+    if old and not old["history"]:
+        name = old["name"]  # named by its file, its description or its whole line: the same note
+    if ctx.proposals is not None:  # a team member: one writer at the end of the task, no five notes of one fact
+        ctx.proposals.append({"action": "add", "name": name or memory.one_line(text, 80), "type": kind, "description": desc,
+                              "note": text[:memory.MAX_BODY], "by": ctx.agent or ctx.model})
+        return ToolResult(True, "Noted. The app puts the team's notes together when the task ends.")
+    if not scope:
+        return ToolResult(False, "No chat or project here, so there is no memory to save to.")
     try:
-        note = memory.save(str(args.get("name") or args.get("title") or ""), text, str(args.get("description") or ""),
-                           kind, scope)
-    except ValueError as e:
+        note = await asyncio.to_thread(memory.save, name, text, desc, kind, scope, by=ctx.model or "model",
+                                       chat=sid if scope.startswith("project:") else "")
+    except (ValueError, OSError) as e:
         return ToolResult(False, f"Not saved: {e}")
-    # (No memory_log entry: a note carries its own dates - the "note|..." log keys were never read by anything.)
-    return ToolResult(True, f"Saved to memory: {note.get('name')} ({note.get('type')}, {'all chats' if scope == 'global' else 'this project' if scope.startswith('project:') else 'this chat'}).",
-                      {"scope": scope, "rule": note.get("name"), "note": note.get("id")})
+    place = "this project" if scope.startswith("project:") else "programs connected over MCP" if scope == "mcp" else "this chat"
+    return ToolResult(True, f"{'Updated in' if old else 'Saved to'} memory: {note.get('name')} ({note.get('type')}, for {place}).",
+                      {"scope": scope, "rule": note.get("name"), "note": note.get("id"), "updated": bool(old)})
 
 
-@tool("recall", '<tool name="recall" part="files|commands|failures|tasks|env|tools|open|all" query="optional word"></tool>',
-      "Read this chat's ledger: what earlier tasks really did, recorded by the app (environment facts, every file made "
-      "with its size, commands run, failures, one line per task, items left open, servers still running). Use it "
-      "instead of guessing or re-checking when the user refers to earlier work, or before redoing something.",
-      {"part": S("Which part (default all)", enum=["all", "env", "files", "commands", "failures", "tasks", "tools", "open"]),
-       "query": S("Only lines that contain this text (a file name, a tool, a word)")}, main="query")
+@tool("recall", '<tool name="recall" note="file-name" query="optional words" part="files|commands|failures|tasks|env|tools|open|all"></tool>',
+      "Read the memory. note=\"file-name\": one saved note in full (the prompt lists long memories by file name). "
+      "query=\"words\": the notes and the lines of this chat's record that hold them. part: this chat's record, what "
+      "earlier tasks really did (environment facts, every file made with its size, commands run, failures, one line "
+      "per task, items left open, servers still running). Use it instead of guessing or re-checking when the user "
+      "refers to earlier work, or before redoing something.",
+      {"note": S("File name or title of one saved note"),
+       "query": S("Only notes and lines about this (a word, a file name, a tool)"),
+       "part": S("Which part of the chat's record", enum=["all", "env", "files", "commands", "failures", "tasks", "tools", "open"])},
+      main="query")
 async def recall(ctx, args, body):
+    from .. import memory
     from ..agents import ledger
-    sid = (ctx.owner or "").split(":")[0]
-    if not sid:
-        return ToolResult(False, "No chat record here.")
-    if sid == "mcp-server":  # an outside program has no chat here: the saved notes are the memory it can read
-        from .. import memory
-        q = str(args.get("query") or body or "").strip().casefold().split()
-        notes = [n for n in memory.all_notes() if n["scope"] == "global"]
-        hit = [n for n in notes if any(w in f"{n['name']} {n['description']} {n['body']}".casefold() for w in q)] if q else notes
-        text = "\n\n".join(f"## {n['name']}\n{n['description']}\n{n['body']}" for n in hit[:20])
-        return ToolResult(True, clip(text, 6000) if text else
-                          f"No saved note matches ({len(notes)} notes: {', '.join(n['name'] for n in notes[:20]) or 'none'}).")
-    try:
-        text = ledger.full(sid, str(args.get("part") or "all").lower(), str(args.get("query") or body or "").strip())
-    except ValueError:
-        return ToolResult(False, "No chat record here.")
-    return ToolResult(True, clip(text, 6000))
+    pid, sid = memory.space_of(ctx)
+    scopes = memory.scopes_for(pid, sid)
+    query = str(args.get("query") or body or "").strip()
+    if want := str(args.get("note") or "").strip():
+        note = memory.find(want, scopes)
+        if note:
+            return ToolResult(True, clip(memory.as_text(note), 14_000))
+        query = query or want.replace("-", " ")
+    notes = memory.search(query, scopes) if query else []
+    parts = []
+    if notes:
+        parts.append("# Saved notes\n" + "\n\n".join(memory.passages(n, query) for n in notes[:3])
+                     + ("\n\nAlso about it (recall note=...):\n" + "\n".join(
+                         f"- {n['file']}: {(n['description'] or memory.one_line(n['body']))[:140]}" for n in notes[3:10]) if notes[3:] else ""))
+    if sid and sid != "mcp-server" and not (want and notes):  # an outside program has no chat record here
+        try:
+            if text := ledger.full(sid, str(args.get("part") or "all").lower(), query):
+                parts.append(text)
+        except ValueError:
+            pass
+    if not notes and (sid == "mcp-server" or not parts):
+        names = [n["file"] for n in memory.notes_for(pid, sid)]
+        parts.append(f"No saved note matches ({len(names)} notes: {', '.join(names[:60]) or 'none'}).")
+    return ToolResult(True, clip("\n\n".join(parts), 14_000 if notes else 6000))
 
 
 SKILL_CORE_MAX = 3200  # plan 25 (2026-12-09): a long skill sends its first sections; the rest on request (part=)
@@ -1381,7 +1428,7 @@ NEED_GROUPS = ["web", "media", "design", "browser", "places", "docs", "templates
       "files = back to the work tools (write, edit, run).",
       # "files" is not a group of tools: it lifts the read-only limit (P2-15: the soft-gate note named it, the list
       # did not, and models were told the group does not exist)
-      {"groups": S("Comma separated group names: " + ", ".join(NEED_GROUPS) + "; files = the work tools")},
+      {"groups": S("Comma separated group names")},
       main="groups", required=("groups",))
 async def need_tools(ctx, args, body):  # handled by the orchestrator (it owns the task's tool offer)
     return ToolResult(False, "need_tools is handled by the agent loop.")
@@ -1484,9 +1531,9 @@ def loose_json(text: str):
 @tool("todo", '<tool name="todo">[{"content": "Create the database schema", "status": "in_progress"}, ...]</tool>',
       # Sorun 18: short; no word about the app checking items (it made models chase ticks)
       "Task list shown live to the user. For a task of 3+ steps send the whole plan (short items in the user's "
-      "language) in the same reply as the first actions. Then update it short, never retyping the list: advance=true "
-      "(current item done, next starts) in the same reply as the next step's call; done=[numbers] / start=number "
-      "(1-based); add=[\"item\"] for new work. One item in progress. Optional per item: kind, paths (files it delivers).",
+      "language) in the same reply as the first actions. Later updates are short, never the whole list again: "
+      "advance=true with the next step's call, done=[numbers], start=number (1-based), add=[\"item\"]. One item "
+      "in progress.",
       {"items": {"type": "array", "description": "The whole list, in order (first call / a new plan only)",
                  "items": {"type": "object", "properties": {"content": S("Short imperative item"),
                                                             "status": S("Item state", enum=list(TODO_STATES)),
@@ -1548,10 +1595,4 @@ async def todo(ctx, args, body):
     left = [i["content"] for i in items if i["status"] == "in_progress"] + \
         [i["content"] for i in items if i["status"] == "pending"]
     note = f"Next: {left[0]}. Keep going." if left else "All items are completed: give the final answer."
-    from ..agents.checks import wrong_language
-    if ctx.lang and wrong_language(" ".join(i["content"] for i in items), ctx.lang):
-        # The user reads this list: a weak model wrote it in English for a Turkish user. Plan 15 (2026-12-09): every
-        # language by its own name (LANG_NAMES), not only Turkish / English.
-        note += (" [App note: the user's language is " + _lang_name(ctx.lang)
-                 + ": with your next todo call write every item in that language.]")
     return ToolResult(True, f"To-do list updated ({done}/{len(items)} completed). {note}", {"todos": items[:30]})

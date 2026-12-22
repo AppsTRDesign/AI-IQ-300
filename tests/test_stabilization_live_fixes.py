@@ -1,9 +1,7 @@
 """Stabilization round 2026-12-06, bugs found by the real Nemotron eval run (skill_review): the deliverable check
 named a file in a folder the request only named as what to read; the todo list grew twins of open items; long text
 written after the last tool call filled the history."""
-import time
 
-from app.agents import checks
 from app.agents.streaming import AFTER_CALL_KEEP, after_calls_cut
 from app.tools.agent_tools import todo_patch
 
@@ -11,20 +9,6 @@ from app.tools.agent_tools import todo_patch
 REVIEW = ("Review the Python code in the app/ folder for bugs and security problems. Write every problem you find to "
           "review.md sorted by severity: file:line, the problem, what failure it causes and the suggested fix. Do not "
           "change the code, only report.")
-
-
-def test_a_file_named_in_another_sentence_is_not_put_in_the_folder(tmp_path):
-    assert checks.in_named_folder(REVIEW) == []
-    (tmp_path / "app").mkdir()
-    (tmp_path / "review.md").write_text("# Review\n", encoding="utf-8")
-    assert checks.missing_deliverables(REVIEW, "Wrote review.md.", tmp_path, time.time()) == []
-
-
-def test_files_listed_with_the_folder_still_go_in_it():
-    req = "Build a small to-do web app in the todo/ folder: index.html, style.css and app.js. Then test it."
-    assert checks.in_named_folder(req) == ["todo/index.html", "todo/style.css", "todo/app.js"]
-    tr = "todo/ klasöründe küçük bir web uygulaması yap: index.html, style.css ve app.js. Bitince test et."
-    assert checks.in_named_folder(tr) == ["todo/index.html", "todo/style.css", "todo/app.js"]
 
 
 def test_adding_items_the_list_already_has_makes_no_twins():
@@ -84,13 +68,6 @@ def test_a_runner_that_ran_nothing_is_not_a_pass():
 def test_silent_checkers_keep_the_exit_code_as_the_verdict():
     assert Evidence().record("npx tsc --noEmit", True, "", 0).state == PASSED
     assert Evidence().record("ruff check app.py", True, "", 0).state == PASSED
-
-
-def test_the_request_asks_for_tests():
-    from app.agents.checks import ASKS_TESTS
-    assert ASKS_TESTS.search("Find and fix the bugs in stats.py, then run the tests and show they pass.")
-    assert ASKS_TESTS.search("hataları düzelt, sonra testleri çalıştır")
-    assert not ASKS_TESTS.search("Write a short report on Python.")
 
 
 # --- EVREN eval (skill_git): the app's .session/ folder (ledger written every turn) sits in the work folder, so
@@ -189,11 +166,3 @@ def test_a_failure_fixed_in_the_same_task_is_not_kept_as_a_chat_failure(tmp_path
     assert "AttributeError" not in ledger.view(sid)
 
 
-def test_requests_that_ask_for_a_worked_out_number():
-    from app.agents.checks import ASKS_CALC
-    for s in ("How many days are there between the two release dates?", "calculate the total cost",
-              "İki tarih arasında kaç gün var?", "ortalamayı hesapla"):
-        assert ASKS_CALC.search(s), s
-    for s in ("On what date was Python 3.13.0 released?", "Under what licence is SQLite distributed?",
-              "Write a calculator app in calc/"):
-        assert not ASKS_CALC.search(s), s

@@ -13,14 +13,15 @@ from ..config import load_settings
 from ..llm import router
 from ..llm.providers import ProviderError
 from ..tools.registry import TOOLS, clip
+from . import context_delta
 from .stream_parser import attrs
 
 # Prompt texts and the intent/check rules live in their own modules; their names are re-exported here.
 from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
-from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
-from .learning import _shown_tokens  # noqa: F401
+from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, SCREENSHOT_RULE, ENV_SECTION, WEB_RULES, TAG_PROTOCOL  # noqa: F401
+from .checks import error_playbook, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, CORE_TOOLS, GROUP_TOOLS, GROUPED, FENCE, CMD_START, FILE_NAME, ANNOUNCE, PROMISE, is_promise, is_announcement, ACTION_ECHO, CLAIMED_FILE, _shown_files, missing_deliverables, FOREIGN_SCRIPT, LATIN_LANGS, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .learning import _shown_tokens, real_size  # noqa: F401
 from .runstate import ACTION_KINDS  # noqa: F401
 
 
@@ -240,14 +241,72 @@ def shrink_old_steps(messages: list[dict], first: int, keep_reads: int = 0, memo
 
 
 TRAIL_MIN_WINDOW = 400_000  # models with at least this window get the earlier tasks' tool traffic back
+TRAIL_WHOLE_CHARS = 200_000  # tool traffic of all kept tasks up to this size stays word for word (~55K tokens)
 TRAIL_MAX_CHARS = 2_400_000  # a task's tool traffic larger than this is not kept (the summary path takes over)
 
 
-def keeps_trail(info: dict) -> bool:
-    """A cloud model with a big window: like Claude Code, it gets every earlier task's tool calls and results again
-    (what it read and wrote), not only the answers. Before (2026-12-20), each new message started with the file names
-    only, and a 1M model rewrote a 30-file site from memory it did not have (the user's florist site)."""
-    return not info.get("local") and float(info.get("current") or 0) >= TRAIL_MIN_WINDOW
+def trail_room(info: dict) -> int:
+    """Characters of earlier tasks' tool calls and results a model gets again, not only the answers. A big window: all
+    of it (before 2026-12-20 each new message started with the file names only, and a 1M model rewrote a 30-file site
+    from memory it did not have). A smaller one: a share of its window. With none at all, a local model saw only its
+    own finished answers and wrote the next one the same way: "I wrote and ran it, here is the output", twice in a
+    row, with no tool called (glm4.7-flash, 2026-12-22)."""
+    window = float(info.get("current") or 0)
+    if window >= TRAIL_MIN_WINDOW:
+        return TRAIL_WHOLE_CHARS
+    return int(window * 0.35)  # characters: about a tenth of the window (a CPU writes slower as the prompt grows)
+
+
+def _worked(msgs: list[dict]) -> list[dict]:
+    """A task's traffic without the attempts that called nothing (an answer the app sent back with a note): kept, they
+    are an example of answering without doing the work."""
+    out: list[dict] = []
+    for m in msgs:
+        note = m.get("role") == "user" and str(m.get("content") or "").startswith("[App note")
+        if note and out and out[-1].get("role") == "assistant" and not out[-1].get("tool_calls") \
+                and not _CALL_TAG.search(str(out[-1].get("content") or "")):
+            out.pop()
+            continue
+        out.append(m)
+    return out
+
+
+_CALL_TAG = re.compile(r"<(?:tool|tool_call|function_call|invoke)\b|```(?:tool|json)")
+
+
+def _fitting(kept: dict[int, list[dict]], room: int) -> dict[int, list[dict]]:
+    """The tasks (oldest first) whose traffic fits. Over the room, everything before the newest goes at once and the
+    count starts again: the start of the request then stays the same for several tasks (a local server reads from the
+    first changed character on)."""
+    held: dict[int, list[dict]] = {}
+    size = 0
+    for i, tr in kept.items():
+        n = len(json.dumps(tr, ensure_ascii=False))
+        if n > room:  # one large task: its file bodies and long results shortened
+            tr = json.loads(json.dumps(tr))
+            shrink_messages(tr, keep_last=0)
+            n = len(json.dumps(tr, ensure_ascii=False))
+        if size + n > room:
+            held, size = {}, 0
+        if n <= room:
+            held[i], size = tr, size + n
+    return held
+
+
+def text_in_view(messages: list[dict], text: str) -> bool:
+    """The whole text stands in the conversation the model reads now (a file it wrote or read, also in an earlier task)."""
+    t = (text or "").replace("\r\n", "\n").strip()
+    if not t:
+        return False
+    escaped = json.dumps(t, ensure_ascii=False)[1:-1]  # inside the JSON arguments of a native call
+    for m in messages:
+        if t in str(m.get("content") or "").replace("\r\n", "\n"):
+            return True
+        for c in m.get("tool_calls") or []:
+            args = (c.get("function") or c).get("arguments")
+            if escaped in (args if isinstance(args, str) else json.dumps(args, ensure_ascii=False)):
+                return True
+    return False
 
 
 def _trail_file(session_id: str, msg_id: int) -> Path:
@@ -287,17 +346,20 @@ def _trail(session_id: str, msg_id: int, model: str) -> list[dict]:
 
 
 def _history(session_id: str, before_id: int | None = None, limit: int = HISTORY_MESSAGES,
-             stepped: bool = False, sent: bool | None = None, trails: str = "") -> list[dict]:
+             stepped: bool = False, sent: bool | None = None, trails: str = "",
+             room: int = TRAIL_WHOLE_CHARS) -> list[dict]:
     """Messages after the last compression point, preceded by the stored summary. stepped: the window moves in
-    steps (local models, see KV plan 1.6); otherwise exactly the last `limit` messages, as before. trails: the model
-    that asks, when it keeps the earlier tasks' tool traffic (keeps_trail)."""
+    steps (every chat, see KV plan 1.6); otherwise exactly the last `limit` messages, as before. trails: the model
+    that asks, when it gets the earlier tasks' tool traffic, room: how much of it (trail_room)."""
     sess = db.query("SELECT summary, summary_upto FROM sessions WHERE id=?", (session_id,))
     summary, upto = (sess[0]["summary"], sess[0]["summary_upto"] or 0) if sess else (None, 0)
-    # KV plan 1.6 (2026-12-10), local models only: the window moves in steps, not by one task at a time. A window that
+    # KV plan 1.6 (2026-12-10): the window moves in steps, not by one task at a time. A window that
     # dropped its oldest message at every task changed the start of the history (and the digest before it) every
     # time, so a local server read the whole history again at every new task. Stepped, it keeps `limit` to
     # `limit + step - 1` messages and moves by `step` at once: the prompt start stays the same for step/2 tasks.
-    # Cloud models keep the exact window (step 1).
+    # Cloud chats too since 2026-12-22: a provider's prompt cache works the same way. From the 16th task on, a chat that
+    # moved by one task had 1-34% of its history served from the cache instead of 100% (30 tasks: 229K characters read
+    # again, stepped 59K).
     step = history_step(limit) if stepped else 1
     total = db.query("SELECT COUNT(*) AS c FROM messages WHERE session_id=? AND id>? AND id<? "
                      "AND role IN ('user','assistant')", (session_id, upto, before_id or 1 << 62))
@@ -307,23 +369,29 @@ def _history(session_id: str, before_id: int | None = None, limit: int = HISTORY
                     "AND role IN ('user','assistant') ORDER BY id DESC LIMIT ?",
                     (session_id, upto, before_id or 1 << 62, total - drop)) if total - drop > 0 else []
     msgs = []
+    kept = {r["id"]: tr for r in reversed(rows)
+            if trails and r["role"] == "assistant" and (tr := _worked(_trail(session_id, r["id"], trails)))}
+    if room < TRAIL_WHOLE_CHARS:
+        kept = _fitting(kept, room)
+    whole = sum(len(json.dumps(tr, ensure_ascii=False)) for tr in kept.values()) <= TRAIL_WHOLE_CHARS
     last_answer = next((r["id"] for r in rows if r["role"] == "assistant"), None)  # rows are newest first
     for r in reversed(rows):
         content = r["content"] or ""
         if r["role"] == "assistant":
-            if trails and (tr := _trail(session_id, r["id"], trails)):
+            if tr := kept.get(r["id"]):
                 # The last task comes back whole (the work goes on from it); earlier ones lighter: the bodies of the
                 # files they wrote become outlines and long results are clipped. The project map in the prompt says
-                # what every file holds now, so nothing has to be guessed and the tokens stay low.
-                if r["id"] != last_answer:
+                # what every file holds now, so nothing has to be guessed and the tokens stay low. While all of it is
+                # small it stays as it was sent: rewritten at every message, the provider read the whole chat again
+                # each time (EVREN, 2026-12-22: 11,136 of 21,624 tokens from its cache) and the meter fell on its own.
+                if r["id"] != last_answer and not whole:
                     tr = json.loads(json.dumps(tr))
                     shrink_messages(tr, keep_last=0)
                 msgs.extend(tr)
             else:
                 content += _action_log(r["meta"])
         elif (stepped if sent is None else sent) and (as_sent := _sent_request(r["meta"])):
-            # local, on a server that can go back to where that request ended: the request as it went to the model
-            # (see save_sent_request). Ollama with a hybrid model cannot, and the longer requests only cost there.
+            # the request as it went to the model (see save_sent_request): the start of the next one stays the same
             content = as_sent
         if content.strip():
             msgs.append({"role": r["role"], "content": content})
@@ -334,16 +402,20 @@ def _history(session_id: str, before_id: int | None = None, limit: int = HISTORY
         older = db.query("SELECT role, content FROM messages WHERE session_id=? AND id>? AND id<? "
                          "AND role IN ('user','assistant') ORDER BY id DESC LIMIT ?",
                          (session_id, upto, rows[-1]["id"], OVERFLOW_DIGEST))
-        lines, used = [], 0
-        for r in older:  # newest first, within a budget
-            text = re.sub(r"\s+", " ", r["content"] or "").strip()
-            if not text:
-                continue
-            line = f"{r['role'].upper()}: {text[:320]}{'…' if len(text) > 320 else ''}"
-            if used + len(line) > 7000:
+        # The user's own words nearly whole: the rules of the project stand there ("money is always in kurus, the code is
+        # 3 letters and 4 digits"), and cut at 320 characters they were gone until the next summary (Bulgu 62). The
+        # answers only as a line; when all of it is too long, the answers give way first.
+        total, texts = (14000 if room >= TRAIL_WHOLE_CHARS else 7000), []
+        for r in older:  # newest first
+            if text := re.sub(r"\s+", " ", r["content"] or "").strip():
+                texts.append((r["role"], text))
+        for own, answer in ((1500, 320), (1500, 100), (600, 60), (320, 0)):
+            lines = [f"{role.upper()}: {text[:cut]}{'…' if len(text) > cut else ''}" for role, text in texts
+                     if (cut := own if role == "user" else answer)]
+            if sum(map(len, lines)) <= total:
                 break
-            lines.append(line)
-            used += len(line)
+        while sum(map(len, lines)) > total:
+            lines.pop()  # the oldest
         if lines:
             msgs = [{"role": "user", "content": f"{DIGEST_TAG}\n" + "\n".join(reversed(lines))},
                     {"role": "assistant", "content": "OK."}] + msgs
@@ -359,17 +431,44 @@ SUMMARY_RULE = ("(Background, not a request. The user's newest message decides w
                 "or the file on disk differs from this summary, the later one is right.)")
 
 
-def next_request(session_id: str, model: str, static: dict, local: bool, rewind: bool = False) -> tuple[int, dict]:
+def stored_stat(session_id: str, key: str):
+    row = db.query("SELECT context_stats FROM sessions WHERE id=?", (session_id,))
+    try:
+        return json.loads(row[0]["context_stats"] or "{}").get(key) if row else None
+    except (ValueError, AttributeError):
+        return None
+
+
+def stored_mark(session_id: str, model: str = "") -> list | None:
+    """The chat's last request the provider counted: [model, our estimate, the real count, our estimate of its fixed
+    part without the task context, the size of a whole task context with the working-memory map] (learning.real_size); None when there is none or
+    it belongs to another model."""
+    mark = stored_stat(session_id, "_mark")
+    return mark if mark and len(mark) == 5 and (not model or mark[0] == model) else None
+
+
+def next_request(session_id: str, model: str, static: dict, info: dict,
+                 mark: list | None = None, history: list[dict] | None = None) -> tuple[int, dict]:
     """(tokens the next message will carry, its parts): the history exactly as the next task sends it plus the fixed
     part (static: system, tools, skills... already in the provider's units). One count for every place that shows it,
     so the meter, its parts and a compression step never disagree (Sorun 61, 2026-12-19)."""
-    hist = _history(session_id, None, LOCAL_HISTORY if local else HISTORY_MESSAGES, stepped=local, sent=bool(local and rewind),
-                    trails="" if local else model)
-    used = _shown_tokens(estimate_tokens(hist), model) + int(sum(static.values()))
-    return used, {**context_breakdown(static, hist, used), "_next_estimate": used}
+    local = bool(info.get("local"))  # the same choices as run_chat
+    hist = history if history is not None else _history(
+        session_id, None, LOCAL_HISTORY if local else HISTORY_MESSAGES, stepped=True,
+        sent=True, trails=model, room=trail_room(info))
+    mark = mark or stored_mark(session_id, model)
+    if mark and mark[0] == model:
+        # The task context travels with the request it was sent with: counted there while that request is in the
+        # history, else the next message carries it again (see context_delta).
+        given = any(m["role"] == "user" and context_delta.whole(m) for m in hist)
+        used = real_size(mark[3] + (0 if given else mark[4]) + estimate_tokens(hist), model, mark)
+    else:
+        mark = None
+        used = _shown_tokens(estimate_tokens(hist), model) + int(sum(static.values()))
+    return used, {**context_breakdown(static, hist, used), "_next_estimate": used, **({"_mark": mark} if mark else {})}
 
 
-FIXED_PARTS = ("system", "tools", "skills", "project", "state")
+FIXED_PARTS = ("system", "tools", "skills", "notes", "project", "state")
 
 
 def stored_static(session_id: str) -> dict:
@@ -562,6 +661,7 @@ def estimate_tokens(messages: list[dict]) -> int:
     """Tokens of a message list (real tokenizer), counting tool-call arguments (whole files) too."""
     return sum(tokens.count(m.get("content") if isinstance(m.get("content"), str) else "")
                + (tokens.count(json.dumps(m["tool_calls"], ensure_ascii=False)) if m.get("tool_calls") else 0)
+               + (tokens.count(m.get("reasoning") or "") if m.get("think_back") else 0)  # sent back with its calls
                + 4 + 1000 * len(m.get("images") or []) for m in messages)
 
 
@@ -641,6 +741,26 @@ def shrink_messages(messages: list[dict], keep_last: int, keep_reads: int = 0) -
     return changed
 
 
+def forget_reads(ctx, messages: list[dict]) -> None:
+    """After a trim: only the reads whose text is really gone from the conversation may be asked for again. All of them
+    were forgotten, also the files the model had read whole one step before; its next write was then refused with "has
+    not been read in this task", and it read and wrote the same files again (120B in a 16K window, 2026-12-21)."""
+    seen = [str(m.get("content") or "").replace("\r\n", "\n") for m in messages
+            if m.get("role") == "tool" or str(m.get("content") or "").startswith("Tool results:")]
+    for key in list(ctx.read_seen):
+        path, _, part = key.partition("#")
+        try:
+            text = Path(path).read_text("utf-8", errors="replace").replace("\r\n", "\n")
+        except OSError:
+            text = ""
+        if part:
+            a, _, b = part.partition("-")
+            text = "\n".join(text.split("\n")[int(a) - 1:int(b or a)])
+        if not text.strip() or not any(text.strip() in s for s in seen):
+            del ctx.read_seen[key]
+            ctx.__dict__.setdefault("read_gone", set()).add(path)
+
+
 COMPRESS_PROMPT = """Summarize the conversation below for your own future reference. It replaces the original messages.
 Keep EVERYTHING needed to continue without hallucinating: user goals and constraints, decisions, file paths created or
 changed, commands run and their results, errors and fixes, open tasks, and exact names/values. Use concise bullets in
@@ -687,7 +807,7 @@ async def compress(session_id: str, model: str, cancel: asyncio.Event | None = N
     info = await router.context_info(model)
     local = bool(info["local"])
     static = stored_static(session_id)
-    before, _ = next_request(session_id, model, static, local, bool(info.get("rewind")))
+    before, _ = next_request(session_id, model, static, info)
     # Long messages keep their start and end; the whole transcript fits well inside the summarizing model's window.
     # A very long chat is folded in up to four passes: with the floor per message alone, 300 messages made a request of
     # 170K tokens, over the window it had to fit in.
@@ -731,7 +851,9 @@ async def compress(session_id: str, model: str, cancel: asyncio.Event | None = N
     # skills) from the last turn's breakdown; the history alone made it drop to a fraction and jump back later.
     # Its parts are stored with it: the panel showed the new total over the parts (and the peak) from before the
     # compression (Sorun 61).
-    after, parts = next_request(session_id, model, static, local, bool(info.get("rewind")))
+    after, parts = next_request(session_id, model, static, info)
+    if at := stored_stat(session_id, "_compress_at"):
+        parts["_compress_at"] = at
     res = {"compressed": len(old), "before": before, "after": after, "mode": "summary"}
     sessions.append_summary(session_id, summary, res)
     db.execute("UPDATE sessions SET context_used=?, context_stats=? WHERE id=?", (after, json.dumps(parts), session_id))
@@ -747,7 +869,7 @@ def context_breakdown(sizes: dict, messages: list[dict], actual_input: int | Non
         content = m.get("content") or ""
         if m["role"] == "tool" or m.get("tool_calls") or content.startswith("Tool results:"):
             key = "tool_io"
-            content += json.dumps(m.get("tool_calls") or "", ensure_ascii=False)
+            content += json.dumps(m.get("tool_calls") or "", ensure_ascii=False) + (m.get("reasoning") or "" if m.get("think_back") else "")
         elif content.startswith(SUMMARY_TAG):
             key = "summary"
         elif "[Attached file:" in content:

@@ -33,7 +33,7 @@ def test_memory_notes_saved_listed_updated_deleted(proj):
     assert _remember(proj, "Answer in English", "global", name="Language", type="user").ok
     mine = {n["name"]: n for n in memory.notes_for(proj["id"])}
     assert mine["Styling"]["scope"] == f"project:{proj['id']}" and mine["Styling"]["updated"]
-    assert mine["Language"]["scope"] == "global" and mine["Language"]["type"] == "user"
+    assert mine["Language"]["scope"] == f"project:{proj['id']}" and mine["Language"]["type"] == "user"
     assert "Styling" not in {n["name"] for n in memory.notes_for("other")}
     # same name and scope: the note is updated, not duplicated
     assert _remember(proj, "Always use Tailwind 4", name="Styling").ok

@@ -54,24 +54,6 @@ def test_system_prompt_static_part_does_not_carry_the_clock(monkeypatch):
     assert split_prompt(text2, True)[0] == static  # another task, another hour: the same chat-wide bytes
 
 
-def test_think_switch_is_learned_once_per_model(monkeypatch, tmp_path):
-    # B8: the first reasoning on -> off switch is measured against the next turn that stays off
-    from app.agents import learning
-    monkeypatch.setattr(learning, "_THINK_FILE", tmp_path / "think_switch.json")
-    monkeypatch.setattr(learning, "THINK_SWITCH", {})
-    t = lambda off, ms, m="ollama:a": {"model": m, "think_off": off, "prefill_ms": ms, "in_tokens": 4000}  # noqa: E731
-    assert learning.learn_think_switch("ollama:a", [t(False, 30000), t(True, 21600)]) is None  # no turn after it yet
-    assert learning.learn_think_switch("ollama:a", [t(False, 30000), t(True, 21600), t(True, 2100)]) is True
-    assert learning.think_switch_breaks_cache("ollama:a")
-    assert learning.learn_think_switch("ollama:a", [t(False, 1), t(True, 1), t(True, 1)]) is None  # once per model
-    b = "ollama:b"
-    assert learning.learn_think_switch(b, [t(False, 30000, b), t(True, 1100, b), t(True, 900, b)]) is False
-    assert not learning.think_switch_breaks_cache(b)
-    saved = __import__("json").loads((tmp_path / "think_switch.json").read_text(encoding="utf-8"))
-    # the decision is kept per model build and window (FINDINGS2 L1): "model|identity|ctx"
-    assert saved[learning.think_key("ollama:a")]["breaks"] is True and saved[learning.think_key(b)]["breaks"] is False
-
-
 def test_memory_notes_stay_in_the_task_context(monkeypatch):
     from app.agents import prompting
     from app import memory
@@ -184,6 +166,8 @@ def test_keep_alive_is_30_minutes_unless_memory_is_short(monkeypatch):
     class VM:
         total, available = 32 * 2 ** 30, 9 * 2 ** 30
     monkeypatch.setattr(psutil, "virtual_memory", lambda: VM)
+    from app.llm import local_runtime
+    monkeypatch.setattr(local_runtime, "read_vars", dict)  # not this computer's own OLLAMA_KEEP_ALIVE
     assert providers.keep_alive() == "30m"
     VM.available = 1 * 2 ** 30
     assert providers.keep_alive() == "10m"

@@ -87,7 +87,7 @@ def test_google_api_only_google_hosts():
         asyncio.run(conn.google_api("GET", "http://gmail.googleapis.com/x"))
 
 
-def test_google_mcp_servers_hidden_and_redirected(tmp_path, monkeypatch):
+def test_google_mcp_servers_are_never_hidden(tmp_path, monkeypatch):
     from app import mcp_client
     srv = mcp_client.Server("google-drive", {"transport": "http", "url": "https://drivemcp.googleapis.com/mcp/v1", "managed": "google"})
     srv.tools = [{"name": "search_files", "inputSchema": {}}]
@@ -98,12 +98,11 @@ def test_google_mcp_servers_hidden_and_redirected(tmp_path, monkeypatch):
     # Google accepts the project (Developer Preview): the MCP servers are shown like any other
     monkeypatch.setattr(conn, "google_mcp_blocked", lambda: False)
     assert "google-drive/search_files" in mcp_client.prompt_section("dosyalarımı ara")
-    # Google refuses them: hidden, and a call from the history is sent to the google tool
+    # Google refuses them: still shown (a server that is on always goes to the model), with that fact next to them
     monkeypatch.setattr(conn, "google_mcp_blocked", lambda: True)
     sec = mcp_client.prompt_section("dosyalarımı ara")
-    assert "time/now" in sec and "google-drive" not in sec
-    r = asyncio.run(at.mcp(_ctx(tmp_path), {"server": "google-drive", "tool": "search_files"}, '{"query": "x"}'))
-    assert not r.ok and "built-in `google` tool" in r.output
+    assert "time/now" in sec and "google-drive/search_files" in sec
+    assert "refused the calls of google-drive" in sec and "built-in google tool" in sec
 
 
 def test_google_write_needs_a_body(tmp_path, monkeypatch):
@@ -125,7 +124,3 @@ def test_mcp_blocked_flag(monkeypatch):
     assert not conn.google_mcp_blocked()
 
 
-def test_google_group_words():
-    from app.agents.checks import GROUP_WORDS
-    for text in ("son 10 okunmamış e-postamı özetle", "bu haftaki takvimim", "Drive'da fatura geçen dosyalar"):
-        assert GROUP_WORDS["google"].search(text)

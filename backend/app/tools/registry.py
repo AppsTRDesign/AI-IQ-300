@@ -35,7 +35,7 @@ class ToolContext:
     commands: list[str] = field(default_factory=list)
     step: Callable[[str, dict], None] = lambda kind, data: None
     model: str = ""  # the model running this turn (ask_model never hands work back to it)
-    project: dict | None = None  # the chat's project (remember writes its AIIQ.md)
+    project: dict | None = None  # the chat's project (its memory is shared by the project's chats)
     lang: str = "tr"  # the reply/UI language: text the app writes for the user follows it
     # live(kind, title, status, data, step_id) -> step_id: one step updated in place (team task board)
     live: Callable[..., str] | None = None
@@ -71,6 +71,10 @@ class ToolContext:
     # A call of an MCP program (mcp_server.py): the tools its access level gives it. The pool models, local models, CLI
     # agents and team members it hands work to get exactly these (user decision 2026-12-20). None: a task of the app.
     grant: frozenset | None = None
+    # A team member's remember calls are collected here and filed by one writer when the task ends (memory_keeper.py).
+    # None: the tool writes at once. team_notes is the task's list the members' calls go to.
+    proposals: list | None = None
+    team_notes: list = field(default_factory=list)
     web_fn: object = None  # set with grant: reports the web pages a call found (mcp_live.found)
     job_fn: object = None  # set with grant: an agent that goes on after the call (mcp_live)
 
@@ -151,6 +155,20 @@ def tools_prompt(names: set[str] | None = None, compact: bool = False, lean: boo
     return "\n".join(f"- {t.usage}\n  {_short(t.description, 160) if compact else t.description}" for t in _pick(names))
 
 
+def tools_by_args(names: set[str] | None = None) -> str:
+    """One line per tool with its argument names (* = required), for a model that writes calls in its own key / value
+    form: the tag usage lines name no key for the text inside the tag."""
+    rows = []
+    for t in _pick(names):
+        keys = [k for k in (t.required or ())] + [k for k in ([t.main] if t.main else []) if k not in t.required]
+        keys += [k for k in t.params if k not in keys and k not in ("argv", "expected_outputs", "notify", "full", "rule")]
+        rows.append(f"- {t.name}: " + ", ".join(
+            k + ("*" if k in t.required or (t.name in ("run", "start") and k == "command") else "")
+            + (f" ({'|'.join(map(str, t.params[k]['enum']))})" if t.params.get(k, {}).get("enum") else "") for k in keys)
+            + f" - {_short(t.description, 90)}")
+    return "\n".join(rows)
+
+
 def _lean_param(p: dict) -> dict:
     out = {k: v for k, v in p.items() if k not in ("description", "items", "properties")}
     if p.get("description"):
@@ -178,7 +196,7 @@ def tool_schemas(names: set[str] | None = None, compact: bool = False, lean: boo
 # Other names models give a tool's main argument (2026-12-15: Claude Haiku sent external_agent `prompt=` instead of
 # `task=` three times and got "Empty task."). Used only when the main argument is missing and the tool has no
 # argument of that name.
-MAIN_ALIASES = ("prompt", "task", "query", "instruction", "instructions", "message", "input", "text", "content", "body")
+MAIN_ALIASES = ("_value", "prompt", "task", "query", "instruction", "instructions", "message", "input", "text", "content", "body")
 
 
 def example_call(name):
@@ -240,6 +258,7 @@ def split_args(name: str, arguments: dict) -> tuple[dict, str]:
     if spec.main and not str(args.get(spec.main) or "").strip():
         if k := next((k for k in MAIN_ALIASES if k not in spec.params and str(args.get(k) or "").strip()), None):
             args[spec.main] = args.pop(k)
+    args.pop("_value", None)  # a keyless value (stream_parser, GLM) that the main argument did not need
     body = args.pop(spec.main, "") if spec.main else ""
     data_file = re.search(r"\.(json|jsonl|ndjson|csv|tsv|txt|log)$|\.min\.", str(args.get("path") or ""), re.I)
     if name == "write_file" and body and "\n" not in body and body.count("\\n") >= 2 and len(body) > 80 \
@@ -785,12 +804,11 @@ async def _syntax_note(target: Path) -> str:
 # Pyflakes-level problems that are real bugs at run time (undefined name, name used before it is set, a function
 # defined twice...). Unused imports / variables and plain f-strings are left out: harmless, and a weak model would
 # spend turns on them.
-RUFF_ARGS = ["check", "--select", "F,E9,B904", "--ignore", "F541", "--output-format", "concise", "--no-cache",
+RUFF_ARGS = ["check", "--select", "F,E9", "--ignore", "F541,F841", "--output-format", "concise", "--no-cache",
              "--quiet", "--isolated"]
-# FINDINGS2 E4d (2026-12-11): an unused local variable (F841) and `raise` inside `except` without `from` (B904) stayed
-# in the delivered code of several tasks. Neither breaks a run, and ruff's own fixes for them are not safe (removing an
-# assignment can drop a call with side effects), so they are named in one tidy-up line, never fixed by the app.
-TIDY_CODES = {"F841", "B904"}
+# An unused variable (F841) and a `raise` without `from` (B904) were named after each write and once more before the
+# answer. Neither breaks a run, and each naming cost turns: EVREN edited a finished file twice for them (2026-12-22, two
+# of the seven turns that task did not need). Only what breaks when the code runs is said.
 # Unused imports come back in the same run but only as a soft line (no "fix now", never an open problem): both agents
 # left them in about a quarter of the benchmark's code tasks (2026-12-09), and a model already editing the file can drop
 # them at no extra turn. Not in __init__.py, where an import is a re-export.
@@ -823,16 +841,12 @@ async def ruff_note(target: Path) -> str:
     except Exception:  # noqa: BLE001 - a check must never fail the write
         return ""
     soft = [f for f in found if f[1] in SOFT_CODES and target.name != "__init__.py"]
-    tidy = [f for f in found if f[1] in TIDY_CODES]
-    found = [f for f in found if f[1] not in SOFT_CODES | TIDY_CODES]
+    found = [f for f in found if f[1] not in SOFT_CODES]
     note = ""
     if found:
         more = f"\n- ... {len(found) - 8} more" if len(found) > 8 else ""
         note = ("\nCode check (ruff) - these break when the code runs; fix them (a note: the file is saved):\n"
                 + "\n".join(f"- line {ln}: {code} {msg}" for ln, code, msg in found[:8]) + more)
-    if tidy:
-        note += ("\nTidy-up (not an error; fix it while you are in this file): "
-                 + "; ".join(f"line {ln}: {code} {msg}" for ln, code, msg in tidy[:4]))
     # F11 (benchmark 2026-12-10): the soft "unused imports" line was shown and never acted on (`soft` above); it is no
     # model text any more - the app removes them itself at the end of the task (drop_unused_imports).
     del soft

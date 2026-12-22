@@ -68,10 +68,9 @@ async def render(code: str, out: Path, dark: bool = False, scale: float = 2.0) -
 
 
 @tool("render_diagram", '<tool name="render_diagram" path="diagrams/flow.png">flowchart TD\n  A["Start"] --> B["End"]</tool>',
-      "Save a Mermaid diagram (flowchart, sequence, state, ER, Gantt, mind map, timeline...) as a picture file in the "
-      "app's diagram style: PNG (sharp, 2x) or SVG (vector), light or dark. Give the Mermaid code, or source= a .md / "
-      ".mmd file whose first ```mermaid block is drawn. Use it when the user wants the diagram as an image / file / for "
-      "a document; in the chat itself a ```mermaid block is enough (the chat draws it). Never matplotlib for diagrams.",
+      "Save a Mermaid diagram as a picture file (PNG 2x or SVG), light or dark: give the Mermaid code, or "
+      "source= a .md / .mmd file. Use it when the user wants an image, a file or a document; in the chat a "
+      "```mermaid block is enough. Never matplotlib for diagrams.",
       {"code": S("Mermaid code (without the ``` fence)"), "source": S("Optional: a .md/.mmd file in the working folder"),
        "path": S("Output file: .png (default diagrams/diagram.png) or .svg"),
        "theme": S("light (default) or dark", enum=["light", "dark"]),

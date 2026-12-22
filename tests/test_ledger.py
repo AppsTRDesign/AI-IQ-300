@@ -59,10 +59,8 @@ def test_recall_tool_reads_parts(tmp_path):
 
 
 def test_prompt_uses_the_ledger_and_memory_group_has_recall(tmp_path):
-    from app.agents.checks import GROUP_TOOLS, GROUP_WORDS
+    from app.agents.checks import GROUP_TOOLS
     assert "recall" in GROUP_TOOLS["memory"]
-    assert GROUP_WORDS["memory"].search("daha önce hangi dosyaları yaptın?")
-    assert GROUP_WORDS["memory"].search("what did you change last time")
     sid = _sid()
     assert ledger.view(sid) == ""  # no ledger, no section
     ledger.record(sid, tmp_path, request="r", answer="a", status="ok", steps=[_step("run")], files=[], commands=[], todos=[])

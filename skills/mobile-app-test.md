@@ -30,7 +30,7 @@ install, flows, screenshots, report. Read its answer and use it - do not search 
 - `installed`: platforms (android-34 / android-36 / android-37.x...), build_tools, system_images, AVDs, devices.
 - `compat`: the version set per compileSdk. **compileSdk 36 = AGP 8.11.1 + Kotlin 2.1.21 + Gradle 8.13 + JDK 17/21
   (verified here: BUILD SUCCESSFUL, installed, Maestro flows passed).** compileSdk 37 = AGP 9.5.0 + Gradle 9.6.0
-  (built-in Kotlin; not verified on this machine). Use these as given - no Maven metadata reading, no long weighing.
+  (built-in Kotlin; verified here too: BUILD SUCCESSFUL, installed and opened). Use these as given - no Maven metadata reading, no long weighing.
 - `rules`: how to run Gradle, take screenshots, run flows, and when the emulator stays open.
 Missing pieces: Gradle -> `mobile_env action=gradle` (once, shared); a platform / build-tools / image ->
 `mobile_env action=sdk args="platforms;android-36 build-tools;36.0.0"` (`args="--list"` shows exact names).

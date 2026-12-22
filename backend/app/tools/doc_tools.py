@@ -162,11 +162,11 @@ def _keep_earlier(ctx, target: Path) -> tuple[Path, str]:
 @tool("make_doc",'<tool name="make_doc" type="pdf|docx|pptx|xlsx|html" path="docs/report.pdf" theme="corporate">'
       'the whole document: HTML, Markdown, or JSON rows for xlsx</tool>',
       # Sorun 9 (2026-12-09): short, and no word about verification - it made models check and rebuild
-      "Make a designed pdf/docx/pptx/xlsx/html document from the WHOLE text: content= (or the body), or source= a "
-      ".html/.md/.json file you wrote. HTML or Markdown: one <h1>, <h2> sections, <p>, <table>, images "
-      "![](file.png); styling, cover and page numbers are added. pptx: each h1/h2 is a slide. xlsx: JSON rows, "
-      "{\"sheets\": {\"Name\": rows}} or Markdown tables. Several formats: write the text to a file once, then one "
-      "make_doc per format with the same source=. The file is ready when the result says generated.",
+      "Make a PDF, Word, Excel, PowerPoint or HTML file; content = the whole text as Markdown or HTML (<h1>, "
+      "<h2>, <p>, <table>, images ![](file.png)), or source= a .html/.md/.json file you wrote. Styling, cover "
+      "and page numbers are added. pptx: each h1/h2 is a slide. xlsx: JSON rows, {\"sheets\": {\"Name\": rows}} or "
+      "Markdown tables. Several formats: write the text to a file once, then one call per format with the same "
+      "source=. The file is ready when the result says generated.",
       {"type": S("Document type the user asked for; left out without a path: pdf", enum=["pdf", "docx", "pptx", "xlsx", "html"]), "path": S("Output path"),
        "content": S("The whole document: HTML / Markdown, or JSON rows for xlsx"),
        "source": S("Instead of content: a .html/.md/.json/.csv file in the working folder with the whole document"),

@@ -19,9 +19,8 @@ from .checks import *  # noqa: F401,F403
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:  # annotations only (runstate imports this module's neighbours)
     from .runstate import Run  # noqa: F401
-from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
-
+from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, SCREENSHOT_RULE, ENV_SECTION, WEB_RULES, TAG_PROTOCOL  # noqa: F401
+from .checks import error_playbook, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, CORE_TOOLS, GROUP_TOOLS, GROUPED, FENCE, CMD_START, FILE_NAME, ANNOUNCE, PROMISE, is_promise, is_announcement, ACTION_ECHO, CLAIMED_FILE, _shown_files, missing_deliverables, FOREIGN_SCRIPT, LATIN_LANGS, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 
 
 # --- crash-safe progress (run_state.json) ---------------------------------------------------------------------
@@ -209,6 +208,21 @@ def _partial_call(run: "Run") -> tuple[str, dict, bool] | None:
             from .stream_parser import attrs as _attrs
             attrs = _attrs(m.group(2))
             return m.group(1), {"path": attrs.get("path", ""), "content": m.group(3)}, attrs.get("append") == "true"
+        # GLM's own form, the file's text still open: <tool_call>write_file<arg_key>path</arg_key>...<arg_value>TEXT
+        if m := re.match(r"<tool_call>\s*(write_file|make_doc)\s*(<arg_key>.*)", run.partial_tag, re.S):
+            done = dict(re.findall(r"<arg_key>\s*(.*?)\s*</arg_key>\s*<arg_value>(.*?)</arg_value>", m.group(2), re.S))
+            last = m.group(2).rfind("<arg_value>")
+            tail = m.group(2)[last + len("<arg_value>"):] if last >= 0 else ""
+            if done.get("path") and "content" not in done and "</arg_value>" not in tail:
+                done["content"] = tail
+            return m.group(1), {"path": done.get("path", ""), "content": done.get("content", "")}, done.get("append") == "true"
+        # Qwen3-Coder XML: <function=write_file><parameter=path>..</parameter><parameter=content>TEXT
+        if m := re.match(r"(?:<tool_call>)?\s*<function=(write_file|make_doc)>(.*)", run.partial_tag, re.S):
+            done = dict(re.findall(r"<parameter=(\w+)>\n?(.*?)\n?</parameter>", m.group(2), re.S))
+            if "content" not in done and (c := re.search(r"<parameter=content>\n?(.*)", m.group(2), re.S)):
+                done["content"] = c.group(1)
+            return m.group(1), {"path": done.get("path", "").strip(), "content": done.get("content", "")}, \
+                done.get("append", "").strip() == "true"
     for slot in run.partial_args.values():
         if slot.get("name") not in WRITERS:
             continue
@@ -566,7 +580,13 @@ def _carry_thinking(run: "Run", messages: list[dict]) -> bool:
     run.carry_thinking = text
     secs = int(run.think_secs or 0)
     took = f" for about {secs // 60} min {secs % 60} s" if secs >= 30 else ""
-    if cut:
+    if cut == "long":  # THINK_CAP: only its length is known, not whether it had reached anything
+        note = (f"{THINK_CARRY} You reasoned{took} and reached the app's length limit there. Your reasoning is below as "
+                "you left it. What it says about file contents is from memory: read a file before you rely on it. Settle "
+                "the open point in a sentence, then make the next tool call, or give the answer if nothing is left to do."
+                f"\n<previous_reasoning>\n{text}\n</previous_reasoning>")
+        run.__dict__["carry_cut"] = True
+    elif cut:
         # The app cut the reasoning because it went on without an action - mostly the same question weighed again and
         # again. Carried as "your plan, still valid" (below), its wrong beliefs became the next turn's facts: a live
         # App Factory run (2026-12-17) recalled its own seed.sql as having no loans (it had two), reasoned twice about
@@ -820,7 +840,7 @@ def cap_chars(model: str, tps: float | None = None) -> tuple[int, int] | None:
 
 
 def _split_rule(cont: bool = False, model: str = "", tps: float | None = None) -> str:
-    """How long files are written after a break, from Settings > Agent > split writing. Off (the default) means one
+    """How long files are written after a break, from Settings > Agent and security > split writing. Off (the default) means one
     call however large: an app note that said "this provider drops long calls, write ~8,000-character parts for the
     rest of the task" overrode that setting after any single timeout, and the parts it caused (unclosed objects,
     half switch blocks, a syntax error after every part) broke files again and again. A MEASURED request time limit
@@ -835,10 +855,10 @@ def _split_rule(cont: bool = False, model: str = "", tps: float | None = None) -
     split = int((load_settings().get("agent") or {}).get("split_write_chars") or 0)
     if split > 0:
         return (f"Send the rest in consecutive write_file append=true calls of up to ~{split:,} characters each "
-                "(Settings > Agent > split writing); a file that is not finished yet may show a syntax error until "
+                "(Settings > Agent and security > split writing); a file that is not finished yet may show a syntax error until "
                 "its last part is written - that is expected, do not 'fix' it.")
     return ("Send " + ("the rest" if cont else "the file") + " in ONE call, however long (split writing is off in "
-            "Settings > Agent; there is no size limit). The break was a network / provider pause, not a size limit.")
+            "Settings > Agent and security; there is no size limit). The break was a network / provider pause, not a size limit.")
 
 
 def split_hint(model: str = "", tps: float | None = None) -> str:

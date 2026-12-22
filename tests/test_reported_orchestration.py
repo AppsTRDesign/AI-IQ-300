@@ -9,20 +9,6 @@ from app.tools.agent_tools import loose_json
 from app.tools.registry import ToolResult, tool_schemas
 
 
-def test_translate_pasted_report_keeps_paths_in_source():
-    source = "Generated report.pdf and app.js.\nStart the server."
-    assert checks.translation_request(source + "\n\nbunu türkçeye çevirsene") == (
-        "bunu türkçeye çevirsene", source, True)
-    assert not checks.translation_request("Bunu çevir ve sonuç.docx dosyasına kaydet")[2]
-
-
-@pytest.mark.parametrize("label", ["Tarayıcıda dene", "Check in the browser", "Im Browser prüfen"])
-def test_explicit_command_method_overrides_the_todo_label(label):
-    run = SimpleNamespace(todos=[{"content": label, "check": "command", "status": "pending"}])
-    assert tooling.asks_test(run, label, tooling.TEST_ASK)
-    assert not tooling.asks_test(run, label, tooling.TEST_ASK, methods=("browser",))
-
-
 def test_single_file_command_stays_valid_after_unrelated_changes(tmp_path):
     from app.agents.evidence import Evidence
 
@@ -122,8 +108,6 @@ def test_mcp_dialog_boolean_follows_advertised_schema(monkeypatch):
 
 def test_wrong_project_root_cannot_satisfy_explicit_path(tmp_path):
     (tmp_path / "app.js").write_text("ok", encoding="utf-8")
-    assert checks.in_named_folder("shop/ içinde index.html, app.js ve style.css kullan.") == [
-        "shop/index.html", "shop/app.js", "shop/style.css"]
     assert not checks._on_disk(tmp_path, "shop/app.js")
 
 

@@ -3,6 +3,7 @@ import "./index.css";
 import App from "./App";
 import { useStore } from "./lib/store";
 import { registerWorker } from "./lib/notify";
+import { installTips } from "./lib/tips";
 
 // Automated layout checks (Playwright) switch views through the store; nothing in the app reads this.
 window.__aiiq = useStore;
@@ -31,4 +32,5 @@ window.addEventListener("error", (e) => {
 
 createRoot(document.getElementById("root")).render(<App />);
 
+installTips(); // every `title` of the app in one themed tooltip
 registerWorker(); // notifications (task finished / approval waiting) on phones and background tabs

@@ -10,8 +10,8 @@ from pathlib import Path
 # Prompt texts and the intent/check rules live in their own modules; their names are re-exported here.
 from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
-from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, SCREENSHOT_RULE, ENV_SECTION, WEB_RULES, TAG_PROTOCOL  # noqa: F401
+from .checks import error_playbook, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, CORE_TOOLS, GROUP_TOOLS, GROUPED, FENCE, CMD_START, FILE_NAME, ANNOUNCE, PROMISE, is_promise, is_announcement, ACTION_ECHO, CLAIMED_FILE, _shown_files, missing_deliverables, FOREIGN_SCRIPT, LATIN_LANGS, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 
 
 
@@ -69,13 +69,9 @@ def _norm_path(p: str, root: Path | None) -> str:
 FETCH_CMD = re.compile(r"(?:^|[;&|]\s*)(?:&\s*)?(?:git(?:\.exe)?\s+(?:clone|fetch|pull|ls-remote)|gh\s+(?:repo\s+clone|api|"
                        r"release\s+download)|curl(?:\.exe)?|wget|Invoke-WebRequest|iwr|Invoke-RestMethod|irm|"
                        r"pip3?\s+download|npm\s+(?:view|info|show)|svn\s+(?:checkout|co|export)|hg\s+clone)\b", re.I)
-# The request itself asks for the clone / download: then its failure is the task's failure.
-ASKS_FETCH = re.compile(r"\bclon|klonla|\bdownload|\bindir(?!ge)|\bgit\s+pull|\bcurl\b|\bwget\b", re.I)
-
-
-def side_fetch(cmd: str, request: str) -> bool:
-    """A failed command that only fetched material to read, in a task that did not ask for the fetch itself."""
-    return bool(FETCH_CMD.search(cmd or "")) and not ASKS_FETCH.search(request or "")
+def side_fetch(cmd: str) -> bool:
+    """A failed command that only fetched material to read: open until the work is delivered another way."""
+    return bool(FETCH_CMD.search(cmd or ""))
 
 
 def failed_outputs(unresolved: str, root: Path | None, since: float) -> list[str]:

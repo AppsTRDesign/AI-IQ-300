@@ -149,7 +149,7 @@ async def generate_image(ctx, args, body):
     out = _rel(ctx, target)
     ctx.files_changed.append(out)
     note = ("" if clean else " (the free service puts its small pollinations.ai logo in a corner; a free Pollinations "
-            "token in Settings > Web > Image services removes it)")
+            "token in Settings > Web and media > Image services removes it)")
     return ToolResult(True, f"created {out} ({w}x{h}px) with {service}{note}. It is shown to the user; look at it with "
                             "inspect_media if you need to check.", {"path": out, "files": [out], "service": service})
 
@@ -215,6 +215,9 @@ async def edit_video(ctx, args, body):
     if res.get("ignored"):
         warn += (" NOT APPLIED - unknown fields were ignored: " + ", ".join(res["ignored"][:12]) + ". Use only the "
                  "documented fields (a logo is \"logo\": {\"src\", \"position\"}); do not say they are in the video.")
+    if res.get("voice_swaps"):
+        from .speech import swap_note
+        warn += f" Voice-over: {swap_note(res['voice_swaps'])}"
     extras = ", ".join(x for x in (layers, f"{res.get('texts', 0)} scene text(s)",
                                    f"look {res['look']}" if res.get("look") not in (None, "none") else "",
                                    "music" if res.get("music") else "",
@@ -575,13 +578,15 @@ async def text_to_speech(ctx, args, body):
             speakers = json.loads(speakers)
         except ValueError:
             speakers = None
+    speakers = {str(k): str(v or "") for k, v in speakers.items()} if isinstance(speakers, dict) else None
+    voice = str(args.get("voice") or "").strip()
     try:
         res = await speech.text_to_speech(
-            text, target, (args.get("language") or ctx.lang or "tr").strip().lower()[:3],
-            (args.get("voice") or "").strip(), (args.get("gender") or "").strip(), num("rate"),
+            text, target, speech.reading_lang(args.get("language"), voice, ctx.lang or "tr"),
+            voice, (args.get("gender") or "").strip(), num("rate"),
             pitch=num("pitch"), emotion=num("emotion"), pause=num("pause"),
             mood=(str(args.get("mood")).strip().lower() if args.get("mood") else None),
-            preset=(args.get("studio") or None), speakers=speakers if isinstance(speakers, dict) else None,
+            preset=(args.get("studio") or None), speakers=speakers,
             srt=str(args.get("srt", "")).lower() in ("true", "1", "yes"))
     except Exception as e:  # offline, unknown voice...
         return ToolResult(False, f"text to speech failed: {str(e)[:200]}")
@@ -593,10 +598,15 @@ async def text_to_speech(ctx, args, body):
         extra += f", subtitles {_rel(ctx, res['srt'])}"
     if len(res.get("voices") or []) > 1:
         extra += f", voices {', '.join(res['voices'])}"
-    if res.get("fallback_from"):
-        extra += f" ({res['fallback_from']} failed, so {res['voice']} read it)"
     return ToolResult(True, f"saved {out} ({res['bytes'] // 1024} KB, {res['duration']} s, voice {res['voice']}"
                             f"{extra}, {res['chars']} characters). The user plays it in the chat and can pick another "
-                            "voice there (with previews).",
+                            "voice there (with previews)."
+                            + (f" Note: {speech.swap_note(res['swaps'])}" if res["swaps"] else ""),
                       {"path": out, "tts": {"text": text[:20000], "voice": res["voice"], "lang": res["lang"],
-                                            "rate": num("rate") or 1.0}})
+                                            "voice_name": await speech.voice_name(res["voice"]),
+                                            # what was asked for; the rest follows Settings > Voices
+                                            **{k: v for k, v in (("rate", num("rate")), ("pitch", num("pitch")),
+                                                                 ("emotion", num("emotion")), ("mood", args.get("mood")),
+                                                                 ("studio", args.get("studio")), ("srt", bool(res.get("srt"))),
+                                                                 ("speakers", (speakers or {}) if res["dialog"] and not voice
+                                                                  else None)) if v not in (None, "", False)}}})

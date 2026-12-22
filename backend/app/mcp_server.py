@@ -729,7 +729,7 @@ async def gate(name: str, session: str, via: str) -> str:
     over the internet. After two refusals in a row the call goes through and the server opens the card itself ("open"), so
     that no program is stuck."""
     own = _sessions.get(session) or {}
-    if not own.get("client") or own.get("inner") and mcp_live.asking() or name in mcp_live.QUIET | {"send_file"}:
+    if not own.get("client") or own.get("inner") and mcp_live.asking() or name in mcp_live.QUIET | {"send_file", "remember", "recall"}:
         return ""
     for wait in (0.8, 0, None):  # show_progress may have been sent together with this call
         if mcp_live.covered(session) or name in LOOKS and not mcp_live.begun(session):
@@ -958,7 +958,7 @@ async def _handle(msg, session_id: str = "", access: str | None = None, via: str
                                           "extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": [mcp_view.MIME]}}},
                          "serverInfo": {"name": "AI IQ 300", "title": "AI IQ 300", "version": VERSION,
                                         "websiteUrl": "https://github.com/AppsTRDesign/AI-IQ-300", "icons": mcp_icons.LOGO},
-                         "instructions": INSTRUCTIONS + mcp_prefs.hint()})
+                         "instructions": INSTRUCTIONS + mcp_prefs.hint() + _place_hint()})
     if method == "ping":
         return _ok(rid, {})
     if session_id and session_id not in _sessions and (name := mcp_spaces.known(session_id)):
@@ -1039,12 +1039,21 @@ async def _handle(msg, session_id: str = "", access: str | None = None, via: str
     return _err(rid, -32601, f"Method not found: {method}")
 
 
+def _place_hint(folder: Path | None = None) -> str:
+    """Where run and start work for connected programs, when the user chose another place than this computer."""
+    from . import places
+    if not (at := places.of("s:mcp-server")):
+        return ""
+    return ("\n\n" + places.section(at, folder)) if folder else (
+        f"\nCommands (run, start) work on {places.line(at)}, the place the user chose, in bash; open_folder tells more.")
+
+
 def _folder_text(root: Path, svc: str, here: Path, opened: bool) -> str:
     rows = mcp_spaces.folders(root, svc)
     if opened and here not in (root, root / svc):
         items = sorted((p for p in here.iterdir() if not p.name.startswith(".")), key=lambda p: (p.is_file(), p.name.lower()))
         return (f"Folder of this conversation: {here}\nFile tools and commands work here now. If a later answer names "
-                f"another folder, give folder=\"{here.name}\".\n"
+                f"another folder, give folder=\"{here.name}\"." + _place_hint(here) + "\n"
                 + ("Empty." if not items else "In it: " + ", ".join(p.name + ("/" if p.is_dir() else "") for p in items[:60])))
     return (("There is no folder with that name. " if opened else "") +
             ("Folders of earlier conversations (newest first):\n" + "\n".join(

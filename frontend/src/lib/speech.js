@@ -1,10 +1,10 @@
-// Spoken replies. Two engines:
-// - "edge:<voice>": Microsoft's online neural voices through the backend (edge-tts), labelled female/male; the text
-//   is sent to Microsoft's read-aloud service. Sentences are fetched ahead so reading starts after the first one.
-// - any other value: the browser's own speech synthesis (offline voices of the OS; nothing leaves the computer).
-// An empty choice uses the active language's first female neural voice, or the browser voice when offline.
-import { api } from "./api";
-import { defaultVoiceOf, isLocalVoice, loadVoices } from "./voices";
+// Spoken replies: the default voice of Settings > Voices for the language, at the tone set there (one place decides who
+// speaks). Sentences are fetched ahead so reading starts after the first one. When no voice of the app can speak, the
+// browser's own speech synthesis reads.
+
+// The exact language the browser listens and speaks in: "zh" and "pt" alone leave the country (and the words) to the browser
+const LOCALE = { tr: "tr-TR", en: "en-US", de: "de-DE", fr: "fr-FR", pt: "pt-BR", ja: "ja-JP", zh: "zh-CN", ar: "ar-SA" };
+export const speechLocale = (lang) => LOCALE[lang] || lang || "tr-TR";
 
 const synth = typeof window !== "undefined" ? window.speechSynthesis : null;
 const listeners = new Set();
@@ -53,35 +53,7 @@ export function voicesFor(lang) {
   return synth.getVoices().filter((v) => v.lang?.toLowerCase().startsWith(lang));
 }
 
-// Neural voices for a language: [{id, name, gender, locale}]; an empty list (offline) is not cached.
-const edgeCache = {};
-export function edgeVoices(lang) {
-  edgeCache[lang] ||= api.get(`/api/tts/voices?lang=${encodeURIComponent(lang)}`)
-    .then((r) => r.voices || []).catch(() => [])
-    .then((v) => { if (!v.length) delete edgeCache[lang]; return v; });
-  return edgeCache[lang];
-}
-const MAIN_LOCALE = { en: "en-US", tr: "tr-TR", de: "de-DE", fr: "fr-FR", es: "es-ES", pt: "pt-BR", ar: "ar-SA", zh: "zh-CN" };
-// The voice used when none is chosen: the default of Settings > Voices (a local, offline voice when one is installed),
-// else the language's main online female voice.
-export async function defaultEdgeVoice(lang) {
-  try {
-    const d = await loadVoices();
-    const v = defaultVoiceOf(d.voices || [], lang, d.settings);
-    if (v) return v;
-  } catch { /* the online list below */ }
-  const list = (await edgeVoices(lang)).filter((v) => !v.engine || v.engine === "edge");
-  const main = list.filter((v) => v.locale === MAIN_LOCALE[lang]);
-  const pool = main.length ? main : list;
-  return (pool.find((v) => v.gender === "female") || pool[0])?.id || "";
-}
-
-// The voice is chosen per language (Settings > Spoken replies), so switching the language never reads
-// English text with a Turkish voice.
-export const speechOpts = (prefs) => {
-  const lang = prefs.lang || "tr";
-  return { lang, voice: prefs.voiceBy?.[lang] || "", rate: prefs.voiceRate || 1 };
-};
+export const speechOpts = (prefs) => ({ lang: prefs.lang || "tr" });
 
 export function stopSpeech() {
   token += 1;
@@ -103,15 +75,14 @@ function pieces(text) {
   return out;
 }
 
-function speakBrowser(id, text, { lang, voice, rate }, my) {
+function speakBrowser(id, text, lang, my) {
   if (!synth) return finish(id, my);
-  const v = synth.getVoices().find((x) => x.voiceURI === voice) || voicesFor(lang)[0];
+  const v = voicesFor(lang)[0];
   const chunks = sentences(text);
   chunks.forEach((c, i) => {
     const u = new SpeechSynthesisUtterance(c);
-    u.lang = v?.lang || (lang === "tr" ? "tr-TR" : lang === "en" ? "en-US" : lang);
+    u.lang = v?.lang || speechLocale(lang);
     if (v) u.voice = v;
-    u.rate = rate;
     if (i === chunks.length - 1) u.onend = u.onerror = () => finish(id, my);
     synth.speak(u);
   });
@@ -121,9 +92,9 @@ function finish(id, my) {
   if (my === token && current === id) { current = null; notify(); }
 }
 
-const fetchAudio = async (text, voice, rate) => {
+const fetchAudio = async (text, lang) => {
   const res = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, voice, rate }) });
+    body: JSON.stringify({ text, lang }) });
   if (!res.ok) throw new Error(`tts ${res.status}`);
   return res.blob();
 };
@@ -138,11 +109,11 @@ const play = (blob, my) => new Promise((resolve) => {
   a.play().catch(release);
 });
 
-async function speakEdge(id, text, voice, rate, my) {
+async function speakApp(id, text, lang, my) {
   const parts = pieces(text);
   const pending = [];
   const load = (i) => {
-    if (i < parts.length && !pending[i]) { pending[i] = fetchAudio(parts[i], voice, rate); pending[i].catch(() => {}); }
+    if (i < parts.length && !pending[i]) { pending[i] = fetchAudio(parts[i], lang); pending[i].catch(() => {}); }
   };
   for (let i = 0; i < parts.length; i++) {
     load(i); load(i + 1); load(i + 2);
@@ -155,19 +126,12 @@ async function speakEdge(id, text, voice, rate, my) {
   finish(id, my);
 }
 
-export function speak(id, md, { lang = "tr", voice = "", rate = 1 } = {}) {
+export function speak(id, md, { lang = "tr" } = {}) {
   stopSpeech();
   const text = speechText(md);
   if (!text) return;
   const my = token;
   current = id;
   notify();
-  (async () => {
-    let neural = voice.startsWith("edge:") ? voice.slice(5) : isLocalVoice(voice) ? voice : voice ? "" : await defaultEdgeVoice(lang);
-    if (my !== token) return;
-    if (neural) {
-      try { return await speakEdge(id, text, neural, rate, my); } catch { neural = ""; } // service down: browser voice
-    }
-    if (my === token) speakBrowser(id, text, { lang, voice: voice.startsWith("edge:") || isLocalVoice(voice) ? "" : voice, rate }, my);
-  })();
+  speakApp(id, text, lang, my).catch(() => { if (my === token) speakBrowser(id, text, lang, my); });
 }

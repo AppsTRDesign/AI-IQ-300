@@ -20,8 +20,9 @@ from . import catalog
 from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
 from .checks import groups_of  # noqa: F401
-from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .prompts import GROUP_RULES
+from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, SCREENSHOT_RULE, ENV_SECTION, WEB_RULES, TAG_PROTOCOL  # noqa: F401
+from .checks import error_playbook, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, CORE_TOOLS, GROUP_TOOLS, GROUPED, FENCE, CMD_START, FILE_NAME, ANNOUNCE, PROMISE, is_promise, is_announcement, ACTION_ECHO, CLAIMED_FILE, _shown_files, missing_deliverables, FOREIGN_SCRIPT, LATIN_LANGS, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 from .runstate import RUNS, Run, TOOL_TITLES, _emit, _step  # noqa: F401
 from .guards import PAGE_TOOLS  # noqa: F401
 from .continuity import EVIDENCE_TOOLS, todo_line  # noqa: F401
@@ -30,12 +31,6 @@ from .continuity import EVIDENCE_TOOLS, todo_line  # noqa: F401
 REPEAT_GUARD = {"fetch_url", "web_search", "research", "use_skill"}
 
 
-# The request asks to run / test the result; tools that really did that
-# "tekrar dene / yeniden dene / bir daha dene / try again" is a retry of the last request, not a request to test it:
-# a PDF report retried with "tekrar dene" was sent back with "open the page in the browser and test it".
-VERIFY_ASK = re.compile(r"test\s*et|\btest\b|(?<!tekrar )(?<!yeniden )(?<!bir daha )(?<!tekrardan )dene(yin|yip|)\b|"
-                        r"çalıştır(?!abil|ıl|ma[ksz])|başlat|tarayıcıda|run it|start it|"
-                        r"in the browser|try it", re.I)
 # Files a run / browser check can apply to (code, pages, scripts, configs of an app). A task that only made
 # documents, images or media (PDF, Word, Excel, slides, pictures) has nothing to start or open in a browser: its own
 # tool (make_doc) reads the result back and verifies it.
@@ -53,44 +48,8 @@ def page_changed(files) -> bool:
                for f in files or ())
 
 
-_DOC_ASK = re.compile(r"\b(?:pdf|docx?|word|pptx?|powerpoint|xlsx|excel|rapor\w*|belge\w*|döküman\w*|doküman\w*|"
-                      r"report|document|sunum\w*|slides?|presentation)\b", re.I)
-_SITE_ASK = re.compile(r"\b(?:site\w*|web\s*sayfa\w*|web\s*uygulama\w*|uygulama\w*|app|website|web\s*app|landing|"
-                       r"oyun\w*|game|dashboard|panel|localhost|sunucu|server)\b", re.I)
-
-
-def doc_task(run, request: str) -> bool:
-    """The task delivers a document (a report, a PDF / Word / slides), not a site: an HTML file written on the way (a
-    make_doc source, a fallback copy of the report) is not a page to open and click through. A guidexy report's
-    HTML copy got "web pages were written but none was opened" and a browser test (2026-12-09)."""
-    if _SITE_ASK.search(request or "") and not _DOC_ASK.search(request or ""):
-        return False
-    made_doc = any((s.get("data") or {}).get("tool") == "make_doc" for s in getattr(run, "steps", None) or [])
-    return made_doc or (bool(_DOC_ASK.search(request or "")) and not _SITE_ASK.search(request or ""))
-
-
-def runnable_changed(files) -> bool:
-    """Whether the task wrote anything that can be run or opened as an app (not only documents / media)."""
-    return any(RUNNABLE_FILE.search(str(f)) and ".doc-sources" not in str(f).replace("\\", "/") for f in files or ())
-
-
-# The request asks to TEST it (not only to start it): "test et / dene / tarayıcıda / try it / verify"
-TEST_ASK = re.compile(r"test\s*et|\btest\b|(?<!tekrar )(?<!yeniden )(?<!bir daha )(?<!tekrardan )dene(yin|yip|)\b|"
-                      r"tarayıcıda|in the browser|try it", re.I)
 # Code that makes a page do something (scripts, components): opening such a page shows it loads, not that it works
 INTERACTIVE_FILE = re.compile(r"\.(?:jsx?|mjs|tsx?|vue|svelte|php)$", re.I)
-
-
-def interactive_changed(files) -> bool:
-    """The task wrote page code with behaviour (buttons, forms, state): a test of it needs clicks / typing."""
-    return any(INTERACTIVE_FILE.search(str(f)) and "node_modules" not in str(f) for f in files or ())
-
-
-def interacted(run) -> bool:
-    """At least one real action on a page went through (click, typing, key, form) in this task.
-    EVREN wrote a to-do app, opened it once with browser_navigate and answered "adding, completing and deleting
-    work" - nothing was ever clicked (2026-12-06)."""
-    return run.__dict__.get("browser_acts", 0) > 0
 
 
 WEB_FILE = re.compile(r"\.(?:html?|php|jsx?|tsx?|vue|svelte|css|astro)$|(?:^|[\\/])package\.json$", re.I)
@@ -157,9 +116,6 @@ def _verified(run) -> bool:
         if tool in ("write_file", "edit_file") and WEB_FILE.search(str((d.get("args") or {}).get("path") or d.get("path") or "")):
             web = True
     return (tested or (ran and not web)) and not served
-
-
-PLAN_GATED = {"write_file", "edit_file", "run", "start", "make_doc", "generate_image", "delete_file"}
 
 
 MEDIA_CAP = {"generate_image": 6, "stock_photo": 10, "generate_video": 4, "animate_image": 4, "web_screenshot": 16,
@@ -388,19 +344,6 @@ def item_kind(t: dict) -> str:
             r"yaz|olu[şs]tur|haz[ıi]rla|write|create|make|build", c, re.I):
         return "research"
     return "build"
-
-
-def asks_test(run, request: str, words: re.Pattern, methods=("browser", "command")) -> bool:
-    """Use an explicit verification method before interpreting older plain-text plans."""
-    items = run.todos or []
-    if any(item.get("check") in methods for item in items):
-        return True
-    unspecified = [item for item in items if not item.get("check")]
-    if any(item_kind(item) == "test" for item in unspecified):
-        return True
-    if any(item.get("check") for item in items) or (items and all(item.get("kind") for item in items)):
-        return False
-    return bool(words.search(request or ""))
 
 
 def browser_only(t: dict) -> bool:
@@ -913,7 +856,7 @@ def todo_states(run: "Run", changes: int) -> list[dict]:
     return out
 
 
-def deliverables_ready(run: "Run", ctx: ToolContext, request: str, answer: str, root: Path | None) -> bool:
+def deliverables_ready(run: "Run", ctx: ToolContext, answer: str, root: Path | None) -> bool:
     """The work of the task is on disk and nothing the engine checked is failing (T3): real work was done, no check
     or edit failed and stayed failed, no document failed its verification and no promised file is missing. Open
     to-do items are then bookkeeping the model forgot, not missing work."""
@@ -931,7 +874,7 @@ def deliverables_ready(run: "Run", ctx: ToolContext, request: str, answer: str, 
     if root is not None and answer:
         try:
             from .checks import missing_deliverables
-            if missing_deliverables(request or "", answer, root, run.started):
+            if missing_deliverables(answer, root, run.started):
                 return False
         except Exception:  # noqa: BLE001 - when unsure, the items stay open
             return False
@@ -1216,6 +1159,8 @@ async def _exec(run: Run, ctx: ToolContext, name: str, args: dict, body: str,
                 allowed: set[str] | None = None) -> ToolResult:
     """Run a tool call; a call that keeps failing with the same error (a model stuck in a loop) is stopped."""
     from .progress import state_fingerprint
+    if name == "run" and (real := tool_in_command(args, body)):
+        name, args, body = real
     def attempt_key():
         payload = json.dumps([args, body], sort_keys=True, ensure_ascii=False, default=str)
         return hashlib.sha256(payload.encode()).digest(), state_fingerprint(ctx.root, ctx.files_changed)
@@ -1232,12 +1177,6 @@ async def _exec(run: Run, ctx: ToolContext, name: str, args: dict, body: str,
     # Media tools made in a loop (menu_card1.jpg ... menu_card27.jpg, each a new AI image taking seconds to minutes):
     # every call succeeds and has new arguments, so nothing else sees it. A page needs a handful; past the cap the
     # model is told to use what it has.
-    if (name in PLAN_GATED and not run.todos and allowed is None
-            and len(parts := request_steps(ctx.goal or "")) >= 3):
-        # Seed the visible plan and execute the requested action in this turn.
-        run.todos_auto = True
-        run.todos = [{"content": c, "status": "in_progress" if i == 0 else "pending"} for i, c in enumerate(parts)]
-        _emit(run, "todos", todos=run.todos)
     if name not in ("todo", "read_file", "list_dir", "search_code", "edit_file"):
         # The same call with only a number changing (menu_card1.jpg, menu_card2.jpg ... gallery45.jpg): a counting
         # loop of a weak model, whatever the tool. Six are allowed, then it is stopped.
@@ -1375,9 +1314,8 @@ async def _exec(run: Run, ctx: ToolContext, name: str, args: dict, body: str,
         run.fail_streak += 1
         run.fail_turn, bumped = run.turn_idx, True
     if bumped and run.fail_streak % STUCK_WARN == 0:
-        res = ToolResult(False, res.output + f"\n\n[App note] {run.fail_streak} tool calls in a row failed: you are stuck. "
-                         "Do not repeat or slightly vary the same step. Read the error text, say its cause in one "
-                         "line, then take a DIFFERENT route: the exact paths list_dir showed, download with fetch_url "
+        res = ToolResult(False, res.output + f"\n\n[App note] {run.fail_streak} tool calls in a row failed. "
+                         "Read the error text and take a different route for its cause: the exact paths list_dir showed, download with fetch_url "
                          "save=..., install or use the missing program, another source. Never overwrite a project "
                          f"file you could not read. If you do not know the cause, web_search the exact error line first.", res.data)
     # Reading tools are never switched off: without read_file a model "checked" a file by overwriting it.
@@ -1533,6 +1471,68 @@ JSON_BODY_TOOLS = {"mcp", "google", "todo", "team", "edit_video", "browser_batch
                    "write_file", "make_doc"}
 
 
+def tool_in_command(args: dict, body: str) -> tuple[str, dict, str] | None:
+    """`run` with an app tool written as a program: make_doc --path rapor.pdf --content "..." (glm4.7-flash 2026-12-22,
+    refused, and the document it had written was lost). Its options are the tool's own arguments: that call is made.
+    None when the first word is no app tool, a real program has that name, or anything else is in the command."""
+    import shlex
+    import shutil
+    cmd = str(args.get("command") or body or "").strip()
+    head = re.match(r"[a-z][a-z0-9_]+(?=\s)", cmd)
+    spec = TOOLS.get(head.group(0)) if head else None
+    if not spec or spec.name in ("run", "start", "stop") or args.get("shell") in ("python", "node", "php") or shutil.which(spec.name):
+        return None
+    lex = shlex.shlex(cmd[head.end():], posix=True, punctuation_chars=";|&<>")
+    lex.whitespace_split, lex.escape, lex.commenters = True, "", ""
+    try:
+        words = list(lex)
+    except ValueError:  # an open quote
+        return None
+    out, i = {}, 0
+    while i < len(words):
+        m = re.fullmatch(r"(?:--?)?([a-z_]+)(?:=(.*))?", words[i], re.S)
+        if not m or m.group(1) not in spec.params:
+            return None
+        if m.group(2) is None:
+            i += 1
+            if i >= len(words):
+                return None
+        out[m.group(1)] = m.group(2) if m.group(2) is not None else words[i]
+        i += 1
+    if not out or not set(spec.required) <= set(out):
+        return None
+    return spec.name, out, ""
+
+
+def from_here(root, cwd: str, name: str, args: dict, body: str) -> tuple[dict, str]:
+    """A path inside the task folder written in full ("C:\\Users\\John Doe\\...\\kdv.py") becomes the short one
+    (kdv.py): the same file had two names on screen, and `python C:\\Users\\John Doe\\...` without quotes broke at the
+    space (glm4.7-flash 2026-12-22). Only a one-line command that runs in the task folder, only whole arguments."""
+    base = str(root or "").rstrip("\\/")
+    if not base:
+        return args, body
+    rx = r"[\\/]+".join(re.escape(p) for p in re.split(r"[\\/]+", base))
+    if isinstance(p := args.get("path"), str) and (m := re.match(rf"(?i)\s*{rx}[\\/]+(.+)$", p, re.S)):
+        args = {**args, "path": m.group(1)}
+    if name not in ("run", "start") or (cwd and not re.fullmatch(rf"(?i){rx}[\\/]*|\.", cwd.strip())):
+        return args, body
+
+    def short(m):
+        rest = m.group("q") or m.group("u")
+        head = ".\\" if m.group("at").strip() in ("", "&") and m.start() == 0 and "\\" in base else ""
+        return m.group("at") + (f'"{head}{rest}"' if re.search(r"\s", rest) else head + rest)
+
+    def fix(cmd):
+        if not isinstance(cmd, str) or "\n" in cmd.strip():
+            return cmd
+        cmd = re.sub(rf"(?i)(?P<at>^\s*(?:&\s*)?|(?<![=\s])\s+)(?:([\"'])(?:{rx})[\\/]+(?P<q>[^\"'\n]+)\2|(?:{rx})[\\/]+(?P<u>[^\s\"';|&<>]+))"
+                     r"(?=\s|$|;)", short, cmd)
+        return re.sub(rf"(?i)(?<=\s){rx}(?=\s*(?:$|;|&))", lambda m: f'"{m.group(0)}"', cmd)
+    if isinstance(args.get("command"), str):
+        args = {**args, "command": fix(args["command"])}
+    return args, fix(body)
+
+
 def _json_body_args(name: str, args: dict, body: str) -> tuple[dict, str]:
     """<tool name="wsl_env" action="db">{"name": "shop"}</tool>: the arguments written as a JSON object in the body.
     The tool got an empty name, refused "letters, digits and _ only" and the model renamed the database four times
@@ -1599,15 +1599,12 @@ async def _run_tool_once(run: Run, ctx: ToolContext, name: str, args: dict, body
         run.unlocked |= {g for g, names in GROUP_TOOLS.items() if name in names}
         allowed = None
     if allowed is not None and name not in allowed:
-        if run.soft_gate:
-            return ToolResult(False, f"Tool '{name}' is not open yet: this request looked like a question. If the user "
-                                     "really asks for work (files, commands, a fix), call need_tools groups=\"files\" "
-                                     "first and then this tool; otherwise answer in chat.")
         return ToolResult(False, f"Tool '{name}' is not available for this request (the user asked a question; "
                                  "answer in chat, and only change files when asked).")
     if "_raw" in args:
         return ToolResult(False, "Invalid JSON arguments for this tool call. Send a valid JSON object.")
     args, body = _unwrap_args(name, args, body)
+    args, body = from_here(ctx.root, str(args.get("cwd") or getattr(ctx, "shell_cwd", "") or ""), name, args, body)
     from ..tools.registry import invalid_call
     if issue := invalid_call(name, args, body):
         return ToolResult(False, issue)
@@ -1666,12 +1663,6 @@ async def _run_tool_once(run: Run, ctx: ToolContext, name: str, args: dict, body
         available = ctx.tool_groups if ctx.tool_groups is not None else {
             g: names & registered for g, names in GROUP_TOOLS.items() if names & registered}
         ok = groups & available.keys()
-        if run.soft_gate and (groups & {"files", "work", "all", "code", "run"} or ok):
-            # The model decided this "question" is real work: every tool comes back from the next turn on.
-            run.soft_gate, run.gate_lifted = False, True
-            run.unlocked |= ok
-            return ToolResult(True, "All work tools (write_file, edit_file, run, start, ...) are available from your next "
-                                    "step" + (f", plus {', '.join(sorted(ok))}" if ok else "") + ". Go on with the work.")
         if not ok and groups & {"files", "work", "all", "code", "run"}:
             # the work tools are already offered (no read-only limit): nothing to open, not an error
             return ToolResult(True, "The work tools (write_file, edit_file, run, start, ...) are already available: "
@@ -1680,7 +1671,8 @@ async def _run_tool_once(run: Run, ctx: ToolContext, name: str, args: dict, body
             return ToolResult(False, f"Unknown or unavailable group. Choose from: {', '.join(available)}, files.")
         run.unlocked |= ok
         names = sorted(set().union(*(available[g] for g in ok)))
-        return ToolResult(True, f"Opened {', '.join(sorted(ok))}: {', '.join(names)} can be called from now on.")
+        rules = "".join("\n\n" + GROUP_RULES[g] for g in sorted(ok) if g in GROUP_RULES)
+        return ToolResult(True, f"Opened {', '.join(sorted(ok))}: {', '.join(names)} can be called from now on.{rules}")
     if name == "todo":  # shown as the live task list, not as a trace step
         spec = dict(args)
         if "arguments" in spec:
@@ -1755,7 +1747,7 @@ async def _run_tool_once(run: Run, ctx: ToolContext, name: str, args: dict, body
             # says how far it got: the leading finished items tick the same number of stages.
             from ..tools.agent_tools import STATUS_ALIASES
             if len(listed) != len(run.todos):
-                return todo_noop(run, "App Factory already has a fixed stage list. Update it by stage number "
+                return todo_noop(run, "The factory already has a fixed stage list. Update it by stage number "
                                  "with done=[number], or use advance=true for the current stage.")
             st = [STATUS_ALIASES.get(str((x or {}).get("status", "") if isinstance(x, dict) else "").lower(),
                                      str((x or {}).get("status", "") if isinstance(x, dict) else "").lower())
@@ -1767,7 +1759,7 @@ async def _run_tool_once(run: Run, ctx: ToolContext, name: str, args: dict, body
             spec = spec or {"add": []}
             body = ""
         if getattr(run, "factory", False) and run.todos and spec.get("add"):
-            return todo_noop(run, "App Factory keeps its stage list fixed. Do the extra work within the "
+            return todo_noop(run, "The factory keeps its stage list fixed. Do the extra work within the "
                              "current stage, then update it with advance=true or done=[number].")
         if (patched := todo_patch(run.todos, spec)) is not None:  # advance / done / start / add: no retyped list
             body = json.dumps(patched, ensure_ascii=False)
@@ -1996,6 +1988,10 @@ def recurring_error(run: Run, name: str, args: dict, body: str, res: ToolResult)
     reach the cause. Nothing is stopped or switched off for it (the user's rule: every error is shown and worked on,
     no circuit breaker); the model is told plainly that its fixes miss, what it already tried, and how to find the
     cause - from the 3rd time on, and again every 3 more. An error an earlier task of the chat also hit is named too."""
+    if name == "edit_file":
+        # A refused edit changed nothing: the answer already says why and shows the file, and edit_ladder says the way
+        # out. "Your fixes are not reaching its cause, search the web" sent a small model away from a right edit.
+        return res
     sig = error_sig(res.output)
     if len(sig) < 8:
         return res
@@ -2079,8 +2075,6 @@ def skill_tools_opened(run: Run, res: ToolResult) -> ToolResult:
         return res
     opened = groups_of(listed) - run.unlocked
     run.unlocked |= groups_of(listed)
-    if run.soft_gate and listed - set(READ_ONLY):
-        run.soft_gate, run.gate_lifted = False, True
     if not opened:
         return res
     names = sorted(set().union(*(GROUP_TOOLS[g] for g in opened)) & set(TOOLS))
@@ -2116,17 +2110,6 @@ def changes_state(name: str, args: dict | None, body: str) -> bool:
         cmd = (body or str((args or {}).get("command") or "") or " ".join(map(str, (args or {}).get("argv") or []))).strip()
         return bool(cmd) and not all(READ_RUN.match(part) for part in re.split(r"\s*(?:;|&&|\|\|)\s*", cmd) if part.strip())
     return False
-
-
-RUN_ASK = re.compile(r"[çc]al[ıi][şs]t[ıi]r|\brun\b|execute|test\s*e[td]|dene\b|[öo]l[çc]|measure|benchmark|sonucu?\s*s[öo]yle",
-                     re.I)
-
-
-RUN_ASK = _extend(RUN_ASK, "run")
-
-
-# "as Markdown / an .md file": the answer goes into a .md file, which opens in the editor (Monaco).
-MD_WORDS = re.compile(r"markdown|\.md\b|\bmd\s*(dosya|olarak|format|file|çıktı)|\bmd\b\s*$", re.I)
 
 
 OPENS_URL = re.compile(r"(?:Start-Process|\bstart\b|explorer(?:\.exe)?|\bopen\b|xdg-open|rundll32\s+url\.dll\S*)"

@@ -104,7 +104,8 @@ def save(wf: dict, keep_state: bool = True) -> dict:
     with _lock:
         data = _read()
         old = data.get(wf.get("id") or "") or {}
-        wf = normalize({**wf, "created": old.get("created") or wf.get("created")})
+        # the editor saves the steps; the switch has a call of its own and stays as it is when it is not sent
+        wf = normalize({"enabled": old.get("enabled"), **wf, "created": old.get("created") or wf.get("created")})
         if keep_state:  # scheduler bookkeeping and the last run survive an edit from the editor
             for k in ("next_at", "last_run"):
                 if k in old:

@@ -2,7 +2,7 @@
 
 When a key is entered nothing has to be chosen: every service has a default (for Gemini / Veo the newest suitable
 model of the live model list, since Google retires older names for new users - "gemini-2.5-flash is no longer
-available to new users"). Settings > Web can change it, but only to a model of the right kind: image services list
+available to new users"). Settings > Web and media can change it, but only to a model of the right kind: image services list
 image models, video services list video models. The choice lives in settings media.models / video.models."""
 from __future__ import annotations
 

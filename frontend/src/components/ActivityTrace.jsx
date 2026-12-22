@@ -53,8 +53,8 @@ const SYSTEM_KEY = { hardware_info: "step_system_hardware", software_info: "step
 // finished thought; F4/F5: a finished debug round and a failed command read as still running / as success).
 // Notes the app itself wrote (their titles from the orchestrator); every other note is the model's own text (its role
 // as the title). Shown apart, so a reader can tell the app's notes from what the model wrote (audit Bulgu 41).
-const APP_NOTES = new Set(["language", "context", "tools", "resume", "memory", "budget", "salvage", "online", "loop", "factory", "process", "job", "job_wait"]);
-const isAppNote = (step) => step.kind === "note" && APP_NOTES.has(step.title);
+const APP_NOTES = new Set(["language", "context", "tools", "resume", "memory", "budget", "salvage", "online", "loop", "factory", "process", "job", "job_wait", "handoff", "cancel_request", "cancel_result"]);
+export const isAppNote = (step) => step.kind === "note" && APP_NOTES.has(step.title);
 
 function stepKey(step) {
   const [, key0] = KIND[step.kind] || [null, step.kind];
@@ -281,12 +281,11 @@ function ProviderIssue({ step, t }) {
   const d = step.data || {};
   const code = step.kind === "retry" ? step.title : d.reason || "";
   const k = `err_${code}`;
-  const what = t(k) === k ? "" : t(k);
+  const what = providerHint(t, step.detail) || (t(k) === k ? "" : t(k));
   return (
     <div className="space-y-1.5 rounded-xl border border-line bg-panel/60 px-3 py-2 text-[12.5px]">
       {step.kind === "fallback" && d.from && <div className="font-medium">{t("fb_switched", { from: d.from, to: d.to || step.title })}</div>}
       <div className="text-muted">{what || t("err_generic")}</div>
-      {providerHint(t, step.detail) && <div className="text-fg/80">{providerHint(t, step.detail)}</div>}
       {step.kind === "retry" && d.until_online ? (
         <div className="text-subtle">{d.seconds != null ? t("retry_until_online", { s: d.seconds }) : t("retry_until_online_wait")}</div>
       ) : step.kind === "retry" && d.seconds != null && <div className="text-subtle">{t("retry_wait", { s: d.seconds, n: d.attempt || 1 })}</div>}
@@ -572,19 +571,22 @@ function SpeedMeter({ tps, at, avg, hold = 3000 }) {
 // said it was doing in that turn (or what its tools did), with icons and counts, errors and time; finished turns stay
 // closed, the turn at work is open. The step labels are the ones of the steps, so every language has them.
 const TALK = new Set(["thinking", "note", "compress"]);
+// Waiting for the model (the request is being read, a retry) belongs to the turn it waits for: alone, it made a group
+// "Hazırlanıyor" of its own above a group "Düşünüyor", each repeating its title in a row inside (user 2026-12-22).
+const WAIT = new Set(["prepare", "retry"]);
 export function groupsOf(steps) {
   const out = [];
   for (const s of steps) {
-    if (!out.length || (s.kind === "thinking" && out[out.length - 1].steps.some((x) => !TALK.has(x.kind) || x.kind === "thinking"))) {
-      out.push({ id: s.id, steps: [] });
-    }
+    const last = out[out.length - 1];
+    const worked = last && last.steps.some((x) => !TALK.has(x.kind) && !WAIT.has(x.kind) || x.kind === "thinking" || x.kind === "note");
+    if (!last || (s.kind === "thinking" || s.kind === "prepare") && worked) out.push({ id: s.id, steps: [] });
     out[out.length - 1].steps.push(s);
   }
   return out;
 }
 
 function groupFacts(t, g) {
-  const tools = g.steps.filter((s) => !TALK.has(s.kind) && !(s.kind === "note"));
+  const tools = g.steps.filter((s) => !TALK.has(s.kind) && !WAIT.has(s.kind));
   const counts = new Map();
   for (const s of tools) {
     const k = stepKey(s);
@@ -597,9 +599,13 @@ function groupFacts(t, g) {
   const summary = [...counts.values()].map((c) => (c.n > 1 ? `${t(c.key)} ×${c.n}` : t(c.key))).join(" · ");
   const first = g.steps[0], last = g.steps[g.steps.length - 1];
   const ms = last.ts && (first.t0 || first.ts) ? Math.max(0, (last.ts - (first.t0 || first.ts)) * 1000 + (last.ms || 0)) : 0;
+  // While the turn waits for the model, the heading itself is the live line: what is happening now and for how long.
+  const waiting = g.steps.findLast((s) => s.status === "running" && s.kind === "prepare");
+  const thinking = g.steps.some((s) => s.status === "running" && s.kind === "thinking");
+  const live = waiting ? `${prepareLabel(t, waiting.data || {}, waiting.title)}${waiting.data?.seconds ? ` · ${fmtDur(t, waiting.data.seconds * 1000)}` : ""}` : "";
   return {
-    title: line || summary || t(g.steps.some((s) => s.status === "running") ? "thinking" : "thought"),
-    summary: line ? summary : "", counts: [...counts.values()],
+    title: line || summary || t(thinking ? "thinking" : waiting ? "step_prepare" : g.steps.some((s) => s.status === "running") ? "thinking" : "thought"),
+    summary: line ? summary || live : live, counts: [...counts.values()],
     running: g.steps.some((s) => s.status === "running"), errors: g.steps.filter((s) => s.status === "error").length, ms,
   };
 }
@@ -609,6 +615,8 @@ const Group = memo(function Group({ g, live, steps }) {
   const f = groupFacts(t, g);
   const [open, setOpen] = useState(null);  // null: follows the work (open while the turn runs), then the user's choice
   const isOpen = open ?? (live && f.running);
+  // the heading already says it: a running wait and a running reasoning step (its text streams in the box below)
+  const inner = g.steps.filter((s) => !(s.status === "running" && (s.kind === "prepare" || s.kind === "thinking")));
   return (
     <div className={`trace-group ${isOpen ? "open" : ""}`}>
       <button type="button" onClick={() => setOpen(!isOpen)} aria-expanded={isOpen}
@@ -634,9 +642,13 @@ const Group = memo(function Group({ g, live, steps }) {
         {f.ms >= 1000 && !f.running && <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-subtle">{fmtDur(t, f.ms)}</span>}
         {isOpen ? <ChevronDown size={14} className="shrink-0 text-subtle" /> : <ChevronRight size={14} className="shrink-0 text-subtle" />}
       </button>
-      {isOpen && (
+      {f.running && live && (
+        // one thin moving bar instead of a "Hazırlanıyor" / "Düşünüyor" row under the same words in the heading
+        <div className="relative h-0.5 overflow-hidden bg-accent/10"><div className="proc-indeterminate absolute inset-y-0 w-1/3 rounded-full bg-accent/60" /></div>
+      )}
+      {isOpen && inner.length > 0 && (
         <div className="fade-in border-t border-line/70 px-2 py-1.5">
-          {g.steps.map((s) => <Step key={s.id} step={s} bar={barAt(steps, s)} />)}
+          {inner.map((s) => <Step key={s.id} step={s} bar={barAt(steps, s)} />)}
         </div>
       )}
     </div>

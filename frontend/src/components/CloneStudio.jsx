@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, AudioLines, CheckCircle2, CloudUpload, Loader2, Mic, Play, Square, Star, Trash2, Upload, Wand2 } from "lucide-react";
-import { useStore, useT } from "../lib/store";
+import { useStore, useT, useListTick } from "../lib/store";
 import { api } from "../lib/api";
 import { SAMPLES, previewVoice, stopPreview } from "../lib/voices";
 import { Button, Toggle, inputCls } from "./ui";
 import Select from "./Select";
 import { CueBar, GenderIcon, MoodSelect } from "./VoiceLibrary";
+import { useCloudOn } from "./CloudVoiceExtras";
 
 // Settings > Voices > Clone studio: bring a recording (file or microphone, with consent), the app measures it and
 // cleans it (noise, clicks, rumble, harsh "s", long pauses, loudness), you listen to the original and the cleaned one
@@ -27,7 +28,7 @@ function Meter({ label, before, after, unit = "", good }) {
   );
 }
 
-export default function CloneStudio({ onSaved, defaults, onMakeDefault }) {
+export default function CloneStudio({ onSaved, defaults, lang = "tr", onMakeDefault }) {
   const t = useT();
   const st = useStore.getState();
   const [info, setInfo] = useState(null);
@@ -46,7 +47,7 @@ export default function CloneStudio({ onSaved, defaults, onMakeDefault }) {
   const tryArea = useRef(null);
   const [ver, setVer] = useState(0); // cache-buster for the cleaned clip after a re-clean
   // ElevenLabs Instant Voice Cloning: the kept clip is also sent to the user's own ElevenLabs account (a voice slot)
-  const eleven = useStore((x) => !!x.settings?.secrets?.elevenlabs_api_key);
+  const eleven = useCloudOn("elevenlabs");
   const [toEleven, setToEleven] = useState(false);
   const [elDenoise, setElDenoise] = useState(true);
   const cloneEleven = async (src, label) => {
@@ -67,7 +68,9 @@ export default function CloneStudio({ onSaved, defaults, onMakeDefault }) {
   const timer = useRef(null);
   const audio = useRef(null);
   const load = () => api.get("/api/voices/studio").then((d) => { setInfo(d); setOpts((o) => o || d.defaults); setEngine((e) => e || d.engines[0]?.engine || ""); }).catch(() => setInfo({ engines: [], refs: [], defaults: {} }));
-  useEffect(() => { load(); return () => { clearInterval(timer.current); stopPreview(); }; }, []);
+  const tick = useListTick("voices"); // an own voice saved or deleted in another window
+  useEffect(() => { load(); }, [tick]);
+  useEffect(() => () => { clearInterval(timer.current); stopPreview(); }, []);
 
   const record = async () => {
     if (rec) { rec.stop(); return; }
@@ -78,7 +81,7 @@ export default function CloneStudio({ onSaved, defaults, onMakeDefault }) {
       mr.ondataavailable = (e) => chunks.current.push(e.data);
       mr.onstop = () => {
         stream.getTracks().forEach((x) => x.stop()); clearInterval(timer.current);
-        setFile(new File([new Blob(chunks.current, { type: mr.mimeType })], "kayit.webm", { type: mr.mimeType })); setRec(null);
+        setFile(new File([new Blob(chunks.current, { type: mr.mimeType })], "kayit.webm", { type: mr.mimeType })); setRes(null); setRec(null); // a new recording: the last one's analysis is not its
       };
       mr.start(); setRec(mr); setSecs(0);
       timer.current = setInterval(() => setSecs((s) => s + 1), 1000);
@@ -132,8 +135,8 @@ export default function CloneStudio({ onSaved, defaults, onMakeDefault }) {
     try {
       const d = await api.post(`/api/voices/studio/${res.id}/save`, { name: name.trim(), kind: ab });
       const vid = d.voices.find((v) => v.engine === engine)?.id || d.voices[0]?.id;
-      if (asDefault && vid) await onMakeDefault?.(vid);
-      st.notify(t(asDefault ? "cs_saved_default" : "cs_saved", { name: d.name }), "ok");
+      const isDefault = asDefault && !!vid && await onMakeDefault?.(vid);
+      st.notify(t(isDefault ? "cs_saved_default" : "cs_saved", { name: d.name }), "ok");
       if (toEleven && eleven) await cloneEleven({ ref: d.name }, d.name);
       setRes(null); setFile(null); setName(""); load(); onSaved?.();
     } catch (e) { st.notify(t("cs_failed"), "error", e.message); }
@@ -154,6 +157,29 @@ export default function CloneStudio({ onSaved, defaults, onMakeDefault }) {
         <h3 className="flex items-center gap-2 text-[14px] font-semibold"><AudioLines size={15} className="text-accent" />{t("cs_title")}</h3>
         <p className="mt-0.5 text-xs leading-snug text-muted">{t("cs_desc")}</p>
       </div>
+      {info.refs.length > 0 && (
+        <div className="space-y-2 px-4 py-3.5 @md:px-5">
+          <div className="text-[12.5px] font-medium">{t("cs_mine")}</div>
+          <div className="divide-y divide-line rounded-xl border border-line">
+            {info.refs.map((r) => {
+              const isDef = Object.values(defaults || {}).some((v) => String(v).split(":").pop().split("@")[0] === `ref-${r.name}`); // "ali" is not "ali-2"
+              return (
+                <div key={r.name} className="flex items-center gap-2 px-3 py-2 text-[12.5px]">
+                  <GenderIcon g={r.gender} /><span className="min-w-0 flex-1 truncate font-medium">{r.name}</span>
+                  {isDef && <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-[10.5px] text-accent">{t("cs_is_default")}</span>}
+                  <span className="text-[11px] text-subtle">{r.seconds} s</span>
+                  <button onClick={() => listenRef(r)} title={t("voice_test")} className="rounded-lg p-1.5 text-subtle hover:bg-hover"><Play size={13} /></button>
+                  {engine && <button onClick={() => onMakeDefault?.(engine === "chatterbox" ? `chatterbox:ref-${r.name}@${lang}` : `${engine}:ref-${r.name}`).then((ok) => ok && st.notify(t("cs_saved_default", { name: r.name }), "ok"))}
+                    title={t("cs_make_default")} className="rounded-lg p-1.5 text-subtle hover:bg-hover"><Star size={13} /></button>}
+                  {eleven && <button disabled={busy.startsWith("eleven")} onClick={() => sendRef(r)} title={t("cs_eleven_send")} className="rounded-lg p-1.5 text-subtle hover:bg-hover">
+                    {busy === `eleven-${r.name}` ? <Loader2 size={13} className="animate-spin" /> : <CloudUpload size={13} />}</button>}
+                  <button onClick={() => removeRef(r)} title={t("delete")} className="rounded-lg p-1.5 text-subtle hover:bg-hover hover:text-danger"><Trash2 size={13} /></button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
       {!info.engines.length && <div className="px-4 py-3.5 text-[12.5px] text-muted @md:px-5">{t("cs_no_engine")}</div>}
 
       <div className="space-y-3 px-4 py-3.5 @md:px-5">
@@ -259,30 +285,6 @@ export default function CloneStudio({ onSaved, defaults, onMakeDefault }) {
             )}
           </div>
         </>
-      )}
-
-      {info.refs.length > 0 && (
-        <div className="space-y-2 px-4 py-3.5 @md:px-5">
-          <div className="text-[12.5px] font-medium">{t("cs_mine")}</div>
-          <div className="divide-y divide-line rounded-xl border border-line">
-            {info.refs.map((r) => {
-              const isDef = Object.values(defaults || {}).some((v) => String(v).includes(`ref-${r.name}`));
-              return (
-                <div key={r.name} className="flex items-center gap-2 px-3 py-2 text-[12.5px]">
-                  <GenderIcon g={r.gender} /><span className="min-w-0 flex-1 truncate font-medium">{r.name}</span>
-                  {isDef && <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-[10.5px] text-accent">{t("cs_is_default")}</span>}
-                  <span className="text-[11px] text-subtle">{r.seconds} s</span>
-                  <button onClick={() => listenRef(r)} title={t("voice_test")} className="rounded-lg p-1.5 text-subtle hover:bg-hover"><Play size={13} /></button>
-                  {engine && <button onClick={() => onMakeDefault?.(engine === "chatterbox" ? `chatterbox:ref-${r.name}@tr` : `${engine}:ref-${r.name}`).then(() => st.notify(t("cs_saved_default", { name: r.name }), "ok"))}
-                    title={t("cs_make_default")} className="rounded-lg p-1.5 text-subtle hover:bg-hover"><Star size={13} /></button>}
-                  {eleven && <button disabled={busy.startsWith("eleven")} onClick={() => sendRef(r)} title={t("cs_eleven_send")} className="rounded-lg p-1.5 text-subtle hover:bg-hover">
-                    {busy === `eleven-${r.name}` ? <Loader2 size={13} className="animate-spin" /> : <CloudUpload size={13} />}</button>}
-                  <button onClick={() => removeRef(r)} title={t("delete")} className="rounded-lg p-1.5 text-subtle hover:bg-hover hover:text-danger"><Trash2 size={13} /></button>
-                </div>
-              );
-            })}
-          </div>
-        </div>
       )}
     </section>
   );

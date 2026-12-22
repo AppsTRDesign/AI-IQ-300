@@ -120,6 +120,8 @@ def child_env(agent: str = "") -> dict:
     env = {k: v for k, v in os.environ.items()
            if not (k.startswith(("CLAUDE", "ANTHROPIC_", "AIIQ_")) or k in ("CLAUDECODE",))}
     env["NO_COLOR"] = "1"
+    # One memory, the app's: Claude Code otherwise keeps a second one of its own for each chat folder in ~/.claude
+    env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
     # the same Python and toolchain as this app's own commands (policy.minimal_env + the mobile toolchain): before,
     # a coding agent got the bare system Python while the app's own models got the app's environment, so the agent
     # spent requests installing pytest / fastapi the app already had (B11, 2026-12-15)
@@ -243,40 +245,6 @@ def enabled() -> list[str]:
     return [a for a in AGENTS if (cfg.get(a) or {}).get("enabled") and find(a)]
 
 
-_NAMED = re.compile(r"\b(" + "|".join(ad.named for ad in REGISTRY.values() if ad.named) + r")\b", re.I)
-
-
-def named_in(text: str) -> bool:
-    """The request names one of the subscription agents (the external group opens without a need_tools round)."""
-    return bool(_NAMED.search(text or ""))
-
-
-def prompt_section() -> str:
-    """What every app model (local or cloud) is told about the subscription agents the user switched on: which ones,
-    where the program is, its model, and how to reach it. Empty when none is on. Built from the settings and the
-    last check only (no program is started here), so the text stays the same between requests."""
-    on = enabled()
-    if not on:
-        return ""
-    cfg, seen = _cfg(), cached()
-    lines = []
-    for a in on:
-        row, c = seen.get(a) or {}, cfg.get(a) or {}
-        bits = [f"path {find(a)}"]
-        if row.get("version"):
-            bits.append(f"version {row['version']}")
-        bits.append(f"model {c.get('model') or row.get('default_model') or 'its default'}")
-        if row.get("signed_in") is False:
-            bits.append("NOT signed in (the user signs in under Settings > Providers > Subscription agents)")
-        lines.append(f"- {a} = {NAMES[a]}: " + ", ".join(bits))
-    return ("# Subscription agents on this computer (switched on by the user)\n" + "\n".join(lines) + "\n"
-            "Reach them with the external_agent tool (agent=codex|claude|agy, mode=read or write, wait=false for "
-            "background work): it runs the program in the task folder on the user's own subscription and returns its "
-            "answer. Use one when the user asks for it by name, for a second opinion / review, or for a part of the "
-            "work you hand off. Do not start these programs with run yourself (no login, no interactive screen) - "
-            "external_agent sets the right flags, approvals and output capture.")
-
-
 def build(agent: str, prompt: str, cwd: str, write: bool, model: str = "", effort: str = "",
           out_file: str = "", structured: bool = False, bridge=None) -> list[str]:
     """The command line for one non-interactive run. Read-only by default; write lets it edit files in cwd only.
@@ -339,6 +307,7 @@ async def ask(agent: str, model: str, messages: list[dict], cancel: asyncio.Even
     a helper model, a planner. Before (2026-12-16) these went to the API router, which has no such provider:
     "Unknown provider: claude-code". Runs in an empty temporary folder; returns {"text", "usage"}; raises
     RuntimeError with the program's own message when it fails."""
+    need_on(agent)
     path = find(agent)
     if not path:
         raise RuntimeError(f"{NAMES.get(agent, agent)} was not found on this computer")
@@ -373,7 +342,8 @@ async def _ask_run(agent, ad, argv, tmp, out_file, cancel, timeout) -> dict:
     except (asyncio.TimeoutError, asyncio.CancelledError) as e:
         if proc.returncode is None:
             if os.name == "nt":
-                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, creationflags=0x08000000)
+                await asyncio.shield(asyncio.to_thread(subprocess.run, ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                                                       capture_output=True, creationflags=0x08000000))
             else:
                 proc.kill()
         comm.cancel()
@@ -404,6 +374,16 @@ def main_agent(model_id: str) -> tuple[str, str] | None:
     pid, _, model = (model_id or "").partition(":")
     agent = MAIN_PIDS.get(pid)
     return (agent, model) if agent else None
+
+
+def need_on(agent: str) -> None:
+    """A program that is switched off is not started for anything (2026-12-22: a chat or a workflow that had been set to
+    it went on using it), like a provider that is switched off."""
+    if not (_cfg().get(agent) or {}).get("enabled"):
+        from .agents.checks import ui_text
+        from .config import ui_lang
+        raise RuntimeError(ui_text(ui_lang(), "ai_ext_main_off", "{name} is switched off in Settings > Providers.",
+                                   name=NAMES.get(agent, agent)))
 
 
 def ready(row: dict) -> bool:
@@ -511,6 +491,8 @@ async def login_start(agent: str, remote: bool, manual: bool = False) -> dict:
         item["state"] = "done" if code == 0 else ("cancelled" if item["state"] == "cancelling" else "failed")
         _invalidate()  # the sign-in state changed: asked again
         _FOUND.clear()
+        from .events import bus
+        bus.publish("lists", "changed", {"what": "external-agents"})
 
     item["task"] = asyncio.create_task(pump())
     for _ in range(40):  # the link (and code) usually come within a second or two

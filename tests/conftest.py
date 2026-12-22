@@ -10,6 +10,8 @@ os.environ["AIIQ_DATA"] = tempfile.mkdtemp(prefix="aiiq-test-data-")
 os.environ.setdefault("AIIQ_NETWATCH", "0")
 # Scripted answers cite made-up URLs: the delivery link check (agents/linkcheck.py) never goes to the network in tests
 os.environ.setdefault("AIIQ_LINKCHECK", "0")
+# A provider's switch starts / stops its server: never a program of this computer in a test
+os.environ.setdefault("AIIQ_LOCAL_POWER", "0")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 

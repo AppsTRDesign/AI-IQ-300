@@ -16,7 +16,7 @@ import httpx
 from ..config import DATA_DIR, get_secret, load_settings, save_settings
 from ..events import bus
 from . import modelstats, usage
-from .providers import ADAPTERS, VISION_HINT, Capabilities, OllamaProvider, Provider, ProviderError
+from .providers import ADAPTERS, VISION_HINT, Capabilities, ColibriProvider, OllamaProvider, Provider, ProviderError
 
 # Used only when a provider's API does not report a context window.
 CONTEXT_FALLBACK = [
@@ -46,7 +46,7 @@ def get_provider(name: str, require_enabled: bool = True) -> Provider:
         raise ProviderError("unknown_provider", f"Unknown provider: {name}")
     if require_enabled and not cfg.get("enabled"):
         raise ProviderError("disabled", f"Provider '{name}' is disabled in Settings")
-    cls = ADAPTERS.get(cfg.get("kind", name))
+    cls = ColibriProvider if cfg.get("colibri") else ADAPTERS.get(cfg.get("kind", name))
     if not cls:
         raise ProviderError("unknown_kind", f"Unsupported protocol: {cfg.get('kind')}")
     return cls(name, cfg, Capabilities(streaming=cfg.get("streaming", True)))
@@ -73,7 +73,7 @@ PROFILE_CHOICES = {"thinking": ("auto", "on", "off"), "vision": ("auto", "on", "
 
 # Reasoning effort. Levels a model really supports come from what its API reports; "api" sends the provider's
 # own parameter, "prompt" adds an instruction for models whose API offers no such control (e.g. most local ones).
-EFFORT_LEVELS = ("off", "on", "minimal", "low", "medium", "high")
+EFFORT_LEVELS = ("off", "on", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
 PROMPT_EFFORTS = ["low", "medium", "high"]
 EFFORT_PROMPT = {
     "low": "Reasoning effort: LOW. Answer directly and keep internal deliberation to a minimum.",
@@ -100,6 +100,10 @@ def effort_spec(model_id: str, m: dict, settings: dict | None = None) -> dict:
             return api(["low", "medium", "high"])  # Ollama: think="low"|"medium"|"high" for gpt-oss
         if thinking:
             return api(["off", "on"])  # other thinking models: think on / off only
+    elif kind == "llamacpp" or cfg.get("colibri"):  # the switches of the model's own template
+        from . import families
+        if thinking:
+            return api([v for v in families.effort_levels(model_id) if v != "max" or kind == "llamacpp"] or ["off", "on"])
     elif kind == "anthropic" and thinking:
         return api(["off", "low", "medium", "high"])  # extended thinking budget
     elif kind == "gemini" and (thinking or re.search(r"gemini-(2\.5|[3-9])", name)):
@@ -123,11 +127,11 @@ def effort_spec(model_id: str, m: dict, settings: dict | None = None) -> dict:
             # F27: the server's own list for this model (EVREN /v1/models/{id} capabilities.reasoning_effort)
             vals = [v for v in m["effort_values"] if v not in ("none", "off")]
             return api((["off"] if not families.always_thinks(name) else []) + vals)
-        ctl = families.think_effort(name)
-        if ctl and (pname == "evren" or "evren" in url or "ssyz.org.tr" in url or "integrate.api.nvidia.com" in url
+        levels = families.effort_levels(m.get("id") or name)
+        if levels and (pname == "evren" or "evren" in url or "ssyz.org.tr" in url or "integrate.api.nvidia.com" in url
                     or cfg.get("template_kwargs")):
-            # F17b: a family that sets reasoning by level in its chat template (Qwen4: off / low / high / xhigh)
-            return api(list(ctl.get("values") or []))
+            # F17b: the levels in the model's own chat template (Qwen4: off / low / high / xhigh)
+            return api(levels)
     if thinking is False:
         return {"efforts": [], "effort_via": None}
     return {"efforts": list(PROMPT_EFFORTS), "effort_via": "prompt"}
@@ -197,11 +201,11 @@ HEARTBEAT = 2.0  # seconds of silence after which an 'idle' event is emitted
 # A cloud API streams continuously (also while it writes a tool call); minutes of silence mean a stalled request:
 # give up and let the task retry (or switch model) instead of waiting for the 30-minute read timeout.
 # Local servers stay silent while they read a long prompt on CPU, so they have no such limit.
-CLOUD_SILENCE = float(os.environ.get("AIIQ_CLOUD_SILENCE") or 300)  # default of Settings > Agent > stream_timeout
+CLOUD_SILENCE = float(os.environ.get("AIIQ_CLOUD_SILENCE") or 300)  # default of Settings > Agent and security > stream_timeout
 
 
 def silence_limits(local: bool) -> tuple[float | None, float | None]:
-    """(first token, between chunks) silence limits in seconds from Settings > Agent; None = no limit."""
+    """(first token, between chunks) silence limits in seconds from Settings > Agent and security; None = no limit."""
     a = load_settings().get("agent") or {}
     if local:
         v = float(a.get("local_stream_timeout") or 0)
@@ -211,19 +215,66 @@ def silence_limits(local: bool) -> tuple[float | None, float | None]:
     return max(30.0, first), max(30.0, mid)
 
 
-_FIRST_WAITS: dict[str, list[float]] = {}  # model -> recent seconds until the first token (cloud)
-_SILENT_ONCE: set[str] = set()  # models whose last request got no first token within its limit
+_FIRST_FILE = DATA_DIR / "first_waits.json"  # kept: after a restart a silent request was waited for 300 s again (2026-12-21)
+_FIRST_SAVED = 0.0
+
+
+def _first_waits_load() -> dict[str, list[float]]:
+    try:
+        return {str(k): [float(x) for x in v][-30:] for k, v in json.loads(_FIRST_FILE.read_text(encoding="utf-8")).items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
+_FIRST_WAITS: dict[str, list[float]] = _first_waits_load()  # model -> recent seconds until the first token (cloud)
+# Models whose last request got no first token within its limit -> when. Kept on disk: five NVIDIA models answered not even
+# a 16-token request (2026-12-22), and after every restart the pool chose them again and waited minutes.
+_SILENT_FILE = DATA_DIR / "silent_models.json"
+SILENT_KEEP = 6 * 3600
+
+
+def _silent_load() -> dict[str, float]:
+    try:
+        return {str(k): float(v) for k, v in json.loads(_SILENT_FILE.read_text(encoding="utf-8")).items()
+                if time.time() - float(v) < SILENT_KEEP}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
+_SILENT_ONCE: dict[str, float] = _silent_load()
+
+
+def _silent_save() -> None:
+    try:
+        _SILENT_FILE.write_text(json.dumps(_SILENT_ONCE), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def silent(model_id: str) -> bool:
+    """Its last request stayed without a first word, within the last hours: chosen by the app only when nothing else
+    is there (the user can still pick it; one answer clears it)."""
+    return time.time() - _SILENT_ONCE.get(model_id, 0) < SILENT_KEEP
 
 
 def note_first_token(model_id: str, seconds: float) -> None:
     waits = _FIRST_WAITS.setdefault(model_id, [])
     waits.append(seconds)
     del waits[:-30]
-    _SILENT_ONCE.discard(model_id)
+    if _SILENT_ONCE.pop(model_id, None):
+        _silent_save()
+    global _FIRST_SAVED
+    if len(waits) <= 5 or time.monotonic() - _FIRST_SAVED > 60:
+        _FIRST_SAVED = time.monotonic()
+        try:
+            _FIRST_FILE.write_text(json.dumps({k: [round(x, 1) for x in v] for k, v in _FIRST_WAITS.items()}), encoding="utf-8")
+        except OSError:
+            pass
 
 
 def note_silent(model_id: str) -> None:
-    _SILENT_ONCE.add(model_id)
+    _SILENT_ONCE[model_id] = time.time()
+    _silent_save()
 
 
 def first_token_limit(model_id: str, setting: float) -> float:
@@ -236,13 +287,15 @@ def first_token_limit(model_id: str, setting: float) -> float:
     if len(waits) >= 5:
         p95 = waits[min(len(waits) - 1, int(len(waits) * 0.95))]
         limit = min(setting, max(60.0, p95 * 3))
-    if model_id in _SILENT_ONCE:
+    elif not waits:
+        limit = min(setting, 180.0)  # never answered here yet: the slowest first word measured was 69 s (2026-12-22)
+    if silent(model_id):
         limit = min(limit, 90.0)
     return limit
 
 
 def stall_floor() -> float:
-    """Settings > Agent > stall_floor: the lowest stall limit of a steady stream that suddenly stops (default 90 s)."""
+    """Settings > Agent and security > stall_floor: the lowest stall limit of a steady stream that suddenly stops (default 90 s)."""
     try:
         return max(30.0, float((load_settings().get("agent") or {}).get("stall_floor") or 90))
     except (TypeError, ValueError):
@@ -293,7 +346,7 @@ async def _heartbeat(gen: AsyncIterator[dict], name: str, max_silence: float | N
                     # Mid-answer it is a stalled stream (what was written is kept and continued), not a busy provider
                     raise ProviderError("stalled" if started else "timeout", f"{name}: no data for {int(idle)} s "
                                         f"({'stalled mid-answer' if started else 'no first token'}; limit {int(limit)} s"
-                                        + (", from this stream's own pace)" if paced else " in Settings > Agent)"))
+                                        + (", from this stream's own pace)" if paced else " in Settings > Agent and security)"))
                 yield {"type": "idle", "seconds": int(idle),
                        "keepalive": int(time.monotonic() - last_ping) if last_ping else None}
                 continue
@@ -427,8 +480,15 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
     tokens = {"input": 0, "output": 0}
     try:
         prov = get_provider(pname)
-        if prov.cfg.get("local") and (isinstance(prov, OllamaProvider) or prov.cfg.get("kind") == "llamacpp") \
-                and "num_ctx" not in opts:
+        if prov.cfg.get("local"):
+            await _switch_done(pname, cancel)
+            if not await _lms_ready(model_id, cancel):
+                return
+        else:
+            from . import template_facts
+            template_facts.want(model)  # an open model's own template, read once in the background
+        if prov.cfg.get("local") and (isinstance(prov, (OllamaProvider, ColibriProvider))
+                                      or prov.cfg.get("kind") == "llamacpp") and "num_ctx" not in opts:
             # Every request to a local model carries the same window. A side call without one (a summary, a language
             # fix, a title, a probe) made Ollama fall back to its own default size: the model was reloaded for that
             # call and again for the next task turn - twice tens of seconds on a CPU, with a RAM spike each time.
@@ -448,6 +508,11 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
                 if not _MAIN_ACTIVE.get(pname):
                     break
                 await asyncio.sleep(0.5)
+            if prov.cfg.get("local"):
+                from . import localservers
+                held = await localservers.loaded(pname, prov.cfg)
+                if held is not None and model not in held:  # another model was picked meanwhile: a chat title or a note
+                    raise ProviderError("not_loaded", f"{model} is no longer in memory")  # never loads the old one again
         slot = await _take_slot(pname, prov.cfg, cancel)
         if lane != "side":
             _MAIN_ACTIVE[pname] = _MAIN_ACTIVE.get(pname, 0) + 1
@@ -515,7 +580,7 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
             provider_busy(pname)
         usage.fail(model_id, e.code, str(e), usage.reset_hint(prov.base_url) if prov else None)
         settings = load_settings()
-        fb = settings.get("fallback_model")
+        fb = helper_on(settings.get("fallback_model"))
         # The fallback model (Settings > Models) answers when the chosen provider cannot be reached or is
         # overloaded; quota, key and request errors are the user's to fix and are reported instead.
         if e.code in ("unavailable", "overloaded", "bad_gateway", "server", "model_down", "model_closed") and settings.get("cloud_fallback") \
@@ -587,6 +652,8 @@ async def complete(model_id: str, messages: list[dict], opts: dict | None = None
         elif e["type"] == "usage" and meter is not None:
             meter["input"] = e.get("input") or meter.get("input") or 0
             meter["output"] = e.get("output") or meter.get("output") or 0
+            meter["cached"] = e.get("cached") or meter.get("cached") or 0
+            meter["prefill_ms"] = e.get("prompt_eval_duration") or meter.get("prefill_ms") or 0
     raw = "".join(parts)
     sp = StreamSplitter()
     out: list[str] = []
@@ -615,6 +682,9 @@ def invalidate_models(provider: str | None = None) -> None:
 
 async def models_for(name: str, refresh: bool = False) -> dict:
     cfg = load_settings()["providers"].get(name) or {}
+    if refresh and cfg.get("local"):
+        from . import localservers
+        await localservers.settled(name)  # the switch was just moved: its server is starting
     cached = _MODEL_CACHE.get(name)
     if cached and not refresh and time.monotonic() - cached[0] < MODEL_CACHE_TTL:
         return _profiled(name, cached[1])
@@ -768,9 +838,8 @@ async def context_info(model_id: str) -> dict:
         # RAM guard: the window (and any automatic growth) stays within what the free memory can hold, so a big
         # local model never pushes the computer into swapping or a crash.
         from . import memguard
-        # llama.cpp runs Ollama's own files under the same names: the guard measures them through Ollama
-        g_url = (next((c.get("base_url") for c in settings["providers"].values() if c.get("kind") == "ollama"),
-                      None) or "http://127.0.0.1:11434") if p_cfg.get("kind") == "llamacpp" else get_provider(pname, require_enabled=False).base_url
+        # llama.cpp is not a server the guard can ask: its files are measured in the shared pool
+        g_url = "pool" if p_cfg.get("kind") == "llamacpp" else get_provider(pname, require_enabled=False).base_url
         ram = await asyncio.to_thread(memguard.safe_window, g_url, model, info.get("kv_per_token"))
         if ram and not ram["short"]:
             binding = current > ram["max"]
@@ -797,7 +866,8 @@ async def context_info(model_id: str) -> dict:
         # B12: the server can reuse a prompt up to where an earlier request ended (not Ollama with a hybrid model)
         "rewind": local and not info.get("hybrid"),
         "family": __import__("app.llm.families", fromlist=["family"]).family(model)[0]})
-    return {**out, **effort_spec(model_id, {**out, "thinking": info.get("thinking")})}
+    return {**out, **effort_spec(model_id, {**out, "thinking": info.get("thinking"),
+                                        **({"effort_values": info.get("effort_values")} if local else {})})}
 
 
 def native_tools(model_id: str, info: dict) -> bool:
@@ -955,15 +1025,56 @@ def mark_streams_tool_args(model_id: str) -> None:
 
 
 def _lms() -> str | None:
-    return shutil.which("lms") or next((str(p) for p in [Path.home() / ".lmstudio" / "bin" / "lms.exe",
-                                                         Path.home() / ".lmstudio" / "bin" / "lms"] if p.exists()), None)
+    """LM Studio's `lms` command. It is copied to ~/.lmstudio/bin only when the program is opened for the first time; the
+    program folder has it from the install on."""
+    inside = Path("resources") / "app" / ".webpack"
+    return shutil.which("lms") or next((str(p) for p in [
+        Path.home() / ".lmstudio" / "bin" / "lms.exe", Path.home() / ".lmstudio" / "bin" / "lms",
+        Path(os.environ.get("LOCALAPPDATA") or "~") / "Programs" / "LM Studio" / inside / "lms.exe",
+        Path(os.environ.get("ProgramFiles") or "C:/Program Files") / "LM Studio" / inside / "lms.exe",
+        Path("/Applications/LM Studio.app/Contents/Resources/app/.webpack/lms")] if p.exists()), None)
+
+
+def lmstudio_exe() -> Path | None:
+    """The LM Studio program itself."""
+    spots = (Path(os.environ.get("LOCALAPPDATA") or "~") / "Programs" / "LM Studio" / "LM Studio.exe",
+             Path(os.environ.get("ProgramFiles") or "C:/Program Files") / "LM Studio" / "LM Studio.exe",
+             Path("/Applications/LM Studio.app"))
+    return next((p for p in spots if p.exists()), None)
+
+
+def lmstudio_app() -> bool:
+    """LM Studio is on this computer: the program or its headless form. `lms` alone stays behind in ~/.lmstudio when
+    the program is removed."""
+    return bool(lmstudio_exe()) or (Path.home() / ".lmstudio" / "llmster").exists()
+
+
+def local_programs() -> dict[str, bool]:
+    """Local providers served by this computer -> whether their program is installed here. One that points at another
+    computer, or a server the user runs, is not in the list: nothing is known about it."""
+    from . import colibri, llamacpp, local_runtime
+    out = {}
+    for pid, cfg in (load_settings().get("providers") or {}).items():
+        if not cfg.get("local") or (cfg.get("kind") != "llamacpp" and not re.search(
+                r"//(?:localhost|127\.|\[::1\]|0\.0\.0\.0)", cfg.get("base_url") or "")):
+            continue
+        if cfg.get("kind") == "llamacpp":
+            out[pid] = bool(llamacpp.server_exe())
+        elif cfg.get("kind") == "ollama":
+            out[pid] = any(local_runtime._ollama_exe())
+        elif cfg.get("colibri"):
+            out[pid] = bool(colibri.launcher())
+        elif pid == "lmstudio":
+            out[pid] = lmstudio_app()
+    return out
 
 
 async def _run(*argv: str) -> tuple[int, str]:
     p = await asyncio.create_subprocess_exec(*argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
                                              env={**os.environ, "NO_COLOR": "1"})
     out, _ = await p.communicate()
-    return p.returncode or 0, out.decode(errors="replace")
+    # `lms` clears its progress line with terminal codes even without a terminal
+    return p.returncode or 0, re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\r", "", out.decode(errors="replace")).strip()
 
 
 async def _lms_rest_load(prov, body: dict) -> bool:
@@ -1026,9 +1137,135 @@ NO_RAM_WARN = ("{model} needs about {need} GB of RAM for its weights, but only {
                "down a lot or freeze. The window is kept at 4K.")
 
 
+async def free_others(model_id: str, in_use: set[str], cancel: asyncio.Event | None = None) -> None:
+    """A task starts on a local model: other models that sit in memory without a task are unloaded, those of the other
+    local programs too (within Ollama: when this one still has to be loaded or memory is nearly full). Picking a model
+    in the list did this (activate); a message sent straight to another local model did not, and two 23 GB models in
+    32 GB halved the speed (2026-12-22)."""
+    pname, model = split_model_id(model_id)
+    try:
+        from . import localservers
+        await _switch_done(pname, cancel)  # the model just picked is still being loaded: its memory is not "missing"
+        freed = False
+        for pid, c in load_settings()["providers"].items():
+            if (pid != pname and localservers.kind_of(pid, c)
+                    and not any(m.startswith(f"{pid}:") for m in in_use) and await localservers.loaded(pid, c)):
+                await localservers.unload(pid, c)
+                freed = True
+        if freed:
+            await _memory_back()
+        prov = get_provider(pname)
+        if not isinstance(prov, OllamaProvider) or not prov.local:
+            return
+        running = await prov.running()
+        import psutil
+        if model in running and psutil.virtual_memory().percent < 88:
+            return
+        idle = [name for name in running if name != model and f"{pname}:{name}" not in in_use]
+        for name in idle:
+            await prov.unload(name)
+        free, still = psutil.virtual_memory().available, 0
+        for _ in range(30 if idle else 0):  # Ollama answers at once and frees the memory a few seconds later
+            await asyncio.sleep(0.5)
+            now = psutil.virtual_memory().available
+            still = still + 1 if now - free < 200e6 else 0
+            free = now
+            if still >= 4 and not set(idle) & set(await prov.running()):
+                break
+    except Exception:  # noqa: BLE001 - freeing memory never stops the task
+        pass
+
+
+_SWITCH = asyncio.Lock()  # one change of the local model at a time
+
+
+async def _switch_done(pname: str, cancel: asyncio.Event | None) -> None:
+    """A request waits while the picked local model is being loaded or its server starts. Sent into the change, it made
+    LM Studio load the model for it, and the change's "unload the others" then cut that load (2026-12-22)."""
+    from . import localservers
+    while (_SWITCH.locked() or localservers.STATE.get(pname) == "starting") and not (cancel and cancel.is_set()):
+        await asyncio.sleep(0.1)
+
+
+async def _lms_load(prov, cfg: dict, model: str, num_ctx: int | None) -> bool:
+    """LM Studio holds this model, at this window, and no other one. False: its `lms` program is not there."""
+    from . import local_runtime
+    try:
+        rt = local_runtime.clean_lms(cfg.get("runtime") or {})
+    except ValueError:
+        rt = {}
+    lms = _lms()
+    if lms:
+        await _run(lms, "unload", "--all")
+    body = local_runtime.lms_rest_body(model, num_ctx, rt)
+    if body and await _lms_rest_load(prov, body):
+        return True  # its own REST load takes the flash-attention / KV / batch options
+    if not lms:
+        return False
+    code, out = await _run(lms, "load", model, "--yes", *(["--context-length", str(num_ctx)] if num_ctx else []),
+                           *local_runtime.lms_cli_args(rt))
+    if code:
+        raise ProviderError("load_failed", out[-400:])
+    return True
+
+
+async def _lms_ready(model_id: str, cancel: asyncio.Event | None) -> bool:
+    """A request to an LM Studio model that is not in memory loads it first at the window the app counts with: loaded by
+    the request itself it got LM Studio's own default (8K while the app counted with 16K, 2026-12-22). False: stopped."""
+    from . import localservers
+    pname, model = split_model_id(model_id)
+    cfg = load_settings()["providers"].get(pname) or {}
+    if localservers.kind_of(pname, cfg) != "lmstudio" or not _lms():
+        return True
+
+    async def load() -> None:
+        async with _SWITCH:
+            names = await localservers.loaded(pname, cfg)
+            if names is not None and model not in names and await get_provider(pname)._lms_models():
+                await _lms_load(get_provider(pname), cfg, model, (await context_info(model_id))["current"])
+    task = asyncio.ensure_future(load())
+    while not task.done():
+        if cancel and cancel.is_set():
+            task.add_done_callback(lambda t: t.cancelled() or t.exception())  # the load ends by itself
+            return False
+        await asyncio.wait({task}, timeout=0.2)
+    task.result()
+    return True
+
+
 async def activate(model_id: str) -> None:
-    """Local models: unload every other local model (Ollama + LM Studio) and preload the selected one,
-    so VRAM/RAM is not shared between idle models. Progress is published as 'model' events."""
+    async with _SWITCH:
+        if load_settings().get("active_model") not in ("", None, model_id):
+            return  # another model was picked while this one waited
+        warm_up = await _activate(model_id)
+        from . import localservers, memguard
+        memguard._forget_sizes()  # what is in memory changed: the next message must not be judged by the old list
+        pid = split_model_id(model_id)[0]
+        now = load_settings()["providers"].get(pid) or {}
+        if now.get("local") and not now.get("enabled") and not localservers.STATE.get(pid):
+            await localservers.unload(pid, now)  # switched off while its model was being loaded
+            return
+    if warm_up:
+        from . import warm
+        await warm.quietly(model_id)  # the prompt's fixed start is read before the first message
+
+
+async def _memory_back(seconds: float = 12) -> None:
+    """After an unload: a server answers at once and gives the memory back a few seconds later."""
+    import psutil
+    from . import memguard
+    free, still, end = psutil.virtual_memory().available, 0, time.monotonic() + seconds
+    while still < 3 and time.monotonic() < end:
+        await asyncio.sleep(0.4)
+        now = psutil.virtual_memory().available
+        still = still + 1 if now - free < 200e6 else 0
+        free = now
+    memguard._forget_sizes()
+
+
+async def _activate(model_id: str) -> bool | None:
+    """Local models: unload every other local model and preload the selected one, so VRAM/RAM is not shared between idle
+    models. Progress is published as 'model' events. True: the model can read the prompt's fixed start now."""
     pname, model = split_model_id(model_id)
     settings = load_settings()
     cfg = settings["providers"].get(pname, {})
@@ -1036,68 +1273,65 @@ async def activate(model_id: str) -> None:
         return
     emit = lambda state, msg="": bus.publish("model", state, {"model": model_id, "message": msg})
     emit("switching")
+    from . import localservers, memguard
+    # The others leave the memory first, then the check: a model that was refused left the old one in the RAM, and the
+    # free memory was an estimate instead of the real one.
+    freed = False
+    for name, c in settings["providers"].items():
+        if not (c.get("local") and (c.get("enabled") or localservers.STATE.get(name) == "stopping")):
+            continue
+        try:
+            held = await localservers.loaded(name, c)
+            freed = freed or any(name != pname or m != model for m in held or [])
+            if name == pname and not (c.get("kind") == "ollama" or c.get("colibri")):
+                if held and model not in held:
+                    await localservers.unload(name, c)
+                continue
+            await localservers.unload(name, c, keep=model if name == pname else "")
+        except Exception:  # noqa: BLE001 - a server that does not answer never stops the choice
+            pass
+    if freed:
+        await _memory_back()
     info = await context_info(model_id)
     num_ctx = info["current"]
-    from . import memguard
     if (ram := info.get("ram") or {}).get("short") and memguard.load_check() == "warn":
         # The user chose "load with a warning" (Settings > Providers > local model memory): say it, then load.
         from ..agents.checks import ui_text
         emit("memory", ui_text(settings.get("language") or "tr", "ai_warn_no_ram", NO_RAM_WARN, model=model,
-                               need=ram["weights_gb"], free=ram["free_gb"], total=ram["total_gb"]))
+                               need=ram.get("need_gb") or ram["weights_gb"], free=ram["free_gb"], total=ram["total_gb"]))
     elif (ram := info.get("ram") or {}).get("short"):
         # The weights alone do not fit in the free RAM. Ollama reads a CPU model fully into memory (mmap off), so
         # loading it anyway pushed the computer into heavy paging and a blue screen (0xBE while a 21.8 GB model
         # loaded with 17.2 GB free). Selecting the model never loads it then; the task start says the same.
         from ..agents.checks import ui_text
         emit("memory", ui_text(
-            settings.get("language") or "tr", "ai_err_no_ram", "{model} needs about {need} GB of RAM for its weights "
-            "alone, but only {free} GB is free (of {total} GB, with a safety reserve). It was not loaded, to protect "
-            "the computer. Close other programs, or pick a smaller local model or a cloud model.", model=model,
-            need=ram["weights_gb"], free=ram["free_gb"], total=ram["total_gb"], parallel=ram["parallel"]))
+            settings.get("language") or "tr", "ai_err_no_ram", "{model} needs at least {need} GB of RAM, and {free} GB is "
+            "available (of {total} GB, after the safety reserve). It was not loaded, to protect the computer. Close "
+            "other programs, or choose a smaller local model or a cloud model.", model=model,
+            need=ram.get("need_gb") or ram["weights_gb"], free=ram["free_gb"], total=ram["total_gb"], parallel=ram["parallel"]))
         return
     try:
-        for name, c in settings["providers"].items():
-            if not (c.get("local") and c.get("enabled")):
-                continue
-            prov = get_provider(name)
-            if c.get("kind") == "llamacpp":
-                if name != pname:
-                    from . import llamacpp  # its chat's KV goes to disk, then its RAM comes back for the new model
-                    await llamacpp.release()
-            elif isinstance(prov, OllamaProvider):
-                try:
-                    for running in await prov.running():
-                        if not (name == pname and running == model):
-                            await prov.unload(running)
-                except Exception:
-                    pass
-            elif (lms := _lms()) and not (name == pname):
-                await _run(lms, "unload", "--all")
+        if (kind := localservers.kind_of(pname, cfg)) in ("ollama", "lmstudio") and not (up := await localservers.start(pname, cfg)).get("ok"):
+            raise ProviderError("unavailable", f"{cfg.get('name') or kind}: {up.get('error')}")
+        if cfg.get("colibri"):
+            from . import colibri
+            await colibri.ensure(model, int(num_ctx or 0))
+            emit("ready")
+            return
         if cfg.get("kind") == "llamacpp":
             from . import llamacpp
             await llamacpp.prepare(model, int(num_ctx or llamacpp.config()["ctx"]))
             emit("ready")
             return
         prov = get_provider(pname)
-        rt = {}
-        if not isinstance(prov, OllamaProvider):
-            from . import local_runtime
-            try:
-                rt = local_runtime.clean_lms(cfg.get("runtime") or {})
-            except ValueError:
-                rt = {}
-            body = local_runtime.lms_rest_body(model, num_ctx, rt)
         if isinstance(prov, OllamaProvider):
+            from . import warm
+            if model not in await prov.running():
+                warm.forget(model_id)
             await prov.load(model, num_ctx)
-        elif body and await _lms_rest_load(prov, body):
-            pass  # LM Studio's own REST load took the flash-attention / KV / batch options
-        elif lms := _lms():
-            await _run(lms, "unload", "--all")
-            args = [lms, "load", model, "--yes"] + (["--context-length", str(num_ctx)] if num_ctx else [])
-            code, out = await _run(*args, *local_runtime.lms_cli_args(rt))
-            if code:
-                raise ProviderError("load_failed", out[-400:])
-        else:
+            emit("ready")
+            return True
+        if kind == "lmstudio" and not await _lms_load(prov, cfg, model, num_ctx):
             emit("ready", "lms_missing")
             return
         emit("ready")
@@ -1117,11 +1351,21 @@ def multi_settings() -> dict:
     return load_settings().get("multi_model") or {}
 
 
+def helper_on(model_id: str | None) -> str:
+    """A model chosen in the settings for a job of its own (vision, fallback): its id while its provider is on and has
+    its key, else "". The choice itself stays saved. A subscription program (Codex, Claude Code, Antigravity) is none
+    of these: one question to it carries neither a picture nor the app's tools."""
+    pid = (model_id or "").partition(":")[0]
+    return model_id if model_id and usable(pid, load_settings()["providers"].get(pid) or {}) else ""
+
+
 def side_model() -> str:
     """A cloud model for small side jobs (chat titles) while a local model works: the vision model, the fallback
-    model or the first pool model the user set up, if it is usable now. Empty when there is none."""
+    model (only while the fallback is switched on) or the first pool model the user set up, if it is usable now.
+    Empty when there is none."""
     s = load_settings()
-    for mid in [s.get("vision_model"), s.get("fallback_model"), *[e["model"] for e in pool()]]:
+    for mid in [s.get("vision_model"), s.get("fallback_model") if s.get("cloud_fallback") else "",
+                *[e["model"] for e in pool()]]:
         if not mid or ":" not in mid or is_local(mid):
             continue
         pid = mid.partition(":")[0]
@@ -1220,6 +1464,7 @@ async def pick(need: str | None = None, need_ctx: int = 0, exclude: set[str] | N
             continue
         waiting = 1 if (tok.get("remaining") is not None and (tok.get("reset_at") or 0) > time.time()
                         and tok["remaining"] < max(need_ctx, 3000)) else 0
+        waiting += 2 if silent(mid) else 0
         crowded = 1 if avoid and mid.partition(":")[0] in avoid else 0
         # Proven fast, reliable models first (measured first-token time and failure rate, Settings > Models);
         # with prefer_fast off the pool order decides, as before.
@@ -1276,10 +1521,12 @@ async def suggest_tags(model_id: str) -> list[str]:
 
 def agent_model(role: str, main: str) -> str:
     """The model for an agent role (1.3.6): a pool model tagged with the role. The main model stays when it carries
-    the tag itself, when no tagged model is usable now, or when the system is off. Several tagged models: the proven
+    the tag itself, when no tagged model is usable now, or when the system is off. A local main model keeps every role:
+    one failed command handed the local task to a cloud model and it stood still at the approval card (2026-12-22).
+    Several tagged models: the proven
     fast, reliable one first (as pick), then pool order."""
     ms = multi_settings()
-    if not ms.get("enabled"):
+    if not ms.get("enabled") or is_local(main):
         return main
     tagged = [e["model"] for e in pool() if role in e["tags"]]
     if not tagged or main in tagged:

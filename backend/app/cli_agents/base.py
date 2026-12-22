@@ -91,6 +91,11 @@ class CliAgent:
         """One main-model turn with the app's MCP bridge; resume = the program's session id (or "")."""
         raise NotImplementedError
 
+    def no_shell(self, argv: list[str]) -> list[str]:
+        """The same command line without the program's own command tool: the chat's commands run at another place, through
+        the app's run tool (places.py). Programs without such a switch are told so in their prompt."""
+        return argv
+
     def child_env(self, env: dict, cfg: dict) -> None:
         """Program-specific variables of every run (cfg: its Settings > Subscription agents entry)."""
 

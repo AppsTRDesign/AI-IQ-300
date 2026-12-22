@@ -109,7 +109,7 @@ async def capture_and_review(url: str, criteria: str, root: Path) -> tuple[str, 
                 dom = None
         finally:  # a failed load used to leave a headless Chromium running
             await browser.close()
-    vision = load_settings().get("vision_model")
+    vision = router.helper_on(load_settings().get("vision_model"))
     if not vision:
         # Text-only models get a DOM-based check instead (they cannot see the PNG): enough to judge the page
         # without spending turns analysing screenshot pixels with scripts.
@@ -239,7 +239,7 @@ async def describe_for(model: str, image: Path, request: str = "", budget: float
     # starts. No racing requests: a provider queues the requests of one key (a 4 s model waited 55 s behind another).
     sp = _speeds()
     deadline = time.monotonic() + budget
-    for cand in _vision_candidates(vision, model):
+    for cand in _vision_candidates(router.helper_on(vision), model):  # its provider off: the others are asked
         left = deadline - time.monotonic()
         if left < 5:
             break

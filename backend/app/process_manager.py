@@ -160,6 +160,7 @@ class ProcInfo:
 # `ollama create` sent "\x1b[?2026h\x1b[?25l\x1b[1G gathering model components ⠋" hundreds of times into a step.
 _ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]")
 _SPIN = re.compile(r"[\u2800-\u28ff|/\\\-]+\s*$")  # a spinner frame at the end of a line
+FRAMES_KEPT = 40  # lines of one form with a percentage that are kept whole before only the newest stays
 _PCT = re.compile(r"(?<![\d.])(\d{1,3}(?:[.,]\d+)?)\s?%")
 
 
@@ -304,13 +305,15 @@ class ProcessManager:
     async def start(self, argv: list[str], cwd: str, env: dict[str, str], owner: str = "user",
                     timeout: float | None = None, background: bool = False, label: str = "",
                     hard_timeout: float | None = None, keep_for: float | None = None,
-                    line_fn=None, log_dir=None) -> ProcInfo:
+                    line_fn=None, log_dir=None, there: dict | None = None) -> ProcInfo:
         """line_fn: turns each stdout line into the text shown and kept (None or "" drops it) - a program that
         writes JSON events (a subscription CLI sub-agent) shows its readable part and keeps the rest itself."""
         self._sem = self._sem or asyncio.Semaphore(MAX_CONCURRENT)
         info = ProcInfo(id=uuid.uuid4().hex[:12], argv=argv, cwd=cwd, owner=owner, background=background,
                         label=" ".join(label.split())[:160])
         info.keep_for = keep_for
+        if there:  # it runs at another place (places.py): how to end it there and to bring back what it changed
+            info.__dict__["there"] = there
         if line_fn:
             info.__dict__["line_fn"] = line_fn
         finished = [k for k, p in self.procs.items() if p.state in TERMINAL]
@@ -456,14 +459,22 @@ class ProcessManager:
                     ) and not line.startswith(("> Task", "> Run with", "> Get more")):
                 info.first_error = clean[:900]
         progress = read_pct(line) is not None or bool(re.search(r"[\u2800-\u28ff]", line))
-        if progress and info.tail and _shape(info.tail[-1]) == _shape(stored):
-            # the next frame of a progress display written as new lines ("copying 4%", "copying 13%"...): it
-            # replaces the previous one instead of filling the output with hundreds of copies
-            info.tail[-1] = stored
-            self._progress(info, line)
-            return
+        same = info.__dict__.get("same_form", 0) + 1 if progress and info.tail and _shape(info.tail[-1]) == _shape(stored) else 0
+        info.__dict__["same_form"] = same
         if progress:
             self._progress(info, line)
+        if same >= FRAMES_KEPT:
+            # A progress display written as new lines ("copying 4%", "copying 13%"...): past the first lines the newest
+            # replaces the one before it, and the output says so. A program's own results look the same ("1500 TL ->
+            # 10%", "6000 TL -> 15%"): until 2026-12-22 the second line already replaced the first, and a model that
+            # saw one row of its four spent 15 turns looking for a fault that was not there.
+            left = info.__dict__["frames_left"] = info.__dict__.get("frames_left", 0) + 1 if same > FRAMES_KEPT else 1
+            if left > 1:
+                info.tail.pop()
+                info.tail.pop()
+            info.tail.append(f"[{left} more lines of this form left out; the last one:]")
+            info.tail.append(stored)
+            return
         info.tail.append(stored)
         info.lines += 1
         self._emit(info, "log", stream=name, line=line)
@@ -569,6 +580,11 @@ class ProcessManager:
             await asyncio.wait({pumps}, timeout=1)
         if pumps.done() and not pumps.cancelled():
             pumps.exception()  # retrieved, so asyncio logs nothing
+        if back := (info.__dict__.get("there") or {}).get("after"):
+            try:
+                await asyncio.wait_for(back(), 900)
+            except Exception as e:  # noqa: BLE001 - the command itself is over; what is missing is said
+                info.tail.append(f"[the files it changed there could not be brought back: {str(e)[:300] or type(e).__name__}]")
         info.exit_code = p.returncode
         if info.cancel_requested:
             info.state = "cancelled"
@@ -640,6 +656,8 @@ class ProcessManager:
 
     async def _kill_tree(self, info: ProcInfo) -> None:
         p = info.proc
+        if (end := (info.__dict__.get("there") or {}).get("kill")) and p and p.returncode is None:
+            await end()  # there first: ending the connection here leaves the command running over there
         if p is None and info.pid:  # an adopted process (see adopt): by its PID, with its children
             if sys.platform == "win32":
                 killer = await asyncio.create_subprocess_exec(

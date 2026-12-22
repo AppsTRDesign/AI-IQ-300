@@ -11,8 +11,8 @@ import time
 # Prompt texts and the intent/check rules live in their own modules; their names are re-exported here.
 from .prompts import *  # noqa: F401,F403
 from .checks import *  # noqa: F401,F403
-from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, CHAT_NOTE, ABILITY_ASK, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, RULE_TOPICS, SCREENSHOT_RULE, ENV_SECTION, rule_topics, WEB_RULES, TAG_PROTOCOL  # noqa: F401
-from .checks import plan_steps, request_steps, request_parts, error_playbook, NOT_FOUND, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, SMALL_TALK, ACTION, WORK, QUESTION, CORE_TOOLS, WEB_WORDS, GROUP_TOOLS, GROUPED, GROUP_WORDS, tool_groups, STRONG_BROWSER, BROWSER_WORDS, CODE_NOT_RUN, HOWTO, SHELL_FENCES, FENCE, CMD_START, fenced_commands, is_small_talk, FILE_NAME, CURRENT_INFO, needs_research, is_knowledge_question, ANNOUNCE, PROMISE, is_promise, is_announcement, FILE_CLAIM, ACTION_ECHO, CHANGE_REQUEST, CHANGE_CLAIM, FILE_EDIT_ASK, FILE_REF, DELIVER_VERB, DELIVERABLES, CLAIMED_FILE, _shown_files, tool_hint, missing_deliverables, FOREIGN_SCRIPT, TRANSLATE_HINT, LATIN_LANGS, CONTINUE_WORDS, wrong_language, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
+from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_TAG, DEFAULT_ROLE, SYSTEM_CORE, CAP_HEAD, CAPABILITIES, WORK_TOOLS, WORK_RULES_LEAN, CAP_HEAD_LEAN, CAPABILITIES_LEAN, RULE_TOPICS_LEAN, BROWSER_GUIDE_LEAN, WEB_TOOLS, WORK_RULES, SCREENSHOT_RULE, ENV_SECTION, WEB_RULES, TAG_PROTOCOL  # noqa: F401
+from .checks import error_playbook, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, CORE_TOOLS, GROUP_TOOLS, GROUPED, FENCE, CMD_START, FILE_NAME, ANNOUNCE, PROMISE, is_promise, is_announcement, ACTION_ECHO, CLAIMED_FILE, _shown_files, missing_deliverables, FOREIGN_SCRIPT, LATIN_LANGS, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 
 
 
@@ -101,13 +101,9 @@ def _learn_speed(model: str, wait_ms: float, prompt_tokens: int) -> None:
 # whole prompt at every switch (22 s of a 4K prompt, growing with the chat) and at the next task's start. Measured
 # once per model, at the first switch: the switched turn's prompt reading against the next turn's (both without
 # reasoning, so only the switch differs). Kept in data/think_switch.json: {model: {"breaks": bool, ...}}.
+PROBE = 2  # which measurement a record comes from (2: with a tool, as a real task sends it)
 THINK_SWITCH: dict[str, dict] = {}
 _THINK_FILE = None
-# FINDINGS2 L1 (2026-12-11): decided on the prompt time per token, not on the whole prefill time. A re-read on the
-# test CPU costs 4.8-9.4 ms per prompt token, a cache hit 1.0-1.35 ms; the old rule (switch turn >= 4x the next
-# turn's whole prefill) measured 3.9x in round 1 because the next turn also read its new tool output, so the switch
-# was kept and every task re-read its whole prompt at request 2 (17-24 s).
-SWITCH_MIN_MS, SWITCH_FACTOR = 8000, 2.5
 
 
 def think_key(model: str, ctx: int | None = None) -> str:
@@ -135,44 +131,31 @@ def _think_file():
 
 def think_switch_breaks_cache(model: str, ctx: int | None = None) -> bool:
     _think_file()
-    return bool((THINK_SWITCH.get(think_key(model, ctx)) or {}).get("breaks"))
+    known = THINK_SWITCH.get(think_key(model, ctx)) or {}
+    return bool(known.get("probe") == PROBE and known.get("breaks"))
 
 
 def think_switch_known(model: str, ctx: int | None = None) -> bool:
     _think_file()
-    return think_key(model, ctx) in THINK_SWITCH
+    return (THINK_SWITCH.get(think_key(model, ctx)) or {}).get("probe") == PROBE
 
 
-def learn_think_switch(model: str, turns: list[dict], ctx: int | None = None) -> bool | None:
-    """Look at a task's turns for the first reasoning on -> off switch followed by a turn that stays off; record once
-    per model build and window whether the switch made the server read the whole prompt again (its prompt time per
-    token several times the next turn's). Returns the finding, None if none."""
+def record_think_switch(model: str, ctx: int | None, fresh_ms: float, same_ms: float, off_ms: float) -> bool:
+    """llm/warm.py measured one short prompt: read fresh, read again with reasoning still on, then with it off. The
+    switch breaks the cache when the last one costs about a fresh read while the repeat did not. (It used to be
+    guessed from two turns of a real task, where new tool output looked like a re-read: glm4.7-flash was filed as
+    "breaks" and reasoned 30-80 s after every tool result; records of an earlier kind of probe are ignored.)"""
     _think_file()
-    key = think_key(model, ctx)
-    if key in THINK_SWITCH:
-        return None
-    for k in range(1, len(turns) - 1):
-        a, b, c = turns[k - 1], turns[k], turns[k + 1]
-        if a.get("think_off") or not b.get("think_off") or not c.get("think_off"):
-            continue
-        if a.get("model") != model or b.get("model") != model or c.get("model") != model:
-            continue
-        sw, nxt = b.get("prefill_ms"), c.get("prefill_ms")
-        sw_tok, nxt_tok = int(b.get("in_tokens") or 0), int(c.get("in_tokens") or 0)
-        if not isinstance(sw, (int, float)) or not isinstance(nxt, (int, float)) or sw_tok <= 0 or nxt_tok <= 0:
-            return None
-        sw_pt, nxt_pt = sw / sw_tok, max(nxt, 1.0) / nxt_tok
-        breaks = sw >= SWITCH_MIN_MS and sw_pt > SWITCH_FACTOR * nxt_pt
-        THINK_SWITCH[key] = {"breaks": breaks, "switch_ms": round(sw), "next_ms": round(nxt),
-                             "switch_ms_per_tok": round(sw_pt, 2), "next_ms_per_tok": round(nxt_pt, 2),
-                             "prompt": sw_tok, "at": time.strftime("%Y-%m-%d %H:%M")}
-        try:
-            from ..config import atomic_write
-            atomic_write(_think_file(), json.dumps(THINK_SWITCH, indent=1))
-        except OSError:
-            pass
-        return breaks
-    return None
+    breaks = off_ms > 0.6 * fresh_ms and off_ms > 2 * max(same_ms, 1.0)
+    THINK_SWITCH[think_key(model, ctx)] = {"probe": PROBE, "breaks": breaks, "fresh_ms": round(fresh_ms),
+                                           "same_ms": round(same_ms), "off_ms": round(off_ms),
+                                           "at": time.strftime("%Y-%m-%d %H:%M")}
+    try:
+        from ..config import atomic_write
+        atomic_write(_think_file(), json.dumps(THINK_SWITCH, indent=1))
+    except OSError:
+        pass
+    return breaks
 
 
 def is_slow(model: str) -> bool:
@@ -182,7 +165,7 @@ def is_slow(model: str) -> bool:
 
 
 def lean_for(model: str, info: dict, mode: str = "auto") -> bool:
-    """Whether this model gets the lean prompt: forced by Settings > Agent, else for local models, small windows
+    """Whether this model gets the lean prompt: forced by Settings > Agent and security, else for local models, small windows
     and models measured as slow readers."""
     if mode in ("lean", "full"):
         return mode == "lean"
@@ -193,3 +176,27 @@ def _shown_tokens(n: int, model: str) -> int:
     """A raw estimate_tokens() count, scaled like the context panel (run.session['context_used']) so a number
     shown next to a compression step always matches what the panel shows for the same model."""
     return int(n * CTX_RATIO.get(model, 1.0))
+
+
+# The meter's one count (2026-12-22). The page mixed three numbers: an estimate before a request, the provider's count
+# after it, and a fresh estimate when the task ended, so the meter fell or rose while nothing had changed (EVREN: 17,571
+# shown, 16,065 counted; Nemotron: 19,533 counted, 18,044 shown a second later). Every number now starts from the last
+# request the provider counted - the mark (model, our estimate of it, its real count, our estimate of its fixed part),
+# kept with the chat - and only the difference is estimated.
+def text_ratio(model: str) -> float:
+    """The provider's tokens per estimated token for conversation text. Learned from two requests in a row: the ratio of a
+    whole request is mostly that of its tool definitions, which each provider rewrites in its own form."""
+    return CTX_RATIO.get(model + "#text") or CTX_RATIO.get(model, 1.0)
+
+
+def learn_text(model: str, d_est: int, d_real: int) -> None:
+    if d_est >= 300 and 0.5 <= (r := d_real / d_est) <= 1.8:
+        old = CTX_RATIO.get(model + "#text")
+        _learn_ratio(model + "#text", r if old is None else 0.7 * old + 0.3 * r)
+
+
+def real_size(est: float, model: str, mark: tuple | list | None = None) -> int:
+    """How many tokens the provider will count for a request we estimate at `est`."""
+    if mark and mark[0] == model:
+        return max(int(est * CTX_RATIO.get(model, 1.0) * 0.5), int(mark[2] + (est - mark[1]) * text_ratio(model)))
+    return _shown_tokens(int(est), model)

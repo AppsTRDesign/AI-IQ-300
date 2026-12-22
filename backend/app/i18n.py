@@ -9,6 +9,10 @@ import httpx
 from .config import LANG_DIR
 
 
+# The languages the app ships with, translated by hand: never deleted, never overwritten by a machine translation
+SHIPPED = ("tr", "en", "de", "fr", "pt", "ja", "zh", "ar")
+
+
 def installed_languages() -> list[str]:
     return sorted(f.stem for f in LANG_DIR.glob("*.json"))
 

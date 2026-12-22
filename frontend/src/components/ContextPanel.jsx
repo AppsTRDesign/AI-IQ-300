@@ -10,7 +10,7 @@ export const CATS = [
   ["messages", "#3b82f6"], ["tool_io", "#f97316"], ["tools", "#14b8a6"], ["system", "#71717a"], ["skills", "#8b5cf6"],
   ["summary", "#ec4899"], ["attachments", "#84cc16"], ["project", "#06b6d4"], ["state", "#eab308"], ["plan", "#6366f1"],
   // a CLI agent's session (Codex / Claude Code / Antigravity as the main model): see external_main._breakdown
-  ["cli_fixed", "#71717a"], ["memory", "#06b6d4"], ["conversation", "#3b82f6"],
+  ["notes", "#d946ef"], ["cli_fixed", "#71717a"], ["memory", "#06b6d4"], ["conversation", "#3b82f6"],
 ];
 
 const fmtPct = (n) => `%${n.toFixed(1)}`;

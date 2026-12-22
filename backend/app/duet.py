@@ -29,6 +29,7 @@ import sys
 import time
 from pathlib import Path
 
+from . import aside
 from .config import DATA_DIR, get_secret, load_settings, save_settings, set_secret
 
 KEY, TOKEN = "duet_key", "ngrok_authtoken"
@@ -372,7 +373,7 @@ async def _tunnel(exe: str, run: int, tries: int = 0, own_login: bool = False) -
         return _fail("failed", str(e))
     from . import childguard
     childguard.tie(proc.pid)  # ends with the app however the app ends
-    asyncio.create_task(_read(proc, exe, run, tries, bool(tok), own_login))
+    aside.background(_read(proc, exe, run, tries, bool(tok), own_login))
 
 
 async def _read(proc, exe: str, run: int, tries: int, with_token: bool, own_login: bool) -> None:
@@ -402,7 +403,7 @@ async def _read(proc, exe: str, run: int, tries: int, with_token: bool, own_logi
             if not c["domain"] and fixed(url[8:]):  # this account gets its own address: kept for every later start
                 save_settings({"duet": {"domain": url[8:]}})
             S.watch += 1
-            asyncio.create_task(_watch(run, S.watch, url))
+            aside.background(_watch(run, S.watch, url))
     await proc.wait()
     if run != S.run:
         return
@@ -470,7 +471,7 @@ def _tell() -> None:
     lang = ui_lang()
     text = S.news[0]["text"] if what.startswith("news:") else ui_text(lang, {
         "outdated": "duet_outdated", "changed": "duet_changed"}.get(what, f"duet_err_{what}"), "The internet address of AI IQ 300 needs your attention")
-    asyncio.create_task(notifier.send(ui_text(lang, "duet_title", "Internet address (ngrok)"), text, url="/#settings=mcp"))
+    aside.background(notifier.send(ui_text(lang, "duet_title", "Internet address (ngrok)"), text, url="/#settings=mcp"))
 
 
 async def _news() -> None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -23,7 +24,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from . import approvals, db, i18n, policy, sessions, workspace
+from . import approvals, aside, db, i18n, policy, sessions, workspace
 from .errors import fail, to_http
 from .agents import catalog, orchestrator
 from .config import DATA_DIR, FRONTEND_DIST, LANG_DIR, load_settings, save_settings, secret_status, set_secret
@@ -88,15 +89,19 @@ async def lifespan(app: FastAPI):
     # every agy this process starts (also `agy mcp add`, logins) leaves its window-opening updater off
     os.environ.setdefault(external_agents.AGY_NO_AUTO_UPDATE, "true")
 
-    async def agy_updates() -> None:  # agy kept current by the app, hidden, once a day
-        await asyncio.sleep(120)
+    async def module_updates_loop() -> None:
+        # every installed module (CLI agents, Android SDK / JDK / Gradle / Kotlin, Flutter, Maestro, llama.cpp, WSL,
+        # winget tools): checked once a day, updated when a newer version exists and its automatic switch is on
+        # (Settings > Modules)
+        from . import updates
+        await asyncio.sleep(180)
         while True:
             try:
-                await external_agents.agy_self_update()
-            except Exception:  # noqa: BLE001 - next day
+                await updates.daily()
+            except Exception:  # noqa: BLE001 - next round
                 pass
             await asyncio.sleep(6 * 3600)
-    _bg(agy_updates())
+    _bg(module_updates_loop())
     from .tools import syntax
     syntax.warm()  # tree-sitter grammars load in the background (first run downloads them)
     from . import hostinfo, toolchain
@@ -108,7 +113,11 @@ async def lifespan(app: FastAPI):
     asyncio.create_task(toolchain.ensure()).add_done_callback(lambda _t: hostinfo.refresh())  # OS build, shells and tool versions for the system prompt, detected once in the background
     from . import mcp_client
     if mcp_client.servers_cfg():  # connected MCP servers start in the background (Settings shows their state)
-        _bg(mcp_client.ensure())
+        async def _mcp_up() -> None:
+            from . import connections
+            await mcp_client.ensure()
+            await connections.microsoft_check()
+        _bg(_mcp_up())
     from . import external_agents as _ext
     _bg(_ext.info())  # Codex CLI / Claude Code found and signed in: the model picker lists them from the start
 
@@ -123,6 +132,8 @@ async def lifespan(app: FastAPI):
                 pass
     _bg(_agents_watch())
     warm = asyncio.create_task(router.warm_info())  # model windows ready before the first task asks
+    from .llm import localservers
+    pool = asyncio.create_task(localservers.watch())  # local servers follow their switch; one pool of model files
     guard = asyncio.create_task(_ram_guard())  # unloads local models before low RAM freezes the computer
     health = asyncio.create_task(_health_watch())  # local servers / settings changes pushed to the UI
     from . import netwatch
@@ -160,10 +171,13 @@ async def lifespan(app: FastAPI):
     from .llm import llamacpp
     await llamacpp.shutdown()  # the open chat's KV cache goes to disk, then llama-server (our child) stops
     warm.cancel()
+    pool.cancel()
     guard.cancel()
     health.cancel()
     await orchestrator.shutdown()  # tasks store their checkpoint and message before the loop closes
     await manager.shutdown()
+    from . import places
+    places.release()
     from . import mcp_client
     await mcp_client.shutdown()
     from .tools import langserver
@@ -196,7 +210,7 @@ async def _ram_guard() -> None:
         pid, base = ollama()
         active = s.get("active_model") or ""
         return {"enabled": g.get("enabled", True), "emergency_unload": bool(g.get("emergency_unload")),
-                "low": g.get("low", 12), "critical": g.get("critical", 6), "base_url": base,
+                "low": g.get("low", 12), "base_url": base,
                 "active": active.partition(":")[2] if pid and active.startswith(pid + ":") else ""}
 
     def busy(name: str) -> bool:
@@ -239,8 +253,8 @@ async def _ram_guard() -> None:
             if cfg.get("local") and cfg.get("enabled") and cfg.get("kind", pid) != "ollama" and pid != active \
                     and not cfg.get("colibri") \
                     and not any((r.model or "").startswith(pid + ":") for r in orchestrator.RUNS.values()):
-                if lms := router._lms():
-                    await router._run(lms, "unload", "--all")
+                from .llm import localservers
+                await localservers.unload(pid, cfg)
 
     lms_last = {"t": 0.0}
 
@@ -328,6 +342,16 @@ def _origin_ok(origin: str | None, host: str | None = None, remote: bool = False
     return bool(host) and origin == f"http://{host}" and host.rsplit(":", 1)[0] in LOOPBACK
 
 
+from . import config as app_config  # noqa: E402
+
+# A setting or key changed here, on the phone, by the model or by an MCP program: every open window reads it again
+app_config.ON_CHANGE.append(lambda: bus.publish("lists", "changed", {"what": "settings"}))
+from . import mcp_client as _mcp_client  # noqa: E402
+
+# An MCP server came up, went down or signed in (also by itself): the pages and the composer's tool list follow
+_mcp_client.ON_CHANGE.append(lambda: bus.publish("lists", "changed", {"what": "mcp"}))
+
+
 def _tell_windows(method: str, path: str, status: int) -> None:
     """Every window (a second tab, the phone, the desktop window) follows a change made in one of them: which list it
     touched goes to all of them over the socket. Before, only the window that made the change saw it."""
@@ -339,8 +363,17 @@ def _tell_windows(method: str, path: str, status: int) -> None:
     elif status < 400:
         if part[0] == "projects" or (part[0] == "sessions" and (len(part) < 3 or part[2] in ("delete", "fork"))):
             bus.publish("lists", "changed", {"what": "chats"})
-        elif part[0] in ("skills", "agents", "mcp"):
+        elif part[0] in ("skills", "agents", "mcp") or (part[0] == "workflows" and part[-1] not in ("run", "draft", "stop")):
             bus.publish("lists", "changed", {"what": part[0]})
+        elif part[0] == "catalog":  # a skill or an agent written, brought in or deleted
+            bus.publish("lists", "changed", {"what": "skills"})
+        elif (part[0] in ("languages", "doc-templates", "leftovers", "usage")
+              or (part[0] == "environment" and part[-1] not in ("open", "draft"))
+              or (part[0] == "external-agents" and part[-1] == "logout") or (part[0] == "models" and part[-1] == "stats")
+              or (part[0] == "voices" and (method == "DELETE" or part[-1] in ("install", "save", "add", "clone")))):
+            bus.publish("lists", "changed", {"what": part[0]})  # the pages that list these read again (useListTick)
+        elif part[0] == "connections":  # its servers and the account shown on both pages
+            bus.publish("lists", "changed", {"what": "mcp"})
 
 
 @app.middleware("http")
@@ -565,7 +598,10 @@ def _installer_py() -> Path:
 def modules_status(fresh: bool = False):
     import subprocess
     with _MODULES_LOCK:
-        if _MODULES["data"] and not fresh and time.time() - _MODULES["at"] < 120:
+        if (p := _MODULES["proc"]) and p.poll() is not None:  # the module manager was closed: read what it changed
+            _MODULES.update(proc=None, url="", at=0.0)
+        age = 10 if _MODULES["proc"] else 120
+        if _MODULES["data"] and not fresh and time.time() - _MODULES["at"] < age:
             return _MODULES["data"]
     try:
         out = subprocess.run([sys.executable, "-X", "utf8", str(_installer_py()), "--status-json"], capture_output=True,
@@ -619,10 +655,55 @@ def background_set(body: BackgroundIn, request: Request):
     return background.status()
 
 
+class AutoIn(BaseModel):
+    on: bool
+
+
+@app.get("/api/modules/updates")
+async def module_updates(request: Request, check: bool = False):
+    """Installed / latest version of every updatable piece (Settings > Modules) and what is being updated right now;
+    check=1 asks every source again."""
+    from . import updates
+    return {**(await updates.check_all() if check else updates.status()), "local": not request.scope.get("aiiq_remote")}
+
+
+@app.post("/api/modules/updates/{pid}")
+async def module_update(pid: str, request: Request):
+    """One piece ("all": every one that is behind) goes into the queue; the answer is the status, which says what is at
+    work. The update goes on when the page is left or closed."""
+    from . import updates
+    _local_only(request)
+    if pid != "all" and pid not in updates._pieces():
+        raise fail(404, "unknown_piece", "Unknown module part")
+    updates.enqueue(updates.behind() if pid == "all" else [pid])
+    return {**updates.status(), "local": True}
+
+
+@app.put("/api/mobile/levels/{api}")
+async def mobile_level(api: str, body: AutoIn, request: Request):
+    """Android level on / off (Settings > Modules): on installs the level if needed with its Gradle and JDK; only the
+    levels that are on reach the models."""
+    from . import updates
+    _local_only(request)
+    if not api.isdigit():
+        raise fail(400, "bad_level", "Android level is a number")
+    return await updates.set_level(api, body.on)
+
+
+@app.put("/api/modules/updates/{pid}/auto")
+async def module_update_auto(pid: str, body: AutoIn):
+    from . import updates
+    if pid not in updates._pieces():
+        raise fail(404, "unknown_piece", "Unknown module part")
+    updates.set_auto(pid, body.on)
+    return {"id": pid, "auto": updates.auto_on(pid)}
+
+
 @app.post("/api/modules/manager")
 def modules_manager(request: Request):
     """Starts the setup wizard in manager mode (127.0.0.1 only) and returns its address; the page opens it."""
     import subprocess
+    _local_only(request)  # a request through the tunnel also comes from 127.0.0.1
     host = request.client.host if request.client else ""
     if host not in ("127.0.0.1", "::1", "localhost"):
         raise HTTPException(403, "local only")
@@ -654,6 +735,7 @@ def modules_manager(request: Request):
 @app.get("/api/environment")
 def get_environment(sid: str | None = None, project_id: str | None = None):
     from . import environment
+    mcp = sid == "mcp-server"  # Settings > MCP > This app as a server: the memory of the programs connected over MCP
     proj, sid = _env_where(sid, project_id)
     key = environment.owner_key(proj, sid)
     from . import memory
@@ -665,7 +747,9 @@ def get_environment(sid: str | None = None, project_id: str | None = None):
         "project": {"id": proj["id"], "name": proj["name"]} if proj else None,
         "rules": {"text": workspace.read_rules(proj) if proj else workspace.read_folder_rules(folder),
                   "path": str(rules_file), "exists": rules_file.is_file()},
-        "notes": memory.notes_for(proj["id"] if proj else None, None if proj else sid),
+        "notes": memory.space_notes("mcp") if mcp else memory.notes_for(proj["id"] if proj else None, sid),
+        "note_lists": memory.indexes(["mcp"] if mcp else memory.scopes_for(proj["id"] if proj else None, sid)),
+        "note_scope": "mcp" if mcp else memory.own_scope(proj["id"] if proj else None, sid),
         "git": (folder / ".git").exists(),
         "global_rules": load_settings().get("rules") or "",
         "rules_max": workspace.RULES_MAX,
@@ -675,6 +759,266 @@ def get_environment(sid: str | None = None, project_id: str | None = None):
         "env_scope": "project" if proj else ("chat" if sid else ""),
         "folders": [environment.folder_info(f) for f in environment.extra_folders(key)],
     }
+
+
+# --- where the commands of a chat run (places.py) -------------------------------------------------------------------
+class PlaceIn(EnvWhere):
+    id: str = "local"
+    dir: str = ""
+    trust: bool = False  # the user compared the machine's key and trusts it
+
+
+class PlaceNew(BaseModel):
+    kind: str = "ssh"
+    name: str = ""
+    host: str = ""
+    port: int = 0
+    identity: str = ""
+    dir: str = ""
+    tunnel: str = ""
+
+
+def _place_fail(e):
+    logging.getLogger("places").warning("%s: %s", e.code, e)
+    return HTTPException(status_code=409, detail={"code": f"place_{e.code or 'error'}", "message": str(e), **e.extra})
+
+
+def _place_key(sid: str | None, project_id: str | None) -> tuple[str, Path | None]:
+    from . import environment
+    if sid == "mcp-server":
+        return "s:mcp-server", None
+    proj, sid = _env_where(sid, project_id)
+    return environment.owner_key(proj, sid), (environment.folder(proj, sid) if proj or sid else None)
+
+
+@app.get("/api/places")
+async def get_places(sid: str | None = None, project_id: str | None = None, fresh: bool = False, cloud: bool = True):
+    from . import places
+    return await places.listing(_place_key(sid, project_id)[0], fresh, cloud)
+
+
+@app.get("/api/places/current")
+def get_place(sid: str | None = None, project_id: str | None = None):
+    """Only the chosen one: read from the file, nothing is started or asked."""
+    from . import places
+    key, root = _place_key(sid, project_id)
+    p = places.of(key)
+    return {"id": p["id"], "kind": p["kind"], "name": p["name"], "dir": p.get("dir") or "",
+            "folder": places.remote_dir(p, root) if root else ""} if p else places.LOCAL
+
+
+@app.post("/api/places/check")
+async def check_place(body: PlaceIn):
+    """Starts / reaches the place and tells what it is (system, tools, user). Nothing is chosen yet."""
+    from . import places
+    if body.id in ("", "local"):
+        return places.LOCAL
+    if not (p := places.by_id(body.id)):
+        raise fail(404, "place_missing", "This place no longer exists")
+    try:
+        facts = await places.look(p, trust=body.trust)
+    except places.PlaceError as e:
+        raise _place_fail(e) from None
+    return {"id": p["id"], "kind": p["kind"], "name": p["name"], **facts}
+
+
+@app.put("/api/places")
+async def put_place(body: PlaceIn):
+    """The chat's (its project's) commands run there from now on. For SSH the folders are made equal at once."""
+    from . import places
+    key, root = _place_key(body.sid, body.project_id)
+    if not key:
+        raise fail(400, "env_no_chat", "Start the chat first")
+    before = places.of(key)
+    try:
+        p = places.choose(key, body.id, body.dir)
+        did = None
+        if p["id"] != "local":
+            await places.facts_of(p)
+            p = places.of(key) or p
+            if p["kind"] != "wsl" and root:
+                root.mkdir(parents=True, exist_ok=True)
+                did = {k: len(v) for k, v in (await places.equal(p, root)).items()}
+    except places.PlaceError as e:
+        places.choose(key, before["id"] if before else "local", (before or {}).get("dir") or "")
+        raise _place_fail(e) from None
+    bus.publish("lists", "changed", {"what": "places"})
+    return {"current": {"id": p["id"], "kind": p["kind"], "name": p["name"], "dir": p.get("dir") or ""},
+            "folder": places.remote_dir(p, root) if p["id"] != "local" and root else "", "files": did}
+
+
+@app.post("/api/places")
+def add_place(body: PlaceNew):
+    from . import places
+    try:
+        return places.add(**body.model_dump())
+    except places.PlaceError as e:
+        raise _place_fail(e) from None
+
+
+@app.delete("/api/places/{pid}")
+def delete_place(pid: str):
+    from . import places
+    if not places.remove(pid):
+        raise fail(404, "place_missing", "This place no longer exists")
+    return {"ok": True}
+
+
+class PlaceKey(BaseModel):
+    id: str
+    password: str = ""  # used once, never kept
+    user: str = ""
+    identity: str = ""
+
+
+@app.get("/api/places/key")
+def place_public_key():
+    """The public half: what a machine without a password sign-in needs in ~/.ssh/authorized_keys."""
+    from . import place_setup, places
+    try:
+        return {"key": place_setup.public_key()}
+    except places.PlaceError as e:
+        raise _place_fail(e) from None
+
+
+@app.post("/api/places/key")
+async def place_give_key(body: PlaceKey):
+    from . import place_setup, places
+    if not (p := places.by_id(body.id)):
+        raise fail(404, "place_missing", "This place no longer exists")
+    try:
+        p = await place_setup.give_key(p, body.password, body.user.strip(), body.identity.strip())
+    except places.PlaceError as e:
+        raise _place_fail(e) from None
+    return {"id": p["id"], "kind": p["kind"], "name": p["name"]}
+
+
+@app.get("/api/places/tunnels")
+async def place_tunnels():
+    from . import place_setup
+    return await place_setup.tunnels()
+
+
+@app.post("/api/places/tunnels/line")
+async def place_tunnel_line():
+    """The app's own tunnel and a 24-hour host token for the line the user pastes on the other computer."""
+    from . import place_setup, places
+    try:
+        return await place_setup.host_line()
+    except places.PlaceError as e:
+        raise _place_fail(e) from None
+
+
+class PlaceLogin(BaseModel):
+    what: str
+
+
+@app.post("/api/places/login")
+async def place_login(body: PlaceLogin):
+    from . import place_setup, places
+    if body.what not in place_setup.LOGIN:
+        raise fail(400, "place_missing", "Nothing to sign in to")
+    try:
+        return await place_setup.login(body.what)
+    except places.PlaceError as e:
+        raise _place_fail(e) from None
+
+
+@app.get("/api/places/login")
+def place_login_state(what: str):
+    from . import place_setup
+    return place_setup.login_state(what)
+
+
+@app.post("/api/places/login/stop")
+def place_login_stop(body: PlaceLogin):
+    from . import place_setup
+    place_setup.stop_login(body.what)
+    return {"ok": True}
+
+
+@app.post("/api/places/install")
+async def place_install(body: PlaceLogin):
+    from . import place_setup, places
+    if body.what not in place_setup.INSTALL:
+        raise fail(400, "place_missing", "Nothing to install")
+    try:
+        await place_setup.install(body.what)
+    except places.PlaceError as e:
+        raise _place_fail(e) from None
+    return {"ok": True}
+
+
+class CodespaceNew(BaseModel):
+    repo: str
+    machine: str
+    branch: str = ""
+
+
+@app.get("/api/places/codespaces/repos")
+async def codespace_repos():
+    from . import place_setup, places
+    try:
+        return {"repos": await place_setup.repos()}
+    except places.PlaceError as e:
+        raise _place_fail(e) from None
+
+
+@app.get("/api/places/codespaces/machines")
+async def codespace_machines(repo: str):
+    from . import place_setup, places
+    try:
+        return {"machines": await place_setup.machines(repo)}
+    except places.PlaceError as e:
+        raise _place_fail(e) from None
+
+
+@app.post("/api/places/codespaces")
+async def codespace_new(body: CodespaceNew):
+    from . import place_setup, places
+    try:
+        return await place_setup.create_codespace(body.repo, body.machine, body.branch)
+    except places.PlaceError as e:
+        raise _place_fail(e) from None
+
+
+@app.delete("/api/places/codespaces/{name}")
+async def codespace_end(name: str, delete: bool = False):
+    """delete=false only stops it: its files stay and the quota for its hours ends."""
+    from . import place_setup, places
+    try:
+        await place_setup.end_codespace(name, delete)
+    except places.PlaceError as e:
+        raise _place_fail(e) from None
+    return {"ok": True}
+
+
+class PlaceFolderNew(BaseModel):
+    id: str
+    path: str
+    name: str
+
+
+@app.post("/api/places/folders")
+async def place_folder_new(body: PlaceFolderNew):
+    from . import places
+    if not (p := places.by_id(body.id)):
+        raise fail(404, "place_missing", "This place no longer exists")
+    try:
+        return await places.new_folder(p, body.path, body.name)
+    except places.PlaceError as e:
+        raise _place_fail(e) from None
+
+
+@app.get("/api/places/folders")
+async def place_folders(id: str, path: str = ""):  # noqa: A002
+    from . import places
+    if not (p := places.by_id(id)):
+        raise fail(404, "place_missing", "This place no longer exists")
+    try:
+        return await places.folders(p, path)
+    except places.PlaceError as e:
+        raise _place_fail(e) from None
 
 
 class FoldersIn(EnvWhere):
@@ -789,14 +1133,50 @@ class NoteIn(BaseModel):
     name: str
     body: str
     description: str = ""
-    type: str = "user"
-    scope: str = "global"
+    type: str = "project"
+    scope: str = ""  # note_scope of GET /api/environment; an edited note stays where it is
+
+
+class MemoryPreviewIn(EnvWhere):
+    sources: list[str] = []  # ids of memory_import.sources()
+    files: list[dict] = []  # [{name, text}] Markdown files the user picked
+
+
+class MemoryImportIn(EnvWhere):
+    items: list[dict] = []
+    scope: str = ""
 
 
 @app.get("/api/memory")
 def list_memory(project_id: str | None = None, sid: str | None = None):
     from . import memory
-    return {"notes": memory.notes_for(project_id, sid) if project_id or sid else memory.all_notes()}
+    proj, sid = _env_where(sid, project_id)
+    return {"notes": memory.notes_for(proj["id"] if proj else None, sid) if proj or sid else memory.all_notes()}
+
+
+@app.get("/api/memory/import/sources")
+def memory_import_sources(sid: str | None = None, project_id: str | None = None):
+    from . import environment, memory_import
+    proj, sid = _env_where(sid, project_id)
+    return {"sources": memory_import.sources(environment.folder(proj, sid))}
+
+
+@app.post("/api/memory/import/preview")
+def memory_import_preview(body: MemoryPreviewIn):
+    from . import environment, memory, memory_import
+    proj, sid = _env_where(body.sid, body.project_id)
+    try:
+        return memory_import.preview(environment.folder(proj, sid), body.sources, body.files,
+                                     memory.notes_for(proj["id"] if proj else None, sid))
+    except ValueError as e:
+        raise fail(400, "memory_import", str(e))
+
+
+@app.post("/api/memory/import")
+def memory_import_apply(body: MemoryImportIn):
+    from . import memory, memory_import
+    proj, sid = _env_where(body.sid, body.project_id)
+    return memory_import.apply(body.items, "mcp" if body.scope == "mcp" else memory.own_scope(proj["id"] if proj else None, sid))
 
 
 @app.post("/api/memory")
@@ -811,10 +1191,10 @@ def create_memory(body: NoteIn):
 @app.put("/api/memory/{note_id}")
 def update_memory(note_id: str, body: NoteIn):
     from . import memory
-    if not memory.get(note_id):
+    if not (old := memory.get(note_id)):
         raise fail(404, "memory_not_found", "This note no longer exists")
     try:
-        return memory.save(body.name, body.body, body.description, body.type, body.scope, note_id=note_id)
+        return memory.save(body.name, body.body, body.description, body.type, old["scope"], note_id=note_id)
     except ValueError as e:
         raise fail(400, "memory_invalid", str(e))
 
@@ -822,8 +1202,11 @@ def update_memory(note_id: str, body: NoteIn):
 @app.delete("/api/memory/{note_id}")
 def delete_memory(note_id: str):
     from . import memory
-    if not memory.delete(note_id):
+    from .agents import memory_keeper
+    note = memory.get(note_id)
+    if not note or not memory.delete(note_id):
         raise fail(404, "memory_not_found", "This note no longer exists")
+    memory_keeper.recard(note_id, note, "deleted")
     return {"ok": True}
 
 
@@ -846,7 +1229,8 @@ def environment_open(body: EnvOpenIn):
     proj, sid = _env_where(body.sid, body.project_id)
     path = environment.folder(proj, sid)
     if body.path:  # only a folder the environment really holds
-        if body.path not in environment.extra_folders(environment.owner_key(proj, sid)):
+        inside = Path(body.path).is_dir() and Path(body.path).resolve().is_relative_to(path.resolve())  # a folder of the work area itself
+        if not inside and body.path not in environment.extra_folders(environment.owner_key(proj, sid)):
             raise fail(404, "folder_not_found", "This folder is not part of the environment")
         path = Path(body.path)
     path.mkdir(parents=True, exist_ok=True)
@@ -1042,6 +1426,8 @@ def fork_session(sid: str):
     db.execute("INSERT INTO sessions(id,project_id,title,created,updated,summary,summary_upto,context_used,context_stats) "
                "VALUES(?,?,?,?,?,?,?,?,?)", (new, src["project_id"], (src["title"] or "")[:54] + " (2)", now, now,
                                              src["summary"], 0, src["context_used"], src["context_stats"]))
+    from . import memory
+    memory.copy_chat(sid, new)
     upto = src["summary_upto"] or 0
     mapped = 0
     for r in db.query("SELECT role, content, meta, id FROM messages WHERE session_id=? ORDER BY id", (sid,)):
@@ -1201,7 +1587,9 @@ async def session_context(sid: str, model: str):
                    if (Path(p) if Path(p).is_absolute() else root / p).exists()} if root else outputs
     tasks = [p for p in manager.list() if str(p.get("owner", "")).startswith(f"{sid}:")]
     try:  # plan 6: where trimming starts, in the meter's units (the panel's buffer)
-        compress_at = int(min(info["current"], orchestrator._shown_tokens(orchestrator._budget(info), model)))
+        from .agents.history import FIXED_PARTS
+        fixed = sum(int(v) for k, v in stats.items() if k in FIXED_PARTS)
+        compress_at = int(min(info["current"], (live and stats.get("_compress_at")) or orchestrator.compress_point(info, fixed)))
     except Exception:  # noqa: BLE001
         compress_at = 0
     return {**info, "used": used, "summarized": bool(sess.get("summary")), "stats": stats,
@@ -1312,7 +1700,7 @@ async def delete_messages(sid: str, body: IdsIn):
                     if f.is_file():
                         f.unlink(missing_ok=True)
                     else:
-                        shutil.rmtree(f, ignore_errors=True)
+                        await aside.remove(f)
             else:
                 for name in ("run_state.json", "partial_call.json"):
                     (rec / name).unlink(missing_ok=True)
@@ -1423,7 +1811,7 @@ class ChatIn(BaseModel):
     resume: bool = False
     budget_add: int = 0  # continue after a budget stop: tokens added to the task's budget (the button names them)
     goal_mode: bool = False
-    factory_mode: bool = False  # App Factory: eight stages from design to the release package
+    factory_mode: str | bool = ""  # "web" / "app" factory: eight stages from design to the package (true = web)
     team_mode: bool = False  # Multi-agent mode (+ menu): the work is split over the chosen members
     team_members: list[str] = []  # pool model ids, "codex", "claude"
     attachments: list[dict] = []
@@ -1893,11 +2281,17 @@ async def video_media(sid: str, project_id: str | None = None):
     from .tools import video_edit
     root = _root(sid, project_id).resolve()
     out = []
+    kinds = video_edit.IMAGE_EXT | video_edit.VIDEO_EXT | video_edit.AUDIO_EXT
+
+    def found() -> list[Path]:  # a big project (node_modules) took seconds here, with the whole app standing still
+        got = []
+        for base, dirs, names in os.walk(root):
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("node_modules", "__pycache__", "vendor")]
+            got += [Path(base) / n for n in names if not n.startswith(".") and Path(n).suffix.lower() in kinds
+                    and not Path(n).stem.endswith("_preview")]
+        return sorted(got, key=lambda p: p.stat().st_mtime, reverse=True)
     if root.is_dir():
-        files = [p for p in root.rglob("*") if p.is_file() and not any(part.startswith(".") for part in p.relative_to(root).parts)
-                 and p.suffix.lower() in video_edit.IMAGE_EXT | video_edit.VIDEO_EXT | video_edit.AUDIO_EXT
-                 and not p.stem.endswith("_preview")]
-        files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+        files = await asyncio.to_thread(found)
         for p in files[:400]:
             kind = video_edit._kind_of(p.name)
             info = await _probe_cached(p) if kind != "image" else {"duration": 0}
@@ -1987,7 +2381,7 @@ async def video_render(sid: str, body: StudioIn):
     return {"path": rel(target), "preview": rel(res.get("preview")), "project": rel(res.get("project")),
             "duration": res["duration"], "width": res["width"], "height": res["height"], "size": res["size"],
             "audio": res["audio"], "gaps": res["gaps"], "scenes": res["scenes"], "animated": res.get("animated"),
-            "ms": int((time.monotonic() - t0) * 1000)}
+            "voice_swaps": res.get("voice_swaps") or [], "ms": int((time.monotonic() - t0) * 1000)}
 
 
 STUDIO_AI = """You are the live editor inside a video studio. You get the video's project (JSON), the media files the
@@ -2012,8 +2406,7 @@ The patch changes ONLY what was asked; everything else stays. Patch format:
   (generated original music: "corporate"|"upbeat"|"lofi"|"cinematic"|"acoustic"|"electronic"|"ambient"|"calm", or an
   <audio path>, or null; or {"src", "volume", "in", "start", "seed"}), "effects" (grain, old_film, vhs,
   glitch, shake, letterbox, glow, light_leak, sepia, bw, dreamy, vignette, sharpen, flash_in), "transition",
-  "voice" ({"voice": "" (the user's default) | "piper:tr_TR-fettah-medium" (female) | "piper:tr_TR-99eren99-medium"
-  (male) | "kokoro:af_heart" (English) | "tr-TR-EmelNeural" (online), "gender": female|male, "rate": 1, "pitch": 0,
+  "voice" ({"voice": "" (the user's default) | VOICE_IDS, "gender": female|male, "rate": 1, "pitch": 0,
   "emotion": 0.5, "mood": ""|happy|excited|calm|sad|angry|surprised|whisper|curious|mysterious|sarcastic|fearful|
   tender|serious, "studio": "video"}; inline cues like [laughs] [whispers] in the text are acted out where the voice
   can), "subtitles" (true: the voice-over's sentences burned in with real timings),
@@ -2068,7 +2461,9 @@ async def video_ai(sid: str, body: StudioAIIn):
     tl = video_edit.numbered_view({k: v for k, v in body.timeline.items() if k != "output"})
     user = json.dumps({"project": tl, "media": [{"path": m["path"], "kind": m["kind"], "seconds": m["duration"]}
                                                 for m in media], "request": body.request.strip()}, ensure_ascii=False)
-    messages = [{"role": "system", "content": STUDIO_AI.replace("LANG", lang_name)}, {"role": "user", "content": user}]
+    from .tools.speech import voice_examples
+    system = STUDIO_AI.replace("LANG", lang_name).replace("VOICE_IDS", await voice_examples(lang) or '"<voice id>"')
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     t0 = time.monotonic()
     for attempt in range(2):  # one retry: a bad answer goes back to the model with the error
         try:
@@ -2118,7 +2513,7 @@ async def video_music(kind: str = "ambient", seconds: int = 30, seed: int = 0, s
 
 @app.get("/api/video/engines")
 async def video_engines():
-    """The free AI video engines (Hugging Face ZeroGPU Spaces) and their live state, for Settings > Web research:
+    """The free AI video engines (Hugging Face ZeroGPU Spaces) and their live state, for Settings > Web and media:
     image-to-video (animate_image, the studio's "Animate with AI") and text-to-video (generate_video = a FLUX first
     frame + Wan 2.2). A Space that sleeps wakes on the first call; one that errors is skipped."""
     import httpx
@@ -2211,8 +2606,9 @@ async def music_download(sid: str, body: TrackIn):
 
 class VoiceClipIn(BaseModel):
     text: str
-    voice: str = ""
-    rate: float = 1.0
+    voice: str = ""  # empty: the default voice of `lang`
+    lang: str = ""  # empty: the voice's own language, else the app's
+    rate: float | None = None  # null = Settings > Voices
     project_id: str | None = None
     mood: str | None = None  # voice/emotion.py: happy, sad, whisper ... ("" none, null = Settings > Voices)
     emotion: float | None = None
@@ -2225,26 +2621,37 @@ async def video_voice(sid: str, body: VoiceClipIn):
     from .tools import speech
     if not body.text.strip():
         raise fail(400, "empty", "Nothing to read")
-    from .voice.render import lang_of, settings as voice_settings
-    lang = (lang_of(body.voice) if body.voice else (ui_lang() or "tr")).lower()
+    from .voice import engines
+    from .voice.render import chain_for, settings as voice_settings
+    lang = speech.reading_lang(body.lang, body.voice, ui_lang() or "tr")
     vs = voice_settings()
-    tone = {k: vs.get(k) for k in ("pitch", "emotion", "studio", "room", "pause", "mood")}
+    tone = {k: vs.get(k) for k in ("rate", "pitch", "emotion", "studio", "room", "pause", "mood")}
+    if body.rate:
+        tone["rate"] = body.rate
     if body.mood is not None:
         tone["mood"] = body.mood
     if body.emotion is not None:
         tone["emotion"] = max(0.0, min(1.0, body.emotion))
-    h = hashlib.sha1(f"{body.voice}|{body.rate}|{tone}|{body.text}".encode()).hexdigest()[:10]
+    try:  # the voice that will read, not only the one asked for: another default voice makes another clip
+        voice = (await chain_for(body.voice, lang))[0]
+    except engines.VoiceError as e:
+        raise fail(502, "tts_failed", str(e)[:300]) from None
+    h = hashlib.sha1(f"{voice}|{lang}|{tone}|{body.text}".encode()).hexdigest()[:10]
+    swaps = [{"from": body.voice, "to": voice, "why": "off"}] if body.voice and voice != body.voice.removeprefix("edge:") else []
     target = _resolve(sid, f"media/voice/voice-{h}.mp3", body.project_id)
     if not target.is_file():
         target.parent.mkdir(parents=True, exist_ok=True)
         try:
-            await speech.text_to_speech(body.text.strip(), target, lang, body.voice, "", float(body.rate or 1.0),
-                                        mood=tone.get("mood") or "", emotion=tone.get("emotion"))
+            res = await speech.text_to_speech(body.text.strip(), target, lang, body.voice, "", tone["rate"],
+                                              mood=tone.get("mood") or "", emotion=tone.get("emotion"))
         except Exception as e:  # noqa: BLE001
             raise fail(502, "tts_failed", str(e)[:300]) from None
+        swaps = res["swaps"]
+        if any(s["why"] == "failed" for s in swaps):  # not kept under this name, so the next try asks the chosen voice
+            target = target.replace(target.with_name(f"{target.stem}-{int(time.time())}.mp3"))
     root = _root(sid, body.project_id).resolve()
     info = await _probe_cached(target)
-    return {"path": target.relative_to(root).as_posix(), "duration": round(info.get("duration") or 0, 2)}
+    return {"path": target.relative_to(root).as_posix(), "duration": round(info.get("duration") or 0, 2), "swaps": swaps}
 
 
 @app.post("/api/stt")
@@ -2548,7 +2955,7 @@ async def models():
 
 @app.get("/api/web/search")
 async def web_search_test(q: str):
-    """Settings > Web: try the configured search engines with a query."""
+    """Settings > Web and media: try the configured search engines with a query."""
     from .tools import web
     t0 = time.perf_counter()
     web._CACHE.pop(" ".join(sorted(q.lower().split())), None)  # a test always asks the engines (web.search's key)
@@ -2562,7 +2969,7 @@ class EngineTestIn(BaseModel):
     q: str = ""
 
 
-# ---------- this app's own SearXNG (Settings > Web research > SearXNG) ----------
+# ---------- this app's own SearXNG (Settings > Web and media > SearXNG) ----------
 class SearxIn(BaseModel):
     options: dict | None = None  # safe_search, default_lang, autocomplete, timeouts, retries, enable_http2
     engines: dict[str, bool] | None = None  # engine name -> on
@@ -2622,7 +3029,7 @@ async def web_engine_test(engine: str, body: EngineTestIn):
 
 @app.post("/api/maps/test/{provider}")
 async def maps_test(provider: str, body: EngineTestIn):
-    """One place provider alone with a sample search, its own error shown (Settings > Web research)."""
+    """One place provider alone with a sample search, its own error shown (Settings > Web and media)."""
     from .tools import maps
     t0 = time.monotonic()
     q = body.q.strip() or "eczane"
@@ -2639,7 +3046,7 @@ async def maps_test(provider: str, body: EngineTestIn):
 
 @app.post("/api/media/test/{service}")
 async def media_test(service: str, body: EngineTestIn):
-    """One image service alone (Settings > Web > Image services): a small picture, or its own error."""
+    """One image service alone (Settings > Web and media > Image services): a small picture, or its own error."""
     from .tools import imagegen, services
     t0 = time.monotonic()
     if service != "pollinations" and service in services.CATALOG and not services.has_key(service):
@@ -2666,7 +3073,7 @@ async def media_models(kind: str, service: str):
 
 @app.post("/api/video/test/{service}")
 async def video_test(service: str, body: EngineTestIn, real: bool = False):
-    """One AI video service alone (Settings > Web > AI video). Without real: a key / availability check that costs
+    """One AI video service alone (Settings > Web and media > AI video). Without real: a key / availability check that costs
     nothing. With real=true: a real 2-4 s clip from a small generated picture (paid services charge for it)."""
     import httpx
     from .config import get_secret
@@ -2722,7 +3129,7 @@ async def video_test(service: str, body: EngineTestIn, real: bool = False):
 
 @app.post("/api/stock/test/{service}")
 async def stock_test(service: str, body: EngineTestIn):
-    """One photo service alone (Settings > Web > Photo services): a sample search with its own error."""
+    """One photo service alone (Settings > Web and media > Photo services): a sample search with its own error."""
     from .tools import stock, services
     t0 = time.monotonic()
     if service in services.CATALOG and not services.has_key(service):
@@ -2847,7 +3254,7 @@ async def _all_voices(lang: str = "") -> tuple[list[dict], str | None]:
     local = await catalog.local_voices(lang)
     err = None
     try:
-        edge = [{**v, "engine": "edge", "lang": v["locale"][:2].lower(), "country": v["locale"].split("-")[-1],
+        edge = [{**v, "engine": "edge", "lang": tts.lang_code(v["locale"]), "country": v["locale"].split("-")[-1],
                  "quality": "high", "offline": False, "installed": True} for v in await tts.voices(lang)]
     except tts.TTSError as e:  # offline: the local voices still work
         edge, err = [], str(e)
@@ -2997,7 +3404,8 @@ async def eleven_delete(voice_id: str):
         raise _eleven_fail(e)
     except Exception as e:  # noqa: BLE001
         raise fail(502, "eleven_failed", str(e)[:300] or type(e).__name__)
-    return {"ok": True}
+    from .voice import render
+    return {"ok": True, "defaults": render.forget(lambda v: v == f"elevenlabs:{voice_id}")}
 
 
 @app.post("/api/voices/cloud/test/{sid}")
@@ -3035,6 +3443,7 @@ async def voices_install(body: VoiceIdIn):
             bus.publish("system", "voice", {"id": body.id, "state": "done"})
         except Exception as e:  # noqa: BLE001
             bus.publish("system", "voice", {"id": body.id, "state": "error", "error": str(e)[:300]})
+        bus.publish("lists", "changed", {"what": "voices"})
     t = asyncio.create_task(job())
     _VOICE_TASKS.add(t)
     t.add_done_callback(_VOICE_TASKS.discard)
@@ -3044,14 +3453,14 @@ async def voices_install(body: VoiceIdIn):
 
 @app.delete("/api/voices/{vid:path}")
 def voices_remove(vid: str):
-    from .voice import catalog, engines
+    from .voice import catalog, engines, render
     if vid.startswith("ref:"):
         name = vid[4:]
         if not re.fullmatch(r"[\w-]{1,40}", name):
             raise fail(400, "bad_voice", "Unknown voice")
         for ext in (".wav", ".txt"):  # the clip and its transcript
             (catalog.REFS_DIR / f"{name}{ext}").unlink(missing_ok=True)
-        return {"ok": True}
+        return {"ok": True, "defaults": render.forget(lambda v: v.split(":", 1)[-1].split("@")[0] == f"ref-{name}")}
     if not catalog.voice_id_ok(vid):
         raise fail(400, "bad_voice", "Unknown voice")
     if vid.startswith("chatterbox:"):
@@ -3060,13 +3469,16 @@ def voices_remove(vid: str):
     if vid.startswith("kokoro:"):
         engines._KOKORO.clear()
     catalog.remove(vid)
-    return {"ok": True}
+    engine = vid.split(":", 1)[0]  # Piper's voices are single files; the others leave with their whole engine
+    return {"ok": True, "defaults": render.forget(lambda v: v == vid if engine == "piper" else v.split(":", 1)[0] == engine and ":" in v)}
 
 
 class VoicePreviewIn(BaseModel):
     text: str
-    voice: str
-    rate: float = 1.0
+    voice: str = ""  # empty: the default voice of `lang`
+    lang: str = ""
+    strict: bool = True  # only this voice: a preview that plays another one misleads
+    rate: float | None = None
     pitch: float | None = None
     emotion: float | None = None
     preset: str | None = None
@@ -3087,10 +3499,20 @@ async def voices_preview(body: VoicePreviewIn):
     from . import tts
     tone = {k: v for k, v in body.model_dump().items() if k in ("pitch", "emotion", "preset", "room", "pause", "mood") and v is not None}
     try:
-        audio = await tts.synthesize(body.text, body.voice, body.rate, tone)
+        audio, used = await tts.synthesize(body.text, body.voice, body.rate, tone, body.lang, body.strict)
     except tts.TTSError as e:
         raise fail(400 if str(e) in ("nothing to read", "unknown voice") else 502, "tts_failed", str(e))
-    return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+    return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store", "X-Voice": used})
+
+
+@app.get("/api/voices/auto")
+async def voices_auto(lang: str = "tr"):
+    """The voice that speaks this language now: the user's default, else the first of the backup order."""
+    from .voice import engines, render
+    try:
+        return {"voice": (await render.chain_for("", lang))[0]}
+    except engines.VoiceError:
+        return {"voice": ""}
 
 
 @app.post("/api/voices/reference")
@@ -3204,7 +3626,7 @@ async def studio_try(sid: str, body: StudioTryIn):
     name = clone.voice_name(sid, body.kind)
     vid = f"chatterbox:{name}@tr" if body.engine == "chatterbox" else f"{body.engine}:{name}"
     try:
-        audio = await tts.synthesize(body.text[:600], vid, 1.0, {"preset": "natural", **({"mood": body.mood} if body.mood else {})})
+        audio, _used = await tts.synthesize(body.text[:600], vid, 1.0, strict=True, tone={"preset": "natural", **({"mood": body.mood} if body.mood else {})})
     except tts.TTSError as e:
         raise fail(502, "tts_failed", str(e))
     return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
@@ -3264,26 +3686,30 @@ def doc_template_delete(tid: str):
 
 class TTSIn(BaseModel):
     text: str
-    voice: str
-    rate: float = 1.0
+    voice: str = ""  # empty: the default voice of `lang`
+    lang: str = ""
+    rate: float | None = None
 
 
 @app.post("/api/tts")
 async def tts_speak(body: TTSIn):
     from . import tts
     try:
-        audio = await tts.synthesize(body.text, body.voice, body.rate)
+        audio, used = await tts.synthesize(body.text, body.voice, body.rate, None, body.lang)
     except tts.TTSError as e:
         bad_input = str(e) in ("nothing to read", "unknown voice")
         raise fail(400 if bad_input else 502, "tts_failed", str(e))
-    return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+    return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store", "X-Voice": used})
 
 
 class TTSFileIn(BaseModel):
     text: str
-    voice: str
+    voice: str = ""  # empty: the default voice of `lang` (a dialog keeps a voice per speaker)
+    lang: str = ""
     path: str
-    rate: float = 1.0
+    speakers: dict[str, str] | None = None
+    srt: bool = False  # the recording had subtitles: their times change with the voice
+    rate: float | None = None
     pitch: float | None = None
     emotion: float | None = None
     preset: str | None = None
@@ -3294,19 +3720,23 @@ class TTSFileIn(BaseModel):
 @app.post("/api/sessions/{sid}/tts-file")
 async def tts_file(sid: str, body: TTSFileIn):
     """The voice picker under a generated audio: the same text again with the voice the user chose, written over the
-    file in the chat's folder (only .mp3 inside the folder)."""
+    file in the chat's folder (only a sound file inside the folder)."""
     from .tools import speech
     root = workspace.session_root(_session(sid)).resolve()
     target = (root / body.path).resolve()
-    if root not in target.parents or target.suffix.lower() != ".mp3":
-        raise fail(400, "bad_path", "Only an .mp3 inside the chat's folder")
+    if root not in target.parents or target.suffix.lower() not in (".mp3", ".wav", ".m4a", ".ogg", ".flac"):
+        raise fail(400, "bad_path", "Only a sound file inside the chat's folder")
     try:
-        res = await speech.text_to_speech(body.text[:20000], target, "", body.voice, "", body.rate, pitch=body.pitch,
-                                          emotion=body.emotion, preset=body.preset or None, pause=body.pause,
-                                          mood=body.mood)
+        res = await speech.text_to_speech(body.text[:20000], target,
+                                          speech.reading_lang(body.lang, body.voice, ui_lang() or "tr"), body.voice, "",
+                                          body.rate, pitch=body.pitch, emotion=body.emotion, preset=body.preset or None,
+                                          pause=body.pause, mood=body.mood, speakers=body.speakers, srt=body.srt)
     except Exception as e:  # offline, unknown voice
         raise fail(502, "tts_failed", str(e)[:300])
-    # The chosen voice is kept with the answer, so the card shows it after a reload too.
+    # The chosen voice and tone are kept with the answer, so the card shows them after a reload too.
+    now = {"voice": res["voice"], "voice_name": await speech.voice_name(res["voice"]), "lang": res["lang"],
+           "rate": body.rate, "pitch": body.pitch, "emotion": body.emotion, "mood": body.mood, "studio": body.preset,
+           "speakers": (body.speakers or {}) if res["dialog"] and not body.voice else None}
     for row in db.query("SELECT id, meta FROM messages WHERE session_id=? AND role='assistant' ORDER BY id DESC LIMIT 20",
                         (sid,)):
         try:
@@ -3316,10 +3746,11 @@ async def tts_file(sid: str, body: TTSFileIn):
         hit = [s for s in meta.get("steps") or [] if (s.get("data") or {}).get("tts") and s["data"].get("path") == body.path]
         if hit:
             for s in hit:
-                s["data"]["tts"]["voice"] = res["voice"]
+                s["data"]["tts"] = {k: v for k, v in {**s["data"]["tts"], **now}.items() if v is not None}
             db.execute("UPDATE messages SET meta=? WHERE id=?", (json.dumps(meta, ensure_ascii=False), row["id"]))
             break
-    return {"ok": True, "path": body.path, "voice": res["voice"], "bytes": res["bytes"]}
+    return {"ok": True, "path": body.path, "voice": res["voice"], "voice_name": now["voice_name"], "swaps": res["swaps"],
+            "bytes": res["bytes"]}
 
 
 # ---------- providers ----------
@@ -3348,35 +3779,71 @@ def _local_presets() -> dict:
     return {k: v for k, v in data.items() if isinstance(v, dict) and v.get("local")}
 
 
+@app.get("/api/providers/installed")
+def provider_programs():
+    """{provider id: its program is on this computer} for the local ones (a row looked ready without it)."""
+    return router.local_programs()
+
+
 @app.get("/api/providers/presets")
 def provider_presets():
-    """Ready local providers for the Add dialog, each with whether this install already has that id."""
+    """Ready providers for the Add dialog: the local ones, each with whether this install already has that id, and the
+    shipped cloud ones the user deleted (there was no way back to them)."""
+    from .config import DEFAULT_SETTINGS
     have = load_settings().get("providers") or {}
+    rows = {**_local_presets(), **{k: v for k, v in DEFAULT_SETTINGS["providers"].items() if k not in have}}
     return {"presets": [{"id": k, **{f: v[f] for f in ("name", "kind", "base_url", "local", "experimental", "colibri",
-                                                       "concurrency") if f in v}, "exists": k in have}
-                        for k, v in _local_presets().items()]}
+                                                       "concurrency", "key_url") if f in v}, "exists": k in have}
+                        for k, v in rows.items()]}
 
 
 @app.put("/api/providers/{pid}")
 def put_provider(pid: str, body: ProviderIn):
     import re
-    if not re.fullmatch(r"[a-z0-9_-]{1,40}", pid) or body.kind not in ("openai", "ollama", "anthropic", "gemini", "cloudflare"):
+    from .config import DEFAULT_SETTINGS
+    if not re.fullmatch(r"[a-z0-9_-]{1,40}", pid) or body.kind not in ("openai", "ollama", "anthropic", "gemini", "cloudflare") \
+            and (pid, body.kind) != ("llamacpp", "llamacpp"):  # the app's own llama-server: one, with its own id
         raise fail(400, "invalid_provider", "Invalid provider id or protocol")
     if body.colibri and pid != "colibri":
         # The Colibri panel (start/stop, model folder, port) drives the provider with the id "colibri" only (U2).
         raise fail(400, "colibri_single", "Colibri can be added once, with the id 'colibri'")
     router.invalidate_models(pid)
-    patch = {"providers": {pid: body.model_dump(exclude_none=True)}}
-    if pid == "cloudflare":
+    before = load_settings()["providers"]
+    shipped = DEFAULT_SETTINGS["providers"].get(pid) or {}
+    # a shipped provider that was deleted comes back with all it had (limits, the link to its key page)
+    base = shipped if pid not in before and shipped.get("kind") == body.kind else {}
+    patch = {"providers": {pid: {**base, **body.model_dump(exclude_none=True)}}}
+    if pid == "cloudflare" and body.account_id is not None:
         _sync_shared(patch)
-    return save_settings(patch)
+    out = save_settings(patch)
+    _follow_switches(before)
+    return out
 
 
 @app.delete("/api/providers/{pid}")
-def delete_provider(pid: str):
+async def delete_provider(pid: str):
+    before = load_settings()["providers"]
+    cfg = before.get(pid) or {}
+    if cfg.get("local") and cfg.get("enabled"):
+        # its server stops first: once the entry is gone nothing in the app could free the model in its memory
+        from .llm import localservers
+        save_settings({"providers": {pid: {"enabled": False}}})
+        _follow_switches(before)
+        await localservers.settled(pid, 30)
     set_secret(f"{pid}_api_key", None)
     router.invalidate_models(pid)
-    return save_settings({"providers": {pid: None}})
+    s = load_settings()
+    patch: dict = {"providers": {pid: None}}
+
+    def gone(m) -> bool:
+        return str((m.get("model") if isinstance(m, dict) else m) or "").startswith(pid + ":")
+    for k in ("active_model", "vision_model", "fallback_model"):  # a model of a deleted provider stays chosen nowhere
+        if gone(s.get(k)):
+            patch[k] = ""
+    pool = (s.get("multi_model") or {}).get("pool") or []
+    if any(map(gone, pool)):
+        patch["multi_model"] = {"pool": [e for e in pool if not gone(e)]}
+    return save_settings(patch)
 
 
 @app.get("/api/providers/{pid}/terms")
@@ -3451,15 +3918,20 @@ async def _health_now() -> dict:
     """Is each enabled local server up (and its model list fingerprint), and the settings revision."""
     import httpx
     from .config import SETTINGS_FILE
+    from .llm import localpool
     settings = load_settings()
 
     async def ping(pid: str, cfg: dict) -> tuple[bool, str]:
         """(up, fingerprint of the model list): the list call itself is the ping, so a model pulled in Ollama or
         loaded in LM Studio shows up too, not only a server that starts."""
         if cfg.get("kind") == "llamacpp":
-            # The app starts llama-server itself at the first request: ready = installed (its models are Ollama's)
+            # The app starts llama-server itself at the first request: ready = installed (its models: the shared pool)
             from .llm import llamacpp
-            return bool(llamacpp.server_exe()), "llamacpp"
+            return bool(llamacpp.server_exe()), await asyncio.to_thread(localpool.signature)
+        if cfg.get("colibri"):
+            from .llm import colibri
+            if colibri.launcher():
+                return True, await asyncio.to_thread(localpool.signature)
         base = (cfg.get("base_url") or "").rstrip("/")
         ollama = cfg.get("kind", pid) == "ollama"
         url = f"{base}/api/tags" if ollama else f"{base}/models"
@@ -3513,6 +3985,23 @@ async def system_memory():
     return out
 
 
+@app.get("/api/local/status")
+async def local_status():
+    """Settings > Providers: each local program of this computer now - installed, starting / stopping, why its last
+    start failed, the models in its memory (null: it does not say). A switched-off one is not asked."""
+    from .llm import localservers
+    providers = load_settings()["providers"]
+    here = await asyncio.to_thread(router.local_programs)
+
+    async def held(pid: str) -> list[str] | None:
+        try:
+            return await asyncio.wait_for(localservers.loaded(pid, providers[pid]), 5)
+        except Exception:  # noqa: BLE001 - closed, or busy loading
+            return None
+    names = await asyncio.gather(*(held(p) for p in here))
+    return {p: {"installed": here[p], "loaded": m, **_power(p)} for p, m in zip(here, names, strict=True)}
+
+
 @app.get("/api/local/{pid}/runtime")
 async def local_runtime_get(pid: str):
     from .llm import local_runtime
@@ -3521,7 +4010,60 @@ async def local_runtime_get(pid: str):
         raise fail(404, "not_local", "Not a local provider")
     if cfg.get("kind") == "ollama":
         return {"kind": "ollama", **await local_runtime.ollama_status(cfg.get("base_url", "").rstrip("/"))}
-    return {"kind": "lmstudio", "runtime": cfg.get("runtime") or {}, "lms": bool(router._lms())}
+    return {"kind": "lmstudio", "runtime": cfg.get("runtime") or {}, "lms": bool(router._lms()),
+            "running": await local_runtime.lmstudio_running(cfg.get("base_url", "")), **_power(pid)}
+
+
+def _power(pid: str) -> dict:
+    from .llm import localservers
+    return {"power": localservers.STATE.get(pid, ""), "power_error": localservers.ERROR.get(pid, "")}
+
+
+@app.get("/api/local/pool")
+async def local_pool():
+    """The models on this computer, who downloaded each and which local program can use it."""
+    from .llm import localpool
+    return await asyncio.to_thread(localpool.overview)
+
+
+class PoolIn(BaseModel):
+    enabled: bool | None = None
+    folders: list[str] | None = None
+
+
+@app.put("/api/local/pool")
+async def local_pool_put(body: PoolIn):
+    from .llm import localpool
+    patch = body.model_dump(exclude_none=True)
+    if bad := next((f for f in patch.get("folders") or [] if not Path(f).expanduser().is_dir()), None):
+        raise fail(400, "no_folder", f"No such folder: {bad}")
+    save_settings({"model_pool": patch})
+    await asyncio.to_thread(localpool.sync)
+    router.invalidate_models()
+    return await asyncio.to_thread(localpool.overview)
+
+
+class PoolCopyIn(BaseModel):
+    model: str
+
+
+@app.post("/api/local/pool/ollama")
+async def local_pool_copy(body: PoolCopyIn):
+    """A model of the pool into Ollama's list on the user's word: one on another drive is copied (Settings says the
+    size first), one taken off the list comes back."""
+    from .llm import localpool
+    e = await asyncio.to_thread(localpool.find, body.model)
+    if not e:
+        raise fail(404, "unknown_model", "No such model file")
+    import shutil
+    from .llm.local_runtime import models_dir
+    root = models_dir()
+    copy = root.is_dir() and root.stat().st_dev != e["path"].stat().st_dev
+    if copy and shutil.disk_usage(root).free < e["size"] * 1.02 + 2**30:
+        raise fail(400, "no_disk", "Not enough free disk space")
+    await asyncio.to_thread(localpool.sync, e["id"], copy)
+    router.invalidate_models("ollama")
+    return await asyncio.to_thread(localpool.overview)
 
 
 class RuntimeIn(BaseModel):
@@ -3543,17 +4085,20 @@ async def local_runtime_put(pid: str, body: RuntimeIn):
         raise fail(400, "bad_runtime", str(e))
     save_settings({"providers": {pid: {"runtime": None}}})
     save_settings({"providers": {pid: {"runtime": rt}}})
-    return {"kind": "lmstudio", "runtime": rt, "lms": bool(router._lms())}
+    return {"kind": "lmstudio", "runtime": rt, "lms": bool(router._lms()),
+            "running": await local_runtime.lmstudio_running(cfg.get("base_url", "")), **_power(pid)}
 
 
 @app.post("/api/local/{pid}/profile")
-async def local_runtime_profile(pid: str):
-    """H2: the recommended local profile, applied after the user confirmed it in the UI."""
+async def local_runtime_profile(pid: str, kind: str = "read"):
+    """H2: the recommended local profile, applied after the user confirmed it in the UI. kind: read (f16 KV + Flash
+    Attention, fastest prompt reading), write (f16 KV without Flash Attention, fastest writing) or off (Ollama's and
+    the app's own defaults again)."""
     from .llm import local_runtime
     cfg = load_settings()["providers"].get(pid) or {}
     if cfg.get("kind") != "ollama" or not cfg.get("local"):
         raise fail(400, "not_ollama", "The recommended profile is for a local Ollama server")
-    local_runtime.apply_profile()
+    local_runtime.apply_profile(kind)
     return {"kind": "ollama", **await local_runtime.ollama_status(cfg.get("base_url", "").rstrip("/"))}
 
 
@@ -3573,6 +4118,31 @@ async def local_runtime_tune(pid: str, body: dict):
                                             int(body.get("num_ctx") or 4096))
 
 
+@app.delete("/api/local/{pid}/tune")
+async def local_runtime_untune(pid: str):
+    """Forgets the measured num_batch / num_thread: requests carry the server's own defaults again."""
+    from .llm import local_runtime
+    cfg = load_settings()["providers"].get(pid) or {}
+    if cfg.get("kind") != "ollama" or not cfg.get("local"):
+        raise fail(400, "not_ollama", "Tuning is for a local Ollama server")
+    save_settings({"local_profile": dict.fromkeys(("num_batch", "num_thread", "prefill_tps", "tuned_model"))})
+    return {"kind": "ollama", **await local_runtime.ollama_status(cfg.get("base_url", "").rstrip("/"))}
+
+
+class WarmIn(BaseModel):
+    model: str
+    session: str = ""
+
+
+@app.post("/api/models/warm")
+async def warm_model(body: WarmIn):
+    """The user started writing to a local model: it is loaded and reads the prompt's known start meanwhile."""
+    from .llm import warm
+    if router.is_local(body.model):
+        _bg(warm.quietly(body.model, body.session))
+    return {"ok": True}
+
+
 @app.post("/api/local/{pid}/prefetch")
 async def local_runtime_prefetch(pid: str, body: dict):
     """H3: read a model's file into the page cache and load it now."""
@@ -3585,7 +4155,9 @@ async def local_runtime_prefetch(pid: str, body: dict):
         raise fail(400, "no_model", "No model given")
     out = await asyncio.to_thread(local_runtime.prefetch, model, 120.0, cfg.get("base_url"))
     try:
-        await router.get_provider(pid).load(model, None)
+        # the window the app's requests use: with None Ollama loads its own default, and the first request then
+        # reloads the runner ("runner options changed") and loses its prompt cache
+        await router.get_provider(pid).load(model, (await router.context_info(f"{pid}:{model}")).get("current"))
         out["loaded"] = True
     except Exception as e:  # noqa: BLE001
         out["loaded"], out["error"] = False, str(e)[:200]
@@ -3635,8 +4207,8 @@ async def colibri_save(body: dict):
 
 @app.post("/api/colibri/start")
 async def colibri_start():
-    from .llm import colibri
-    out = colibri.start()
+    from .llm import colibri, localservers
+    out = await localservers.start_colibri()
     if not out.get("ok"):
         raise fail(400, out.get("error", "colibri_start_failed"), out.get("detail") or out.get("error", ""))
     return {**out, **await colibri.status()}
@@ -3651,11 +4223,17 @@ async def colibri_stop():
 
 @app.post("/api/local/{pid}/restart")
 async def local_runtime_restart(pid: str):
-    from .llm import local_runtime
     cfg = load_settings()["providers"].get(pid) or {}
-    if cfg.get("kind") != "ollama" or not cfg.get("local"):
-        raise fail(400, "not_ollama", "Only a local Ollama server can be restarted from here")
-    out = await local_runtime.restart_ollama(cfg.get("base_url", "").rstrip("/"))
+    from .llm import localservers
+    from .llm.providers import ProviderError
+    if not localservers.kind_of(pid, cfg):
+        raise fail(400, "not_ollama", "Only a server of this computer can be restarted from here")
+    try:
+        out = await localservers.restart(pid, cfg)
+    except ProviderError as e:
+        out = {"ok": False, "error": str(e)}
+    if out.get("ok"):
+        localservers.ERROR.pop(pid, None)
     router.invalidate_models(pid)
     return out
 
@@ -3769,7 +4347,10 @@ async def get_usage():
     ext = {pid: {"name": external_agents.NAMES[a]} for pid, a in external_agents.MAIN_PIDS.items()}
     # a signed-in program shows even before its first run here (its plan windows come from the program)
     ready |= {pid for pid, a in external_agents.MAIN_PIDS.items() if external_agents.listed(a)}
-    snap = usage.snapshot({**settings["providers"], **ext}, mm.get("limits") or {}, ready)
+    # a provider that is switched off (or has no key any more) is not listed: its past use stays stored
+    on = {pid: cfg for pid, cfg in settings["providers"].items() if router.usable(pid, cfg)}
+    ext = {pid: row for pid, row in ext.items() if pid in ready}
+    snap = usage.snapshot({**on, **ext}, mm.get("limits") or {}, ready)
     try:  # the plans as the programs report them now (Codex logs, agy usage), not only after this app's runs
         plan = await asyncio.wait_for(external_agents.sync_quota(), 20)
     except Exception:  # noqa: BLE001 - the screen still opens with the last values
@@ -3831,8 +4412,9 @@ class McpIn(BaseModel):
 
 
 def _mcp_view() -> dict:
-    from . import mcp_client
+    from . import connections, mcp_client
     st = mcp_client.status()
+    google_closed = connections.google_mcp_blocked()  # Google answers its own MCP servers only for accepted projects
     out = {}
     for sid, cfg in (load_settings().get("mcp_servers") or {}).items():
         if not cfg or not (cfg.get("command") or cfg.get("url")):
@@ -3845,6 +4427,7 @@ def _mcp_view() -> dict:
         sec = mcp_client.secret_parts(sid)
         out[sid] = {**{k: v for k, v in cfg.items() if k not in ("env", "headers")},
                     "env_keys": sorted(sec.get("env") or {}), "header_keys": sorted(sec.get("headers") or {}),
+                    **({"google_closed": True} if google_closed and cfg.get("managed") == "google" else {}),
                     **st.get(sid, {"running": False, "error": None, "tools": []})}
     return out
 
@@ -3879,7 +4462,7 @@ async def mcp_put(sid: str, body: McpIn):
         if body.headers is not None:
             sec["headers"] = {k.strip(): v for k, v in body.headers.items() if k.strip()}
         set_secret(f"mcp_{sid}", _json.dumps(sec) if (sec.get("env") or sec.get("headers")) else None)
-    await mcp_client.restart(sid) if body.enabled else await mcp_client.ensure()
+    await mcp_client.restart(sid) if body.enabled else await mcp_client.drop(sid)
     return _mcp_view().get(sid)
 
 
@@ -3891,7 +4474,7 @@ async def mcp_delete(sid: str):
     set_secret(f"mcp_{sid}", None)
     set_secret(f"mcp_oauth_{sid}", None)
     mcp_client.oauth_cancel(sid)
-    await mcp_client.ensure()
+    await mcp_client.drop(sid)
     mcp_extras.remove_bundle(sid)  # a server installed from a file: its folder goes too
     return {"ok": True}
 
@@ -3981,7 +4564,7 @@ def _mcp_paths() -> tuple[str, str]:
 
 
 def _mcp_server_info(request: Request) -> dict:
-    from . import mcp_clients, mcp_live, mcp_server
+    from . import duet, mcp_clients, mcp_live, mcp_server
     from .tools.registry import TOOLS
     c = mcp_server.cfg()
     local = not request.scope.get("aiiq_remote")
@@ -3998,6 +4581,8 @@ def _mcp_server_info(request: Request) -> dict:
                       for n in names if n in TOOLS or n in mcp_server.OWN_TOOLS],
             "active": len(mcp_server.tool_names()), "running": mcp_live.running(), "turned": dict(mcp_server.turned) if local else {}, "log": list(mcp_server.LOG)[:40],
             "sessions": mcp_server.clients_seen(),
+            # the other way in has its own switch: with the server "off" the internet address may still be open
+            "internet": {"enabled": duet.conf()["enabled"], "state": duet.S.state},
             "clients": mcp_clients.status(url, tok) if local else []}
 
 
@@ -4377,6 +4962,19 @@ def connections_google_client(body: ConnIn):
         raise fail(400, e.code, str(e)) from None
 
 
+@app.put("/api/connections/google/services")
+async def connections_google_services(body: ConnIn):
+    from . import connections
+    return await _conn(connections.google_services(body.services))
+
+
+@app.post("/api/connections/{kind}/tools")
+async def connections_tools(kind: str):
+    """The connection's MCP servers back on (or set up again after they were removed in Settings > MCP)."""
+    from . import connections
+    return await _conn(connections.tools_on(kind))
+
+
 @app.post("/api/connections/google")
 def connections_google(body: ConnIn, request: Request):
     from . import connections
@@ -4477,6 +5075,15 @@ async def mcp_restart(sid: str):
     return _mcp_view().get(sid)
 
 
+@app.post("/api/mcp-check")
+async def mcp_check():
+    """The servers reached over HTTP are asked whether they still answer (a page that shows them was opened)."""
+    from . import mcp_client
+    from . import connections
+    await asyncio.gather(mcp_client.check(), connections.microsoft_check())
+    return _mcp_view()
+
+
 @app.get("/api/mcp-catalog")
 async def mcp_catalog_list():
     """The ready-made servers (one click adds one). Their logos are fetched in the background the first time."""
@@ -4523,17 +5130,33 @@ def get_settings():
 @app.patch("/api/settings")
 def patch_settings(body: dict):
     body.pop("secrets", None)
+    body.pop("remote", None)  # only on the computer, and together with its server (PUT /api/remote)
+    for k in ("duet", "mcp_server"):  # the same: PUT /api/duet, PATCH /api/mcp-server
+        body.pop(k, None)
+    if isinstance(body.get("app"), dict):
+        body["app"].pop("background", None)  # together with the sign-in entry (PUT /api/app/background)
     if body.get("permission_mode") and body["permission_mode"] not in policy.MODES:
         raise fail(400, "bad_permission_mode", "Invalid permission mode")
-    current = load_settings()["providers"]
+    before = load_settings()
+    current = before["providers"]
     _sync_shared(body)
-    for pid, patch in (body.get("providers") or {}).items():
+    for pid in body.get("providers") or {}:
         router.invalidate_models(pid)
-        # A local server the user switched off stays off; otherwise it is turned on by itself when it starts
-        # (see models_health).
-        if isinstance(patch, dict) and "enabled" in patch and (current.get(pid) or patch).get("local"):
-            patch["user_disabled"] = not patch["enabled"]
-    return save_settings(body)
+    out = save_settings(body)
+    _follow_switches(current)
+    was, now = ("searxng" not in ((s.get("search") or {}).get("disabled") or []) for s in (before, out))
+    if was != now:
+        from .tools import searx_local
+        searx_local.switched()
+    return out
+
+
+def _follow_switches(before: dict) -> None:
+    """The switch of a local provider starts / stops its server (llm/localservers.py)."""
+    from .llm import localservers
+    for pid, cfg in load_settings()["providers"].items():
+        if cfg.get("local") and bool(cfg.get("enabled")) != bool((before.get(pid) or {}).get("enabled")):
+            localservers.switched(pid)
 
 
 class SecretIn(BaseModel):
@@ -4561,10 +5184,13 @@ SHARED_KEYS = {"gemini_api_key": ("gemini", ["media"]), "cloudflare_api_key": ("
 @app.put("/api/secrets")
 def put_secret(body: SecretIn):
     set_secret(body.name, body.value)
+    from .tools import services
+    services.key_changed(body.name)
     pid = body.name.removesuffix("_api_key")
     s = load_settings()
     # Cloud providers ship disabled; saving a key for one turns it on (also when the key was typed in a media card).
-    if body.value and pid != body.name and (cfg := s["providers"].get(pid)) and not cfg.get("enabled"):
+    # (A local one is not: its switch starts a program, and its key is only for a server that asks for one.)
+    if body.value and pid != body.name and (cfg := s["providers"].get(pid)) and not cfg.get("enabled") and not cfg.get("local"):
         save_settings({"providers": {pid: {"enabled": True}}})
     if body.value:
         # ... and the media services that use the same key are switched on too (a disabled one comes back)
@@ -4687,11 +5313,25 @@ async def catalog_upload(kind: str, file: UploadFile):
 # ---------- i18n ----------
 @app.get("/api/languages")
 def languages():
-    out = []
+    """Every installed language; missing: texts a machine-translated one still shows in English."""
+    out, packs = [], {}
     for f in sorted(LANG_DIR.glob("*.json")):
-        data = json.loads(f.read_text(encoding="utf-8"))
-        out.append({"code": f.stem, "name": data.get("_meta", {}).get("name", f.stem)})
+        try:
+            packs[f.stem] = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):  # one damaged file never empties the list
+            continue
+    en = [k for k in packs.get("en", {}) if not k.startswith("_")]
+    for code, data in packs.items():
+        shipped = code in i18n.SHIPPED
+        out.append({"code": code, "name": data.get("_meta", {}).get("name", code), "shipped": shipped,
+                    "missing": 0 if shipped else sum(k not in data for k in en)})
     return out
+
+
+@app.get("/api/languages/jobs")
+def language_jobs():
+    """Translations going on right now: a page opened again picks up their progress."""
+    return [j for j in LANG_JOBS.values() if j["state"] in ("running", "catalog")]
 
 
 @app.get("/api/languages/{code}")
@@ -4718,11 +5358,18 @@ LANG_JOBS: dict[str, dict] = {}  # code -> translation job (parts with their sta
 
 
 def _lang_job(code: str, name: str) -> None:
-    """Translate en.json part by part (a few parts at a time), then write the file. Parts that fail keep English."""
+    """Translate en.json part by part (a few parts at a time), then write the file. A language that is there already
+    gets only the texts it lacks (new in this version, or a part that failed). Parts that fail are left out of the
+    file: they show in English and are asked for again the next time."""
     job = LANG_JOBS[code]
     try:
         src = json.loads((LANG_DIR / "en.json").read_text(encoding="utf-8"))
-        keys = [k for k in src if not k.startswith("_")]
+        target = LANG_DIR / f"{code}.json"
+        try:
+            have = {k: v for k, v in json.loads(target.read_text(encoding="utf-8")).items() if k in src and not k.startswith("_")}
+        except (OSError, ValueError):
+            have = {}
+        keys = [k for k in src if not k.startswith("_") and k not in have]
         texts = [str(src[k]) for k in keys]
         parts = i18n.plan_parts(texts)
         job["parts"] = [{"n": len(p), "state": "waiting", "error": ""} for p in parts]
@@ -4732,8 +5379,11 @@ def _lang_job(code: str, name: str) -> None:
             job["parts"][k].update(state=state, error=error)
 
         values = i18n.translate_parts(texts, code, on_part=on_part)
-        out = {"_meta": {"name": name, "code": code}} | dict(zip(keys, values))
-        (LANG_DIR / f"{code}.json").write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+        lost = {i for p, idx in zip(job["parts"], parts) if p["state"] == "failed" for i in idx}
+        if texts and len(lost) == len(texts) and not have:
+            raise RuntimeError(next(p["error"] for p in job["parts"] if p["state"] == "failed"))
+        out = {"_meta": {"name": name, "code": code}} | have | {k: v for i, (k, v) in enumerate(zip(keys, values)) if i not in lost}
+        app_config.atomic_write(target, json.dumps(out, ensure_ascii=False, indent=2))
         job["state"] = "catalog"
         try:  # agent/skill titles and descriptions in the new language too
             catalog.localize([code])
@@ -4752,12 +5402,15 @@ async def add_language(body: LangIn):
     import re
     if not re.fullmatch(r"[a-z]{2,3}(-[A-Za-z]{2,4})?", body.code):
         raise fail(400, "invalid_language", "Invalid language code")
+    if body.code in i18n.SHIPPED:
+        raise fail(400, "language_shipped", "This language is already part of the app")
     old = LANG_JOBS.get(body.code)
     if old and old["state"] in ("running", "catalog"):
         return {"code": body.code, "name": body.name, "job": body.code}
     LANG_JOBS[body.code] = {"code": body.code, "name": body.name, "state": "running", "parts": [], "total": 0,
                             "error": "", "started": time.time()}
-    asyncio.get_running_loop().run_in_executor(None, _lang_job, body.code, body.name)
+    job = asyncio.get_running_loop().run_in_executor(None, _lang_job, body.code, body.name)
+    job.add_done_callback(lambda _f: bus.publish("lists", "changed", {"what": "languages"}))  # every window lists it
     return {"code": body.code, "name": body.name, "job": body.code}
 
 
@@ -4771,12 +5424,14 @@ def language_job(code: str):
 
 @app.delete("/api/languages/{code}")
 def delete_language(code: str):
-    if code in ("tr", "en"):
-        raise fail(400, "default_language", "Default languages cannot be deleted")
+    if code in i18n.SHIPPED:
+        raise fail(400, "default_language", "The app's own languages cannot be deleted")
     f = policy.resolve_in(LANG_DIR, f"{code}.json")
     if f.is_file():
         f.unlink()
     catalog.drop_language(code)
+    if load_settings().get("language") == code:  # it was in use: every window goes on in English
+        save_settings({"language": "en"})
     return {"ok": True}
 
 
@@ -4788,10 +5443,14 @@ def save_language(code: str, body: dict):
 
 
 @app.get("/api/sessions/{sid}/factory")
-async def factory_info(sid: str):
-    """Quick links of the App Factory board: the running site, phpMyAdmin, the newest package, the SQL file."""
+async def factory_info(sid: str, kind: str = "web"):
+    """Quick links of the factory board: the running site, phpMyAdmin, the newest package, the SQL file; for an app the
+    APK, its id and the screenshots."""
     from .agents import factory
-    info = await asyncio.to_thread(factory.info, sid, workspace.session_root(_session(sid)))
+    root = workspace.session_root(_session(sid))
+    if kind == "app":
+        return await asyncio.to_thread(factory.app_info, root)
+    info = await asyncio.to_thread(factory.info, sid, root)
     if info.get("db_login"):  # MySQL: phpMyAdmin opens signed in (written once into the WSL)
         from .tools import wsl
         try:
@@ -4803,15 +5462,34 @@ async def factory_info(sid: str):
     return info
 
 
+async def _run_on_device(sid: str, root: Path, info: dict) -> dict:
+    from .tools.media_tools import mobile_env
+    from .tools.registry import ToolContext
+    if not info["apk"].endswith(".apk"):
+        raise fail(404, "no_apk", "No APK built yet")
+    ctx = ToolContext("device", root, "full", asyncio.Event(), owner=f"{sid}:device", lang=ui_lang(), session_dir=root / ".session")
+    steps = [{"action": "start"}, {"action": "install", "path": info["apk"]}]
+    if info["app_id"]:
+        steps.append({"action": "launch", "package": info["app_id"]})
+    for args in steps:
+        res = await mobile_env(ctx, args, "")
+        if not res.ok:
+            raise fail(500, "start_failed", (res.output or args["action"])[-800:])
+    return {"device": True}
+
+
 @app.post("/api/sessions/{sid}/factory/start")
-async def factory_start(sid: str):
-    """Live preview with no server running (the task's temporary server stopped, or the app restarted): the built app
+async def factory_start(sid: str, kind: str = "web"):
+    """App Factory: the newest APK is installed and opened on the emulator (started when none runs). Web Factory: live
+    preview with no server running (the task's temporary server stopped, or the app restarted): the built app
     is started with its own run command, kept for the session (Processes panel), and its address returned."""
     from .agents import factory
     from .tools.registry import ToolContext
     from .tools.shell_tools import start as start_tool
     session = _session(sid)
     root = workspace.session_root(session)
+    if kind == "app":
+        return await _run_on_device(sid, root, factory.app_info(root))
     info = factory.info(sid, root)
     if info.get("preview"):
         return {"url": info["preview"]}
@@ -5050,6 +5728,10 @@ async def remote_update(body: RemoteConfIn, request: Request):
     from . import remote
     _local_only(request)
     before = remote.conf()
+    want = max(1024, min(65535, body.port or before["port"]))
+    if (body.enabled or (body.port and before["enabled"])) and not (remote.running() and want == before["port"]) \
+            and await asyncio.to_thread(remote.port_taken, want):
+        raise fail(409, "remote_port_busy", f"Port {want} is used by another program; pick another one")
     c = remote.save_conf({k: v for k, v in body.model_dump().items() if v is not None})
     if not c["enabled"]:
         await remote.stop()
@@ -5058,8 +5740,10 @@ async def remote_update(body: RemoteConfIn, request: Request):
     else:
         if c["keep_awake"] != before["keep_awake"]:
             remote.keep_awake(c["keep_awake"])
-        if c["tunnel"] != before["tunnel"]:
-            await (remote.tunnel_start() if c["tunnel"] else remote.tunnel_stop())
+        if not c["tunnel"]:
+            await remote.tunnel_stop()
+        elif body.tunnel and (not before["tunnel"] or remote.S.tunnel is None):  # also "try again" after it ended
+            _bg(remote.tunnel_start())
     return remote.status()
 
 
@@ -5072,7 +5756,8 @@ def remote_code(request: Request):
         raise fail(400, "remote_off", "Turn remote control on first")
     c = remote.new_code()
     st = remote.status()
-    links = ([st["tunnel_url"].rstrip("/") + "/"] if st["tunnel_url"] else []) + st["urls"]
+    far = [st["tunnel_url"].rstrip("/") + "/"] if st["tunnel_url"] else []
+    links = st["urls"] + far if st["tunnel_error"] else far + st["urls"]  # an address that may not open yet comes last
     return {**c, "links": [{"url": f"{u}?pair={c['code']}", "qr": remote.qr_svg(f"{u}?pair={c['code']}")} for u in links]}
 
 
@@ -5176,7 +5861,7 @@ def remote_whoami(request: Request):
 # ---------- events websocket ----------
 @app.websocket("/ws/events")
 async def events_ws(ws: WebSocket):
-    from . import background
+    from . import background, notifier
     if not _origin_ok(ws.headers.get("origin"), ws.headers.get("host"), bool(ws.scope.get("aiiq_remote"))):
         await ws.close(code=4403)
         return
@@ -5219,7 +5904,11 @@ async def events_ws(ws: WebSocket):
             if recv in done:
                 if recv.result().get("type") == "websocket.disconnect":
                     break
-                recv = asyncio.ensure_future(ws.receive())  # a message from a client: nothing to do with it
+                try:  # the page says whether it is in view: then nobody needs a notification
+                    (notifier.LOOKING.add if json.loads(recv.result().get("text") or "{}").get("visible") else notifier.LOOKING.discard)(id(ws))
+                except (ValueError, AttributeError):
+                    pass
+                recv = asyncio.ensure_future(ws.receive())
                 if getter not in done:
                     continue
             if getter not in done:
@@ -5239,6 +5928,7 @@ async def events_ws(ws: WebSocket):
     finally:
         if recv and not recv.done():
             recv.cancel()
+        notifier.LOOKING.discard(id(ws))
         bus.unsubscribe(q)  # disconnect does not stop runs or processes
 
 
@@ -5266,8 +5956,12 @@ def location_answer(request_id: str, body: dict):
 @app.get("/api/browser/status")
 def browser_status():
     """The browser agent window (browser_* tools): is it open, which tabs, how big its saved-sign-in profile is."""
+    from . import mcp_client
+    from .tools import pw_bridge
     from .tools.browser import AGENT
-    return AGENT.status()
+    srv = mcp_client._servers.get(pw_bridge.server_key() or "")
+    # mcp: Playwright MCP is connected and would do the browsing (the built-in window's settings do not reach it)
+    return {**AGENT.status(), "mcp": bool(srv and srv.alive and pw_bridge.engine() != "builtin")}
 
 
 @app.post("/api/browser/close")

@@ -1,4 +1,4 @@
-"""App Factory (eight stages, quick links) and the install.bat setup profiles."""
+"""Web Factory and App Factory (eight stages, quick links) and the install.bat setup profiles."""
 import os
 import sys
 from pathlib import Path
@@ -13,11 +13,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 def test_factory_stages_in_the_active_language():
     items = factory.todos(lambda k, fb: {"ai_factory_qa": "QA ajanı: testler"}.get(k, fb))
-    assert [i["stage"] for i in items] == factory.STAGES
+    assert [i["stage"] for i in items] == factory.STAGES["web"]
     assert items[0]["status"] == "in_progress" and all(i["status"] == "pending" for i in items[1:])
     assert items[5]["content"] == "QA ajanı: testler" and items[7]["content"].startswith("Release agent")
     for word in ("wsl_env action=site", "docs/SECURITY.md", "dist/", "advance=true"):
-        assert word in factory.NOTE
+        assert word in factory.note("web", False)
+    phone = factory.todos(lambda k, fb: fb, "app")
+    assert [i["stage"] for i in phone] == factory.STAGES["app"] and "wsl_env" not in factory.note("app", False)
 
 
 def test_factory_info_finds_package_and_sql(tmp_path):

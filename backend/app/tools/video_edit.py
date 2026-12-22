@@ -1050,9 +1050,11 @@ async def make_music(kind: str, seconds: float, target: Path, seed: int = 0) -> 
 async def _voice(text: str, target: Path, lang: str, cfg: dict) -> dict:
     from . import speech
     # the video's own mix sets the loudness, so the voice gets the "video" finish unless one is given
-    tone = {k: cfg[k] for k in ("pitch", "emotion", "pause", "room", "mood") if cfg.get(k) is not None}
-    return await speech.text_to_speech(text, target, (cfg.get("language") or lang or "tr")[:3],
-                                       str(cfg.get("voice") or ""), str(cfg.get("gender") or ""),
+    # (an empty mood follows Settings > Voices, like a missing one)
+    tone = {k: cfg[k] for k in ("pitch", "emotion", "pause", "room", "mood") if cfg.get(k) not in (None, "")}
+    voice = str(cfg.get("voice") or "").strip()
+    return await speech.text_to_speech(text, target, speech.reading_lang(cfg.get("language"), voice, lang or "tr"),
+                                       voice, str(cfg.get("gender") or ""),
                                        float(cfg["rate"]) if cfg.get("rate") else None,
                                        preset=str(cfg.get("studio") or "video"), speakers=cfg.get("speakers"), **tone)
 
@@ -1209,11 +1211,14 @@ async def render(spec: dict, root: Path, target: Path, lang: str = "tr") -> dict
             else:
                 jobs.append((at, str(vo_cfg["text"]), textdir / "voiceover.mp3", {**voice_cfg, **vo_cfg}))
         subs: list[tuple[float, float, str]] = []
+        swaps: list[dict] = []  # chosen voices another one had to stand in for
         if jobs:
             try:
                 said = await asyncio.gather(*(_voice(t, p, lang, cfg) for _, t, p, cfg in jobs))
             except Exception as e:
                 raise RuntimeError(f"voice-over (text to speech) failed: {str(e)[:200]}") from e
+            for r in said:
+                swaps += [s for s in r.get("swaps") or [] if s not in swaps]
             vvol = float(vo_cfg.get("volume") or 1.0)
             extra["voice"] = [(at, p, vvol) for at, _, p, _ in jobs]
             # each sentence's real place in the video (voice start + its time in the recording)
@@ -1275,7 +1280,7 @@ async def render(spec: dict, root: Path, target: Path, lang: str = "tr") -> dict
             "audio": pl["audio"], "size": target.stat().st_size, "gaps": pl["gaps"], "scenes": pl["scenes"],
             "preview": preview, "music": bool(extra.get("music")), "voice": len(extra.get("voice") or []),
             "subtitles": len(subs) if spec.get("subtitles") else 0,
-            "look": pl["look"], "project": project, "ignored": ignored, "animated": anim_notes,
+            "look": pl["look"], "project": project, "ignored": ignored, "animated": anim_notes, "voice_swaps": swaps,
             "layers": {"logo": sum(1 for c in spec.get("clips") or [] if isinstance(c, dict) and c.get("_logo")),
                        "text": sum(1 for c in spec.get("clips") or [] if isinstance(c, dict) and c.get("type") == "text"),
                        "image": sum(1 for c in spec.get("clips") or [] if isinstance(c, dict) and c.get("type") == "image"

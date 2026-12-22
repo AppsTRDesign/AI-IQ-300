@@ -57,7 +57,8 @@ export default function CatalogView() {
   const fileRef = useRef(null);
   const load = () => api.get(`/api/${kind}`).then(setItems).catch(() => setItems([]));
   const refresh = () => { load(); useStore.getState().loadCatalog(); };
-  useEffect(() => { load(); }, [kind]);
+  const known = useStore((s) => s.catalog); // read again after a change in any window, by the model or an MCP program
+  useEffect(() => { load(); }, [kind, known]);
   const Icon = kind === "skills" ? Sparkles : Bot;
   const prefix = kind === "skills" ? "/" : "@";
   // Search (names, titles, descriptions) and a page at a time: more cards load while scrolling down.

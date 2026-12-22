@@ -8,7 +8,7 @@ the start (on a CPU that was minutes of prefill). llama-server's own endpoints d
     POST /slots/0?action=save    {"filename": "<name>"}   -> <dir>/<name>
     POST /slots/0?action=restore {"filename": "<name>"}
 
-The weights are the GGUF files Ollama already downloaded (manifests + blobs under OLLAMA_MODELS): nothing is
+The weights are the GGUF files any program of this computer already downloaded (localpool.py): nothing is
 downloaded twice. The program itself is data/bin/llama.cpp (backend/llamacpp_setup.py, installer step "llamacpp").
 
 One server, one model at a time. The chat the server holds is set by the orchestrator (CURRENT_CHAT, a context
@@ -24,7 +24,6 @@ import json
 import os
 import socket
 import subprocess
-import sys
 import time
 from pathlib import Path
 
@@ -61,18 +60,17 @@ def kv_dir() -> Path:
     return d
 
 
-# ---------------------------------------------------------------- Ollama's GGUF files
+# ---------------------------------------------------------------- the GGUF files (another folder set by the user)
 def models_root() -> Path:
-    if p := config()["ollama_models"] or os.environ.get("OLLAMA_MODELS"):
-        return Path(p)
-    if sys.platform == "win32":  # the Ollama app keeps OLLAMA_MODELS in the user's environment, not the app's
-        try:
-            import winreg
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
-                return Path(winreg.QueryValueEx(k, "OLLAMA_MODELS")[0])
-        except OSError:
-            pass
-    return Path.home() / ".ollama" / "models"
+    from .local_runtime import models_dir
+    return Path(config()["ollama_models"] or models_dir())
+
+
+def models() -> dict[str, dict]:
+    """{name: {"gguf": Path, "size": bytes}}: the shared pool, and what Ollama itself says (a store found nowhere else)."""
+    from . import localpool
+    out = {e["id"]: {"gguf": e["path"], "size": e["size"], "entry": e} for e in localpool.scan()}
+    return out or ollama_models()
 
 
 def _ollama_url() -> str:
@@ -196,6 +194,13 @@ def command(gguf: Path, ctx: int, port: int) -> list[str]:
     return argv
 
 
+def _tell() -> None:
+    from . import localservers
+    for pid, c in (load_settings().get("providers") or {}).items():
+        if c.get("kind") == "llamacpp":
+            localservers.tell(pid)
+
+
 def _stop_proc() -> None:
     p = S.proc
     S.proc, S.model, S.ctx, S.chat = None, "", 0, None
@@ -206,6 +211,8 @@ def _stop_proc() -> None:
         except subprocess.TimeoutExpired:
             p.kill()
     PID_FILE.unlink(missing_ok=True)
+    if p:
+        _tell()
 
 
 def stop_orphan() -> bool:
@@ -233,12 +240,12 @@ async def _start(model: str, ctx: int) -> None:
     exe = server_exe()
     if not exe:
         raise ProviderError("not_installed", "llama-server is not installed (install.bat or Settings > Providers)")
-    info = ollama_models().get(model)
+    info = (await asyncio.to_thread(models)).get(model)
     if not info:
-        raise ProviderError("unknown_model", f"llama.cpp: {model} has no single GGUF file in {models_root()}")
+        raise ProviderError("unknown_model", f"llama.cpp: no GGUF file of {model} on this computer")
     import psutil
     if psutil.virtual_memory().available < info["size"] * 1.05:
-        await _unload_ollama()  # a model Ollama still holds (keep_alive) would sit next to this one in RAM
+        await _unload_others()  # a model another server still holds (keep_alive) would sit next to this one in RAM
     from . import memguard
     if memguard.active():
         free = psutil.virtual_memory().available
@@ -265,6 +272,8 @@ async def _start(model: str, ctx: int) -> None:
                 raise ProviderError("start_failed", f"llama-server ended (exit {code}); see {LOG}")
             try:
                 if (await c.get(f"{base_url()}/health")).status_code == 200:
+                    memguard._forget_sizes()
+                    _tell()
                     return
             except httpx.HTTPError:
                 pass
@@ -273,19 +282,13 @@ async def _start(model: str, ctx: int) -> None:
     raise ProviderError("start_failed", "llama-server did not become ready in 10 minutes")
 
 
-async def _unload_ollama() -> None:
-    """Idle models Ollama keeps loaded give their RAM back before llama-server reads its weights."""
-    for c in (load_settings().get("providers") or {}).values():
-        if c.get("kind") != "ollama" or not c.get("enabled"):
-            continue
-        url = (c.get("base_url") or "http://127.0.0.1:11434").rstrip("/")
-        try:
-            async with httpx.AsyncClient(timeout=30) as h:
-                for m in (await h.get(f"{url}/api/ps")).json().get("models") or []:
-                    await h.post(f"{url}/api/generate", json={"model": m["name"], "keep_alive": 0})
-            await asyncio.sleep(1.0)
-        except (httpx.HTTPError, ValueError, KeyError):
-            pass
+async def _unload_others() -> None:
+    """Idle models of the other local servers give their RAM back before llama-server reads its weights."""
+    from . import localservers
+    for pid, c in (load_settings().get("providers") or {}).items():
+        if (c.get("enabled") or localservers.STATE.get(pid) == "stopping") and c.get("local") and c.get("kind") != "llamacpp":
+            await localservers.unload(pid, c)
+    await asyncio.sleep(1.0)
 
 
 async def release() -> None:

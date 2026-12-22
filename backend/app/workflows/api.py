@@ -95,6 +95,16 @@ def update(wid: str, body: dict):
     return _out(store.get(wid) or wf)
 
 
+class SwitchIn(BaseModel):
+    on: bool
+
+
+@router.put("/{wid}/enabled")
+def switch(wid: str, body: SwitchIn):
+    """Only the switch: a list or an editor that holds an older copy of the steps never writes them back with it."""
+    return update(wid, {**_need(wid), "enabled": body.on})
+
+
 @router.delete("/{wid}")
 def remove(wid: str):
     if rid := engine.running_for(wid):
@@ -204,7 +214,7 @@ Example (a daily news video; copy this pattern for video requests):
  {"id": "script", "type": "ai", "params": {"json": true, "prompt": "Pick 3 stories from these results. Answer as JSON: {\\"title\\": \\"...\\", \\"items\\": [{\\"caption\\": \\"one sentence\\", \\"image\\": \\"English picture description\\"}], \\"narration\\": \\"the whole voice-over\\"}\\n\\n{{news.output}}"}},
  {"id": "img1", "type": "tool", "params": {"tool": "generate_image", "args": {"prompt": "{{script.json.items.0.image}}", "path": "images/1.png", "width": 1280, "height": 720}}},
  (img2, img3 the same with items.1 / items.2)
- {"id": "voice", "type": "tool", "params": {"tool": "text_to_speech", "args": {"text": "{{script.json.narration}}", "path": "audio/voice.mp3", "language": "tr", "studio": "video"}}},
+ {"id": "voice", "type": "tool", "params": {"tool": "text_to_speech", "args": {"text": "{{script.json.narration}}", "path": "audio/voice.mp3", "language": "%LCODE%", "studio": "video"}}},
  {"id": "video", "type": "tool", "params": {"tool": "edit_video", "args": {"timeline": "{\\"photos\\": [\\"images/1.png\\", \\"images/2.png\\", \\"images/3.png\\"], \\"title\\": \\"{{script.json.title}}\\", \\"captions\\": [\\"{{script.json.items.0.caption}}\\", \\"{{script.json.items.1.caption}}\\", \\"{{script.json.items.2.caption}}\\"], \\"narration\\": \\"audio/voice.mp3\\", \\"music\\": \\"corporate\\", \\"subtitles\\": true, \\"output\\": \\"videos/news-{{trigger.date}}.mp4\\"}"}}, "timeout": 1800},
  {"id": "done", "type": "notify", "params": {"title": "The video is ready", "text": "{{video.file}}"}}],
  "edges": [trigger->news->script->img1->img2->img3->voice->video->done]}
@@ -314,7 +324,7 @@ async def draft(body: DraftIn):
         mid = mid or load_settings().get("active_model") or ""
     if not mid:
         raise HTTPException(400, "No model is set up")
-    prompt = DRAFT_PROMPT.replace("%LANG%", nodes.lang_name(_lang())) \
+    prompt = DRAFT_PROMPT.replace("%LANG%", nodes.lang_name(_lang())).replace("%LCODE%", _lang() or "en") \
         .replace("%TOOLS%", _tool_lines()).replace("%TEXT%", text[:4000])
     problems: list[str] = []
     messages = [{"role": "system", "content": "You design automation workflows. Answer with JSON only."},

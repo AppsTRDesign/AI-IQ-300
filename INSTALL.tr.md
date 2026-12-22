@@ -143,12 +143,12 @@ Zip ile aşağıdaki betikler aynı işi yapar:
 
 1. **Hoş geldiniz:** kurulum klasörü, boş disk, NVIDIA GPU ve internet bağlantısı.
 2. **Gerekli araçlar:** Python 3.12, Git, GitHub CLI ve Node.js + npm; bilgisayarda olanlar atlanıyor, eksikler kuruluyor (Windows'ta winget, macOS'te Homebrew, Linux'ta apt / dnf / pacman / zypper).
-3. **Özellikler:** hazır bir seçim (Sohbet, Geliştirici, İçerik üretici, Hepsi) ya da kendi seçiminiz, gruplu: **Medya** (ffmpeg), **Yerel sunucular ve arama** (PHPStan kod denetimiyle PHP, WSL2'de PHP / MySQL test sunucusu, SearXNG arama motoru, Docker Desktop), **Mobil geliştirme** (Android SDK + JDK 21 + Gradle ve kod denetimi için Kotlin derleyicisi, emülatör, Maestro, Flutter SDK, JDK'nın sisteme tanıtılması), **Sesler** (yerel sesler ve her Türkçe ses paketi) ve **Araçlar ve ajanlar** (llama.cpp, Windows'ta MCP internet adresi için ngrok, kodlama ajanları). Her biri ne işe yaradığını, indirme boyutunu ve kurulu olup olmadığını gösteriyor.
+3. **Özellikler:** hazır bir seçim (Sohbet, Geliştirici, İçerik üretici, Hepsi) ya da kendi seçiminiz, gruplu: **Medya** (ffmpeg), **Yerel sunucular ve arama** (PHPStan kod denetimiyle PHP, WSL2'de PHP / MySQL test sunucusu, SearXNG arama motoru, Docker Desktop), **Mobil geliştirme** (Android SDK + JDK 21 + Gradle ve kod denetimi için Kotlin derleyicisi, emülatör, Maestro, Flutter SDK, JDK'nın sisteme tanıtılması), **Sesler** (yerel sesler ve her Türkçe ses paketi) ve **Araçlar ve ajanlar** (llama.cpp, LM Studio, deneysel Colibri motoru, Windows'ta MCP internet adresi için ngrok, kodlama ajanları). Her biri ne işe yaradığını, indirme boyutunu ve kurulu olup olmadığını gösteriyor.
 4. **Özet:** toplam indirme, gereken disk, tahmini süre; disk yetmezse ya da bir modül yönetici izni isterse uyarı.
 5. **Kurulum:** bilgisayarın gerçekten aldığı baytlara göre indirilen / toplam, hız ve kalan süre, her adımın kendi çubuğu ve ayrıntı günlüğü.
 6. **Bitti:** neyin çalıştığı, neyin uyarı verdiği, ilk adımlar ve AI IQ 300'ü başlatan düğme.
 
-Kurulum yarıda kalırsa (bağlantı, yeniden başlatma) sihirbazı yeniden açın: biten adımlar tekrarlanmaz. Atladıklarınızı sonradan aynı sihirbazı açan **Ayarlar > Modüller**'den ekleyebilirsiniz; orada kurulu bir modülün işaretini kaldırırsanız kaldırılır (çekirdek ve veritabanlarınızı tutan WSL Ubuntu orada hiç kaldırılmaz); modülü eksik bir özellik kapalı kalır ve kurmayı önerir. Konsol kurulumu da duruyor: `AIIQ_CONSOLE=1`, ya da soru sormadan `AIIQ_PROFILE=chat|developer|creator|ultimate` veya `AIIQ_MODULES="developer,-wsl,mobile,tts.seda"` ile (`AIIQ_WSL`, `AIIQ_MOBILE`, `AIIQ_SEARXNG`, `AIIQ_TTS` hâlâ çalışıyor); masaüstü olmayan bir Linux sunucusu da onu kullanıyor.
+Kurulum yarıda kalırsa (bağlantı, yeniden başlatma) sihirbazı yeniden açın: biten adımlar tekrarlanmaz. Atladıklarınızı sonradan aynı sihirbazı açan **Ayarlar > Modüller**'den ekleyebilirsiniz; kurulu parçaların güncellemeleri de orada görünür ve kurulur. Orada kurulu bir modülün işaretini kaldırırsanız kaldırılır (çekirdek ve veritabanlarınızı tutan WSL Ubuntu orada hiç kaldırılmaz); modülü eksik bir özellik kapalı kalır ve kurmayı önerir. Konsol kurulumu da duruyor: `AIIQ_CONSOLE=1`, ya da soru sormadan `AIIQ_PROFILE=chat|developer|creator|ultimate` veya `AIIQ_MODULES="developer,-wsl,mobile,tts.seda"` ile (`AIIQ_WSL`, `AIIQ_MOBILE`, `AIIQ_SEARXNG`, `AIIQ_TTS` hâlâ çalışıyor); masaüstü olmayan bir Linux sunucusu da onu kullanıyor.
 
 ### Windows
 
@@ -181,7 +181,7 @@ sudo .venv/bin/python -m playwright install-deps
 
 Sunucu yanıt verir vermez tarayıcıda `http://127.0.0.1:8300` açılır (farklı port: `run.bat 9000` / `./run.sh 9000`). İlk açılışta arayüz sistem dilinizde başlar: Türkçe, İngilizce, Almanca, Fransızca, Portekizce, Arapça (bütün düzen sağdan sola), Japonca ve Çince hazır gelir; başka bir dil İngilizce başlar ve Ayarlar > Diller'den eklenebilir.
 
-**İlk model:** Ollama kuruluysa bir model indirin:
+**İlk model:** Ollama'yı **Ayarlar > Sağlayıcılar**'da açın (uygulama başlatır) ve bir model indirin; LM Studio, llama.cpp ve Colibri de çalıştırabildikleri aynı dosyayı listeler:
 
 ```bash
 ollama pull qwen3-coder:30b

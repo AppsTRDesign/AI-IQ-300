@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Factory, Film, Palette, Volume2, FileAudio, Image as ImageIcon, Clapperboard,
+import { Factory, Smartphone, Film, Palette, Volume2, FileAudio, Image as ImageIcon, Clapperboard,
   ArrowUp, Bot, Camera, Check, ChevronDown, Chrome, Cpu, Cloud, FileSpreadsheet, FileText, FileType2, FolderGit2, FolderUp, ListTodo, Loader2, Mic,
   Paperclip, PenTool, Plus, Presentation, RefreshCw, Search, Settings2, Shield, ShieldCheck, ShieldAlert, SlidersHorizontal, Sparkles, Square, Target, Gauge, AudioLines,
   MessageSquareQuote, Pencil, Trash2, X, Brain, LayoutTemplate, Plug, Users, Terminal,
@@ -12,6 +12,7 @@ import { draftKey, getDraft, moveDraft, restoreImages, saveDraft } from "../lib/
 import { ImagePicker, McpToolPicker, MODES, ModeChips, TemplateGallery, chipsFromText, flagChips, modeChips, modeInstruction } from "./ComposerModes";
 import { McpArgFields, argsFromVals, valsFromArgs } from "./McpArgs";
 import { Button, FileChip, MenuItem, MenuSep, Modal, Popover, useOutside } from "./ui";
+import { PlaceButton } from "./PlacePicker";
 import RichInput from "./RichInput";
 import CatalogPicker from "./CatalogPicker";
 import ContextPanel from "./ContextPanel";
@@ -79,8 +80,8 @@ const EffortMenu = memo(function EffortMenu() {
   return (
     <div className="relative">
       <button onClick={() => setOpen(!open)} title={t("effort")}
-        className={`flex h-8 shrink-0 items-center gap-1 rounded-full px-1.5 text-[12.5px] hover:bg-hover @2xl:px-2 ${open ? "bg-hover text-fg" : cur ? "text-accent" : "text-muted"}`}>
-        <Gauge size={14} /><span className="hidden @2xl:inline">{t(cur ? `effort_${cur}` : "effort_auto")}</span><ChevronDown size={12} className="hidden @2xl:block" />
+        className={`flex h-8 shrink-0 items-center gap-1 rounded-full px-1.5 text-[12.5px] hover:bg-hover @3xl:px-2 ${open ? "bg-hover text-fg" : cur ? "text-accent" : "text-muted"}`}>
+        <Gauge size={14} /><span className="hidden @3xl:inline">{t(cur ? `effort_${cur}` : "effort_auto")}</span><ChevronDown size={12} className="hidden @3xl:block" />
       </button>
       {open && (
         <Popover onClose={() => setOpen(false)} className="bottom-full end-0 mb-2 w-[290px]">
@@ -104,19 +105,19 @@ const ThinkToggle = memo(function ThinkToggle() {
   const caps = useStore((s) => s.modelCaps(model));
   const prof = useStore((s) => s.settings?.model_profiles?.[model]) || {};
   if (!model || !(caps?.can_think ?? caps?.thinking)) return null;
-  const on = prof.thinking !== "off";
+  const on = prof.thinking !== "off" && !(prof.effort === "off" && prof.thinking !== "on");
   const flip = async () => {
     const st = useStore.getState();
     try {
-      await api.put("/api/models/profile", { vision: "auto", streaming: "auto", tools: "auto", ...prof, model, thinking: on ? "off" : "on" });
+      await api.put("/api/models/profile", { vision: "auto", streaming: "auto", tools: "auto", ...prof, ...(prof.effort === "off" ? { effort: null } : {}), model, thinking: on ? "off" : "on" });
       await st.refreshSettings();
       st.loadProviderModels(model.split(":")[0]);
     } catch (e) { st.notify(t("profile_save_failed"), "error", e.message); }
   };
   return (
     <button onClick={flip} title={t(on ? "think_on_hint" : "think_off_hint")}
-      className={`flex h-8 shrink-0 items-center gap-1 rounded-full px-1.5 text-[12.5px] hover:bg-hover @2xl:px-2 ${on ? "text-accent" : "text-muted"}`}>
-      <Brain size={14} /><span className="hidden @2xl:inline">{t(on ? "think_on" : "think_off")}</span>
+      className={`flex h-8 shrink-0 items-center gap-1 rounded-full px-1.5 text-[12.5px] hover:bg-hover @3xl:px-2 ${on ? "text-accent" : "text-muted"}`}>
+      <Brain size={14} /><span className="hidden @3xl:inline">{t(on ? "think_on" : "think_off")}</span>
     </button>
   );
 });
@@ -173,7 +174,8 @@ const ModelPicker = memo(function ModelPicker() {
       .sort((a, b) => b.local - a.local);
   }, [models, q]);
   const pidOf = model.split(":")[0];
-  const short = model.split(":").slice(1).join(":") || model || t("select_model");
+  const off = useStore((s) => s.modelsKnown && !!pidOf && !s.models[pidOf]); // its provider or program was switched off
+  const short = off ? t("select_model") : model.split(":").slice(1).join(":") || model || t("select_model");
   const switching = status?.state === "switching" && status.model === model;
   const refresh = async () => {
     if (loading) return;
@@ -182,15 +184,17 @@ const ModelPicker = memo(function ModelPicker() {
   };
   // The window actually used: the saved override, the live value of the active model, or the model maximum.
   // Local models without a saved size run with the model file's num_ctx, else the backend default (router.LOCAL_DEFAULT_CTX).
-  const currentOf = (id, m, local) => overrides[id] || (ctx?.model === id ? ctx.current : null)
+  // The live value first: with little free memory a model is loaded with a smaller window than the one chosen.
+  const currentOf = (id, m, local) => (ctx?.model === id ? ctx.current : null) || overrides[id]
     || (local ? Math.min(m.default_ctx || 32768, m.context || Infinity) : m.context);
 
   return (
-    <div className="relative min-w-0 max-w-[150px] shrink @lg:max-w-[240px]">
-      <button onClick={() => setOpen(!open)} className={`flex h-8 max-w-full items-center gap-1 rounded-full px-2 text-[13px] hover:bg-hover @lg:px-2.5 ${open ? "bg-hover text-fg" : "text-muted"}`}>
+    <div className="relative min-w-[92px] max-w-[150px] shrink @lg:max-w-[240px]">
+      {/* the model's own name first: in a narrow bar "nvidia:nvi..." did not say which model runs */}
+      <button onClick={() => setOpen(!open)} title={model || ""} className={`flex h-8 max-w-full items-center gap-1 rounded-full px-2 text-[13px] hover:bg-hover @lg:px-2.5 ${open ? "bg-hover text-fg" : "text-muted"}`}>
         {switching ? <Loader2 size={13} className="shrink-0 animate-spin text-accent" /> : null}
-        <span className="truncate">{model && pidOf && <span className="text-subtle">{prefixOf(pidOf)}:</span>}{short}</span>
-        {ctx?.model === model && ctx.current && <span className="hidden shrink-0 font-mono text-[10.5px] text-subtle @xl:inline">{formatTokens(ctx.current)}</span>}
+        <span className="truncate">{model && pidOf && !off && <span className="hidden text-subtle @3xl:inline">{prefixOf(pidOf)}:</span>}{String(short || "").split("/").pop()}</span>
+        {ctx?.model === model && ctx.current && !off && <span className="hidden shrink-0 font-mono text-[10.5px] text-subtle @3xl:inline">{formatTokens(ctx.current)}</span>}
         <ChevronDown size={13} className={`shrink-0 transition ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
@@ -318,7 +322,7 @@ export default function Composer() {
   const [teamPick, setTeamPick] = useState(false);
   const multiOn = useStore((s) => !!s.settings?.multi_model?.enabled);
   useEffect(() => { if (!multiOn) setTeamMode(null); }, [multiOn]); // the pool was switched off: no team on the next message
-  const [factoryMode, setFactoryMode] = useState(false); // App Factory: eight stages, design to package
+  const [factoryMode, setFactoryMode] = useState(""); // "web" | "app" factory: eight stages, design to package
   const [drawing, setDrawing] = useState(false);
   const folderInput = useRef(null);
   const [listening, setListening] = useState(false);
@@ -330,6 +334,14 @@ export default function Composer() {
   const st = useStore.getState();
   const names = useMemo(() => ({ "@": new Set(catalog.agents.map((x) => x.name)), "/": new Set(catalog.skills.map((x) => x.name)) }), [catalog]);
   // Callers that used to set the textarea value: plain text into the editor (function form keeps working).
+  // A local model reads the prompt's fixed part while the user is still writing (backend llm/warm.py): asked once when
+  // an empty box gets its first character. The server answers at once and does nothing when it is already read.
+  const typing = !!text.trim();
+  useEffect(() => {
+    const s = useStore.getState();
+    const m = s.currentModel?.() || s.prefs.model || s.settings?.active_model || "";
+    if (typing && !running && m && s.models[m.split(":")[0]]?.local) api.post("/api/models/warm", { model: m, session: sessionId || "" }).catch(() => {});
+  }, [typing]); // eslint-disable-line react-hooks/exhaustive-deps
   const setText = (v) => {
     const next = typeof v === "function" ? v(ta.current?.getMarkdown() || "") : v;
     if (!next) ta.current?.clear(); else ta.current?.setText(next);
@@ -426,6 +438,10 @@ export default function Composer() {
     ta.current?.focus();
   };
   const clearMode = () => { setMode(null); setTpl(null); setImage(""); setGallery(false); };
+  const mcpIds = useStore((s) => s.mcpIds);
+  useEffect(() => { // the chosen tool's server was deleted: nothing left to call
+    if (mode?.id === "mcp" && mode.tool && mcpIds && !mcpIds.includes(mode.tool.split("/")[0])) clearMode();
+  }, [mcpIds]);
   const pickTemplate = (tp) => {
     setTpl(tp); setGallery(false);
     if (!ta.current?.getMarkdown()?.trim()) ta.current?.setText(t("tpl_use_text"));
@@ -446,7 +462,7 @@ export default function Composer() {
       chips: [...modeChips(t, mode, tpl, image, prefix), ...flagChips(t, { teamMode, factoryMode, goalMode, planMode }, agentName)] });
     if (override == null) ta.current?.clear();
     clearMode();
-    setFactoryMode(false);
+    setFactoryMode("");
   };
   const insert = (name, sig = mention?.trigger) => {
     if (sig === "#") { ta.current?.dropTrigger(); setPicker(null); pickMcp(name); return; } // the tool chip + its fields
@@ -497,13 +513,14 @@ export default function Composer() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) return st.notify(t("mic_unsupported"), "error");
     const r = new SR();
-    r.lang = lang === "tr" ? "tr-TR" : lang;
+    r.lang = speech.speechLocale(lang);
     r.onresult = (e) => ta.current?.insertText((ta.current?.getMarkdown() ? " " : "") + e.results[0][0].transcript);
     r.onend = () => setListening(false);
     setListening(true);
     r.start();
   };
   const prefix = (p) => { setText((x) => p + x); setMenu(false); };
+  const hasMessages = useStore((s) => s.messages.length > 0); // the empty chat has the same button in the middle of the page
   const plusRef = useRef(null);
   const menuRef = useRef(null);
   useOutside(menuRef, () => setMenu(false), menu, () => plusRef.current);
@@ -527,7 +544,7 @@ export default function Composer() {
       if (running) return s.notify(t("voice_busy"), "warn");
       setText("");
       s.send(full, { planMode, goalMode, factoryMode, teamMode });
-      setFactoryMode(false);
+      setFactoryMode("");
       return done("voice_cmd_send");
     }
     if (cmd === "stop") { if (running) { s.cancelRun(); done("voice_cmd_stop"); } return; }
@@ -592,7 +609,8 @@ export default function Composer() {
             <MenuItem icon={Bot} color="bg-violet-500/15 text-violet-500" label={t("agents")} desc={t("agents_pick_desc")} shortcut="@" onClick={() => { setMenu(false); setPicker("@"); }} />
             <MenuItem icon={Chrome} color="bg-green-500/15 text-green-600" label={t("add_chrome")} desc={t("add_chrome_desc")} onClick={() => prefix("@tester ")} />
             <MenuItem icon={FolderGit2} color="bg-indigo-500/15 text-indigo-500" label={t("work_in_project")} onClick={() => { useStore.setState({ dialog: { type: "project" } }); setMenu(false); }} />
-            <MenuItem icon={Factory} color="bg-emerald-500/15 text-emerald-600" label={t("factory")} desc={t("factory_desc")} onClick={() => { setFactoryMode(!factoryMode); setMenu(false); ta.current?.focus(); }} right={factoryMode && <Check size={14} className="mt-0.5 text-accent" />} />
+            <MenuItem icon={Factory} color="bg-emerald-500/15 text-emerald-600" label={t("factory")} desc={t("factory_desc")} onClick={() => { setFactoryMode(factoryMode === "web" ? "" : "web"); setMenu(false); ta.current?.focus(); }} right={factoryMode === "web" && <Check size={14} className="mt-0.5 text-accent" />} />
+            <MenuItem icon={Smartphone} color="bg-blue-500/15 text-blue-600" label={t("app_factory")} desc={t("app_factory_desc")} onClick={() => { setFactoryMode(factoryMode === "app" ? "" : "app"); setMenu(false); ta.current?.focus(); }} right={factoryMode === "app" && <Check size={14} className="mt-0.5 text-accent" />} />
             {/* Multi-agent mode works on the multi-model pool: with the pool off the item explains that and opens its settings */}
             <MenuItem icon={Users} color="bg-orange-500/15 text-orange-500" label={t("team_mode")} desc={t(multiOn ? "team_mode_desc" : "team_mode_off")}
               onClick={() => { setMenu(false); if (multiOn) setTeamPick(true); else { useStore.getState().setView("settings"); useStore.setState({ settingsTab: "multi" }); } }}
@@ -685,9 +703,10 @@ export default function Composer() {
               onSend={(f) => st.addAttachments([f], editing)} />
           )}
           <PermissionMenu />
+          {hasMessages && <PlaceButton />}
           {planMode && <button onClick={() => setPlanMode(false)} className="flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-medium text-accent"><ListTodo size={12} />{t("plan_mode")} ✕</button>}
-          {factoryMode && <button onClick={() => setFactoryMode(false)} title={t("factory_desc")} className="flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300"><Factory size={12} /><span className="hidden @md:inline">{t("factory")}</span> ✕</button>}
-          {teamMode && <button onClick={() => setTeamMode(null)} title={teamMode.members.join(", ")} className="flex shrink-0 items-center gap-1 rounded-full bg-orange-500/12 px-2.5 py-0.5 text-xs font-medium text-orange-700 dark:text-orange-300"><Users size={12} /><span className="hidden @md:inline">{t("team_mode")}</span>{teamMode.members.length > 0 && <span>· {teamMode.members.length}</span>} ✕</button>}
+          {factoryMode && <button onClick={() => setFactoryMode("")} title={t(factoryMode === "app" ? "app_factory_desc" : "factory_desc")} className={`flex min-w-[46px] shrink-[4] items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${factoryMode === "app" ? "bg-blue-500/12 text-blue-700 dark:text-blue-300" : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"}`}>{factoryMode === "app" ? <Smartphone size={12} className="shrink-0" /> : <Factory size={12} className="shrink-0" />}<span className="hidden truncate @md:inline">{t(factoryMode === "app" ? "app_factory" : "factory")}</span><span className="shrink-0">✕</span></button>}
+          {teamMode && <button onClick={() => setTeamMode(null)} title={teamMode.members.join(", ")} className="flex min-w-[46px] shrink-[4] items-center gap-1 rounded-full bg-orange-500/12 px-2.5 py-0.5 text-xs font-medium text-orange-700 dark:text-orange-300"><Users size={12} className="shrink-0" /><span className="hidden truncate @md:inline">{t("team_mode")}</span>{teamMode.members.length > 0 && <span className="shrink-0">· {teamMode.members.length}</span>}<span className="shrink-0">✕</span></button>}
           {teamPick && <TeamPicker value={teamMode} onClose={() => setTeamPick(false)} onPick={(v) => { setTeamMode(v); setTeamPick(false); ta.current?.focus(); }} />}
           {goalMode && <button onClick={() => setGoalMode(false)} className="flex items-center gap-1 rounded-full bg-violet-500/12 px-2.5 py-0.5 text-xs font-medium text-violet-600 dark:text-violet-300"><Target size={12} />{t("goal")} ✕</button>}
           <div className="flex-1" />
@@ -756,7 +775,7 @@ function TeamPicker({ value, onClose, onPick }) {
   const cliAgents = useStore((x) => x.cliAgents);
   const leadCli = cliAgents.find((c) => c.pid && lead.startsWith(c.pid + ":"));
   const pool = (mm.pool || []).map((e) => (typeof e === "string" ? { model: e, tags: [] } : e))
-    .filter((e) => e.model && e.model !== lead)
+    .filter((e) => e.model && e.model !== lead && settings?.providers?.[e.model.split(":")[0]]?.enabled !== false)
     .map((e) => ({ id: e.model, label: e.model.split(":").slice(1).join(":") || e.model, provider: e.model.split(":")[0], tags: e.tags || [] }));
   const agents = cliAgents.filter((c) => ext[c.id]?.enabled && c.id !== leadCli?.id)
     .map(({ id, name }) => ({ id, label: name, provider: ext[id]?.model || t("ext_program_default"), tags: [] }));

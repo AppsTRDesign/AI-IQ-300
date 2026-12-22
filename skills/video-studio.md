@@ -40,14 +40,13 @@ result says (length, scenes, layers, texts, voice, music); the user also sees th
  "subtitle": "Her gün taze", "captions": ["", "Dostlarla bir mola", "Latte 85 TL"],
  "narration": ["Şehrin en sıcak köşesine hoş geldiniz.", "", "Sizi bekliyoruz."],
  "duration": 12, "music": "ambient", "look": "warm", "aspect": "16:9",
- "voice": {"voice": "tr-TR-EmelNeural", "rate": 1.0},
  "logo": {"src": "images/logo.png", "position": "top_right", "size": 0.14},
  "output": "videos/tanitim.mp4"}
 ```
 - "animated, with sound, professional" = this form: motion, transitions, fades, music ducking are automatic.
 - music: "ambient" | "upbeat" | "calm" (generated) or an audio file; look: warm | cinematic | vivid | bw | vintage | cool.
-- voice: Microsoft neural voices (free), e.g. tr-TR-EmelNeural, tr-TR-AhmetNeural, en-US-JennyNeural,
-  en-US-GuyNeural, de-DE-KatjaNeural; narration lines are read at the start of each scene.
+- narration lines are read at the start of each scene in the user's own default voice (Settings > Voices). "voice" is
+  only for a request about the voice: {"gender": female|male, "language": "de", "rate", "mood"}, or an exact voice id.
 
 ## 4. Full control (exact cuts, styled and placed text, layers)
 - scenes: [{"src", "dur", "in" (video start), "motion": zoom_in|zoom_out|pan_left|pan_right|pan_up|pan_down|none,
@@ -61,7 +60,7 @@ result says (length, scenes, layers, texts, voice, music); the user also sees th
   text {"type": "text", "text", "start", "dur", ...same style fields}; image / logo / sticker {"type": "image",
   "src", "start", "dur", "x", "y", "scale" (share of the frame width), "opacity"}; picture-in-picture
   {"type": "video", "src", "in", "dur", "scale", "x", "y"}; sound effect {"type": "audio", "src", "start", "volume"}.
-- "voiceover": {"text"} or {"src": an .mp3}; "voice": {"voice": "piper:tr_TR-fettah-medium" (empty = the user's
+- "voiceover": {"text"} or {"src": an .mp3}; "voice": {"voice": <id> (left out = the user's
   default; or "gender": female|male), "rate", "pitch", "emotion"}; music is ducked under the voice by itself.
 - "subtitles": true (or {"size", "color", "position": bottom|top}) burns the voice-over in and writes a .srt.
 - "animate": true (whole video or one scene) turns photos into moving AI clips (~1 min per photo, cached).

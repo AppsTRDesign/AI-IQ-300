@@ -6,12 +6,13 @@
 A full-scale software development and command center: autonomous, multi-agent, working with local and cloud LLMs.
 
 ## Current State
-- **Date:** 2026-12-21
-- **Current version:** v1.5.6 (2026-12-21, `VERSION` and frontend package files).
+- **Date:** 2026-12-22
+- **Current version:** v1.6.0 (2026-12-22, `VERSION` and frontend package files).
 - **`eval/`:** the benchmark and test harness stays on the developer's computer only: it is never committed or shipped (2026-12-16). What it found is summarised in the version sections below.
 - **Active task:** none open. Every run-dependent benchmark finding is closed; F13 (whether two NVIDIA keys share one quota) can only be checked in the account. The 429 wait from the server (N2) is in place but not yet run live.
-- **Last release:** v1.5.6 (2026-12-21): models no longer forget their own code. A code check after every write in five languages (Python, JavaScript / TypeScript, PHP, Java, Kotlin), an exact map of the project in every message, PHPStan, the Kotlin compiler and Flutter in the setup wizard. Files renewed on 21 December: the wizard shows the real download and speed, the time left in one place; VS Code Insiders shows only when it is installed.
+- **Last release:** v1.6.0 (2026-12-22): a memory per chat and per project, a choice of where commands run, the model decides instead of word patterns, model behaviour read from the model's own template, fewer tokens, faster local models, local programs run from the app, App Factory for mobile only, updates of installed parts, Settings and Voices redesigned.
 - **Recent releases:**
+  - v1.6.0 (2026-12-22): a memory that stays, commands on any machine, faster models
   - v1.5.6 (2026-12-21): models no longer forget their own code
   - v1.5.5 (2026-12-20): the live card is the same in every view
   - v1.5.4 (2026-12-20): live card, files in the chat, folders per conversation, background
@@ -45,6 +46,20 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - toggle popovers, a drawing pad, folder upload and goal mode
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
+
+## v1.6.0 (2026-12-22): a memory that stays, commands on any machine, faster models
+
+- **Memory:** one folder of `.md` notes per chat and per project with an index (`MEMORY.md`), written by a small call when a task ends (`agents/memory_keeper.py`); an exchange no model could be asked about is retried after 90 s, 7 min and 25 min. Import of other agents' files with a preview and hidden keys. Proven on an eight-message project with five compressions, two model changes and a restart: all five decisions were named without opening a file.
+- **Where commands run** (`backend/app/places.py`): this computer, WSL, SSH, Codespaces, Dev Tunnel, remote Windows (PowerShell). Files are synced both ways, ports forwarded to `localhost`, one connection kept open (4.9 to 1.1 s per command), passwords never stored.
+- **The model decides:** the word patterns over the user's text are gone; what remains and why is in [docs/MODEL_KARAR_SISTEMI.md](docs/MODEL_KARAR_SISTEMI.md).
+- **Model facts** (`llm/template_facts.py`): the chat template is rendered with probe chats in jinja2's sandbox; call form, thinking switch, levels and sampling are read from the result. Local: the model's own file. Open cloud model: the publisher's repository on Hugging Face, kept in `data/model_facts.json` for 45 days. `llm/families.py` holds closed models and measured behaviour. A parameter refused by name is left out for that model.
+- **Tokens:** `agents/context_delta.py` sends only what changed in the context blocks; test output is condensed; the tool list only grows within a chat; history slides in steps, so the cached share rose from 33% to 84% in a chat of 30 tasks.
+- **Local speed:** `llm/warm.py` reads the prompt ahead when a model is chosen or typing starts; the local system prompt is about 1,640 tokens; thinking is limited per step.
+- **Local programs:** `llm/localservers.py` starts, stops and restarts Ollama, LM Studio, llama.cpp and Colibri; `llm/localpool.py` links one model file into each program's folder (hard links, no copies); `llm/local_runtime.py` frees RAM on a switch. On an RX 580, LM Studio's Vulkan engine writes nonsense, so its CPU engine is used there.
+- **Factories:** `agents/factory.py` has two kinds. Mobile: plan, design, features, data, build, device test, review, release. Web: the earlier eight stages.
+- **Updates** (`backend/app/updates.py`): one row per updatable part, tied to its module; related parts move together (JDK, Gradle, Android level); the automatic check runs once a day.
+- **Live switches and notifications:** every change is announced over the WebSocket and followed in all windows; the page sends no notification of its own, only the channels switched on in Settings > Notifications do.
+- **Findings, all measured:** [docs/BULGULAR_2026-12-21.md](docs/BULGULAR_2026-12-21.md), [docs/BULGULAR_2026-12-22.md](docs/BULGULAR_2026-12-22.md), [docs/BULGULAR_2026-12-22b.md](docs/BULGULAR_2026-12-22b.md), [docs/BULGULAR_2026-12-22c_AYARLAR.md](docs/BULGULAR_2026-12-22c_AYARLAR.md). Partly verified: the Dev Tunnel line on a separate computer and the first password sign-in to a real Windows SSH server.
 
 ## v1.5.6 (2026-12-21): models no longer forget their own code
 
@@ -102,7 +117,7 @@ A full-scale software development and command center: autonomous, multi-agent, w
 - **Panel:** `McpServerPanel.jsx` (status header with stats, sub-tabs Overview / Programs / Tools / Activity, connection test over `/mcp`, masked snippets with real-token copy) in `McpPane` view `server`; `mcps_*` keys in all eight `languages/*.json`.
 - **Per-request metrics:** `external_main._Turn` keeps one row per model request (`request`, `answered`, `fit`, `req_tps`); Codex rows come from `CodexAgent.requests()` (rollout `token_usage_record`s, polled by `watch_meter`), Claude Code's from `message_start`/`message_delta`, Antigravity's from `agent_response` usage (`split=False`, first-event wait as `read_hint`). Speed events carry `hold` (45 s) for `SpeedMeter`; Read / 1K falls back to the first event's wait over the first request's new tokens. `modelstats` drops subscription-agent speeds above `CLI_TPS_MAX` (400).
 - **Team:** `_external_member` passes `_progress` and `_team` to `external_agent`; Claude Code and Antigravity sub-agents use `stream-json` and `sub_line` returns one `tool:` line per call (`base._brief`); Codex counts unknown item kinds. `_close_tasks`, a no-tool final report at `MAX_TURNS` (now 24, card `limit`), narrower `DEPENDS`. The external turn closes running steps before `done`. Claude sub-agents get `WebSearch,WebFetch`.
-- **Composer:** `flagChips` adds Multi-agent / App Factory / Goal / Plan mode chips to the sent message (`SentChips` kind `flag`); messages keep up to ten chips.
+- **Composer:** `flagChips` adds Multi-agent / Web Factory / App Factory / Goal / Plan mode chips to the sent message (`SentChips` kind `flag`); messages keep up to ten chips.
 
 ## v1.4.9 (2026-12-17): every model knows the team, a clearer Multi-agent window
 

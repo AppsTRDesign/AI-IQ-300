@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 from app.agents import tooling
-from app.agents.checks import plan_steps
 from app.agents.continuity import without_todo_line
 from app.agents.runstate import Run
 from app.tools import shell_tools
@@ -43,7 +42,6 @@ def test_an_unclosed_todo_never_takes_the_next_call_as_items(monkeypatch, tmp_pa
     # a list made only of a tag and a command is no plan at all
     junk = '<tool name="run" shell="powershell">\n& "C:\\sdk\\emulator.exe" -avd x'
     assert not asyncio.run(TOOLS["todo"].fn(_ctx(tmp_path), {}, junk)).ok
-    assert plan_steps('1. <tool name="run">\n2. & "C:\\a\\b.exe" x\n3. $x = 1') == []
 
 
 def test_native_call_with_empty_fields_keeps_the_new_list(monkeypatch, tmp_path):

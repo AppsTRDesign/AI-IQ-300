@@ -143,12 +143,12 @@ With the zip, the scripts below do the same:
 
 1. **Welcome:** the install folder, free disk, NVIDIA GPU and internet connection.
 2. **Required tools:** Python 3.12, Git, GitHub CLI and Node.js + npm; the ones already here are skipped, the rest are installed (winget on Windows, Homebrew on macOS, apt / dnf / pacman / zypper on Linux).
-3. **Features:** a preset (Chat, Developer, Creator, Everything) or your own choice, grouped: **Media** (ffmpeg), **Local servers and search** (PHP with the PHPStan code check, the PHP / MySQL test server in WSL2, the SearXNG search engine, Docker Desktop), **Mobile development** (Android SDK + JDK 21 + Gradle with the Kotlin compiler for the code check, emulator, Maestro, Flutter SDK, the JDK registered with the system), **Voices** (local voices and each Turkish voice pack) and **Tools and agents** (llama.cpp, ngrok for the MCP internet address on Windows, the coding agents). Each one says what it is for, its download size and whether it is already installed.
+3. **Features:** a preset (Chat, Developer, Creator, Everything) or your own choice, grouped: **Media** (ffmpeg), **Local servers and search** (PHP with the PHPStan code check, the PHP / MySQL test server in WSL2, the SearXNG search engine, Docker Desktop), **Mobile development** (Android SDK + JDK 21 + Gradle with the Kotlin compiler for the code check, emulator, Maestro, Flutter SDK, the JDK registered with the system), **Voices** (local voices and each Turkish voice pack) and **Tools and agents** (llama.cpp, LM Studio, the experimental Colibri engine, ngrok for the MCP internet address on Windows, the coding agents). Each one says what it is for, its download size and whether it is already installed.
 4. **Summary:** total download, disk needed, estimated time; a warning when the disk is too small or a module needs admin rights.
 5. **Install:** downloaded / total, speed and time left from the bytes the computer really receives, each step with its own bar, and the details log.
 6. **Finish:** what worked, what gave a warning, first steps and a button that starts AI IQ 300.
 
-If setup stops (connection, restart), open the wizard again: finished steps are not repeated. Anything you skip can be added later in **Settings > Modules**, which opens the same wizard; untick an installed module there to remove it (the core and the WSL Ubuntu with your databases are never removed there); a feature whose module is missing stays off and offers to install it. The console setup is still there: `AIIQ_CONSOLE=1`, or unattended with `AIIQ_PROFILE=chat|developer|creator|ultimate` or `AIIQ_MODULES="developer,-wsl,mobile,tts.seda"` (`AIIQ_WSL`, `AIIQ_MOBILE`, `AIIQ_SEARXNG`, `AIIQ_TTS` still work); a Linux server without a desktop uses it too.
+If setup stops (connection, restart), open the wizard again: finished steps are not repeated. Anything you skip can be added later in **Settings > Modules**, which opens the same wizard and also shows and installs updates of the parts you have; untick an installed module there to remove it (the core and the WSL Ubuntu with your databases are never removed there); a feature whose module is missing stays off and offers to install it. The console setup is still there: `AIIQ_CONSOLE=1`, or unattended with `AIIQ_PROFILE=chat|developer|creator|ultimate` or `AIIQ_MODULES="developer,-wsl,mobile,tts.seda"` (`AIIQ_WSL`, `AIIQ_MOBILE`, `AIIQ_SEARXNG`, `AIIQ_TTS` still work); a Linux server without a desktop uses it too.
 
 ### Windows
 
@@ -181,7 +181,7 @@ sudo .venv/bin/python -m playwright install-deps
 
 The browser opens `http://127.0.0.1:8300` as soon as the server answers (another port: `run.bat 9000` / `./run.sh 9000`). On first start the UI uses your system language: Turkish, English, German, French, Portuguese, Arabic (the whole layout right to left), Japanese or Chinese are built in, any other language starts in English and can be added in Settings > Languages.
 
-**First model:** with Ollama installed, pull a model:
+**First model:** switch Ollama on in **Settings > Providers** (the app starts it) and pull a model; LM Studio, llama.cpp and Colibri list the same file too when they can run it:
 
 ```bash
 ollama pull qwen3-coder:30b

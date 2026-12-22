@@ -46,7 +46,7 @@ def test_playwright_mcp_is_the_browser(tmp_path, free_port):
     from app import config, mcp_client
     from app.tools import pw_bridge
     from app.tools.registry import TOOLS
-    from app.agents.tooling import _auto_todo, interacted
+    from app.agents.tooling import _auto_todo
 
     (tmp_path / "index.html").write_text(PAGE, encoding="utf-8")
     handler = lambda *a, **k: http.server.SimpleHTTPRequestHandler(*a, directory=str(tmp_path), **k)  # noqa: E731
@@ -77,7 +77,6 @@ def test_playwright_mcp_is_the_browser(tmp_path, free_port):
                                                              {"tool": "browser_click", "target": add}]}, "")
         assert r.ok and "1. type: ok" in r.output and "2. click: ok" in r.output, r.output
         _auto_todo(run, "browser_batch", {}, r, 1)
-        assert interacted(run)
         sil = re.search(r'button "Sil" \[ref=(e\d+)\]', r.output).group(1)
         r = await TOOLS["browser_click"].fn(ctx, {"target": sil}, "")
         assert r.ok

@@ -272,3 +272,16 @@ video::-webkit-media-text-track-container { transition: transform .2s; }
 [dir="rtl"] .lucide-panel-left, [dir="rtl"] .lucide-panel-left-close, [dir="rtl"] .lucide-panel-left-open,
 [dir="rtl"] .lucide-panel-right, [dir="rtl"] .lucide-corner-down-left, [dir="rtl"] .lucide-undo-2, [dir="rtl"] .lucide-redo-2 { scale: -1 1; }
 [dir="rtl"] input[type="range"].slider.range-fill { background: linear-gradient(to left, var(--accent) 0 var(--pct, 0%), var(--active) var(--pct, 0%) 100%); }
+
+/* Hints (lib/tips.js): every `title` of the app */
+.app-tip {
+  position: fixed; inset: auto; margin: 0; z-index: 2147483000; box-sizing: border-box; width: max-content; max-width: min(320px, calc(100vw - 16px));
+  padding: 7px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--elev); color: var(--fg);
+  font: 400 12px/1.45 var(--font-sans); overflow-wrap: anywhere; white-space: pre-line; pointer-events: none; opacity: 0;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .06), 0 8px 24px -6px rgb(0 0 0 / .22);
+}
+.app-tip[data-open] { opacity: 1; animation: app-tip-in .13s ease-out; }
+.app-tip-head { font-weight: 600; }
+.app-tip-head + .app-tip-text { margin-top: 2px; color: var(--muted); }
+@keyframes app-tip-in { from { opacity: 0; transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .app-tip[data-open] { animation: none; } }

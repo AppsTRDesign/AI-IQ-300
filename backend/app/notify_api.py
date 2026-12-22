@@ -5,8 +5,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from . import keepawake, notifier
-from .config import load_settings, save_settings, set_secret
-from .config import ui_lang
+from .config import _changed, save_settings, set_secret, ui_lang
 
 router = APIRouter(prefix="/api/notify")
 SECRET_NAMES = ("notify_telegram_token", "notify_discord_webhook", "notify_sms_key", "notify_sms_secret",
@@ -35,7 +34,7 @@ def put_config(body: ConfigIn):
     if body.channels is not None:
         patch["channels"] = [c for c in body.channels if c in notifier.CHANNELS]
     if body.events is not None:
-        patch["events"] = [e for e in body.events if e in notifier.EVENTS]
+        patch["events"], patch["v"] = [e for e in body.events if e in notifier.EVENTS], 2
     if body.telegram is not None:
         patch["telegram"] = {"chat_id": str(body.telegram.get("chat_id") or "").strip()[:64]}
     if body.sms is not None:
@@ -50,13 +49,13 @@ def put_config(body: ConfigIn):
         if c and not c.startswith(("mailto:", "https://")):
             raise HTTPException(400, "The push contact is a mailto: or https:// address")
         patch["push_contact"] = c
-    out: dict = {}
+    out: dict = {}  # only what changed: two switches flipped at once never write back each other's old value
     if patch:
-        out["notify"] = {**(load_settings().get("notify") or {}), **patch}
+        out["notify"] = patch
     if body.keep_awake is not None:
         if body.keep_awake not in keepawake.MODES:
             raise HTTPException(400, "keep_awake is off, runs or timed")
-        out["automation"] = {**(load_settings().get("automation") or {}), "keep_awake": body.keep_awake}
+        out["automation"] = {"keep_awake": body.keep_awake}
     if out:
         save_settings(out)
     for name, value in (body.secrets or {}).items():
@@ -77,9 +76,10 @@ class TestIn(BaseModel):
 async def test(body: TestIn):
     if body.channel not in notifier.CHANNELS:
         raise HTTPException(400, "Unknown channel")
-    tr = (ui_lang() or "en") == "tr"
-    res = await notifier.send(body.title or ("AI IQ 300 deneme bildirimi" if tr else "AI IQ 300 test notification"),
-                              body.text or ("Bu kanal çalışıyor." if tr else "This channel works."), [body.channel])
+    from .agents.checks import ui_text
+    lang = ui_lang()
+    res = await notifier.send(body.title or ui_text(lang, "nt_test_title", "AI IQ 300 test notification"),
+                              body.text or ui_text(lang, "nt_test_body", "This channel works."), [body.channel], test=True)
     return {"channel": body.channel, "result": res.get(body.channel, "")}
 
 
@@ -96,9 +96,11 @@ class SubIn(BaseModel):
 @router.post("/push/subscribe")
 def push_subscribe(body: SubIn):
     try:
-        return {"devices": notifier.push_subscribe(body.subscription, body.label)}
+        n = notifier.push_subscribe(body.subscription, body.label)
     except notifier.NotifyError as e:
         raise HTTPException(400, str(e)) from None
+    _changed()
+    return {"devices": n}
 
 
 class UnsubIn(BaseModel):
@@ -107,13 +109,28 @@ class UnsubIn(BaseModel):
 
 @router.post("/push/unsubscribe")
 def push_unsubscribe(body: UnsubIn):
-    return {"devices": notifier.push_unsubscribe(body.endpoint)}
+    n = notifier.push_unsubscribe(body.endpoint)
+    _changed()
+    return {"devices": n}
+
+
+@router.post("/push/known")
+def push_known(body: UnsubIn):
+    """Does the server still send to this browser? id "" = no: the browser shows its switch as off."""
+    return {"id": notifier.push_known(body.endpoint), "expired": notifier.push_expired(body.endpoint)}
+
+
+@router.delete("/push/devices/{device}")
+def push_remove(device: str):
+    n = notifier.push_remove(device)
+    _changed()
+    return {"devices": n}
 
 
 @router.get("/chats")
 def chat_bells():
     """Chats whose bell is on (the right panel's "notify me when a turn ends")."""
-    return {"chats": notifier.chat_flags()}
+    return {"chats": notifier.chat_flags(), "channels": notifier.on_channels()}  # the bell's row names where it goes
 
 
 class BellIn(BaseModel):
@@ -124,7 +141,9 @@ class BellIn(BaseModel):
 def chat_bell(sid: str, body: BellIn):
     if not sid or len(sid) > 80 or not all(c.isalnum() or c in "-_" for c in sid):
         raise HTTPException(400, "Bad chat id")
-    return {"chats": notifier.set_chat_flag(sid, body.on)}
+    chats = notifier.set_chat_flag(sid, body.on)
+    _changed()  # the same bell in another window
+    return {"chats": chats, "channels": notifier.on_channels()}
 
 
 @router.get("/telegram/chats")

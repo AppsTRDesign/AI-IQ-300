@@ -22,6 +22,7 @@ from pathlib import Path
 
 import httpx
 
+from . import aside
 from .config import DATA_DIR, ROOT as ROOT_DIR
 
 log = logging.getLogger(__name__)
@@ -170,7 +171,7 @@ async def _kotlinc() -> str:
         if sha.hexdigest() != want:
             return "checksum-mismatch"
         await asyncio.to_thread(lambda: zipfile.ZipFile(zpath).extractall(tmp))
-        shutil.rmtree(home, ignore_errors=True)
+        await aside.remove(home)
         (Path(tmp) / "kotlinc").replace(home)
     if sys.platform != "win32":
         for x in (home / "bin").iterdir():

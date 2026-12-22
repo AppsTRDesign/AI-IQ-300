@@ -4,6 +4,7 @@ import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
 import { Button, Toggle, inputCls } from "./ui";
 import { InternetConfigs } from "./McpConfig";
+import { Segmented } from "./settings/parts";
 
 // Settings > MCP > AI IQ 300 MCP > Internet address: the app's tools for every MCP program over one secret https address
 // (backend/app/duet.py), step by step: ngrok, its account, the connection, the address in the program. It began as the
@@ -30,16 +31,18 @@ function Step({ n, title, done, busy, children }) {
 }
 const Hint = ({ children }) => <p className="max-w-[78ch] text-[12.5px] leading-relaxed text-muted">{children}</p>;
 
-export default function DuetPanel() {
+export default function DuetPanel({ onState }) {
   const t = useT();
   const { notify, confirm } = useStore.getState();
   const [s, setS] = useState(null);
   const [busy, setBusy] = useState("");
   const [tok, setTok] = useState("");
+  const settings = useStore((x) => x.settings); // saved anywhere: read at once, not at the next round
   const [domain, setDomain] = useState(null); // null: not edited
   const [show, setShow] = useState(false);
   const [copied, setCopied] = useState("");
   const [denied, setDenied] = useState(false);
+  const [setup, setSetup] = useState(false); // the finished steps opened again (another ngrok account)
 
   useEffect(() => {
     let live = true;
@@ -47,11 +50,16 @@ export default function DuetPanel() {
     get();
     const i = setInterval(get, 3000);
     return () => { live = false; clearInterval(i); };
-  }, []);
+  }, [settings]);
+
+  useEffect(() => { if (s) onState?.(s.enabled, s.state); }, [s?.enabled, s?.state]); // the line above the tabs follows
 
   const run = async (what, fn) => {
     setBusy(what);
-    try { setS(await fn()); return true; } catch (e) { notify(t("duet_failed"), "error", e.code === "ngrok_install_failed" ? e.detail : e.message); return false; } finally { setBusy(""); }
+    try { setS(await fn()); return true; } catch (e) {
+      api.get("/api/duet").then(setS).catch(() => {}); // a switch that did not take goes back
+      notify(t("duet_failed"), "error", e.code === "ngrok_install_failed" ? e.detail : e.message); return false;
+    } finally { setBusy(""); }
   };
   const put = (what, body) => run(what, () => api.put("/api/duet", body));
   const copy = async (what, text) => {
@@ -65,10 +73,12 @@ export default function DuetPanel() {
 
   const toggle = async (on) => {
     if (on && !(await confirm({ title: t("duet_on_title"), message: t(s.access === "read" ? "duet_on_read" : "duet_on_full", { root: s.root }), confirmLabel: t("duet_s3"), danger: s.access !== "read" }))) return;
+    setS((x) => ({ ...x, enabled: on, state: on ? "starting" : "off" }));
     put("on", { enabled: on });
   };
   const access = async (a) => {
     if (a === "full" && s.enabled && !(await confirm({ title: t("mcps_access_full"), message: t("duet_on_full", { root: s.root }), confirmLabel: t("mcps_access_full"), danger: true }))) return;
+    setS((x) => ({ ...x, access: a }));
     put("access", { access: a });
   };
   const renew = async () => {
@@ -96,6 +106,11 @@ export default function DuetPanel() {
         </div>
       ))}
       <ol className="divide-y divide-line">
+        {s.ngrok && s.token_ok && !setup ? (
+          <Step n={1} title={t("duet_setup")} done>
+            <Hint>{t("duet_setup_ok")} <button type="button" className="text-accent hover:underline" onClick={() => setSetup(true)}>{t("duet_setup_change")}</button></Hint>
+          </Step>
+        ) : <>
         <Step n={1} title={t("duet_s1")} done={s.ngrok} busy={busy === "ngrok"}>
           {s.ngrok ? <Hint>{t("duet_s1_ok")}</Hint> : <>
             <Hint>{t("duet_s1_hint")}</Hint>
@@ -110,7 +125,7 @@ export default function DuetPanel() {
               placeholder={s.token_saved ? t("duet_s2_have") : "ngrok authtoken"} />
             <Button type="submit" disabled={!tok.trim() || !!busy}>{t("mcps_save")}</Button>
           </form>
-        </Step>
+        </Step></>}
 
         <Step n={3} title={t("duet_s3")} done={s.state === "ready"} busy={starting || busy === "on"}>
           <label className="flex items-center gap-3 text-[13px]">
@@ -125,14 +140,9 @@ export default function DuetPanel() {
             </div>
           )}
           <div className="pt-1">
-            <div className="mb-1.5 text-[12px] font-medium text-muted">{t("mcps_access")}</div>
-            <div role="radiogroup" aria-label={t("mcps_access")} className="inline-flex flex-wrap rounded-xl bg-hover p-1">
-              {["read", "auto", "full"].map((a) => (
-                <button key={a} role="radio" aria-checked={s.access === a} disabled={!!busy} onClick={() => s.access !== a && access(a)}
-                  className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] ${s.access === a ? "bg-elev font-medium shadow-sm" : "text-muted hover:text-fg"}`}>
-                  {a === "full" && <AlertTriangle size={12} className="text-warn" />}{t(`mcps_access_${a}`)}</button>
-              ))}
-            </div>
+            <div className="mb-1.5 text-[12px] font-medium text-muted">{t("duet_access")}</div>
+            <Segmented label={t("duet_access")} value={s.access} onChange={access} disabled={!!busy}
+              options={["read", "auto", "full"].map((a) => ({ id: a, label: t(`mcps_access_${a}`), icon: a === "full" ? AlertTriangle : undefined }))} />
             <p className="mt-1.5 max-w-[78ch] text-[12px] leading-snug text-muted">{t(`mcps_access_${s.access}_desc`)} {t("duet_tools", { n: s.tools })}</p>
             {s.access === "full" && <p className="mt-1 max-w-[78ch] text-[12px] leading-snug text-warn">{t("duet_full_note")}</p>}
           </div>

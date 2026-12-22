@@ -28,12 +28,14 @@ export function connectEvents() {
     clearTimeout(retry);
     try { ws?.close(); } catch {}
   };
+  // in view or not: the server sends notifications only while no window of the app is being looked at
+  const seen = () => { try { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ visible: !document.hidden })); } catch { /* closing */ } };
   const open = () => {
     if (stopped) return;
     const proto = location.protocol === "https:" ? "wss" : "ws";
     const { lastSeq, boot } = useStore.getState();
     const mine = (ws = new WebSocket(`${proto}://${location.host}/ws/events?since=${lastSeq}&boot=${encodeURIComponent(boot || "")}`));
-    mine.onopen = () => { delay = 500; lastAt = Date.now(); useStore.setState({ connected: true }); };
+    mine.onopen = () => { delay = 500; lastAt = Date.now(); useStore.setState({ connected: true }); seen(); };
     mine.onmessage = (m) => {
       lastAt = Date.now();
       let data;
@@ -67,6 +69,6 @@ export function connectEvents() {
   };
   addEventListener("online", wake);
   addEventListener("focus", wake);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
+  document.addEventListener("visibilitychange", () => { seen(); if (!document.hidden) wake(); });
   return () => { stopped = true; clearInterval(watch); clearTimeout(retry); removeEventListener("online", wake); removeEventListener("focus", wake); ws?.close(); };
 }

@@ -2,6 +2,14 @@
 
 Every screen of the app, light and dark, desktop and phone. Back to the [README](README.md) · [Türkçe](SCREENSHOTS.tr.md)
 
+## New in v1.6.0: where commands run, local programs, simpler settings
+
+| **Choose where the commands of a chat run** | **Local programs: started and stopped with a switch, one shared model pool** |
+|---|---|
+| ![Where commands run](screenshots/en-75-places.png) | ![Local programs](screenshots/en-77-local-programs.png) |
+| **Voices: who speaks and how, on one page** | **Notifications: only what is switched on is sent** |
+| ![Voices](screenshots/en-76-voices.png) | ![Notifications](screenshots/en-78-notifications.png) |
+
 ## New in v1.5.5: one live card, the same everywhere
 
 <p align="center"><img src="screenshots/en-74-live-same.png" alt="The same task in three views" width="95%"><br><i>The same task at the same moment: in the chat, beside it with every step open, in the browser (sample data)</i></p>

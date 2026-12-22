@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { Ban, Infinity as InfinityIcon, RotateCcw } from "lucide-react";
 import { useT } from "../lib/store";
 
 // A slider with an editable number next to it. Every numeric setting uses it.
@@ -33,6 +33,12 @@ export default function RangeField({ value, onCommit, min, max, step = 1, log, a
     if ((next ?? null) === (isAuto ? null : Number(value))) return;
     onCommit(next);
   };
+  const word = typeof auto === "string" && auto ? auto : t("prof_auto");
+  // the special value in one tap: automatic, or 0 = unlimited / off (it sat at the far end of the slider, hard to hit)
+  const special = auto ? { value: null, on: v == null, title: word, icon: RotateCcw }
+    : zeroLabel && min <= 0 ? { value: 0, on: v === 0, title: zeroLabel === "∞" ? t("budget_unlimited") : zeroLabel,
+      icon: ["∞", t("budget_unlimited")].includes(zeroLabel) ? InfinityIcon : Ban } : null;
+  const withUnit = !!unit && v != null && !(v === 0 && zeroLabel) && text == null;
   const label = (n) => (n === 0 && zeroLabel ? zeroLabel : format ? format(n) : String(n));
   const commitText = () => {
     if (text == null) return;
@@ -50,26 +56,20 @@ export default function RangeField({ value, onCommit, min, max, step = 1, log, a
         style={{ "--pct": `${pct}%` }} min={log ? 0 : min} max={log ? POS : max} step={log ? 1 : step} value={toPos(shown)}
         onChange={(e) => setV(fromPos(+e.target.value))}
         onMouseUp={() => commit(v)} onTouchEnd={() => commit(v)} onKeyUp={() => commit(v)} />
-      <div className="relative">
-        <input value={text ?? (v == null ? "" : label(v))} placeholder={v == null ? auto : undefined}
+      {/* one box for every slider, so the boxes of a page line up: the number, its unit and the way back to "automatic" / "unlimited" */}
+      <div className="relative shrink-0">
+        <input value={text ?? (v == null ? "" : label(v))} placeholder={v == null ? word : undefined}
           inputMode="decimal" onFocus={(e) => { setText(v == null ? "" : String(v)); requestAnimationFrame(() => e.target.select()); }}
           onChange={(e) => setText(e.target.value)} onBlur={commitText} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-          className={`h-8 w-[84px] rounded-lg border border-line bg-bg px-2 text-end font-mono text-[12.5px] tabular-nums outline-none transition focus:border-accent ${unit && !(v === 0 && zeroLabel) ? "pe-6" : ""} ${v == null ? "placeholder:text-muted" : ""}`} />
-        {unit && v != null && !(v === 0 && zeroLabel) && text == null && <span className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 text-[11px] text-subtle">{unit}</span>}
+          className={`h-8 w-32 max-sm:w-36 truncate rounded-lg border border-line bg-bg text-[12.5px] tabular-nums outline-none transition focus:border-accent ${special ? (withUnit ? "pe-[3.4rem] ps-2" : "pe-8 ps-2") : "px-2.5"} text-center ${withUnit && !special ? "!pe-9 !ps-9" : ""} placeholder:text-fg`} />
+        {withUnit && <span className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-[11px] text-subtle ${special ? "end-9" : "end-2.5"}`}>{unit}</span>}
+        {special && (
+          <button type="button" title={special.title} aria-label={special.title} aria-pressed={special.on} onClick={() => { setText(null); setV(special.value); commit(special.value); }}
+            className={`absolute end-0 top-0 flex h-8 w-8 items-center justify-center rounded-e-lg transition ${special.on ? "text-accent" : "text-subtle hover:bg-hover hover:text-fg"}`}>
+            <special.icon size={14} />
+          </button>
+        )}
       </div>
-      {zeroLabel && min <= 0 && (
-        // The special value (∞ / off) in one tap: on a slider it sat at the far end and was hard to hit, on a phone too.
-        <button type="button" title={zeroLabel} aria-pressed={v === 0} onClick={() => { setV(0); commit(0); }}
-          className={`h-8 shrink-0 rounded-lg border px-2 text-[12px] font-medium transition ${v === 0 ? "border-accent bg-accent/10 text-accent" : "border-line text-muted hover:bg-hover hover:text-fg"}`}>
-          {zeroLabel}
-        </button>
-      )}
-      {auto && (
-        <button type="button" title={t("prof_auto")} aria-pressed={v == null} onClick={() => { setV(null); commit(null); }}
-          className={`flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2 text-[12px] font-medium transition ${v == null ? "border-accent bg-accent/10 text-accent" : "border-line text-muted hover:bg-hover hover:text-fg"}`}>
-          <RotateCcw size={12} /><span className="hidden max-w-[120px] truncate sm:inline">{typeof auto === "string" && auto ? auto : t("prof_auto")}</span>
-        </button>
-      )}
     </div>
   );
 }

@@ -65,6 +65,12 @@ TXT = {
     "llamacpp": ("llama.cpp llama-server (yerel sohbet önbelleği diske)", "llama.cpp llama-server (local chat cache on disk)"),
     "llamacpp_d": ("Ollama'nın GGUF dosyalarını çalıştırır; uzun yerel sohbetler daha hızlı devam eder.",
                    "Runs Ollama's GGUF files; long local chats resume faster."),
+    "lmstudio": ("LM Studio", "LM Studio"),
+    "lmstudio_d": ("Yerel modelleri indirip çalıştıran masaüstü uygulaması; Ollama'nın yanında ikinci bir yerel sağlayıcı.",
+                   "Desktop app that downloads and runs local models; a second local provider next to Ollama."),
+    "colibri": ("Colibri motoru (deneysel)", "Colibri engine (experimental)"),
+    "colibri_d": ("RAM'e sığmayan dev MoE modellerini SSD'den akıtarak çalıştırır. Yalnız motor kurulur, model indirilmez.",
+                  "Runs huge MoE models that do not fit in RAM by streaming them from the SSD. Only the engine, no model."),
     "ngrok": ("ngrok (MCP internet adresi)", "ngrok (MCP internet address)"),
     "ngrok_d": ("Claude, Codex ve diğer MCP programlarının bu uygulamanın araçlarına internetten ulaşması için https adresi verir. Ücretsiz ngrok hesabı ister; hesap "
                 "uygulamada Ayarlar > MCP > AI IQ 300 MCP > İnternet adresi'nde bağlanır.",
@@ -166,6 +172,10 @@ def build(lang: str, names: list[str], packs: dict, info: dict) -> list[Group]:
                                       *tts_items], open=False),
         Group("tools", t("g_tools"), [Item("llamacpp", t("llamacpp"), t("llamacpp_d"), 0 if info.get("llamacpp") else 25, 0.3,
                                            note=have(info.get("llamacpp"))),
+                                      Item("lmstudio", t("lmstudio"), t("lmstudio_d"), 0 if info.get("lmstudio") else 675,
+                                           0.2 if info.get("lmstudio") else 4, note=have(info.get("lmstudio"))),
+                                      Item("colibri", t("colibri"), t("colibri_d"), 0 if info.get("colibri") else 24, 0.5,
+                                           note=have(info.get("colibri"))),
                                       Item("ngrok", t("ngrok"), t("ngrok_d"), 0 if info.get("ngrok") else 15, 0.3,
                                            note=have(info.get("ngrok")))]),
         Group("agents", t("g_agents"), [agent_item(c, info, t) for c in AGENTS], open=True),
@@ -214,7 +224,7 @@ def steps_for(chosen: set[str]) -> set[str]:
         steps.add("ffmpeg")
     if "ngrok" in chosen:
         steps.add("ngrok")
-    steps |= {m for m in ("wsl", "searxng", "voices", "llamacpp", "docker") if m in chosen}
+    steps |= {m for m in ("wsl", "searxng", "voices", "llamacpp", "docker", "lmstudio", "colibri") if m in chosen}
     if "php" in chosen:
         steps.add("tools")
     if any(m.startswith("mobile.") for m in chosen):

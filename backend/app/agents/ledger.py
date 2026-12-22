@@ -94,9 +94,8 @@ _ERR_LINE = re.compile(r"(?i)\b(error|exception|failed|fatal|cannot|can't|could 
                        r"traceback|hata|bulunamad|başarısız)")
 
 
-def error_sig(text: str) -> str:
-    """The kind of an error, the same however it was reached: its first error-like line with paths, numbers, hex ids
-    and quoted names taken out ("Cannot find module './a.js'" and "... './b.js'" are one error)."""
+def error_line(text: str) -> str:
+    """The line of a failed step's output that names the error."""
     # The command header ("exit_code=1 state=failed") and the "[stderr]" prefix are the same for every failed
     # command: taken as the error, a SyntaxError and a ModuleNotFoundError were one signature and the loop guard
     # stopped a real fix (P1-7, 2026-12-09). A failure with no output at all is a kind of its own.
@@ -108,16 +107,30 @@ def error_sig(text: str) -> str:
     # A traceback's last "SyntaxError: ..." / "ModuleNotFoundError: ..." line names the error ("\berror\b" does not
     # match inside "SyntaxError", and the traceback's first "File ..., line 3" line stood for every Python error).
     named = [ln for ln in lines if re.match(r"[\w.]*(?:Error|Exception|Warning)\b:?", ln)]
-    line = named[-1] if named else next((ln for ln in lines if _ERR_LINE.search(ln)), lines[0] if lines else "")
+    return named[-1] if named else next((ln for ln in lines if _ERR_LINE.search(ln)), lines[0])
+
+
+def error_sig(text: str) -> str:
+    """The kind of an error, the same however it was reached: its error line with paths, numbers, hex ids and quoted
+    names taken out ("Cannot find module './a.js'" and "... './b.js'" are one error)."""
+    line = error_line(text)
     line = re.sub(r"(['\"`]).{0,120}?\1", "'…'", line)
     line = re.sub(r"[A-Za-z]:\\[^\s:]+|(?:\.{0,2}/)?[\w.-]+(?:/[\w.-]+)+|[\w-]+\.\w{1,5}\b|0x[0-9a-f]+|\b[0-9a-f]{8,}\b|\d+",
                   "#", line)
     return re.sub(r"\s+", " ", line).strip().lower()[:140]
 
 
+def _gist(answer: str) -> str:
+    from .workmem import gist
+    return gist(answer, 200) or _one_line(re.sub(r"[*`#|]+", "", answer or ""), 200)
+
+
 def _one_line(text: str, n: int) -> str:
     text = re.sub(r"\s+", " ", str(text or "")).strip()
-    return text if len(text) <= n else text[: n - 1].rstrip() + "…"
+    if len(text) <= n:
+        return text
+    cut = text[: n - 1].rsplit(" ", 1)[0]  # at a word, unless the last word is a very long one
+    return (cut if len(cut) > n * 0.6 else text[: n - 1]).rstrip(" ,;:-") + "…"
 
 
 # Text that came from outside the app's own code - file names, commands, error output, the user's request, the
@@ -217,7 +230,7 @@ def _record(session_id: str, root: Path, *, request: str, answer: str, status: s
             continue
         if s["status"] == "error":
             raw = d.get("output") or s.get("detail") or ""
-            fails.append({"task": n, "tool": name, "error": _one_line(raw, 200), "sig": error_sig(raw)})
+            fails.append({"task": n, "tool": name, "error": _one_line(error_line(raw), 200), "sig": error_sig(raw)})
         elif name in SYSTEM_TOOLS and d.get("output"):
             env[name] = {"at": now, "facts": env_line(d["output"])}
     # Each document's last verdict (doc_check through make_doc): a later task knows which documents were not as
@@ -269,7 +282,7 @@ def _record(session_id: str, root: Path, *, request: str, answer: str, status: s
     cmds = (list(led.get("commands") or []) + [{"task": n, "cmd": _one_line(c, 200)} for c in commands or [] if c])
     tasks = list(led.get("task_log") or []) + [{
         "n": n, "at": now, "status": status, "model": model,
-        "request": _one_line(request, 160), "answer": _one_line(answer, 200)}]
+        "request": _one_line(request, 160), "answer": _gist(answer)}]
     open_items = [str(t.get("content") or "")[:120] for t in todos or [] if t.get("status") != "completed"]
     cur = led.get("current") or {}
     led = {"schema": SCHEMA, "tasks": n, "updated": now, "env": env, "files": made, "tools": tools,
@@ -423,9 +436,18 @@ def view(session_id: str, lean: bool = False) -> str:
         lines.append("- User notes: " + "; ".join(data(n.get("text"), 200) for n in led["notes"][-(3 if lean else 6):]))
     lines.append("Full record (all files, commands, failures, tasks): the recall tool (need_tools memory if it is "
                  "not offered).")
-    text = "\n".join(lines)
+    # Over the limit, whole lines go, the least useful first; a line is never cut (the last task stood there as
+    # "main.py ile hepsini tek…" and the user's notes after it were gone). Tasks and the user's notes stay.
     cap = VIEW_CHARS[bool(lean)]
-    return text if len(text) <= cap else text[: cap - 1].rstrip() + "…"
+    for start in ("- Tools used", "- Environment", "  (Already known", "- Recent failures", "- Documents", "- Not confirmed"):
+        if len("\n".join(lines)) <= cap:
+            break
+        lines = [ln for ln in lines if not ln.startswith(start)]
+    if len("\n".join(lines)) > cap and files:
+        few = files[-4:][::-1]
+        lines = [f"- Files of this chat ({len(files)}, newest first): " + ", ".join(path_data(p) for p, _ in few)
+                 + (" …" if len(files) > 4 else "") if ln.startswith("- Files of this chat") else ln for ln in lines]
+    return "\n".join(lines)
 
 
 PARTS = ("all", "env", "files", "commands", "failures", "tasks", "tools", "open")

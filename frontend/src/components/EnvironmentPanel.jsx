@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ModuleNotice } from "./ModulesPane";
 import {
-  Archive, ArrowLeft, BellRing, Brain, ChevronRight, CircleCheck, Code2, Copy, Eye, EyeOff, Folder, FolderOpen, FolderPlus, Gauge,
+  Archive, ArrowLeft, Download, BellRing, Brain, ChevronRight, CircleCheck, Code2, Copy, Eye, EyeOff, Folder, FolderOpen, FolderPlus, Gauge,
   Globe, KeyRound, Laptop, Loader2, MonitorSmartphone, PanelLeft, PanelRight, Pencil, Play, Plus, RefreshCw, Server, Settings2, Sparkles,
   Square, SquareTerminal, StickyNote, Trash2, X,
 } from "lucide-react";
-import { useStore, useT } from "../lib/store";
+import { useStore, useT, useListTick } from "../lib/store";
 import { api } from "../lib/api";
 import { formatTokens } from "../lib/fileTypes";
 import { ContextMeter, elapsed } from "./ContextPanel";
 import { FolderBrowser } from "./ProjectDialog";
 import { pickFolder } from "../lib/folders";
 import Markdown from "./Markdown";
+import MemoryImport from "./MemoryImport";
 import { Button, Toggle, inputCls } from "./ui";
-import { bells, enablePush, notifyState, pendingBell, pushOn } from "../lib/notify";
+import { pendingBell } from "../lib/notify";
 
 // The Environment panel, laid out like Claude's: a short list on top (the workspace, its folder with a menu,
 // Instructions, Memory, Remote Control), then the context use and the files this chat made. Instructions, Memory and
@@ -191,50 +192,36 @@ function InstructionsDialog({ env, where, start = "folder", onClose, onSaved }) 
   );
 }
 
-const TYPES = ["user", "feedback", "project", "reference"];
 
 function ago(ts, lang) {
   const s = Date.now() / 1000 - ts;
-  const rtf = new Intl.RelativeTimeFormat(lang === "tr" ? "tr" : "en", { numeric: "auto" });
+  const rtf = new Intl.RelativeTimeFormat(lang || "en", { numeric: "auto" });
   if (s < 60) return rtf.format(0, "second");
   if (s < 3600) return rtf.format(-Math.round(s / 60), "minute");
   if (s < 86400) return rtf.format(-Math.round(s / 3600), "hour");
   if (s < 86400 * 30) return rtf.format(-Math.round(s / 86400), "day");
-  return new Date(ts * 1000).toLocaleDateString(lang === "tr" ? "tr-TR" : "en-US", { day: "numeric", month: "short", year: "numeric" });
+  return new Date(ts * 1000).toLocaleDateString(lang || "en", { day: "numeric", month: "short", year: "numeric" });
 }
 
-// Each chat has its own memory: a new note belongs to this chat (or its project) unless "All chats" is picked.
-const ownScope = (project, sid) => (project ? `project:${project.id}` : sid ? `chat:${sid}` : "global");
-
-function NoteEditor({ note, project, sid, onCancel, onSaved }) {
+// A note is its title and its text. It stays in the memory it is in: every chat and every project has its own.
+function NoteEditor({ note, scope, onCancel, onSaved }) {
   const t = useT();
   const st = useStore.getState();
-  const [f, setF] = useState({ name: note?.name || "", description: note?.description || "", type: note?.type || "user",
-    scope: note?.scope || ownScope(project, sid), body: note?.body || "" });
+  const [f, setF] = useState({ name: note?.name || "", body: note?.body || "" });
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
     try {
-      const r = note ? await api.put(`/api/memory/${note.id}`, f) : await api.post("/api/memory", f);
+      const r = note ? await api.put(`/api/memory/${note.id}`, { ...f, type: note.type }) : await api.post("/api/memory", { ...f, scope });
       onSaved(r);
     } catch (e) { st.notify(t("env_note_failed"), "error", e.message); } finally { setBusy(false); }
   };
   return (
     <div className="space-y-2.5">
-      <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={t("env_note_name")} className={inputCls} autoFocus />
-      <input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder={t("env_note_desc")} className={inputCls} />
-      <div className="flex flex-wrap gap-2">
-        <select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} className={`${inputCls} !w-auto`}>
-          {TYPES.map((x) => <option key={x} value={x}>{t(`env_type_${x}`)}</option>)}
-        </select>
-        <select value={f.scope} onChange={(e) => setF({ ...f, scope: e.target.value })} className={`${inputCls} !w-auto`}>
-          {!project && sid && <option value={`chat:${sid}`}>{t("env_scope_chat")}</option>}
-          {project && <option value={`project:${project.id}`}>{t("env_scope_project")}: {project.name}</option>}
-          <option value="global">{t("env_scope_global")}</option>
-        </select>
-      </div>
-      <textarea value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} placeholder={t("env_note_body")}
-        className={`${inputCls} h-56 resize-y font-mono !text-[12.5px] leading-relaxed`} />
+      <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={t("env_note_name")} aria-label={t("env_note_name")} className={inputCls} autoFocus />
+      {note && <div className="break-all px-1 font-mono text-[11px] text-subtle">{note.path}</div>}
+      <textarea value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} placeholder={t("env_note_body")} aria-label={t("env_note_body")}
+        className={`${inputCls} h-72 resize-y font-mono !text-[12.5px] leading-relaxed`} />
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onCancel}>{t("cancel")}</Button>
         <Button variant="primary" disabled={busy || !f.name.trim() || !f.body.trim()} onClick={save}>
@@ -245,34 +232,52 @@ function NoteEditor({ note, project, sid, onCancel, onSaved }) {
   );
 }
 
-const scopeKind = (n) => (n.scope === "global" ? "global" : n.scope.startsWith("chat:") ? "chat" : "project");
+// Settings > MCP > MCP server: what the programs connected over MCP keep.
+export function McpMemory() {
+  const t = useT();
+  const [env, setEnv] = useState(null);
+  const fail = (e) => useStore.getState().notify(t("env_note_failed"), "error", e.message);
+  const load = () => api.get("/api/environment?sid=mcp-server").then(setEnv).catch(fail);
+  const auto = (on) => api.put("/api/environment/auto_memory", { on }).then(load).catch(fail);
+  return (
+    <>
+      <Button onClick={load}><Brain size={14} /> {t("env_memory")}</Button>
+      {env && <MemoryDialog env={env} sid={null} onClose={() => setEnv(null)} onChanged={load} onAuto={auto} />}
+    </>
+  );
+}
 
-function MemoryDialog({ env, sid, onClose, onChanged, onAuto }) {
+const scopeKind = (n) => (n.scope === "mcp" ? "mcp" : n.scope.startsWith("chat:") ? "chat" : "project");
+
+export function MemoryDialog({ env, sid, onClose, onChanged, onAuto }) {
   const t = useT();
   const st = useStore.getState();
   const lang = useStore((s) => s.prefs.lang);
   const notes = env.notes || [];
   const [sel, setSel] = useState(notes[0]?.id || null);
   const [mobileDetail, setMobileDetail] = useState(false);
-  const [edit, setEdit] = useState(null); // null | "new" | note
+  const [edit, setEdit] = useState(null); // null | "new" | "import" | note
   const [tab, setTab] = useState("notes"); // notes | ledger | workmem
+  const lists = env.note_lists || []; // each space's MEMORY.md, the index the app keeps
   const note = notes.find((n) => n.id === sel);
+  const index = lists.find((x) => `list:${x.scope}` === sel);
   const pick = (id) => { setSel(id); setEdit(null); setMobileDetail(true); };
   const del = async (n) => {
     if (!(await st.confirm({ title: t("env_delete_note_q"), message: n.name, danger: true, confirmLabel: t("delete") }))) return;
     try { await api.del(`/api/memory/${n.id}`); st.notify(t("env_rule_deleted"), "ok"); setSel(null); setMobileDetail(false); await onChanged(); }
     catch (e) { st.notify(t("env_note_failed"), "error", e.message); }
   };
-  const scopeLabel = (n) => t(`env_scope_${scopeKind(n)}_long`);
-  // this chat's (or project's) own notes first, then the ones for every chat
-  const groups = ["chat", "project", "global"].map((k) => [k, notes.filter((n) => scopeKind(n) === k)]).filter(([, l]) => l.length);
+  const groups = ["chat", "project", "mcp"].map((k) => [k, notes.filter((n) => scopeKind(n) === k)]).filter(([, l]) => l.length);
   const list = (
     <div className={`flex min-h-0 flex-col sm:w-72 sm:shrink-0 sm:border-e sm:border-line sm:pe-3 ${mobileDetail ? "hidden sm:flex" : "flex"}`}>
       <div className="mb-1 flex items-center justify-between px-1">
-        <span className="text-[12px] text-subtle">{t("env_saved_notes")}</span>
+        <span className="flex-1 text-[12px] text-subtle">{t("env_saved_notes")}</span>
+        {env.note_scope && <><button onClick={() => { setEdit("import"); setMobileDetail(true); }} title={t("mem_import_title")} className="flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] text-muted hover:bg-hover hover:text-fg">
+          <Download size={13} /> {t("mem_import")}
+        </button>
         <button onClick={() => { setEdit("new"); setMobileDetail(true); }} className="flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] text-muted hover:bg-hover hover:text-fg">
           <Plus size={13} /> {t("env_new_note")}
-        </button>
+        </button></>}
       </div>
       <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
         {notes.length ? groups.map(([k, list]) => (
@@ -282,7 +287,14 @@ function MemoryDialog({ env, sid, onClose, onChanged, onAuto }) {
               <button key={n.id} onClick={() => pick(n.id)}
                 className={`w-full rounded-xl px-2.5 py-2 text-start text-[13px] hover:bg-hover ${n.id === sel && !edit ? "bg-hover" : ""}`}>
                 <div className="truncate">{n.name}</div>
-                <div className="truncate text-[11px] text-subtle">{t(`env_type_${n.type}`)} · {ago(n.updated, lang)}</div>
+                <div className="truncate text-[11px] text-subtle">{t(n.history ? "env_by_app" : `env_type_${n.type}`)} · {ago(n.updated, lang)}</div>
+              </button>
+            ))}
+            {lists.filter((x) => scopeKind(x) === k).map((x) => (
+              <button key={x.scope} onClick={() => pick(`list:${x.scope}`)}
+                className={`w-full rounded-xl px-2.5 py-2 text-start text-[13px] hover:bg-hover ${sel === `list:${x.scope}` && !edit ? "bg-hover" : ""}`}>
+                <div className="truncate">{t("mem_list")}</div>
+                <div className="truncate text-[11px] text-subtle">MEMORY.md</div>
               </button>
             ))}
           </div>
@@ -292,8 +304,11 @@ function MemoryDialog({ env, sid, onClose, onChanged, onAuto }) {
   );
   const detail = (
     <div className={`min-h-0 min-w-0 flex-1 overflow-y-auto sm:ps-1 ${mobileDetail ? "block" : "hidden sm:block"}`}>
-      {edit ? (
-        <NoteEditor note={edit === "new" ? null : edit} project={env.project} sid={sid}
+      {edit === "import" ? (
+        <MemoryImport project={env.project} sid={sid} scope={env.note_scope} onClose={() => { setEdit(null); setMobileDetail(false); }}
+          onDone={async () => { setEdit(null); setMobileDetail(false); await onChanged(); }} />
+      ) : edit ? (
+        <NoteEditor note={edit === "new" ? null : edit} scope={env.note_scope}
           onCancel={() => { setEdit(null); if (edit === "new") setMobileDetail(false); }}
           onSaved={async (r) => { setEdit(null); await onChanged(); setSel(r.id); }} />
       ) : note ? (
@@ -301,12 +316,28 @@ function MemoryDialog({ env, sid, onClose, onChanged, onAuto }) {
           <h3 className="text-[15px] font-semibold leading-snug">{note.name}</h3>
           {note.description && <p className="mt-0.5 text-[13px] text-muted">{note.description}</p>}
           <div className="mt-1 break-all font-mono text-[11px] text-subtle">{note.path}</div>
-          <div className="mt-1 text-[12px] text-subtle">{t("env_saved_ago", { when: ago(note.updated, lang) })} · {t(`env_type_${note.type}`)} · {scopeLabel(note)}</div>
-          <div className="mt-3 flex gap-2">
-            <Button className="!py-1 !text-[12.5px]" onClick={() => setEdit(note)}><Pencil size={13} /> {t("edit")}</Button>
+          <div className="mt-1 text-[12px] text-subtle">{t("env_saved_ago", { when: ago(note.updated, lang) })} · {t(`env_type_${note.type}`)}</div>
+          {(note.source || note.by) && <div className="mt-0.5 break-words text-[12px] text-subtle">
+            {note.source ? t("env_from_agent", { agent: note.source }) : t("env_by", { who: note.by === "user" ? t("env_by_user") : note.by === "app" ? t("env_by_app") : note.by })}
+          </div>}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {!note.history && <Button className="!py-1 !text-[12.5px]" onClick={() => setEdit(note)}><Pencil size={13} /> {t("edit")}</Button>}
             <Button variant="danger" className="!py-1 !text-[12.5px]" onClick={() => del(note)}><Trash2 size={13} /> {t("delete")}</Button>
           </div>
           <div className="mt-3 rounded-2xl border border-line p-3.5 text-[13.5px]"><Markdown text={note.body} /></div>
+        </div>
+      ) : index ? (
+        <div>
+          <h3 className="text-[15px] font-semibold leading-snug">{t("mem_list")}</h3>
+          <div className="mt-1 break-all font-mono text-[11px] text-subtle">{index.path}</div>
+          <div className="mt-1 text-[12px] text-subtle">{t("env_saved_ago", { when: ago(index.updated, lang) })} · {t("mem_list_hint")}</div>
+          <ul className="mt-3 list-disc space-y-1.5 rounded-2xl border border-line p-3.5 ps-8 text-[13.5px]">
+            {index.body.split("\n").filter(Boolean).map((ln, i) => {
+              const m = /^- \[(.*)\]\(([\w-]+)\.md\) — (.*)$/.exec(ln);
+              const n = m && notes.find((x) => x.scope === index.scope && x.file === m[2]);
+              return <li key={i}>{n ? <button className="text-start font-medium hover:underline" onClick={() => pick(n.id)}>{m[1]}</button> : m?.[1] || ln}{m?.[3] ? ` — ${m[3]}` : ""}</li>;
+            })}
+          </ul>
         </div>
       ) : <p className="py-10 text-center text-[13px] text-subtle">{t("env_pick_note")}</p>}
     </div>
@@ -766,41 +797,40 @@ function TasksSection({ tasks }) {
 
 function RemoteToggle() {
   const [on, setOn] = useState(null);
-  useEffect(() => { api.get("/api/remote").then((r) => setOn(!!r.enabled)).catch(() => setOn(undefined)); }, []);
+  const saved = useStore((s) => JSON.stringify(s.settings?.remote || 0)); // changed in Settings or another window
+  useEffect(() => { api.get("/api/remote").then((r) => setOn(!!r.enabled)).catch(() => setOn(undefined)); }, [saved]);
   if (on === undefined) return null; // the phone itself (remote endpoints are local only)
   const flip = async (v) => {
     setOn(v);
-    try { const r = await api.put("/api/remote", { enabled: v }); setOn(!!r.enabled); } catch { setOn(!v); }
+    try { const r = await api.put("/api/remote", { enabled: v }); setOn(!!r.enabled); } catch (e) { setOn(!v); useStore.getState().notify(e.message, "error"); }
   };
   return <span onClick={(e) => e.stopPropagation()}><Toggle checked={!!on} onChange={flip} disabled={on === null} /></span>;
 }
 
-// This chat's bell: when a turn ends the app's server shows the operating system's own notification (Windows 10/11,
-// macOS, Linux) and pushes it to devices with push on - a phone in remote mode turns its push on with the bell.
-function BellToggle({ sid }) {
-  const [on, setOn] = useState(() => (sid ? bells.has(sid) : pendingBell.on));
+// This chat's bell: when a turn ends the app's server tells the channels that are switched on in Settings >
+// Notifications. The row names them; with none on it leads there.
+function BellRow({ sid }) {
+  const t = useT();
+  const settings = useStore((s) => s.settings); // a new object whenever anything was saved, in any window
+  const [on, setOn] = useState(sid ? null : pendingBell.on);
+  const [chans, setChans] = useState(null);
+  const show = (r) => { setChans(r.channels || []); setOn(sid ? !!r.chats?.[sid] : pendingBell.on); };
   useEffect(() => {
-    // a new chat has no id yet: the switch is remembered and applied when the chat is created (it was disabled)
-    if (!sid) { setOn(pendingBell.on); return; }
-    pendingBell.on = false;
-    api.get("/api/notify/chats").then((r) => {
-      bells.clear(); Object.keys(r.chats || {}).forEach((k) => bells.add(k));
-      setOn(bells.has(sid));
-    }).catch(() => {});
-  }, [sid]);
+    if (sid) pendingBell.on = false; // a new chat has no id yet: its bell is applied when the chat is created
+    let live = true;
+    api.get("/api/notify/chats").then((r) => live && show(r)).catch(() => {});
+    return () => { live = false; };
+  }, [sid, settings]);
   const flip = async (v) => {
     setOn(v);
     if (!sid) { pendingBell.on = v; return; }
-    try {
-      const r = await api.put(`/api/notify/chats/${sid}`, { on: v });
-      bells.clear(); Object.keys(r.chats || {}).forEach((k) => bells.add(k));
-      // another device (the phone): its own push, so the notification reaches it with the app closed; on the
-      // computer itself the system notification already shows, a second (browser) one would be a duplicate
-      const here = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
-      if (v && !here && !pushOn() && notifyState() !== "insecure") await enablePush(api).catch(() => {});
-    } catch { setOn(!v); }
+    try { show(await api.put(`/api/notify/chats/${sid}`, { on: v })); } catch (e) { setOn(!v); useStore.getState().notify(t("save_failed"), "error", e.message); }
   };
-  return <span onClick={(e) => e.stopPropagation()}><Toggle checked={on} onChange={flip} /></span>;
+  const name = (c) => (c === "desktop" ? t("nt_desktop") : c === "push" ? t("nt_push") : c === "sms" ? "SMS" : c[0].toUpperCase() + c.slice(1));
+  return <Row icon={BellRing} label={t("env_notify")} title={t("env_notify_hint")}
+    sub={!chans ? "" : chans.length ? chans.map(name).join(" · ") : t("env_notify_none")}
+    onClick={chans && !chans.length ? () => { useStore.getState().setView("settings"); useStore.setState({ settingsTab: "notify" }); } : undefined}
+    right={<span onClick={(e) => e.stopPropagation()}><Toggle checked={!!on} onChange={flip} disabled={on === null} label={t("env_notify")} /></span>} />;
 }
 
 export default function EnvironmentPanel({ mode = "dock" }) {
@@ -829,7 +859,9 @@ export default function EnvironmentPanel({ mode = "dock" }) {
     return api.get(`/api/environment?${q}`).then((e) => setEnv(e.folder_name === "_new" ? { ...e, folder_name: t("new_chat") } : e)).catch((e) => st.notify(t("env_open_failed"), "error", e.message));
   }, [sid, projectId, dict]); // dict: the "New chat" label follows the language once it has loaded
   const memoryTick = useStore((s) => s.memoryTick);
-  useEffect(() => { load(); }, [load, running, memoryTick]); // notes saved while a task runs show at once
+  const autoMem = useStore((s) => s.settings?.agent?.auto_memory); // the same switch is in Settings > General
+  const envTick = useListTick("environment");
+  useEffect(() => { load(); }, [load, running, memoryTick, autoMem, envTick]); // notes saved while a task runs show at once
   const toggle = (id) => setSecs((x) => { const n = { ...x, [id]: !x[id] }; try { localStorage.setItem(SEC_KEY, JSON.stringify(n)); } catch {} return n; });
   const close = () => st.setPref("envOpen", false);
   const setAuto = async (on) => {
@@ -859,7 +891,7 @@ export default function EnvironmentPanel({ mode = "dock" }) {
         <Row icon={Brain} label={t("env_memory")} onClick={() => setDialog("memory")}
           right={<span className="text-[12px] text-subtle">{(env.notes || []).length || ""}</span>} />
         <Row icon={MonitorSmartphone} label={t("env_remote")} right={<RemoteToggle />} />
-        <Row icon={BellRing} label={t("env_notify")} sub={t("env_notify_sub")} title={t("env_notify_hint")} right={<BellToggle sid={sid} />} />
+        <BellRow sid={sid} />
       </div>
       <Section id="context" icon={Gauge} title={t("env_context")} open={secs.context} onToggle={toggle}>
         <ContextSection />

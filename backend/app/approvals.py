@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import uuid
 
 from .events import bus
@@ -34,6 +35,11 @@ async def request(run_id: str, op: dict, category: str, reasons: list[str], prev
             "category": category, "reasons": reasons, "preview": preview}
     _cards[aid] = card
     bus.publish("run", "approval.request", card)
+    try:
+        from . import notifier
+        notifier.approval_waiting(card)
+    except Exception:  # noqa: BLE001 - a notification never stops the question itself
+        logging.getLogger("aiiq.notify").exception("approval notification")
     try:
         return await asyncio.wait_for(fut, APPROVAL_TIMEOUT)
     except asyncio.TimeoutError:

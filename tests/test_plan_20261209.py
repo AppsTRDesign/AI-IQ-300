@@ -1,18 +1,9 @@
 """docs/NIHAI_DUZELTME_PLANI_2026-12-09: a finished task is not "not finished" (H), PARTIAL documents are made (1/29),
-approval is a whole message (10), test files by name (22), runner families (35), long skills in parts (25)."""
+test files by name (22), runner families (35), long skills in parts (25)."""
 import types
 
 from app.agents import checks, evidence, tooling
 from app.verification.core import made
-
-
-def test_approval_is_only_a_whole_verdict():
-    assert checks.user_approves("amam lan herşey doğru")
-    assert checks.user_approves("tamam oldu")
-    assert checks.user_approves("looks good, thanks")
-    assert not checks.user_approves("Tamam, başlığı mavi yap")
-    assert not checks.user_approves("bu doğru mu?")
-    assert not checks.user_approves("doğru ama eksik")
 
 
 def test_only_test_file_names_are_test_runs():
@@ -78,29 +69,10 @@ def test_a_usage_placeholder_is_no_promised_file(tmp_path):
     (tmp_path / "out").mkdir()
     (tmp_path / "out" / "users.csv").write_text("id\n", encoding="utf-8")
     (tmp_path / "export.py").write_text("print(1)\n", encoding="utf-8")
-    req = ("Write export.py that converts data/users.json to CSV, and run it. Output out/users.csv. `python export.py` "
-           "uses those default files, `python export.py <source.json> <target.csv>` works with other files.")
     ans = ("Files created: `export.py` and `out/users.csv` (confirmed on disk).\nUsage: `python export.py "
            "<source.json> <target.csv>` for custom files, or [input.json] [output.csv].")
-    assert checks.missing_deliverables(req, ans, tmp_path, 0) == []
-    assert checks.missing_deliverables(req, ans + " Also wrote out/report.csv.", tmp_path, 0) == ["out/report.csv"]
-
-
-def test_a_file_the_request_talks_about_is_no_deliverable(tmp_path):
-    # benchmark 2026-12-09, l3_migrate_storage: books.json was at the root from the start
-    import os
-    import time as _t
-    (tmp_path / "library").mkdir()
-    (tmp_path / "library" / "storage.py").write_text("x = 1\n", encoding="utf-8")
-    seed = tmp_path / "books.json"
-    seed.write_text("[]", encoding="utf-8")
-    old = _t.time() - 3600
-    os.utime(seed, (old, old))
-    req = ("The Storage class in the library/ package keeps books in books.json. Move it to SQLite: the default file "
-           "is library.db. Write a migrate.py and run it. Do not delete books.json. Run the tests.")
-    (tmp_path / "migrate.py").write_text("print(1)\n", encoding="utf-8")
-    (tmp_path / "library.db").write_bytes(b"x")
-    assert checks.missing_deliverables(req, "Done: migrate.py ran, library.db made.", tmp_path, _t.time() - 60) == []
+    assert checks.missing_deliverables(ans, tmp_path, 0) == []
+    assert checks.missing_deliverables(ans + " Also wrote out/report.csv.", tmp_path, 0) == ["out/report.csv"]
 
 
 def test_a_call_left_as_text_is_a_leak():
@@ -221,8 +193,8 @@ def test_first_token_limit_follows_measured_waits():
     from app.llm import router
     m = "test:model-x"
     router._FIRST_WAITS.pop(m, None)
-    router._SILENT_ONCE.discard(m)
-    assert router.first_token_limit(m, 300) == 300
+    router._SILENT_ONCE.pop(m, None)
+    assert router.first_token_limit(m, 300) == 180  # never answered here yet
     for s in (4, 5, 6, 5, 4, 6):
         router.note_first_token(m, s)
     assert router.first_token_limit(m, 300) == 60  # 3 x p95 (18 s) -> the 60 s floor

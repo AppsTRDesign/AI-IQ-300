@@ -3,7 +3,10 @@ computers (also while no app tab is open), Discord, Telegram and SMS.
 
 Settings (settings.json "notify"; Settings > Notifications):
     channels   which channels send: desktop, push, discord, telegram, sms
-    events     what sends: workflow_notify (a notify step), workflow_error, workflow_ok
+    events     what sends: chat_done (any chat; one chat alone has its bell), approval (a card waits),
+               workflow_notify (a notify step), workflow_error, workflow_ok
+Everything goes out here and only through a channel whose switch is on (2026-12-22: finished chats used the desktop
+and the browsers without looking at the switches, and every open page showed notifications of its own on top).
     telegram   {"chat_id"}            the bot token is the secret notify_telegram_token
     discord    {}                     the webhook URL is the secret notify_discord_webhook
     sms        {"provider", "to", "from", "base"}   secrets notify_sms_key / notify_sms_secret
@@ -17,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import json
 import logging
 import os
@@ -29,14 +33,15 @@ from xml.sax.saxutils import escape
 
 import httpx
 
-from .config import DATA_DIR, ROOT, atomic_write, get_secret, load_settings, set_secret
+from .config import DATA_DIR, ROOT, _changed, atomic_write, get_secret, load_settings, set_secret
 
 log = logging.getLogger("aiiq.notify")
 CHANNELS = ("desktop", "push", "discord", "telegram", "sms")
-EVENTS = ("workflow_notify", "workflow_error", "workflow_ok")
-DEFAULTS = {"channels": ["desktop", "push"], "events": ["workflow_notify", "workflow_error"],
+EVENTS = ("chat_done", "approval", "workflow_notify", "workflow_error", "workflow_ok")
+DEFAULTS = {"channels": ["desktop", "push"], "events": ["approval", "workflow_notify", "workflow_error"],
             "telegram": {"chat_id": ""}, "discord": {}, "sms": {"provider": "", "to": "", "from": "", "base": ""},
             "whatsapp": {"phone_id": ""}}
+LOOKING: set[int] = set()  # the app windows that are in view now (main.py events_ws)
 SUBS_FILE = DATA_DIR / "push_subscriptions.json"
 _subs_lock = threading.Lock()
 
@@ -68,6 +73,9 @@ def config() -> dict:
     out = {**DEFAULTS, **{k: v for k, v in s.items() if k in DEFAULTS}}
     for k in ("telegram", "discord", "sms", "whatsapp"):
         out[k] = {**DEFAULTS[k], **(s.get(k) or {})}
+    if "events" in s and s.get("v", 1) < 2 and "approval" not in out["events"]:
+        # a list saved before "a card waits for approval" had a switch: that was always announced
+        out["events"] = ["approval", *out["events"]]
     return out
 
 
@@ -78,7 +86,26 @@ def public_config() -> dict:
             "saved": {n: bool(get_secret(n)) for n in ("notify_telegram_token", "notify_discord_webhook",
                                                        "notify_sms_key", "notify_sms_secret",
                                                        "notify_discord_bot_token", "notify_whatsapp_token")},
-            "push_devices": len(_subs()), "desktop": desktop_method()}
+            "push_devices": len(_subs()), "desktop": desktop_method(), "ready": ready(),
+            "push_list": [{"id": device_id(s.get("endpoint", "")), "label": s.get("label") or "", "added": s.get("added")}
+                          for s in _subs()]}
+
+
+def ready() -> dict[str, bool]:
+    """Which channels are set up. One that is not (no webhook, no bot, no device) sends nothing and shows as off,
+    also when it was once switched on."""
+    c, sms = config(), config()["sms"]
+    prov = SMS_PROVIDERS.get(str(sms.get("provider") or ""))
+    return {"desktop": bool(desktop_method()), "push": bool(_subs()), "discord": bool(get_secret("notify_discord_webhook")),
+            "telegram": bool(get_secret("notify_telegram_token") and str(c["telegram"].get("chat_id") or "").strip()),
+            "sms": bool(prov and str(sms.get("to") or "").strip() and get_secret("notify_sms_key")
+                        and (not prov["secret"] or get_secret("notify_sms_secret")))}
+
+
+def on_channels() -> list[str]:
+    """The channels that are switched on and set up."""
+    ok = ready()
+    return [c for c in (config().get("channels") or []) if ok.get(c)]
 
 
 # ---------- native desktop notifications ----------
@@ -215,6 +242,30 @@ def push_public_key() -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 
 
+def device_id(endpoint: str) -> str:
+    return hashlib.sha256(endpoint.encode()).hexdigest()[:16]
+
+
+_EXPIRED: set[str] = set()  # dropped because the push service ended them, not by the user: the browser may renew them
+
+
+def push_expired(endpoint: str) -> bool:
+    return device_id(endpoint) in _EXPIRED
+
+
+def push_known(endpoint: str) -> str:
+    """The id of a browser's subscription while the server still sends to it, else "" (removed on another device, or
+    dropped as expired)."""
+    return device_id(endpoint) if any(s.get("endpoint") == endpoint for s in _subs()) else ""
+
+
+def push_remove(device: str) -> int:
+    with _subs_lock:
+        subs = [s for s in _subs() if device_id(s.get("endpoint", "")) != device]
+        _save_subs(subs)
+        return len(subs)
+
+
 def push_subscribe(sub: dict, label: str = "") -> int:
     if not isinstance(sub, dict) or not str(sub.get("endpoint") or "").startswith("https://") \
             or not (sub.get("keys") or {}).get("p256dh") or not (sub.get("keys") or {}).get("auth"):
@@ -258,8 +309,10 @@ def _push(title: str, text: str, url: str = "/") -> int:
         except Exception as e:  # noqa: BLE001
             errors.append(str(e)[:120])
     if gone:
+        _EXPIRED.update(device_id(e) for e in gone)
         with _subs_lock:
             _save_subs([s for s in _subs() if s.get("endpoint") not in gone])
+        _changed()  # the device lists on screen follow
     if not sent:
         raise NotifyError("; ".join(errors) or "the devices' subscriptions have expired: turn notifications on again")
     return sent
@@ -435,11 +488,14 @@ async def _sms_one(cl: httpx.AsyncClient, prov: str, num: str, msg: str, key: st
 
 
 # ---------- sending ----------
-async def send(title: str, text: str = "", channels: list[str] | None = None, url: str = "/") -> dict:
-    """Send to the given channels (default: the ones switched on). Returns {channel: "ok" | error text}; one
+async def send(title: str, text: str = "", channels: list[str] | None = None, url: str = "/", test: bool = False) -> dict:
+    """Send to the given channels (default: all that are switched on). A switched-off channel sends nothing, also
+    when it is asked for by name; only the test button tries one as it is. Returns {channel: "ok" | error text}; one
     failing channel never stops the others."""
-    chosen = [c for c in (channels if channels is not None else config()["channels"]) if c in CHANNELS]
-    out: dict[str, str] = {}
+    on = on_channels()
+    wanted = [c for c in (channels if channels is not None else on) if c in CHANNELS]
+    chosen = wanted if test else [c for c in wanted if c in on]
+    out: dict[str, str] = {c: "switched off in Settings > Notifications" for c in wanted if c not in chosen}
 
     async def one(ch: str) -> None:
         try:
@@ -503,22 +559,33 @@ def set_chat_flag(sid: str, on: bool) -> dict[str, bool]:
 
 
 def chat_turn_finished(session: dict, status: str, text: str) -> None:
-    """A chat with its bell on finished a turn: the computer's own notification (Windows 10/11 toast, macOS,
-    Linux) and push to every device that turned push on (a phone paired in remote mode), even with no tab open."""
+    """A chat finished a turn: told when its bell is on, or when every chat is asked for (Settings > Notifications) and
+    nobody is looking at the app."""
     sid = str(session.get("id") or "")
-    if not sid or status == "cancelled" or not chat_flags().get(sid):
+    if not sid or status == "cancelled" or not (chat_flags().get(sid) or (wants("chat_done") and not LOOKING)):
         return
+    from .agents.checks import ui_text
     lang = load_settings().get("language") or "en"
-    title = str(session.get("title") or "").strip() or ("Sohbet" if lang == "tr" else "Chat")
+    title = str(session.get("title") or "").strip() or ui_text(lang, "nt_chat", "Chat")
     head = ("✓ " if status == "ok" else "⚠ ") + title[:100]
     body = " ".join(str(text or "").split())[:240] or (
-        ("Tur bitti." if status == "ok" else "Tur tamamlanamadı.") if lang == "tr" else
-        ("The turn finished." if status == "ok" else "The turn did not finish."))
-    # the computer's own notification always (it needs no setup, also when the general notifications are off), push
-    # to devices that turned it on, and the channels switched on in Settings > Notifications (Telegram, Discord ...)
-    chans = list(dict.fromkeys(["desktop"] + (["push"] if _subs() else [])
-                               + [c for c in (config().get("channels") or []) if c in CHANNELS and c != "push"]))
-    _fire(head, body, chans, url=f"/#chat={sid}")  # the page opens this chat and marks the finished answer
+        ui_text(lang, "nt_turn_ok", "The answer is ready.") if status == "ok"
+        else ui_text(lang, "nt_turn_bad", "The task did not finish."))
+    _fire(head, body, url=f"/#chat={sid}")  # the page opens this chat and marks the finished answer
+
+
+def approval_waiting(card: dict) -> None:
+    """A task or a workflow waits for the user's yes, and no app window is in view."""
+    if LOOKING or not wants("approval"):
+        return
+    from .agents.checks import ui_text
+    from .agents.orchestrator import RUNS
+    rid, op = str(card.get("run_id") or ""), card.get("op") or {}
+    run = RUNS.get(rid)
+    sid = run.session.get("id") if run else ""
+    _fire("⏳ " + ui_text(load_settings().get("language") or "en", "rc_n_approval", "Waiting for your approval"),
+          str(card.get("summary") or op.get("command") or op.get("path") or op.get("tool") or "")[:240],
+          url=f"/#chat={sid}" if sid else "/#workflows")
 
 
 def wants(event: str) -> bool:

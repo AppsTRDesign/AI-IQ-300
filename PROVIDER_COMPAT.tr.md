@@ -89,6 +89,9 @@ Her sağlayıcı kendi güncel belgesiyle karşılaştırıldı. ✓ = artık ko
 
 ### Model aileleri: sağlayıcı + model (`backend/app/llm/families.py`)
 Taşıma işini sağlayıcı belirliyor. Modelin nasıl düşündüğünü ve araç çağırdığını ise, hangi sağlayıcıdan sunulursa sunulsun, **model ailesi** belirliyor. Böylece yarın DeepSeek ya da Qwen ekleyen bir sağlayıcı yeni kod gerekmeden doğru davranışı alıyor.
+
+**v1.6.0'dan beri önce modelin kendi sohbet şablonu geçerli** (`llm/template_facts.py`): araç çağrısının biçimi, düşünme anahtarı, düzeyleri ve örnekleme oradan okunuyor. Aşağıda anlatılan `families.py` tablosu kapalı modeller, herkese açık şablonu olmayanlar ve ölçülmüş istisnalar için duruyor.
+
 - **Araç çağrısı.** Güvenilir yerel araç çağrısı olmayan aileler her sağlayıcıda AI IQ 300 metin protokolünü kullanıyor: DeepSeek-R1, Gemma, küçük Llama 3.x, Phi. Model profilindeki "native" ayarı bunu yine de geçersiz kılabiliyor.
 - **Şablon sunucularında düşünme anahtarı (vLLM, NIM).** Her aile kendi anahtarını alıyor: Qwen3, GLM, Nemotron ve Seed-OSS `enable_thinking`, DeepSeek V3.1+ `thinking` kullanıyor. Her zaman düşünen ailelere anahtar gönderilmiyor: R1, QwQ, `*-thinking`, gpt-oss, MiniMax, Magistral.
 - **Örnekleme.** Başka bir değer ayarlanmamışsa model kartındaki değerler kullanılıyor: Qwen3 0.6/0.95, Kimi K2 0.6, R1 0.6, Gemma 1.0/0.95, MiniMax 1.0/0.95. Sunucunun reddettiği alanları sağlayıcı kuralları yine düşürüyor (Claude 4.7+, OpenAI GPT-5/o, Moonshot'taki Kimi K2.5+).
@@ -115,13 +118,13 @@ Taşıma işini sağlayıcı belirliyor. Modelin nasıl düşündüğünü ve ar
   - Alibaba Model Studio'daki Qwen `enable_thinking` kullanıyor (yeni "qwen" sağlayıcısı).
 
 ### Sessizlik bekçileri: nerede?
-**Ayarlar > Ajan > "Model bağlantısı ve zaman aşımı"**:
+**Ayarlar > Ajan ve güvenlik > "Model bağlantısı ve zaman aşımı"**:
 - `stream_timeout` (300 sn)
 - `first_token_timeout` (300 sn: "300 saniyelik bekçi" budur)
 - `local_stream_timeout` (∞)
 - `provider_retries`
 
-**Ayarlar > Ajan > "Sessizlik bekçileri"** (yeni):
+**Ayarlar > Ajan ve güvenlik > "Sessizlik bekçileri"** (yeni):
 
 | Bekçi | Varsayılan |
 |---|---|

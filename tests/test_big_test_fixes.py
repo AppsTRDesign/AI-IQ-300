@@ -1,7 +1,6 @@
 """Fixes from the big test of 2026-12-08 (docs/BUYUK_TEST_2026-12-08.md, plan P1-P9).
 Run: python -m pytest tests/test_big_test_fixes.py"""
 import asyncio
-from pathlib import Path
 from types import SimpleNamespace
 
 from app.tools import registry  # noqa: F401  (loads the tools in the app's order)
@@ -25,7 +24,6 @@ def _bridge(monkeypatch, calls):
 def test_explicit_playwright_mcp_call_reaches_the_bridge(monkeypatch):
     calls = []
     _bridge(monkeypatch, calls)
-    # the Google refusal is only for hidden Google servers; the bridged server must not be in its way
     monkeypatch.setattr(mcp_client, "hidden_servers", lambda: {"playwright", "google-drive"})
     ctx = SimpleNamespace()
     r = asyncio.run(agent_tools.mcp(ctx, {"server": "playwright", "tool": "navigate"},
@@ -36,14 +34,6 @@ def test_explicit_playwright_mcp_call_reaches_the_bridge(monkeypatch):
     assert r.ok and calls[-1] == ("browser_click", {"target": "e3"})
     r = asyncio.run(agent_tools.mcp(ctx, {"server": "playwright", "tool": "fly"}, "{}"))
     assert not r.ok and "browser_navigate" in r.output
-
-
-def test_google_servers_still_refused(monkeypatch):
-    calls = []
-    _bridge(monkeypatch, calls)
-    monkeypatch.setattr(mcp_client, "hidden_servers", lambda: {"playwright", "google-drive"})
-    r = asyncio.run(agent_tools.mcp(SimpleNamespace(), {"server": "google-drive", "tool": "search"}, "{}"))
-    assert not r.ok and "google" in r.output and not calls
 
 
 def test_file_page_falls_back_to_the_builtin_engine(monkeypatch, tmp_path):
@@ -98,7 +88,7 @@ def test_disk_limits_scale_with_the_drive(monkeypatch, tmp_path):
 def test_release_recipe_never_packs_itself(monkeypatch, tmp_path):
     from app.agents import factory
     import re
-    note = " ".join(factory.NOTE.split())
+    note = " ".join(factory.note("web", False).split())
     code = re.search(r"exactly this code \(fill NAME\): (.*?z\.close\(\))", note).group(1).replace("NAME", "app-1.0.0")
     (tmp_path / "index.php").write_text("<?php echo 1;", encoding="utf-8")
     (tmp_path / "dist").mkdir()
@@ -414,26 +404,6 @@ def test_third_party_page_error_is_not_the_tasks_failure():
     assert page_state("browser_check", res, "") == ""
     own = ToolResult(True, "JS error: x is not defined", {"url": "http://localhost:8000/"})
     assert page_state("browser_check", own, "").startswith("[page error]")
-
-
-def test_files_listed_after_the_build_folder_sentence_belong_there():
-    from app.agents.checks import in_named_folder
-    req = ("kutuphane/ klasöründe Python ile basit bir kütüphane yönetimi yaz. models.py'de Book dataclass'ı, "
-           "library.py'de Library sınıfı, test_library.py'de en az 5 pytest testi olsun.")
-    assert in_named_folder(req) == ["kutuphane/models.py", "kutuphane/library.py", "kutuphane/test_library.py"]
-    # a folder named to read keeps its own sentence
-    assert in_named_folder("Review the code in the app/ folder. Write every problem to review.md.") == []
-
-
-def test_method_gap_team_and_browser():
-    from app.agents.checks import method_gap
-    tools = {"team", "browser_navigate", "browser_snapshot", "browser_check"}
-    assert "team tool" in method_gap("team aracıyla iki kişilik bir ajan ekibi kur", {"write_file"}, tools)
-    assert method_gap("team aracıyla iki kişilik bir ajan ekibi kur", {"team"}, tools) == ""
-    req = "Tarayıcıda https://books.toscrape.com/ adresini aç, Travel kategorisine tıkla ve kitap sayısını yaz."
-    assert "browser_navigate" in method_gap(req, {"browser_check", "write_file"}, tools)
-    assert method_gap(req, {"browser_navigate"}, tools) == ""
-    assert method_gap("Bir fonksiyon yaz.", set(), tools) == ""
 
 
 def test_team_members_in_more_shapes():

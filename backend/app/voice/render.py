@@ -12,6 +12,7 @@ import numpy as np
 
 from ..config import load_settings
 from ..config import ui_lang
+from ..tts import lang_code
 from . import catalog, engines, studio
 
 SENT = re.compile(r"(?<=[.!?…:;])\s+|\n+")
@@ -53,9 +54,8 @@ def lang_of(vid: str) -> str:
     sid = vid.split(":", 1)[0]
     if sid in CLOUD:  # Google / Azure names start with their locale; the multilingual ones speak any language
         name = vid.split(":", 1)[1]
-        return "" if CLOUD[sid]["multi"] or not re.match(r"[a-z]{2,3}-[A-Z]{2}", name) else name[:2]
-    name = vid.split(":", 1)[-1]
-    return name[:2].lower()
+        return "" if CLOUD[sid]["multi"] or not re.match(r"[a-z]{2,3}-[A-Z]{2}", name) else lang_code(name)
+    return lang_code(vid.split(":", 1)[-1])
 
 
 BUILTIN = ["piper", "kokoro", "chatterbox", "edge"]
@@ -66,7 +66,7 @@ def engine_order(cfg: dict | None = None) -> list[str]:
     a keyed cloud service at the end. Packs that were removed drop out."""
     from . import cloud, packs
     cfg = cfg or settings()
-    known = BUILTIN + [e for e in packs.PACKS if packs.installed(e)] + [s for s in cloud.CLOUD if cloud.ready(s)]
+    known = BUILTIN + [e for e in packs.PACKS if packs.installed(e)] + cloud.active()
     order = [e for e in dict.fromkeys(cfg.get("order") or BUILTIN) if e in known]
     for e in known:
         if e not in order:
@@ -110,12 +110,28 @@ async def candidates(lang: str, gender: str = "", installed_only: bool = True) -
     return out
 
 
+def usable(vid: str, cfg: dict | None = None) -> bool:
+    """The voice's engine is switched on (Settings > Voices): a cloud service by its own switch, the others there."""
+    from . import cloud
+    e = engines.engine_of(vid)
+    return e in cloud.active() if e in cloud.CLOUD else e not in ((cfg or settings()).get("disabled") or [])
+
+
+def forget(gone) -> list[str]:
+    """Voices that were removed are no language's default any more (gone: voice id -> bool). Returns the languages."""
+    from ..config import save_settings
+    langs = [k for k, v in (settings()["defaults"] or {}).items() if v and gone(v)]
+    if langs:
+        save_settings({"voice": {"defaults": dict.fromkeys(langs, "")}})
+    return langs
+
+
 async def chain_for(voice: str, lang: str, gender: str = "") -> list[str]:
-    """The voice to use first and the ones that follow if it fails."""
+    """The voice to use first and the ones that follow if it fails. A voice whose engine is switched off is skipped."""
     cfg = settings()
     voice = voice.removeprefix("edge:")
-    lang = (lang or (lang_of(voice) if voice else "") or "tr")[:2].lower()
-    first = voice or cfg["defaults"].get(lang) or ""
+    lang = lang_code(lang or (lang_of(voice) if voice else "") or "tr")
+    first = next((v for v in (voice, cfg["defaults"].get(lang) or "") if v and usable(v, cfg)), "")
     rest = [v["id"] for v in await candidates(lang, gender)]
     if first and gender and not voice:  # the saved default is the other gender: the asked gender wins
         meta = next((v for v in await catalog.local_voices(lang) if v["id"] == first), None)
@@ -163,6 +179,9 @@ def parse_dialog(text: str, speakers: dict) -> list[tuple[str, str]] | None:
         return None
     if not speakers and len(names) < 2:
         return None
+    if not speakers and sum(1 for m in hits if m) == len(names) and not all(
+            re.search(r"[.!?…。！？؟][\"'”’»)\]]*$", m.group(2).strip()) for m in hits if m):
+        return None  # nobody speaks twice and these are no sentences: "Date: 5 May / Place: Izmir" is a list with headings
     out, last = [], None
     for ln, m in zip(lines, hits):
         if m:
@@ -253,18 +272,21 @@ def srt_text(segs: list) -> str:
 async def render(text: str, target: Path, voice: str = "", lang: str = "", gender: str = "", rate: float | None = None,
                  pitch: float | None = None, emotion: float | None = None, pause: float | None = None,
                  preset: str | None = None, room: bool | None = None, speakers: dict | None = None,
-                 srt: bool = False, mood: str | None = None) -> dict:
+                 srt: bool = False, mood: str | None = None, strict: bool = False) -> dict:
+    """strict: only the voice asked for (a preview must not play another one in its place)."""
     cfg = settings()
     text = (text or "").strip()
     if not re.search(r"\w", text):
         raise engines.VoiceError("nothing to read")
-    lang = (lang or (lang_of(voice) if voice else "") or ui_lang() or "tr")[:2].lower()
+    lang = lang_code(lang or (lang_of(voice) if voice else "") or ui_lang() or "tr")
     from . import emotion as _emo
     opts = {"rate": float(rate or cfg["rate"]), "emotion": float(cfg["emotion"] if emotion is None else emotion),
             "pause": float(cfg["pause"] if pause is None else pause), "lang": lang, "_chains": {},
             # the mood of the whole reading (voice/emotion.py): the call's, else the one of Settings > Voices
             "feel": _emo.clean(cfg.get("mood") if mood is None else mood),
             "moods": dict(cfg.get("moods") or {})}  # voice packs: the style chosen per pack (Settings > Voices)
+    if strict and voice and not usable(voice.removeprefix("edge:"), cfg):
+        raise engines.VoiceError("this voice's engine is switched off (Settings > Voices > Backup order)")
     dialog = parse_dialog(text, speakers or {})
     pieces: list[tuple[str, bool, str]] = []
     if dialog:
@@ -278,7 +300,7 @@ async def render(text: str, target: Path, voice: str = "", lang: str = "", gende
             sents = split(line)
             pieces += [(s, end, name) for s, end in sents]
     else:
-        opts["_chains"]["_"] = await chain_for(voice, lang, gender)
+        opts["_chains"]["_"] = [voice.removeprefix("edge:")] if strict and voice else await chain_for(voice, lang, gender)
         pieces = [(s, end, "_") for s, end in split(text)]
     pieces = _glue_cues(pieces)
     if not pieces:

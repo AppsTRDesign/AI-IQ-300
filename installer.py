@@ -27,7 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
-from setup_kit import catalog, picker  # noqa: E402 - standard library only, next to this file
+from setup_kit import catalog, eta, picker  # noqa: E402 - standard library only, next to this file
 
 VENV_PY = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 LOG_DIR = ROOT / "data" / "logs"
@@ -80,6 +80,8 @@ T = {
             ("Gerekli araçlar (Git, GitHub CLI, Node.js + npm, bildirimler)", "Required tools (Git, GitHub CLI, Node.js + npm, notifications)"),
     "ffmpeg": ("ffmpeg (video ve ses)", "ffmpeg (video and audio)"),
     "ngrok": ("ngrok (MCP internet adresi)", "ngrok (MCP internet address)"),
+    "lmstudio": ("LM Studio (yerel modeller, ~675 MB)", "LM Studio (local models, ~675 MB)"),
+    "colibri": ("Colibri motoru (dev MoE modelleri, deneysel)", "Colibri engine (huge MoE models, experimental)"),
     "tools": ("PHP ve eklentileri", "PHP and extensions"),
     "venv": ("Python sanal ortamı", "Python virtual environment"),
     "pip": ("Python paketleri", "Python packages"),
@@ -358,6 +360,7 @@ class UI:
         # "12 MB / 600 MB", docker pull layers): file or layer -> [received, size]. Empty: the tool printed none.
         self.dl: dict[str, list[float]] = {}
         self.count = (0, 0)  # pip: requirements resolved / requirements in the file
+        self.clock = None  # the time left (setup_kit/eta.py), the same calculation the setup wizard shows
         # the step is one of our own setup scripts ("PROGRESS <0..1> <detail>"): its fraction is weighted by MB, so
         # what is still to come = the step's size x (1 - fraction) (the wizard's total follows it)
         self.scripted = False
@@ -458,11 +461,14 @@ class UI:
             active = [s for s in self.steps if s.state != "skip"]
             i = active.index(self.cur)
             elapsed = now - self.cur_t
-            left = self.remaining(elapsed, self.sub, self.cur.weight)
-            future = sum(s.weight for s in active[i+1:])
-            overall = None if left is None else left + future
-            done = sum(s.weight for s in active[:i])
-            f = (done + self.cur.weight * self.sub) / sum(s.weight for s in active)
+            clock = self.clock
+            if now - clock.eta_t >= 0.5:
+                eta.account(clock)
+            overall, left = clock.eta, clock.cur_left
+            if overall is not None and left is not None:
+                left = min(left, overall)  # the step's time is part of the whole
+            spent = now - self.t0
+            f = clock.shown = max(clock.shown, min(0.995, spent / (spent + max(0.0, overall))) if overall is not None and spent >= 2 else 0.0)
             width = max(24, min(104, shutil.get_terminal_size((90, 20)).columns - 2))
             spin = SPIN[int(now * 8) % len(SPIN)]
             pending = "hesaplanıyor" if LANG == "tr" else "estimating"
@@ -496,7 +502,7 @@ class UI:
             lines = [
                 meter(total, f, now - self.t0, overall, "gr"),
                 row(f" {spin}  {i+1:02}/{len(active):02}   {tr(self.cur.key)}", "b"),
-                meter(tr("step"), self.sub, elapsed, left, "cy"),
+                meter(tr("step"), eta.step_fraction(clock, self.cur), elapsed, left, "cy"),
                 row(f"   └─ {task}", "b"),
                 meter(child, self.part, age, item_left, "cy"),
                 row("      " + self.last, "d"),
@@ -787,7 +793,6 @@ def _again(ui: UI, run, tries: int = 3) -> int:
 def _missing(err: str) -> str:
     m = re.search(r"(?:requirement|found for) ([A-Za-z0-9_.\-\[\]]+)", err or "")
     return m.group(1) if m else ""
-
 
 
 # --- required tools (2026-12-15) ------------------------------------------------------------------------------------
@@ -1368,8 +1373,46 @@ def step_llamacpp(ui: UI) -> str:
     return "ok" if code == 0 else "warn"
 
 
+def _lmstudio() -> str:
+    """LM Studio on this computer: the program, or its headless form (`llmster`). `lms` alone does not count: it stays
+    in ~/.lmstudio with the user's models when the program is removed, and the module could then not be installed again."""
+    home = Path.home()
+    spots = [Path(os.environ.get("LOCALAPPDATA", home)) / "Programs" / "LM Studio" / "LM Studio.exe",
+             Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "LM Studio" / "LM Studio.exe",
+             Path("/Applications/LM Studio.app"), home / ".lmstudio" / "llmster"]
+    return next((str(p) for p in spots if p.exists()), "")
+
+
+def step_lmstudio(ui: UI) -> str:
+    me = next(s for s in ui.steps if s.key == "lmstudio")
+    if _lmstudio():
+        me.note = tr("found")
+        return "ok"
+    if OFFLINE:
+        me.note = tr("offline")
+        return "warn"
+    sh(ui, ["winget", "install", "--id", "ElementLabs.LMStudio", "--exact", "--silent",
+            "--accept-source-agreements", "--accept-package-agreements"])
+    if not _lmstudio():
+        me.note = (ui.err or ui.last or "")[:120]
+        return "warn"
+    return "ok"
+
+
+def step_colibri(ui: UI) -> str:
+    """The Colibri engine into data/bin/colibri (backend/colibri_setup.py). Models are the user's own step."""
+    me = next(s for s in ui.steps if s.key == "colibri")
+    if OFFLINE:
+        me.note = tr("offline")
+        return "warn"
+    code = sh(ui, [str(VENV_PY), str(ROOT / "backend" / "colibri_setup.py")])
+    if code != 0:
+        me.note = (ui.err or ui.last or "")[:120]
+    return "ok" if code == 0 else "warn"
+
+
 # --- Docker + SearXNG (optional) -----------------------------------------------------------------------------------
-# The app's web research uses SearXNG first when Settings > Web research has its address (backend/app/tools/web.py).
+# The app's web research uses SearXNG first when Settings > Web and media has its address (backend/app/tools/web.py).
 SX_PORT = 8888
 SX_URL = f"http://127.0.0.1:{SX_PORT}"
 SX_NAME = "aiiq-searxng"
@@ -1828,7 +1871,8 @@ def detect() -> dict:
             "docker_left": nt and not docker and (Path(os.environ.get("APPDATA", "")) / "Docker").is_dir(),
             "java_env": java_env, "mobile": mobile_check(),
             "voices": any((data / "tts/piper").glob("*.onnx")), "tts": marked, "ngrok": nt and bool(dep_version("ngrok")),
-            "llamacpp": (data / "bin/llama.cpp/llama-server.exe").is_file(), "agents": agents_here()}
+            "llamacpp": (data / "bin/llama.cpp/llama-server.exe").is_file(), "agents": agents_here(),
+            "lmstudio": bool(_lmstudio()), "colibri": (data / "bin/colibri/coli").is_file()}
 
 
 def agents_here() -> dict[str, dict]:
@@ -1880,9 +1924,14 @@ def _legacy(mods: set[str], names: list[str]) -> tuple[set[str], bool]:
     return mods, used
 
 
+SIZES: dict[str, float] = {}  # MB each module downloads (0: already here), for the time left (setup_kit/eta.py)
+
+
 def choose_modules(profile: str) -> set[str]:
     names = tr("tts_names").split()
     info = detect()
+    groups = catalog.build(LANG, names, pack_table(), info)
+    SIZES.update({it.id: it.mb for g in groups for it in g.items})
     gb = nvidia_gb()
     sets = catalog.presets(PROFILES, names, bool(gb))
     chosen = set(sets.get(profile, sets["ultimate"]))
@@ -1895,7 +1944,6 @@ def choose_modules(profile: str) -> set[str]:
     chosen, used = _legacy(chosen, names)
     if used or not (sys.stdin and sys.stdin.isatty()):
         return chosen
-    groups = catalog.build(LANG, names, pack_table(), info)
     chosen |= {m for m, ok in (("docker", info["docker"]), ("java.env", info["java_env"])) if ok}
     if not gb:  # GPU packs stay visible (licence / size) but are not part of a preset on a machine without NVIDIA
         chosen -= {f"tts.{n}" for n, t in catalog.tts_tiers(names).items() if t == "gpu"} - set(sets.get(profile, ()))
@@ -1982,6 +2030,8 @@ def intact(key: str) -> bool:
         return bool(_php_exe()) and (data / "bin/php.ini").is_file()
     if key == "llamacpp":
         return (data / "bin/llama.cpp/llama-server.exe").is_file()
+    if key == "colibri":
+        return (data / "bin/colibri/coli").is_file()
     if key == "mobile":
         m = mobile_check()
         return m["sdk_found"] and ("emulator" not in MOBILE_PARTS or bool(m["images"])) and (
@@ -1996,7 +2046,7 @@ def intact(key: str) -> bool:
         elif "light" in selected:
             selected = set(tr("tts_names").split()[:13 if "medium" in selected else 6])
         return bool(marked) and selected <= marked
-    if key in {"agents", "wsl", "java", "docker"} or key.startswith("agent."):
+    if key in {"agents", "wsl", "java", "docker", "lmstudio"} or key.startswith("agent."):
         return False  # Re-probe external tools, never trust a stale record.
     if key == "searxng":
         return sx_installed()
@@ -2038,7 +2088,7 @@ def restore(steps, choices):
 # with a package manager is uninstalled with the same one. Never removable here: core, deps (the app itself) and wsl
 # (the Ubuntu distro holds the user's databases and sites - Windows' own "wsl --unregister" is the user's call).
 REMOVABLE = ("ffmpeg", "php", "searxng", "docker", "mobile.sdk", "mobile.emulator", "mobile.maestro", "mobile.flutter", "java.env",
-             "voices", "llamacpp", "ngrok")
+             "voices", "llamacpp", "ngrok", "lmstudio", "colibri")
 
 
 def removable(mid: str, agents: dict | None = None) -> bool:
@@ -2121,6 +2171,16 @@ def remove_module(ui, mid: str) -> str:
         return "ok"
     if mid == "llamacpp":
         _rmtree(ui, data / "bin" / "llama.cpp")
+        return "ok"
+    if mid == "colibri":
+        _rmtree(ui, data / "bin" / "colibri")
+        return "ok"
+    if mid == "lmstudio":  # its models (~/.lmstudio) stay: they are the user's downloads
+        _pkg_remove(ui, "ElementLabs.LMStudio")
+        for _ in range(60):  # its uninstaller goes on for some seconds after winget has said "done"
+            if not Path(_lmstudio() or "-").is_file():
+                break
+            time.sleep(0.5)
         return "ok"
     if mid == "searxng":
         code = sh(ui, [str(VENV_PY), str(ROOT / "backend" / "searxng_setup.py"), "--remove"])
@@ -2296,11 +2356,12 @@ def build_plan(chosen: set[str], profile: str = "ultimate") -> tuple[list, dict,
              Step("browser", 90, step_browser), Step("npm", 120, step_npm), Step("build", 45, step_build),
              Step("llamacpp", 30, step_llamacpp), Step("voices", 90, step_voices), Step("tts", 900, step_tts), Step("mobile", 600, step_mobile),
              Step("java", 2, step_java), Step("wsl", 600, step_wsl), Step("docker", 600, step_docker),
+             Step("lmstudio", 180, step_lmstudio), Step("colibri", 40, step_colibri),
              Step("searxng", 300, step_searxng),
              *(Step(AGENT_MOD[a[1]], 45, lambda ui, c=a[1]: step_agent(ui, c)) for a in AGENTS)]
     wanted = catalog.steps_for(chosen)
     if os.name != "nt":  # PHP ("tools") is installed with brew / the distribution's packages there
-        wanted -= {"wsl", "llamacpp", "voices", "docker", "java", "ngrok", *AGENT_MOD.values()}
+        wanted -= {"wsl", "llamacpp", "voices", "docker", "java", "ngrok", "lmstudio", *AGENT_MOD.values()}
     deps_step = next(s for s in steps if s.key == "deps")
     missing = [n for n in REQUIRED if not dep_version(n)]
     deps_step.weight = 75 * len(missing)
@@ -2313,7 +2374,7 @@ def build_plan(chosen: set[str], profile: str = "ultimate") -> tuple[list, dict,
     # Desktop installed by hand and a JDK registration made earlier stayed "waiting" in the list until their turn,
     # because only a record of this installer's own earlier run counted (user report 2026-12-17). An external tool is
     # never taken from that record (intact() says so); the check is the same one the step itself makes.
-    probes = {"docker": lambda: bool(_docker()), "java": java_env_ok, "ffmpeg": lambda: bool(dep_version("ffmpeg")),
+    probes = {"docker": lambda: bool(_docker()), "lmstudio": lambda: bool(_lmstudio()), "java": java_env_ok, "ffmpeg": lambda: bool(dep_version("ffmpeg")),
               "ngrok": lambda: bool(dep_version("ngrok")),
               "tools": lambda: intact("tools")}
     for s in steps:
@@ -2463,7 +2524,7 @@ def main() -> int:
         print(" " + n)
     wanted = catalog.steps_for(chosen)
     if os.name != "nt":
-        wanted -= {"tools", "wsl", "llamacpp", "voices", "docker", "java", "ngrok", *AGENT_MOD.values()}
+        wanted -= {"tools", "wsl", "llamacpp", "voices", "docker", "java", "ngrok", "lmstudio", *AGENT_MOD.values()}
     state = restore(steps, choices)
     pending = [s for s in steps if s.state == "wait"]
     if pending:
@@ -2474,6 +2535,7 @@ def main() -> int:
         print(f"   {C['cy']}{i + 1:02}{C['r']}  {tr(s.key)}  {C['d']}~{fmt(s.weight)}{C['r']}")
     print()
     ui = UI(steps)
+    ui.clock = eta.start(ui, steps, chosen, SIZES)
     for message in verified:
         print(" " + message)
         ui.log.write(message + "\n")
@@ -2483,6 +2545,7 @@ def main() -> int:
     try:
         ok = ui.run(state)
     finally:
+        ui.clock.meter.on = False
         ui.log.close()
     if ok and os.name == "nt":
         save_profile(PROFILE)

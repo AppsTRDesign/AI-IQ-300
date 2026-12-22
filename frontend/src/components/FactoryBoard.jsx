@@ -1,10 +1,11 @@
 import { memo, useEffect, useState } from "react";
-import { Check, ChevronDown, Copy as CopyIcon, Database, ExternalLink, Factory, Globe, Package, TerminalSquare, X } from "lucide-react";
+import { Check, ChevronDown, Copy as CopyIcon, Database, ExternalLink, Factory, Globe, Images, Package, Smartphone, TerminalSquare, X } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
 
-// App Factory (+ menu): the task's to-do list shown as the eight factory stages, with quick links to the running
-// site, the server logs, the database and the release package (backend agents/factory.py).
+// Web Factory / App Factory (+ menu): the task's to-do list shown as the eight factory stages, with quick links to what
+// was built (backend agents/factory.py): the running site, its logs, database and package; or, for an Android / iPhone
+// app (its stages start with "m_"), a run on the emulator, the screenshots and the APK.
 const STAGES = ["architect", "backend", "frontend", "database", "server", "qa", "security", "release"];
 
 function Mark({ status }) {
@@ -81,10 +82,11 @@ function FactoryBoard({ todos, live }) {
   const [starting, setStarting] = useState(false);
   const [startErr, setStartErr] = useState("");
   const done = (todos || []).filter((x) => x.status === "completed").length;
+  const mobile = !!todos?.some((x) => String(x.stage || "").startsWith("m_"));
   useEffect(() => {
     if (!sid) return;
-    api.get(`/api/sessions/${sid}/factory`).then(setInfo).catch(() => {});
-  }, [sid, done]);
+    api.get(`/api/sessions/${sid}/factory${mobile ? "?kind=app" : ""}`).then(setInfo).catch(() => {});
+  }, [sid, done, mobile]);
   if (!todos?.length) return null;
   const total = todos.length;
   const pct = Math.round((done / total) * 100);
@@ -101,10 +103,10 @@ function FactoryBoard({ todos, live }) {
   return (
     <div className="fade-in my-3 overflow-hidden rounded-2xl border border-line bg-elev shadow-[0_1px_6px_rgb(0_0_0/0.04)]">
       <button onClick={() => setOpen(!open)} className="flex w-full items-center gap-3 px-4 py-3 text-start hover:bg-hover/50">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-300"><Factory size={18} /></span>
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-300">{mobile ? <Smartphone size={18} /> : <Factory size={18} />}</span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[14.5px] font-semibold">{t("factory_title")}</span>
-          <span className="block truncate text-[11.5px] text-muted">{t("factory_sub")}</span>
+          <span className="block text-[14.5px] font-semibold">{t(mobile ? "app_factory_title" : "factory_title")}</span>
+          <span className="block truncate text-[11.5px] text-muted">{t(mobile ? "app_factory_sub" : "factory_sub")}</span>
         </span>
         <span className="shrink-0 font-mono text-[12px] text-muted">{t("factory_progress", { n: done, of: total })}</span>
         <ChevronDown size={15} className={`shrink-0 text-subtle transition ${open ? "" : "-rotate-90"}`} />
@@ -129,7 +131,25 @@ function FactoryBoard({ todos, live }) {
               );
             })}
           </ul>
-          <div className="grid grid-cols-2 gap-2 border-t border-line px-4 py-3">
+          {mobile ? (
+            <div className="grid grid-cols-2 gap-2 border-t border-line px-4 py-3">
+              <Action icon={Smartphone} label={starting ? t("factory_starting") : t("factory_run_device")}
+                hint={info?.apk?.endsWith(".apk") ? t("factory_run_device_hint") : t("factory_none_yet")}
+                disabled={starting || live || !info?.apk?.endsWith(".apk")}
+                onClick={async () => {
+                  setStarting(true); setStartErr("");
+                  try { await api.post(`/api/sessions/${sid}/factory/start?kind=app`); }
+                  catch (e) { setStartErr(e.message); }
+                  finally { setStarting(false); }
+                }} />
+              <Action icon={TerminalSquare} label={t("processes")} hint={t("factory_logs_hint")}
+                onClick={() => useStore.setState({ panel: true })} />
+              <Action icon={Images} label={t("factory_shots")} hint={info?.shots || t("factory_none_yet")} disabled={!info?.shots}
+                onClick={() => api.post("/api/environment/open", { sid, what: "folder", path: info.shots }).catch((e) => setStartErr(e.message))} />
+              <Action icon={Package} label={t("factory_apk")} hint={info?.apk || t("factory_none_yet")} disabled={!info?.apk}
+                onClick={() => st.openFile(info.apk)} />
+            </div>
+          ) : <div className="grid grid-cols-2 gap-2 border-t border-line px-4 py-3">
             <Action icon={Globe} label={starting ? t("factory_starting") : t("factory_preview")}
               hint={cleanUrl(info?.preview) || (info?.start ? `${t("factory_start_hint")}: ${info.start}` : t("factory_none_yet"))}
               disabled={starting || (!info?.preview && !info?.start)}
@@ -154,7 +174,7 @@ function FactoryBoard({ todos, live }) {
                 : info.db_login ? setDbOpen(true) : info.sqlite ? st.openSqlite(info.sqlite) : st.openFile(info.sql))} />
             <Action icon={Package} label={t("factory_package")} hint={info?.package || t("factory_none_yet")} disabled={!info?.package}
               onClick={() => st.openFile(info.package)} />
-          </div>
+          </div>}
           {startErr && <p className="mx-4 mb-3 whitespace-pre-wrap rounded-lg bg-red-500/10 px-3 py-2 font-mono text-[11.5px] text-red-600">{startErr}</p>}
         </>
       )}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle, Check, CheckCircle2, ChevronDown, Cpu, ExternalLink, FileArchive, FolderOpen, Globe, Info, KeyRound,
-  Loader2, LogIn, LogOut, MessageSquarePlus, Pencil, Play, Plus, Plug, Radar, RefreshCw, Search, Sparkles, Trash2,
+  Link2, Loader2, LogIn, LogOut, MessageSquarePlus, Pencil, Play, Plus, Plug, Radar, RefreshCw, Search, Sparkles, Trash2,
   Upload, X,
 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
@@ -11,13 +11,15 @@ import { Button, Modal, Toggle, inputCls, Popover, MenuItem } from "./ui";
 import Select from "./Select";
 import RepoSkillsModal, { SKILLS_CMD } from "./RepoSkillsModal";
 import { McpArgFields, argsFromVals, missingArgs } from "./McpArgs";
-import { GitHubCard, GoogleCard, MicrosoftCard } from "./ConnectionsPane";
+import { CopyCode } from "./ConnectionsPane";
 import McpServerPanel from "./McpServerPanel";
+import { Advanced, Segmented } from "./settings/parts";
 
-// Settings > MCP: connectors like a store. Ready services (Google, Microsoft, GitHub and 60+ hosted MCP servers checked
-// live) connect with one click: public ones at once, sign-in ones open the service's own page in the same click.
-// "Connected" lists every server the model can use; "Find" searches the MCP registry, npm and GitHub; "Add" takes a
-// custom command / address, an MCP bundle file (.mcpb / .zip) or a server running on this computer's ports.
+// Settings > MCP, three views. "My servers": every server the models can use, each with its switch (this is the only
+// place a server is switched). "Add new": 60+ ready services that connect with one click (public ones at once, sign-in
+// ones open the service's own page in the same click), a custom command / address, an MCP bundle file (.mcpb / .zip), a
+// server on this computer's ports, and the MCP registry. "Other programs": this app as a server for them
+// (McpServerPanel). Google, Microsoft and GitHub sign in and out in Settings > Connections; only their switch is here.
 
 const MCP_EMPTY = { id: "", name: "", transport: "stdio", command: "", args: "", url: "", env: "", headers: "", enabled: true };
 const parseLines = (text) => Object.fromEntries(text.split("\n").map((l) => l.trim()).filter((l) => l.includes("="))
@@ -27,19 +29,6 @@ const slug = (s) => String(s || "").toLowerCase().split("/").pop().replace(/[^a-
 const lang = () => useStore.getState().prefs?.lang || "tr";
 const descOf = (p) => (p.desc ? p.desc[lang()] || p.desc.en : "") || "";
 const notify = (...a) => useStore.getState().notify(...a);
-
-function Segmented({ value, options, onChange }) {
-  return (
-    <div className="inline-flex flex-wrap rounded-xl bg-hover p-1">
-      {options.map((o) => (
-        <button key={o.id} onClick={() => onChange(o.id)}
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] transition ${value === o.id ? "bg-elev font-medium shadow-sm" : "text-muted hover:text-fg"}`}>
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 // A connector's logo; its initial on a tinted square when there is none (or it fails to load)
 const TINTS = ["#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#14b8a6", "#ec4899"];
@@ -110,12 +99,13 @@ function McpTry({ sid, server, init, onClose }) {
 }
 
 // ------------------------------------------------------------------------------------------------- custom server form
-function McpForm({ init, onClose, onSaved }) {
+function McpForm({ init, taken, onClose, onSaved }) {
   const t = useT();
   const [f, setF] = useState(init);
   const [busy, setBusy] = useState(false);
   const [repo, setRepo] = useState("");
   const isNew = !init.id;
+  const used = isNew && !!f.name && taken(slug(f.name)); // saving would replace the server that has this name
   const skillsCmd = f.transport === "stdio" && SKILLS_CMD.test(`${f.command} ${f.args}`) ? `${f.command} ${f.args}`.trim() : "";
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const save = async () => {
@@ -135,11 +125,12 @@ function McpForm({ init, onClose, onSaved }) {
   return (
     <Modal title={t(isNew ? "mcp_add" : "mcp_edit")} onClose={onClose} width="max-w-xl"
       footer={<><Button variant="ghost" onClick={onClose}>{t("cancel")}</Button>
-        <Button variant="primary" disabled={busy || !!skillsCmd || !(f.id || f.name) || (f.transport === "stdio" ? !f.command.trim() : !/^https?:\/\/\S+/.test(f.url.trim()))} onClick={save}>
+        <Button variant="primary" disabled={busy || used || !!skillsCmd || !(f.id || f.name) || (f.transport === "stdio" ? !f.command.trim() : !/^https?:\/\/\S+/.test(f.url.trim()))} onClick={save}>
           {busy ? <Loader2 size={14} className="animate-spin" /> : null}{t(isNew ? "mcp_connect" : "save")}</Button></>}>
       <div className="space-y-3 text-[13px]">
         <label className="block"><span className="mb-1 block font-medium">{t("name")}</span>
-          <input className={inputCls} value={f.name} onChange={set("name")} placeholder="github" disabled={!isNew} /></label>
+          <input className={inputCls} value={f.name} onChange={set("name")} placeholder="postgres" disabled={!isNew} />
+          {used && <span className="mt-1 block text-xs text-danger">{t("mcpx_name_taken")}</span>}</label>
         <Segmented value={f.transport} onChange={(v) => setF({ ...f, transport: v })}
           options={[{ id: "stdio", label: t("mcp_stdio") }, { id: "http", label: t("mcp_http") }]} />
         {f.transport === "stdio" ? (
@@ -338,7 +329,7 @@ function McpBundle({ onClose, onInstalled, onScan }) {
 }
 
 // ------------------------------------------------------------------------------------------------- servers on this PC
-function McpLocalScan({ onClose, onAdded, installedUrls }) {
+function McpLocalScan({ onClose, onAdded, installedUrls, freeId }) {
   const t = useT();
   const [rows, setRows] = useState(null);
   const [url, setUrl] = useState("http://127.0.0.1:8000/mcp");
@@ -350,7 +341,7 @@ function McpLocalScan({ onClose, onAdded, installedUrls }) {
   useEffect(() => { scan(); }, []);
   const add = async (u, name) => {
     const port = (u.match(/:(\d+)/) || [])[1] || "";
-    const id = slug(name ? name : `local-${port}`);
+    const id = freeId(slug(name ? name : `local-${port}`));
     setBusy(u);
     try { const r = await api.put(`/api/mcp/${id}`, { name: name || `localhost:${port}`, transport: "http", url: u, command: "", args: [], env: {}, headers: {}, enabled: true }); onAdded(id, r); }
     catch (e) { notify(t("mcp_save_failed"), "error", e.message); }
@@ -393,7 +384,7 @@ function McpLocalScan({ onClose, onAdded, installedUrls }) {
 
 // ------------------------------------------------------------------------------------------------- one server, in full
 const statusText = (t, s, waiting) => waiting ? t("mcpx_waiting_signin") : !s ? "" : s.running ? t("mcp_running", { n: s.tools?.length || 0 })
-  : s.enabled === false ? t("mcp_disabled") : s.needs_auth ? t("mcpx_needs_signin") : s.error ? t("mcp_failed") : t("mcpx_starting");
+  : s.enabled === false && !s.broken ? t("mcp_disabled") : s.needs_auth ? t("mcpx_needs_signin") : s.error ? t("mcp_failed") : t("mcpx_starting");
 
 function ErrorBox({ s, onSignIn, onEdit, onRestart, homepage }) {
   const t = useT();
@@ -409,7 +400,7 @@ function ErrorBox({ s, onSignIn, onEdit, onRestart, homepage }) {
         {kind === "auth" && <Button variant="primary" className="!py-1 text-xs" onClick={onSignIn}><LogIn size={13} />{t("mcp_signin")}</Button>}
         {kind === "program" && <a className="inline-flex items-center gap-1 rounded-xl border border-line bg-elev px-2.5 py-1 text-xs hover:bg-hover" href={/uv/.test(s.error) ? "https://docs.astral.sh/uv/getting-started/installation/" : "https://nodejs.org/"} target="_blank" rel="noreferrer"><ExternalLink size={12} />{t("mcpx_install_program")}</a>}
         {links.map((u) => <a key={u} className="inline-flex max-w-full items-center gap-1 rounded-xl border border-line bg-elev px-2.5 py-1 text-xs hover:bg-hover" href={u} target="_blank" rel="noreferrer"><ExternalLink size={12} className="shrink-0" /><span className="truncate">{u.replace(/^https?:\/\//, "").slice(0, 60)}</span></a>)}
-        {(kind === "setup" || kind === "broken") && <Button className="!py-1 text-xs" onClick={onEdit}><KeyRound size={13} />{t("mcpx_add_keys")}</Button>}
+        {(kind === "setup" || kind === "broken") && !s.managed && <Button className="!py-1 text-xs" onClick={onEdit}><KeyRound size={13} />{t("mcpx_add_keys")}</Button>}
         <Button className="!py-1 text-xs" onClick={onRestart}><RefreshCw size={13} />{t("mcp_restart")}</Button>
       </div>
       <details className="text-[11.5px]"><summary className="cursor-pointer text-subtle">{t("mcpx_details")}</summary>
@@ -455,24 +446,27 @@ function McpDetail({ id, item, s, waiting, busy, actions, onClose }) {
             {s?.running ? <CheckCircle2 size={12} /> : busy || waiting || (s && !s.error && s.enabled !== false) ? <Loader2 size={12} className="animate-spin" /> : null}
             {s ? statusText(t, s, waiting) : t("mcpx_not_added")}</span>
           {!s && <Button variant="primary" className="!py-1 text-xs" disabled={!!busy} onClick={actions.connect}>{busy ? <Loader2 size={13} className="animate-spin" /> : <Plug size={13} />}{t("mcpx_connect")}</Button>}
-          {s && http && s.needs_auth && <Button variant="primary" className="!py-1 text-xs" onClick={actions.signIn}><LogIn size={13} />{t("mcp_signin")}</Button>}
-          {s && http && s.needs_auth && !waiting && <Button className="!py-1 text-xs" onClick={actions.keyIn}><KeyRound size={13} />{t("mcpx_key_in")}</Button>}
+          {s?.managed && <Button className="!py-1 text-xs" onClick={actions.manage}><Link2 size={13} />{t("mcpx_manage_account")}</Button>}
+          {s && !s.managed && http && s.needs_auth && <Button variant="primary" className="!py-1 text-xs" onClick={actions.signIn}><LogIn size={13} />{t("mcp_signin")}</Button>}
+          {s && !s.managed && http && s.needs_auth && !waiting && <Button className="!py-1 text-xs" onClick={actions.keyIn}><KeyRound size={13} />{t("mcpx_key_in")}</Button>}
           {waiting && actions.authUrl && <a href={actions.authUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-xl border border-line bg-elev px-2.5 py-1 text-xs hover:bg-hover"><ExternalLink size={12} />{t("mcpx_open_signin")}</a>}
           {waiting && <Button className="!py-1 text-xs" onClick={actions.cancelSignIn}><X size={13} />{t("cancel")}</Button>}
-          {s?.signed_in && <span className="rounded-md bg-ok/10 px-1.5 py-0.5 text-[11px] text-ok">{t("mcp_signed_in")}</span>}
-          {s?.signed_in && <Button className="!py-1 text-xs" onClick={actions.signOut}><LogOut size={13} />{t("mcp_signout")}</Button>}
+          {s?.signed_in && !s.managed && <span className="rounded-md bg-ok/10 px-1.5 py-0.5 text-[11px] text-ok">{t("mcp_signed_in")}</span>}
+          {s?.signed_in && !s.managed && <Button className="!py-1 text-xs" onClick={actions.signOut}><LogOut size={13} />{t("mcp_signout")}</Button>}
           {s && <span className="ms-auto flex items-center gap-1">
-            <Toggle checked={s.enabled !== false} onChange={actions.toggle} label={t("mcpx_enabled")} />
-            <button title={t("mcp_restart")} onClick={actions.restart} className="rounded-lg p-1.5 text-muted hover:bg-hover"><RefreshCw size={14} className={busy ? "animate-spin" : ""} /></button>
-            <button title={t("mcp_edit")} onClick={actions.edit} className="rounded-lg p-1.5 text-muted hover:bg-hover"><Pencil size={14} /></button>
-            <button title={t("mcp_remove")} onClick={actions.remove} className="rounded-lg p-1.5 text-muted hover:bg-hover hover:text-danger"><Trash2 size={14} /></button>
+            {!s.broken && <Toggle checked={s.enabled !== false} onChange={actions.toggle} label={t("mcpx_enabled")} />}
+            <button title={t("mcp_restart")} aria-label={t("mcp_restart")} disabled={s.enabled === false} onClick={actions.restart} className="rounded-lg p-1.5 text-muted hover:bg-hover disabled:opacity-40"><RefreshCw size={14} className={busy ? "animate-spin" : ""} /></button>
+            {!s.managed && <><button title={t("mcp_edit")} aria-label={t("mcp_edit")} onClick={actions.edit} className="rounded-lg p-1.5 text-muted hover:bg-hover"><Pencil size={14} /></button>
+              <button title={t("mcp_remove")} aria-label={t("mcp_remove")} onClick={actions.remove} className="rounded-lg p-1.5 text-muted hover:bg-hover hover:text-danger"><Trash2 size={14} /></button></>}
           </span>}
         </div>
-        {s?.needs_auth && !waiting && <p className="text-[11.5px] text-muted">{t("mcp_signin_hint")}</p>}
-        <ErrorBox s={s} onSignIn={actions.signIn} onEdit={actions.edit} onRestart={actions.restart} homepage={s?.info?.website} />
+        {s?.google_closed && <p className="text-[12px] leading-snug text-muted">{t("mcpx_google_closed")}</p>}
+        {s?.managed && <p className="text-[12px] leading-snug text-muted">{t("mcpx_managed_note")}</p>}
+        {s?.needs_auth && !s.managed && !waiting && <p className="text-[11.5px] text-muted">{t("mcp_signin_hint")}</p>}
+        <ErrorBox s={s?.enabled === false && !s.broken ? null : s} onSignIn={actions.signIn} onEdit={actions.edit} onRestart={actions.restart} homepage={s?.info?.website} />
         <div className="rounded-lg bg-hover px-2.5 py-1.5 font-mono text-[11.5px] text-muted [overflow-wrap:anywhere]">
           {s ? (s.transport === "http" ? s.url : [s.command, ...(s.args || [])].join(" ")) : item?.url || [item?.command, item?.args].filter(Boolean).join(" ")}</div>
-        {s?.tools?.length > 0 && (
+        {s?.running && s.tools?.length > 0 && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-[12px] font-medium">{t("mcpx_tools", { n: s.tools.length })}
               <button onClick={() => setTrying(s.tools[0].name)} className="inline-flex items-center gap-1 rounded-md bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent hover:opacity-90"><Play size={11} /> {t("mcp_try")}</button></div>
@@ -498,22 +492,21 @@ const authOf = (item) => item.kind === "google" || item.kind === "microsoft" || 
   : item.auth === "header" || item.auth === "env" ? "key" : item.category === "local" || item.command ? "local" : "free";
 const AUTH_ICON = { account: LogIn, key: KeyRound, local: Cpu, free: Globe };
 
-function AuthHint({ item, extra }) {
+function AuthHint({ item }) {
   const t = useT();
   const a = authOf(item);
   const Icon = AUTH_ICON[a];
   return (
     <span className="flex min-w-0 items-center gap-1 text-[11px] text-subtle">
       <Icon size={11} className="shrink-0" /><span className="truncate">{t(`mcpx_auth_${a}`)}</span>
-      {extra && <span className="truncate before:me-1 before:content-['/']">{extra}</span>}
     </span>
   );
 }
 
 // The action at the end of a connector: one control that always says what happens next.
-function ConnectorAction({ state, waiting, authUrl, flash, onConnect, onSignIn, onCancel, big }) {
+function ConnectorAction({ state, waiting, authUrl, flash, onConnect, onSignIn, onCancel }) {
   const t = useT();
-  const pad = big ? "!px-3 !py-1.5 text-[12.5px]" : "!px-2.5 !py-1 text-xs";
+  const pad = "!px-2.5 !py-1 text-xs";
   return (
     <span className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
       {waiting ? <>
@@ -522,6 +515,9 @@ function ConnectorAction({ state, waiting, authUrl, flash, onConnect, onSignIn, 
         <button title={t("cancel")} onClick={onCancel} className="rounded-lg p-1 text-muted hover:bg-active"><X size={13} /></button></>
         : state === "busy" ? <span className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] text-accent"><Loader2 size={12} className="animate-spin" />{t("mcpx_connecting")}</span>
         : state === "connected" ? <span className={`flex items-center gap-1 rounded-full bg-ok/10 px-2.5 py-1 text-[11.5px] font-medium text-ok ${flash === "ok" ? "mcp-pop" : ""}`}><Check size={12} />{t("mcpx_connected")}</span>
+        : state === "account" ? <><span className="flex items-center gap-1 rounded-full bg-ok/10 px-2.5 py-1 text-[11.5px] font-medium text-ok"><Check size={12} />{t("mcpx_connected")}</span>
+          <Button className={pad} onClick={onConnect}>{t("mcpx_manage")}</Button></>
+        : state === "ended" ? <Button variant="primary" className={pad} onClick={onConnect}><LogIn size={13} />{t("conn_reconnect")}</Button>
         : state === "signin" ? <Button variant="primary" className={pad} onClick={onSignIn}><LogIn size={13} />{t("mcp_signin")}</Button>
         : state === "error" ? <span className="flex items-center gap-1 rounded-full bg-danger/10 px-2.5 py-1 text-[11.5px] text-danger"><AlertTriangle size={12} />{t("mcpx_error")}</span>
         : state === "off" ? <span className="rounded-full bg-hover px-2.5 py-1 text-[11.5px] text-muted">{t("mcp_disabled")}</span>
@@ -554,8 +550,7 @@ function FeaturedTile({ item, state, waiting, authUrl, flash, onOpen, onConnect,
   );
 }
 
-function ConnectorRow({ item, s, state, waiting, authUrl, flash, onOpen, onConnect, onSignIn, onCancel }) {
-  const connected = state === "connected";
+function ConnectorRow({ item, state, waiting, authUrl, flash, onOpen, onConnect, onSignIn, onCancel }) {
   const name = item.label || item.name;
   return (
     <div role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === "Enter" && onOpen()}
@@ -563,9 +558,9 @@ function ConnectorRow({ item, s, state, waiting, authUrl, flash, onOpen, onConne
       <Logo src={item.icon_url} name={name} size={38} />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5 text-[13.5px] font-medium leading-tight">{name}
-          {connected && <CheckCircle2 size={13} className={`shrink-0 text-ok ${flash === "ok" ? "mcp-pop" : ""}`} />}</span>
+</span>
         <span className="mt-1 line-clamp-2 text-[12px] leading-[1.35] text-muted">{descOf(item) || item.description}</span>
-        <span className="mt-1.5 block"><AuthHint item={item} extra={item.meta} /></span>
+        <span className="mt-1.5 block"><AuthHint item={item} /></span>
       </span>
       <span className="self-center"><ConnectorAction state={state} waiting={waiting} authUrl={authUrl} flash={flash} onConnect={onConnect} onSignIn={onSignIn} onCancel={onCancel} /></span>
     </div>
@@ -583,33 +578,38 @@ function ConnectorGrid({ children, count }) {
 }
 
 // ------------------------------------------------------------------------------------------------- registry search
-function McpFind({ servers, onAdd, adding, flash, onOpen }) {
+// Under the ready services: a closed line that opens with what was typed in the search above
+function McpFind({ query, servers, onAdd, adding, flash, onOpen }) {
   const t = useT();
+  const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [rows, setRows] = useState(null);
   const [busy, setBusy] = useState(false);
-  const search = async (e) => {
-    e?.preventDefault();
-    if (!q.trim()) return;
+  const search = async (text) => {
+    if (!text.trim()) return;
     setBusy(true);
-    try { setRows((await api.get(`/api/mcp-registry?q=${encodeURIComponent(q.trim())}`)).results || []); }
+    try { setRows((await api.get(`/api/mcp-registry?q=${encodeURIComponent(text.trim())}`)).results || []); }
     catch (err) { setRows([]); notify(t("mcp_find_failed"), "error", err.message); }
     finally { setBusy(false); }
   };
+  const show = () => { setOpen(!open); if (!open && query.trim()) { setQ(query); search(query); } };
   const byName = new Map(Object.entries(servers || {}).map(([id, s]) => [s.name || id, id]));
   return (
     <section className="rounded-2xl border border-line bg-elev">
-      <div className="border-b border-line px-4 py-3.5 @md:px-5">
-        <h3 className="text-[14px] font-semibold">{t("mcp_find")}</h3><p className="mt-0.5 text-xs text-muted">{t("mcp_find_desc")}</p>
-      </div>
-      <form onSubmit={search} className="flex gap-2 px-4 py-3.5 @md:px-5">
-        <div className="relative flex-1">
+      <button type="button" onClick={show} aria-expanded={open} className="flex w-full items-center gap-2.5 px-4 py-3 text-start @md:px-5">
+        <Search size={14} className="shrink-0 text-subtle" />
+        <span className="min-w-0 flex-1"><span className="block text-[13px] font-medium">{t("mcp_find")}</span>
+          <span className="mt-0.5 block text-xs leading-snug text-muted">{t("mcp_find_desc")}</span></span>
+        <ChevronDown size={15} className={`shrink-0 text-subtle transition ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && <form onSubmit={(e) => { e.preventDefault(); search(q); }} className="flex gap-2 border-t border-line px-4 py-3.5 @md:px-5">
+        <div className="relative min-w-0 flex-1">
           <Search size={14} className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-subtle" />
-          <input className={`${inputCls} ps-8`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("mcp_find_ph")} />
+          <input autoFocus className={`${inputCls} ps-8`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("mcp_find_ph")} />
         </div>
         <Button variant="primary" disabled={busy || !q.trim()}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />} {t("mcp_find_btn")}</Button>
-      </form>
-      {rows && <div className="space-y-2 px-4 pb-4 @md:px-5">
+      </form>}
+      {open && rows && <div className="space-y-2 px-4 pb-4 @md:px-5">
         {rows.length === 0 && <div className="py-4 text-center text-[13px] text-muted">{t("mcp_find_none")}</div>}
         {rows.map((r, i) => {
           const runnable = !!(r.command || r.url);
@@ -627,14 +627,14 @@ function McpFind({ servers, onAdd, adding, flash, onOpen }) {
                 {r.description && <span className="mt-0.5 block text-xs leading-snug text-muted">{r.description}</span>}
                 <span className="mt-0.5 block truncate font-mono text-[11px] text-subtle">{r.url || [r.command, ...(r.args || [])].join(" ") || r.homepage}</span>
                 {(r.env?.length > 0 || r.auth) && <span className="mt-0.5 block text-[11px] text-warn">{[r.env?.length ? `env: ${r.env.join(", ")}` : "", r.auth].filter(Boolean).join(" · ")}</span>}
-                {s && <button onClick={() => onOpen(sid)} className={`mt-1 inline-flex items-center gap-1 text-[11.5px] ${s.running ? "text-ok" : s.error && !s.needs_auth ? "text-danger" : "text-accent"} hover:underline`}>
-                  {s.running ? <Check size={12} /> : s.needs_auth ? <LogIn size={12} /> : s.error ? <AlertTriangle size={12} /> : <Loader2 size={12} className="animate-spin" />}
-                  {s.running ? t("mcp_running", { n: s.tools?.length || 0 }) : s.needs_auth ? t("mcpx_needs_signin") : s.error ? t("mcpx_error_open") : t("mcpx_starting")}</button>}
+                {s && <button onClick={() => onOpen(sid)} className={`mt-1 inline-flex items-center gap-1 text-[11.5px] ${s.running ? "text-ok" : s.error && !s.needs_auth ? "text-danger" : s.enabled === false ? "text-muted" : "text-accent"} hover:underline`}>
+                  {s.running ? <Check size={12} /> : s.needs_auth ? <LogIn size={12} /> : s.error ? <AlertTriangle size={12} /> : s.enabled === false ? null : <Loader2 size={12} className="animate-spin" />}
+                  {statusText(t, s)}</button>}
               </span>
               {r.homepage && <a href={r.homepage} target="_blank" rel="noreferrer" title="README" className="rounded-lg p-1.5 text-subtle hover:bg-hover hover:text-accent"><Globe size={14} /></a>}
               {runnable && (
                 s ? <span className="mcp-pop grid h-7 w-7 place-items-center rounded-lg bg-ok/10 text-ok"><Check size={14} /></span>
-                  : <button title={t("add")} disabled={adding === key} onClick={() => onAdd(r)}
+                  : <button title={t("add")} aria-label={t("add")} disabled={adding === key} onClick={() => onAdd(r)}
                     className="grid h-7 w-7 place-items-center rounded-lg border border-line text-muted transition hover:border-accent hover:bg-accent hover:text-accent-fg active:scale-90 disabled:opacity-60">
                     {adding === key ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}</button>
               )}
@@ -646,13 +646,60 @@ function McpFind({ servers, onAdd, adding, flash, onOpen }) {
   );
 }
 
+// ------------------------------------------------------------------------------------------------- my servers
+// One line per server: what it is, how it is doing, and its switch. Everything else is one click away in its window.
+function ServerRow({ id, s, item, state, waiting, flash, onOpen, onToggle, onSignIn, onCancel }) {
+  const t = useT();
+  const name = item?.label || s.name || id;
+  const closed = s.google_closed && s.enabled !== false;
+  const dot = closed ? "bg-warn" : { connected: "bg-ok", error: "bg-danger", signin: "bg-warn" }[state] || "bg-subtle";
+  return (
+    <li className={`flex items-center gap-3 px-4 py-2.5 @md:px-5 ${flash === "ok" ? "mcp-glow" : flash === "err" ? "mcp-shake" : ""}`}>
+      <button type="button" onClick={onOpen} className={`flex min-w-0 flex-1 items-center gap-3 rounded-lg text-start outline-none focus-visible:ring-2 focus-visible:ring-accent ${state === "off" ? "opacity-60" : ""}`}>
+        <Logo src={item?.icon_url || `/api/mcp-icon?sid=${id}`} name={name} size={34} />
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13.5px] font-medium leading-tight"><span className="break-words">{name}</span>
+            {s.managed && <span className="rounded-md bg-hover px-1.5 py-px text-[10.5px] font-normal text-muted">{t("mcpx_from_account")}</span>}
+            {s.bundle && <span className="rounded-md bg-hover px-1.5 py-px text-[10.5px] font-normal text-muted">{t("mcpx_from_file")}</span>}</span>
+          <span className="mt-1 flex items-start gap-1.5 text-[12px] leading-snug text-muted">
+            {state === "starting" || waiting ? <Loader2 size={11} className="mt-0.5 shrink-0 animate-spin" /> : <span className={`mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />}
+            <span className="min-w-0">{closed ? t("mcpx_google_closed") : s.error && !s.needs_auth && !s.running ? t(`mcpx_err_${s.broken ? "broken" : s.error_kind || "other"}`) : statusText(t, s, waiting)}</span></span>
+        </span>
+      </button>
+      {waiting ? <Button className="!px-2.5 !py-1 text-xs" onClick={onCancel}><X size={13} />{t("cancel")}</Button>
+        : state === "signin" ? <Button variant="primary" className="!px-2.5 !py-1 text-xs" onClick={onSignIn}><LogIn size={13} />{t("mcp_signin")}</Button> : null}
+      {!s.broken && <Toggle checked={s.enabled !== false} label={`${name}: ${t("mcpx_enabled")}`} onChange={onToggle} />}
+    </li>
+  );
+}
+
+// Where a service's sign-in page sends the browser back to. Few people need it: the address to register at a service, or
+// the tunnel's https address instead of this computer's.
+function Callback() {
+  const t = useT();
+  const [cb, setCb] = useState(null);
+  const get = () => api.get("/api/connections/callbacks").then(setCb).catch(() => {});
+  useEffect(() => { get(); const h = setInterval(get, 10000); return () => clearInterval(h); }, []);
+  if (!cb) return <div className="grid h-16 place-items-center"><Loader2 size={16} className="animate-spin text-accent" /></div>;
+  const tunnel = !!cb.tunnel && cb.choice !== "local";
+  const choose = (id) => api.put("/api/connections/callbacks", { choice: id }).then(setCb).catch((e) => notify(e.message, "error"));
+  return (
+    <div className="space-y-2 px-4 py-3.5 @md:px-5">
+      <div className="text-[13px] font-medium">{t("conn_cb_title")}</div>
+      <p className="text-xs leading-snug text-muted">{t(cb.tunnel ? "conn_cb_desc_tunnel" : "conn_cb_desc_local")}</p>
+      {cb.tunnel && <Segmented value={tunnel ? "auto" : "local"} onChange={choose} options={[{ id: "auto", label: t("conn_cb_tunnel") }, { id: "local", label: t("conn_cb_local") }]} />}
+      {cb.items.map((x) => <div key={x.id} className="text-[11.5px]"><CopyCode text={x.url} /></div>)}
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------------------------------------- the page
 export default function McpPane() {
   const t = useT();
   const [servers, setServers] = useState(null);
   const [cat, setCat] = useState({ categories: [], servers: [] });
   const [conns, setConns] = useState(null);
-  const [view, setView] = useState("store");
+  const [picked, setPicked] = useState(() => useStore.getState().mcpView || ""); // asked for by another page, else by what is there
   const [q, setQ] = useState("");
   const [catSel, setCatSel] = useState("");
   const [busy, setBusy] = useState({}); // id -> true while adding / restarting
@@ -660,32 +707,33 @@ export default function McpPane() {
   const [flash, setFlash] = useState({}); // id -> "ok" | "err" (one animation)
   const [detail, setDetail] = useState(null);
   const [form, setForm] = useState(null);
-  const [modal, setModal] = useState(null); // "file" | "scan" | {conn: "google"|"microsoft"|"github"}
+  const [modal, setModal] = useState(null); // "file" | "scan" | {key: id, reason}
   const [menu, setMenu] = useState(false);
   const [findAdding, setFindAdding] = useState("");
-  const [repoFor, setRepoFor] = useState(null);
-  const [cb, setCb] = useState(null); // sign-in callback addresses (Google's setup shows the one to register)
-  useEffect(() => { if (modal?.conn === "google") api.get("/api/connections/callbacks").then(setCb).catch(() => {}); }, [modal]);
-  const load = () => api.get("/api/mcp").then((r) => { setServers(r); return r; }).catch(() => { setServers({}); return {}; });
-  const loadConns = () => api.get("/api/connections").then((r) => { setConns(r); return r; }).catch(() => null);
+  const load = () => api.get("/api/mcp").then((r) => { setServers(r); return r; }).catch(() => { setServers((x) => x || {}); return {}; });
+  const loadConns = () => api.get("/api/connections").then(setConns).catch(() => {});
+  // Every change of a server or an account - made here, in another window, by the model, or a server that went down by
+  // itself - arrives as a tick
+  const mcpTick = useStore((s) => s.mcpTick || 0);
+  useEffect(() => { load(); loadConns(); }, [mcpTick]);
   useEffect(() => {
-    load(); loadConns();
+    useStore.setState({ mcpView: null });
     api.get("/api/mcp-catalog").then(setCat).catch(() => {});
+    api.post("/api/mcp-check").then(setServers).catch(() => {}); // the ones reached over HTTP: do they still answer?
     const onFocus = () => { load(); loadConns(); };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, []);
-  // servers that are starting are followed until they run or fail
+  // only for a socket that is down: a server that is starting is followed until it runs or fails
   const starting = Object.values(servers || {}).some((s) => s.enabled !== false && !s.running && !s.error && !s.broken);
   useEffect(() => {
     if (!starting) return undefined;
     const h = setInterval(load, 2500);
     return () => clearInterval(h);
   }, [starting]);
-  useEffect(() => () => Object.values(waiting).forEach((c) => c?.()), []);
-  const mcpTick = useStore((s) => s.mcpTick || 0);
-  useEffect(() => { if (mcpTick) load(); }, [mcpTick]);
-  useEffect(() => { if (view !== "store") load(); }, [view]); // a server added elsewhere (chat, another tab) shows up
+  const open = useRef(waiting);
+  open.current = waiting;
+  useEffect(() => () => Object.values(open.current).forEach((c) => c?.()), []);
   const doFlash = (id, kind) => { setFlash((f) => ({ ...f, [id]: kind })); setTimeout(() => setFlash((f) => { const n = { ...f }; delete n[id]; return n; }), 1500); };
   const setB = (id, v) => setBusy((b) => { const n = { ...b }; if (v) n[id] = true; else delete n[id]; return n; });
   const [authUrls, setAuthUrls] = useState({}); // id -> the sign-in page (opened again from the row if a pop-up was blocked)
@@ -697,9 +745,11 @@ export default function McpPane() {
     setAuthUrls((x) => ({ ...x, [id]: url }));
     if (!tab) notify(t("mcpx_popup_blocked"), "info");
   };
+  const toConn = (kind) => useStore.setState({ settingsTab: "connections", connFocus: kind });
 
   // -------- sign-in of an MCP server: the tab is opened in the click, the button never locks
   const signIn = async (id, pre = null) => {
+    if (servers?.[id]?.managed) { toConn(servers[id].managed); return; } // an account's server signs in with the account
     const w = pre || openAuthTab("about:blank", t("mcpx_signin_opening"));
     try {
       const { url } = await api.post(`/api/mcp/${id}/oauth`);
@@ -732,46 +782,16 @@ export default function McpPane() {
     }
   };
   const cancelSignIn = (id) => { waiting[id]?.(); stopWaiting(id); api.del(`/api/mcp/${id}/oauth/pending`).catch(() => {}); };
-  const signOut = async (id) => { setB(id, true); try { await api.del(`/api/mcp/${id}/oauth`); } finally { setB(id, false); load(); } };
-
-  // -------- Google: one sign-in, each service one click (its scopes are added to the same sign-in)
-  const googleConnect = async (svcId) => {
-    const g = conns?.google;
-    if (!g?.client_set) { setModal({ conn: "google" }); return; }
-    const w = openAuthTab("about:blank", t("mcpx_signin_opening"));
-    setB(svcId, true);
-    try {
-      const services = [...new Set([...(g.connected ? g.services : []), svcId])];
-      const { url } = await api.post("/api/connections/google", { services });
-      const tab = sendAuthTab(w, url);
-      blocked(svcId, tab, url);
-      const cancel = followAuth({
-        win: tab,
-        check: async () => {
-          const r = await loadConns();
-          const st = r?.google?.login?.state;
-          return st === "done" ? "done" : st === "error" ? "error" : null;
-        },
-        onEnd: async (r) => {
-          stopWaiting(svcId); setB(svcId, false);
-          const c = await loadConns(); load();
-          if (r === "done") { doFlash(svcId, "ok"); notify(t("conn_connected", { name: "Google" }), "ok"); }
-          else if (r === "error") { doFlash(svcId, "err"); notify(t("mcp_signin_failed"), "error", c?.google?.login?.error || ""); }
-          else if (r === "cancel") api.del("/api/connections/google/login").catch(() => {});
-          else if (r !== "cancel") notify(t("mcpx_signin_unfinished"), "info");
-        },
-      });
-      setWaiting((x) => ({ ...x, [svcId]: cancel }));
-    } catch (e) {
-      try { w?.close(); } catch { /* */ }
-      setB(svcId, false); doFlash(svcId, "err"); notify(t("mcp_signin_failed"), "error", e.message);
-    }
-  };
+  const during = async (id, fn) => { setB(id, true); try { await fn(); } catch (e) { notify(t("mcp_save_failed"), "error", e.message); } setB(id, false); load(); };
+  const signOut = (id) => during(id, () => api.del(`/api/mcp/${id}/oauth`));
+  const restart = (id) => during(id, () => api.post(`/api/mcp/${id}/restart`));
 
   // -------- add a ready connector: public at once; sign-in ones open their page in the same click
+  const put = (id, body) => api.put(`/api/mcp/${id}`, { command: "", url: "", args: [], env: {}, headers: {}, enabled: true, ...body });
+  // two packages can end in the same word ("a/mcp", "b/mcp"): the second one never takes the first one's place
+  const freeId = (id) => { let x = id; for (let i = 2; servers?.[x]; i++) x = `${id.slice(0, 29)}-${i}`; return x; };
   const connect = async (p) => {
-    if (p.kind === "google") return googleConnect(p.id);
-    if (p.kind === "microsoft" || p.kind === "github") { setModal({ conn: p.kind }); return; }
+    if (isConn(p)) { toConn(p.kind); return; }
     if (p.auth === "header" || p.auth === "env") {
       setForm({ ...MCP_EMPTY, name: p.id, label: p.label, transport: p.transport, url: p.url || "", command: p.command || "", args: p.args || "",
         headers: p.auth === "header" ? p.hint || "" : "", env: (p.env || []).map((k) => `${k}=`).join("\n") });
@@ -780,8 +800,7 @@ export default function McpPane() {
     const pre = p.auth === "oauth" ? openAuthTab("about:blank", t("mcpx_signin_opening")) : null;
     setB(p.id, true);
     try {
-      const r = await api.put(`/api/mcp/${p.id}`, { name: p.label, transport: p.transport, command: p.command || "", url: p.url || "",
-        args: splitArgs(p.args || ""), env: {}, headers: {}, enabled: true });
+      const r = await put(p.id, { name: p.label, transport: p.transport, command: p.command || "", url: p.url || "", args: splitArgs(p.args || "") });
       await load();
       if (r?.needs_auth || (p.auth === "oauth" && !r?.running)) { setB(p.id, false); await signIn(p.id, pre); return; }
       try { pre?.close(); } catch { /* */ }
@@ -795,7 +814,7 @@ export default function McpPane() {
 
   // -------- a registry / npm result
   const addFound = async (r) => {
-    const id = slug(r.name);
+    const id = freeId(slug(r.name));
     const key = r.url || r.name;
     const env = (r.env || []).map((e) => `${e.split(" ")[0]}=`).join("\n");
     const init = { ...MCP_EMPTY, name: id, label: r.name.slice(0, 60), transport: r.url ? "http" : "stdio", url: r.url || "", command: r.command || "", args: (r.args || []).join(" "), env };
@@ -803,8 +822,7 @@ export default function McpPane() {
     const pre = r.url ? openAuthTab("about:blank", t("mcpx_signin_opening")) : null;
     setFindAdding(key);
     try {
-      const s = await api.put(`/api/mcp/${id}`, { name: r.name.slice(0, 60), transport: init.transport, command: init.command, url: init.url,
-        args: r.args || [], env: {}, headers: {}, enabled: true });
+      const s = await put(id, { name: r.name.slice(0, 60), transport: init.transport, command: init.command, url: init.url, args: r.args || [] });
       await load();
       if (s?.needs_auth) { setFindAdding(""); doFlash(key, "ok"); await signIn(id, pre); return; }
       try { pre?.close(); } catch { /* */ }
@@ -817,185 +835,171 @@ export default function McpPane() {
     } finally { setFindAdding(""); }
   };
 
-  const restart = async (id) => { setB(id, true); try { await api.post(`/api/mcp/${id}/restart`); } finally { setB(id, false); load(); } };
+  // The switch moves in the click; the server's program starts or ends behind it
   const toggle = async (id, enabled) => {
     const s = servers[id];
-    setB(id, true);
+    setServers((x) => ({ ...x, [id]: { ...x[id], enabled, running: false, error: null, needs_auth: false } }));
     try { await api.put(`/api/mcp/${id}`, { name: s.name, transport: s.transport, command: s.command, args: s.args, url: s.url, cwd: s.cwd || "", enabled }); }
-    finally { setB(id, false); load(); }
+    catch (e) { notify(t("mcp_save_failed"), "error", e.message); }
+    load();
   };
   const remove = async (id) => {
     if (!(await useStore.getState().confirm({ title: t("mcp_remove"), message: t("mcp_remove_confirm", { name: servers?.[id]?.name || id }), danger: true }))) return;
     cancelSignIn(id);
+    setDetail(null);
     try { await api.del(`/api/mcp/${id}`); } catch (e) { notify(t("mcp_save_failed"), "error", e.message); }
-    setDetail(null); load();
+    load();
   };
   const edit = (id) => { const s = servers[id]; setForm({ ...MCP_EMPTY, ...s, id, args: (s.args || []).join(" "), env: "", headers: "" }); };
 
   // -------- what each connector shows
-  const items = cat.servers;
-  const byId = useMemo(() => Object.fromEntries(items.map((p) => [p.id, p])), [items]);
-  const stateOf = (p) => {
-    if (busy[p.id]) return "busy";
-    if (p.kind === "google") return conns?.google?.connected && conns.google.services?.includes(p.id) ? "connected" : "";
-    if (p.kind === "microsoft") return conns?.microsoft?.connected ? "connected" : "";
-    if (p.kind === "github") return conns?.github?.connected || servers?.github?.running ? "connected" : "";
-    const s = servers?.[p.id];
+  const byId = useMemo(() => Object.fromEntries(cat.servers.map((p) => [p.id, p])), [cat]);
+  // The accounts of Settings > Connections: one line each. Google's eight services share one sign-in, so they are one line.
+  const accounts = useMemo(() => {
+    const google = cat.servers.filter((p) => p.kind === "google");
+    return [
+      ...(google.length ? [{ id: "google", kind: "google", label: "Google Workspace", description: google.map((p) => p.label.replace(/^Google /, "")).join(", "), icon_url: "/api/mcp-icon?domain=workspace.google.com" }] : []),
+      ...cat.servers.filter((p) => isConn(p) && p.kind !== "google"),
+    ];
+  }, [cat]);
+  const items = useMemo(() => cat.servers.filter((p) => !p.test && !isConn(p)), [cat]);
+  const stateOf = (id, s) => {
+    if (busy[id]) return "busy";
     if (!s) return "";
+    if (s.broken) return "error";
     if (s.enabled === false) return "off";
     if (s.running) return "connected";
     if (s.needs_auth) return "signin";
     if (s.error) return "error";
     return "starting";
   };
+  const accState = (p) => { const c = conns?.[p.kind]; return !c?.connected ? "" : c.expired || c.tools?.state === "signin" ? "ended" : "account"; };
   const ql = q.trim().toLowerCase();
-  const shown = items.filter((p) => !p.test && (!catSel || p.category === catSel)
-    && (!ql || `${p.label} ${p.id} ${p.vendor} ${descOf(p)}`.toLowerCase().includes(ql)));
+  const match = (p) => !ql || `${p.label} ${p.id} ${p.vendor || ""} ${descOf(p)} ${p.description || ""}`.toLowerCase().includes(ql);
+  const shown = items.filter((p) => (!catSel || p.category === catSel) && match(p));
+  const accShown = catSel ? [] : accounts.filter(match);
+  const cats = cat.categories.filter((c) => items.some((p) => p.category === c));
   // six featured tiles (a full grid in two or three columns); the other featured ones stay in their category
   const featured = shown.filter((p) => p.featured).slice(0, 6);
   const top = new Set(featured.map((p) => p.id));
   const groups = !ql && !catSel
-    ? [{ id: "featured", items: featured }, ...cat.categories.map((c) => ({ id: c, items: shown.filter((p) => p.category === c && !top.has(p.id)) }))]
+    ? [{ id: "featured", items: featured }, ...cats.map((c) => ({ id: c, items: shown.filter((p) => p.category === c && !top.has(p.id)) }))]
     : [{ id: "results", items: shown }];
-  const all = Object.entries(servers || {});
-  const connectedCount = all.filter(([, s]) => s.running).length
-    + items.filter((p) => p.kind === "google" && stateOf(p) === "connected").length + (conns?.microsoft?.connected ? 1 : 0);
-  const openItem = (p) => (isConn(p) ? setModal({ conn: p.kind }) : setDetail(p.id));
-  const actionsFor = (id) => {
-    const p = byId[id];
-    return {
-      authUrl: authUrls[id], connect: () => p && connect(p), signIn: () => signIn(id), keyIn: () => { setDetail(null); setModal({ key: id }); }, cancelSignIn: () => cancelSignIn(id), signOut: () => signOut(id),
-      toggle: (v) => toggle(id, v), restart: () => restart(id), edit: () => edit(id), remove: () => remove(id),
-    };
-  };
-  const propsFor = (p) => ({ key: p.id, item: p, s: servers?.[p.id], state: stateOf(p), waiting: !!waiting[p.id], authUrl: authUrls[p.id], flash: flash[p.id],
-    onOpen: () => openItem(p), onConnect: () => connect(p), onSignIn: () => signIn(p.id), onCancel: () => cancelSignIn(p.id) });
-  const rowFor = (p) => <ConnectorRow {...propsFor(p)} />;
-  const countIn = (c) => items.filter((p) => !p.test && p.category === c).length;
-  const custom = all.filter(([id]) => !byId[id] || isConn(byId[id]));
-  const connRows = [
-    ...items.filter((p) => isConn(p) && stateOf(p) === "connected"),
-    ...items.filter((p) => !isConn(p) && servers?.[p.id]),
-  ];
+  const all = Object.entries(servers || {}).sort(([, a], [, b]) => !!b.managed - !!a.managed); // the accounts' servers together, first
+  const view = picked || (!servers || all.length ? "mine" : "store");
+  const actionsFor = (id) => ({
+    authUrl: authUrls[id], connect: () => byId[id] && connect(byId[id]), signIn: () => signIn(id), keyIn: () => { setDetail(null); setModal({ key: id }); }, cancelSignIn: () => cancelSignIn(id), signOut: () => signOut(id),
+    toggle: (v) => toggle(id, v), restart: () => restart(id), edit: () => edit(id), remove: () => remove(id), manage: () => toConn(servers[id].managed),
+  });
+  const propsFor = (p) => (isConn(p)
+    ? { item: p, state: accState(p), onOpen: () => toConn(p.kind), onConnect: () => toConn(p.kind), onSignIn: () => toConn(p.kind) }
+    : { item: p, state: stateOf(p.id, servers?.[p.id]), waiting: !!waiting[p.id], authUrl: authUrls[p.id], flash: flash[p.id],
+      onOpen: () => setDetail(p.id), onConnect: () => connect(p), onSignIn: () => signIn(p.id), onCancel: () => cancelSignIn(p.id) });
+  const rowFor = (p) => <ConnectorRow key={p.id} {...propsFor(p)} />;
+  const countIn = (c) => items.filter((p) => p.category === c).length;
+  const head = (title, desc, n) => (
+    <div className="mb-2.5 flex items-end justify-between gap-3">
+      <div className="min-w-0"><h4 className="text-[13.5px] font-semibold">{t(title)}</h4><p className="mt-0.5 text-[12px] text-muted">{t(desc)}</p></div>
+      {n != null && <span className="shrink-0 text-[11.5px] tabular-nums text-subtle">{t("mcpx_n_connectors", { n })}</span>}
+    </div>
+  );
+  const added = (id, r) => { doFlash(id, r?.running ? "ok" : "err"); if (r?.running) notify(t("mcpx_connected_n", { name: r.name || id, n: r.tools?.length || 0 }), "ok"); };
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Segmented value={view} onChange={setView} options={[
-          { id: "store", label: `${t("mcpx_store")} · ${items.filter((p) => !p.test).length}` },
-          { id: "connected", label: `${t("mcpx_connected_tab")} · ${connectedCount}` },
-          { id: "find", label: t("mcp_find") },
-          { id: "server", label: t("mcps_tab") }]} />
-        <div className="relative ms-auto">
-          <Button variant="primary" onClick={() => setMenu(!menu)}><Plus size={14} />{t("add")}<ChevronDown size={13} /></Button>
-          {menu && (
-            <Popover onClose={() => setMenu(false)} className="end-0 top-full mt-1 w-72">
-              <MenuItem icon={Plug} label={t("mcpx_add_custom")} desc={t("mcpx_add_custom_desc")} onClick={() => { setMenu(false); setForm({ ...MCP_EMPTY }); }} />
-              <MenuItem icon={FileArchive} label={t("mcpx_add_file")} desc={t("mcpx_add_file_desc")} onClick={() => { setMenu(false); setModal("file"); }} />
-              <MenuItem icon={Radar} label={t("mcpx_scan")} desc={t("mcpx_scan_short")} onClick={() => { setMenu(false); setModal("scan"); }} />
-            </Popover>
-          )}
-        </div>
+      <div>
+        <Segmented value={view} onChange={setPicked} options={[
+          { id: "mine", label: `${t("mcpx_tab_mine")}${all.length ? ` · ${all.length}` : ""}` },
+          { id: "store", label: t("mcpx_tab_add") },
+          { id: "server", label: t("mcpx_tab_share") }]} />
+        <p className="mt-2 px-1 text-[12.5px] leading-snug text-muted">{t(`mcpx_tab_${view === "server" ? "share" : view === "store" ? "add" : "mine"}_desc`)}</p>
       </div>
 
-      {view === "store" && (
+      {view === "mine" && (
         <section className="rounded-2xl border border-line bg-elev">
-          <div className="space-y-2.5 border-b border-line px-4 py-3.5 @md:px-5">
-            <div className="relative">
-              <Search size={14} className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-subtle" />
-              <input className={`${inputCls} ps-8`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("mcpx_search")} />
-            </div>
-            <div className="flex flex-wrap gap-1.5" role="tablist">
-              {["", ...cat.categories].map((c) => (
-                <button key={c || "all"} role="tab" aria-selected={catSel === c} onClick={() => setCatSel(c)}
-                  className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors ${catSel === c ? "border-accent/50 bg-accent-soft font-medium text-accent" : "border-line text-muted hover:bg-hover hover:text-fg"}`}>
-                  {t(c ? `mcp_cat_${c}` : "mcp_cat_all")}
-                  <span className={`tabular-nums ${catSel === c ? "text-accent/70" : "text-subtle"}`}>{c ? countIn(c) : items.filter((p) => !p.test).length}</span></button>
-              ))}
-            </div>
-          </div>
-          <div className="space-y-6 px-4 py-4 @md:px-5 @md:py-5">
-            {shown.length === 0 && <div className="py-8 text-center text-[13px] text-muted">{t("mcp_find_none")}
-              <button className="ms-1 text-accent hover:underline" onClick={() => setView("find")}>{t("mcpx_try_registry")}</button></div>}
-            {groups.filter((g) => g.items.length).map((g) => (
-              <div key={g.id}>
-                {g.id !== "results" && (
-                  <div className="mb-2.5 flex items-end justify-between gap-3">
-                    <div className="min-w-0">
-                      <h4 className="text-[13.5px] font-semibold">{t(g.id === "featured" ? "mcpx_featured" : `mcp_cat_${g.id}`)}</h4>
-                      <p className="mt-0.5 text-[12px] text-muted">{t(`mcpx_catdesc_${g.id}`)}</p>
-                    </div>
-                    {g.id !== "featured" && <span className="shrink-0 text-[11.5px] tabular-nums text-subtle">{t("mcpx_n_connectors", { n: g.items.length })}</span>}
-                  </div>
-                )}
-                {g.id === "featured"
-                  ? <div className="grid gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">{g.items.map((p) => <FeaturedTile {...propsFor(p)} />)}</div>
-                  : <ConnectorGrid count={g.items.length}>{g.items.map(rowFor)}</ConnectorGrid>}
-              </div>
+          {servers == null && <div className="grid h-20 place-items-center"><Loader2 size={16} className="animate-spin text-accent" /></div>}
+          {servers && !all.length && <div className="space-y-3 px-4 py-8 text-center text-[13px] text-muted"><p>{t("mcpx_none_connected")}</p>
+            <Button variant="primary" onClick={() => setPicked("store")}><Plus size={14} />{t("mcpx_tab_add")}</Button></div>}
+          {all.length > 0 && <ul className="divide-y divide-line">
+            {all.map(([id, s]) => (
+              <ServerRow key={id} id={id} s={s} item={byId[id]} state={stateOf(id, s)} waiting={!!waiting[id]} flash={flash[id]}
+                onOpen={() => setDetail(id)} onToggle={(v) => toggle(id, v)} onSignIn={() => signIn(id)} onCancel={() => cancelSignIn(id)} />
             ))}
-          </div>
+          </ul>}
         </section>
       )}
+      {view === "mine" && all.length > 0 && <div className="flex gap-2 px-1 text-xs leading-snug text-muted"><Info size={14} className="mt-0.5 shrink-0" />{t("mcp_safety")}</div>}
 
-      {view === "connected" && (
-        <section className="rounded-2xl border border-line bg-elev">
-          <div className="border-b border-line px-4 py-3.5 @md:px-5">
-            <h3 className="text-[14px] font-semibold">{t("mcpx_connected_tab")}</h3><p className="mt-0.5 text-xs text-muted">{t("mcpx_connected_desc")}</p>
-          </div>
-          <div className="px-4 py-4 @md:px-5">
-            {servers == null && <div className="grid h-20 place-items-center"><Loader2 size={16} className="animate-spin text-accent" /></div>}
-            {servers && connRows.length + custom.length === 0 && <div className="py-6 text-center text-[13px] text-muted">{t("mcpx_none_connected")}</div>}
-            {servers && connRows.length + custom.length > 0 && <ConnectorGrid count={connRows.length + custom.filter(([id]) => !byId[id]).length}>
-              {connRows.map(rowFor)}
-              {custom.filter(([id]) => !byId[id]).map(([id, s]) => (
-                <ConnectorRow key={id} item={{ id, label: s.name || id, icon_url: `/api/mcp-icon?sid=${id}`, description: s.info?.description || (s.tools?.length ? t("mcpx_tools_brief", { n: s.tools.length, names: s.tools.slice(0, 4).map((x) => x.name).join(", ") + (s.tools.length > 4 ? "…" : "") }) : (s.transport === "http" ? s.url : [s.command, ...(s.args || [])].join(" "))),
-                  auth: s.needs_auth || s.signed_in ? "oauth" : s.transport === "http" && s.header_keys?.length ? "header" : s.transport === "http" ? "" : "local", category: s.transport === "http" ? "" : "local", vendor: "", meta: s.bundle ? t("mcpx_from_file") : "" }}
-                  s={s} state={busy[id] ? "busy" : s.enabled === false ? "off" : s.running ? "connected" : s.needs_auth ? "signin" : s.error ? "error" : "starting"}
-                  waiting={!!waiting[id]} authUrl={authUrls[id]} flash={flash[id]} onOpen={() => setDetail(id)} onConnect={() => restart(id)} onSignIn={() => signIn(id)} onCancel={() => cancelSignIn(id)} />
+      {view === "store" && (
+        <>
+          <section className="rounded-2xl border border-line bg-elev">
+            <div className="space-y-2.5 border-b border-line px-4 py-3.5 @md:px-5">
+              <div className="flex flex-wrap gap-2">
+                <div className="relative min-w-[200px] flex-1">
+                  <Search size={14} className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-subtle" />
+                  <input className={`${inputCls} ps-8`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("mcpx_search")} />
+                </div>
+                <div className="relative">
+                  <Button onClick={() => setMenu(!menu)}><Plus size={14} />{t("mcpx_add_own")}<ChevronDown size={13} /></Button>
+                  {menu && (
+                    <Popover onClose={() => setMenu(false)} className="end-0 top-full mt-1 w-72">
+                      <MenuItem icon={Plug} label={t("mcpx_add_custom")} desc={t("mcpx_add_custom_desc")} onClick={() => { setMenu(false); setForm({ ...MCP_EMPTY }); }} />
+                      <MenuItem icon={FileArchive} label={t("mcpx_add_file")} desc={t("mcpx_add_file_desc")} onClick={() => { setMenu(false); setModal("file"); }} />
+                      <MenuItem icon={Radar} label={t("mcpx_scan")} desc={t("mcpx_scan_short")} onClick={() => { setMenu(false); setModal("scan"); }} />
+                    </Popover>
+                  )}
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1.5" role="tablist">
+                {["", ...cats].map((c) => (
+                  <button key={c || "all"} role="tab" aria-selected={catSel === c} onClick={() => setCatSel(c)}
+                    className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors ${catSel === c ? "border-accent/50 bg-accent-soft font-medium text-accent" : "border-line text-muted hover:bg-hover hover:text-fg"}`}>
+                    {t(c ? `mcp_cat_${c}` : "mcp_cat_all")}
+                    {c && <span className={`tabular-nums ${catSel === c ? "text-accent/70" : "text-subtle"}`}>{countIn(c)}</span>}</button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-6 px-4 py-4 @md:px-5 @md:py-5">
+              {shown.length + accShown.length === 0 && <div className="py-8 text-center text-[13px] text-muted">{t("mcp_find_none")}</div>}
+              {accShown.length > 0 && <div>{!ql && head("mcpx_accounts", "mcpx_accounts_desc")}
+                <ConnectorGrid count={accShown.length}>{accShown.map(rowFor)}</ConnectorGrid></div>}
+              {groups.filter((g) => g.items.length).map((g) => (
+                <div key={g.id}>
+                  {g.id !== "results" && head(g.id === "featured" ? "mcpx_featured" : `mcp_cat_${g.id}`, `mcpx_catdesc_${g.id}`, g.id === "featured" ? null : g.items.length)}
+                  {g.id === "featured"
+                    ? <div className="grid gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">{g.items.map((p) => <FeaturedTile key={p.id} {...propsFor(p)} />)}</div>
+                    : <ConnectorGrid count={g.items.length}>{g.items.map(rowFor)}</ConnectorGrid>}
+                </div>
               ))}
-            </ConnectorGrid>}
-          </div>
-        </section>
+            </div>
+          </section>
+          <McpFind query={q} servers={servers} onAdd={addFound} adding={findAdding} flash={flash} onOpen={setDetail} />
+          <section className="rounded-2xl border border-line bg-elev"><Advanced desc={t("conn_cb_title")}><Callback /></Advanced></section>
+        </>
       )}
 
       {view === "server" && <McpServerPanel />}
 
-      {view === "find" && <McpFind servers={servers} onAdd={addFound} adding={findAdding} flash={flash} onOpen={setDetail} />}
-
-      {view !== "server" && <div className="flex gap-2 px-1 text-xs leading-snug text-muted"><Info size={14} className="mt-0.5 shrink-0" />{t("mcp_safety")}</div>}
-
-      {detail && (
-        <McpDetail id={detail} item={byId[detail] && !isConn(byId[detail]) ? byId[detail] : null} s={servers?.[detail]} waiting={!!waiting[detail]}
+      {detail && (servers?.[detail] || byId[detail]) && (
+        <McpDetail id={detail} item={byId[detail]} s={servers?.[detail]} waiting={!!waiting[detail]}
           busy={!!busy[detail]} actions={actionsFor(detail)} onClose={() => setDetail(null)} />
       )}
-      {form && <McpForm init={form} onClose={() => setForm(null)} onSaved={async (id, r) => {
-        setForm(null); const all2 = await load(); setView((v) => (v === "store" && !byId[id] ? "connected" : v));
-        if (r?.needs_auth || all2?.[id]?.needs_auth) signIn(id);
-        else if (r?.running) { doFlash(id, "ok"); notify(t("mcpx_connected_n", { name: r.name || id, n: r.tools?.length || 0 }), "ok"); }
-        else if (r?.error) setDetail(id);
+      {form && <McpForm init={form} taken={(id) => !!servers?.[id]} onClose={() => setForm(null)} onSaved={async (id, r) => {
+        setForm(null); const now = await load(); if (view === "store" && !byId[id]) setPicked("mine");
+        if (r?.needs_auth || now?.[id]?.needs_auth) signIn(id);
+        else if (r?.error) setDetail(id); else added(id, r);
       }} />}
       {modal === "file" && <McpBundle onClose={() => setModal(null)} onScan={() => setModal("scan")} onInstalled={(id, r) => {
-        setModal(null); load(); setView("connected"); doFlash(id, r?.running ? "ok" : "err");
-        if (r?.running) notify(t("mcpx_connected_n", { name: r.name || id, n: r.tools?.length || 0 }), "ok"); else setDetail(id);
+        setModal(null); load(); setPicked("mine"); added(id, r);
+        if (!r?.running) setDetail(id);
       }} />}
-      {modal === "scan" && <McpLocalScan installedUrls={new Set(all.map(([, s]) => s.url).filter(Boolean))} onClose={() => setModal(null)} onAdded={(id, r) => {
-        load(); doFlash(id, r?.running ? "ok" : "err");
-        if (r?.running) notify(t("mcpx_connected_n", { name: r.name || id, n: r.tools?.length || 0 }), "ok");
-        else if (r?.needs_auth) signIn(id); else if (r?.error) { setModal(null); setDetail(id); }
+      {modal === "scan" && <McpLocalScan freeId={freeId} installedUrls={new Set(all.map(([, s]) => s.url).filter(Boolean))} onClose={() => setModal(null)} onAdded={(id, r) => {
+        load(); added(id, r);
+        if (r?.needs_auth) signIn(id); else if (r?.error) { setModal(null); setDetail(id); }
       }} />}
       {modal?.key && <McpKeyForm id={modal.key} name={servers?.[modal.key]?.name || modal.key} reason={modal.reason} onClose={() => { setModal(null); load(); }}
         onSignIn={(pre) => { const id = modal.key; setModal(null); signIn(id, pre); }}
-        onSaved={(r) => { const id = modal.key; setModal(null); load(); doFlash(id, "ok"); notify(t("mcpx_connected_n", { name: r.name || id, n: r.tools?.length || 0 }), "ok"); }} />}
-      {modal?.conn && conns && (
-        <Modal title={t(`mcpx_conn_${modal.conn}`)} onClose={() => { setModal(null); loadConns(); load(); }} width="max-w-2xl">
-          <div className="@container -mx-1 pb-1">
-            {modal.conn === "google" && <GoogleCard s={conns.google} reload={loadConns} cb={cb} />}
-            {modal.conn === "microsoft" && <MicrosoftCard s={conns.microsoft} reload={loadConns} />}
-            {modal.conn === "github" && <GitHubCard s={conns.github} reload={loadConns} />}
-          </div>
-        </Modal>
-      )}
-      {repoFor && <RepoSkillsModal spec={repoFor.spec} onClose={() => setRepoFor(null)} onDone={() => remove(repoFor.id)} />}
+        onSaved={(r) => { const id = modal.key; setModal(null); load(); added(id, r); }} />}
     </div>
   );
 }

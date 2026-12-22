@@ -5,7 +5,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 from app.agents.stream_parser import StreamSplitter  # noqa: E402
-from app.agents.tooling import VERIFY_ASK, runnable_changed  # noqa: E402
 from app.llm import memguard  # noqa: E402
 
 GB = 1024 ** 3
@@ -28,19 +27,6 @@ def test_bare_tool_tag_at_end_is_a_call():
 def test_tool_name_in_prose_stays_text():
     out = _feed("I use <hardware_info> tags often in text")
     assert not [k for k, _ in out if k == "tool"]
-
-
-def test_retry_words_are_not_a_test_request():
-    for text in ("tekrar dene", "yeniden dene", "bir daha dene", "tekrardan dene"):
-        assert not VERIFY_ASK.search(text), text
-    assert VERIFY_ASK.search("siteyi yap ve dene")
-    assert VERIFY_ASK.search("test et")
-
-
-def test_documents_are_not_runnable():
-    assert not runnable_changed(["Donanim_Raporu.pdf", ".doc-sources/Donanim_Raporu.pdf.md", "a.docx", "b.png"])
-    assert runnable_changed(["index.html"])
-    assert runnable_changed(["app/main.py"])
 
 
 def test_low_ram_with_big_model_is_not_danger():
@@ -130,25 +116,6 @@ def test_browser_action_with_errors_proves_nothing(monkeypatch):
         tooling._auto_todo(run, "browser_click", {"ref": "e3"}, ToolResult(True, bad), 3)
     tooling._auto_todo(run, "browser_batch", {}, ToolResult(False, "1. click: clicked \"Sil\"\nstopped: waited 15s"), 3)
     assert run.todos[0]["status"] == "in_progress" and "verify" not in run.todos[0]
-
-
-def test_opening_a_page_is_not_an_interaction_test(monkeypatch):
-    from app.agents import tooling
-    from app.tools.registry import ToolResult
-    run = _Run([])
-    run.steps = [{"data": {"tool": "browser_navigate"}}]
-    assert tooling.TEST_ASK.search("Localhost'ta çalıştır ve tarayıcıda test et")
-    assert not tooling.TEST_ASK.search("tekrar dene")
-    assert tooling.interactive_changed(["index.html", "script.js"])
-    assert not tooling.interactive_changed(["index.html", "style.css"])
-    assert not tooling.interacted(run)
-    tooling._auto_todo(run, "browser_batch", {}, ToolResult(True, "1. click: page content",
-                       {"completed_actions": ["snapshot"]}), 3)
-    assert not tooling.interacted(run)
-    tooling._auto_todo(run, "browser_batch", {}, ToolResult(True, "1. snapshot: ok\n2. wait: 1s"), 3)
-    assert not tooling.interacted(run)  # only looking is no action
-    tooling._auto_todo(run, "browser_batch", {}, ToolResult(True, "1. type: typed \"Süt al\"\n2. click: clicked \"Ekle\""), 3)
-    assert tooling.interacted(run)
 
 
 def test_tested_app_closes_start_test_and_vague_build_items(monkeypatch):

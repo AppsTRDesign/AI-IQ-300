@@ -170,9 +170,6 @@ async def finish(ctx, jobs, ok):
                 root = module.parent if module.name == "app" else module
                 report = await asyncio.to_thread(inspect_project, root)
                 extra["wrapper"] = report["wrapper"]
-                if report["wrapper"] != "complete" and re.search(
-                        r"(?i)\bportable\b|taşınabilir|with (?:its own )?wrapper|wrapper ile", ctx.goal):
-                    row_errors.append("Portable build needs mobile_env action=wrapper. " + report["wrapper"])
                 extra["pins"] = report["pins"]
                 extra["version_notes"] = [s for s in report["issues"] if s.startswith("Check pinned")]
                 row_errors.extend(s for s in report["issues"] if s not in extra["version_notes"])
@@ -201,11 +198,8 @@ async def finish(ctx, jobs, ok):
         row = record(ctx, stage, module, paths, state, **extra)
         results.append(row)
         errors.extend(row_errors)
-        if stage in ("build", "test_apk", "unit", "device"):
-            for goal in (stages(ctx.goal) & {"device", "unit", "test_apk", "launch", "build"}) | (
-                    {"device"} if stage == "test_apk" else set()):
-                if f"{module}|{goal}" not in ctx.proofs:
-                    record(ctx, goal, module, [], "PENDING", required=goal in stages(ctx.goal))
+        if stage == "test_apk" and f"{module}|device" not in ctx.proofs:
+            record(ctx, "device", module, [], "PENDING", required=False)
     return errors, results
 
 
@@ -282,15 +276,17 @@ def observe(ctx, name, args, body, res, changes):
                 else "media" if verify.kind(path) in ("media", "image") else "")
         if not kind or not stamp(path):
             continue
-        required = bool(re.search(r"(?i)\b(?:test|verify|doğrula|kontrol|önizle|preview)", ctx.goal))
         if kind == "media" and ("/src/main/res/" in path.as_posix() or name == "mobile_env"):
             continue
         record(ctx, kind + "_made", path, [path], "PASSED", required=False)
         verified = kind == "document" and (ctx.doc_results.get(rel) or {}).get("status") == "PASS"
-        record(ctx, kind + "_check", path, [path], "PASSED" if verified else "PENDING", required=required)
-    if name in ("inspect_media", "read_document", "browser_navigate", "browser_check"):
+        record(ctx, kind + "_check", path, [path], "PASSED" if verified else "PENDING", required=False)
+    if name in ("inspect_media", "read_document", "browser_navigate", "browser_check", "browser_batch"):
         from urllib.parse import unquote, urlparse
         path = args.get("path") or args.get("url") or body
+        if name == "browser_batch":
+            steps = args.get("actions") if isinstance(args.get("actions"), list) else []
+            path = next((s.get("url") for s in reversed(steps) if isinstance(s, dict) and s.get("url")), "")
         if not isinstance(path, str) or not path:
             return
         if path.startswith("file://"):
@@ -298,7 +294,18 @@ def observe(ctx, name, args, body, res, changes):
             if re.match("^/[A-Za-z]:", path):
                 path = path[1:]
         if "://" in path:
-            return
+            from .browser import is_local
+            if not is_local(path):
+                return
+            # The page came from a server of this task: its address names the file (/, /shop/ -> index.html), below the server's folder.
+            page = unquote(urlparse(path).path).lstrip("/")
+            page += "index.html" if not page or page.endswith("/") else ""
+            made = {Path(p): Path(p).relative_to(Path(ctx.root).resolve()).as_posix() for r in rows.values() if r["stage"] == "web_check"
+                    for p in r["outputs"] if Path(p).is_relative_to(Path(ctx.root).resolve())}
+            same = [p for p, rel in made.items() if rel == page] or [p for p, rel in made.items() if rel.endswith("/" + page)]
+            if len(same) != 1:
+                return
+            path = same[0]
         target = str((ctx.root / path).resolve())
         kind = {"inspect_media": "media", "read_document": "document"}.get(name, "web")
         row = rows.get(f"{target}|{kind}_check")

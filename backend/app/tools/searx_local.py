@@ -188,7 +188,7 @@ def wsl_path(p: Path) -> str:
 # SearXNG's requests look like a browser (curl-impersonate), and a browser's name lookup also asks for HTTPS records,
 # which WSL's own DNS proxy never answers: almost every engine timed out ("Resolving timed out"), while the same request
 # with 1.1.1.1 answered in 0.65 s (measured 2026-12-15). Only the SearXNG process gets its own resolv.conf (a private
-# mount namespace); the distro and everything else keep WSL's DNS. Settings > Web research > SearXNG changes the list.
+# mount namespace); the distro and everything else keep WSL's DNS. Settings > Web and media > SearXNG changes the list.
 DNS_FILE = DATA_DIR / "searxng" / "resolv.conf"
 DEFAULT_DNS = ["1.1.1.1", "8.8.8.8", "9.9.9.9"]
 
@@ -307,7 +307,7 @@ async def setup(backend: str = "auto", meter=None, progress=None) -> dict:
 
 
 def save_url() -> None:
-    """Settings > Web research gets the address (other settings untouched)."""
+    """Settings > Web and media gets the address (other settings untouched)."""
     from ..config import load_settings, save_settings
     if (load_settings().get("search") or {}).get("searxng_url") != URL:
         save_settings({"search": {"searxng_url": URL}})
@@ -447,7 +447,7 @@ async def restart(wait: float = 60) -> bool:
     return await ensure(wait=wait)
 
 
-# --- the settings the app manages (Settings > Web research > SearXNG) ---------------------------------------------
+# --- the settings the app manages (Settings > Web and media > SearXNG) ---------------------------------------------
 # key -> (section, field, type, default of SearXNG, allowed values or range)
 OPTIONS = {
     "safe_search": ("search", "safe_search", int, 0, (0, 1, 2)),
@@ -560,6 +560,8 @@ async def apply(values: dict | None, wanted: dict[str, bool] | None, dns: list[s
     set_engines(conf, wanted or {})
     write_conf(conf)
     ok = await restart()
+    from . import web
+    web._CACHE.clear()  # searches from before the change
     return {**await status(), "restarted": ok}
 
 
@@ -567,13 +569,46 @@ def local_url(url: str) -> bool:
     return (url or "").rstrip("/") in (URL, f"http://localhost:{PORT}")
 
 
+def wanted() -> bool:
+    """Switched on in Settings, and the address in use is this computer's own one."""
+    from ..config import load_settings
+    cfg = load_settings().get("search") or {}
+    return local_url(cfg.get("searxng_url", "")) and "searxng" not in (cfg.get("disabled") or [])
+
+
+_FOLLOW: asyncio.Lock | None = None
+
+
+async def _follow() -> None:
+    """One after the other, and by what the switch says when its turn comes: quick on - off - on ends as it stands."""
+    global _FOLLOW
+    _FOLLOW = _FOLLOW or asyncio.Lock()
+    async with _FOLLOW:
+        if wanted():
+            await warm()
+        elif load().get("backend") == "docker":
+            # the app's own container (by its name); Docker does not start it again until the switch is on
+            if (exe := docker_exe()) and await asyncio.to_thread(docker_up, exe):
+                await _run([exe, "stop", "-t", "5", DOCKER_NAME], 60)
+        else:
+            await asyncio.to_thread(stop)
+
+
+def switched() -> None:
+    """The user moved SearXNG's switch in Settings: this app's own one starts, or stops and gives its memory back (it
+    went on running, in WSL until the app closed and in Docker for good)."""
+    from .. import background
+    loop = background.LOOP
+    if loop is None or loop.is_closed() or load().get("backend") not in ("wsl", "docker"):
+        return
+    asyncio.run_coroutine_threadsafe(_follow(), loop)
+
+
 async def warm() -> None:
     """At the app's start: a configured local SearXNG is started in the background (no wait for the first search)."""
-    from ..config import load_settings
     try:
-        cfg = load_settings().get("search", {})
-        # switched off in Settings > Web research: not started (2026-12-15 audit: it was started anyway)
-        if local_url(cfg.get("searxng_url", "")) and "searxng" not in (cfg.get("disabled") or []) and load().get("backend"):
+        # switched off in Settings > Web and media: not started (2026-12-15 audit: it was started anyway)
+        if wanted() and load().get("backend"):
             await ensure(wait=60, open_desktop=True)
     except Exception:  # noqa: BLE001 - research falls back to the other engines
         pass

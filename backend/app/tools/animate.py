@@ -306,7 +306,7 @@ async def make_with(sid: str, image: Path, prompt: str, seconds: float, aspect: 
 
 
 async def animate(image: Path, root: Path, prompt: str = "", seconds: float = 3.5, aspect: str = "16:9") -> tuple[Path, str]:
-    """(cached MP4 of the moving picture, the service that made it). The services of Settings > Web > AI video in
+    """(cached MP4 of the moving picture, the service that made it). The services of Settings > Web and media > AI video in
     order - paid ones with a key first, then the free Hugging Face Spaces - skipping switched-off ones; the first that
     succeeds is used (one at a time, never in parallel). Raises AnimateError with each service's reason."""
     if not image.is_file():
@@ -330,7 +330,7 @@ async def _animate(image: Path, target: Path, prompt: str, seconds: float, aspec
     reasons = []
     order = services.usable("video")
     if not order:
-        raise AnimateError("every AI video service is switched off (Settings > Web > AI video): switch one on")
+        raise AnimateError("every AI video service is switched off (Settings > Web and media > AI video): switch one on")
     for sid in order:
         free = services.CATALOG[sid].get("free")
         try:

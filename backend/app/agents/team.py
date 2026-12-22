@@ -9,7 +9,6 @@ from pathlib import Path
 import dataclasses
 import functools
 import json
-import re
 import time
 
 from ..config import redact
@@ -19,27 +18,40 @@ from ..tools.browser_tools import BROWSER_TOOLS
 from ..tools.registry import TOOLS, ToolContext, ToolResult, clip, split_args, tool_schemas
 
 MEMBER_TOOLS = {"read_file", "list_dir", "search_code", "symbols", "impact", "write_file", "edit_file", "run",
-                "web_search", "fetch_url", "research", "web_screenshot", "make_doc", "places", "read_document"} | BROWSER_TOOLS
+                "web_search", "fetch_url", "research", "web_screenshot", "make_doc", "places", "read_document",
+                "remember", "recall"} | BROWSER_TOOLS
 
 
 def member_tools(ctx: ToolContext | None = None, task: str | None = None, window: int = 0) -> set[str]:
     """MEMBER_TOOLS with the browser tools of the engine in use (Playwright MCP's own names when it is the browser).
-    For an MCP program's call: what that connection may use (ctx.grant). With a task and a small model window only the
-    ones the task speaks of are described to the model (all of them take about 13,000 tokens); it may call them all."""
-    from .checks import GROUP_TOOLS, tool_groups
+    For an MCP program's call: what that connection may use (ctx.grant). With a small model window a fixed short
+    set is described to the model (all of them take about 13,000 tokens); it may call them all."""
+    from .checks import GROUP_TOOLS
     base = (MEMBER_TOOLS - BROWSER_TOOLS) | {t for t in GROUP_TOOLS.get("browser", BROWSER_TOOLS) if t in TOOLS}
     if ctx is None or ctx.grant is None:
         return base
     if task is None or window >= 60_000:
         return set(ctx.grant)
-    named = set().union(*(names for names, rx in tool_groups(task).values() if rx and rx.search(task)))
-    return ((base - GROUP_TOOLS.get("browser", set())) | named) & ctx.grant
+    return ((base - GROUP_TOOLS.get("browser", set())) | (base & PAGE_TOOLS)) & ctx.grant
 
 
 def report_chars(ctx: ToolContext) -> int:
     """How much of a member's report is kept. The app's own lead model has the files and a small window; an MCP program
     gets the whole text (2026-12-20: a report written by a pool model arrived without its middle)."""
     return 1500 if ctx.grant is None else 60_000
+
+
+PAGE_TOOLS = {"browser_navigate", "browser_snapshot", "browser_click", "browser_type"}
+
+
+def first_tools() -> set[str]:
+    """What a member of the app's own team is told about at first: all its tools, of the browser only the four that
+    open and use a page. The other ten were 1,900 tokens in every request of every member, and most never open a page;
+    they come with the first browser call (see _member)."""
+    from .checks import GROUP_TOOLS
+    every = member_tools()
+    browser = GROUP_TOOLS.get("browser", BROWSER_TOOLS)
+    return (every - browser) | (every & PAGE_TOOLS) if PAGE_TOOLS <= every else every
 
 
 MAX_MEMBERS = 6
@@ -199,6 +211,19 @@ def _user_rules() -> str:
     return f"\n\nThe user's standing rules, for every task:\n{r[:3000]}" if (r := rules()) else ""
 
 
+def memory_part(ctx: ToolContext, lean: bool = False) -> str:
+    """What a model that helps in a conversation must know, as the chat's own model does: its memory (members built on
+    decisions they had never heard of, 2026-12-21) and the place its commands run at. An MCP program's helpers get what
+    that program can read."""
+    from .. import memory, places
+    try:
+        block = memory.prompt_block(*(lambda p, s: (p, lean, s))(*memory.space_of(ctx)))
+    except Exception:  # noqa: BLE001 - a help, never a failure
+        block = ""
+    at = places.for_ctx(ctx)
+    return "".join("\n\n" + x for x in (block, places.section(at, ctx.root) if at else "") if x)
+
+
 async def _external_member(ctx: ToolContext, m: dict, card: dict, push, agent: str, handover: str = "",
                            model: str = "", shared=None) -> None:
     """A part done by an installed coding agent (Codex CLI / Claude Code) in the task folder: it edits files itself
@@ -263,9 +288,18 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
         ctx.local_origin = True
 
     async def permitted(destination):
+        if getattr(ctx, "local_origin", False) and not router.is_local(destination) \
+                and destination not in ctx.__dict__.get("handoff_decisions", {}):
+            # the card said "queued" for minutes while the user's yes was awaited (2026-12-22)
+            from .checks import ui_text
+            card["last"] = ui_text(ctx.lang, "rc_n_approval", "Waiting for your approval")
+            push()
         if await handoff.permit(ctx, destination):
+            card["last"] = ""
             return True
-        card.update(state="error", report="Local handoff declined.", finished=time.time())
+        # "declined" alone was told to the user as "the agents failed" (2026-12-22)
+        card.update(state="error", report=f"Not started: the user did not allow this local task to be shared with {destination}. "
+                    "Nothing failed. Do this part yourself.", finished=time.time())
         push()
         return False
 
@@ -282,6 +316,7 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
     transfer_steps = []
     log: list[str] = []  # what this member has done so far, whichever model did it (see the switch below)
     sub = dataclasses.replace(ctx, step=lambda kind, data: None, files_changed=ctx.files_changed, commands=ctx.commands,
+                              proposals=None if ctx.grant is not None else ctx.team_notes,
                               agent=str(m.get("title") or f"member {i + 1}"), seen_sha={},  # its own file versions
                               # reads come in whole-line pages under the 4000-character result clip below, with the
                               # exact next range named, instead of a file cut in the middle ("...omitted...")
@@ -323,7 +358,7 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                 rules += "\n\nProject rules:\n" + r[:3000]
         alone = bool(m.get("_alone"))
         window = int((await router.context_info(model)).get("max") or 0)
-        shown = member_tools(ctx, m["task"], window)
+        shown = member_tools(ctx, m["task"], window) if ctx.grant is not None else first_tools()
         # a page's text reaches the model whole where its window has the room
         keep = 4000 if ctx.grant is None or window < 60_000 else 16_000
         if ctx.grant is not None and keep > 4000:
@@ -348,14 +383,20 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
         native = router.native_tools(model, await router.context_info(model))
         if not native:
             # This model has no function calling: it writes tool calls as tags (parsed below like the main task).
-            from ..tools.registry import tools_prompt
-            system += ("\n\n# Tool protocol\nCall tools by writing tags; their results arrive in the next message.\n"
-                       + tools_prompt(shown, True)
-                       + ("" if alone else '\n- <tool name="team_message" to="all">text</tool>\n  Message a teammate (by title) or all.'))
+            from ..tools.registry import tools_by_args, tools_prompt
             from ..llm import families as _families
-            if (fam := _families.resolve_id(model))["dialect"] not in ("", "tag"):  # 25c/25e: as in the main prompt
-                system += (f"\nWrite every call in the <tool name=...> form above only - never your own call format "
-                           f"({fam['text_format'] or fam['dialect']}) and never inside a file's content.")
+            from .prompts import LOCAL_PROTOCOL_OWN, OWN_FORMS
+            if router.is_local(model) and (own := OWN_FORMS.get(_families.own_form(model), "")):
+                # a local member gets the tools in the call form it was trained on, as in the main prompt
+                system += "\n\n" + LOCAL_PROTOCOL_OWN.format(examples=own, tools=tools_by_args(shown)) + (
+                    "" if alone else "\n- team_message: to*, text* - Message a teammate (by title) or all.")
+            else:
+                system += ("\n\n# Tool protocol\nCall tools by writing tags; their results arrive in the next message.\n"
+                           + tools_prompt(shown, True)
+                           + ("" if alone else '\n- <tool name="team_message" to="all">text</tool>\n  Message a teammate (by title) or all.'))
+                if (fam := _families.resolve_id(model))["dialect"] not in ("", "tag"):  # 25c/25e: as in the main prompt
+                    system += (f"\nWrite every call in the <tool name=...> form above only - never your own call format "
+                               f"({fam['text_format'] or fam['dialect']}) and never inside a file's content.")
         progress = ""
         if log or card.get("files"):
             # This part was started on another model (it failed or ran out of quota) or in a task that was
@@ -373,6 +414,7 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                 system += "\n\n# Code map of the project (definitions per file, as on disk now)\n" + code_map
         except Exception:  # noqa: BLE001 - a help, never a failure
             pass
+        system += memory_part(ctx, window < 60_000)
         messages = [{"role": "system", "content": system},
                     {"role": "user", "content": m["task"] + team_note + progress}]
         retries = 0
@@ -437,6 +479,8 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                     _close_tasks(shared, m["title"])
                     push()
                     return
+                if native and ctx.grant is None and any(c["name"] in shown and c["name"].startswith("browser_") for c in calls):
+                    shown = member_tools(ctx)  # it works in a page now: the other browser tools too, from here on
                 if native:
                     # 25e (2026-12-10): the member's reasoning rides with its calls like the main agent's (orchestrator
                     # keeps run.last_thinking): DeepSeek / Kimi / MiMo / GLM members answer 400 or lose the plan without
@@ -647,33 +691,6 @@ def _stage(m: dict) -> int:
         return 1
 
 
-# A part whose task builds on another part's result ("analyze the HTML from team 1", "write the analysis into Word").
-# 2026-12-17: the bare participles ("oluşturulan ", "yazılan ", "gelen ") matched ordinary task wording ("the tests
-# written in the code") and turned independent parts into a chain that ran one by one ("they run one after another");
-# a participle counts only next to a team word now.
-DEPENDS = re.compile(r"önceki (takım|grup|ekip|üye|aşama|adım|bölüm)|\b[1-6]\. ?(takım|grup|ekip|üye|aşama)|ilk (takım|grup|ekip)|"
-                     r"(takım|grup|ekip)(ın|in|un|ün)? (çıktı|sonuc|sonuç|analiz|kod|dosya)|(takım|grup|ekip|üye)[a-zçğıöşü]* "
-                     r"(tarafından )?(ürettiği|yazdığı|oluşturduğu|hazırladığı|üretilen|yazılan|oluşturulan|hazırlanan)|"
-                     r"\bprevious (team|group|part|stage|member)\b|\b(team|group|part|stage) ?[1-6]\b|"
-                     r"\b(first|other) (team|group|part)\b|\boutput of\b|\bproduced by\b|\bwritten by\b|\bfrom the (first|previous)\b",
-                     re.I)
-
-
-def infer_stages(members: list[dict]) -> bool:
-    """No stages given, but a later part clearly builds on an earlier one (it names it, or says "from team 1", "the
-    analysis written by..."): run the parts one after another instead of all at once. Returns True when it did."""
-    if len(members) < 2 or any("stage" in m for m in members):
-        return False
-    titles = [str(m.get("title") or "").strip().lower() for m in members]
-    for i, m in enumerate(members[1:], 1):
-        task = str(m.get("task", "")).lower()
-        if DEPENDS.search(task) or any(t and len(t) > 12 and t in task for t in titles[:i]):
-            for k, x in enumerate(members):
-                x["stage"] = k + 1
-            return True
-    return False
-
-
 def _handover(board: list[dict], stage: int, chars: int = 1500) -> str:
     """What a later stage gets from the earlier ones: each finished member's model, files and report."""
     done = [c for c in board if c["stage"] < stage]
@@ -684,8 +701,25 @@ def _handover(board: list[dict], stage: int, chars: int = 1500) -> str:
         + (f", files: {', '.join(c.get('files', []))}" if c.get("files") else "") + f": {c['report'][:chars]}" for c in done)
 
 
+def _once(members: list[dict]) -> list[dict]:
+    """A part listed a second time only to say who does it is one part. 120B sent its three parts without an agent and
+    the same three again with codex / claude / agy: six members wrote the same files side by side (2026-12-22). Two
+    different agents on one task stay two parts (a comparison somebody asked for)."""
+    def key(m: dict) -> tuple:
+        return str(m.get("title") or "").strip().casefold(), " ".join(str(m["task"]).split()).casefold(), _stage(m)
+    out: list[dict] = []
+    for m in members:
+        who = str(m.get("agent") or "").strip()
+        twin = next((o for o in out if key(o) == key(m) and bool(str(o.get("agent") or "").strip()) != bool(who)), None)
+        if twin is None:
+            out.append(m)
+        elif who:
+            twin["agent"] = m["agent"]
+    return out
+
+
 async def run_team(ctx: ToolContext, members: list[dict]) -> ToolResult:
-    members = [m for m in members if isinstance(m, dict) and str(m.get("task", "")).strip()][:MAX_MEMBERS]
+    members = _once([m for m in members if isinstance(m, dict) and str(m.get("task", "")).strip()])[:MAX_MEMBERS]
     if not members:  # one part is fine too: it runs on a pool model
         return ToolResult(False, 'Give 1-6 parts as {"members": [{"title": ..., "task": ..., "stage": 1}, ...]}.')
     # No multi-model pool: the team still runs, every member on the model of this task (the user asked for a team;
@@ -704,7 +738,6 @@ async def run_team(ctx: ToolContext, members: list[dict]) -> ToolResult:
     if solo and router.is_local(ctx.model) and not any("stage" in m for m in members):
         for k, m in enumerate(members):
             m["stage"] = k + 1
-    inferred = infer_stages(members)
     # Stages are renumbered 1..n in order, so a lone "stage": 2 is simply the first stage.
     order = {s: i + 1 for i, s in enumerate(sorted({_stage(m) for m in members}))}
     board = [{"title": str(m.get("title") or f"#{i + 1}")[:60], "task": str(m["task"])[:400], "model": "", "state": "queued",
@@ -782,8 +815,6 @@ async def run_team(ctx: ToolContext, members: list[dict]) -> ToolResult:
     from .orchestrator import ui_text
     lang = ctx.lang
     lines = [ui_text(lang, "ai_team_finished", "Team finished in {s} s:", s=f"{time.time() - t0:.0f}")]
-    if inferred:
-        lines.append("(The parts depend on each other, so they ran one after another, each with the earlier results.)")
     for c in board:
         lines.append(f"\n## {c['title']} [{c['state']}] (stage {c['stage']}, model {c['model'] or 'none'}, {c['steps']} steps)"
                      + (f"\n{ui_text(lang, 'ai_team_files', 'Files')}: {', '.join(c.get('files', []))}" if c.get("files") else "")
@@ -821,6 +852,11 @@ def parse_members(raw) -> list[dict]:
         return parse_members(v)
     if isinstance(v, dict):
         lst = next((v[k] for k in LIST_KEYS if isinstance(v.get(k), (list, dict, str)) and v.get(k)), None)
+        if lst is None and not any(v.get(k) for k in TASK_KEYS):
+            # a list under a name of the model's own ({"items": "[...]"}): refused, 120B wrote the whole call again
+            # (168 s, 9,170 tokens, 2026-12-22). The only list in the call is the list of parts.
+            lists = [x for x in v.values() if (isinstance(x, list) and x) or (isinstance(x, str) and x.strip()[:1] == "[")]
+            lst = lists[0] if len(lists) == 1 else None
         if isinstance(lst, str):
             return parse_members(lst)
         if isinstance(lst, (list, dict)):

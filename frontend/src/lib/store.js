@@ -5,7 +5,7 @@ import { docKind, formatTokens, isAudio, isImage, isSqlite, isTextFile, isVideo,
 // Static: the chat, settings and voice library import speech.js directly, so a dynamic import here split nothing off
 // and only made Vite warn on every build.
 import * as speech from "./speech";
-import { systemNotify, pushOn, bells, pendingBell } from "./notify";
+import { pendingBell } from "./notify";
 
 // The device's position for map searches (the browser asks the user's permission once; Wi-Fi/GPS through the OS).
 function answerLocation(id) {
@@ -33,12 +33,12 @@ const readB64 = (file) => new Promise((res) => {
 
 // First start: the browser/OS language if a translation exists, otherwise English.
 export function detectLanguage(available) {
-  const codes = new Set(available.map((l) => l.code));
+  const codes = new Map(available.map((l) => [l.code.toLowerCase(), l.code])); // "zh-TW" and the browser's "zh-tw"
   for (const tag of navigator.languages?.length ? navigator.languages : [navigator.language || "en"]) {
     const full = (tag || "").toLowerCase();
-    if (codes.has(full)) return full;
+    if (codes.has(full)) return codes.get(full);
     const base = full.split("-")[0];
-    if (codes.has(base)) return base;
+    if (codes.has(base)) return codes.get(base);
   }
   return "en";
 }
@@ -64,6 +64,16 @@ const cachedDict = (code) => {
 };
 const cacheDict = (code, dict) => { try { localStorage.setItem(DICT_KEY, JSON.stringify({ code, dict })); } catch { /* full */ } };
 
+// The same chat open in two windows of this browser: one of them reads the answer aloud, the one in front first
+function sayOnce(id, say) {
+  if (!navigator.locks) { say(); return; }
+  setTimeout(() => navigator.locks.request(`aiiq-say-${id}`, { ifAvailable: true }, (lock) => {
+    if (!lock) return undefined;
+    say();
+    return new Promise((done) => setTimeout(done, 5000));
+  }).catch(() => {}), document.hasFocus() ? 0 : document.hidden ? 800 : 400);
+}
+
 const fmtBytes = (v) => {
   const u = ["B", "KB", "MB", "GB", "TB"];
   let i = 0, n = v || 0;
@@ -74,6 +84,21 @@ const fmtBytes = (v) => {
 export const emptyRun = (extra = {}) => ({ id: null, text: "", steps: [], todos: [], approvals: [], status: "starting", error: null, role: null, started: Date.now(), ...extra });
 
 // Runs are kept per session, so a run keeps streaming in the background while another chat is open.
+// What browsers say when a request cannot reach the app at all (Chrome, Firefox, Safari)
+const BROWSER_DOWN = /^(TypeError: )?(failed to fetch|networkerror when attempting to fetch resource\.?|load failed|network error)$/i;
+
+let saving = 0, saveTurn = Promise.resolve(); // settings changes on their way (updateSettings)
+// The server's own merge (backend config._merge): objects by key, everything else replaced, null removes a key
+const plain = (x) => x && typeof x === "object" && !Array.isArray(x);
+function mergeSettings(base, patch) {
+  const out = { ...(base || {}) };
+  for (const [k, v] of Object.entries(patch || {})) {
+    if (v === null) delete out[k];
+    else out[k] = plain(v) ? mergeSettings(plain(out[k]) ? out[k] : {}, v) : v;
+  }
+  return out;
+}
+
 export const useStore = create((set, get) => ({
   view: "chat",
   sidebarOpen: false,
@@ -85,7 +110,7 @@ export const useStore = create((set, get) => ({
   dict: cachedDict(loadPrefs().lang),
   settings: null,
   models: {},
-  cliAgents: [{ id: "codex", name: "Codex CLI" }, { id: "claude", name: "Claude Code" }, { id: "agy", name: "Antigravity CLI" }], // replaced by /api/external-agents/list
+  cliAgents: [{ id: "codex", name: "Codex CLI", pid: "codex-cli" }, { id: "claude", name: "Claude Code", pid: "claude-code" }, { id: "agy", name: "Antigravity CLI", pid: "antigravity-cli" }], // replaced by /api/external-agents/list
   modelStatus: null, // { model, state, message } for local model switching
   catalog: { skills: [], agents: [] },
   mcpTools: [], // [{name: "server/tool", description}] of the running MCP servers (the composer's # picker)
@@ -95,12 +120,16 @@ export const useStore = create((set, get) => ({
   wfLive: {},
   wfApprovals: [],
   wfTick: 0,
+  listTick: {}, // useListTick: what a page lists was changed in any window
   projects: [],
   sessions: [],
   expanded: {},
   sessionId: null,
   projectId: null,
   scope: "project",
+  pendingPlace: null, // where the commands of a chat that does not exist yet will run (PlacePicker.jsx)
+  localTick: 0, // a local model program started, stopped or took a model into memory
+  placeTick: 0,
   messages: [],
   runs: {}, // sessionId -> live run
   context: null,
@@ -125,10 +154,16 @@ export const useStore = create((set, get) => ({
 
   setView: (view) => set({ view, sidebarOpen: false }),
   toggle: (k) => set((s) => ({ [k]: !s[k] })),
-  setPref: (k, v) => { const prefs = { ...get().prefs, [k]: v }; savePrefs(prefs); set({ prefs }); },
+  // Only this key is written over what is saved: a window opened earlier never puts back another window's old choice
+  setPref: (k, v) => {
+    savePrefs({ ...loadPrefs(), [k]: v });
+    set((s) => ({ prefs: { ...s.prefs, [k]: v } }));
+    if (k === "voiceReply" && !v) quietReply();
+  },
   // The app's window was closed and it goes on in the background ("background"), or the user ended it ("end"): one small
   // notice, the page stays usable and requests that fail meanwhile say nothing (lib/appMove.js).
   appMove: "",
+  modelsKnown: false, // the provider list was read once: an empty one now means that nothing is switched on
   bgOn: false, // "Run in the background" is on: a lost connection on this computer means the app comes back by itself
   moveApp(to) {
     if (get().appMove) return;
@@ -147,6 +182,10 @@ export const useStore = create((set, get) => ({
   },
   notify(text, kind = "info", detail, { sticky = false, actions } = {}) {
     if (get().appMove && kind === "error") return "";
+    // A browser's own network words from a direct fetch (media, voices, previews) - never shown in English
+    const down = (s) => typeof s === "string" && BROWSER_DOWN.test(s.trim());
+    if (down(text)) [text, detail] = [get().t("err_app_down"), detail && !down(detail) ? detail : ""];
+    else if (down(detail)) detail = get().t("err_app_down");
     const id = Math.random().toString(36).slice(2);
     set((s) => ({ toasts: [...s.toasts.filter((x) => x.text !== text), { id, text, kind, detail, actions }].slice(-4) }));
     if (kind !== "busy" && !sticky) setTimeout(() => get().dismiss(id), kind === "error" ? 7000 : 3500);
@@ -193,19 +232,32 @@ export const useStore = create((set, get) => ({
     return `/api/sessions/${sessionId || "new"}${path}${q ? sep + q : ""}`;
   },
 
-  async loadLanguage(code) {
-    const dict = await api.get(`/api/languages/${code}`);
-    get().setPref("lang", code);
-    // The backend writes notes, summaries and recovered-task messages in this language too.
-    if (get().settings && get().settings.language !== code) {
-      api.patch("/api/settings", { language: code }).then((s) => set((st) => ({ settings: { ...s, secrets: st.settings?.secrets } }))).catch(() => {});
+  // One language for the whole app: settings.language, chosen in Settings > General. Every window and phone follows it,
+  // and the server writes its notes, summaries and notifications in it. pick: the user chose this language now.
+  // (Each window used to write its own language over the setting when it opened: a phone turned the computer's
+  // automations English.)
+  async loadLanguage(code, { pick = false } = {}) {
+    const chosen = () => { const s = get().settings; return !pick && s?.language_set && s.language ? s.language : code; };
+    const want = chosen();
+    let dict;
+    try { dict = await api.get(`/api/languages/${want}`); } catch (e) {
+      if (e.status !== 404 || want === "en") throw e;
+      return get().loadLanguage("en", { pick: true }); // the language was deleted
     }
+    if (chosen() !== want) return get().loadLanguage(code); // the setting arrived meanwhile
+    code = want;
+    get().setPref("lang", code);
+    if (pick && get().settings) get().updateSettings({ language: code, language_set: true }).catch(() => {});
     document.documentElement.lang = code;
     // right-to-left languages mirror the whole layout (logical classes); code, editors and timelines stay LTR
     document.documentElement.dir = RTL_LANGS.has(String(code).split("-")[0]) ? "rtl" : "ltr";
     cacheDict(code, dict);
     set({ dict });
     setErrorTranslator((c) => dict[`err_${c}`] || null);
+  },
+  followLanguage() { // the app's language was changed in another window, on the phone or by a program
+    const s = get().settings;
+    if (s?.language_set && s.language && s.language !== get().prefs.lang) get().loadLanguage(s.language).catch(() => {});
   },
   t(key, vars = {}) {
     const raw = get().dict[key] ?? key;
@@ -224,10 +276,18 @@ export const useStore = create((set, get) => ({
     ]);
     set({ settings, projects, sessions, expanded: Object.fromEntries(projects.map((p) => [p.id, true])) });
     await langDone.catch(() => {});
-    // the backend writes notes and summaries in the app's language (loadLanguage could not tell it before settings)
-    const lang = get().prefs.lang;
-    if (lang && settings.language !== lang) {
-      api.patch("/api/settings", { language: lang }).then((s) => set((st) => ({ settings: { ...s, secrets: st.settings?.secrets } }))).catch(() => {});
+    // the first window ever tells the app its language; every later one follows the app's
+    if (!settings.language_set && get().prefs.lang) get().updateSettings({ language: get().prefs.lang, language_set: true }).catch(() => {});
+    else get().followLanguage();
+    // Spoken replies had a voice of their own per language in this browser; the one place is now Settings > Voices.
+    // A choice made there wins; one made only here moves over once.
+    const { voiceBy, voiceRate, ...prefs } = get().prefs; // eslint-disable-line no-unused-vars
+    if (voiceBy !== undefined || voiceRate !== undefined) {
+      const have = settings.voice?.defaults || {};
+      const old = Object.fromEntries(Object.entries(voiceBy || {}) // the browser's own voices ("urn:...") have no place there
+        .filter(([l, v]) => !have[l] && typeof v === "string" && /^(?!urn:)[a-z0-9_]+:/.test(v)).map(([l, v]) => [l, v.replace(/^edge:/, "")]));
+      set({ prefs }); savePrefs(prefs);
+      if (Object.keys(old).length) get().updateSettings({ voice: { defaults: old } }).catch(() => {});
     }
     get().loadModels().then(() => get().startSync());
     api.get("/api/external-agents/list").then((l) => Array.isArray(l) && l.length && set({ cliAgents: l })).catch(() => {});
@@ -251,7 +311,7 @@ export const useStore = create((set, get) => ({
     let providers;
     try { providers = await api.get("/api/models/providers"); } catch { return; }
     set((s) => ({ models: Object.fromEntries(Object.entries(providers).map(([pid, p]) =>
-      [pid, s.models[pid] ? { ...s.models[pid], ...p } : { ...p, models: [], loading: true }])) }));
+      [pid, s.models[pid] ? { ...s.models[pid], ...p } : { ...p, models: [], loading: true }])), modelsKnown: true }));
     await Promise.all(Object.keys(providers).map((pid) => get().loadProviderModels(pid, refresh)));
     get().ensureModel();
   },
@@ -265,11 +325,14 @@ export const useStore = create((set, get) => ({
     if (!h || hs.busy) return;
     hs.busy = true;
     try {
+      // Providers, model settings and subscription programs decide what the model lists hold. Compared with the last
+      // check, not with the settings on screen: those are refreshed a moment earlier by their own event.
+      const listed = () => { const x = get().settings || {}; return JSON.stringify([x.providers, x.model_profiles, x.external_agents]); };
       if (hs.rev !== null && h.settings_rev !== hs.rev && get().saveState?.state !== "saving") {
-        const before = JSON.stringify(get().settings?.providers || {});
         await get().refreshSettings();
-        if (JSON.stringify(get().settings?.providers || {}) !== before) await get().loadModels(true);
+        if (listed() !== hs.listed) await get().loadModels(); // the server dropped its copy of what changed
       }
+      hs.listed = listed();
       hs.rev = h.settings_rev;
       // a subscription agent signed in or out (or its models changed): the picker's groups follow
       // (also the first time: the page may have loaded its list before the server finished checking them)
@@ -314,14 +377,22 @@ export const useStore = create((set, get) => ({
     const all = Object.entries(get().models).sort(([, a], [, b]) => b.local - a.local)
       .flatMap(([pid, p]) => p.models.map((m) => `${pid}:${m.id}`));
     if (cur && all.includes(cur)) return;
+    const saved = get().settings?.active_model || ""; // the choice every window and the server share
     if (!all.length) { // nothing usable: forget a remembered model of a provider that is off now
       const stale = get().prefs.model;
-      if (stale && Object.keys(get().models).length && !get().models[stale.split(":")[0]]) get().setPref("model", "");
+      if (stale && get().modelsKnown && !get().models[stale.split(":")[0]]) get().setPref("model", "");
       return;
     }
-    const [pid] = (cur || "").split(":");
-    if (cur && get().models[pid]?.error) return; // provider temporarily down: keep the user's choice
-    get().setPref("model", all[0]);
+    const old = cur || get().prefs.model || saved, [pid] = old.split(":");
+    if (cur && (get().models[pid]?.error || get().models[pid]?.loading)) return; // provider temporarily down: keep the user's choice
+    // a subscription program that is switched on but not answering yet (still being checked, signed out): kept too
+    const cli = get().cliAgents.find((c) => c.pid === pid);
+    if (cli && !get().models[pid] && get().settings?.external_agents?.[cli.id]?.enabled) return;
+    const next = all.includes(saved) ? saved : all[0];
+    get().setPref("model", next);
+    // the server uses the shared choice too (workflows, titles, memory guard): it must not stay on a model that is off
+    if (saved !== next) get().updateSettings({ active_model: next }).catch(() => {});
+    if (old && old !== next) get().notify(get().t("model_moved", { old: old.split(":").slice(1).join(":"), new: next.split(":").slice(1).join(":") }), "info");
     get().loadContext();
   },
   async loadProviderModels(pid, refresh = false) {
@@ -341,6 +412,7 @@ export const useStore = create((set, get) => ({
     const providers = await api.get("/api/models/providers").catch(() => ({}));
     if (!providers[pid]) {
       set((s) => { const m = { ...s.models }; delete m[pid]; return { models: m }; });
+      get().ensureModel(); // the chosen model went with its provider
       return;
     }
     set((s) => ({ models: { ...s.models, [pid]: { ...providers[pid], models: s.models[pid]?.models || [], loading: true } } }));
@@ -348,15 +420,27 @@ export const useStore = create((set, get) => ({
     if (r?.error) get().notify(t("provider_models_error", { name: r.name }), "error", r.error);
     else if (r) get().notify(t("provider_models_found", { name: r.name, n: r.models.length }), "ok");
   },
-  loadMcpTools: () => api.get("/api/mcp").then((all) => set({ mcpTools: Object.entries(all || {}).filter(([, s]) => s.running)
+  loadMcpTools: () => api.get("/api/mcp").then((all) => set({ mcpIds: Object.keys(all || {}), mcpTools: Object.entries(all || {}).filter(([, s]) => s.running)
     .flatMap(([sid, s]) => (s.tools || []).map((tl) => ({ name: `${sid}/${tl.name}`, description: tl.description || "", schema: tl.input_schema || {} }))) }))
     .catch(() => {}),
   loadCatalog: () => Promise.all([api.get("/api/skills"), api.get("/api/agents")])
     .then(([skills, agents]) => set({ catalog: { skills, agents } })).catch(() => {}),
 
+  // The change shows at once and the saves go out one after another: two switches flipped quickly each start from the
+  // other's result (they are lists of what is off), and an older answer never puts a switch back.
   async updateSettings(patch) {
-    const settings = await get().persist(() => api.patch("/api/settings", patch));
-    set((s) => ({ settings: { ...settings, secrets: s.settings?.secrets } }));
+    set((s) => ({ settings: mergeSettings(s.settings, patch) }));
+    saving += 1;
+    const turn = saveTurn.then(() => get().persist(() => api.patch("/api/settings", patch)));
+    saveTurn = turn.catch(() => {});
+    let settings;
+    try { settings = await turn; } catch (e) {
+      saving -= 1;
+      if (!saving) await get().refreshSettings().catch(() => {}); // what is really saved
+      throw e;
+    }
+    saving -= 1;
+    if (!saving) set((s) => ({ settings: { ...settings, secrets: s.settings?.secrets } }));
     // The Cloudflare account id is shared with the image card: typed there, the provider re-reads its models too
     if (patch?.media && "cloudflare_account" in patch.media && settings?.providers?.cloudflare) get().refreshProvider("cloudflare");
   },
@@ -365,19 +449,32 @@ export const useStore = create((set, get) => ({
     await get().refreshSettings();
     if (name.endsWith("_api_key")) get().refreshProvider(name.slice(0, -8));
   },
-  async refreshSettings() { set({ settings: await api.get("/api/settings") }); },
+  async refreshSettings() {
+    const settings = await api.get("/api/settings");
+    if (saving) return; // a change on its way is newer than this answer
+    const was = get().settings?.active_model, now = settings.active_model;
+    set({ settings });
+    get().followLanguage();
+    // the model was changed in another window, on the phone or by the server (a retired model's successor)
+    if (was !== undefined && now && now !== was && now !== get().prefs.model && get().models[now.split(":")[0]]) {
+      get().setPref("model", now);
+      get().loadContext();
+    }
+  },
 
   currentModel() {
     const m = get().prefs.model || get().settings?.active_model || "";
     // A model remembered from earlier whose provider is now off (or gone) is not offered: nothing asks for it
     const models = get().models;
-    return m && Object.keys(models).length && !models[m.split(":")[0]] ? "" : m;
+    return m && get().modelsKnown && !models[m.split(":")[0]] ? "" : m;
   },
   async selectModel(model) {
     get().setPref("model", model);
     const pid = model.split(":")[0];
     if (get().models[pid]?.local) set({ modelStatus: { model, state: "switching" } });
-    await api.post("/api/models/activate", { model });
+    set((s) => ({ settings: s.settings ? { ...s.settings, active_model: model } : s.settings }));
+    saving += 1;
+    try { await get().persist(() => api.post("/api/models/activate", { model })); } finally { saving -= 1; }
     get().loadContext();
   },
   // One place to change a model's context window: the model picker, the context panel and Settings all call it,
@@ -516,7 +613,7 @@ export const useStore = create((set, get) => ({
     if (get().sessionId !== id) return;
     set((st) => {
       const runs = { ...st.runs };
-      if (active?.run_id && !runs[id]) runs[id] = emptyRun({ id: active.run_id, text: active.text, steps: active.steps, todos: active.todos || [], factory: !!active.factory, role: active.role, status: "running", started: active.started ? active.started * 1000 : Date.now() });
+      if (active?.run_id && !runs[id]) runs[id] = emptyRun({ id: active.run_id, text: active.text, steps: active.steps, todos: active.todos || [], factory: active.factory, role: active.role, status: "running", started: active.started ? active.started * 1000 : Date.now() });
       // Live events may have created the run first (after a reload) with "now" as its start: the server's start
       // time wins, so the elapsed time goes on instead of starting again at 0.
       else if (active?.run_id && active.started) runs[id] = { ...runs[id], id: runs[id].id || active.run_id, started: active.started * 1000 };
@@ -705,9 +802,13 @@ export const useStore = create((set, get) => ({
     const s = await api.post("/api/sessions", { project_id: scope === "project" ? projectId : null });
     if (pendingBell.on) { // the bell was switched on before the chat existed
       pendingBell.on = false;
-      try { const r = await api.put(`/api/notify/chats/${s.id}`, { on: true }); Object.keys(r.chats || {}).forEach((k) => bells.add(k)); } catch { /* the toggle shows it off */ }
+      try { await api.put(`/api/notify/chats/${s.id}`, { on: true }); } catch { /* the toggle shows it off */ }
     }
-    set((st) => ({ sessionId: s.id, sessions: [s, ...st.sessions] }));
+    const place = get().pendingPlace;
+    if (place && !s.project_id) { // chosen before the chat existed; it answered then, so a failure now is said and the chat stays here
+      try { await api.put("/api/places", { sid: s.id, id: place.id, dir: place.dir || "" }); } catch (e) { get().notify(e.message, "error", e.detail); }
+    }
+    set((st) => ({ sessionId: s.id, sessions: [s, ...st.sessions], pendingPlace: null }));
     return s.id;
   },
   // Uploads files into the chat; images keep a base64 copy for vision models. replaceAt swaps an existing attachment.
@@ -746,13 +847,13 @@ export const useStore = create((set, get) => ({
     const busy = !!get().runs[sid] && get().runs[sid].status !== "error";
     set((s) => ({
       messages: [...s.messages, { id: `local-${Date.now()}`, role: "user", content: text, meta: { attachments: meta, steer: busy, ...(opts.chips?.length ? { chips: opts.chips } : {}) } }],
-      runs: busy ? s.runs : { ...s.runs, [sid]: emptyRun({ factory: !!opts.factoryMode }) },
+      runs: busy ? s.runs : { ...s.runs, [sid]: emptyRun({ factory: opts.factoryMode || "" }) },
       attachments: [],
     }));
     try {
       const { run_id, steered } = await api.post(`/api/sessions/${sid}/chat`, {
         text, model: get().currentModel(), permission_mode: settings?.permission_mode,
-        resume: !!opts.resume, plan_mode: !!opts.planMode, goal_mode: !!opts.goalMode, factory_mode: !!opts.factoryMode, team_mode: !!opts.teamMode, team_members: opts.teamMode?.members || [], images, attachments: meta, ui_lang: get().prefs.lang,
+        resume: !!opts.resume, plan_mode: !!opts.planMode, goal_mode: !!opts.goalMode, factory_mode: opts.factoryMode || "", team_mode: !!opts.teamMode, team_members: opts.teamMode?.members || [], images, attachments: meta, ui_lang: get().prefs.lang,
         chips: opts.chips || [], budget_add: opts.budgetAdd || 0,
       });
       if (steered) { get().notify(get().t("steer_sent"), "ok"); return; }
@@ -885,17 +986,34 @@ export const useStore = create((set, get) => ({
     clearTimeout(w[what]);
     w[what] = setTimeout(async () => {
       try {
+        if (what.startsWith("local:")) {
+          const pid = what.slice(6);
+          set((st) => ({ localTick: st.localTick + 1 }));
+          if (get().settings?.providers?.[pid]?.enabled) await get().loadProviderModels(pid);
+          return;
+        }
+        if (what === "places") return set((st) => ({ placeTick: st.placeTick + 1 }));
         if (what === "chats") {
           const projects = await api.get("/api/projects");
           set((st) => ({ projects, ...(st.projectId && !projects.some((x) => x.id === st.projectId) ? { projectId: null } : {}) }));
           await get().refreshSessions();
-        } else if (what === "mcp") { set((st) => ({ mcpTick: (st.mcpTick || 0) + 1 })); await get().loadMcpTools(); }
-        else await get().loadCatalog();
+        } else if (what === "settings") { // another window, a phone, the model or an MCP program
+          // a provider switched, added, deleted or given a key there: the model lists here follow
+          const sig = (x) => JSON.stringify([x?.model_pool, Object.entries(x?.external_agents || {}).map(([id, c]) => [id, !!c?.enabled])]) + JSON.stringify(Object.entries(x?.providers || {}).map(([id, c]) => [id, !!c.enabled, c.base_url, c.account_id, !!x.secrets?.[`${id}_api_key`]]));
+          const before = sig(get().settings);
+          await get().refreshSettings();
+          if (sig(get().settings) !== before) await get().loadModels();
+        }
+        else if (what === "workflows") set((st) => ({ wfTick: st.wfTick + 1 }));
+        else if (what === "mcp") { set((st) => ({ mcpTick: (st.mcpTick || 0) + 1 })); await get().loadMcpTools(); }
+        else if (what === "skills" || what === "agents") await get().loadCatalog();
+        else set((st) => ({ listTick: { ...st.listTick, [what]: (st.listTick[what] || 0) + 1 } }));
       } catch { /* the app is restarting: resync() reads them */ }
     }, 250);
   },
   async resync() {
     get().listsChanged("chats");
+    get().listsChanged("settings");
     const sid = get().sessionId;
     get().refreshSessions().catch(() => {});
     api.get("/api/processes").then((list) => set({ processes: Object.fromEntries(list.map((p) => [p.id, p])) })).catch(() => {});
@@ -959,7 +1077,7 @@ export const useStore = create((set, get) => ({
       lastSeq = Math.max(lastSeq, e.seq || 0);
       if (e.topic === "run" && e.type === "snapshot") { // a running task as it is right now (see "hello")
         if (runs === s.runs) runs = { ...runs };
-        runs[p.session_id] = emptyRun({ id: p.run_id, text: p.text || "", steps: p.steps || [], todos: p.todos || [], factory: !!p.factory, role: p.role,
+        runs[p.session_id] = emptyRun({ id: p.run_id, text: p.text || "", steps: p.steps || [], todos: p.todos || [], factory: p.factory, role: p.role,
           budget: p.budget || null, chat: !!p.chat, approvals: p.approvals || [], status: "running", started: p.started ? p.started * 1000 : Date.now() });
         continue;
       }
@@ -974,18 +1092,23 @@ export const useStore = create((set, get) => ({
           for (const [k, v] of Object.entries(p.nodes || {})) nodes[k] = { ...(nodes[k] || {}), status: v };
           wfLive[p.id] = { ...cur, workflow_id: p.workflow_id, status: p.status, error: p.error, started: p.started, ended: p.ended, nodes };
           if (p.status !== "running") wfTick += 1;
-          if (p.status !== "running" && Date.now() / 1000 - e.ts < 20 && p.status !== "stopped" && !pushOn())
-            systemNotify(p.name || "", get().t(p.status === "ok" ? "wf_run_ok" : "wf_run_error"), `wf-${p.workflow_id}`);
         } else if (e.type === "node") {
           const cur = wfLive[p.run_id] || { workflow_id: p.workflow_id, status: "running", nodes: {} };
           wfLive[p.run_id] = { ...cur, nodes: { ...cur.nodes, [p.node_id]: { status: p.status, output: p.output, error: p.error, files: p.files, attempts: p.attempts } } };
         } else if (e.type === "notify" && Date.now() / 1000 - e.ts < 20) {
           setTimeout(() => get().notify(p.title, "ok", p.text), 0);
-          if (!pushOn()) systemNotify(p.title, p.text || "", `wfn-${p.run_id}`); // with push on, the server's push shows it
         }
         continue;
       }
-      if (e.topic === "memory") { memoryTick += 1; continue; }
+      if (e.topic === "memory") {
+        memoryTick += 1;
+        if (e.type === "kept" && p.session_id === s.sessionId) { // the card under the answer (a live answer has no stored id yet)
+          const i = messages.findIndex((m) => m.id === p.message_id);
+          const at = i >= 0 ? i : messages.findLastIndex((m) => m.role === "assistant" && typeof m.id !== "number");
+          if (at >= 0) messages = messages.map((m, k) => (k === at ? { ...m, meta: { ...m.meta, memory: p.cards } } : m));
+        }
+        continue;
+      }
       if (e.topic === "process") {
         if (e.type === "started" || e.type === "exit" || (e.type === "state" && p.background)) serversTick += 1;
         if (e.type === "log") {
@@ -1047,7 +1170,6 @@ export const useStore = create((set, get) => ({
       }
       if (e.type.startsWith("approval.") && String(p.run_id || "").startsWith("wf-")) { // a workflow step asks
         wfApprovals = [...wfApprovals.filter((x) => x.approval_id !== p.approval_id), ...(e.type === "approval.request" ? [p] : [])];
-        if (e.type === "approval.request" && Date.now() / 1000 - e.ts < 20) systemNotify(get().t("rc_n_approval"), p.op?.tool || "", `approval-${p.run_id}`, "/#workflows");
         continue;
       }
       if (e.type.startsWith("approval.")) {
@@ -1056,7 +1178,6 @@ export const useStore = create((set, get) => ({
         const run = touchRun(sid);
         const rest = run.approvals.filter((x) => x.approval_id !== p.approval_id);
         run.approvals = e.type === "approval.request" ? [...rest, p] : rest;
-        if (e.type === "approval.request" && Date.now() / 1000 - e.ts < 20) systemNotify(get().t("rc_n_approval"), p.summary || p.tool || "", `approval-${sid}`, `/#chat=${sid}`);
         continue;
       }
       const sid = p.session_id;
@@ -1071,8 +1192,6 @@ export const useStore = create((set, get) => ({
         if (sid === s.sessionId) workmemTick++;
         // The error may have arrived in this same batch (only in the local copy yet): read it before the run goes.
         const live = runs[sid] || s.runs[sid];
-        if (live && Date.now() / 1000 - e.ts < 20 && !bells.has(sid)) systemNotify(get().t(p.status === "ok" ? "rc_n_done" : "rc_n_stopped"),
-          `${s.sessions.find((x) => x.id === sid)?.title || ""}${p.text ? " — " + p.text : ""}`, `done-${sid}`, `/#chat=${sid}`);
         if (runs[sid]) { if (runs === s.runs) runs = { ...runs }; delete runs[sid]; }
         // A replayed "done" (the page loaded after the task ended) of an answer already loaded from the chat is not
         // added a second time (it showed twice, and the copy could not be selected or deleted).
@@ -1090,7 +1209,7 @@ export const useStore = create((set, get) => ({
           api.patch(`/api/sessions/${sid}`, { unread: false }).catch(() => {}); // seen: the answer is on screen
           const pr = s.prefs;  // spoken replies: only answers of a run seen live here (not history replays)
           if (pr.voiceReply && s.runs[sid] && p.status === "ok" && p.text) {
-            speech.speak(`run-${p.run_id}`, p.text, speech.speechOpts(pr));
+            sayOnce(`run-${p.run_id}`, () => speech.speak(`run-${p.run_id}`, p.text, speech.speechOpts(pr)));
           }
         }
         refresh = true;
@@ -1148,8 +1267,7 @@ export const useStore = create((set, get) => ({
       if (e.type === "delta") run.text += p.text;
       else if (e.type === "reset_text") run.text = "";
       else if (e.type === "agent") run.role = p.role;
-      else if (e.type === "reply_mode") run.chat = !!p.chat;
-      else if (e.type === "todos") { run.todos = p.todos; if (p.factory) run.factory = true; }
+      else if (e.type === "todos") { run.todos = p.todos; if (p.factory) run.factory = p.factory; }
       else if (e.type === "step_remove") run.steps = run.steps.filter((x) => x.id !== p.step_id);
       else if (e.type === "error") { run.error = p.message; run.errorCode = p.code; }
       else if (e.type === "step") {
@@ -1189,7 +1307,22 @@ export const useStore = create((set, get) => ({
 // Localized catalog metadata (title_<lang>, description_<lang>) with fallback to the generic field.
 export const loc = (item, field) => item?.[`${field}_${useStore.getState().prefs.lang}`] || item?.[field] || "";
 
+// Spoken replies switched off: the one being read now stops too (a reply started by its own button goes on)
+const quietReply = () => { if (String(speech.speakingId() || "").startsWith("run-")) speech.stopSpeech(); };
+
+// Goes up when what a page lists ("voices", "languages", "usage"…) changed in any window: the page reads it again
+export const useListTick = (what) => useStore((s) => s.listTick[what] || 0);
 export const useT = () => {
   useStore((s) => s.dict);
   return useStore.getState().t;
 };
+
+// Theme and spoken replies belong to this browser: a change in one of its windows shows in the others at once.
+// (The language is the whole app's: followLanguage. What is open or sorted how stays each window's own.)
+addEventListener("storage", (e) => {
+  if (e.key !== PREFS_KEY) return;
+  const p = loadPrefs(), now = useStore.getState().prefs;
+  const next = Object.fromEntries(["theme", "voiceReply"].filter((k) => p[k] !== undefined && p[k] !== now[k]).map((k) => [k, p[k]]));
+  if (Object.keys(next).length) useStore.setState({ prefs: { ...now, ...next } });
+  if (next.voiceReply === false) quietReply();
+});

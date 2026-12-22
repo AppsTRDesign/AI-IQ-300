@@ -2,6 +2,14 @@
 
 Uygulamanın bütün ekranları, açık ve koyu tema, masaüstü ve telefon. [README](README.tr.md) sayfasına dön · [English](SCREENSHOTS.md)
 
+## v1.6.0 ile gelenler: komutların çalıştığı yer, yerel programlar, sadeleşen ayarlar
+
+| **Sohbetin komutlarının nerede çalışacağını seçin** | **Yerel programlar: anahtarla başlar ve durur, tek ortak model havuzu** |
+|---|---|
+| ![Komutların çalıştığı yer](screenshots/tr-75-places.png) | ![Yerel programlar](screenshots/tr-77-local-programs.png) |
+| **Sesler: kim, nasıl konuşsun, tek sayfada** | **Bildirimler: yalnızca açık olan gönderilir** |
+| ![Sesler](screenshots/tr-76-voices.png) | ![Bildirimler](screenshots/tr-78-notifications.png) |
+
 ## v1.5.5 ile gelenler: her yerde aynı canlı kart
 
 <p align="center"><img src="screenshots/tr-74-live-same.png" alt="Aynı görev üç görünümde" width="95%"><br><i>Aynı görev, aynı an: sohbette, sohbetin yanında bütün adımlar açık, tarayıcıda (örnek veri)</i></p>

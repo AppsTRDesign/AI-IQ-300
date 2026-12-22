@@ -2,6 +2,7 @@
 The logic is in wsl.py (shared with the installer); this file is the model's door to it."""
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 
@@ -110,7 +111,7 @@ async def wsl_env(ctx, args, body):
                 if not p.exists() and (alt := ctx.root / p.name).exists():
                     p = alt
                 if not p.exists():
-                    hits = [str(h.relative_to(ctx.root)).replace("\\", "/") for h in ctx.root.rglob(p.name)][:5]
+                    hits = [str(h.relative_to(ctx.root)).replace("\\", "/") for h in await asyncio.to_thread(lambda: list(ctx.root.rglob(p.name)))][:5]
                     given = "/" + path.replace("\\", "/").lower().lstrip("/")
                     same = [h for h in hits if given.endswith("/" + h.lower())]
                     if len(same) == 1:  # a guessed absolute path of this very file (/mnt/e/<another folder>/db/x.sql)

@@ -4,15 +4,16 @@ import { api } from "../lib/api";
 import { liveFiles } from "../lib/changes";
 import { providerHint, stripActionEcho } from "../lib/errors";
 import { formatTokens } from "../lib/fileTypes";
-import { ArrowDown, Brain, Check, ListChecks, Copy, CornerDownRight, FileUp, Folder, Laptop, Loader2, MessageSquarePlus, MessageSquareText, RotateCw, ShieldAlert, Square, Trash2, Volume2, WifiOff, Hourglass, Zap } from "lucide-react";
+import { ArrowDown, Brain, Check, ListChecks, Copy, CornerDownRight, FileUp, Folder, Laptop, MessageSquare, Loader2, MessageSquarePlus, MessageSquareText, RotateCw, ShieldAlert, Square, Trash2, Volume2, WifiOff, Hourglass, Zap } from "lucide-react";
 import TaskBoard from "./TaskBoard";
 import ChangesCard from "./ChangesCard";
 import { onSpeech, speak, speakingId, speechOpts, speechSupported, stopSpeech } from "../lib/speech";
+import { PlaceButton } from "./PlacePicker";
 import { useStore, useT } from "../lib/store";
 import Markdown from "./Markdown";
 import ThinkText from "./ThinkText";
 import Collapsible from "./Collapsible";
-import ActivityTrace, { DiffView, fmtDur, shotsOf } from "./ActivityTrace";
+import ActivityTrace, { DiffView, fmtDur, isAppNote, shotsOf } from "./ActivityTrace";
 import Composer from "./Composer";
 import { Thinking, Logo } from "./Brand";
 import { FileChip } from "./ui";
@@ -23,6 +24,7 @@ import TodoList from "./TodoList";
 import { DocCard } from "./DocPreview";
 import OutputGallery from "./OutputGallery";
 import UndoCard from "./UndoCard";
+import MemoryCard from "./MemoryCard";
 
 // Screenshots already show inline in the step trace, so the gallery under the answer leaves them out.
 // (the step shows the app's own copy in .aiiq/shots; the file the tool wrote is data.path)
@@ -30,7 +32,7 @@ const withoutShots = (outputs, steps) => {
   const shots = new Set(shotsOf(steps).flatMap((s) => [s.data.screenshot, s.data.path].filter(Boolean)));
   return shots.size ? (outputs || []).filter((p) => !shots.has(p)) : outputs;
 };
-// App Factory: the app's own page and asset files (index.html, favicon.svg...) are served by its server; opened as
+// Web Factory: the app's own page and asset files (index.html, favicon.svg...) are served by its server; opened as
 // files they have no styles or data ("index.html" with no design, 2026-12-16). The app opens from Live preview.
 const APP_ASSET = /\.(html?|css|m?js|svg|ico|webmanifest)$/i;
 const factoryOutputs = (outputs, factory) => (factory ? (outputs || []).filter((p) => !APP_ASSET.test(p)) : outputs);
@@ -64,12 +66,19 @@ const Approval = memo(function Approval({ sid, a }) {
   return (
     <div className="fade-in my-2 rounded-2xl border border-warn/40 bg-warn/10 p-3 text-[13px]">
       <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-warn"><ShieldAlert size={15} /> {t("approval_needed")} · {category}</div>
-      {a.preview ? <ChangePreview p={a.preview} /> : (
+      {a.preview ? <ChangePreview p={a.preview} /> : op.tool === "handoff" ? (
+        // a local task going on with a cloud model: said in words, not the raw operation (user 2026-12-22)
+        <div className="space-y-1 leading-snug text-fg">
+          {op.role && t(`mm_role_${op.role}`) !== `mm_role_${op.role}` && <p className="font-medium">{t("appr_handoff_role", { role: t(`mm_role_${op.role}`), model: op.model })}</p>}
+          <p>{t("appr_handoff_text", { model: op.model })}</p>
+        </div>
+      ) : (
         <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-xl bg-elev p-2.5 font-mono text-xs">
           {op.command || op.path || op.url || op.query || JSON.stringify(op, null, 2)}
         </pre>
       )}
       {op.cwd && <div className="mt-1 truncate font-mono text-[11px] text-subtle">{op.cwd}</div>}
+      {op.place && <div className="mt-1 truncate text-[11.5px] font-medium text-accent">{op.place}</div>}
       <div className="mt-2.5 flex gap-2">
         <button onClick={() => useStore.getState().answerApproval(sid, a, true)} className="rounded-xl bg-accent px-3.5 py-1.5 font-medium text-accent-fg">{t("approve")}</button>
         <button onClick={() => useStore.getState().answerApproval(sid, a, false)} className="rounded-xl border border-line bg-elev px-3.5 py-1.5 hover:bg-hover">{t("deny")}</button>
@@ -265,6 +274,7 @@ const Message = memo(function Message({ m, last }) {
       {m.meta?.error && <ErrorNote code={m.meta.errorCode} message={m.meta.error} />}
       {m.meta?.status === "cancelled" && <div className="text-[13px] text-subtle">{t("cancelled")}</div>}
       {m.meta?.undo && <UndoCard undo={m.meta.undo} />}
+      <MemoryCard m={m} />
       {last && m.meta?.resumable && <ResumeBar m={m} />}
       <MessageActions m={m} />
     </div>
@@ -577,7 +587,8 @@ function LiveRun({ sid }) {
   const running = run.steps.some((x) => x.status === "running");
   // The latest note only while nothing newer happened: a model that wrote "Here is my plan:" once and then worked
   // for an hour through thinking + tool steps kept showing that first note as if it were what it was saying now.
-  const lastNoteAt = run.steps.findLastIndex((x) => x.kind === "note" && x.detail);
+  // the app's own notes (a handoff, the language, memory) are in the steps already: never shown as what the model says
+  const lastNoteAt = run.steps.findLastIndex((x) => x.kind === "note" && x.detail && !isAppNote(x));
   const workAfter = lastNoteAt >= 0 && run.steps.slice(lastNoteAt + 1).some((x) => !["prepare", "retry", "thinking"].includes(x.kind));
   const lastNote = lastNoteAt >= 0 && !workAfter ? run.steps[lastNoteAt] : null;
   // The slot shows the streaming text, else the latest note. While the model reasons, the live reasoning box shows the
@@ -587,10 +598,10 @@ function LiveRun({ sid }) {
   const thinking = lastIdx >= 0 && run.steps[lastIdx].kind === "thinking" && run.steps[lastIdx].status === "running"
     && run.steps[lastIdx].detail ? run.steps[lastIdx] : null;
   const text = stripActionEcho(run.text);
-  // A conversation reply (small talk, a plain question) streams straight into the chat as the answer, as long as no
-  // tool ran; tool work keeps everything in the slot under the steps.
+  // While no tool ran, a text longer than a sentence streams straight into the chat as the answer; a short line (the
+  // sentence before a tool call) and everything written between tools stays in the slot under the steps.
   const tooled = run.steps.some((x) => !["thinking", "prepare", "retry", "fallback", "compress", "note"].includes(x.kind));
-  const asAnswer = run.chat && !tooled && text;
+  const asAnswer = !tooled && text && (text.length > 160 || text.includes("\n"));
   const thinkLive = !!thinking && !text && !run.error;
   const slot = asAnswer || thinkLive ? "" : text || lastNote?.detail || "";
   const thought = false;
@@ -620,15 +631,18 @@ function ScopeTabs() {
   const scope = useStore((s) => s.scope);
   const tab = (active) => `flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] transition ${active ? "border-line bg-elev font-medium shadow-sm" : "border-transparent text-muted hover:bg-hover"}`;
   return (
-    <div className="flex flex-wrap justify-center gap-1.5 rounded-full bg-panel p-1">
+    <div className="flex flex-wrap items-center justify-center gap-2">
       {project && (
-        <button onClick={() => { useStore.setState({ scope: "project" }); useStore.getState().loadContext(); }} className={tab(scope === "project")}>
-          <Folder size={14} /> {project.name}
-        </button>
+        <div className="flex flex-wrap justify-center gap-1.5 rounded-full bg-panel p-1">
+          <button onClick={() => { useStore.setState({ scope: "project" }); useStore.getState().loadContext(); }} className={tab(scope === "project")}>
+            <Folder size={14} /> {project.name}
+          </button>
+          <button onClick={() => useStore.setState({ scope: "computer" })} className={tab(scope === "computer")}>
+            <MessageSquare size={14} /> {t("place_no_project")}
+          </button>
+        </div>
       )}
-      <button onClick={() => useStore.setState({ scope: "computer" })} className={tab(scope === "computer" || !project)}>
-        <Laptop size={14} /> {t("this_computer")}
-      </button>
+      <PlaceButton look="hero" />
     </div>
   );
 }

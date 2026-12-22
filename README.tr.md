@@ -22,10 +22,10 @@ https://github.com/user-attachments/assets/da7a9fef-7175-43c6-bd39-2f601a33119f
 <p align="center">▶ <a href="https://www.youtube.com/watch?v=yKLe3h8cD8Y">YouTube'da <b>tam video</b></a> · <a href="https://www.youtube.com/watch?v=_nV8ldMJAvk">🇬🇧 English video</a></p>
 
 <p align="center">
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-Setup-1.5.6.exe"><img src="https://img.shields.io/badge/Windows-.exe%20indir-0078D4?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==&logoColor=white" alt="Windows için indir"></a>
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/ai-iq-300_1.5.6_all.deb"><img src="https://img.shields.io/badge/Linux-.deb%20indir-E95420?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Debian ve Ubuntu için indir"></a>
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-1.5.6-linux.run"><img src="https://img.shields.io/badge/Linux-.run%20indir-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Her Linux için indir"></a>
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI_IQ_300_v1.5.6.zip"><img src="https://img.shields.io/badge/macOS-.zip%20indir-111111?style=for-the-badge&logo=apple&logoColor=white" alt="macOS için indir"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-Setup-1.6.0.exe"><img src="https://img.shields.io/badge/Windows-.exe%20indir-0078D4?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==&logoColor=white" alt="Windows için indir"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/ai-iq-300_1.6.0_all.deb"><img src="https://img.shields.io/badge/Linux-.deb%20indir-E95420?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Debian ve Ubuntu için indir"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-1.6.0-linux.run"><img src="https://img.shields.io/badge/Linux-.run%20indir-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Her Linux için indir"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI_IQ_300_v1.6.0.zip"><img src="https://img.shields.io/badge/macOS-.zip%20indir-111111?style=for-the-badge&logo=apple&logoColor=white" alt="macOS için indir"></a>
 </p>
 
 ---
@@ -34,22 +34,24 @@ https://github.com/user-attachments/assets/da7a9fef-7175-43c6-bd39-2f601a33119f
 
 AI IQ 300 kendi bilgisayarınızda, sade bir sohbet arayüzünün arkasında çalışır. Bir hedef verirsiniz: planlar, dosyaları yazar ve düzenler, komutları çalıştırır, sonucu gerçek bir tarayıcıda test eder ve size raporlar. Araçları, model havuzu ve zaten ödediğiniz kodlama ajanları (Codex, Claude Code, Antigravity) bilgisayardaki diğer bütün yapay zekâ programlarına tek bir MCP adresiyle açıktır. Böylece Codex ya da Claude bir işin parçalarını bir model ekibine dağıtabilir ve yapılan işi denetletebilir.
 
-### 🆕 v1.5.6'da yeni
+### 🆕 v1.6.0'da yeni
 
-**Modeller kendi yazdıkları kodu artık unutmuyor.** Her yazma gerçek bir dil sunucusu ya da derleyiciyle denetleniyor: bir değişiklik onu kullanan dosyayı bozarsa (adı değişen metot, yeni zorunlu parametre, silinen alan) model hemen satırlarıyla öğreniyor ve "bitti" demeden düzeltiyor. Her mesaj projenin kesin haritasını da taşıyor; 30 sayfalık bir site artık ezberden yazılmıyor.
+**Kalıcı bir bellek, istediğiniz makinede çalışan komutlar ve daha hızlı modeller.** Her sohbet ve her proje, kararların nedenleriyle birlikte kendi belleğini tutuyor. Komutlar bu bilgisayarda, WSL'de, SSH ile, bir GitHub Codespace'te ya da uzak bir Windows makinede çalışıyor. Her modelle kendi şablonunun anlattığı biçimde konuşuluyor, değişmeyen bağlam ikinci kez gönderilmiyor, yerel modeller daha çabuk yanıt veriyor.
 
 | | |
 |---|---|
-| 🧠 | **Her mesajda kesin proje haritası:** parametreleriyle fonksiyonlar, metotlarıyla sınıflar, sayfa id'leri ve neyi kimin kullandığı; uygulama dosyalardan çıkarıyor, tahmin yok |
-| 🔎 | **Beş dilde kod denetimi:** Python ve JavaScript/TypeScript (pyright, TypeScript), PHP (PHPStan), Java (JDK'nın javac'ı) ve Kotlin (Kotlin derleyicisi); yalnız yeni ve kesin hatalar, gerçek Spring, WordPress ve Android projelerinde 0 yanlış alarm |
-| 🤝 | **Her model için:** bulut ve yerel modeller, takım üyeleri, Codex ve Claude Code aynı haritayı ve aynı denetimi alıyor |
-| 📈 | **Ölçüldü:** 9 dosyaya yayılan ad değişikliği Nemotron 30B ve 120B ile beş dilde 0–3/9'dan 9/9'a çıktı; Qwen4 çiçekçi sitesini yarı sürede ve yarı adımda bitirdi |
-| 📦 | **Modülüyle kuruluyor:** PHP ile PHPStan, Android SDK ile Kotlin derleyicisi, temel kurulumla pyright ve TypeScript; Windows, Linux ve macOS'ta |
-| ⏱️ | **Doğruyu söyleyen kurulum sihirbazı:** her indirmenin gerçek baytı ve hızı, tek yerde kalan süre, duran bir saat yerine "Son işlemler"; VS Code Insiders yalnızca kuruluysa (dosyalar 21 Aralık'ta yenilendi) |
-| 🗂️ | **Gruplu adımlar:** modelin her turu açılıp kapanan bir kart, canlı kart arka arkaya gelen aynı işleri birleştirir, görevin sayıları telefona da sığan döşemeler ve tek süre çubuğu; Modüller sayfası 8 dilde çevrili (dosyalar 21 Aralık'ta yenilendi) |
-| 📱 | **Flutter SDK** yeni mobil modül; kurulum sihirbazında ve Ayarlar > Modüller'de aynı |
-| ☕ | **"JDK'yı sisteme tanıt" doğruyu söylüyor:** sistem yolunda eski bir Java öndeyken artık tamam görünmüyor |
-| ✅ | **Yanlış "bitti" de yanlış "tamamlanmadı" da yok:** yalnız duyurulan plan geri gönderiliyor, biten iş bir listeleme komutu yüzünden yarım sayılmıyor |
+| 🧠 | **Bellek yeniden kuruldu:** her sohbete ve her projeye ayrı, listeli `.md` notlar; kararlar nedenleriyle duruyor, Claude Code, Codex, Gemini CLI, Cursor ve diğerlerinin notları içe aktarılabiliyor |
+| 🖥️ | **Komutların çalışacağı yeri seçin:** bu bilgisayar, WSL, SSH, GitHub Codespaces, Dev Tunnel ya da uzak Windows; dosyalar eşit tutuluyor, sunucular `localhost` adresinde açılıyor |
+| 🎯 | **Kararı kelime listesi değil model veriyor:** araç açan ya da kural ekleyen yaklaşık 60 kelime kalıbı kaldırıldı |
+| 🧬 | **Her model kendi biçiminde:** araç çağrısı, düşünme düzeyleri ve örnekleme modelin kendi sohbet şablonundan okunuyor; yeni modeller güncelleme beklemeden çalışıyor |
+| ⚡ | **Daha hızlı yerel modeller:** sistem istemi yarıdan kısa ve siz yazarken okunuyor; aynı beş mesajlık sohbet GLM 4.7 Flash ile 692 yerine 399 saniye sürdü |
+| 💸 | **Daha az jeton:** değişmeyen bağlam yeniden gönderilmiyor, uzun test çıktısı model için kısaltılıyor; yerel bir sohbetin dördüncü mesajı 4.213'ten 2.531 jetona indi |
+| 🔌 | **Ollama, LM Studio, llama.cpp ve Colibri:** uygulamadan başlatılıyor, durduruluyor, yeniden başlatılıyor; kopyasız ortak model havuzu, model değişince boşalan RAM |
+| 📱 | **İki fabrika:** Uygulama Fabrikası artık yalnızca Android / iPhone uygulaması yapıyor, emülatörde deniyor ve kurulabilir APK veriyor; Web Fabrikası siteleri ve web uygulamalarını yapıyor |
+| 🔄 | **Güncellemeler tek yerde:** Ayarlar > Modüller kurulu 17 parçayı (Codex, Claude Code, Antigravity, JDK, Flutter, LM Studio…) denetliyor, elle ya da kendiliğinden güncelliyor; kodlama ajanlarının yeni modelleri kendiliğinden geliyor |
+| 🎛️ | **Ayarlar ve Sesler yeniden tasarlandı:** daha kısa sayfalar, bütün sesler tek sayfada; bir pencerede değişen anahtar hepsinde anında görünüyor |
+| 🔔 | **Bildirim yalnızca açık olandan:** bütün kanallar kapalıysa hiçbir şey gönderilmiyor |
+| 🌍 | **Çeviriler gözden geçirildi:** altı dilde yaklaşık 11.800 metin düzeltildi |
 
 Her sürüm: [CHANGELOG.tr.md](CHANGELOG.tr.md)
 
@@ -59,12 +61,14 @@ Her sürüm: [CHANGELOG.tr.md](CHANGELOG.tr.md)
 |---|---|
 | 🔌 **Her yapay zekâ programı için tek MCP sunucusu** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI ve Antigravity tek tıkla 65 araca, model havuzuna ve kodlama ajanlarına kavuşuyor |
 | 🌐 **Bilgisayarınız her yerden** | Başka bir bilgisayardaki Claude, Claude Duet, Codex ya da Cursor aynı araçlara tek bir gizli https adresinden, seçtiğiniz erişim düzeyiyle ulaşır |
+| 🧠 **Nedenini de hatırlıyor** | Her sohbetin ve projenin kararları, nedenleri ve düzeltmelerinizi tutan kendi belleği var; bütün modeller, ekip üyeleri ve kodlama ajanları aynı belleği kullanıyor |
+| 🖥️ **Kodunuz neredeyse orada çalışıyor** | Komutlar, dosyalar ve sunucular bu bilgisayarda, WSL'de, SSH ile, bir Codespace'te ya da uzak bir Windows makinede |
 | 📡 **Yapılan işi görürsünüz** | Sohbetteki canlı kart her adımı, modeli, sayfayı ve dosyayı o anda gösterir, biten dosyalar orada açılır |
 | 🤝 **Sohbet botu değil, ekip** | Bir işin parçaları farklı modellerde aynı anda çalışıyor, mümkün olduğunda bağımsız bir model denetliyor, aşamalı ekipler sonuçları aktarıyor, Çoklu ajan modu bulut modellerini kodlama ajanlarınızla birleştiriyor |
-| 🏠 **Önce yerel** | Ollama, LM Studio ve llama.cpp kendi donanımınızda; telemetri yok, anahtarlar diskte şifreli; istediğinizde 31 bulut sağlayıcı |
+| 🏠 **Önce yerel** | Ollama, LM Studio, llama.cpp ve Colibri kendi donanımınızda; telemetri yok, anahtarlar diskte şifreli; istediğinizde 29 bulut sağlayıcı |
 | 🛠️ **Gerçek iş, doğrulanmış** | Dosyalar yerinde yazılıp düzenleniyor, komutlar ve uzun işler çalışıyor, gerçek bir tarayıcı sayfaları denetliyor; istenen dosya yokken "bitti" denmiyor |
 | 📊 **Modellerini tanıyor** | Canlı 5 saatlik ve haftalık kota, model başına ve iş türüne göre hız ve başarı, kota dolunca kendiliğinden model değişimi |
-| 🎬 **Üretiyor ve otomatikleştiriyor** | Word, Excel, PDF ve PowerPoint, video stüdyosu, 400'ü aşkın ses, görseller, zamanlama ve mesaj tetikleyicili iş akışı stüdyosu ve Uygulama fabrikası |
+| 🎬 **Üretiyor ve otomatikleştiriyor** | Word, Excel, PDF ve PowerPoint, video stüdyosu, 400'ü aşkın ses, görseller, zamanlama ve mesaj tetikleyicili iş akışı stüdyosu, siteler için Web Fabrikası, Android / iPhone uygulamaları için Uygulama Fabrikası |
 
 ## 🧭 Parçalar nasıl birleşiyor
 
@@ -82,8 +86,9 @@ flowchart LR
   D["Claude · Claude Duet<br/>başka bilgisayardaki programlar"] -- "gizli https adresi" --> S
   S --> T["65 araç<br/>dosyalar · komutlar · web · tarayıcı<br/>belgeler · medya · hafıza"]
   S --> P["Bulut model havuzu<br/>paralel parçalar · denetim · kota"]
-  S --> L["Yerel modeller<br/>Ollama · LM Studio · llama.cpp"]
+  S --> L["Yerel modeller<br/>Ollama · LM Studio · llama.cpp · Colibri"]
   S --> A["Kodlama ajanları<br/>Codex · Claude Code · Antigravity"]
+  S --> W["Komutların çalıştığı yer<br/>bu bilgisayar · WSL · SSH<br/>Codespaces · Dev Tunnel"]
   S --> M["MCP bağlayıcılarınız<br/>GitHub · Google · Notion · 70 tane daha"]
 ```
 
@@ -109,12 +114,12 @@ Ekip lideri olarak çalışan Codex, AI IQ 300'e **tek** bir `ask_models` çağr
 2. **Kurun:** kurulum sihirbazı Python 3.12, Git ve Node.js'i getirir ve neyin ekleneceğini sorar; en küçüğü **Sohbet** hazır seçimidir.
 3. AI IQ 300'ü menüden (ya da `run.bat` / `./run.sh` ile) **başlatın**, yerel bir model seçin ya da Ayarlar > Sağlayıcılar'dan bir bulut anahtarı ekleyin ve isteyin.
 
-Diğer yapay zekâ programlarınızın da kullanması için: **Ayarlar > MCP > AI IQ 300 MCP**, açın ve her programın yanındaki **Ekle**'ye basın. Her sistem için ayrıntılar: [INSTALL.tr.md](INSTALL.tr.md).
+Diğer yapay zekâ programlarınızın da kullanması için: **Ayarlar > MCP > Başka programlar**, açın ve her programın yanındaki **Ekle**'ye basın. Her sistem için ayrıntılar: [INSTALL.tr.md](INSTALL.tr.md).
 
 ## 🔒 Gizlilik ve güvenlik
 
 - **Bilgisayarınızda kalır:** sohbetler, ayarlar, anahtarlar ve dosyalar; telemetri yok. Yerel bir modelle mesajlarınız dışarı hiç çıkmaz.
-- **Yalnızca siz seçince dışarı gider:** bulut modele mesajlarınız gider, web araçları sorgu gönderir, MCP bağlayıcıları ve medya servisleri kendi servislerine bağlanır, uzaktan kontrol bir Cloudflare tüneli kullanabilir.
+- **Yalnızca siz seçince dışarı gider:** bulut modele mesajlarınız gider, web araçları sorgu gönderir, MCP bağlayıcıları ve medya servisleri kendi servislerine bağlanır, uzaktan kontrol bir Cloudflare tüneli kullanabilir, komutlar başka bir makineye yalnızca siz seçince gider. Açık bir bulut modeli için uygulama, yayımcının Hugging Face'teki herkese açık şablonunu okur; yalnızca modelin herkese açık adı gider, yerel modelinki hiç gitmez.
 - **Anahtarlar ve oturumlar** diskte şifreli (Windows DPAPI, Keychain, Secret Service). MCP sunucusu yalnızca bu bilgisayara cevap verir, token ister ve salt okuma, standart ve tam erişim düzeyleri vardır.
 - **Onay sizde:** üç izin modu ve her dosya değişikliği yapılmadan önce farkı. Komutlar bilgisayarınızda çalışır ve komut filtresi bir korumalı alan değildir; hassas ortamlarda **Onay iste** modunda kalın.
 - Güvenlik açığını gizlice bildirin: [SECURITY.tr.md](SECURITY.tr.md).

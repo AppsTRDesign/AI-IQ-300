@@ -1,114 +1,63 @@
 import { thumbProps } from "../lib/thumb";
-import { useEffect, useRef, useState } from "react";
-import { Clapperboard, Check, Download, Film, Loader2, Mic2, Music2, Pause, Play, RefreshCw, SlidersHorizontal, SquareArrowOutUpRight } from "lucide-react";
+import { useState } from "react";
+import { Clapperboard, Download, Film, Loader2, Mic2, Music2, RefreshCw, SlidersHorizontal, SquareArrowOutUpRight } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
 import { fileType, isAudio, isImage, isVideo, isWebPage } from "../lib/fileTypes";
 import VideoPlayer from "./VideoPlayer";
 import { AudioPlayer } from "./MediaPlayer";
-import { ToneSliders } from "./VoiceLibrary";
-import { loadVoices } from "../lib/voices";
+import { ToneSliders, VoicePicker } from "./VoiceLibrary";
+import { useVoices } from "../lib/voices";
+import { ownTone, swapNotes, withTone } from "../lib/voiceTone";
 
 const rawUrl = (path, v = 0) => useStore.getState().fileApi(`/fs/raw?path=${encodeURIComponent(path)}`) + (v ? `&v=${v}` : "");
 const nameOf = (path) => path.split(/[\\/]/).pop();
 
-// Voices of the audio's language with a live preview (the first sentence read by each voice, played at once), and
-// "use this voice": the same text is written again with it, the player above reloads.
-function VoicePicker({ path, tts, voice, onDone }) {
+// Another voice or tone for a finished recording: the shared voice list (every sample speaks the recording's own first
+// sentence) and the tone. Nothing is written until the button, which makes the file again with what is chosen above.
+function RemakeVoice({ path, tts, onDone }) {
   const t = useT();
-  const [voices, setVoices] = useState(null);
-  const [error, setError] = useState("");
-  const [playing, setPlaying] = useState("");
-  const [busy, setBusy] = useState("");
-  const [current, setCurrent] = useState(voice || tts.voice);
-  const audio = useRef(null);
-  useEffect(() => {
-    api.get(`/api/tts/voices?lang=${encodeURIComponent(tts.lang || "tr")}`)
-      .then((r) => setVoices((r.voices || []).filter((v) => v.installed !== false))).catch((e) => setError(String(e.message || e)));
-    return () => audio.current?.pause();
-  }, [tts.lang]);
-  const sample = (tts.text.match(/^[\s\S]{20,180}?[.!?…](\s|$)/) || [tts.text.slice(0, 160)])[0].trim();
-  const preview = async (v) => {
-    audio.current?.pause();
-    if (playing === v) { setPlaying(""); return; }
-    setPlaying(v);
-    try {
-      const res = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: sample, voice: v, rate: tts.rate || 1 }) });
-      if (!res.ok) throw new Error(`tts ${res.status}`);
-      const a = new Audio(URL.createObjectURL(await res.blob()));
-      audio.current = a;
-      a.onended = () => setPlaying("");
-      await a.play();
-    } catch (e) { setPlaying(""); setError(String(e.message || e)); }
-  };
-  // tone of the file: after "use this voice" the settings open, so speed / pitch / emotion / studio finish can be
-  // tuned and the file written again with them
-  const [tone, setTone] = useState({ rate: tts.rate || 1, pitch: tts.pitch ?? 0, emotion: tts.emotion ?? 0.5, studio: tts.studio || "", mood: tts.mood || "" });
+  const settings = useStore((s) => s.settings);
+  const names = useVoices();
+  const dialog = !!tts.speakers; // "Name: line" with a voice per speaker: they stay until one voice is chosen
+  const [value, setValue] = useState({ voice: dialog ? undefined : tts.voice,
+    ...Object.fromEntries(["rate", "pitch", "emotion", "mood", "studio"].filter((k) => tts[k] != null).map((k) => [k, tts[k]])) });
   const [toneOpen, setToneOpen] = useState(false);
-  const [presets, setPresets] = useState(null);
-  useEffect(() => { loadVoices().then((d) => setPresets(d.presets || [])).catch(() => setPresets([])); }, []);
-  const write = async (v, withTone) => {
-    await api.post(useStore.getState().fileApi("/tts-file").split("?")[0], {
-      text: tts.text, voice: v, path, rate: withTone.rate || 1, pitch: withTone.pitch, emotion: withTone.emotion,
-      preset: withTone.studio || undefined, mood: withTone.mood || undefined });
-  };
-  const choose = async (v) => {
-    setBusy(v); setError("");
+  const [busy, setBusy] = useState(false);
+  const [notes, setNotes] = useState([]);
+  const [error, setError] = useState("");
+  const shown = withTone(value, settings);
+  const change = (v) => setValue(ownTone(v, settings));
+  const sample = (tts.text.match(/^[\s\S]{20,180}?[.!?…。！？](\s|$)/) || [tts.text.slice(0, 160)])[0].trim();
+  const remake = async () => {
+    setBusy(true); setError(""); setNotes([]);
     try {
-      await write(v, tone);
-      setCurrent(v);
-      onDone(v);
-      setToneOpen(true);
+      const r = await api.post(useStore.getState().fileApi("/tts-file").split("?")[0], {
+        text: tts.text, path, lang: tts.lang || "", voice: value.voice || "", rate: shown.rate, pitch: shown.pitch, emotion: shown.emotion,
+        preset: value.studio || undefined, mood: value.mood || undefined, srt: !!tts.srt,
+        speakers: dialog && !value.voice ? tts.speakers : undefined });
+      setNotes(swapNotes(t, r.swaps, names?.voices));
+      onDone(r);
     } catch (e) { setError(String(e.message || e)); }
-    setBusy("");
-  };
-  const applyTone = async () => {
-    setBusy("tone"); setError("");
-    try { await write(current, tone); onDone(current); } catch (e) { setError(String(e.message || e)); }
-    setBusy("");
+    setBusy(false);
   };
   return (
-    <div className="mt-2 rounded-xl border border-line bg-panel/50 p-2">
-      <div className="mb-1.5 flex items-center gap-1.5 px-1 text-[11.5px] text-muted"><Mic2 size={12} />{t("voice_pick_hint")}</div>
-      {error && <div className="px-1 pb-1 text-[11px] text-danger">{error}</div>}
-      {!voices ? <div className="flex items-center gap-1.5 px-1 py-1 text-[12px] text-subtle"><Loader2 size={12} className="animate-spin" />{t("loading")}</div> : (
-        <div className="grid max-h-64 gap-1 overflow-y-auto sm:grid-cols-2">
-          {voices.map((v) => (
-            <div key={v.id} className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 text-[12px] ${current === v.id ? "border-accent bg-accent-soft" : "border-line bg-elev"}`}>
-              <button onClick={() => preview(v.id)} title={t("voice_preview")}
-                className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-hover text-fg hover:bg-accent hover:text-accent-fg">
-                {playing === v.id ? <Pause size={13} /> : <Play size={13} />}
-              </button>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{v.name}</span>
-                <span className="block truncate text-[10.5px] text-subtle">{t(v.gender === "female" ? "voice_female" : "voice_male")} · {v.locale} · {v.engine === "edge" ? "Online" : (v.engine || "").replace(/^./, (c) => c.toUpperCase())}</span>
-              </span>
-              {current === v.id ? <span className="flex items-center gap-1 text-[11px] font-medium text-accent"><Check size={12} />{t("voice_in_use")}</span> : (
-                <button onClick={() => choose(v.id)} disabled={!!busy}
-                  className="shrink-0 rounded-md bg-hover px-2 py-1 text-[11px] font-medium hover:bg-accent hover:text-accent-fg disabled:opacity-50">
-                  {busy === v.id ? <Loader2 size={12} className="animate-spin" /> : t("voice_use")}
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-      <div className="mt-2 rounded-lg border border-line bg-elev">
-        <button onClick={() => setToneOpen(!toneOpen)} className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-start text-[12px] font-medium">
-          <SlidersHorizontal size={13} className="text-accent" />{t("voice_tone_settings")}
-          <span className="ms-auto text-[11px] font-normal text-subtle">{(tone.rate || 1).toFixed(2)}× · {tone.pitch > 0 ? "+" : ""}{(+tone.pitch || 0).toFixed(1)} · {Math.round((tone.emotion ?? 0.5) * 100)}%</span>
+    <div className="mt-2 space-y-2 rounded-xl border border-line bg-panel/50 p-2">
+      {dialog && !value.voice && <p className="px-1 text-[11.5px] leading-snug text-muted">{t("voice_dialog_note")}</p>}
+      <VoicePicker value={shown} onChange={change} sample={sample} lang={tts.lang || "tr"} rate={false} installedOnly />
+      <div className="rounded-lg border border-line bg-elev">
+        <button onClick={() => setToneOpen(!toneOpen)} aria-expanded={toneOpen} className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-start text-[12px] font-medium">
+          <SlidersHorizontal size={13} className="shrink-0 text-accent" /><span className="min-w-0 truncate">{t("voice_tone_settings")}</span>
+          <span className="ms-auto shrink-0 text-[11px] font-normal tabular-nums text-subtle">{(+shown.rate).toFixed(2)}× · {shown.pitch > 0 ? "+" : ""}{(+shown.pitch).toFixed(1)} · {Math.round(shown.emotion * 100)}%</span>
         </button>
-        {toneOpen && (
-          <div className="space-y-2 border-t border-line px-2.5 py-2">
-            <ToneSliders value={tone} onChange={setTone} presets={presets} voice={current} />
-            <div className="flex justify-end">
-              <button onClick={applyTone} disabled={!!busy}
-                className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-accent-fg disabled:opacity-50">
-                {busy === "tone" ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}{t("voice_tone_apply")}</button>
-            </div>
-          </div>
-        )}
+        {toneOpen && <div className="border-t border-line px-2.5 py-2"><ToneSliders value={shown} onChange={change} presets={names?.presets} voice={value.voice} /></div>}
+      </div>
+      {notes.map((n) => <p key={n} className="px-1 text-[11.5px] leading-snug text-warn">{n}</p>)}
+      {error && <p className="px-1 text-[11.5px] leading-snug text-danger">{error}</p>}
+      <div className="flex justify-end">
+        <button onClick={remake} disabled={busy}
+          className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-accent-fg disabled:opacity-50">
+          {busy ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}{t("voice_remake")}</button>
       </div>
     </div>
   );
@@ -120,7 +69,7 @@ function MediaCard({ path, tts }) {
   const t = useT();
   const [v, setV] = useState(0);
   const [pick, setPick] = useState(false);
-  const [voice, setVoice] = useState(tts?.voice || "");
+  const [voice, setVoice] = useState(tts?.voice_name || tts?.voice || "");
   const video = isVideo(path);
   const ft = fileType(path);
   const Icon = video ? Film : Music2;
@@ -143,7 +92,7 @@ function MediaCard({ path, tts }) {
           ? <VideoPlayer key={v} url={rawUrl(path, v)} path={path} inline />
           : <AudioPlayer key={v} url={rawUrl(path, v)} inline />}
       </div>
-      {pick && tts && <VoicePicker path={path} tts={tts} voice={voice} onDone={(nv) => { setV((n) => n + 1); setVoice(nv); }} />}
+      {pick && tts && <RemakeVoice path={path} tts={tts} onDone={(r) => { setV((n) => n + 1); setVoice(r.voice_name || r.voice); }} />}
     </div>
   );
 }

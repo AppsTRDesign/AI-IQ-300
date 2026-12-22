@@ -1,8 +1,6 @@
 """P0 of docs/DENETIM_2026-12-09: a loaded skill / hint opens the tools it names, "word ve pdf ile raporla" is a
 document request, an unstyled full HTML page gets the template, and lost tables / a missing template are found."""
-from pathlib import Path
 
-import pytest
 
 from app.agents import checks
 from app.agents.runstate import Run
@@ -23,11 +21,9 @@ def test_groups_of_brings_companions():
 
 def test_use_skill_opens_its_tool_groups():
     run = _run()
-    run.soft_gate = True
     res = skill_tools_opened(run, ToolResult(True, "# Skill: Article", {"skill": "article"}))
     assert "docs" in run.unlocked and "web" in run.unlocked
     assert "make_doc" in res.output and "[App note]" in res.output
-    assert run.soft_gate is False and run.gate_lifted is True
     again = skill_tools_opened(run, ToolResult(True, "# Skill: Article", {"skill": "article"}))
     assert "[App note]" not in again.output  # nothing new opened: no note
 
@@ -36,32 +32,6 @@ def test_unknown_skill_changes_nothing():
     run = _run()
     res = skill_tools_opened(run, ToolResult(True, "x", {"skill": "no-such-skill"}))
     assert res.output == "x" and not run.unlocked
-
-
-@pytest.mark.parametrize("text,kinds", [
-    ("bu pcnin tüm donanım ve yeteneklerini word ve pdf ile raporla", ["pdf", "docx"]),
-    ("donanımı pdf olarak hazırla", ["pdf"]),
-    ("save the hardware report as a PDF", ["pdf"]),
-    ("sistem raporunu excel formatında çıkar", ["xlsx"]),
-])
-def test_asked_documents(text, kinds):
-    assert sorted(checks.asked_documents(text)) == sorted(kinds)
-
-
-@pytest.mark.parametrize("text", ["pdf nedir?", "how do I make a pdf in word?", "pdf dosyası neden açılmıyor"])
-def test_not_a_document_request(text):
-    assert checks.asked_documents(text) == []
-
-
-def test_hint_names_every_kind():
-    hint = checks.tool_hint("bu pcnin donanımını word ve pdf ile raporla")
-    assert "make_doc" in hint and ".pdf" in hint and ".docx" in hint
-
-
-def test_missing_deliverables_on_format_phrase(tmp_path: Path):
-    import time
-    miss = checks.missing_deliverables("donanımı word ve pdf ile raporla", "Rapor hazır.", tmp_path, time.time())
-    assert "*.pdf" in miss and "*.docx" in miss
 
 
 PLAIN = ("<!DOCTYPE html><html><head><title>Rapor</title></head><body><h1>Sistem Raporu</h1>"

@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle, Check, CheckCircle2, ChevronDown, Copy, Download, ExternalLink, FolderGit2, GitBranch, KeyRound,
-  Globe, Loader2, Lock, LogIn, LogOut, Mail, RefreshCw, Search, Server, Trash2, X,
+  Loader2, Lock, LogIn, LogOut, Mail, Plug, RefreshCw, Search, Server, Trash2, X,
 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
 import { followAuth, openAuthTab, sendAuthTab } from "../lib/authTab";
 import { Button, Toggle, inputCls } from "./ui";
 
-// Settings > Connections: one click connects GitHub, Google and Microsoft 365. Each connection sets up its MCP
-// server(s) by itself; GitHub also imports repositories as projects and keeps them up to date.
+// Settings > Connections: the user's accounts (GitHub, Google, Microsoft 365). Signing in and out happens here and
+// nowhere else. Each account brings its own MCP servers; those are switched on and off in Settings > MCP, and the card
+// shows what the chat really has from them. GitHub also imports repositories as projects and keeps them up to date.
 
-const Box = ({ icon: Icon, title, desc, status, children }) => (
-  <section className="rounded-2xl border border-line bg-elev">
+const Box = ({ id, icon: Icon, title, desc, status, children }) => (
+  <section id={`conn-${id}`} className="scroll-mt-16 rounded-2xl border border-line bg-elev">
     <div className="flex flex-wrap items-start gap-3 border-b border-line px-4 py-3.5 @md:px-5">
       <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-hover"><Icon size={16} /></span>
       <div className="min-w-0 flex-1">
@@ -25,9 +26,11 @@ const Box = ({ icon: Icon, title, desc, status, children }) => (
   </section>
 );
 
-const Badge = ({ ok, children }) => (
-  <span className={`flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] ${ok ? "bg-ok/10 text-ok" : "bg-hover text-muted"}`}>
-    {ok ? <CheckCircle2 size={12} /> : null}{children}
+const TONE = { ok: "bg-ok/10 text-ok", warn: "bg-warn/10 text-warn", off: "bg-hover text-muted" };
+const Badge = ({ tone = "off", children }) => (
+  <span className={`flex min-w-0 max-w-full shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] ${TONE[tone]}`}>
+    {tone === "ok" ? <CheckCircle2 size={12} className="shrink-0" /> : tone === "warn" ? <AlertTriangle size={12} className="shrink-0" /> : null}
+    <span className="truncate">{children}</span>
   </span>
 );
 
@@ -38,15 +41,66 @@ const Err = ({ children }) => children ? (
 ) : null;
 
 const openUrl = (u) => window.open(u, "_blank", "noopener");
+const openMcp = () => useStore.setState({ settingsTab: "mcp", mcpView: "mine" });
+
+// The account's tools in the chat: the real state of its MCP servers, with the one thing to do about it
+function ToolsLine({ kind, tools, reload, onReconnect }) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  const turnOn = async () => {
+    setBusy(true);
+    try { await api.post(`/api/connections/${kind}/tools`); } catch (e) { useStore.getState().notify(t("conn_tools_failed"), "error", e.message); }
+    await reload();
+    setBusy(false);
+  };
+  const s = tools?.state || "none";
+  const good = s === "ready", wait = s === "starting";
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line px-3 py-2 text-[12.5px]">
+      {busy || wait ? <Loader2 size={14} className="shrink-0 animate-spin text-accent" /> : good ? <CheckCircle2 size={14} className="shrink-0 text-ok" />
+        : <AlertTriangle size={14} className={`shrink-0 ${s === "off" ? "text-subtle" : "text-warn"}`} />}
+      <span className="min-w-[170px] flex-1 leading-snug">{t(`conn_tools_${s}`, { n: tools?.count || 0 })}</span>
+      {(s === "off" || s === "none") && <Button className="!px-2.5 !py-1 text-xs" disabled={busy} onClick={turnOn}>{t(s === "off" ? "conn_tools_turn_on" : "conn_tools_setup")}</Button>}
+      {s === "signin" && <Button variant="primary" className="!px-2.5 !py-1 text-xs" onClick={onReconnect}><LogIn size={13} />{t("conn_reconnect")}</Button>}
+      <button onClick={openMcp} className="inline-flex items-center gap-1 text-[12px] text-accent hover:underline"><Plug size={12} />{t(s === "error" ? "conn_tools_why" : "conn_tools_see")}</button>
+    </div>
+  );
+}
+
+const DisconnectButton = ({ busy, onClick }) => {
+  const t = useT();
+  return <Button variant="danger" className="ms-auto !px-2.5 !py-1" disabled={busy} onClick={onClick}>
+    {busy ? <Loader2 size={13} className="animate-spin" /> : <LogOut size={13} />}{t("conn_disconnect")}</Button>;
+};
+
+// Asks, then ends the connection; the card follows at once, and an error is said instead of nothing happening
+function useDisconnect(kind, name, reload) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  const off = async () => {
+    const st = useStore.getState();
+    if (!(await st.confirm({ title: t("conn_disconnect"), message: t("conn_disconnect_q", { name }), confirmLabel: t("conn_disconnect"), danger: true }))) return;
+    setBusy(true);
+    try {
+      const r = await api.del(`/api/connections/${kind}`);
+      // the tokens are gone here either way; when Google could not be reached the access is still listed there
+      if (r?.google_revoked === false) st.notify(t("conn_google_revoke_failed"), "error");
+    } catch (e) { st.notify(t("conn_disconnect"), "error", e.message); }
+    await reload();
+    setBusy(false);
+  };
+  return [busy, off];
+}
 
 // ---------------------------------------------------------------------------------------------------------- GitHub
-export function GitHubCard({ s, reload }) {
+function GitHubCard({ s, reload }) {
   const t = useT();
   const st = useStore.getState();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [manual, setManual] = useState(false);
   const [token, setToken] = useState("");
+  const [leaving, off] = useDisconnect("github", "GitHub", reload);
   const connect = async (tok) => {
     setBusy(true); setErr("");
     try {
@@ -59,34 +113,33 @@ export function GitHubCard({ s, reload }) {
     }
     setBusy(false);
   };
-  const off = async () => {
-    if (!(await st.confirm({ title: t("conn_disconnect"), message: t("conn_disconnect_q", { name: "GitHub" }), confirmLabel: t("conn_disconnect"), danger: true }))) return;
-    await api.del("/api/connections/github"); reload();
-  };
+  const ended = s.connected && s.tools?.state === "signin";
+  const byToken = (
+    <div className="space-y-2 rounded-xl border border-line p-3">
+      <div className="text-[12.5px] font-medium">{t("conn_github_manual")}</div>
+      <p className="text-[11.5px] text-muted">{t("conn_github_manual_desc")}</p>
+      <div className="flex flex-wrap gap-2">
+        <input type="password" autoComplete="off" aria-label={t("conn_github_manual")} className={`${inputCls} min-w-0 flex-1 font-mono`} placeholder="ghp_… / github_pat_…"
+          value={token} onChange={(e) => setToken(e.target.value)} />
+        <Button onClick={() => connect(token)} disabled={!token.trim() || busy}><KeyRound size={14} />{t("conn_save_connect")}</Button>
+        <Button variant="ghost" onClick={() => openUrl(s.token_page)}><ExternalLink size={14} />{t("conn_github_token_page")}</Button>
+      </div>
+    </div>
+  );
   return (
-    <Box icon={GitBranch} title="GitHub" desc={t("conn_github_desc")}
-      status={s.connected ? <Badge ok>{s.login}</Badge> : <Badge>{t("conn_not_connected")}</Badge>}>
+    <Box id="github" icon={GitBranch} title="GitHub" desc={t("conn_github_desc")}
+      status={ended ? <Badge tone="warn">{t("conn_ended")}</Badge> : s.connected ? <Badge tone="ok">{t("conn_connected_short")}</Badge> : <Badge>{t("conn_not_connected")}</Badge>}>
       {!s.connected ? (
         <>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="primary" onClick={() => connect()} disabled={busy}>
               {busy ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}{t("conn_github_connect")}
             </Button>
-            <span className="text-[11.5px] text-subtle">{busy ? t("conn_github_waiting") : t("conn_github_how")}</span>
+            {busy ? <span className="text-[11.5px] text-subtle">{t("conn_github_waiting")}</span>
+              : !manual && s.git && <button className="text-[12px] text-muted hover:text-fg hover:underline" onClick={() => setManual(true)}>{t("conn_github_manual")}</button>}
           </div>
           <Err>{err}</Err>
-          {(manual || !s.git) && (
-            <div className="space-y-2 rounded-xl border border-line p-3">
-              <div className="text-[12.5px] font-medium">{t("conn_github_manual")}</div>
-              <p className="text-[11.5px] text-muted">{t("conn_github_manual_desc")}</p>
-              <div className="flex flex-wrap gap-2">
-                <input type="password" className={`${inputCls} min-w-0 flex-1 font-mono`} placeholder="ghp_… / github_pat_…"
-                  value={token} onChange={(e) => setToken(e.target.value)} />
-                <Button onClick={() => connect(token)} disabled={!token.trim() || busy}><KeyRound size={14} />{t("conn_save_connect")}</Button>
-                <Button variant="ghost" onClick={() => openUrl(s.token_page)}><ExternalLink size={14} />{t("conn_github_token_page")}</Button>
-              </div>
-            </div>
-          )}
+          {(manual || !s.git) && byToken}
           {!s.git && <p className="text-[11.5px] text-warn">{t("conn_git_missing")}</p>}
         </>
       ) : (
@@ -95,10 +148,11 @@ export function GitHubCard({ s, reload }) {
             {s.avatar && <img src={s.avatar} alt="" className="h-6 w-6 rounded-full" />}
             <span className="font-medium">{s.name || s.login}</span>
             <span className="text-subtle">@{s.login}</span>
-            <span className="rounded-md bg-hover px-1.5 py-px text-[10.5px] text-muted">{t(`conn_method_${s.method}`)}</span>
-            <span className="flex items-center gap-1 rounded-md bg-hover px-1.5 py-px text-[10.5px] text-muted"><Server size={11} />MCP: github</span>
-            <Button variant="danger" className="ms-auto !px-2.5 !py-1" onClick={off}><LogOut size={13} />{t("conn_disconnect")}</Button>
+            <DisconnectButton busy={leaving} onClick={off} />
           </div>
+          <ToolsLine kind="github" tools={s.tools} reload={reload} onReconnect={() => connect()} />
+          <Err>{err}</Err>
+          {manual && byToken}
           <GitHubProjects />
           <GitHubRepos />
         </>
@@ -212,7 +266,7 @@ function GitHubRepos() {
                       </div>
                       {r.project_id ? (
                         <div className="flex shrink-0 items-center gap-1.5">
-                          <Badge ok>{t("conn_repo_done")}</Badge>
+                          <Badge tone="ok">{t("conn_repo_done")}</Badge>
                           <Button className="!px-2.5 !py-1" onClick={() => openProject(r)}><FolderGit2 size={13} />{t("conn_repo_open")}</Button>
                           <Button variant="ghost" className="!px-2 !py-1 text-danger" title={t("conn_repo_remove")} onClick={() => setRemoving(removing === r.full_name ? "" : r.full_name)}><Trash2 size={13} /></Button>
                         </div>
@@ -344,7 +398,7 @@ function GitHubProjects() {
 }
 
 // ---------------------------------------------------------------------------------------------------------- Google
-export function GoogleCard({ s, reload, cb }) {
+function GoogleCard({ s, reload }) {
   const t = useT();
   const st = useStore.getState();
   const [cid, setCid] = useState("");
@@ -353,15 +407,16 @@ export function GoogleCard({ s, reload, cb }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [guide, setGuide] = useState(!s.client_set);
+  const [leaving, off] = useDisconnect("google", "Google", reload);
   const poll = useRef(null);
   useEffect(() => () => poll.current?.(), []);
+  useEffect(() => setSvc(s.services), [s.services.join()]); // changed elsewhere (another window, the sign-in itself)
   // Which APIs are really still off (asked from Google, not assumed): the warning shows only for those.
   const [apis, setApis] = useState(null);
-  const checkApis = (force = false) => api.get(`/api/connections/google/apis${force ? "?force=true" : ""}`).then(setApis).catch(() => setApis(null));
-  useEffect(() => { if (s.connected) checkApis(); else setApis(null); }, [s.connected, s.at]);
+  const checkApis = (force = false) => api.get(`/api/connections/google/apis${force ? "?force=true" : ""}`).then((r) => { setApis(r); if (r.expired) reload(); }).catch(() => setApis(null));
+  useEffect(() => { if (s.connected && !s.expired) checkApis(); else setApis(null); }, [s.connected, s.expired, s.at]);
   // Google sends the sign-in back to this computer's loopback address (desktop client): never the tunnel
   const redirect = `http://127.0.0.1:${location.port || 8300}/api/connections/google/callback`;
-  const viaTunnel = false;
   const saveClient = async () => {
     setErr("");
     try { await api.put("/api/connections/google/client", { client_id: cid, client_secret: sec }); setCid(""); setSec(""); await reload(); st.notify(t("saved"), "ok"); }
@@ -397,44 +452,55 @@ export function GoogleCard({ s, reload, cb }) {
     poll.current?.(); poll.current = null; setBusy(false);
     await api.del("/api/connections/google/login").catch(() => {}); reload();
   };
-  const off = async () => {
-    if (!(await st.confirm({ title: t("conn_disconnect"), message: t("conn_disconnect_q", { name: "Google" }), confirmLabel: t("conn_disconnect"), danger: true }))) return;
-    const r = await api.del("/api/connections/google");
-    // the tokens are gone here either way; when Google could not be reached the access is still listed there
-    if (r?.google_revoked === false) st.notify(t("conn_google_revoke_failed"), "error");
-    reload();
+  // Taking a service out needs no sign-in: it is gone at once. Adding one asks Google for its permission.
+  const added = svc.filter((x) => !s.services.includes(x)), removed = s.services.filter((x) => !svc.includes(x));
+  const changed = added.length + removed.length > 0;
+  const apply = async () => {
+    setErr(""); setBusy(true);
+    try { await api.put("/api/connections/google/services", { services: svc }); await reload(); st.notify(t("saved"), "ok"); }
+    catch (e) { setErr(e.message); }
+    setBusy(false);
   };
+  const direct = s.connected && !s.expired && changed && !added.length;
+  const primary = !s.connected || s.expired || changed;
   return (
-    <Box icon={Mail} title="Google Workspace" desc={t("conn_google_desc")}
-      status={s.connected ? <Badge ok>{s.email || t("conn_connected_short")}</Badge> : <Badge>{t("conn_not_connected")}</Badge>}>
-      <div className="flex flex-wrap gap-1.5">
-        {s.all_services.map((x) => {
-          const on = svc.includes(x.id);
-          return (
-            <button key={x.id} onClick={() => setSvc(on ? svc.filter((y) => y !== x.id) : [...svc, x.id])}
-              title={x.restricted ? t("conn_google_restricted_tip") : undefined}
-              className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[11.5px] transition ${on ? "border-accent/50 bg-accent/10 text-fg" : "border-line text-muted hover:bg-hover"}`}>
-              {on && <Check size={11} />}{x.name}{x.restricted && <Lock size={10} className="text-warn" aria-label={t("conn_google_restricted_tip")} />}
-            </button>
-          );
-        })}
+    <Box id="google" icon={Mail} title="Google Workspace" desc={t("conn_google_desc")}
+      status={s.expired ? <Badge tone="warn">{t("conn_ended")}</Badge> : s.connected ? <Badge tone="ok">{t("conn_connected_short")}</Badge> : <Badge>{t("conn_not_connected")}</Badge>}>
+      {s.connected && (
+        <div className="flex flex-wrap items-center gap-2 text-[12.5px]"><span className="min-w-0 truncate font-medium">{s.email || "Google"}</span>
+          <DisconnectButton busy={leaving} onClick={off} /></div>
+      )}
+      <div>
+        <div className="mb-1.5 text-[12px] font-medium text-muted">{t("conn_google_services")}</div>
+        <div className="flex flex-wrap gap-1.5">
+          {s.all_services.map((x) => {
+            const on = svc.includes(x.id);
+            return (
+              <button key={x.id} aria-pressed={on} disabled={busy} onClick={() => setSvc(on ? svc.filter((y) => y !== x.id) : [...svc, x.id])}
+                title={x.restricted ? t("conn_google_restricted_tip") : undefined}
+                className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[11.5px] transition disabled:opacity-60 ${on ? "border-accent/50 bg-accent/10 text-fg" : "border-line text-muted hover:bg-hover"}`}>
+                {on && <Check size={11} />}{x.name}{x.restricted && <Lock size={10} className="text-warn" aria-label={t("conn_google_restricted_tip")} />}
+              </button>
+            );
+          })}
+        </div>
       </div>
-      {s.all_services.some((x) => x.restricted && svc.includes(x.id)) && (
+      {s.all_services.some((x) => x.restricted && (s.connected ? added : svc).includes(x.id)) && (
         <p className="flex items-start gap-1.5 text-[11.5px] leading-snug text-muted">
           <Lock size={12} className="mt-0.5 shrink-0 text-warn" />{t("conn_google_restricted_note")}</p>
       )}
-      {s.client_set ? (
+      {s.client_set && (
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="primary" onClick={connect} disabled={busy || !svc.length}>
-            {busy ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}{t(s.connected ? "conn_google_reconnect" : "conn_google_connect")}
+          <Button variant={primary ? "primary" : "default"} className={primary ? "" : "!px-2.5 !py-1 text-xs"} onClick={direct ? apply : connect} disabled={busy || !svc.length}>
+            {busy ? <Loader2 size={14} className="animate-spin" /> : direct ? <Check size={14} /> : <LogIn size={14} />}
+            {t(direct ? "conn_google_apply" : !s.connected ? "conn_google_connect" : changed && !s.expired ? "conn_google_add" : "conn_reconnect")}
           </Button>
-          {busy && <span className="text-[11.5px] text-subtle">{t("conn_browser_waiting")}</span>}
-          {busy && <Button className="!px-2.5 !py-1" onClick={cancel}><X size={13} />{t("cancel")}</Button>}
-          {!s.builtin && <span className="font-mono text-[10.5px] text-subtle">{s.client_id}</span>}
-          {s.connected && <Button variant="danger" className="ms-auto !px-2.5 !py-1" onClick={off}><LogOut size={13} />{t("conn_disconnect")}</Button>}
+          {busy && !direct && <><span className="text-[11.5px] text-subtle">{t("conn_browser_waiting")}</span>
+            <Button className="!px-2.5 !py-1" onClick={cancel}><X size={13} />{t("cancel")}</Button></>}
+          {!busy && changed && s.connected && <Button variant="ghost" className="!px-2.5 !py-1" onClick={() => setSvc(s.services)}>{t("cancel")}</Button>}
         </div>
-      ) : null}
-      {s.connected && apis?.disabled?.length > 0 && (
+      )}
+      {s.connected && !s.expired && apis?.disabled?.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warn/30 bg-warn/5 px-3 py-2 text-[12px] text-muted">
           <AlertTriangle size={13} className="shrink-0 text-warn" />
           <span className="min-w-0 flex-1">
@@ -444,15 +510,17 @@ export function GoogleCard({ s, reload, cb }) {
           <Button className="!px-2.5 !py-1" onClick={() => checkApis(true)}><RefreshCw size={13} />{t("conn_check_again")}</Button>
         </div>
       )}
-      {s.connected && apis && !apis.disabled?.length && (
-        <p className="flex items-center gap-1.5 text-[11.5px] text-ok"><CheckCircle2 size={13} />{t("conn_google_ready")}</p>
+      {s.connected && !s.expired && s.mcp_blocked && apis && !apis.disabled?.length && (
+        <p className="flex items-center gap-1.5 text-[12px] text-ok"><CheckCircle2 size={13} className="shrink-0" />{t("conn_google_ready")}</p>
       )}
+      {s.connected && !s.expired && !s.mcp_blocked && <ToolsLine kind="google" tools={s.tools} reload={reload} onReconnect={connect} />}
       <Err>{err}</Err>
       {/* The app's own Google client is built in: one button, no Cloud project, no keys to paste */}
       {!s.builtin && <div className="rounded-xl border border-line">
-        <button onClick={() => setGuide(!guide)} className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-[12.5px] font-medium">
+        <button onClick={() => setGuide(!guide)} aria-expanded={guide} className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-[12.5px] font-medium">
           <KeyRound size={13} className="text-accent" />{t(s.client_set ? "conn_google_client_change" : "conn_google_setup")}
-          <ChevronDown size={14} className={`ms-auto text-subtle transition ${guide ? "rotate-180" : ""}`} />
+          {s.client_set && <span className="truncate font-mono text-[10.5px] font-normal text-subtle">{s.client_id}</span>}
+          <ChevronDown size={14} className={`ms-auto shrink-0 text-subtle transition ${guide ? "rotate-180" : ""}`} />
         </button>
         {guide && (
           <div className="space-y-2 border-t border-line p-3 text-[12px] leading-relaxed">
@@ -460,15 +528,14 @@ export function GoogleCard({ s, reload, cb }) {
               <li>{t("conn_google_step1")} <a className="text-accent hover:underline" href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noreferrer">console.cloud.google.com</a></li>
               <li>{t("conn_google_step2")}</li>
               <li>{t("conn_google_step3")} <a className="text-accent hover:underline" href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer">Google Auth Platform › Clients</a></li>
-              <li>{t(viaTunnel ? "conn_google_step4_tunnel" : "conn_google_step4")} <CopyCode text={redirect} />
-                {viaTunnel && <span className="block text-[11px] text-warn">{t("conn_google_tunnel_note")}</span>}</li>
+              <li>{t("conn_google_step4")} <CopyCode text={redirect} /></li>
               <li>{t("conn_google_step_testers")} <a className="text-accent hover:underline" href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noreferrer">Google Auth Platform › Audience</a></li>
               <li>{t("conn_google_step5")}</li>
             </ol>
             <p className="text-[11.5px] text-warn">{t("conn_google_preview")} <a className="underline" href="https://developers.google.com/workspace/guides/configure-mcp-servers" target="_blank" rel="noreferrer">{t("conn_guide")}</a></p>
             <div className="grid gap-2 @lg:grid-cols-2">
               <input className={`${inputCls} font-mono`} placeholder="…apps.googleusercontent.com" value={cid} onChange={(e) => setCid(e.target.value)} />
-              <input type="password" className={`${inputCls} font-mono`} placeholder="GOCSPX-…" value={sec} onChange={(e) => setSec(e.target.value)} />
+              <input type="password" autoComplete="off" className={`${inputCls} font-mono`} placeholder="GOCSPX-…" value={sec} onChange={(e) => setSec(e.target.value)} />
             </div>
             <Button onClick={saveClient} disabled={!cid.trim() || !sec.trim()}><KeyRound size={14} />{t("save")}</Button>
           </div>
@@ -479,93 +546,89 @@ export function GoogleCard({ s, reload, cb }) {
 }
 
 // ---------------------------------------------------------------------------------------------------------- Microsoft
-export function MicrosoftCard({ s, reload }) {
+function MicrosoftCard({ s, reload }) {
   const t = useT();
   const st = useStore.getState();
   const [org, setOrg] = useState(s.org);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const [login, setLogin] = useState(s.login?.state === "waiting" ? s.login : null);
-  const poll = useRef(null);
-  useEffect(() => () => clearInterval(poll.current), []);
-  const watch = () => {
-    clearInterval(poll.current);
-    poll.current = setInterval(async () => {
-      const r = await api.get("/api/connections").catch(() => null);
-      const l = r?.microsoft?.login;
-      if (l?.state === "waiting" && l.expires && Date.now() / 1000 > l.expires) { cancel(); setErr(t("conn_ms_expired")); return; }
-      if ((r && !l) || l?.state === "done" || l?.state === "error" || l?.state === "idle") {
-        clearInterval(poll.current); setLogin(null);
-        if (l?.state === "error") setErr(l.error);
-        else if (l?.state === "done") st.notify(t("conn_connected", { name: "Microsoft 365" }), "ok");
-        reload();
-      }
-    }, 3000);
+  const [leaving, off] = useDisconnect("microsoft", "Microsoft 365", reload);
+  // The sign-in lives in the app, not in this page: another window, or the page opened again, shows the same code
+  const login = s.login?.state === "waiting" ? s.login : null;
+  const was = useRef(null);
+  useEffect(() => {
+    if (was.current === "waiting" && s.login?.state === "done") st.notify(t("conn_connected", { name: "Microsoft 365" }), "ok");
+    was.current = s.login?.state;
+  }, [s.login?.state]);
+  const cancel = async () => {
+    setBusy(false);
+    await api.del("/api/connections/microsoft/login").catch(() => {});
+    await reload();
   };
-  useEffect(() => { if (login) watch(); }, []);
+  useEffect(() => {
+    if (!login) return undefined;
+    const h = setInterval(() => {
+      if (login.expires && Date.now() / 1000 > login.expires) { cancel(); setErr(t("conn_ms_expired")); } else reload();
+    }, 3000);
+    return () => clearInterval(h);
+  }, [login?.code]);
   const connect = async () => {
     setErr(""); setBusy(true);
     try {
       const r = await api.post("/api/connections/microsoft", { org });
-      if (r.login?.state === "waiting") { setLogin(r.login); openUrl(r.login.url); watch(); }
-      else if (r.login?.state === "error") setErr(r.login.error);
-      else reload();
+      if (r.login?.state === "waiting") openUrl(r.login.url);
+      await reload();
     } catch (e) { setErr(e.message); }
     setBusy(false);
   };
-  const cancel = async () => {
-    clearInterval(poll.current); setLogin(null); setBusy(false);
-    await api.del("/api/connections/microsoft/login").catch(() => {}); reload();
-  };
-  const off = async () => {
-    if (!(await st.confirm({ title: t("conn_disconnect"), message: t("conn_disconnect_q", { name: "Microsoft 365" }), confirmLabel: t("conn_disconnect"), danger: true }))) return;
-    await api.del("/api/connections/microsoft"); reload();
-  };
   return (
-    <Box icon={Server} title="Microsoft 365" desc={t("conn_ms_desc")}
-      status={s.connected ? <Badge ok>{t(s.org ? "conn_ms_work" : "conn_ms_personal")}</Badge> : <Badge>{t("conn_not_connected")}</Badge>}>
+    <Box id="microsoft" icon={Server} title="Microsoft 365" desc={t("conn_ms_desc")}
+      status={s.connected && s.tools?.state === "signin" ? <Badge tone="warn">{t("conn_ended")}</Badge> : s.connected ? <Badge tone="ok">{t("conn_connected_short")}</Badge> : <Badge>{t("conn_not_connected")}</Badge>}>
       {!s.connected ? (
         <>
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0"><div className="text-[12.5px] font-medium">{t("conn_ms_org")}</div><div className="text-[11px] text-subtle">{t("conn_ms_org_desc")}</div></div>
-            <Toggle checked={org} onChange={setOrg} />
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="primary" onClick={connect} disabled={busy || !!login || !s.node}>
-              {busy ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}{t("conn_ms_connect")}
-            </Button>
-            {busy && <span className="text-[11.5px] text-subtle">{t("conn_ms_preparing")}</span>}
-          </div>
-          {!s.node && <p className="text-[11.5px] text-warn">{t("conn_node_missing")}</p>}
-          {login && (
-            <div className="space-y-2 rounded-xl border border-accent/40 bg-accent/5 p-3">
-              <div className="text-[12.5px]">{t("conn_ms_code")}</div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-lg bg-elev px-3 py-1.5 font-mono text-lg font-semibold tracking-widest">{login.code}</span>
-                <Button className="!px-2.5 !py-1" onClick={() => navigator.clipboard?.writeText(login.code)}><Copy size={13} />{t("copy")}</Button>
-                <Button className="!px-2.5 !py-1" onClick={() => openUrl(login.url)}><ExternalLink size={13} />{t("conn_ms_open")}</Button>
-                <Button className="!px-2.5 !py-1" onClick={cancel}><X size={13} />{t("cancel")}</Button>
-              </div>
-              <div className="flex items-center gap-1.5 text-[11px] text-subtle"><Loader2 size={12} className="animate-spin" />{t("conn_browser_waiting")}</div>
+          {!login && (
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0"><div className="text-[12.5px] font-medium">{t("conn_ms_org")}</div><div className="text-[11px] text-subtle">{t("conn_ms_org_desc")}</div></div>
+              <Toggle checked={org} disabled={busy} label={t("conn_ms_org")} onChange={setOrg} />
             </div>
           )}
+          {!login && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="primary" onClick={connect} disabled={busy || !s.node}>
+                {busy ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}{t("conn_ms_connect")}
+              </Button>
+              {busy && <><span className="text-[11.5px] text-subtle">{t("conn_ms_preparing")}</span>
+                <Button className="!px-2.5 !py-1" onClick={cancel}><X size={13} />{t("cancel")}</Button></>}
+            </div>
+          )}
+          {!s.node && <p className="text-[11.5px] text-warn">{t("conn_node_missing")}</p>}
         </>
       ) : (
-        <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
-          <span className="flex items-center gap-1 rounded-md bg-hover px-1.5 py-px text-[10.5px]"><Server size={11} />MCP: microsoft-365</span>
-          <span>{t("conn_ms_tools")}</span>
-          <Button variant="danger" className="ms-auto !px-2.5 !py-1" onClick={off}><LogOut size={13} />{t("conn_disconnect")}</Button>
+        <>
+          <div className="flex flex-wrap items-center gap-2 text-[12.5px]"><span className="font-medium">{t(s.org ? "conn_ms_work" : "conn_ms_personal")}</span>
+            <DisconnectButton busy={leaving} onClick={off} /></div>
+          {!login && !busy && <ToolsLine kind="microsoft" tools={s.tools} reload={reload} onReconnect={connect} />}
+          {busy && <div className="flex items-center gap-1.5 text-[11.5px] text-subtle"><Loader2 size={12} className="animate-spin" />{t("conn_ms_preparing")}</div>}
+        </>
+      )}
+      {login && (
+        <div className="space-y-2 rounded-xl border border-accent/40 bg-accent/5 p-3">
+          <div className="text-[12.5px]">{t("conn_ms_code")}</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-lg bg-elev px-3 py-1.5 font-mono text-lg font-semibold tracking-widest">{login.code}</span>
+            <Button className="!px-2.5 !py-1" onClick={() => navigator.clipboard?.writeText(login.code)}><Copy size={13} />{t("copy")}</Button>
+            <Button className="!px-2.5 !py-1" onClick={() => openUrl(login.url)}><ExternalLink size={13} />{t("conn_ms_open")}</Button>
+            <Button className="!px-2.5 !py-1" onClick={cancel}><X size={13} />{t("cancel")}</Button>
+          </div>
+          <div className="flex items-center gap-1.5 text-[11px] text-subtle"><Loader2 size={12} className="animate-spin" />{t("conn_browser_waiting")}</div>
         </div>
       )}
-      <Err>{err}</Err>
+      <Err>{err || (!busy && s.login?.state === "error" ? s.login.error : "")}</Err>
     </Box>
   );
 }
 
-// ------------------------------------------------------------------------------------------------- Callback addresses
-// Every sign-in callback of the app in one place. With remote control's tunnel on, its https address is suggested
-// (and used): OAuth providers want https, and a phone can reach it. "Local" keeps the 127.0.0.1 address.
-function CopyCode({ text }) {
+export function CopyCode({ text }) {
   const t = useT();
   const [ok, setOk] = useState(false);
   return (
@@ -579,57 +642,37 @@ function CopyCode({ text }) {
   );
 }
 
-function CallbackBox({ cb, setCb }) {
-  const t = useT();
-  if (!cb) return null;
-  const choose = async (choice) => setCb(await api.put("/api/connections/callbacks", { choice }));
-  const usingTunnel = !!cb.tunnel && cb.choice !== "local";
-  return (
-    <section className="rounded-2xl border border-line bg-elev px-4 py-3.5 @md:px-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <Globe size={15} className={cb.tunnel ? "text-ok" : "text-subtle"} />
-        <h3 className="text-[13.5px] font-semibold">{t("conn_cb_title")}</h3>
-        {cb.tunnel && (
-          <div className="ms-auto flex overflow-hidden rounded-lg border border-line text-[11.5px]">
-            {[["auto", "conn_cb_tunnel"], ["local", "conn_cb_local"]].map(([k, l]) => (
-              <button key={k} onClick={() => choose(k)}
-                className={`px-2.5 py-1 ${(k === "auto") === usingTunnel ? "bg-accent/10 font-medium text-fg" : "text-muted hover:bg-hover"}`}>{t(l)}</button>
-            ))}
-          </div>
-        )}
-      </div>
-      <p className="mt-1 text-[11.5px] leading-snug text-muted">
-        {cb.tunnel ? t(usingTunnel ? "conn_cb_desc_tunnel" : "conn_cb_desc_local_pick") : t("conn_cb_desc_local")}
-      </p>
-      <div className="mt-2 space-y-1.5">
-        {cb.items.map((x) => (
-          <div key={x.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px]">
-            <span className="w-44 shrink-0 text-subtle">{x.name}</span>
-            <CopyCode text={x.url} />
-            {usingTunnel && <span className="rounded bg-ok/10 px-1.5 py-px text-[10.5px] text-ok">{t("conn_cb_suggested")}</span>}
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 export default function ConnectionsPane() {
   const t = useT();
   const [s, setS] = useState(null);
-  const [cb, setCb] = useState(null);
-  const reload = () => api.get("/api/connections").then(setS).catch(() => setS(null));
-  const loadCb = () => api.get("/api/connections/callbacks").then(setCb).catch(() => setCb(null));
-  useEffect(() => { reload(); loadCb(); const h = setInterval(loadCb, 10000); return () => clearInterval(h); }, []);
-  if (!s) return <div className="flex items-center gap-2 text-xs text-muted"><Loader2 size={13} className="animate-spin" />{t("loading")}</div>;
+  const [failed, setFailed] = useState(false);
+  const reload = () => api.get("/api/connections").then((r) => { setS(r); setFailed(false); }).catch(() => setFailed(true));
+  // a server switched in Settings > MCP, a connection made in another window, a sign-in that ended: shown here too
+  const tick = useStore((x) => x.mcpTick || 0);
+  useEffect(() => { reload(); }, [tick]);
+  useEffect(() => { api.post("/api/mcp-check").catch(() => {}); }, []); // servers that no longer answer; changes come as a tick
+  // tools still starting come as a tick when they are ready; this is only for a socket that is down
+  const starting = !!s && ["github", "google", "microsoft"].some((k) => s[k].connected && s[k].tools?.state === "starting");
+  useEffect(() => { if (!starting) return undefined; const h = setInterval(reload, 4000); return () => clearInterval(h); }, [starting]);
+  const focus = useStore((x) => x.connFocus); // "Manage" of Settings > MCP opens the page at that account
+  useEffect(() => {
+    if (!s || !focus) return;
+    document.getElementById(`conn-${focus}`)?.scrollIntoView({ block: "start" });
+    useStore.setState({ connFocus: null });
+  }, [!!s, focus]);
+  if (!s) return failed
+    ? <Button onClick={reload}><RefreshCw size={14} />{t("conn_repo_retry")}</Button>
+    : <div className="flex items-center gap-2 text-xs text-muted"><Loader2 size={13} className="animate-spin" />{t("loading")}</div>;
   return (
     <div className="space-y-4">
       <p className="text-[12.5px] leading-relaxed text-muted">{t("conn_intro")}</p>
-      <CallbackBox cb={cb} setCb={setCb} />
       <GitHubCard s={s.github} reload={reload} />
-      <GoogleCard s={s.google} reload={reload} cb={cb} />
+      <GoogleCard s={s.google} reload={reload} />
       <MicrosoftCard s={s.microsoft} reload={reload} />
-      <p className="text-[11.5px] text-subtle">{t("conn_footer")}</p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[12px] text-muted">
+        <span>{t("conn_more")}</span>
+        <button onClick={() => useStore.setState({ settingsTab: "mcp", mcpView: "store" })} className="inline-flex items-center gap-1 text-accent hover:underline"><Plug size={12} />{t("conn_more_btn")}</button>
+      </div>
     </div>
   );
 }

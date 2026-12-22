@@ -56,19 +56,3 @@ def failed(ctx, key, text):
     return note
 
 
-def converter_hint(ctx, command):
-    """Smoke-test the bundled renderer before a speculative package install."""
-    if not re.search(r"(?i)\b(?:pip3?|npm)\s+(?:install|i)\s+(?:-[-\w]+\s+)*(?:cairosvg|sharp)\b", command):
-        return ""
-    goal = getattr(ctx, "goal", "")
-    if not re.search(r"(?i)svg|icon|ikon|simge", goal) or re.search(r"(?i)cairosvg|sharp", goal):
-        return ""
-    try:
-        from .android_assets import icons
-        icons(b'<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>',
-              False, False)
-    except (ImportError, RuntimeError, ValueError, OSError):
-        return ""
-    return ("The bundled PyMuPDF + Pillow renderer passed an SVG to PNG test. Use mobile_env "
-            "action=generate_icons source=icon.svg project=... for launcher icons. "
-            "For a required project dependency use the project's environment and normal installation permissions.")

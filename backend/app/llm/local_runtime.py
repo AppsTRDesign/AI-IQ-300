@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -43,17 +44,37 @@ OLLAMA_VARS: dict[str, dict] = {
 # Flash Attention on and a q8_0 KV cache halve the context memory; one parallel slot; the model stays loaded 30 min.
 # The app side of the profile (all physical cores, a fixed num_ctx per model, keep-alive) is in settings
 # "local_profile" (see apply_profile).
-RECOMMENDED = {"OLLAMA_FLASH_ATTENTION": "1", "OLLAMA_KV_CACHE_TYPE": "q8_0", "OLLAMA_NUM_PARALLEL": "1",
-               "OLLAMA_KEEP_ALIVE": "30m"}
+# 2026-12-22, measured on a CPU (i5-12400F, glm4.7-flash 30B-A3B, the same 2392-token prompt, own Ollama 0.40.22
+# instance): q8_0 + FA read 26.7 / wrote 9.9 tokens/s; f16 + FA 46.4 / 9.95; f16 without FA 40.0 / 11.0. The f16
+# cache reads the prompt 1.7x faster (an agent re-reads a lot), so both profiles use it; they differ in Flash
+# Attention: on = fastest reading (long prompts, tools), off = fastest writing (long answers).
+PROFILES = {
+    "read": {"OLLAMA_FLASH_ATTENTION": "1", "OLLAMA_KV_CACHE_TYPE": "f16", "OLLAMA_NUM_PARALLEL": "1",
+             "OLLAMA_KEEP_ALIVE": "30m"},
+    "write": {"OLLAMA_FLASH_ATTENTION": "0", "OLLAMA_KV_CACHE_TYPE": "f16", "OLLAMA_NUM_PARALLEL": "1",
+              "OLLAMA_KEEP_ALIVE": "30m"},
+}
+RECOMMENDED = PROFILES["read"]
 
 
-def apply_profile() -> dict:
-    """Writes the recommended Ollama variables and the app's local profile (threads = physical cores, fixed num_ctx
-    per model, keep-alive 30 min). Ollama needs a restart for its part (the UI offers it)."""
+def profile_kind() -> str:
+    """Which recommended profile the saved Ollama variables match ("" = none)."""
+    v = read_vars()
+    return next((k for k, p in PROFILES.items() if all((v.get(x) or "") == y for x, y in p.items()
+                                                       if x != "OLLAMA_KEEP_ALIVE")), "")  # chosen on its own row
+
+
+def apply_profile(kind: str = "read") -> dict:
+    """Writes the chosen recommended Ollama variables and the app's local profile (threads = physical cores, fixed
+    num_ctx per model; keep-alive is the variable OLLAMA_KEEP_ALIVE). Ollama needs a restart for its part (the UI offers it)."""
     from ..config import load_settings, save_settings
-    write_vars(RECOMMENDED)
+    if kind == "off":  # back to the defaults: the profile pinned a window per model and had no way out
+        write_vars(dict.fromkeys(RECOMMENDED, ""))
+        save_settings({"local_profile": {"applied": False, "fixed_ctx": False}})
+        return {"vars": read_vars(), "pending": sorted(_pending)}
+    write_vars(PROFILES.get(kind) or RECOMMENDED)
     guard = dict(load_settings().get("local_guard") or {})
-    save_settings({"local_profile": {"applied": True, "keep_alive": "30m", "fixed_ctx": True},
+    save_settings({"local_profile": {"applied": True, "fixed_ctx": True},
                    "local_guard": {**guard, "spare_core": False}})
     return {"vars": read_vars(), "pending": sorted(_pending)}
 
@@ -107,9 +128,37 @@ async def tune_prefill(base_url: str, model: str, num_ctx: int = 4096) -> dict:
 
 # ---------------------------------------------------------------- the model files: where, which disk, prefetch
 def models_dir() -> Path:
-    """Where Ollama keeps its models (OLLAMA_MODELS, else ~/.ollama/models)."""
-    raw = os.environ.get("OLLAMA_MODELS") or (_win_get("OLLAMA_MODELS") if sys.platform == "win32" else "")
+    """Where Ollama keeps its models: OLLAMA_MODELS, else the folder chosen in the Ollama app, else ~/.ollama/models."""
+    raw = os.environ.get("OLLAMA_MODELS") or (_win_get("OLLAMA_MODELS") if sys.platform == "win32" else "") or _app_models_dir()
     return Path(raw).expanduser() if raw else Path.home() / ".ollama" / "models"
+
+
+_APP_DIR: tuple[float, str] = (-1.0, "")
+
+
+def _app_models_dir() -> str:
+    """The model folder set in the Ollama app's own settings (its db.sqlite; not in the environment)."""
+    global _APP_DIR
+    base = Path(os.environ.get("LOCALAPPDATA") or "~") / "Ollama" if sys.platform == "win32" else \
+        Path.home() / "Library" / "Application Support" / "Ollama"
+    db = base / "db.sqlite"
+    try:
+        stamp = max(f.stat().st_mtime for f in (db, db.with_name("db.sqlite-wal")) if f.exists())
+    except ValueError:
+        return ""
+    if stamp != _APP_DIR[0]:
+        found = ""
+        try:
+            import sqlite3
+            con = sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True, timeout=2)
+            try:
+                found = str((con.execute("SELECT models FROM settings").fetchone() or [""])[0] or "")
+            finally:
+                con.close()
+        except Exception:  # noqa: BLE001 - another version of the app: its own default is used
+            pass
+        _APP_DIR = (stamp, found)
+    return _APP_DIR[1]
 
 
 _DISK: dict[str, str] = {}
@@ -350,7 +399,8 @@ def write_vars(values: dict) -> dict[str, str]:
             os.environ[n] = v
         else:
             os.environ.pop(n, None)
-    _pending.update(changed)
+    # the app sends the keep-alive with every request (providers.keep_alive): that one needs no restart
+    _pending.update(n for n in changed if n != "OLLAMA_KEEP_ALIVE")
     return read_vars()
 
 
@@ -369,7 +419,8 @@ def _ollama_exe() -> tuple[str | None, str | None]:
 async def server_info(base_url: str) -> dict:
     out: dict = {"running": False, "version": None, "loaded": []}
     try:
-        async with httpx.AsyncClient(timeout=2.5) as c:
+        # a closed port on this computer: refused at once on Linux, after ~2 s of retries on Windows (the panel waited)
+        async with httpx.AsyncClient(timeout=httpx.Timeout(2.5, connect=0.8)) as c:
             r = await c.get(f"{base_url}/api/version")
             out["running"] = r.status_code < 500
             out["version"] = r.json().get("version")
@@ -382,29 +433,62 @@ async def server_info(base_url: str) -> dict:
     return out
 
 
-def _kill_ollama() -> None:
+def _port_of(base_url: str, default: int) -> int:
+    m = re.search(r":(\d+)", base_url.partition("//")[2])
+    return int(m[1]) if m else default
+
+
+def _kill_ollama(base_url: str = "") -> None:
+    """Stops the Ollama that serves this address: the process on its port, the model runners it started and the tray app
+    that would start it again. Another Ollama on another port goes on."""
     import psutil
-    for p in psutil.process_iter(["name"]):
-        name = (p.info.get("name") or "").lower()
-        if name.startswith("ollama"):
-            try:
-                p.terminate()
-            except psutil.Error:
-                pass
-    psutil.wait_procs([p for p in psutil.process_iter(["name"]) if (p.info.get("name") or "").lower().startswith("ollama")],
-                      timeout=8)
+    from .localservers import listeners
+
+    def is_ollama(p) -> bool:
+        return p.name().lower().startswith("ollama")
+    port = _port_of(base_url, 11434)
+    procs: dict[int, psutil.Process] = {}
+    for pid in listeners(port):
+        try:
+            p = psutil.Process(pid)
+            if not is_ollama(p):
+                continue  # another program on that port
+            if (up := p.parent()) and is_ollama(up):
+                p = up
+            for x in [p, *p.children(recursive=True)]:
+                procs[x.pid] = x
+        except psutil.Error:
+            pass
+    if port == 11434:  # the tray app without its server, or one that hangs before it listens
+        for p in psutil.process_iter(["name"]):
+            if (p.info.get("name") or "").lower().startswith("ollama app"):
+                procs[p.pid] = p
+    for p in procs.values():
+        try:
+            p.terminate()
+        except psutil.Error:
+            pass
+    _, alive = psutil.wait_procs(list(procs.values()), timeout=8)
+    for p in alive:
+        try:
+            p.kill()
+        except psutil.Error:
+            pass
 
 
 async def restart_ollama(base_url: str) -> dict:
-    """Stop every Ollama process and start it again with the saved variables."""
+    """Stop the Ollama at this address and start it again with the saved variables."""
     app, cli = _ollama_exe()
     if not (app or cli):
         return {"ok": False, "error": "ollama_not_installed"}
-    await asyncio.to_thread(_kill_ollama)
+    await asyncio.to_thread(_kill_ollama, base_url)
     env = {**os.environ, **{k: v for k, v in read_vars().items() if v}}
     for k, v in read_vars().items():
         if not v:
             env.pop(k, None)
+    port = _port_of(base_url, 11434)
+    if port != 11434 and f":{port}" not in env.get("OLLAMA_HOST", "") and cli:
+        app, env["OLLAMA_HOST"] = None, f"127.0.0.1:{port}"  # the tray app would serve its usual address
     flags = 0
     if sys.platform == "win32":
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
@@ -430,11 +514,13 @@ async def ollama_status(base_url: str) -> dict:
     app, cli = _ollama_exe()
     mdir = models_dir()
     from ..config import load_settings
-    return {"vars": read_vars(), "pending": sorted(_pending), "installed": bool(app or cli),
+    prof = load_settings().get("local_profile") or {}
+    return {"tuned": {k: prof.get(k) for k in ("num_batch", "num_thread", "prefill_tps", "tuned_model")} if prefill_opts() else None,
+            "vars": read_vars(), "pending": sorted(_pending), "installed": bool(app or cli),
             "platform": sys.platform, "models_dir": str(mdir),
             "disk": await asyncio.to_thread(disk_kind, mdir) if mdir.exists() else "",
-            "profile": bool((load_settings().get("local_profile") or {}).get("applied")),
-            "recommended": RECOMMENDED, **await server_info(base_url)}
+            "profile": bool(prof.get("applied")),
+            "recommended": RECOMMENDED, "profiles": PROFILES, "profile_kind": profile_kind(), **await server_info(base_url)}
 
 
 # ---------------------------------------------------------------- LM Studio load options
@@ -476,6 +562,109 @@ def lms_rest_body(model: str, num_ctx: int | None, rt: dict) -> dict | None:
     if "eval_batch" in rt:
         body["eval_batch_size"] = rt["eval_batch"]
     return body
+
+
+async def lmstudio_running(base_url: str) -> bool:
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(4, connect=0.8)) as c:
+            return (await c.get(base_url.rstrip("/") + "/models")).status_code < 500
+    except httpx.HTTPError:
+        return False
+
+
+async def start_lmstudio(base_url: str, lms: str, exe: Path | None = None) -> dict:
+    """LM Studio's local server on the provider's own port. `lms server start` wakes the program without its window, but
+    only once it has been opened: right after the install `lms` answers "no valid installation was found". The program
+    is then started here as a service (no window; it sets up ~/.lmstudio) and asked again."""
+    port = re.search(r":(\d+)", base_url.partition("//")[2])
+    win = sys.platform == "win32"
+
+    async def ask() -> str:
+        try:
+            r = await asyncio.to_thread(subprocess.run, [lms, "server", "start", "--port", port[1] if port else "1234"],
+                                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90,
+                                        stdin=subprocess.DEVNULL, env={**os.environ, "NO_COLOR": "1"},
+                                        creationflags=subprocess.CREATE_NO_WINDOW if win else 0)
+            return "" if r.returncode == 0 else (r.stderr or r.stdout).strip()[-300:] or f"lms: exit {r.returncode}"
+        except (OSError, subprocess.SubprocessError) as e:
+            return str(e)[:300]
+
+    async def up(seconds: float) -> bool:
+        end = time.monotonic() + seconds
+        while not (ok := await lmstudio_running(base_url)) and time.monotonic() < end:
+            await asyncio.sleep(0.7)
+        return ok
+
+    home = Path.home() / ".lmstudio"
+    said = ""
+    if home.is_dir() or not exe:
+        said = await ask()
+        if await up(8):
+            return {"ok": True, "running": True}
+    if exe:
+        try:
+            subprocess.Popen([str(exe), "--run-as-service"] if not str(exe).endswith(".app") else
+                             ["open", "-g", "-a", str(exe), "--args", "--run-as-service"],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True,
+                             creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP if win else 0,
+                             start_new_session=not win)
+        except OSError as e:
+            return {"ok": False, "error": str(e)[:300]}
+        end = time.monotonic() + 60
+        while time.monotonic() < end:
+            await asyncio.sleep(2)
+            if home.is_dir() and not (said := await ask()) and await up(5):
+                # its engines are still being moved to ~/.lmstudio: a model asked for now ends with "No LM Runtime found"
+                while time.monotonic() < end:
+                    r = await asyncio.to_thread(subprocess.run, [lms, "runtime", "ls"], capture_output=True, timeout=30,
+                                                stdin=subprocess.DEVNULL,
+                                                creationflags=subprocess.CREATE_NO_WINDOW if win else 0)
+                    if r.returncode == 0:
+                        break
+                    await asyncio.sleep(2)
+                return {"ok": True, "running": True}
+    return {"ok": False, "error": said or "no answer"}
+
+
+def close_lmstudio(exe: Path | None) -> bool:
+    """Ends LM Studio's background program (about 1 GB of RAM) when it has no window: one the user has open stays."""
+    if sys.platform != "win32" or not exe:
+        return False
+    import ctypes
+    import psutil
+    from ctypes import wintypes
+    home = str(exe.parent).lower()
+    mine = {}
+    for p in psutil.process_iter(["exe", "ppid"]):
+        if str(p.info.get("exe") or "").lower().startswith(home):
+            mine[p.pid] = p
+    shown: set[int] = set()
+    user = ctypes.windll.user32
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        if user.IsWindowVisible(hwnd) and user.GetWindowTextLengthW(hwnd):
+            pid = wintypes.DWORD()
+            user.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            shown.add(pid.value)
+        return True
+    user.EnumWindows(each, 0)
+    if not mine or shown & set(mine):
+        return False
+    todo = dict(mine)
+    for p in mine.values():
+        try:
+            for c in p.children(recursive=True):  # its model workers too
+                todo.setdefault(c.pid, c)
+        except psutil.Error:
+            pass
+    for p in sorted(todo.values(), key=lambda x: x.pid not in mine or x.info["ppid"] in mine):
+        try:  # the main process first: it starts a part that ended again
+            p.terminate()
+        except psutil.Error:
+            pass
+    psutil.wait_procs(list(todo.values()), timeout=8)
+    return True
 
 
 def lms_cli_args(rt: dict) -> list[str]:

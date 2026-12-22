@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import {
   Camera, ChevronLeft, ChevronRight, Film, FileSpreadsheet, FileText, FileType2, FolderOpen, Image as ImageIcon,
   LayoutGrid, LayoutTemplate, Loader2, Presentation, Sparkles, Trash2, Upload, Wand2, X, Plug, Wrench, Search, Braces, ChevronDown,
-  Users, Factory, Target, ListTodo,
+  Users, Factory, Smartphone, Target, ListTodo,
 } from "lucide-react";
-import { useStore, useT } from "../lib/store";
+import { useStore, useT, useListTick } from "../lib/store";
 import { api } from "../lib/api";
 import { isImage } from "../lib/fileTypes";
 import { Modal } from "./ui";
@@ -112,19 +112,23 @@ function leadingJson(rest) {
 export const argsLabel = (args) => Object.entries(args || {}).map(([k, v]) => `${k}=${typeof v === "string" ? v : JSON.stringify(v)}`)
   .join(" · ").slice(0, 120);
 
-// The (+) menu's switches that ride with a message (Multi-agent mode, App Factory, Goal, Plan mode): they sent only a
+// The (+) menu's switches that ride with a message (Multi-agent mode, Web / App Factory, Goal, Plan mode): they sent only a
 // flag, so the sent message carried no sign of them (2026-12-17, user: "Multi-agent mode is not tagged on the message").
 // Same icons and colours as their menu entries.
 const FLAGS = {
   team: { icon: Users, cls: "bg-orange-500/12 text-orange-600 dark:text-orange-400", label: "team_mode" },
   factory: { icon: Factory, cls: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400", label: "factory" },
+  app_factory: { icon: Smartphone, cls: "bg-blue-500/12 text-blue-700 dark:text-blue-400", label: "app_factory" },
   goal: { icon: Target, cls: "bg-rose-500/12 text-rose-600 dark:text-rose-400", label: "goal" },
   plan: { icon: ListTodo, cls: "bg-teal-500/12 text-teal-700 dark:text-teal-400", label: "plan_mode" },
 };
 
 export function flagChips(t, { teamMode, factoryMode, goalMode, planMode }, names = (id) => id) {
   const out = [];
-  if (factoryMode) out.push({ kind: "flag", id: "factory", label: t("factory") });
+  if (factoryMode) {
+    const id = factoryMode === "app" ? "app_factory" : "factory";
+    out.push({ kind: "flag", id, label: t(id) });
+  }
   if (teamMode) {
     const members = teamMode.members || [];
     out.push({ kind: "flag", id: "team", label: members.length ? `${t("team_mode")} · ${members.length}` : t("team_mode"),
@@ -201,7 +205,8 @@ export function McpToolPicker({ onPick, onClose }) {
   const t = useT();
   const [servers, setServers] = useState(null);
   const [q, setQ] = useState("");
-  useEffect(() => { api.get("/api/mcp").then(setServers).catch(() => setServers({})); }, []);
+  const tick = useStore((s) => s.mcpTick || 0); // a server switched or deleted while the list is open
+  useEffect(() => { api.get("/api/mcp").then(setServers).catch(() => setServers({})); }, [tick]);
   const ql = q.trim().toLowerCase();
   const rows = Object.entries(servers || {}).filter(([, s]) => s.running)
     .flatMap(([sid, s]) => (s.tools || []).map((tl) => ({ sid, server: s.name || sid, ...tl })))
@@ -273,7 +278,8 @@ export function TemplateGallery({ kind, selected, onPick, onCreate, onClose }) {
   const [all, setAll] = useState(false);
   const strip = useRef(null);
   const load = () => api.get(`/api/doc-templates?kind=${kind}&lang=${lang}`).then((r) => setList(r.templates || [])).catch(() => setList([]));
-  useEffect(() => { setList(null); load(); }, [kind, lang]);
+  const tick = useListTick("doc-templates");
+  useEffect(() => { setList(null); load(); }, [kind, lang, tick]);
   const measure = () => {
     const el = strip.current;
     if (!el) return;

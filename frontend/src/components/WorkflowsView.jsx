@@ -123,8 +123,8 @@ export default function WorkflowsView() {
           </div>
           <p className="px-4 pb-3 text-[12px] leading-snug text-muted">{t("wf_desc")}</p>
           <div className="flex gap-2 px-4 pb-3">
-            <button onClick={() => setDialog("templates")} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-line px-2 py-2 text-[12.5px] hover:bg-hover"><LayoutTemplate size={14} /> {t("wf_templates")}</button>
-            <button onClick={() => setDialog("draft")} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-line px-2 py-2 text-[12.5px] hover:bg-hover"><Wand2 size={14} /> {t("wf_from_sentence")}</button>
+            <button onClick={() => setDialog("templates")} className="flex flex-auto whitespace-nowrap items-center justify-center gap-1.5 rounded-xl border border-line px-2 py-2 text-[12.5px] hover:bg-hover"><LayoutTemplate size={14} /> {t("wf_templates")}</button>
+            <button onClick={() => setDialog("draft")} className="flex flex-auto whitespace-nowrap items-center justify-center gap-1.5 rounded-xl border border-line px-2 py-2 text-[12.5px] hover:bg-hover"><Wand2 size={14} /> {t("wf_from_sentence")}</button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
             {list === null && <div className="grid place-items-center py-10 text-subtle"><Loader2 size={18} className="animate-spin" /></div>}
@@ -147,13 +147,19 @@ export default function WorkflowsView() {
   );
 }
 
+const channelName = (t, c) => ({ desktop: t("nt_desktop").split(" (")[0], push: t("nt_push"), sms: "SMS" })[c] || c[0].toUpperCase() + c.slice(1);
+
+// The switch alone, from the list or the editor: saved by itself, so neither writes the other's steps back
+const flipWorkflow = (id, on, after) => api.put(`/api/workflows/${id}/enabled`, { on })
+  .catch((e) => useStore.getState().notify(useStore.getState().t("save_failed"), "error", e.message)).then(after);
+
 function ListRow({ w, active, onClick, onChange }) {
   const t = useT();
   const wfLive = useStore((s) => s.wfLive);
   const live = Object.values(wfLive).find((r) => r.workflow_id === w.id && r.status === "running");
   const trig = (w.nodes || []).find((n) => n.type === "trigger");
   const last = w.last_run;
-  const toggle = async (on) => { await api.put(`/api/workflows/${w.id}`, { ...w, enabled: on }); onChange(); };
+  const toggle = (on) => flipWorkflow(w.id, on, onChange);
   return (
     <div onClick={onClick} role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && onClick()}
       className={`mb-1 flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 ${active ? "bg-active" : "hover:bg-hover"}`}>
@@ -193,14 +199,25 @@ function Editor({ initial, cat, onBack, onChanged, onDeleted }) {
   const running = live?.status === "running";
 
   // autosave: the graph is written shortly after the last change
-  const first = useRef(true);
+  const quiet = useRef(wf); // the copy that came from the server: nothing to save
+  const mine = useRef(wf), at = useRef(initial.updated || 0);
+  mine.current = wf;
+  const body = ({ enabled, ...rest }) => rest; // eslint-disable-line no-unused-vars -- the switch is saved on its own
+  useEffect(() => { // changed in another window or by the switch in the list: shown here, unless a change of this window is on its way
+    if (!saved || (initial.updated || 0) < at.current) return; // a list read before the last save is older than the screen
+    at.current = initial.updated || 0;
+    quiet.current = initial;
+    setWf(initial); setProblems(initial.problems || []);
+  }, [initial]);
   useEffect(() => {
-    if (first.current) { first.current = false; return undefined; }
+    if (quiet.current === wf) return undefined;
     setSaved(false);
     const h = setTimeout(async () => {
       try {
-        const r = await api.put(`/api/workflows/${wf.id}`, wf);
+        const r = await api.put(`/api/workflows/${wf.id}`, body(wf));
+        at.current = r.updated || 0;
         setProblems(r.problems || []);
+        if (mine.current !== wf) return; // typed on meanwhile: that is saved next
         setSaved(true);
         onChanged();
       } catch (e) { st.notify(t("save_failed"), "error", e.message); }
@@ -249,7 +266,7 @@ function Editor({ initial, cat, onBack, onChanged, onDeleted }) {
       await api.post(`/api/workflows/${wf.id}/run`);
     } catch (e) { st.notify(t("wf_run_failed"), "error", e.message); }
   };
-  const saveNow = async () => { const r = await api.put(`/api/workflows/${wf.id}`, wf); setProblems(r.problems || []); setSaved(true); return r; };
+  const saveNow = async () => { const r = await api.put(`/api/workflows/${wf.id}`, body(wf)); at.current = r.updated || 0; setProblems(r.problems || []); setSaved(mine.current === wf); return r; };
   const stop = () => live && api.post(`/api/workflows/runs/${live.id}/stop`);
   const del = async () => {
     if (!(await st.confirm({ title: t("wf_delete_q"), message: wf.name, confirmLabel: t("delete"), danger: true }))) return;
@@ -269,7 +286,7 @@ function Editor({ initial, cat, onBack, onChanged, onDeleted }) {
         <span className="hidden text-[11px] text-subtle sm:inline">{saved ? t("saved") : t("wf_saving")}</span>
         <label className="flex items-center gap-1.5 text-[12px] text-muted" title={t("wf_enabled_hint")}>
           <Power size={13} /><span className="hidden sm:inline">{t("wf_enabled")}</span>
-          <Toggle checked={!!wf.enabled} onChange={(v) => setWf({ ...wf, enabled: v })} />
+          <Toggle checked={!!initial.enabled} onChange={(v) => flipWorkflow(wf.id, v, onChanged)} label={t("wf_enabled")} />
         </label>
         <Button onClick={() => setPalette(true)}><Plus size={14} /> <span className="hidden sm:inline">{t("wf_add_node")}</span></Button>
         <button onClick={() => setSide(side === "history" ? null : "history")} title={t("wf_history")} className={`rounded-lg p-2 hover:bg-hover ${side === "history" ? "bg-hover text-fg" : "text-muted"}`}><History size={16} /></button>
@@ -590,6 +607,7 @@ function NodeForm({ wf, node, cat, live, setNode, update, onRemove }) {
   const t = useT();
   const models = useModelOptions();
   const p = node.params || {};
+  const sending = useStore((s) => s.settings?.notify?.channels) || ["desktop", "push"]; // the channels that are switched on
   const focused = useRef(null); // the last text field: variable chips insert there
   const setP = (patch) => setNode(node.id, (n) => ({ params: { ...n.params, ...patch } }));
   const text = (key, { rows = 0, ph = "", obj = p, set = setP } = {}) => {
@@ -669,10 +687,14 @@ function NodeForm({ wf, node, cat, live, setNode, update, onRemove }) {
           <div className="flex flex-wrap gap-1.5">
             {["desktop", "push", "discord", "telegram", "sms"].map((c) => {
               const on = (p.channels || []).includes(c);
-              return <button key={c} type="button" onClick={() => setP({ channels: on ? (p.channels || []).filter((x) => x !== c) : [...(p.channels || []), c] })}
-                className={`rounded-lg px-2.5 py-1 text-[12px] transition ${on ? "bg-accent text-accent-fg" : "bg-hover text-muted hover:text-fg"}`}>{c === "desktop" ? t("nt_desktop").split(" (")[0] : c === "push" ? "Push" : c === "sms" ? "SMS" : c[0].toUpperCase() + c.slice(1)}</button>;
+              return <button key={c} type="button" aria-pressed={on} onClick={() => setP({ channels: on ? (p.channels || []).filter((x) => x !== c) : [...(p.channels || []), c] })}
+                className={`rounded-lg px-2.5 py-1 text-[12px] transition ${on ? "bg-accent text-accent-fg" : "bg-hover text-muted hover:text-fg"} ${sending.includes(c) ? "" : "opacity-50"}`}>{channelName(t, c)}</button>;
             })}
           </div>
+          {(p.channels || []).some((c) => !sending.includes(c)) && (
+            <button type="button" onClick={() => { useStore.getState().setView("settings"); useStore.setState({ settingsTab: "notify" }); }} className="mt-1.5 text-start text-[11.5px] leading-snug text-warn hover:underline">
+              {t("wf_notify_off", { list: p.channels.filter((c) => !sending.includes(c)).map((c) => channelName(t, c)).join(", ") })}</button>
+          )}
         </Field>
       </>}
 

@@ -25,7 +25,7 @@ function Member({ c, staged }) {
         <span>{t("team_steps", { n: c.steps })}</span>
         {c.limit && <span className="shrink-0 rounded-md bg-amber-500/12 px-1.5 text-amber-700 dark:text-amber-400" title={t("team_step_limit_hint")}>{t("team_step_limit")}</span>}
         {c.context > 0 && <span className="shrink-0" title={t("team_tokens_hint")}>{t("team_tokens", { ctx: formatTokens(c.context), total: formatTokens(c.tokens || 0) })}</span>}
-        {c.last && c.state === "running" && <span className="truncate font-mono">{c.last}</span>}
+        {c.last && (c.state === "running" || c.state === "queued") && <span className="truncate font-mono">{c.last}</span>}
       </div>
       {c.files?.length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-1">

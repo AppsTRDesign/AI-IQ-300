@@ -29,17 +29,26 @@ export function CapBadges({ m, size = "md" }) {
   );
 }
 
+// One icon with its hint: a bold name and what it means (lib/tips.js).
+function Cap({ icon: Icon, tone, head, text, size = 11 }) {
+  return (
+    <span role="img" aria-label={`${head}: ${text}`} title={`${head}\n${text}`} className={`-m-0.5 inline-flex p-0.5 ${tone}`}>
+      <Icon size={size} />
+    </span>
+  );
+}
+
 // Compact icon row for dense lists (model picker).
 export function CapIcons({ m }) {
   const t = useT();
   if (!m) return null;
   return (
     <span className="flex shrink-0 items-center gap-1 text-subtle">
-      {m.down ? <TriangleAlert size={12} className="text-danger" title={t(`cd_${m.down}`)} />
-        : m.first_ms >= 15000 && <Hourglass size={11} className="text-warn" title={t("model_slow", { s: Math.round(m.first_ms / 1000) })} />}
-      {m.tools && <Wrench size={11} className="text-ok" title={t("cap_tools_native")} />}
-      {m.vision && <Eye size={11} className="text-violet-500" title={t("cap_vision")} />}
-      {m.thinking && <Brain size={11} className="text-accent" title={t("cap_thinking")} />}
+      {m.down ? <Cap icon={TriangleAlert} size={12} tone="text-danger" head={t(`cd_${m.down}`)} text={t("tip_down")} />
+        : m.first_ms >= 15000 && <Cap icon={Hourglass} tone="text-warn" head={t("tip_slow_head")} text={t("tip_slow", { s: Math.round(m.first_ms / 1000) })} />}
+      {m.tools && <Cap icon={Wrench} tone="text-ok" head={t("tip_tools_head")} text={t("tip_tools")} />}
+      {m.vision && <Cap icon={Eye} tone="text-violet-500" head={t("cap_vision")} text={t("cap_vision_desc")} />}
+      {m.thinking && <Cap icon={Brain} tone="text-accent" head={t("cap_thinking")} text={t("tip_thinking")} />}
     </span>
   );
 }

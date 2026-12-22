@@ -10,6 +10,8 @@ import { inputCls } from "./ui";
 import Select from "./Select";
 import VideoPlayer from "./VideoPlayer";
 import { CueBar, MoodSelect, VoicePicker } from "./VoiceLibrary";
+import { loadVoices } from "../lib/voices";
+import { ownTone, swapNotes, withTone } from "../lib/voiceTone";
 
 // Video Studio: a live, interactive editor over the same project file the edit_video tool renders
 // (<name>.timeline.json). The browser plays it with the engine's own timing (scene starts, transitions, Ken Burns,
@@ -407,19 +409,31 @@ function TextStyleFields({ t, v, onChange, labels }) {
   );
 }
 
-// voice-over clip: text read by a chosen free neural voice, placed on the timeline at the playhead
+const voiceOf = (tl) => (tl.voice && typeof tl.voice === "object" ? tl.voice : tl.voice ? { voice: tl.voice } : {});
+// Another voice read than the chosen one (its service is off, or it failed): say so
+const tellSwaps = async (t, st, swaps) => {
+  if (!swaps?.length) return;
+  const d = await loadVoices().catch(() => null);
+  swapNotes(t, swaps, d?.voices).forEach((n) => st.notify(n, "warn"));
+};
+
+// voice-over clip: text read by the chosen voice (none: the default of Settings > Voices), placed at the playhead
 function VoiceOverPanel({ t, st, onAdd, defaultVoice, onClose }) {
   const [text, setText] = useState("");
-  const [voice, setVoice] = useState(defaultVoice || {});
+  const settings = useStore((s) => s.settings);
+  const [own, setOwn] = useState(defaultVoice || {});
+  const voice = withTone(own, settings);
+  const setVoice = (v) => setOwn(ownTone(v, settings));
   const [busy, setBusy] = useState(false);
   const area = useRef(null);
   const make = async () => {
     if (!text.trim()) return;
     setBusy(true);
     try {
-      const r = await api.post(st.fileApi("/video/voice"), { text: text.trim(), voice: voice.voice || "", rate: num(voice.rate, 1),
-        ...(voice.mood ? { mood: voice.mood } : {}), ...(voice.emotion != null ? { emotion: voice.emotion } : {}) });
+      const r = await api.post(st.fileApi("/video/voice"), { text: text.trim(), voice: voice.voice || "", lang: voice.language || "", rate: voice.rate,
+        emotion: voice.emotion, ...(voice.mood ? { mood: voice.mood } : {}) });
       onAdd(r);
+      tellSwaps(t, st, r.swaps);
       setText("");
     } catch (e) { st.notify(t("vs_voice_failed"), "error", e.message); }
     finally { setBusy(false); }
@@ -431,12 +445,12 @@ function VoiceOverPanel({ t, st, onAdd, defaultVoice, onClose }) {
       <p className="text-[11.5px] leading-snug text-subtle">{t("vs_voiceover_desc")}</p>
       <textarea ref={area} className={`${fieldCls} h-20`} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("vs_voiceover_ph")} />
       <CueBar areaRef={area} value={text} onChange={setText} />
-      <VoicePicker value={voice} onChange={setVoice} sample={text} />
+      <VoicePicker value={voice} onChange={setVoice} sample={text} onLang={(l) => setVoice({ ...voice, language: l || undefined })} />
       <MoodSelect value={voice.mood} onChange={(m) => setVoice({ ...voice, mood: m })} voice={voice.voice} />
       <div className="flex items-center gap-2 text-[11.5px] text-muted">
         <span className="w-20 shrink-0">{t("vl_emotion")}</span>
-        <input type="range" min={0} max={1} step={0.05} value={voice.emotion ?? 0.5} onChange={(e) => setVoice({ ...voice, emotion: +e.target.value })} className="min-w-0 flex-1" />
-        <span className="w-10 text-end font-mono tabular-nums">{Math.round((voice.emotion ?? 0.5) * 100)}%</span>
+        <input type="range" min={0} max={1} step={0.05} value={voice.emotion} onChange={(e) => setVoice({ ...voice, emotion: +e.target.value })} className="min-w-0 flex-1" />
+        <span className="w-10 text-end font-mono tabular-nums">{Math.round(voice.emotion * 100)}%</span>
       </div>
       <button onClick={make} disabled={busy || !text.trim()} className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent py-2 text-[12.5px] font-medium text-accent-fg disabled:opacity-50">
         {busy ? <Loader2 size={14} className="animate-spin" /> : <Mic size={14} />}{t("vs_voiceover_add")}</button>
@@ -878,6 +892,7 @@ export default function VideoStudio() {
     try {
       const r = await api.post(st.fileApi("/video/render"), { timeline: tl, project_id: projectId || null });
       setRender({ result: r });
+      tellSwaps(t, st, r.voice_swaps);
       if (r.project) setProject(r.project);
       loadMedia();
       // the render filled in the animated clips: reload the project so the preview plays them
@@ -1073,7 +1088,7 @@ export default function VideoStudio() {
             {side === "media" ? (
               <MediaBin list={mediaList} raw={raw} t={t} onAdd={addMedia} onUpload={upload} filter={binFilter} setFilter={setBinFilter} onClose={showProps} />
             ) : side === "voice" ? (
-              <VoiceOverPanel t={t} st={st} onAdd={addVoiceClip} defaultVoice={tl.voice && typeof tl.voice === "object" ? tl.voice : tl.voice ? { voice: tl.voice } : {}} onClose={showProps} />
+              <VoiceOverPanel t={t} st={st} onAdd={addVoiceClip} defaultVoice={voiceOf(tl)} onClose={showProps} />
             ) : (
               <Inspector t={t} sel={sel} item={selItem} tl={tl} tm={tm} media={mediaList} upd={upd} updText={updText} labels={labels}
                 onDelete={removeSel} onDuplicate={duplicate} onMove={moveScene} setSel={setSel} />
@@ -1206,6 +1221,7 @@ function MediaBin({ list, raw, t, onAdd, onUpload, onClose, filter, setFilter })
 }
 
 function Inspector({ t, sel, item, tl, tm, media, upd, updText, labels, onDelete, onDuplicate, onMove, setSel }) {
+  const settings = useStore((s) => s.settings); // the saved tone, shown until this project has its own
   const mediaPaths = media.map((m) => m.path);
   const fxLabel = (o) => t(`vs_fx_${o}`);
   if (!sel || sel.kind === "project") {
@@ -1228,8 +1244,9 @@ function Inspector({ t, sel, item, tl, tm, media, upd, updText, labels, onDelete
           <span><b>{t("vs_animate_all")}</b><span className="block text-[11px] text-muted">{t("vs_animate_note")}</span></span>
         </label>
         <h4 className="pt-1 text-[12px] font-semibold">{t("vs_voice_title")}</h4>
-        <VoicePicker value={tl.voice && typeof tl.voice === "object" ? tl.voice : tl.voice ? { voice: tl.voice } : {}}
-          onChange={(v) => upd("project", 0, { voice: v })} sample={(tl.scenes || []).map((s) => s.say).find(Boolean)} tone />
+        <VoicePicker value={withTone(voiceOf(tl), settings)}
+          onChange={(v) => upd("project", 0, { voice: ownTone(v, settings) })}
+          onLang={(l) => upd("project", 0, { voice: ownTone({ ...voiceOf(tl), language: l || undefined }, settings) })} sample={(tl.scenes || []).map((s) => s.say).find(Boolean)} tone />
         <label className="flex items-start gap-2 rounded-xl bg-hover/60 p-2 text-[12px]">
           <input type="checkbox" className="mt-0.5" checked={!!tl.subtitles} onChange={(e) => upd("project", 0, { subtitles: e.target.checked || undefined })} />
           <span><b>{t("vs_subtitles")}</b><span className="block text-[11px] text-muted">{t("vs_subtitles_note")}</span></span>

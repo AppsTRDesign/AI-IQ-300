@@ -10,20 +10,21 @@ from ..llm import router
 from ..tools.task_proof import refresh, stamp
 
 
-async def permit(ctx, destination):
+async def permit(ctx, destination, role: str = ""):
     """Consent is per task and destination, including automatic retries and role changes."""
     if router.is_local(destination):
         ctx.local_origin = True
+        ctx.local_model = destination  # where the task goes back to when the user declines (see orchestrator)
         return True
     if not getattr(ctx, "local_origin", False):
         return True
     decisions = ctx.__dict__.setdefault("handoff_decisions", {})
     async with ctx.__dict__.setdefault("handoff_lock", asyncio.Lock()):
         if destination not in decisions:
-            op = {"tool": "handoff", "model": destination, "action": "local_to_cloud"}
-            reason = (f"Yerel görev geçmişi, dosya içeriği ve araç sonuçları {destination} modeline gönderilsin mi?"
-                      if ctx.lang == "tr" else
-                      f"Share local task history, file content and tool results with {destination}?")
+            op = {"tool": "handoff", "model": destination, "action": "local_to_cloud", **({"role": role} if role else {})}
+            from .checks import ui_text
+            reason = ui_text(ctx.lang, "ai_handoff_ask", "Share local task history, file content and tool results with "
+                             "{model}?", model=destination)
             decisions[destination] = await approvals.request(ctx.run_id, op, "local_to_cloud", [reason])
         return decisions[destination]
 

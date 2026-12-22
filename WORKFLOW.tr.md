@@ -13,12 +13,12 @@ flowchart TD
 
   subgraph P1["1 · İsteği oku"]
     direction TB
-    R["Dil ve niyet<br/>sohbet · iş · web · tarayıcı · belge biçimi"] --> G["Araç grupları<br/>çekirdek + isteğe uyanlar · istenen belge türü docs'u açar ·<br/>yüklenen skill kendi araçlarını açar · açık her MCP sunucusu"]
+    R["Yanıtın dili<br/>sizin seçimleriniz: @ajan · /yetenek · #MCP · kip · çalışma yeri"] --> G["Araç grupları<br/>çekirdek + modelin bu sohbette açtıkları ·<br/>yüklenen skill kendi araçlarını açar · açık her MCP sunucusu"]
     G --> SP["Sistem istemi<br/>kimlik · kurallar · yetenek haritası · ajanlar<br/>görev boyunca bayt bayt aynı (önbellek)"]
   end
 
   SP --> M{"Hangi model?"}
-  M -->|"Yerel"| L["Ollama / LM Studio / Colibri<br/>RAM-VRAM koruması"]
+  M -->|"Yerel"| L["Ollama / LM Studio / llama.cpp / Colibri<br/>RAM-VRAM koruması"]
   M -->|"Bulut"| C["Bulut sağlayıcı<br/>kota kontrolü · otomatik geçiş"]
   M -->|"Ekip"| T[["Ajan ekibi<br/>havuz modellerinde aşamalar"]]
   L --> LOOP
@@ -57,9 +57,10 @@ flowchart TD
   class T,C ext
 ```
 
-- **İsteği oku.** Önce cevap dili ve niyet belirlenir. İstem yalnızca bu sohbetin ihtiyaç duyduğu araç gruplarını
-  taşır; küçük ve yerel modeller kısa bir istem alır.
-  - İstekte bir belge türü geçiyorsa ("word ve pdf ile raporla") belge araçları ilk turdan açıktır.
+- **İsteği oku.** Mesajın kelimelerinden yalnızca cevap dili okunur. Hiçbir kelime araç açmaz ya da kural eklemez: işin
+  neye ihtiyacı olduğuna model karar verir. İstem yalnızca bu sohbetin kullandığı araç gruplarını taşır; küçük ve yerel
+  modeller kısa bir istem alır.
+  - Sizin seçtikleriniz hemen geçerlidir: `@ajan`, `/yetenek`, `#MCP`, + menüsündeki bir kip, komutların çalışacağı yer.
   - Model `use_skill` ile bir skill yüklerse o skill'in araç grupları da açılır.
   - Diğer gruplar modelin `need_tools` çağrısıyla açılır.
   - Ayarlar'da açık olan her MCP sunucusu her turda modele gider. Model her sunucuyu yalnız MCP'nin kendi verdiği
@@ -230,7 +231,7 @@ flowchart TD
 - **Art arda her 4 başarısız turda:** "takıldın, başka bir yol izle".
 - **Aynı çağrı aynı sonucu 3 kez verirse:** açıklamalı bir hataya çevrilir.
 - **İşin kendisi için gerekmeyen araçlar** (örneğin sürekli reddeden bir arama API'si) aynı hatayı 3 kez verince o görev için kapanır. Dosya, komut ve okuma araçları asla kapanmaz.
-- **Adım sınırı** (Ayarlar > Ajan, varsayılan 60, sınırsız da olabilir) görevi bitirir; "Devam" yapılanların kaydıyla sürdürür.
+- **Adım sınırı** (Ayarlar > Ajan ve güvenlik, varsayılan 60, sınırsız da olabilir) görevi bitirir; "Devam" yapılanların kaydıyla sürdürür.
 - **Hata imzası** hatayı adlandıran satırdan alınır (`ModuleNotFoundError: …`, `SyntaxError: …`). `exit_code` başlığı ya
   da traceback'in ilk satırı imza olmaz; çıktısız hata kendi imzasını alır. Hata ayıklama adımının numarası görev boyunca
   artar.
@@ -313,14 +314,14 @@ flowchart TD
 - **Önbellek:** sistem istemi ve araç listesi görev boyunca bayt bayt aynı kalır. Değişen kısım, yani görevin yazdığı
   dosyaları listeleyen çalışma belleği, isteğin sonuna gider. Böylece yerel sunucular ve bulut önbellekleri istemi
   yeniden okumaz.
-- **Görev bütçesi:** istenirse toplam token, araç çağrısı ve dakika sınırı (Ayarlar > Güvenlik). Bütçe bitince model
+- **Görev bütçesi:** istenirse toplam token, araç çağrısı ve dakika sınırı (Ayarlar > Ajan ve güvenlik). Bütçe bitince model
   araçsız olarak yapılanı ve kalanı yazar.
 
 ## 7. Kodda nerede
 
 | Adım | Modül |
 |---|---|
-| Dil, niyet, araç grupları, cevap denetimleri | `backend/app/agents/checks.py` |
+| Cevap dili, cevap denetimleri | `backend/app/agents/checks.py` |
 | Skill'in açtığı gruplar, sunulmamış araç, disk taraması | `agents/tooling.py`, `agents/orchestrator.py` |
 | MCP sunucuları ve modele giden MCP bölümü | `backend/app/mcp_client.py` |
 | Araç doğrulayıcıları (PASS / PARTIAL / FAILED / UNVERIFIED) | `backend/app/verification/` |
@@ -341,6 +342,11 @@ flowchart TD
 | Model değişiminden sonra devir | `agents/continuity.py` (`_handover`), `agents/orchestrator.py` |
 | Ajan ekipleri | `agents/team.py` |
 | Sağlayıcılar, yönlendirme, kotalar, model aileleri | `llm/providers.py`, `llm/router.py`, `llm/usage.py`, `llm/families.py` |
+| Modelin kendi şablonundan çağrı biçimi, düşünme ve örnekleme | `llm/template_facts.py` |
+| Yalnızca değişen bağlamın gönderilmesi | `agents/context_delta.py` |
+| Görev sonunda bellek notları | `agents/memory_keeper.py` |
+| Komutların çalıştığı yer (WSL, SSH, Codespaces, Dev Tunnel) | `backend/app/places.py` |
+| Yerel programlar, ortak model havuzu, önceden okuma | `llm/localservers.py`, `llm/localpool.py`, `llm/warm.py` |
 | Yerel modeller için RAM / VRAM koruması | `llm/memguard.py` |
 | Colibri motoru (deneysel) | `llm/colibri.py` |
 | Araçlar (dosya, kabuk, web, tarayıcı, belge, medya, şema, sistem) | `backend/app/tools/` |

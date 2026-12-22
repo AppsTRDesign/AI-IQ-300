@@ -4,7 +4,7 @@ Together FLUX, OpenAI gpt-image-1, Stability) and the system's own free service,
 A service whose key is missing, that is switched off, or that is out of quota (or rate limited) is skipped, and the
 next one is used; when all of them are unavailable Pollinations makes the picture. Without a token Pollinations adds
 its own small logo to the corner: that is the free tier's attribution and it is kept. With the free token of a
-registered account (auth.pollinations.ai, Settings > Web research > Image generation) the picture comes without it."""
+registered account (auth.pollinations.ai, Settings > Web and media > Image generation) the picture comes without it."""
 from __future__ import annotations
 
 import base64
@@ -102,7 +102,7 @@ async def _cloudflare(c: httpx.AsyncClient, prompt: str, w: int, h: int, seed: i
     account = (load_settings().get("media") or {}).get("cloudflare_account") or \
         ((load_settings().get("providers") or {}).get("cloudflare") or {}).get("account_id") or ""
     if not account:
-        raise ServiceError("no Cloudflare account id (Settings > Web > Image services)")
+        raise ServiceError("no Cloudflare account id (Settings > Web and media > Image services)")
     model = await _model("cloudflare") or CF_MODEL
     body = {"prompt": prompt}
     if "flux-1-schnell" in model:

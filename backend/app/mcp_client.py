@@ -13,10 +13,12 @@ import os
 import re
 import shutil
 import sys
+import time
 import uuid
 from dataclasses import dataclass, field
 
 
+from . import aside
 from .config import get_secret, load_settings
 
 PROTOCOL = "2025-06-18"
@@ -30,6 +32,17 @@ ID_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
 
 class MCPError(Exception):
     pass
+
+
+ON_CHANGE: list = []  # called when a server came up, went down or signed in, whoever caused it (main.py tells the windows)
+
+
+def _changed() -> None:
+    for tell in ON_CHANGE:
+        try:
+            tell()
+        except Exception:  # noqa: BLE001 - telling a window never stops a server
+            pass
 
 
 # Commands that install or log in and then exit (pasted from a product page as "the MCP"): not servers.
@@ -82,6 +95,11 @@ class Server:
     cfg: dict
     tools: list[dict] = field(default_factory=list)
     error: str | None = None
+    signed_out: bool = False  # it runs, but its account's sign-in has ended (connections.microsoft_check)
+    # it ran and went down by itself (crash, local port closed): Settings shows this, the next use starts it again
+    exited: str = ""
+    starting: asyncio.Task | None = None
+    failed_at: float = 0
     proc: asyncio.subprocess.Process | None = None
     session: str | None = None  # Streamable HTTP: Mcp-Session-Id
     _next: int = 0
@@ -114,7 +132,8 @@ class Server:
 
     # ------------------------------------------------------------------ lifecycle
     async def start(self) -> None:
-        self.error, self.tools = None, []
+        self.signed_out = False
+        self.error, self.exited, self.tools = None, "", []
         hello = {"protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": CLIENT}
         try:
             if not self.http:
@@ -156,7 +175,14 @@ class Server:
             if self.proc and self.proc.returncode is not None and "not running" in str(e):
                 e = MCPError(f"the program exited (code {self.proc.returncode})")
             self.error = _short(e) + (f" | {' '.join(self.stderr[-4:])[:700]}" if self.stderr else "")
+            self.failed_at = time.time()
             await self.stop()
+        _changed()
+
+    def _went_down(self, why: str) -> None:
+        """Nobody stopped it and it is gone: its tools leave the lists at once (the row said "Starting..." for ever)."""
+        self.started, self.exited = False, why
+        _changed()
 
     async def _spawn(self) -> None:
         cmd, args = split_command(self.cfg.get("command") or "", self.cfg.get("args") or [])
@@ -266,6 +292,8 @@ class Server:
                         fut.set_exception(MCPError("the server closed its event stream"))
                 if not ready.done():
                     ready.set_exception(MCPError("the server closed its event stream"))
+                if self.started:
+                    self._went_down("the server closed its event stream")
 
         self._sse_task = asyncio.create_task(run())
         await asyncio.wait_for(ready, 30)
@@ -302,6 +330,14 @@ class Server:
             for fut in self._pending.values():
                 if not fut.done():
                     fut.set_exception(MCPError("server exited"))
+            if self.started and self.proc is proc:
+                try:
+                    await asyncio.wait_for(proc.wait(), 2)
+                except asyncio.TimeoutError:
+                    pass
+                if self.started and self.proc is proc:
+                    self._went_down(f"the program stopped by itself (code {proc.returncode})"
+                                    + (f" | {' '.join(self.stderr[-4:])[:700]}" if self.stderr else ""))
 
     async def _read_stderr(self) -> None:
         # The process is held locally: stopping / restarting the server sets self.proc to None while this reader still
@@ -329,7 +365,7 @@ class Server:
             reply = {"jsonrpc": "2.0", "id": msg["id"],
                      **({"result": {}} if msg["method"] == "ping" else {"error": {"code": -32601, "message": "not supported"}})}
             if self.sse:
-                asyncio.ensure_future(self._sse_send(reply))
+                aside.background(self._sse_send(reply))
             elif self.proc and self.proc.stdin:
                 self.proc.stdin.write((json.dumps(reply) + "\n").encode())
 
@@ -513,7 +549,10 @@ def configured_down(names=None) -> dict[str, str]:
         if not cfg.get("enabled", True) or (names is not None and k not in names):
             continue
         s = _servers.get(k)
+        if s and s.alive and not s.signed_out:
+            continue
         if s and s.alive:
+            out[k] = friendly_error(k, "SIGN_IN_REQUIRED")
             continue
         out[k] = friendly_error(k, s.error) if s and s.error else f"MCP server '{k}' is still starting."
     return out
@@ -542,36 +581,78 @@ def _short(e: Exception) -> str:
 
 # ---------------------------------------------------------------------- manager
 _servers: dict[str, Server] = {}
-_start_lock = asyncio.Lock()
+RETRY_AFTER = 60  # s: a server that could not be reached (no internet yet, a local program not open yet) is tried again
+
+
+def _settled(s: Server) -> bool:
+    """Running, or failed for a reason that another try does not change (tried again by restart / a settings change)."""
+    if s.alive:
+        return True
+    return bool(s.error) and not (error_kind(s.error) == "network" and time.time() - s.failed_at > RETRY_AFTER)
+
+
+async def _begin(old: Server | None, new: Server) -> None:
+    if old:
+        await old.stop()
+    await new.start()
+    if _servers.get(new.sid) is not new:  # switched off or replaced while it was starting
+        await new.stop()
 
 
 async def ensure(sid: str | None = None) -> None:
-    """Start enabled servers (or one) that are not running; restart those whose settings changed."""
-    async with _start_lock:
-        cfgs = servers_cfg()
-        for old in [k for k in _servers if k not in cfgs or not cfgs[k].get("enabled", True)]:
-            await _servers.pop(old).stop()
-        todo = []
-        for k, cfg in cfgs.items():
-            if (sid and k != sid) or not cfg.get("enabled", True):
+    """Start enabled servers (or one) that are not running; restart those whose settings changed. Each one starts on
+    its own: with one lock for all, switching a server off waited for another one's first download (up to 2 minutes)
+    and its tools stayed in every list that long. A caller that stops waiting leaves the start running."""
+    cfgs = servers_cfg()
+    for old in [k for k in _servers if k not in cfgs or not cfgs[k].get("enabled", True)]:
+        await drop(old)
+    wait = []
+    for k, cfg in cfgs.items():
+        if (sid and k != sid) or not cfg.get("enabled", True):
+            continue
+        s = _servers.get(k)
+        if s and s.sig == _signature(cfg):
+            if s.starting and not s.starting.done():
+                wait.append(s.starting)
                 continue
-            s = _servers.get(k)
-            if s and s.sig == _signature(cfg) and (s.alive or s.error):
-                continue  # running, or failed with these settings (retried by test / settings change)
-            if s:
-                await s.stop()
-            s = _servers[k] = Server(k, dict(cfg))
-            todo.append(s.start())
-        if todo:
-            await asyncio.gather(*todo)
+            if _settled(s):
+                continue
+        new = _servers[k] = Server(k, dict(cfg))
+        new.starting = asyncio.create_task(_begin(s, new))
+        wait.append(new.starting)
+    if wait:
+        await asyncio.gather(*(asyncio.shield(w) for w in wait))
+
+
+async def drop(sid: str) -> None:
+    """Stop one server now (switched off, removed, disconnected): its tools are gone before the program has ended."""
+    s = _servers.pop(sid, None)
+    if s:
+        s.started = False
+        _changed()
+        await s.stop()
 
 
 async def restart(sid: str) -> Server | None:
-    async with _start_lock:
-        if s := _servers.pop(sid, None):
-            await s.stop()
+    await drop(sid)
     await ensure(sid)
     return _servers.get(sid)
+
+
+async def check() -> None:
+    """Is what is shown as running still there? A stdio server that ends is noticed by itself; one reached over HTTP is
+    asked (MCP ping). Called when a settings page that shows the servers opens."""
+    async def one(s: Server) -> None:
+        try:
+            await s.request("ping", {}, 8)
+        except MCPError as e:
+            if "SIGN_IN_REQUIRED" in str(e):
+                s.error, s.started = str(e), False
+                _changed()
+        except Exception as e:  # noqa: BLE001
+            if s.started and error_kind(_short(e)) == "network":
+                s._went_down(_short(e))
+    await asyncio.gather(*(one(s) for s in list(_servers.values()) if s.http and not s.sse and s.alive))
 
 
 async def shutdown() -> None:
@@ -607,10 +688,10 @@ def status() -> dict[str, dict]:
     out = {}
     for k, cfg in servers_cfg().items():
         s = _servers.get(k)
-        err = s.error if s else None
+        err = (s.error or (None if s.alive else s.exited) or None) if s else None
         info = (s.cfg.get("_server_info") if s else None) or {}
-        out[k] = {"enabled": cfg.get("enabled", True), "running": bool(s and s.alive), "error": err,
-                  "needs_auth": bool(err and "SIGN_IN_REQUIRED" in err),
+        out[k] = {"enabled": cfg.get("enabled", True), "running": bool(s and s.alive and not s.signed_out), "error": err,
+                  "needs_auth": bool(err and "SIGN_IN_REQUIRED" in err) or bool(s and s.alive and s.signed_out),
                   "error_kind": error_kind(err), "links": list(dict.fromkeys(_LINK.findall(err or "")))[:3],
                   "info": {"title": info.get("title") or info.get("name") or "", "version": str(info.get("version") or ""),
                            "website": info.get("websiteUrl") or "",
@@ -652,57 +733,33 @@ def picked_tools(request: str) -> list[tuple[str, str]]:
 
 
 def hidden_servers() -> set[str]:
-    """Servers the model is not shown: the google-* ones while Google's Workspace MCP refuses this Cloud project
-    ("enrolled in the Google Workspace Developer Preview Program"). They list tools but refuse every call, and a model
-    that saw them kept calling them and told the user to fix scopes; the built-in google tool does that work. Once a
-    check finds them working (the project was accepted), they are shown again - both ways stay integrated."""
-    from . import connections
+    """Listed once, not twice: Playwright MCP serving as THE browser has its tools offered directly (browser_click ...).
+    Every other server that is switched on goes to the model (2026-12-22, the user's rule: nothing is hidden)."""
     from .tools import pw_bridge
-    # Playwright MCP serving as THE browser: its tools are offered directly (browser_click ...), not again via mcp
-    bridged = {pw_bridge._state["server"]} if pw_bridge.active() else set()
-    if not connections.google_mcp_blocked():
-        return bridged
-    return bridged | {k for k, s in _servers.items() if s.cfg.get("managed") == "google"}
+    return {pw_bridge._state["server"]} if pw_bridge.active() else set()
 
 
-def wanted(request: str) -> bool:
-    """The request is about an MCP server: it names one, picks one of its tools or says MCP. Its tools are then
-    listed first and in full (every enabled server is offered on every turn anyway)."""
-    low = (request or "").lower()
-    return bool(picked_tools(request) or named_servers(request) or re.search(r"\bmcp\b", low)
-                or any(len(k) >= 4 and re.search(rf"(?<![\w-]){re.escape(k)}(?![\w-])", low) for k in configured_down()))
+def google_refused() -> str:
+    """Google's servers list their tools but refuse every call while the Cloud project is not in Google's Developer
+    Preview: said next to them, so the model does not take it for a scope or sign-in problem."""
+    from . import connections
+    on = sorted(k for k, s in _servers.items() if s.alive and s.cfg.get("managed") == "google")
+    if not on or not connections.google_mcp_blocked():
+        return ""
+    return (f"\nAt the last check Google refused the calls of {', '.join(on)}: these servers need Google's Workspace "
+            "Developer Preview for this account's project (not a scope or sign-in problem). The built-in google tool "
+            "does the same work with the same sign-in.")
 
 
-def named_servers(request: str) -> list[str]:
-    """Running servers the request names ("GitHub depolarımı listele" -> github; "notion'a yaz" -> notion)."""
-    low = (request or "").lower()
-    hide = hidden_servers()
-    out = [k for k, s in _servers.items() if s.alive and k not in hide and len(k) >= 4
-           and re.search(rf"(?<![\w-]){re.escape(k)}(?![\w-])", low)]
-    # "AI-IQ-300 deposundaki 1 numaralı issue" names no server: nemotron took the local git server and then gh with no
-    # sign-in. Issues, pull requests and the user's repositories live on the connected GitHub account.
-    gh = _servers.get("github")
-    if "github" not in out and gh and gh.alive and SERVER_WORDS["github"].search(low):
-        out.append("github")
-    return out
-
-
-SERVER_WORDS = {"github": re.compile(r"\bissue|pull\s*request|\bpr\b|\bpr'|depo(?:su|lar|m|n|da)|\brepo(?:s|su|lar|m)?\b"
-                                     r"|repositor|\bcommit|\bstar(?:red|lar)", re.I)}
-
-
-def prompt_section(request: str = "") -> str:
+def prompt_section(request: str = "", brief: bool = False) -> str:
+    """The connected servers and their tools. request: only a tool the user picked with the composer's chip
+    (server/tool) is read from it - nothing is chosen by the words of the message. brief: for a model on this
+    computer, one line per server (every tool line costs a CPU reading time); mcp tool="list" shows the rest."""
     picked = picked_tools(request)
     # a server the user picked by name stays visible
     hide = hidden_servers() - {s for s, _ in picked}
     tools = [(k, t) for k, t in available_tools() if k not in hide]
-    # A server the request names comes first, its tools in full: "GitHub depolarımı listele" was answered with a web
-    # search ("no GitHub server connected") while github sat among 280 tools listed by name only.
     user_picked = list(picked)
-    named = [k for k in named_servers(request) if k not in {s for s, _ in picked}]
-    if named:
-        lead = [(k, t) for k, t in tools if k in named][:DETAILED_MAX]
-        picked = picked + [(k, t["name"]) for k, t in lead]
     # the tool the user picked goes first (never cut by the 80-tool limit) with its whole argument list
     first = [(k, t) for k, t in tools if (k, t["name"]) in picked]
     tools = first + [x for x in tools if x not in first]
@@ -722,15 +779,21 @@ def prompt_section(request: str = "") -> str:
                 + ("It is a ready server: connect it with " + "; ".join(ready) + ", then call the tool. " if ready else
                    "Tell the user in one sentence to switch it on or add it in Settings > MCP, then answer what you "
                    "can without it."))
-    # A server the request names or picks that is configured but down (signed out, failed, starting): the model is
-    # told its state in one line, so it asks the user to sign in instead of searching the web or calling it again.
-    low = (request or "").lower()
-    said = [v for k, v in configured_down().items() if k in {s for s, _ in user_picked} or (
-        len(k) >= 4 and re.search(rf"(?<![\w-]){re.escape(k)}(?![\w-])", low))]
-    if said:
+    # A configured server that is down (signed out, failed, starting): its state in one line, so the model asks the
+    # user to sign in instead of searching the web or calling it again.
+    if said := list(configured_down().values())[:6]:
         note += "\nNOT READY: " + " ".join(said)
+    note += google_refused()
     if not tools:
         return ("# MCP tools" + note) if note else ""
+    if brief:
+        rows: dict[str, list[str]] = {}
+        for k, t in tools:
+            rows.setdefault(k, []).append(t["name"])
+        return ("# MCP servers the user connected\nCall their tools with the mcp tool (server, tool, arguments); mcp "
+                "with tool=\"list\" shows a server's tools and arguments."
+                + (" The user picked " + ", ".join(f"{k}/{n}" for k, n in user_picked) + ": call it." if first else "")
+                + note + "\n" + "\n".join(f"- {k}: {', '.join(v[:12])}{' ...' if len(v) > 12 else ''}" for k, v in rows.items()))
     # Every connected server is visible: the picked tools and a fair share of each server's tools in full (round
     # robin), every other tool by name under its server. A flat first-80 cut hid whole servers (github alone has 80+
     # tools) and the model never knew they were there.
@@ -759,11 +822,6 @@ def prompt_section(request: str = "") -> str:
             "scripts when they fit the task. mcp with tool=\"list\" returns a server's tools with all their arguments."
             + (" The user picked " + ", ".join(f"{k}/{t['name']}" for k, t in first if (k, t["name"]) in user_picked)
                + ": call it." if any((k, t["name"]) in user_picked for k, t in first) else "")
-            + (" The request is about " + ", ".join(named) + ": that is the user's own connected account - use its "
-               "tools with mcp (server=" + named[0] + "), never a web search for it." if named else "")
-            + (" playwright is a second browser (its own window, Playwright's accessibility snapshot and refs): use it "
-               "when a browser_* tool keeps failing on a page, or when the user asks for Playwright MCP."
-               if any(s == "playwright" for s in by_srv) or any(k == "playwright" for k, _ in first) else "")
             + " Each tool's description says what it does: decide from it which server and tool fit the task; where a "
             "built-in tool does the same job, either is fine."
             + note + ("\n" + guide if (guide := server_guide(k for k, _ in tools)) else "")
@@ -777,12 +835,14 @@ _NATIVE_NAME = re.compile(r"[A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*__[A-Za-z0-9_-]+")
 
 
 def native_specs(request: str = "") -> list[dict]:
-    """25g (2026-12-10): for native-calling models, the tools of the MCP servers this request is about (a picked
-    server/tool, a server it names) as their OWN functions - `server__tool` with the server's own argument schema -
-    so the model no longer guesses argument names inside the generic mcp tool. Called back through tooling.mcp_route.
-    Every other enabled server stays reachable with the mcp tool and is listed in the prompt (MCP stays dynamic)."""
+    """25g (2026-12-10): for native-calling models, MCP tools as their OWN functions - `server__tool` with the
+    server's own argument schema - so the model no longer guesses argument names inside the generic mcp tool: all of
+    them while they fit in NATIVE_MAX, else those of the server the user picked a tool of. Called back through
+    tooling.mcp_route. Every other one stays reachable with the mcp tool and is listed in the prompt."""
     picked = picked_tools(request)
-    named = set(named_servers(request)) | {s for s, _ in picked}
+    named = {s for s, _ in picked}
+    if len(available_tools()) <= NATIVE_MAX:
+        named |= {k for k, _ in available_tools()}
     hide = hidden_servers() - {s for s, _ in picked}
     first, rest = [], []
     for k, t in available_tools():
@@ -840,18 +900,27 @@ async def call(server: str, tool: str, arguments: dict) -> tuple[bool, str]:
         raise MCPError(f"MCP server '{server}' is not running" + ("" if server in servers_cfg() else
                                                                   " (not configured in Settings > MCP)"))
     try:
-        return await s.call(tool, arguments)
+        ok, text = await s.call(tool, arguments)
+        if s.signed_out:  # the user may have signed in meanwhile
+            from . import connections
+            await connections.microsoft_check()
+        return ok, text
     except MCPError as e:
         if "SIGN_IN_REQUIRED" in str(e):
             # the token expired and could not be refreshed: the row in Settings shows Sign in again, the model is told
             # to ask for it instead of retrying the call
             s.error, s.started = str(e), False
+            _changed()
             raise MCPError(friendly_error(server, str(e))) from e
         if s.cfg.get("transport", "stdio") == "stdio" and not s.alive:  # crashed: one restart, one retry
             s2 = await restart(server)
             if s2 and s2.alive:
                 return await s2.call(tool, arguments)
         raise e
+    except Exception as e:  # noqa: BLE001 - the address does not answer: shown so in Settings, the next use tries again
+        if s.started and error_kind(_short(e)) == "network":
+            s._went_down(_short(e))
+        raise
 
 
 # ---------------------------------------------------------------------- OAuth sign-in (HTTP servers)

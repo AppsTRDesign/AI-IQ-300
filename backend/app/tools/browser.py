@@ -492,7 +492,11 @@ class BrowserAgent:
                     except OSError:
                         pass
             self._size_at = (time.monotonic(), size)
+        cfg = load_settings().get("browser") or {}
+        opened = getattr(self, "opened_with", None)
         return {"running": self.running(), "headless": self.headless, "channel": self.channel,
+                # the open window still has the settings it was opened with (a change counts at the next opening)
+                "stale": bool(self.running() and opened and opened != (bool(cfg.get("visible", True)), str(cfg.get("channel") or ""))),
                 "tabs": [{"id": self.ids.get(p), "url": p.url, "active": p is self.active} for p in self.pages],
                 "profile": PROFILE_DIR.exists(), "profile_bytes": size}
 
@@ -519,6 +523,7 @@ class BrowserAgent:
         cfg = load_settings().get("browser") or {}
         no_display = sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
         self.channel = str(cfg.get("channel") or "")
+        self.opened_with = (bool(cfg.get("visible", True)), self.channel)
         # "fast": the quick reader - always hidden, no images/media/fonts loaded (pages open and read much faster).
         # force_visible: a CAPTCHA/sign-in was handed to the user, who needs a real window (and images) to do it.
         force = getattr(self, "force_visible", False) and not no_display

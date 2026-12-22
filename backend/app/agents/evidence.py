@@ -268,6 +268,9 @@ class Evidence:
 
     def record(self, command: str, ok: bool, output: str, changes: int, cwd: str | None = None,
                proofs=None) -> Check | None:
+        # unittest reports on stderr: "[stderr] Ran 37 tests" was not read as a report, and 37 passing tests came back as
+        # "NOT a passing test run" - the model ran them three more times and wrote its own runner (EVREN, 2026-12-22)
+        output = re.sub(r"^\[stderr\] ", "", output or "", flags=re.M)
         scoped = _syntax_scope(command, cwd)
         proofs = [p for p in proofs or [] if not p.get("unchanged_only")]  # see task_proof.finish
         if proofs:

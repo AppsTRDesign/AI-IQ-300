@@ -276,8 +276,22 @@ def _mobile_summary(fields=None) -> dict | str:
         return ("not set up yet: mobile_env action=setup installs JDK, Android SDK, Gradle, an emulator and Maestro "
                 "into the app's data folder (no admin rights)")
     inv = mobile.sdk_inventory(root, sdk) if root and root.is_dir() and sdk - {"android_sdk"} else {}
+    # only the Android levels the user left on (Settings > Modules): their platforms, build tools, images, Gradle
+    levels = mobile.enabled_levels(root) if root and root.is_dir() else []
+    allowed = set(levels)
+    for key in ("platforms", "build_tools", "system_images"):
+        if isinstance(inv.get(key), list):
+            inv[key] = [x for x in inv[key] if mobile._level_of(x.split(";")[1] if ";" in x else x) in allowed]
+    if root and root.is_dir() and mobile.installed_levels(root) and not levels:
+        return {"android": "every Android level is switched off by the user (Settings > Modules); ask them to switch "
+                           "one on before building an Android app"}
+    if "gradle" in wanted and len(levels) > 1:
+        gradle = {a: str(mobile.cached_gradle(mobile.level_gradle(a)) or "") or None for a in levels}
     jh = mobile.java_home() if "jdk" in wanted else None
     result = {}
+    if levels and fields is None:
+        result["android_levels"] = {a: {k: mobile.COMPAT.get(a, {}).get(k) for k in ("agp", "kotlin", "gradle", "jdk")}
+                                    for a in levels}
     if "android_sdk" in wanted:
         result["android_sdk"] = str(root) if root.is_dir() else None
     for key in ("platforms", "build_tools", "emulator", "system_images"):
@@ -292,9 +306,10 @@ def _mobile_summary(fields=None) -> dict | str:
     if "maestro" in wanted:
         result["maestro"] = (Path.home() / ".maestro" / "bin").is_dir()
     if "kotlin" in wanted:
-        result["kotlin"] = (f"through Gradle: the Kotlin Gradle plugin (verified set: AGP {mobile.COMPAT['36']['agp']}, Kotlin "
-                            f"{mobile.COMPAT['36']['kotlin']}, Gradle {mobile.COMPAT['36']['gradle']}); a standalone kotlinc is not "
-                            "needed for an Android app")
+        lv = mobile.primary_level(root) if root and root.is_dir() else mobile.API
+        c = mobile.COMPAT.get(lv or mobile.API, mobile.COMPAT[mobile.API])
+        result["kotlin"] = (f"through Gradle: the Kotlin Gradle plugin (set for Android {lv}: AGP {c['agp']}, Kotlin "
+                            f"{c['kotlin']}, Gradle {c['gradle']}); a standalone kotlinc is not needed for an Android app")
     if fields is None:
         result["note"] = ("These live in the app's data folder, not on the system PATH: the run tool adds them (gradle, adb, "
                           "emulator, sdkmanager, avdmanager, maestro work in run commands; ANDROID_HOME and JAVA_HOME are set). "
@@ -390,7 +405,7 @@ def environment(work_root=None, mobile: bool = True, query: str = "", fields=Non
             off = set(cfg.get("disabled") or [])
             apis = [n for n, _ in web.api_engines("x")]
             env["web_search"] = {
-                "api_engines_with_keys": apis or "none (add keys in Settings > Web research)",
+                "api_engines_with_keys": apis or "none (add keys in Settings > Web and media)",
                 "free_engines": [e for e in ["duckduckgo", "bing", "wikipedia", "wikidata",
                                              *(f"ddgs-{b}" for b in web.DDGS_BACKENDS)] if e not in off],
                 "browser_fallback": "browser-duckduckgo / browser-bing / browser-brave when plain requests are blocked",
@@ -716,7 +731,8 @@ def selected_report(name, args, part, work_root, query):
         data = _mobile_summary(wanted)
         if compact and "kotlin" in data:
             from . import mobile
-            data["kotlin"] = mobile.COMPAT["36"]["kotlin"]
+            lv = mobile.primary_level() or mobile.API
+            data["kotlin"] = mobile.COMPAT.get(lv, mobile.COMPAT[mobile.API])["kotlin"]
         section = "mobile"
     else:
         part = part.lower()

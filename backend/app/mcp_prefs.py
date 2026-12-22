@@ -37,6 +37,7 @@ def text(access: str = "", folder: Path | None = None) -> str:
     from . import external_agents, mcp_client
     from .llm import router
     from .tools import services, web
+    from .voice import cloud
     s = load_settings()
     get = lambda k: s.get(k) or {}  # noqa: E731
     out = [f"Language: {_language()}. Write to the user, and name files, documents and cards, in it unless they use another one.",
@@ -45,6 +46,8 @@ def text(access: str = "", folder: Path | None = None) -> str:
         out.append(f"Access of this connection: {ACCESS.get(access, access)}")
     if folder:
         out.append(f"Working folder: {folder}")
+        from . import places
+        out.append("Commands (run, start) work on: " + places.line(places.of("s:mcp-server")))
     if r := rules():
         out.append(f"The user's standing rules (they apply to every task):\n{r[:RULES_MAX]}")
     out.append("\nModels")
@@ -67,12 +70,13 @@ def text(access: str = "", folder: Path | None = None) -> str:
                + (f"; switched off: {', '.join(off)}" if off else ""))
     for kind, name in (("image", "images"), ("video", "AI video"), ("stock", "photos"), ("voice", "cloud voices")):
         try:
-            on = services.usable(kind)
+            on = sorted(cloud.active()) if kind == "voice" else services.usable(kind)
         except KeyError:
             continue
-        out.append(f"- {name}: " + (", ".join(on) if on else "the free ones"))
+        out.append(f"- {name}: " + (", ".join(on) if on else "none switched on" if kind == "voice" else "the free ones"))
     voice = get("voice")
-    if d := voice.get("defaults"):
+    from .voice.render import usable
+    if d := {k: v for k, v in (voice.get("defaults") or {}).items() if v and usable(v)}:  # not a removed or switched-off one
         out.append("- voices for speech: " + ", ".join(f"{k} = {v}" for k, v in d.items())
                    + (f", speed {voice['rate']}" if voice.get("rate") not in (None, 1, 1.0) else ""))
     on = [k for k, v in mcp_client.status().items() if v.get("enabled")]

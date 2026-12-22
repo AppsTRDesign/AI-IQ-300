@@ -173,8 +173,8 @@ def test_the_project_tree_in_the_prompt_is_rebuilt_when_the_task_adds_files():
     src = open(orchestrator.__file__, encoding="utf-8").read()
     # Cloud models get the rebuilt tree; a local model keeps the task-start tree (its prompt-prefix cache) and sees
     # new files in the working-memory block at the tail of each request instead.
-    assert "else len(set(ctx.files_changed))" in src and "topics, lean, tree_v)" in src
-    assert "tree_v = 0 if not chat_only" in src  # H1: frozen for every model while it works on a task
+    assert "lean, tree_v)" in src
+    assert "tree_v = 0\n" in src  # H1: frozen for every model while it works on a task
 
 
 def test_a_local_task_trims_only_past_three_quarters_of_its_window():

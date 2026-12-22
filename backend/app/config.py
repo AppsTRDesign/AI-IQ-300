@@ -36,6 +36,12 @@ except OSError:
 SECRETS_FILE = DATA_DIR / "secrets.json"
 
 # Provider catalog: kind selects the adapter; everything else is user-editable.
+# Sections whose defaults live beside the code that uses them, not here:
+#   voice_cloud, voice.cloud_on / mood / moods: voice/cloud.py, voice/render.py, voice/emotion.py
+#   llamacpp: llm/llamacpp.py (DEFAULTS; internal: the app picks the values itself, Settings does not show them)
+#   colibri: llm/colibri.py - remote: remote.py - duet: duet.py - mcp_server: mcp_server.py
+#   notify: notifier.py, notify_api.py - automation: keepawake.py - app: background.py
+#   limits.command_disk_gb: process_manager.py - places: places.py - module_updates: updates.py - callback_base: main.py
 DEFAULT_SETTINGS: dict[str, Any] = {
     "language": "tr",
     "permission_mode": "auto",  # ask | auto | full
@@ -50,7 +56,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # provider_retries: retries of a stalled/busy request before the task stops (the work done so far is kept).
     "agent": {"max_iterations": 60, "max_debug_attempts": 3, "command_timeout": 300, "server_ttl_minutes": 0,
               "stream_timeout": 300, "first_token_timeout": 300, "local_stream_timeout": 0, "provider_retries": 5,
-              # Silence watchdogs of a cloud stream (seconds; Settings > Agent > model connection):
+              # Silence watchdogs of a cloud stream (seconds; Settings > Agent and security > model connection):
               # silent_tool_limit: silence after visible output while no tool call is open, then the turn is redone
               # with the streamed text protocol; midcall_stall: a tool call (a file) that stopped mid-way is salvaged
               # and continued; probe_after / probe_first: a silent stream's connection is checked (after / before
@@ -74,18 +80,22 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # RAM / VRAM guard for local models (llm/memguard.py). Under pressure the app frees its own caches, unloads
     # unused models and makes the window of the model in use smaller - the model itself stays loaded. Only with
     # emergency_unload does it unload the model in use as the very last step (the task keeps its checkpoint).
-    # low / critical: free memory in percent of the total (kept inside absolute bounds, see memguard.limits).
+    # low: free memory in percent of the total (kept inside absolute bounds, see memguard.limits).
     # reserve_gb: memory left to the system before a model is loaded (0 = automatic, a tenth of the RAM, 1.5-4 GB).
     # load_check: "block" (a model whose weights do not fit is not loaded) or "warn" (it is loaded with a warning and
     # a small window - the user's choice, for tests on a machine just short of memory).
-    "local_guard": {"enabled": True, "spare_core": False, "emergency_unload": False, "low": 12, "critical": 6, "reserve_gb": 0,
+    "local_guard": {"enabled": True, "spare_core": False, "emergency_unload": False, "low": 12, "reserve_gb": 0,
                     "load_check": "block"},
-    # H2: the recommended local profile (Settings > Providers > Ollama, one button): keep-alive of local requests and
-    # a window pinned per model at its first use (a changed num_ctx reloads the model).
-    "local_profile": {"applied": False, "keep_alive": "10m", "fixed_ctx": False},
+    # One pool of local model files for Ollama, LM Studio, llama.cpp and Colibri (llm/localpool.py); folders: more places
+    # with .gguf files the user names.
+    "model_pool": {"enabled": True, "folders": []},
+    # H2: the recommended local profile (Settings > Providers > Ollama, one button): a window pinned per model at its first use (a changed num_ctx reloads the model).
+    "local_profile": {"applied": False, "fixed_ctx": False},
     # Browser agent (browser_* tools): a real, visible Chromium window with its own lasting profile, so sign-ins
     # the user makes in it stay for later tasks. channel: "" (bundled Chromium), "chrome" or "msedge".
     "browser": {"visible": True, "channel": "", "dismiss_popups": True, "engine": "auto"},
+    # command_disk_gb: a command that writes more than this to the disk is stopped (process_manager.disk_limits)
+    "limits": {"command_disk_gb": 20},
     "allowed_origins": ["http://127.0.0.1:8300", "http://localhost:8300", "http://localhost:5173", "http://127.0.0.1:5173"],
     # soft_request_tokens: the normal size target of one cloud request (it grows a quarter at a time when trimming
     # and summaries cannot get under it); max_request_tokens: the hard limit one request never passes (0 = only the
@@ -234,6 +244,17 @@ def atomic_write(path: Path, text: str) -> None:
     _FILES.pop(str(path), None)
 
 
+ON_CHANGE: list = []  # called after settings or keys changed, whoever changed them (main.py tells every window)
+
+
+def _changed() -> None:
+    for tell in ON_CHANGE:
+        try:
+            tell()
+        except Exception:  # noqa: BLE001 - telling a window never undoes a save
+            pass
+
+
 def save_settings(patch: dict[str, Any]) -> dict[str, Any]:
     with _lock:
         current = _read(SETTINGS_FILE)
@@ -241,8 +262,11 @@ def save_settings(patch: dict[str, Any]) -> dict[str, Any]:
             old = (current.get("multi_model") or {}).get("agents") or {}
             if old:
                 patch = {**patch, "multi_model": {**patch["multi_model"], "agents": {r: None for r in old}}}
-        merged = _merge(_merge(DEFAULT_SETTINGS, current), patch)
+        before = _merge(DEFAULT_SETTINGS, current)
+        merged = _merge(before, patch)
         atomic_write(SETTINGS_FILE, json.dumps(merged, indent=2, ensure_ascii=False))
+        if merged != before:
+            _changed()
         return _clean(merged)
 
 
@@ -303,6 +327,7 @@ def set_secret(name: str, value: str | None) -> None:
         else:
             data.pop(name, None)
         _write_secrets(data)
+    _changed()
 
 
 _HF_SET: str | None = None  # the HF_TOKEN this process set from the saved key (not one the user exported)

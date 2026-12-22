@@ -315,7 +315,7 @@ def test_f17b_qwen4_thinking_off_uses_its_effort_key(monkeypatch):
 def test_f28_evren_thinking_off_is_the_documented_field(monkeypatch):
     body, _ = _body(monkeypatch, "https://evren.ssyz.org.tr/v1", "deepseek-v4.1-flash", opts={"no_think": True},
                     name="evren")
-    assert body["thinking"] is False and body["chat_template_kwargs"] == {"thinking": False}
+    assert body["thinking"] is False and body["chat_template_kwargs"] == {"thinking": False, "enable_thinking": False}
 
 
 def test_f23_deepseek_think_tags_escaped_and_answer_limit(monkeypatch):
@@ -379,7 +379,7 @@ def test_family_table_2026_12():
     assert f.family("x:moonshotai/kimi-k3")[0] == "kimi-k3" and f.family("x:minimax/minimax-m3")[0] == "minimax-m3"
     assert f.sampling("qwen4-35b-a3b", thinking=False)["presence_penalty"] == 1.5
     r = f.resolve("auto", routed="qwen4-35b-a3b")
-    assert r["family"] == "qwen4" and r["think_effort"]["off"] == "off" and r["reasoning_back"] == "field"
+    assert r["family"] == "qwen4" and r["off"] == {"reasoning_effort": "off"} and r["reasoning_back"] == "field"
     assert f.resolve("unknown-x")["family"] == "" and f.frontier("openai:gpt-6")
 
 
@@ -402,7 +402,7 @@ DIALECTS = {
 def test_25a_every_family_dialect_parses_to_the_same_call():
     from app.llm import families
     used = {p.get("dialect") for _, _, p in families.FAMILIES if p.get("dialect")}
-    for d in used - {"mistral", "llama", "pythonic"}:  # JSON-list / python-call dialects have their own tests
+    for d in used - {"mistral", "llama", "pythonic", "own"}:  # JSON-list / python-call dialects have their own tests
         assert d in DIALECTS, f"no fixture for dialect {d}"
     for d, raw in DIALECTS.items():
         c = parse_tool(raw, NAMES)
@@ -500,12 +500,11 @@ def test_25g_mcp_tools_of_the_named_server_are_native_functions(monkeypatch):
              ("notion", {"name": "search", "inputSchema": {}})]
     monkeypatch.setattr(mcp_client, "available_tools", lambda: tools)
     monkeypatch.setattr(mcp_client, "hidden_servers", lambda: set())
-    monkeypatch.setattr(mcp_client, "named_servers", lambda r: ["github"] if "github" in r.lower() else [])
     monkeypatch.setattr(mcp_client, "servers_cfg", lambda: {"github": {}, "notion": {}})
     specs = mcp_client.native_specs("GitHub depolarımı listele")
-    assert [s["name"] for s in specs] == ["github__search_repositories"]  # named server only, valid names only
+    assert [s["name"] for s in specs] == ["github__search_repositories", "notion__search"]  # all (few tools), valid names only
     assert specs[0]["parameters"]["required"] == ["query"] and specs[0]["description"].startswith("[MCP github]")
-    assert mcp_client.native_specs("merhaba") == []  # nothing named: the generic mcp tool, as before
+    assert mcp_client.native_specs("merhaba") == specs  # the words of the request change nothing
     name, args, _ = mcp_route("github__search_repositories", {"query": "ai iq"}, "")
     assert name == "mcp" and args["server"] == "github" and json.loads(args["arguments"]) == {"query": "ai iq"}
 
@@ -647,12 +646,10 @@ def test_25h_family_matrix_on_a_template_server(monkeypatch):
         off, _ = _body(monkeypatch, "https://integrate.api.nvidia.com/v1", model, opts={"no_think": True})
         if prof["think_line"]:
             assert off["messages"][0]["content"].startswith("detailed thinking off"), fam_name
+        elif prof["no_reasoning"]:  # its own switch, or the lowest level of a model that always reasons
+            assert off["chat_template_kwargs"] == prof["no_reasoning"], fam_name
         elif prof["always_thinks"]:
-            assert "chat_template_kwargs" not in off, fam_name  # no switch to send
-        elif prof["think_effort"] and prof["think_effort"].get("off"):
-            assert off["chat_template_kwargs"] == {prof["think_effort"]["key"]: prof["think_effort"]["off"]}, fam_name
-        elif prof["think_key"]:
-            assert off["chat_template_kwargs"] == {prof["think_key"]: False}, fam_name
+            assert "chat_template_kwargs" not in off, fam_name  # nothing to send
 
 
 def test_25h_switch_mid_task_native_history_reads_back_on_the_text_path():

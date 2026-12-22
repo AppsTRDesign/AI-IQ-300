@@ -69,6 +69,28 @@ def _prune(base: Path, keep_name: str) -> None:
         pass
 
 
+def _first_seen(base: Path, rel: str, existed: bool) -> None:
+    """Whether each file was already there when this chat first touched it. Kept for the whole chat, unlike the runs."""
+    seen = _seen(base)
+    if rel not in seen:
+        seen[rel] = existed
+        safe_io.atomic_write_text(base / "first_seen.json", json.dumps(seen, ensure_ascii=False))
+
+
+def _seen(base: Path) -> dict:
+    try:
+        d = json.loads((base / "first_seen.json").read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def made_here(ctx, target: Path) -> bool:
+    """True for a file this chat created itself, in this task or an earlier one."""
+    sdir, rel = getattr(ctx, "session_dir", None), _rel(ctx, target)
+    return bool(sdir and rel) and _seen(Path(sdir)).get(rel) is False
+
+
 def before(ctx, target: Path) -> None:
     """Keep the file's state before this task's first change to it. Never raises."""
     try:
@@ -83,6 +105,7 @@ def before(ctx, target: Path) -> None:
             d.mkdir(parents=True, exist_ok=True)
             _prune(d.parent, run)
         t = Path(target)
+        _first_seen(Path(sdir), rel, t.is_file())
         if t.is_file():
             size = t.stat().st_size
             if size > MAX_BYTES:

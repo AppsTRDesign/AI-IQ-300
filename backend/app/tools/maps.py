@@ -305,7 +305,9 @@ async def find_places(query: str, near: str = "", radius: int = 1500, limit: int
             if results:
                 used = name
                 break
-        if not results and not center and not order:
+        if not order and off:
+            notes.append("The place services are switched off (Settings > Web and media > Map services): the user can switch one on.")
+        elif not results and not center and not order:
             notes.append("Give a place (district, address or 'lat,lon') with near=..., or set a Google/Yandex Places key.")
     if center:
         for r in results:

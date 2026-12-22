@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from app.agents import prompting
 from app.agents import task_environment as env
 from app.tools import mobile
-from app.tools.registry import TOOLS, ToolContext, ToolResult
+from app.tools.registry import TOOLS, ToolContext
 
 
 def test_android_context_before_first_request(tmp_path, monkeypatch):
@@ -26,7 +26,7 @@ def test_android_context_before_first_request(tmp_path, monkeypatch):
 
     monkeypatch.setattr(mobile, "_run", fake_run)
     ctx = ToolContext("a", root, "full", asyncio.Event())
-    selection = env.scope(root, "Android hesap makinesi yap, APK derle")
+    selection = env.scope(root)
     offered = {"run", "mobile_env"}
     note = asyncio.run(env.brief(ctx, selection, offered))
     assert note == asyncio.run(env.brief(ctx, selection, offered))
@@ -42,31 +42,15 @@ def test_android_context_before_first_request(tmp_path, monkeypatch):
 
 def test_no_sdk_probe_for_prose_or_restricted_tools(tmp_path, monkeypatch):
     ctx = ToolContext("a", tmp_path, "full", asyncio.Event())
-    (tmp_path / "settings.gradle").touch()
 
     async def never(*args, **kwargs):
         raise AssertionError("Unexpected inventory call")
 
     for name in ("software_info", "mobile_env"):
         monkeypatch.setattr(TOOLS[name], "fn", never)
-    for text in ("Kısa bir masal yaz", "Android hakkında bir makale yaz", "Write a poem about Python",
-                 "Android konusunda kısa bir yazı yaz"):
-        assert not asyncio.run(env.brief(ctx, env.scope(tmp_path, text), set(TOOLS)))
-    assert not asyncio.run(env.brief(ctx, env.scope(tmp_path, "APK derle"), {"read_file"}))
-
-
-def test_program_selection_and_compact(tmp_path, monkeypatch):
-    ctx = ToolContext("a", tmp_path, "full", asyncio.Event())
-    received = []
-
-    async def info(ctx, args, body):
-        received.append(args)
-        return ToolResult(True, "python: 3.12")
-
-    monkeypatch.setattr(TOOLS["software_info"], "fn", info)
-    note = asyncio.run(env.brief(ctx, env.scope(tmp_path, "Python scripti çalıştır"), {"run", "software_info"}))
-    assert received == [{"fields": ["python"], "compact": True}]
-    assert "3.12" in note and "mobile_env" not in note
+    assert not asyncio.run(env.brief(ctx, env.scope(tmp_path), set(TOOLS)))  # no Android project in the folder
+    (tmp_path / "settings.gradle").touch()
+    assert not asyncio.run(env.brief(ctx, env.scope(tmp_path), {"read_file"}))
 
 
 def test_unmodified_mobile_status(tmp_path, monkeypatch):
@@ -93,5 +77,4 @@ def test_no_guess_between_android_projects(tmp_path):
         project = tmp_path / name
         project.mkdir()
         (project / "settings.gradle").touch()
-    assert env.scope(tmp_path, "APK derle")[2] == ""
-    assert env.scope(tmp_path, "two projesini derle")[2] == "two"
+    assert env.scope(tmp_path) == (True, "")

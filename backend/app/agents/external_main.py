@@ -160,7 +160,7 @@ def _env_line() -> str:
               "pages, slides and sheets, so no extra check script is needed.")
 
 
-def _system(lang: str, root: Path, agent: str, mode: str = "") -> str:
+def _system(lang: str, root: Path, agent: str, mode: str = "", place: dict | None = None) -> str:
     # Antigravity in print mode cannot ask for a permission: outside Full access its own command tool is refused
     # ("auto-denied", the turn then ended with an empty answer, 2026-12-15). The app's run tool asks through the app.
     agy_run = (" Your own command tool cannot ask for permission here and is refused: run every shell command with "
@@ -173,7 +173,14 @@ def _system(lang: str, root: Path, agent: str, mode: str = "") -> str:
             "images, web research, maps, speech, the user's MCP services (mcp), memory (remember / recall), the chat's "
             "task list (todo, for work of several steps), skills (use_skill), servers in the Processes panel (start / "
             "process), the model pool and teams, other coding agents (external_agent). Call them only when the task "
-            "needs them; the user sees each call." + _env_line() + agy_run + CLI_RULES)
+            "needs them; the user sees each call." + (_place_line(place, root) if place else _env_line() + agy_run) + CLI_RULES)
+
+
+def _place_line(place: dict, root: Path) -> str:
+    from .. import places
+    return (f"\n\n{places.section(place, root)}\nYour own command tool would run on the user's Windows computer, the wrong place: run "
+            f"EVERY command, script, test and server with the '{agent_bridge.SERVER}' MCP server's run and start tools. Your own file "
+            "tools (read, edit, search) are right for files. Do not read or list the app's own folders or other projects.\n\n")
 
 
 # The app's own rules for documents, sources and files, short and fixed (2026-12-15): a report made by Claude Code had
@@ -196,13 +203,13 @@ CLI_RULES = (
 
 
 LIMIT_REPLY = re.compile(r"(you'?ve |you have )?(hit|reached) your (\d+-hour |weekly |daily |usage )?limit|out of usage "
-                         r"credits|usage limit (reached|exceeded)|quota (exceeded|exhausted)", re.I)
+                         r"credits|usage limit (reached|exceeded)|quota (exceeded|exhausted)|requires usage credits", re.I)
 
 FACTORY_CLI_NOTE = (
     "\n[For you here: the eight stages above are the app's to-do list, shown to the user as the factory card. Move "
     f"through them only with the '{agent_bridge.SERVER}' MCP server's todo tool (advance=true when a stage's "
     "deliverable exists, in the same reply as the next stage's first call). Do not keep a separate plan or to-do list "
-    "of your own and do not retype the list. wsl_env, team, browser_check and start are tools of the same server.]")
+    "of your own and do not retype the list. The app tools named above are tools of the same server.]")
 
 
 def _context(session: dict, project: dict | None, root: Path, user_text: str, first: bool,
@@ -222,20 +229,18 @@ def _context(session: dict, project: dict | None, root: Path, user_text: str, fi
     if _role and _role in agents:
         parts.append(f"[Agent role @{_role}: {agents[_role]['title']}]\n{agents[_role]['prompt']}")
     # The user's connected MCP servers, reached through the app's mcp tool (one process per server, the app's own
-    # approvals): the whole list in a new session, later only when the message is about a server or picks a tool
-    # (#server/tool), as the app's own models get it per request.
+    # approvals): in a new session, and again only when the list changed or the user picked a tool (#server/tool).
     try:
         from .. import mcp_client
-        if (first or mcp_client.wanted(user_text)) and (sec := mcp_client.prompt_section(user_text)):
-            parts.append(f"[{sec.strip()}]\n(Call them with the '{agent_bridge.SERVER}' MCP server's mcp tool.)")
+        servers = mcp_client.prompt_section(user_text)
     except Exception:  # noqa: BLE001 - the list is a help, never a failure
-        pass
+        servers = ""
     # The rules and memory notes go into a new session, and again only when they changed since they were last sent
     # (a note saved in Environment > Memory, an edited AIIQ.md): the program's session keeps what it got before.
     rules = (load_settings().get("rules") or "").strip()
     folder = (workspace.read_rules(project) if project else workspace.read_folder_rules(root)).strip()
     try:
-        mem = _memory.prompt_block(project["id"] if project else None, False, None if project else session["id"])
+        mem = _memory.prompt_block(project["id"] if project else None, False, session["id"])
     except Exception:  # noqa: BLE001 - memory is a help, never a failure
         mem = ""
     from . import ledger
@@ -257,11 +262,14 @@ def _context(session: dict, project: dict | None, root: Path, user_text: str, fi
         code_map = project_map(root, 6000)
     except Exception:  # noqa: BLE001 - a help, never a failure
         code_map = ""
-    sigs = {"map_sig": hashlib.sha1(code_map.encode("utf-8", "replace")).hexdigest()[:12],
+    sigs = {"mcp_sig": hashlib.sha1(servers.encode("utf-8", "replace")).hexdigest()[:12],
+            "map_sig": hashlib.sha1(code_map.encode("utf-8", "replace")).hexdigest()[:12],
             "rules_sig": hashlib.sha1((rules + "\0" + folder).encode("utf-8", "replace")).hexdigest()[:12],
             "mem_sig": hashlib.sha1((mem or "").encode("utf-8", "replace")).hexdigest()[:12],
             "team_sig": hashlib.sha1(team.encode("utf-8", "replace")).hexdigest()[:12]}
     old = state or {}
+    if (first or old.get("mcp_sig") != sigs["mcp_sig"]) and servers:
+        parts.append(f"[{servers.strip()}]\n(Call them with the '{agent_bridge.SERVER}' MCP server's mcp tool.)")
     if (first or old.get("team_sig") != sigs["team_sig"]) and team:
         parts.append(f"[{team}]" if first else f"[Updated - {team}]")
     if (first or old.get("rules_sig") != sigs["rules_sig"]) and (rules or folder):
@@ -272,7 +280,12 @@ def _context(session: dict, project: dict | None, root: Path, user_text: str, fi
         parts.append(("[Code map of the project: definitions per file with parameters, page ids, and what each file uses "
                       "- read from the files as they are now]\n" if first else "[Code map, updated]\n") + code_map)
     if (first or old.get("mem_sig") != sigs["mem_sig"]) and mem:
-        parts.append(mem[:6000] if first else "[Memory notes, updated]\n" + mem[:6000])
+        # only what is new: a finished task adds a line, and the whole memory went to the program again each time
+        from .context_delta import memory_news
+        news = mem if first or not old.get("mem_text") else memory_news(set(old["mem_text"].splitlines()), mem)
+        if news:
+            parts.append(news)
+    sigs["mem_text"] = mem
     if state is not None:
         state.update(sigs)
     if first:
@@ -718,8 +731,8 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
     factory_note = ""
     if opts.get("factory_mode"):
         from . import factory
-        run.factory = True
-        run.todos = factory.todos(lambda k, fb: ui_text(lang, k, fb))
+        run.factory = factory.kind_of(opts)
+        run.todos = factory.todos(lambda k, fb: ui_text(lang, k, fb), run.factory)
         carried = [dict(t) for t in opts.get("carry_todos") or [] if isinstance(t, dict) and t.get("stage")]
         if len(carried) == len(run.todos):  # a continuation after a plan limit: the stages keep their states
             for t in carried:
@@ -728,12 +741,14 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             if nxt := next((t for t in carried if t.get("status") != "completed"), None):
                 nxt["status"] = "in_progress"
             run.todos = carried
-        _emit(run, "todos", todos=run.todos, factory=True)
-        factory_note = factory.NOTE + FACTORY_CLI_NOTE
+        _emit(run, "todos", todos=run.todos, factory=run.factory)
+        factory_note = factory.note(run.factory, team=True) + FACTORY_CLI_NOTE
     # The same end of a task as the app's own models (2026-12-15): files and pictures made in the task show as cards
     # under the answer, the change review card, the ledger, the trace and memory events. Without these the CLI agents'
     # documents were only a link in the text and the chat's ledger / memory stayed empty.
     # a compression started after the previous turn finishes first (both change the program's session)
+    from . import memory_keeper
+    await memory_keeper.settled((ctx.project or {}).get("id"), session["id"])
     if (bg := BG_COMPRESS.pop(session["id"], None)) and not bg.done():
         try:
             await asyncio.wait_for(asyncio.shield(bg), 600)
@@ -748,6 +763,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
     except Exception:  # noqa: BLE001 - the cards are a help, never a failure
         pass
     try:
+        external_agents.need_on(agent)
         if not external_agents.find(agent):
             raise RuntimeError(ui_text(lang, "ai_ext_main_missing", "{name} was not found on this computer.",
                                        name=external_agents.NAMES[agent]))
@@ -777,10 +793,12 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                          "(fix these first, then do the request):\n" + left + "\n\n" + user_text)
             prompt = user_text
         from . import task_environment
-        selection = await asyncio.to_thread(task_environment.scope, root, user_text)
+        selection = await asyncio.to_thread(task_environment.scope, root)
         if note := await task_environment.brief(ctx, selection, bridge.names):
             prompt = f"{note}\nWorking directory: {root}\n\n{prompt}"
         sigs: dict = dict(state) if resume else {}
+        from .. import places
+        place = places.of_chat(ctx.project, session["id"], root)
         if extra := _context(session, ctx.project, root, user_text, not resume, sigs, model_id):
             prompt = f"{extra}\n\n[The user's message]\n{user_text}"
         try:  # the chat's working memory, as the app's own models get it every turn (2026-12-15: the programs never
@@ -808,10 +826,12 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 prompt = f"[The conversation so far in this chat]\n{earlier}\n\n{prompt}"
                 parts["summary"] = _tok.count(earlier)
             if adapter.system_in_prompt:  # no system-prompt flag: the app's system text leads the first prompt
-                prompt = f"[{_system(lang, root, agent, mode)}]\n\n{prompt}"
+                prompt = f"[{_system(lang, root, agent, mode, place)}]\n\n{prompt}"
         effort = ((settings.get("model_profiles") or {}).get(model_id) or {}).get("effort") or ""
         argv = external_agents.main_argv(agent, model, effort, mode, str(root), bridge, resume,
-                                         _system(lang, root, agent, mode))
+                                         _system(lang, root, agent, mode, place))
+        if place:
+            argv = adapter.no_shell(argv)
         # pictures the user attached (saved in the chat folder by the chat endpoint): Codex takes them with -i,
         # Claude Code and Antigravity open the copy with their own file tool
         pics = [str(root / f.strip()) for line in re.findall(r"\[Attached files, saved in the working folder: ([^\]]+)\]",
@@ -827,7 +847,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                         prompt if len(prompt) <= cap else prompt[:5000] + "\n[...]\n" + prompt[-(cap - 5100):])
         if parts:  # the prompt of a new session, without this app's system text (that is part of the fixed share)
             from .. import tokens as _tok
-            sys_in = _tok.count(_system(lang, root, agent, mode)) if adapter.system_in_prompt else 0
+            sys_in = _tok.count(_system(lang, root, agent, mode, place)) if adapter.system_in_prompt else 0
             parts["prompt"] = max(0, _tok.count(prompt) - sys_in)
         root.mkdir(parents=True, exist_ok=True)
         thr = int((settings.get("context") or {}).get("compress_threshold") or 80)
@@ -926,7 +946,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 # this app's system text) + the prompt sent; the fixed part is what is left of the measured size
                 keep = {"fixed": max(0, turn.first_used - parts.get("prompt", 0)) if turn.first_used else None,
                         "project": parts.get("project", 0), "summary": parts.get("summary", 0)}
-            keep.update({k: sigs.get(k) for k in ("rules_sig", "mem_sig", "wm_sig")})
+            # Every signature: without mcp_sig, map_sig and team_sig those sections went out again in each message
+            # of the resumed session, whether they had changed or not (found 2026-12-22).
+            keep.update({k: sigs.get(k) for k in ("rules_sig", "mem_sig", "wm_sig", "mcp_sig", "map_sig", "team_sig", "mem_text")})
             norm, cum = REGISTRY[agent].turn_usage(turn.usage, state.get("cum") if resume else None)
             turn.norm = norm
             if cum:
@@ -1133,10 +1155,11 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         if s.get("status") == "running":
             s["status"] = "done" if status == "ok" else "error"
             _emit(run, "step", step=s)
+    answer_id = 0
     try:
-        db.add_message(session["id"], "assistant", answer,
+        answer_id = db.add_message(session["id"], "assistant", answer,
                        {"steps": run.steps, "status": status, "model": model_id, "todos": run.todos, "outputs": outputs,
-                        **({"factory": True} if run.factory else {}), "resumable": False, "timing": timing, **({"changes": changed} if changed else {}),
+                        **({"factory": run.factory} if run.factory else {}), "resumable": False, "timing": timing, **({"changes": changed} if changed else {}),
                         **({"docs": docs_made} if docs_made else {}),
                         **undoable,
                         **({"error": turn.error[:2000]} if status == "error" else {})})
@@ -1152,6 +1175,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         notifier.chat_turn_finished(session, status, answer)
     except Exception:  # noqa: BLE001
         pass
+    if status in ("ok", "budget") and answer:
+        from . import memory_keeper
+        memory_keeper.start(session, ctx.project, answer_id, model_id, lang, run.steps, ctx.team_notes, ctx.files_changed)
     if status == "ok" and answer:
         from ..llm import router
         if side := router.side_model():

@@ -2,7 +2,7 @@
 
 ## Kalıcı bağlantı
 
-Ayarlar > MCP > AI IQ 300 MCP > İnternet adresi ekranı bağlantıyı dört adımda kurar. Adresi Claude, Claude Desktop, Codex ve MCP destekleyen her program kullanabilir. Adresin yolu 20 Aralık 2026'da /duet/ yerine /connect/ oldu, eski yol yanıt vermez. Uzaktan kontrolün açık olması gerekmez.
+Ayarlar > MCP > Başka programlar > İnternet adresi ekranı bağlantıyı dört adımda kurar. Adresi Claude, Claude Desktop, Codex ve MCP destekleyen her program kullanabilir. Adresin yolu 20 Aralık 2026'da /duet/ yerine /connect/ oldu, eski yol yanıt vermez. Uzaktan kontrolün açık olması gerekmez.
 
 - **Adres:** Uygulama 127.0.0.1 üzerinde ayrı bir sunucu açar, ngrok bu sunucuya https adresi verir. Yalnızca /connect/<64 haneli anahtar>/mcp ve tek tek dosyalar için /connect/file/<64 haneli bağlantı> ve bir işin canlı görünümü için /connect/live/<64 haneli bağlantı> yanıt verir, diğer bütün adresler 404 döner.
 - **Erişim:** Salt okuma, standart veya tam. Varsayılan tam erişimdir, bağlantı kapalı gelir ve açılırken onay ister. Anahtar tek düğmeyle yenilenir, eski adres o anda geçersiz olur.

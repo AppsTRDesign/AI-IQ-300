@@ -41,7 +41,7 @@ def test_trace_offers_and_outcomes(ctx, monkeypatch):
 
 def test_misrouted_and_confused_commands(ctx):
     result = call(ctx, "run", "fetch_url url=https://example.org/test.zip save=x.zip")
-    assert not result.ok and '"url"' in result.output and '"save"' in result.output
+    assert not result.ok and "url" in result.output and "save" in result.output
     assert invalid_call("fetch_url", {"url": "not a url"}, "")
     assert invalid_call("run", {"argv": "broken"}, "echo not permitted")
     assert not call(ctx, "run", "mkdir a copy b c").ok
@@ -118,17 +118,13 @@ def test_download_progress_archive_and_cancellation(ctx, monkeypatch):
     assert not list(ctx.root.glob("*.part")) and (ctx.root / "archive.zip").read_bytes() == raw
 
 
-def test_gradle_local_and_converter(ctx, monkeypatch):
+def test_gradle_local(ctx, monkeypatch):
     async def status():
         return {"gradle": "8.13", "gradle_path": "/gradle"}
 
     monkeypatch.setattr(mobile, "build_status", status)
     res = call(ctx, "fetch_url", url="https://services.gradle.org/distributions/gradle-8.13-bin.zip")
     assert res.ok and res.data["local_tool"]
-    ctx.goal = "Android launcher icon"
-    assert command_checks.converter_hint(ctx, "pip install cairosvg")
-    ctx.goal = "install cairosvg for SVG"
-    assert not command_checks.converter_hint(ctx, "pip install cairosvg")
 
 
 def test_reads_and_stale_edit(ctx):
@@ -153,9 +149,7 @@ def test_project_checks_and_migration(ctx):
         p.write_text(value)
     assert "8.11.1" in configs["build.gradle.kts"]
     assert not android_project.inspect_project(ctx.root)["issues"]
-    ctx.goal = "Build an app with Jetpack Compose"
     gradle = ctx.root / "app/build.gradle.kts"
-    assert asyncio.run(android_project.migration_guard(ctx, gradle, ""))
     gradle.write_text("android { compileSdk = 36 }")
     (ctx.root / "gradle.properties").write_text("android.suppressUnsupportedCompileSdk=36")
     issues = android_project.inspect_project(ctx.root)["issues"]

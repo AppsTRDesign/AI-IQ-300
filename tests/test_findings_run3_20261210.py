@@ -25,13 +25,11 @@ def test_31_usage_command_in_code_is_no_promised_file(tmp_path):
     (tmp_path / "out").mkdir()
     (tmp_path / "out" / "users.csv").write_text("id\n", encoding="utf-8")
     (tmp_path / "export.py").write_text("print(1)\n", encoding="utf-8")
-    req = ("Write export.py that converts data/users.json to CSV, and run it. Output out/users.csv. `python export.py` "
-           "uses those default files, `python export.py <source.json> <target.csv>` works with other files.")
     ans = ("Done. `out/users.csv` exists on disk.\n\nUsage: `python export.py` (defaults: `data/users.json` -> "
            "`out/users.csv`) or `python export.py source.json target.csv`.")
-    assert checks.missing_deliverables(req, ans, tmp_path, 0) == []
+    assert checks.missing_deliverables(ans, tmp_path, 0) == []
     # a file the answer itself says it wrote is still checked
-    assert checks.missing_deliverables(req, ans + " Also wrote `out/report.csv`.", tmp_path, 0) == ["out/report.csv"]
+    assert checks.missing_deliverables(ans + " Also wrote `out/report.csv`.", tmp_path, 0) == ["out/report.csv"]
 
 
 # --- 32: the working-folder tree shows the root's files at the root -----------------------------------------------------

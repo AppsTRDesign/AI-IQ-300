@@ -34,7 +34,10 @@ dependencyResolutionManagement { repositories { google(); mavenCentral() } }
 rootProject.name = "Application"
 include(":app")
 ''',
-        "gradle.properties": "android.useAndroidX=true\norg.gradle.jvmargs=-Xmx1536m -Dfile.encoding=UTF-8\n",
+        # Gradle and Kotlin keep a program each in memory for three hours after a build (2 GB measured): five minutes
+        # serve the next build of a task, then the memory is free again.
+        "gradle.properties": "android.useAndroidX=true\norg.gradle.jvmargs=-Xmx1536m -Dfile.encoding=UTF-8\n"
+                             "org.gradle.daemon.idletimeout=300000\nkotlin.compiler.execution.strategy=in-process\n",
         "build.gradle.kts": f'''plugins {{
     id("com.android.application") version "{matrix['agp']}" apply false
     id("org.jetbrains.kotlin.android") version "{kt}" apply false
@@ -126,31 +129,6 @@ def migration_files(root):
             group = "tests" if "test" in section else "sources" if p.suffix in (".java", ".kt") else "resources"
             groups[group].append(p.relative_to(root).as_posix())
     return {k: sorted(v) for k, v in groups.items()}
-
-
-async def migration_guard(ctx, target, new):
-    if target.name not in ("build.gradle.kts", "build.gradle", "libs.versions.toml") or not target.is_file():
-        return ""
-    pattern = r"(?i)\bcompose\s*=?\s*true|kotlin\.plugin\.compose|androidx\.compose\.|libs\.plugins\.compose"
-    current = text(target)
-    if len(re.findall(pattern, new)) >= len(re.findall(pattern, current)):
-        return ""
-    root = target.parent.parent if target.parent.name in ("app", "gradle") else target.parent
-    report = await asyncio.to_thread(migration_files, root)
-    ctx.__dict__["migration"] = report
-    goal = getattr(ctx, "goal", "") or ""
-    if re.search(r"(?i)\bcompose\b", goal) and not re.search(
-            r"(?i)(?:remove|replace|drop|migrate from|without)\s+(?:jetpack )?compose|"
-            r"compose.{0,20}(?:kaldır|çıkar|vazgeç|yerine|xml.e geç)", goal):
-        message = "Compose was requested. Confirm removal. Affected files: " + json.dumps(report, ensure_ascii=False)[:1600]
-        if getattr(ctx, "live", None):
-            decision = policy.Decision("ask", "architecture", [message])
-            denied = await gate(ctx, {"tool": "edit_file", "path": str(target)}, decision)
-            if not denied and current != text(target):
-                return "Configuration changed during approval. Read it again first."
-            return denied
-        return message
-    return ""
 
 
 def inspect_project(root):

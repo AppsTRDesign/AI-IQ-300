@@ -12,7 +12,7 @@ import sys
 import time
 from pathlib import Path
 from contextvars import ContextVar
-from .. import policy
+from .. import places, policy
 from ..config import load_settings
 from ..process_manager import JOB_MAX_HOURS, manager, window_open
 
@@ -530,7 +530,94 @@ def _shell_join(shell: str, argv: list[str]) -> str:
     return " ".join(a if re.fullmatch(r"-\w+|[\w./\\:=-]+", a) else "'" + a.replace("'", "''") + "'" for a in argv)
 
 
+_RUNS = {"python": ".py", "node": ".js", "php": ".php"}
+
+
+def _no_command(args, root: Path) -> str:
+    """run without a command: the exact call to send, with the script this task just wrote when there is one.
+    glm4.7-flash (local, 2026-12-22) sent shell=python with no command three times after writing kdv.py."""
+    shell = str(args.get("shell") or "").lower()
+    ext = _RUNS.get(shell)
+    newest = None
+    if ext:
+        try:
+            newest = max((p for p in root.glob(f"*{ext}") if p.is_file()), key=lambda p: p.stat().st_mtime, default=None)
+        except OSError:
+            newest = None
+    if newest is not None:
+        return (f'Not run: the command is empty. shell={shell} needs the file to run: argv=["{newest.name}"] '
+                f'(or command="{"python" if shell == "python" else shell} {newest.name}").')
+    return ("Not run: the command is empty. The program and its arguments go into the argument named command, e.g. "
+            "command = python app.py; shell only names the shell.")
+
+
+async def _spawn_there(ctx: ToolContext, args: dict, body: str, background: bool, place: dict):
+    """The command at the chat's place (places.py), in bash there (PowerShell on a Windows machine)."""
+    from .. import environment, place_windows
+    root = Path(ctx.root)
+    home = "powershell" if place_windows.is_windows(place) else "bash"
+    command, shell, direct = body.strip(), str(args.get("shell") or home).lower(), args.get("argv")
+    if isinstance(direct, str) and direct.strip().startswith("["):
+        try:
+            direct = json.loads(direct)
+        except ValueError:
+            direct = None
+    if isinstance(direct, list) and direct:
+        words = [_unquote_arg(str(x)) for x in direct]
+        if shell in ("python", "node", "php") and (words[0].startswith("-") or Path(words[0]).suffix.lower() in (".py", ".js", ".mjs", ".cjs", ".php")):
+            words = [{"python": "python3" if home == "bash" else "python"}.get(shell, shell), *words]
+        command, shell = (shlex.join(words) if home == "bash" else _shell_join("powershell", words)), home
+    if not command:
+        return None, ToolResult(False, _no_command(args, Path(ctx.root)))
+    if shell in ("node", "php") and "\n" not in command and CLI_LINE.match(command):
+        shell = home
+    cwd = _path(ctx, places.to_here(place, root, str(args.get("cwd") or ctx.shell_cwd or ".")))
+    if not cwd.is_dir():
+        if args.get("cwd"):
+            return None, ToolResult(False, f"cwd does not exist: {args['cwd']}. Paths are relative to the working directory; "
+                                           "leave cwd out to run there.")
+        ctx.shell_cwd, cwd = "", root
+    if shell not in places.INTERP and (m := CD_ONLY.fullmatch(command)):
+        want = places.to_here(place, root, m.group(2).strip().strip("'\""))
+        target = next((t for t in (_path(ctx, str(cwd / want)), _path(ctx, want)) if t.is_dir()), None)
+        if target is None:
+            return None, ToolResult(False, f"cd: no such folder: {want} (commands run in {_rel(ctx, cwd)})")
+        ctx.shell_cwd = str(target)
+        return None, ToolResult(True, f"working folder for the next commands: {_rel(ctx, target)}")
+    op = {"tool": "start" if background else "run", "shell": shell if shell in places.INTERP or (home != "bash" and shell == "cmd") else home,
+          "cwd": str(cwd), "command": command, "place": places.line(place)}
+    if msg := await gate(ctx, op, policy.decide_command(command, ctx.mode)):
+        return None, ToolResult(False, msg)
+    limit = float(load_settings()["agent"]["command_timeout"])
+    try:
+        asked = float(args.get("timeout") or limit)
+    except (TypeError, ValueError):
+        asked = limit
+    try:
+        there = await places.command(ctx, place, shell, command, cwd,
+                                     environment.get_env(environment.owner_key(ctx.project, (ctx.owner or "").split(":")[0])))
+    except places.PlaceError as e:
+        return None, ToolResult(False, f"Nothing ran. {e}. Commands of this chat run on {place['name']}, the place the user "
+                                       "chose; only the user changes it (the place button above the message box).")
+    ctx.commands.append(command)
+    info = await manager.start(there["argv"], str(cwd if cwd.is_dir() else root), there["env"], owner=ctx.owner or ctx.run_id,
+                               timeout=None if background else min(asked, limit), background=background, label=command,
+                               log_dir=(ctx.session_dir or root / ".aiiq") / "logs", hard_timeout=None if background else limit,
+                               keep_for=asked if not background and asked > limit else None, there=there)
+    info.build_key, info.shell = None, home
+    info.__dict__["command"] = command
+    if background:
+        _FOLLOW.add(task := asyncio.create_task(places.follow(info)))
+        task.add_done_callback(_FOLLOW.discard)
+    return info, None
+
+
+_FOLLOW: set = set()
+
+
 async def _spawn(ctx: ToolContext, args: dict, body: str, background: bool):
+    if place := places.for_ctx(ctx):
+        return await _spawn_there(ctx, args, body, background, place)
     command = body.strip()
     shell = args.get("shell") or DEFAULT_SHELL
     direct = args.get("argv")
@@ -561,7 +648,7 @@ async def _spawn(ctx: ToolContext, args: dict, body: str, background: bool):
         else:
             shell, command = "exec", " ".join(shlex.quote(x) if " " in x else x for x in direct)
     if not command:
-        return None, ToolResult(False, "Give the command (or argv=[program, args...]).")
+        return None, ToolResult(False, _no_command(args, Path(ctx.root)))
     if shell not in SHELLS and isinstance(shell, str) and shell.strip() and shutil.which(shell.strip()):
         # shell="git" command="init" (also npm, docker, ffmpeg...): the program was named as the shell, so "init" was
         # started as a program of its own and "is not installed" - evren lost dozens of calls on it. The program and
@@ -633,8 +720,6 @@ async def _spawn(ctx: ToolContext, args: dict, body: str, background: bool):
     from . import command_checks
     converter_install = re.search(r"(?i)\b(?:pip3?|npm)\s+(?:install|i)\s+[^;&|\n]*\b(?:cairosvg|sharp)\b", command)
     if converter_install:
-        if hint := await asyncio.to_thread(command_checks.converter_hint, ctx, command):
-            return None, ToolResult(False, hint)
         if re.fullmatch(r"(?i)(?:python3? -m )?pip3? install cairosvg(?:==[\d.]+)?", command.strip()):
             venv = cwd / ".venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
             if not venv.is_file():
@@ -759,8 +844,8 @@ async def _tool_as_command(ctx, args, body) -> ToolResult | None:
         res = await tool_.fn(ctx, values, rest if tool_.main else "")
         return ToolResult(res.ok, f"[`{head}` is an app tool, not a shell command: it was called as the tool.]\n"
                           + res.output, res.data)
-    return ToolResult(False, f"`{head}` is an app tool, not a shell command: call it directly as "
-                             f"{example_call(head)} instead of through run.")
+    return ToolResult(False, f"`{head}` is an app tool, not a shell command: send a call of its own to "
+                             f"{head}, in the same form as your run call, with its arguments: {', '.join(tool_.params) or 'none'}.")
 
 
 ERR_AT = re.compile(r"((?:[A-Za-z]:)?[\w ./\\()~-]+?\.(?:js|mjs|cjs|jsx|ts|tsx|py|php|kt|kts|java|json|css|scss|html|vue|"
@@ -793,15 +878,11 @@ def error_context(ctx, out: str) -> str:
 
 
 @tool("run", '<tool name="run" shell="powershell|powershell5|pwsh|cmd|bash|python|node|php|exec" cwd="." timeout="300">command or script</tool>',
-      "Run a command or a whole script and wait for it; returns the exit code and the output tail. Builds, tests, "
-      "installs, git, CLI scaffolding. Multi-line scripts: send the source with shell=python/node/powershell/bash (it "
-      "runs as a script file, no quoting or heredoc needed). argv=[\"git\", \"log\", \"-1\"] starts a program directly "
-      "without a shell (fastest, exact arguments). Heredocs (<<EOF) only with shell=bash; file contents go through "
-      "write_file. Use the shell syntax of the versions listed under 'This computer'. Tests: run them with their "
-      "runner (python -m pytest x.py, npm test, go test ./...) so the output reports how many ran and passed - that "
-      "report is the evidence; a test file run as a plain script that prints nothing proves nothing. "
-      "Use AIIQ_TASK_TEMP (environment variable) for private temporary files. For new deliverables pass "
-      "expected_outputs, paths relative to cwd which must be created or updated by this command.",
+      "Run a command or a whole script and wait for it; returns the exit code and the end of the output. "
+      "Multi-line scripts: the source with shell=python/node/powershell/bash (it runs as a file: no quoting, no"
+      " heredoc). argv=[\"git\", \"log\", \"-1\"] starts a program without a shell (exact arguments). File contents "
+      "go through write_file. Run tests with their runner (python -m pytest x.py, npm test, go test ./...): how"
+      " many ran and passed is the evidence. Private temporary files go under $AIIQ_TASK_TEMP.",
       {"command": S("Command line or script source"), "shell": S("Interpreter", enum=SHELLS),
        "expected_outputs": {"type": "array", "items": {"type": "string"},
                             "description": "Expected new or updated non-empty output files relative to cwd"},
@@ -825,12 +906,13 @@ async def _run_body(ctx, args, body):
     if redirected := await _tool_as_command(ctx, args, body):
         return redirected
     body, via_wsl = wsl_distro(body)
+    place = places.for_ctx(ctx)
     editor = ""
     if body and "\n" not in body.strip() and EDITOR_WAIT.match(body):
         body = re.sub(r"\s(?:--wait|-w)(?=\s|$)", "", body)
         editor = ("\n[App note: --wait was left out: with it the command returns only when the user closes the window. "
                   "The window is open.]")
-    if (sys.platform == "win32" and (args.get("shell") or "bash").lower() in ("bash", "sh", "") and not via_wsl
+    if (sys.platform == "win32" and not place and (args.get("shell") or "bash").lower() in ("bash", "sh", "") and not via_wsl
             and LINUX_SERVER_CMD.search(body or "")):
         from . import wsl
         if wsl.load().get("db_password"):
@@ -902,6 +984,9 @@ async def _run_body(ctx, args, body):
                 # the wrong process and ran the build again over the running one. It goes on until it ends (or
                 # stays silent too long).
                 serving = 0
+            if place and not serving and time.time() - t0 >= 15 and (port := places.printed_port(info)):
+                await places.reach(info, port, 3)
+                serving = port if await asyncio.to_thread(_port_busy, port) else 0
             steered = bool(getattr(ctx, "steer_list", None)) and time.time() - t0 >= 5
             if (not serving and not info.last_output and not info.background and time.time() - t0 < 60
                     and await asyncio.to_thread(window_open, info.pid)):
@@ -921,6 +1006,9 @@ async def _run_body(ctx, args, body):
                 if _truthy(args.get("notify")):
                     info.notify = True
                 manager.detach(info, serving=bool(serving))
+                if place:
+                    _FOLLOW.add(task := asyncio.create_task(places.follow(info)))
+                    task.add_done_callback(_FOLLOW.discard)
                 # Sorun 53/55 (2026-12-19): the note says what the process now is and what happens to it at the end
                 # of the task, so the model stops what it no longer needs instead of leaving it to the user.
                 fate = ("It keeps running after this task (a download / install / build)."
@@ -949,12 +1037,12 @@ async def _run_body(ctx, args, body):
         if not waiter.done():
             waiter.cancel()
     if detached:
-        out = tidy_ps_errors("\n".join(info.tail))
+        out = for_model("\n".join(info.tail))
         return ToolResult(True, f"state=running (background)\n{clip(out)}{detached}",
                           {"process_id": info.id, "exit_code": None})
     if ctx.cancel.is_set():
         await manager.stop(info.id)
-    out = tidy_ps_errors("\n".join(info.tail))
+    out = for_model("\n".join(info.tail))
     if not plan and info.exit_code == 1 and info.state == "failed" and (miss := probe_miss(body or " ".join(map(str, args.get("argv") or [])), out)):
         # "is it still installed?" -> not found: that is the answer, not an error (no debug turn, no held answer)
         return ToolResult(True, f"exit_code=1 state=exited\n{clip(out)}\n[App note: {miss}]",
@@ -977,11 +1065,11 @@ async def _run_body(ctx, args, body):
     elif data_copies:
         from .verify import guard_record
         await asyncio.to_thread(guard_record, ctx.__dict__.setdefault("data_guard", {}), {}, data_copies)
-    where = _real_places(ctx, out) if info.exit_code not in (0, None) else ""
+    where = _real_places(ctx, out) if info.exit_code not in (0, None) and not place else ""
     if info.exit_code not in (0, None):
-        where += error_context(ctx, out)
+        where += error_context(ctx, places.to_here(place, ctx.root, out) if place else out)
     where += git_unborn_note(ctx.root, args.get("cwd"), body or " ".join(map(str, args.get("argv") or [])), out)
-    if info.exit_code not in (0, None) and sys.platform == "win32" and re.search(
+    if info.exit_code not in (0, None) and sys.platform == "win32" and not place and re.search(
             r"\b(mysql|mariadb|php|composer|artisan|apache2ctl|phpunit)\b[^\n]*(command not found|not recognized|tanınmıyor)"
             r"|(command not found|not recognized)[^\n]*\b(mysql|mariadb|php|composer)\b", out, re.I):
         from . import wsl
@@ -1004,6 +1092,7 @@ async def _run_body(ctx, args, body):
         if any(p["stage"] == "test_apk" for p in proofs) and not any(p["stage"] == "device" for p in proofs):
             out += "\nTest APK only. Device tests require connectedDebugAndroidTest and a fresh result report."
     log_path = getattr(info, "log_path", "")
+    at = f" on {place['name']}" if place else ""
     if info.state != "exited" or broken:
         from . import command_checks
         first = "\n".join(dict.fromkeys(s for s in (getattr(info, "location", ""),
@@ -1017,12 +1106,14 @@ async def _run_body(ctx, args, body):
         if log_path:
             where += "\nFull log: " + log_path
     from . import packages, ports
-    if info.state == "exited":
+    if place:
+        pass  # packages and ports of another system
+    elif info.state == "exited":
         where += await asyncio.to_thread(packages.note, ctx, t0)
     else:
         where += await asyncio.to_thread(ports.refusal_note, line, out)
     return ToolResult(info.state == "exited" and not broken,
-                      f"exit_code={info.exit_code} state={info.state}\n{clip(out)}{broken}{data_note}{where}{editor}",
+                      f"exit_code={info.exit_code} state={info.state}{at}\n{clip(out)}{broken}{data_note}{where}{editor}",
                       {"process_id": info.id, "exit_code": info.exit_code, "cwd": info.cwd, "log_path": log_path, **evidence})
 
 
@@ -1095,6 +1186,9 @@ def tidy_ps_errors(out: str) -> str:
     position lines go; a NativeCommandError keeps only the program's own text, other errors keep their message."""
     if "CategoryInfo" not in out and "FullyQualifiedErrorId" not in out:
         return out
+    # The console width breaks a long script path in two ("At C:\...\task-" / "[stderr] tbej301_\tmp0.ps1:33 char:1"):
+    # unjoined, the whole record stayed and a passing test run was run three times over (EVREN, 2026-12-22)
+    out = re.sub(r"^((?:\[stderr\] )?At [A-Za-z]:\\[^\n]*)\n(?:\[stderr\] )?([^\n]*\.ps1:\d+ char:\d+)\s*$", r"\1\2", out, flags=re.M)
     lines = out.split("\n")
     keep: list[str] = []
     i = 0
@@ -1114,6 +1208,38 @@ def tidy_ps_errors(out: str) -> str:
             continue
         keep.append(lines[i])
         i += 1
+    return "\n".join(keep)
+
+
+# One passed check per line, as test runners print them: unittest / cargo "... ok", pytest "PASSED", jest / vitest /
+# mocha ticks, TAP "ok 3 - name", go "--- PASS:"
+_PASSED = re.compile(r"\.\.\. ok$|\bPASSED\b(?:\s*\[\s*\d+%\])?$|^\s*[✓✔√] |^ok \d+\b|^\s*--- PASS: ")
+
+
+def for_model(out: str) -> str:
+    """A command's output as the model gets it (the user's step keeps every line): a long run of passed checks becomes
+    its first two and the count, and the "[stderr]" mark stands once before a block instead of on every line. Nothing
+    that failed, warned or counted is touched. A 44-test run cost 1,200 tokens in every later request of the chat."""
+    rows, keep, run, err = tidy_ps_errors(out).split("\n"), [], 0, False
+    marks = sum(r.startswith("[stderr] ") for r in rows)
+    for row in [*rows, None]:
+        text = row[9:] if row is not None and row.startswith("[stderr] ") else row
+        if text is not None and _PASSED.search(text.rstrip()):
+            run += 1
+            if run > 2:
+                continue
+        else:
+            if run > 2:
+                keep.append(f"... ({run - 2} more lines like these: passed)")
+            run = 0
+        if row is None:
+            break
+        if marks > 2:
+            if (text is not row) != err and row.strip():
+                err = not err
+                keep.append("[stderr]" if err else "[stdout]")
+            row = text
+        keep.append(row)
     return "\n".join(keep)
 
 
@@ -1203,7 +1329,6 @@ def _http_port(pid: int | None) -> int:
 # A line that calls wsl without naming a distro (and is not a wsl management command).
 WSL_LINE = re.compile(r"(?m)^(\s*wsl(?:\.exe)?)\s+(?!-d\b|--distribution\b|-l\b|--list\b|--status\b|--shutdown\b|-t\b|"
                       r"--terminate\b|--set-|--install\b|--update\b|--unregister\b|--import\b|--export\b|--help\b)")
-
 
 
 def wsl_distro(body: str) -> tuple[str, bool]:
@@ -1331,7 +1456,7 @@ async def start(ctx, args, body):
     chat = (ctx.owner or "").split(":")[0]
     if starts[key] > 2 and chat:
         alive = [p for p in manager._owned(chat)
-                 if key and key in re.sub(r"\s+", " ", " ".join(p.argv) + _script_text(p))]
+                 if key and key in re.sub(r"\s+", " ", " ".join(p.argv) + _script_text(p) + " " + p.__dict__.get("command", ""))]
         if alive:
             p = alive[-1]
             addr = next(iter(re.findall(r"https?://(?:localhost|127\.0\.0\.1)(?::\d+)?[^\s'\"]*",
@@ -1347,7 +1472,7 @@ async def start(ctx, args, body):
         chat = (ctx.owner or "").split(":")[0]
         def says_port(p) -> bool:
             # the command line, or the script file a shell command was written to (powershell -File x.ps1)
-            text = " ".join(p.argv)
+            text = " ".join(p.argv) + " " + p.__dict__.get("command", "")
             for a in p.argv[1:]:
                 try:
                     f = Path(a)
@@ -1389,10 +1514,18 @@ async def start(ctx, args, body):
     if server and info.state == "running":
         # A server is ready when its port answers, not when it printed a line or went quiet ("quiet" was taken as
         # up and the next browser call met a refused connection). Waits longer for a chain that installs first.
-        why, port_note = await wait_port(info, _port_of(command), 120.0 if INSTALL_FIRST.search(command) else 30.0, why)
+        port, limit = _port_of(command), 120.0 if INSTALL_FIRST.search(command) else 30.0
+        if places.for_ctx(ctx):  # at another place: the address it prints, then its port opened here too
+            t0 = time.monotonic()
+            while not port and not info.done.is_set() and time.monotonic() - t0 < limit:
+                await asyncio.sleep(0.5)
+                port = places.printed_port(info)
+            if port:
+                await places.reach(info, port, limit)
+        why, port_note = await wait_port(info, port, limit, why)
         if info.state == "running":
-            port_note += await asyncio.to_thread(_ipv4_only_note, _port_of(command))
-        if info.state == "running" and why.startswith("ready: port") and (pt := _port_of(command)):
+            port_note += await asyncio.to_thread(_ipv4_only_note, port)
+        if info.state == "running" and why.startswith("ready: port") and (pt := port):
             page = await _first_page(pt)
             port_note += f"\nFirst page http://127.0.0.1:{pt}/ -> {page['text']}"
     ok = info.state == "running" or (info.state == "exited" and not server)
@@ -1536,7 +1669,7 @@ def _proc_view(info) -> str:
     if seen and not new:
         return f"{head}{prog}\n(no new output since the last check)"
     lines = list(info.tail)[-min(20, new or 20):]
-    tail = tidy_ps_errors("\n".join(_fold_repeats(lines)))
+    tail = for_model("\n".join(_fold_repeats(lines)))
     more = f"({new} new lines, the last {len(lines)} shown)\n" if seen and new > len(lines) else ""
     return f"{head}{prog}\n{more}{clip(tail, 3000)}"
 
@@ -1600,9 +1733,8 @@ async def process(ctx, args, body):
 
 
 @tool("stop", '<tool name="stop" id="PROCESS_ID"></tool>',
-      "Stop a background process started with start, with all its child processes. id = the id start returned; a "
-      "port or a word of its command also finds this chat's process, and with one process running, any id stops it. "
-      "A process that already ended is reported, not an error. Stop servers you started only for a check.",
+      "Stop a background process started with start, with its children. id = the id start returned (a port or a"
+      " word of its command also finds it).",
       {"id": S("Process id returned by start")}, required=("id",))
 async def stop(ctx, args, body):
     pid = str(args.get("id") or body or "").strip()

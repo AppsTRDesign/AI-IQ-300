@@ -66,13 +66,13 @@ def budget_text(run, lang: str, limit: str, n=0) -> str:
     if limit == "tokens":
         s = spend(run)
         return ui_text(lang, "ai_budget_tokens", "Token budget: {used} of {cap} used (new input {new}, from cache "
-                       "{cached} counted at 10%, output {out}). The limit is set in Settings > Agent > Task token "
+                       "{cached} counted at 10%, output {out}). The limit is set in Settings > Agent and security > Task token "
                        "budget.", used=f"{s['used']:,}", cap=f"{s['cap']:,}", new=f"{s['new']:,}",
                        cached=f"{s['cached']:,}", out=f"{s['out']:,}")
     return ui_text(lang, f"ai_budget_{limit}", {
-        "steps": "Step limit: {n} steps. The limit is set in Settings > Agent.",
-        "calls": "Tool call limit: {n} calls. The limit is set in Settings > Agent > Task tool call budget.",
-        "minutes": "Time limit: {n} minutes. The limit is set in Settings > Agent > Task time budget."}[limit], n=n)
+        "steps": "Step limit: {n} steps. The limit is set in Settings > Agent and security.",
+        "calls": "Tool call limit: {n} calls. The limit is set in Settings > Agent and security > Task tool call budget.",
+        "minutes": "Time limit: {n} minutes. The limit is set in Settings > Agent and security > Task time budget."}[limit], n=n)
 
 
 def limit_request(run, messages, opts):
@@ -192,6 +192,8 @@ def delivery(run, ctx, lang):
             todo.append(row["stage"])
     if not todo and run.end.get("closed_by") == "task_budget":
         todo.append(ui_text(lang, "ai_rec_final", "Final verification and delivery"))
+    if not (files or failed or todo):  # nothing was done or left open (a request the provider refused): the error says it
+        return ""
     labels = (ui_text(lang, "ai_rec_files", "Files"), ui_text(lang, "ai_rec_errors", "Errors"),
               ui_text(lang, "ai_rec_open", "Remaining"))
     lines = ["**" + ui_text(lang, "ai_rec_title", "Task record") + "**"]

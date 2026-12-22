@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { Moon } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
-import { Toggle } from "./ui";
+import { Button, Toggle } from "./ui";
 
 // Run without a window (backend/app/background.py): MCP, the internet address and remote control stay reachable while
-// the computer is on. One switch. Nothing changes while the terminal window is open: on means that the app goes on when that
+// the computer is on. Nothing changes while the terminal window is open: on means that the app goes on when that
 // window is closed, off that it ends with it (and a windowless app ends at once). Only the computer itself can change it.
-export default function BackgroundCard() {
+// The switch lives in one place, Settings > Remote control (full); other pages say its state and lead there.
+export default function BackgroundCard({ full = false }) {
   const t = useT();
   const { notify, confirm } = useStore.getState();
   const [s, setS] = useState(null);
@@ -29,17 +30,17 @@ export default function BackgroundCard() {
     setBusy(false);
   };
   const on = s.enabled;
+  const state = on ? t(s.hidden ? "bg_state_hidden" : "bg_state_window") : t("bg_state_off");
   return (
-    <section className="rounded-2xl border border-line bg-elev px-4 py-4 @md:px-5">
-      <div className="flex items-start gap-3">
-        <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${on ? "bg-accent text-accent-fg" : "bg-hover text-subtle"}`}><Moon size={17} /></span>
-        <div className="min-w-0 flex-1">
-          <h3 className="text-[14px] font-semibold">{t("bg_title")}</h3>
-          <p className="mt-0.5 max-w-[78ch] text-[12.5px] leading-relaxed text-muted">{t("bg_desc")}</p>
-          {on && <p className="mt-2 flex items-center gap-2 text-[12.5px] leading-snug"><span className={`h-2 w-2 shrink-0 rounded-full bg-ok`} />{t(s.hidden ? "bg_state_hidden" : "bg_state_window")}</p>}
-        </div>
-        <Toggle checked={on} disabled={busy || !!moving} label={t("bg_title")} onChange={put} />
+    <section className="flex items-center gap-3 rounded-2xl border border-line bg-elev px-4 py-3.5 @md:px-5">
+      <Moon size={16} className={`shrink-0 ${on ? "text-accent" : "text-subtle"}`} />
+      <div className="min-w-0 flex-1">
+        <h3 className="text-[13px] font-medium">{t("bg_title")}</h3>
+        <p className="mt-0.5 text-xs leading-snug text-muted">{full && !on ? t("bg_desc") : state}</p>
       </div>
+      {full
+        ? <Toggle checked={on} disabled={busy || !!moving} label={t("bg_title")} onChange={put} />
+        : <Button variant="ghost" className="shrink-0" onClick={() => useStore.setState({ settingsTab: "remote" })}>{t("bg_change")}</Button>}
     </section>
   );
 }

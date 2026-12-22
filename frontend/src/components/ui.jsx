@@ -18,7 +18,7 @@ export function useOutside(ref, onClose, active = true, anchor = null) {
   }, [active, onClose]);
 }
 
-export function Popover({ children, onClose, className = "" }) {
+export function Popover({ children, onClose, className = "", style }) {
   const ref = useRef(null);
   const [dx, setDx] = useState(0);
   useOutside(ref, onClose, true, () => ref.current?.parentElement);
@@ -39,8 +39,8 @@ export function Popover({ children, onClose, className = "" }) {
     return () => removeEventListener("resize", fit);
   }, [dx]);
   return (
-    <div ref={ref} style={dx ? { translate: `${dx}px 0` } : undefined}
-      className={`fade-in absolute z-40 rounded-2xl border border-line bg-elev p-1.5 shadow-xl shadow-black/10 ${className}`}>
+    <div ref={ref} style={{ ...style, ...(dx ? { translate: `${dx}px 0` } : {}) }}
+      className={`fade-in z-40 ${style?.position ? "" : "absolute"} rounded-2xl border border-line bg-elev p-1.5 shadow-xl shadow-black/10 ${className}`}>
       {children}
     </div>
   );

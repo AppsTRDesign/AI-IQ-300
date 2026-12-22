@@ -23,7 +23,6 @@ def test_every_server_listed(monkeypatch):
     s = mcp_client.prompt_section("")
     assert "time/get_current_time" in s and "playwright/browser_navigate" in s  # detailed despite 90 github tools
     assert "gh_tool_89" in s  # by name in the 'More tools' part
-    assert "second browser" in s
 
 
 def test_mcp_list_tool(monkeypatch):

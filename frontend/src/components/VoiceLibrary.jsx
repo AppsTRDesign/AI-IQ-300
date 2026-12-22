@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Cloud, Copy, Cpu, Download, FileAudio, Globe2, Loader2, Mic, Pause, Play, Save, Search, Sparkles, Volume2 } from "lucide-react";
+import { AlertTriangle, Check, Cloud, Copy, Cpu, Download, FileAudio, Globe2, Loader2, Mic, Pause, Play, Save, Search, Sparkles, Volume2 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
-import { CLOUD_ENGINES, CUES, ENGINE_LABEL, LANG_NAMES, MOODS, QUALITY_ORDER, SAMPLES, clampRate, defaultVoiceOf, emotionOf, installVoice, loadVoices, previewVoice, speaks, stopPreview } from "../lib/voices";
+import { CLOUD_ENGINES, CUES, ENGINE_LABEL, MOODS, QUALITY_ORDER, clampRate, emotionOf, installVoice, langName, langOf, previewVoice, sampleFor, speaks, stopPreview, useAutoVoice, useVoices } from "../lib/voices";
+import { ownTone, withTone } from "../lib/voiceTone";
 import { Button, Modal, inputCls } from "./ui";
 import Select from "./Select";
 
@@ -72,7 +73,8 @@ export function CueBar({ areaRef, value, onChange }) {
   );
 }
 
-export function ToneSliders({ value, onChange, presets, voice, ownMood = false }) {
+// part: "main" speed and mood (what people change), "fine" the rest; without it all of them
+export function ToneSliders({ value, onChange, presets, voice, ownMood = false, part = "" }) {
   const t = useT();
   const row = (k, label, min, max, step, fmt, def) => (
     <div className="flex items-center gap-2 text-[11.5px] text-muted">
@@ -83,11 +85,11 @@ export function ToneSliders({ value, onChange, presets, voice, ownMood = false }
   );
   return (
     <div className="space-y-1.5">
-      {row("rate", t("vl_rate"), 0.5, 2, 0.05, (v) => `${(+v).toFixed(2)}×`, 1)}
-      {row("pitch", t("vl_pitch"), -6, 6, 0.5, (v) => `${v > 0 ? "+" : ""}${(+v).toFixed(1)}`, 0)}
-      {row("emotion", t("vl_emotion"), 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`, 0.5)}
-      <MoodSelect value={value.mood} onChange={(m) => onChange({ ...value, mood: m })} voice={voice} own={ownMood} />
-      {presets && (
+      {part !== "fine" && row("rate", t("vl_rate"), 0.5, 2, 0.05, (v) => `${(+v).toFixed(2)}×`, 1)}
+      {part !== "fine" && <MoodSelect value={value.mood} onChange={(m) => onChange({ ...value, mood: m })} voice={voice} own={ownMood} />}
+      {part !== "main" && row("emotion", t("vl_emotion"), 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`, 0.5)}
+      {part !== "main" && row("pitch", t("vl_pitch"), -6, 6, 0.5, (v) => `${v > 0 ? "+" : ""}${(+v).toFixed(1)}`, 0)}
+      {part !== "main" && presets && (
         <div className="flex items-center gap-2 text-[11.5px] text-muted">
           <span className="w-20 shrink-0">{t("vl_studio")}</span>
           <div className="min-w-0 flex-1">
@@ -100,28 +102,37 @@ export function ToneSliders({ value, onChange, presets, voice, ownMood = false }
   );
 }
 
-export function VoicePicker({ value, onChange, sample, height = "max-h-64", tone = false, installedOnly: onlyInst = false, onEngine }) {
+// lang: the page has already chosen the language (Settings > Voices, a finished audio file): only its voices are listed
+// and there is no second language box. rate: the speed slider under the list (off where the page has its own).
+export function VoicePicker({ value, onChange, sample, height = "max-h-64", tone = false, rate = true, lang: fixed, onLang, installedOnly: onlyInst = false }) {
   const t = useT();
   const cur = value && typeof value === "object" ? value : value ? { voice: value } : {};
   const ui = useStore.getState().prefs?.lang || "tr";
-  const [data, setData] = useState(null);
-  const [lang, setLang] = useState(ui);
+  const data = useVoices();
+  const savedRate = useStore((s) => s.settings?.voice?.rate) ?? 1; // an untouched slider shows the speed that is used
+  const [ownLang, setLang] = useState(ui);
+  const lang = fixed ?? ownLang;
+  const box = useRef(null);
   const [gender, setGender] = useState("");
   const [engine, setEngine] = useState("");
   const [installed, setInstalled] = useState(onlyInst);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState("");
   const [inst, setInst] = useState({}); // id -> frac while downloading
-  useEffect(() => { loadVoices().then(setData).catch(() => setData({ voices: [] })); }, []);
-  useEffect(() => { onEngine?.(engine); }, [engine]); // the parent shows the chosen cloud engine's own settings
-  const all = data?.voices || [];
+  const offNow = (data?.settings?.disabled || []).join();
+  // an engine switched off in Settings > Voices is not offered anywhere
+  const all = useMemo(() => (data?.voices || []).filter((v) => !offNow.split(",").includes(v.engine)), [data, offNow]);
   useEffect(() => { // the chosen voice's language is shown first
     const v = all.find((x) => x.id === cur.voice);
-    if (v && !v.langs) setLang(v.lang || v.locale.slice(0, 2)); // a multilingual cloud voice keeps the language shown
-  }, [data]);
+    if (v && !v.langs) setLang(langOf(v)); // a multilingual cloud voice keeps the language shown
+  }, [!!data]);
+  const auto = useAutoVoice(lang);
+  const chosen = all.find((v) => v.id === cur.voice);
+  const gone = !!cur.voice && !!data && !chosen; // removed, or its service is switched off
+  const top = chosen && (!lang || speaks(chosen, lang)) ? chosen.id : auto;
   const langs = useMemo(() => {
-    const set = [...new Set(all.map((v) => (v.lang || v.locale.split("-")[0]).toLowerCase()))];
-    return set.sort((a, b) => (a === ui ? -1 : b === ui ? 1 : (LANG_NAMES[a] || a).localeCompare(LANG_NAMES[b] || b)));
+    const set = [...new Set(all.map(langOf))];
+    return set.sort((a, b) => (a === ui ? -1 : b === ui ? 1 : langName(a).localeCompare(langName(b))));
   }, [all, ui]);
   const online = (v) => v.engine === "edge" || !!v.cloud;
   const ofEngine = (v, e) => (e === "local" ? !online(v) : e === "packs" ? !!v.pack : e === "own" ? !!v.own : e === "cloud" ? !!v.cloud : v.engine === e);
@@ -131,9 +142,10 @@ export function VoicePicker({ value, onChange, sample, height = "max-h-64", tone
     return inLang.filter((v) => (!gender || v.gender === gender) && (!engine || ofEngine(v, engine))
       && (!installed || v.installed !== false)
       && (!qq || `${v.name} ${v.locale} ${v.id} ${ENGINE_LABEL[v.engine] || ""} ${v.pack_name || ""}`.toLowerCase().includes(qq)))
-      .sort((a, b) => online(a) - online(b) || (b.installed !== false) - (a.installed !== false)
+      .sort((a, b) => (b.id === top) - (a.id === top) || online(a) - online(b) || (b.installed !== false) - (a.installed !== false)
         || (QUALITY_ORDER[a.quality] ?? 3) - (QUALITY_ORDER[b.quality] ?? 3));
-  }, [inLang, gender, engine, installed, q]);
+  }, [inLang, gender, engine, installed, q, top]);
+  useEffect(() => { box.current?.scrollTo({ top: 0, behavior: "smooth" }); }, [top, lang, gender, engine, installed, q]); // the voice in use leads the list
   // Every engine with voices in this language, grouped, with its voice count (as the language list shows its counts)
   const engineOpts = useMemo(() => {
     const n = (e) => inLang.filter((v) => ofEngine(v, e) && (!installed || v.installed !== false)).length;
@@ -157,12 +169,12 @@ export function VoicePicker({ value, onChange, sample, height = "max-h-64", tone
       ...clouds.map((e) => opt(e, ENGINE_LABEL[e] || e, <Cloud size={13} className="text-indigo-500" />, t("vl_cloud_paid"), g4))]
       .filter((o) => !o.value || ["local", "edge"].includes(o.value) || o.badge !== "0");
   }, [inLang, installed, t]);
-  const textFor = (v) => { const l = (v.lang || v.locale.slice(0, 2)).toLowerCase(); return sample && l === lang ? sample : SAMPLES[l] || SAMPLES.en; };
+  const speakIn = (v) => (v.langs ? lang || ui : langOf(v)); // a multilingual voice is tried in the language shown
+  const textFor = (v) => (sample && speakIn(v) === lang ? sample : sampleFor(speakIn(v)));
   const download = async (v) => {
     setInst((s) => ({ ...s, [v.id]: 0 }));
     try {
-      const d = await installVoice(v.id, (f) => setInst((s) => ({ ...s, [v.id]: f })));
-      setData(d);
+      await installVoice(v.id, (f) => setInst((s) => ({ ...s, [v.id]: f })));
       useStore.getState().notify(t("vl_installed", { name: v.name }), "ok");
       return true;
     } catch (e) { useStore.getState().notify(t("vl_install_failed"), "error", e.message); return false; }
@@ -176,7 +188,7 @@ export function VoicePicker({ value, onChange, sample, height = "max-h-64", tone
     stopPreview(); setPlaying("");
     setBusy(v.id);
     try {
-      const a = await previewVoice({ text: textFor(v), voice: v.id, rate: cur.rate, pitch: cur.pitch, emotion: cur.emotion, preset: cur.studio || undefined, mood: cur.mood || undefined });
+      const a = await previewVoice({ text: textFor(v), voice: v.id, lang: speakIn(v), rate: cur.rate, pitch: cur.pitch, emotion: cur.emotion, preset: cur.studio || undefined, mood: cur.mood || undefined });
       setPlaying(v.id);
       const end = () => setPlaying((p) => (p === v.id ? "" : p));
       a.addEventListener("ended", end); a.addEventListener("pause", end);
@@ -187,19 +199,25 @@ export function VoicePicker({ value, onChange, sample, height = "max-h-64", tone
     if (v.installed === false && !(await download(v))) return;
     onChange({ ...cur, voice: v.id });
   };
-  const auto = data ? defaultVoiceOf(all, lang, data.settings) : "";
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]">
+      {gone && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warn/40 bg-warn/10 px-3 py-2 text-[12px] leading-snug">
+          <AlertTriangle size={14} className="shrink-0 text-warn" />
+          <span className="min-w-0 flex-1">{t("vl_gone", { v: all.find((x) => x.id === auto)?.name || t("vl_auto") })}</span>
+          <Button className="!px-2.5 !py-1 text-[11.5px]" onClick={() => onChange({ ...cur, voice: undefined })}>{t("vl_auto")}</Button>
+        </div>
+      )}
+      <div className={`grid grid-cols-2 gap-1.5 ${fixed ? "sm:grid-cols-[minmax(0,1.4fr)_repeat(2,minmax(0,1fr))]" : "sm:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]"}`}>
         <div className="relative col-span-2 sm:col-span-1">
           <Search size={13} className="absolute start-2.5 top-1/2 -translate-y-1/2 text-subtle" />
           <input className={`${inputCls} !rounded-lg !py-1.5 !ps-7 !text-[12.5px]`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("vl_search")} />
         </div>
-        <Select size="sm" value={lang} onChange={setLang} searchable ariaLabel={t("vl_lang")}
-          options={[{ value: "", label: t("vl_all_langs") }, ...langs.map((l) => ({ value: l, label: LANG_NAMES[l] || l, badge: l.toUpperCase(),
+        {!fixed && <Select size="sm" value={lang} onChange={(l) => { setLang(l); onLang?.(l); }} searchable ariaLabel={t("vl_lang")}
+          options={[{ value: "", label: t("vl_all_langs") }, ...langs.map((l) => ({ value: l, label: langName(l), keywords: langName(l, true), badge: l.toUpperCase(),
             hint: [`${all.filter((v) => !v.langs && speaks(v, l) && !online(v)).length} ${t("vl_local")}`,
               `${all.filter((v) => speaks(v, l) && v.engine === "edge").length} ${t("vl_online")}`,
-              ...(all.some((v) => v.cloud) ? [`${all.filter((v) => v.cloud && speaks(v, l)).length} ${t("vl_cloud_short")}`] : [])].join(" · ") }))]} />
+              ...(all.some((v) => v.cloud) ? [`${all.filter((v) => v.cloud && speaks(v, l)).length} ${t("vl_cloud_short")}`] : [])].join(" · ") }))]} />}
         <Select size="sm" value={gender} onChange={setGender} ariaLabel={t("vl_gender")}
           options={[{ value: "", label: t("vl_any") }, { value: "female", label: t("vl_female"), icon: <GenderIcon g="female" /> },
             { value: "male", label: t("vl_male"), icon: <GenderIcon g="male" /> }]} />
@@ -208,7 +226,7 @@ export function VoicePicker({ value, onChange, sample, height = "max-h-64", tone
       <label className="flex w-fit cursor-pointer items-center gap-1.5 text-[11.5px] text-muted">
         <input type="checkbox" checked={installed} onChange={(e) => setInstalled(e.target.checked)} />{t("vl_only_ready")}
       </label>
-      <div className={`${height} overflow-y-auto overscroll-contain rounded-xl border border-line bg-bg`}>
+      <div ref={box} className={`${height} overflow-y-auto overscroll-contain rounded-xl border border-line bg-bg`}>
         {!data && <div className="grid h-16 place-items-center text-[12px] text-muted"><Loader2 size={15} className="animate-spin" /></div>}
         {data && list.length === 0 && <div className="p-3 text-center text-[12px] text-muted">{t("vl_none")}</div>}
         {list.map((v) => {
@@ -227,7 +245,7 @@ export function VoicePicker({ value, onChange, sample, height = "max-h-64", tone
                   {v.id === auto && <span className="shrink-0 rounded bg-ok/12 px-1 text-[9.5px] font-medium text-ok">{t("vl_default")}</span>}
                 </span>
                 <span className="block truncate text-[10.5px] text-subtle">
-                  {v.langs ? t("vl_multilingual") : v.locale} · {t(`vl_q_${v.quality || "standard"}`)}{v.cloud ? ` · ${t("vl_cloud_short")}` : ""}{v.speed === "slow" ? ` · ${t("vl_slow")}` : ""}{v.installed === false && v.mb ? ` · ${v.mb} MB` : ""}
+                  {v.source === "library" ? `${t("vl_src_library")} · ` : v.own ? `${t("vl_src_clone")} · ` : ""}{v.langs ? t("vl_multilingual") : v.locale} · {t(`vl_q_${v.quality || "standard"}`)}{v.cloud ? ` · ${t("vl_cloud_short")}` : ""}{v.speed === "slow" ? ` · ${t("vl_slow")}` : ""}{v.installed === false && v.mb ? ` · ${v.mb} MB` : ""}
                 </span>
               </span>
               <EngineBadge engine={v.engine} />
@@ -241,17 +259,17 @@ export function VoicePicker({ value, onChange, sample, height = "max-h-64", tone
           );
         })}
       </div>
-      {tone ? <ToneSliders value={cur} onChange={onChange} presets={data?.presets} voice={cur.voice || auto} /> : (
+      {tone ? <ToneSliders value={cur} onChange={onChange} presets={data?.presets} voice={cur.voice || auto} /> : rate && (
         <div className="flex items-center gap-2 text-[11.5px] text-muted">
           <span className="shrink-0">{t("vl_rate")}</span>
-          <input type="range" min={0.5} max={2} step={0.05} value={clampRate(cur.rate)} onChange={(e) => onChange({ ...cur, rate: +e.target.value })} className="min-w-0 flex-1" />
-          <span className="w-10 text-end font-mono tabular-nums">{clampRate(cur.rate).toFixed(2)}×</span>
+          <input type="range" min={0.5} max={2} step={0.05} value={clampRate(cur.rate ?? savedRate)} onChange={(e) => onChange({ ...cur, rate: +e.target.value })} className="min-w-0 flex-1" />
+          <span className="w-10 text-end font-mono tabular-nums">{clampRate(cur.rate ?? savedRate).toFixed(2)}×</span>
         </div>
       )}
-      <div className="flex items-center gap-2 text-[11px] leading-snug text-subtle">
-        <span className="min-w-0 flex-1 truncate">{cur.voice ? t("vl_chosen", { v: all.find((x) => x.id === cur.voice)?.name || cur.voice }) : t("vl_auto_note")}</span>
+      {!gone && <div className="flex items-center gap-2 text-[11px] leading-snug text-subtle">
+        <span className="min-w-0 flex-1">{chosen ? t("vl_chosen", { v: chosen.name }) : t("vl_auto_note", { v: all.find((x) => x.id === auto)?.name || "-" })}</span>
         {cur.voice && <button onClick={() => onChange({ ...cur, voice: undefined })} className="shrink-0 rounded-md px-1.5 py-0.5 hover:bg-hover">{t("vl_auto")}</button>}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -263,7 +281,10 @@ export function TTSDialog() {
   const sessionId = useStore((s) => s.sessionId);
   const [text, setText] = useState("");
   const [voice, setVoice] = useState({});
+  const [lang, setLang] = useState(st.prefs?.lang || "tr"); // the language shown in the list is the one it is read in
+  const settings = useStore((s) => s.settings);
   const [busy, setBusy] = useState(false);
+  const names = useVoices();
   const [out, setOut] = useState(null); // {url, blob}
   const [saved, setSaved] = useState("");
   const area = useRef(null);
@@ -272,17 +293,13 @@ export function TTSDialog() {
     if (!text.trim()) return;
     setBusy(true); setSaved("");
     try {
-      let v = voice.voice;
-      if (!v) {
-        const d = await loadVoices();
-        v = defaultVoiceOf(d.voices || [], (st.prefs?.lang || "tr").slice(0, 2), d.settings);
-      }
       const r = await fetch("/api/voices/preview", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: text.trim(), voice: v, rate: clampRate(voice.rate), pitch: voice.pitch, emotion: voice.emotion,
+        body: JSON.stringify({ text: text.trim(), voice: voice.voice || "", lang: lang || st.prefs?.lang || "tr", rate: voice.rate ? clampRate(voice.rate) : undefined, pitch: voice.pitch, emotion: voice.emotion,
           preset: voice.studio || undefined, mood: voice.mood || undefined }) });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail?.message || `HTTP ${r.status}`);
       const blob = await r.blob();
-      setOut({ url: URL.createObjectURL(blob), blob, voice: v });
+      const used = r.headers.get("X-Voice") || "";
+      setOut({ url: URL.createObjectURL(blob), blob, voice: names?.voices?.find((x) => x.id === used)?.name || used });
     } catch (e) { st.notify(t("vl_tts_failed"), "error", e.message); }
     setBusy(false);
   };
@@ -305,7 +322,7 @@ export function TTSDialog() {
         <textarea ref={area} className={`${inputCls} h-28`} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("vl_tts_ph")} maxLength={3000} />
         <CueBar areaRef={area} value={text} onChange={setText} />
         <div className="text-end text-[11px] text-subtle">{text.length} / 3000</div>
-        <VoicePicker value={voice} onChange={setVoice} sample={text.trim().slice(0, 200)} tone />
+        <VoicePicker value={withTone(voice, settings)} onChange={(v) => setVoice(ownTone(v, settings))} onLang={setLang} sample={text.trim().slice(0, 200)} tone />
         {out && (
           <div className="space-y-2 rounded-xl border border-line bg-elev p-2.5">
             <audio src={out.url} controls autoPlay className="w-full" />
@@ -323,6 +340,8 @@ export function TTSDialog() {
 }
 
 // "Speech to text": a recording or a video -> transcript (+ subtitles), offline (faster-whisper on the CPU)
+const STT_LANGS = ["tr", "en", "de", "fr", "es", "it", "ar", "ru", "pt", "ja", "zh", "nl", "ko", "hi", "pl", "sv", "uk", "az", "fa", "el", "da", "fi",
+  "no", "he", "cs", "hu", "ro", "ka", "kk", "vi", "id", "ms", "sw", "bg", "hr", "sk", "sr", "ur"];
 export function STTDialog() {
   const t = useT();
   const st = useStore.getState();
@@ -379,7 +398,7 @@ export function STTDialog() {
           <button onClick={record} className={`flex items-center gap-1.5 rounded-xl px-3 py-2 ${rec ? "bg-danger text-white" : "bg-hover hover:bg-active"}`}>
             {rec ? <Pause size={14} /> : <Mic size={14} />}{rec ? t("vl_stop_rec") : t("vl_record")}</button>
           <div className="w-40"><Select size="sm" value={lang} onChange={setLang} searchable ariaLabel={t("vl_lang")}
-            options={[{ value: "", label: t("vl_auto_lang") }, ...Object.entries(LANG_NAMES).map(([k, v]) => ({ value: k, label: v, badge: k.toUpperCase() }))]} /></div>
+            options={[{ value: "", label: t("vl_auto_lang") }, ...STT_LANGS.map((k) => ({ value: k, label: langName(k), keywords: langName(k, true), badge: k.toUpperCase() }))]} /></div>
           <div className="w-44"><Select size="sm" value={model} onChange={setModel} title={t("vl_model")} ariaLabel={t("vl_model")}
             options={["tiny", "base", "small", "medium"].map((m) => ({ value: m, label: t(`vl_m_${m}`) }))} /></div>
         </div>

@@ -28,6 +28,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import aside
 from .config import DATA_DIR, load_settings, save_settings
 
 STATE_FILE = DATA_DIR / "remote.json"
@@ -236,6 +237,7 @@ class _State:
     port = 0
     error = ""
     tunnel = None  # subprocess
+    tunnel_run = 0  # counts every start and stop: a start that was overtaken (switched off meanwhile) ends itself
     tunnel_url = ""  # published only once the address really answers (see _tunnel_verify)
     tunnel_pending = ""  # the address cloudflared printed, still being checked
     tunnel_error = ""
@@ -246,31 +248,80 @@ class _State:
 
 
 S = _State()
+_RUN = asyncio.Lock()  # one start / stop at a time: the switch is also in the side panel
+
+
+def port_taken(port: int) -> bool:
+    """Another program has this port. Asked on 127.0.0.1 too: Windows lets 0.0.0.0 bind next to a program that listens
+    only on 127.0.0.1, and the tunnel (which goes to 127.0.0.1) would then publish that program - with 8300 this app's
+    own unpaired page (2026-12-22)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.4)
+        if s.connect_ex(("127.0.0.1", port)) == 0:
+            return True
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        if sys.platform != "win32":
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind(("0.0.0.0", port))
+        except OSError:
+            return True
+    return False
+
+
+async def _serve(server) -> None:
+    """uvicorn ends the whole process (sys.exit) when it cannot listen: a port in use closed the app, and again at every
+    start because the port was saved (2026-12-22). Here it is an ordinary error."""
+    try:
+        await server.serve()
+    except SystemExit as e:
+        raise OSError("could not listen") from e
 
 
 async def start(app) -> None:
+    async with _RUN:
+        await _start(app)
+
+
+async def _start(app) -> None:
     import uvicorn
-    await stop()
+    await _stop()
     c = conf()
-    S.port, S.error = int(c["port"]), ""
+    if not c["enabled"]:
+        return  # switched off while this start waited for its turn
+    S.port = int(c["port"])
+    for _ in range(6):  # an app that has just ended may still hold it for a moment
+        if not (taken := await asyncio.to_thread(port_taken, S.port)):
+            break
+        await asyncio.sleep(0.5)
+    if taken:
+        S.error = "port_busy"
+        return
     cfg = uvicorn.Config(RemoteApp(app), host="0.0.0.0", port=S.port, log_level="warning", ws_ping_interval=20.0,
                          ws_ping_timeout=60.0, timeout_keep_alive=30, lifespan="off", proxy_headers=False)
     S.server = uvicorn.Server(cfg)
     S.server.capture_signals = contextlib.nullcontext  # the main server owns Ctrl+C (uvicorn took it for this one)
-    S.task = asyncio.create_task(S.server.serve())
+    S.task = asyncio.create_task(_serve(S.server))
     await asyncio.sleep(0.4)
     if S.task.done():  # the port is taken, or the firewall / OS refused
-        exc = S.task.exception() if not S.task.cancelled() else None
-        S.error = f"port {S.port}: {exc or 'could not listen'}"
+        if not S.task.cancelled():
+            S.task.exception()  # read, so that it is not reported as forgotten
+        S.error = "port_busy"
         S.server = S.task = None
         return
     if c.get("keep_awake"):
         keep_awake(True)
     if c.get("tunnel"):
-        await tunnel_start()
+        aside.background(tunnel_start())  # its address takes 5-15 s: the page asks for it
 
 
 async def stop() -> None:
+    async with _RUN:
+        await _stop()
+
+
+async def _stop() -> None:
+    S.error = ""
     await tunnel_stop()
     keep_awake(False)
     if S.server:
@@ -310,7 +361,13 @@ TUNNEL_RX = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 
 
 async def tunnel_start(renew: bool = False) -> None:
-    await tunnel_stop()
+    if not (running() and conf().get("tunnel")):
+        return  # switched off before this start had its turn
+    S.tunnel_run += 1
+    run = S.tunnel_run
+    await _tunnel_end()
+    if run != S.tunnel_run:
+        return
     S.tunnel_renewed = renew
     exe = cloudflared()
     if not exe:
@@ -324,11 +381,15 @@ async def tunnel_start(renew: bool = False) -> None:
     # a crash): three of them were alive for one app on 2026-12-17. Only this exact command, only with no live parent.
     if stale := await asyncio.to_thread(childguard.orphans, Path(exe).name, argv):
         await asyncio.to_thread(childguard.end, stale)
-    S.tunnel = await asyncio.create_subprocess_exec(
+    if run != S.tunnel_run:
+        return
+    proc = await asyncio.create_subprocess_exec(
         exe, *argv, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE, **kw)
-    childguard.tie(S.tunnel.pid)  # ends with the app however the app ends (Windows job object)
-
-    proc = S.tunnel
+    childguard.tie(proc.pid)  # ends with the app however the app ends (Windows job object)
+    if run != S.tunnel_run:  # switched off while it was starting: no tunnel stays behind
+        proc.kill()
+        return
+    S.tunnel = proc
 
     async def read():
         while S.tunnel is proc and proc.stderr:
@@ -337,15 +398,11 @@ async def tunnel_start(renew: bool = False) -> None:
                 break
             if not S.tunnel_pending and (m := TUNNEL_RX.search(line.decode("utf-8", "replace"))):
                 S.tunnel_pending, S.tunnel_since = m.group(0), time.time()
-                asyncio.create_task(_tunnel_verify(proc, S.tunnel_pending))
+                aside.background(_tunnel_verify(proc, S.tunnel_pending))
         if S.tunnel is proc:  # cloudflared ended by itself: no stale address stays on the page or in callbacks
             S.tunnel, S.tunnel_url, S.tunnel_pending, S.tunnel_error = None, "", "", "tunnel_failed"
 
-    asyncio.create_task(read())
-    for _ in range(60):  # the address usually comes within 5-15 s (then it is checked in the background)
-        if S.tunnel_pending or S.tunnel_error:
-            break
-        await asyncio.sleep(0.5)
+    aside.background(read())
 
 
 TUNNEL_VERIFY_SECONDS = 150  # then the address is shown, marked as not yet verified, and checking goes on
@@ -400,12 +457,18 @@ async def _tunnel_verify(proc, url: str) -> None:
                 S.tunnel_url, S.tunnel_error = url, "tunnel_unverified"  # shown; the check goes on
             if not ip and waited >= TUNNEL_RENEW_SECONDS and not S.tunnel_renewed:
                 S.tunnel_renewed = True
-                asyncio.create_task(tunnel_start(renew=True))
+                aside.background(tunnel_start(renew=True))
                 return
             await asyncio.sleep(3 if waited < 60 else 6)
 
 
 async def tunnel_stop() -> None:
+    S.tunnel_run += 1
+    S.tunnel_error = ""
+    await _tunnel_end()
+
+
+async def _tunnel_end() -> None:
     p, S.tunnel, S.tunnel_url, S.tunnel_pending = S.tunnel, None, "", ""
     if p and p.returncode is None:
         p.terminate()
@@ -424,7 +487,11 @@ async def install_cloudflared() -> tuple[bool, str]:
         "--accept-package-agreements", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
         creationflags=0x08000000)
     out, _ = await asyncio.wait_for(p.communicate(), 600)
-    return bool(cloudflared()), out.decode("utf-8", "replace")[-400:]
+    ok = bool(cloudflared())
+    if ok:
+        S.tunnel_error = ""  # it said "not installed" until the switch was turned off and on
+        aside.background(tunnel_start())
+    return ok, out.decode("utf-8", "replace")[-400:]
 
 
 def public_url() -> str:

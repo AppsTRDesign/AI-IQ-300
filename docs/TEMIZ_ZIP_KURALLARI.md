@@ -15,3 +15,4 @@ Komut / command: `python docs/make_clean_zip.py [cikti.zip]` (varsayılan / defa
 10. Anahtar, token, şifre asla zipe girmez. / Never ship keys, tokens or passwords.
 11. Her düzeltme turundan sonra yeni temiz zip alınır. / Make a fresh clean zip after every fix round.
 12. Sürüm `VERSION` dosyasından okunur; önce `set_version.py` ile güncelle. / Version comes from `VERSION`.
+13. Oturumlar arası devir notları girmez: `docs/DEVIR_*.md` (2026-12-22). / Hand-over notes between work sessions are left out.

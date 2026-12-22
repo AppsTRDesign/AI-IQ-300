@@ -171,6 +171,32 @@ def big_attr_call(raw: str) -> tuple[str, dict, str] | None:
         args[key] = _unescape_big(value, quote)
     return tag, args, body
 MAX_OPEN = max(len(o) for o, _ in TAGS)
+# Families whose call form is a known one behind their own marks (their official templates, 2026-12-22): MiniMax M3
+# writes "]<]minimax[>[" before every tag, Meta Muse "<atem:invoke", Tencent Hy4 "<tool_call:opensource>". The marks
+# are single tokens no text contains; they are taken off as the reply streams and the form below them is read.
+_MARKS = (("]<]minimax[>[<tool_call>", ""), ("]<]minimax[>[</tool_call>", ""), ("]<]minimax[>[", ""),
+          ("<mm:think>", "<think>"), ("</mm:think>", "</think>"),
+          # DeepSeek V4.1 puts a space after its mark; Gemma 4 and Mistral name their reasoning block differently
+          (f"<{DSML} ", f"<{DSML}"), (f"</{DSML} ", f"</{DSML}"),
+          ("<|channel>thought\n", "<think>"), ("<channel|>", "</think>"), ("[THINK]", "<think>"), ("[/THINK]", "</think>"),
+          ("<atem:function_calls>", ""), ("</atem:function_calls>", ""), ("<atem:", "<"), ("</atem:", "</"),
+          ("<tool_calls:opensource>", ""), ("</tool_calls:opensource>", ""),
+          *((f"<{c}{t}:opensource>", f"<{c}{t}>") for t in ("tool_call", "arg_key", "arg_value", "think") for c in ("", "/")))
+_MARK_MAX = max(len(m) for m, _ in _MARKS)
+_MARK_HEADS = ("]<", "<mm", "</mm", "<at", "</at", "opensource>", f"{DSML} ", "channel", "THINK]")
+
+
+def _child_tags(body: str) -> dict:
+    """MiniMax M3 arguments: <path>a.py</path><edits><item><old>x</old></item></edits> -> {"path": .., "edits": [..]}"""
+    out = {}
+    for k, v in re.findall(r"<([\w.-]+)>(.*?)</\1>", body, re.S):
+        inner = v.strip()
+        if inner.startswith("<item>") and inner.endswith("</item>"):
+            items = re.findall(r"<item>(.*?)</item>", inner, re.S)
+            out[k] = [_child_tags(i) if re.match(r"\s*<([\w.-]+)>.*</\1>\s*$", i, re.S) else i for i in items]
+        else:
+            out[k] = v
+    return out
 CLOSERS = ("</tool_call>", "</function>", "</think>", "</thinking>", "</reasoning>")
 STRAY_HEADS = ("</parameter>", "<parameter=", "</tool>", "</tools>", "<tool_batch>", "</tool_batch>", f"<{DSML}", f"</{DSML}", "</arg_", "<arg_",
                "</invoke", "<invoke", "<｜", "</minimax", "<minimax")
@@ -191,8 +217,13 @@ def _xml_function(raw: str) -> ToolCall | None:
     m = re.search(r"<function=([\w.-]+)>(.*?)(?:</function>|$)", raw, re.S)
     if not m:
         return None
-    params = {k: v[1:] if v.startswith("\n") else v for k, v in
-              re.findall(r"<parameter=([\w.-]+)>(.*?)</parameter>", m.group(2), re.S)}
+    # Two spellings mixed: <parameter=edits> <parameter name="old">..</parameter> <parameter name="new">..</parameter>.
+    # Read up to the first closer, "edits" was the old text alone and the new one was lost ("No edit found", cyber-coder
+    # 2026-12-22). A block that opens with another block is only a wrapper.
+    inner, wrapped = re.subn(r"<parameter=[\w.-]+>\s*(?=<parameter\s+name\s*=)", "", m.group(2))
+    pat = r'<parameter(?:=|\s+name\s*=\s*")([\w.-]+)"?\s*>(.*?)</parameter>' if wrapped else (
+        r"<parameter=([\w.-]+)>(.*?)</parameter>")
+    params = {k: v[1:] if v.startswith("\n") else v for k, v in re.findall(pat, inner, re.S)}
     params = {k: v[:-1] if v.endswith("\n") else v for k, v in params.items()}
     return ToolCall(m.group(1), {}, "", params)
 
@@ -244,7 +275,7 @@ def _dsml(raw: str) -> ToolCall | None:
             except json.JSONDecodeError:
                 pass
         params[k] = v
-    return ToolCall(m.group(1), {}, "", params)
+    return ToolCall(m.group(1), {}, "", params or _child_tags(m.group(2)))
 
 
 def loose_args(text: str) -> dict | None:
@@ -260,7 +291,14 @@ def loose_args(text: str) -> dict | None:
     if not text.startswith("{"):
         text = "{" + text + "}"
     tries = [text]
-    fixed = text.replace("<escape>", '"')
+    # Gemma 4 quotes its strings with a token of their own; what stands between two of them is plain text
+    fixed = re.sub(r'<\|"\|>(.*?)<\|"\|>', lambda m: json.dumps(m.group(1), ensure_ascii=False), text, flags=re.S)
+    if fixed != text:
+        try:
+            return json.loads(re.sub(r'(?<=[{,])\s*([A-Za-z_][\w-]*)\s*:(?=\s*["\d\[{tfn-])', r'"\1":', fixed))
+        except json.JSONDecodeError:
+            pass
+    fixed = fixed.replace("<escape>", '"')
     fixed = re.sub(r"(?<=[{,])\s*([A-Za-z_][\w-]*)\s*:", r'"\1":', fixed)  # bare keys
     fixed = re.sub(r':\s*(\d+\s*-\s*\d+)\s*(?=[,}])', r': "\1"', fixed)  # 1030-1070
     tries.append(fixed)
@@ -319,15 +357,28 @@ def parse_tool(raw: str, names: set[str] | frozenset[str] = frozenset()) -> Tool
         # GLM: <tool_call>NAME<arg_key>k</arg_key><arg_value>v</arg_value>...</tool_call>
         inner = raw[len("<tool_call>"):].removesuffix("</tool_call>")
         name = re.match(r"\s*([\w.-]+)", inner)
-        args = {}
-        for k, v in re.findall(r"<arg_key>\s*(.*?)\s*</arg_key>\s*<arg_value>(.*?)</arg_value>", inner, re.S):
+        args, key = {}, None
+        # A value without its key is the main argument: glm4.7-flash (local, 2026-12-22) sent write_file as
+        # <arg_key>path</arg_key><arg_value>kdv.py</arg_value><arg_value>FILE TEXT</arg_value> - the file was lost.
+        for k, v in re.findall(r"<arg_key>\s*(.*?)\s*</arg_key>|<arg_value>(.*?)</arg_value>", inner, re.S):
+            if k:
+                key = k
+                continue
+            name_ = key if key is not None else "_value"
+            key = None
             try:
-                args[k] = json.loads(v) if v.strip()[:1] in "[{" else v
+                args[name_] = json.loads(v) if v.strip()[:1] in "[{" else v
             except json.JSONDecodeError:
-                args[k] = v
+                args[name_] = v
         return ToolCall(name.group(1), {}, "", args) if name else None
     if raw.startswith("<tool_call>"):
         inner = raw[len("<tool_call>"):].removesuffix("</tool_call>").strip()
+        # <tool_call>run shell="python" timeout="30">kdv.py</run>: its own opener with our tag's attributes and body
+        # (glm4.7-flash, live run 2026-12-22: the call was lost and one more step of 52 s made it again)
+        own = re.match(r"([\w.-]+)((?:\s+[\w-]+\s*=\s*(?:\"[^\"]*\"|'[^']*'))*)\s*(/?)>(.*)$", inner, re.S)
+        if own and (own[1] in names or (not names and own[2])):
+            text = "" if own[3] else re.sub(rf"\s*</(?:{re.escape(own[1])}|tool|tool_call)>\s*$", "", own[4])
+            return parse_tool(f'<tool name="{own[1]}"{own[2]}>{text}</tool>', names)
         try:
             d = json.loads(inner)
         except json.JSONDecodeError:
@@ -540,7 +591,7 @@ LEAK = re.compile(r"<parameter=|<function=|</?tool_call>|\[TOOL_CALLS\]|<\|tool_
                   r"\bcall\s+tool\s*=\s*\"[\w.-]+\"",
                   re.I)
 _LEAK_NAME = re.compile(r'<function\s*=\s*["\']?([\w.-]+)|<tools?\s*(?:name\s*)?=\s*["\']?([\w.-]+)|"name"\s*:\s*"([\w.-]+)"'
-                        r'|<invoke name="([\w.-]+)"|\bcall\s+tool\s*=\s*"([\w.-]+)"|to=(?:functions\.)?([\w.-]+)')
+                        r'|<invoke name="([\w.-]+)"|<tool_call>\s*([\w.-]+)\s*<arg_key>|\bcall\s+tool\s*=\s*"([\w.-]+)"|to=(?:functions\.)?([\w.-]+)')
 _LEAK_ATTRS = re.compile(r'<function\s*=\s*["\']?[\w.-]+["\']?([^>\n]*)>|<tools?\s+name\s*=\s*"[\w.-]+"([^>\n]*)>')
 
 
@@ -553,6 +604,8 @@ def leak_hint(text: str, native: bool = False) -> str:
     if native:
         how = (f"Call `{name}` through function calling (the tools field), not as text." if name
                else "Call the tool through function calling (the tools field), not as text.")
+    elif name and "<arg_key>" in (text or ""):  # the model's own form is fine, only this call was cut or mixed up
+        how = f"Write it exactly like this: <tool_call>{name}<arg_key>KEY</arg_key><arg_value>VALUE</arg_value></tool_call>"
     elif name:
         a = _LEAK_ATTRS.search(text or "")
         extra = re.sub(r"\s*/\s*$", "", (a.group(1) or a.group(2) or "") if a else "").rstrip()
@@ -604,6 +657,20 @@ def extract_inline_calls(text: str, tool_names: set[str]) -> tuple[list[ToolCall
             return m.group(0)
 
     text = re.sub(r"\[TOOL_CALLS\]\s*(\[.*\])", repl, text, flags=re.S)
+    # The name before a marker, then one JSON object: Mistral Large 4 "[TOOL_CALLS]name[ARGS]{..}", gpt-oss
+    # "to=functions.name<|channel|>commentary json<|message|>{..}<|call|>"
+    pos, kept = 0, []
+    for m in re.finditer(r"(?:\[TOOL_CALLS\]\s*([\w.-]+)\s*\[ARGS\]|to=functions\.([\w.-]+)[^{\n]{0,80}?)\s*(?=\{)", text):
+        if m.start() < pos:
+            continue
+        try:
+            args, end = json.JSONDecoder().raw_decode(text, m.end())
+        except json.JSONDecodeError:
+            continue
+        if take({"name": m.group(1) or m.group(2), "arguments": args}):
+            kept.append(text[pos:m.start()])
+            pos = end
+    text = "".join(kept) + text[pos:]
 
     def bracket(m: re.Match) -> str:  # [tool="write_file" path="a.md"]...[/tool] (also [tools=...], <tools="...">)
         if m.group(1) not in tool_names:
@@ -765,6 +832,7 @@ class StreamSplitter:
         self.open: tuple[str, str] | None = None
         self.shown: list[str] = []  # visible text so far (for 'retract')
         self.thought = False  # a reasoning block was seen: a later lone closer is not a retraction
+        self._mark_tail = ""
         self.names = frozenset(tool_names)
         self.tags = TAGS + [t for n in sorted(self.names, key=len, reverse=True)
                             for t in ((f"<{n} ", f"</{n}>"), (f"<{n}>", f"</{n}>"))]
@@ -803,8 +871,20 @@ class StreamSplitter:
             return cut
         return -1
 
+    def _unmark(self, chunk: str) -> str:
+        """The chunk without a family's own marks; a mark split between two chunks waits for its other half."""
+        text, held = self._mark_tail + chunk, 0
+        end = text[-_MARK_MAX:]
+        if "<" in end or "]" in end:
+            held = max((n for mark, _ in _MARKS for n in range(1, len(mark)) if end.endswith(mark[:n])), default=0)
+        head, self._mark_tail = (text[:-held], text[-held:]) if held else (text, "")
+        if any(h in head for h in _MARK_HEADS):
+            for mark, plain in _MARKS:
+                head = head.replace(mark, plain)
+        return head
+
     def feed(self, chunk: str) -> list[tuple[str, str]]:
-        self.buf += chunk
+        self.buf += self._unmark(chunk)
         out: list[tuple[str, str]] = []
         while True:
             if self.open is None:
@@ -886,7 +966,8 @@ class StreamSplitter:
             self.open = None
 
     def flush(self) -> list[tuple[str, str]]:
-        rest, self.buf = self.buf, ""
+        tail, self._mark_tail = self._mark_tail, ""
+        rest, self.buf = self.buf + tail, ""
         if not rest:
             return []
         if self.open and self.open[0] in THINK_OPENERS:

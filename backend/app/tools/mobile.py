@@ -20,6 +20,7 @@ from pathlib import Path
 
 import httpx
 
+from .. import aside
 from ..config import DATA_DIR
 
 ROOT = DATA_DIR / "mobile"
@@ -186,6 +187,58 @@ def save_paths(**paths) -> None:
     PATHS_FILE.write_text(json.dumps(old, indent=1), encoding="utf-8")
 
 
+# ---- Android levels (Settings > Modules, 2026-12-22): the user switches each installed level (36, 37...) on or off;
+# the Gradle and JDK its version set (COMPAT) names follow it, and only the levels that are on reach the models
+# (mobile_info, mobile_env status, the Gradle the app picks). The SDK itself is not updated to a newer level.
+LEVELS_FILE = ROOT / "levels.json"
+
+
+def installed_levels(root: Path | None = None) -> list[str]:
+    """Major levels with a platform in the SDK: android-36 and android-37.2 -> ["37", "36"] (newest first)."""
+    root = root or sdk_root()
+    out = {m.group(1) for p in _ls(root / "platforms") if (m := re.fullmatch(r"android-(\d+)(?:[.-].*)?", p))}
+    return sorted(out, key=int, reverse=True)
+
+
+def level_switches() -> dict[str, bool]:
+    try:
+        import json
+        d = json.loads(LEVELS_FILE.read_text(encoding="utf-8"))
+        return {str(k): bool(v) for k, v in d.items()} if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def set_level(api: str, on: bool) -> None:
+    import json
+    d = level_switches()
+    d[str(api)] = bool(on)
+    ROOT.mkdir(parents=True, exist_ok=True)
+    LEVELS_FILE.write_text(json.dumps(d, indent=1), encoding="utf-8")
+
+
+def enabled_levels(root: Path | None = None) -> list[str]:
+    """Installed levels the user left on (a level never switched counts as on), newest first."""
+    sw = level_switches()
+    return [a for a in installed_levels(root) if sw.get(a, True)]
+
+
+def primary_level(root: Path | None = None) -> str | None:
+    """The level new projects use: the verified one (API) when it is on, else the newest level that is on."""
+    on = enabled_levels(root)
+    return API if API in on else (on[0] if on else None)
+
+
+def level_gradle(api: str) -> str:
+    return str((COMPAT.get(api) or {}).get("gradle") or "")
+
+
+def _level_of(name: str) -> str:
+    """android-37.2 / 37.0.0 / system-images;android-36;... -> "37" / "37" / "36"."""
+    m = re.search(r"(?:android-)?(\d+)", name)
+    return m.group(1) if m else ""
+
+
 def existing_sdks() -> list[Path]:
     """Android SDKs already on this machine (Android Studio's, ANDROID_HOME, the app's own), best first."""
     home = Path.home()
@@ -325,11 +378,13 @@ COMPAT = {
            "notes": "compileSdk = 36, targetSdk = 36, minSdk 24; set buildToolsVersion to an INSTALLED one (see "
                     "build_tools) or Gradle downloads another (33.0.1 was pulled in silently); kotlinOptions jvmTarget "
                     "= \"17\" with compileOptions VERSION_17; plain Views / AppCompat need no Compose compiler plugin."},
-    "37": {"status": "from developer.android.com (AGP 9.5.0 release notes), not built on this machine yet",
+    "37": {"status": "verified on this app (BUILD SUCCESSFUL with unit tests, APK installed and opened)",
            "agp": "9.5.0", "kotlin": "built into AGP 9 (no org.jetbrains.kotlin.android plugin)", "gradle": "9.6.0",
-           "jdk": "17 or 21", "build_tools": "36.0.0+ (37.0.0 installed is fine)",
-           "notes": "AGP 9 is a major release: new DSL defaults and built-in Kotlin. Prefer compileSdk 36 unless the "
-                    "user needs 37; with 37 build once early and fix the first error."},
+           "jdk": "17 or 21", "build_tools": "37.0.0",
+           "plugins": 'id("com.android.application") version "9.5.0" apply false (nothing for Kotlin)',
+           "notes": "for platform android-37.2: compileSdk { version = release(37) { minorApiLevel = 2 } }, "
+                    "targetSdk = 37, buildToolsVersion \"37.0.0\", compileOptions VERSION_17; no kotlinOptions block "
+                    "(built-in Kotlin follows compileOptions). Prefer compileSdk 36 unless the user needs 37."},
 }
 RULES = [
     "Run Gradle with JAVA_HOME and ANDROID_HOME from 'paths' set in the same command (PowerShell: $env:JAVA_HOME=...; "
@@ -357,9 +412,21 @@ def _ls(d: Path) -> list[str]:
 def gradle_bin() -> str | None:
     """A Gradle the app installed (data/mobile/gradle/gradle-X/bin), else one on PATH / GRADLE_HOME."""
     import glob
-    found = sorted(glob.glob(str(GRADLE_DIR / "gradle-*" / "bin" / f"gradle{BAT}")), reverse=True)
+    # the Gradle of the level new projects use (primary_level: 36 -> 8.13, 37 -> 9.6.0) first: a Gradle installed for
+    # another level must not replace it; else the verified one, else the newest by number (9 > 10 as text)
+    found = glob.glob(str(GRADLE_DIR / "gradle-*" / "bin" / f"gradle{BAT}"))
     if found:
-        return found[0]
+        def num(p):
+            return tuple(int(x) for x in re.findall(r"\d+", Path(p).parents[1].name))
+        try:
+            want = level_gradle(primary_level() or API) or GRADLE_VERSION
+        except Exception:  # noqa: BLE001 - no SDK yet
+            want = GRADLE_VERSION
+        for v in (want, GRADLE_VERSION):
+            pref = [p for p in found if Path(p).parents[1].name == f"gradle-{v}"]
+            if pref:
+                return pref[0]
+        return max(found, key=num)
     gh = os.environ.get("GRADLE_HOME")
     if gh and (Path(gh) / "bin" / f"gradle{BAT}").exists():
         return str(Path(gh) / "bin" / f"gradle{BAT}")
@@ -400,7 +467,7 @@ async def install_gradle(version: str = GRADLE_VERSION, on=None) -> str:
     with zipfile.ZipFile(zpath) as z:
         if f"gradle-{version}/bin/gradle{BAT}" not in z.namelist():
             raise ValueError(f"Archive missing Gradle {version} launcher")
-        z.extractall(GRADLE_DIR)
+    await aside.unpack(zpath, GRADLE_DIR)
     zpath.unlink(missing_ok=True)
     if sys.platform != "win32":
         target.chmod(0o755)
@@ -486,7 +553,10 @@ async def status() -> dict:
                       "maestro": _which("maestro"), "avd_home": str(Path.home() / ".android" / "avd"),
                       "jdk_dir": str(JDK_DIR), "gradle_dir": str(GRADLE_DIR)},
             "installed": inv,
-            "compat": COMPAT, "rules": RULES,
+            # only the Android levels the user left on (Settings > Modules); "gradle" per level
+            "levels_on": {a: {"gradle": str(cached_gradle(level_gradle(a)) or "") or None, **COMPAT.get(a, {})}
+                          for a in enabled_levels(root)},
+            "compat": {a: v for a, v in COMPAT.items() if a in enabled_levels(root)}, "rules": RULES,
             "hint": (None if _java_major(jv) >= 17 else JAVA_HINT) or (
                 None if gradle else "No Gradle yet: mobile_env action=gradle installs Gradle 8.13 once for all projects.")}
 
@@ -501,7 +571,6 @@ JDK_DIR = ROOT / "jdk"
 async def install_java(major: int = 17, on=None) -> str:
     """A portable JDK (Eclipse Temurin, Adoptium API) unpacked into data/mobile/jdk: no MSI, no admin, works while
     another installer holds the Windows Installer lock. java_home() finds it."""
-    import tarfile
     if (jh := java_home()) and _java_major((await _run(str(jh / "bin" / f"java{EXE}"), "-version", timeout=20))[1]) >= 17:
         return str(jh)
     osname = {"win32": "windows", "darwin": "mac"}.get(sys.platform, "linux")
@@ -512,12 +581,7 @@ async def install_java(major: int = 17, on=None) -> str:
     await _fetch(url, archive, (lambda f, d: on(f * 0.9, d)) if on else None, f"JDK {major}")
     if on:
         on(0.92, f"JDK {major} · unzipping")
-    if archive.suffix == ".zip":
-        with zipfile.ZipFile(archive) as z:
-            z.extractall(JDK_DIR)
-    else:
-        with tarfile.open(archive) as t:
-            t.extractall(JDK_DIR)
+    await aside.unpack(archive, JDK_DIR)
     archive.unlink(missing_ok=True)
     jh = java_home()
     if not jh:
@@ -548,7 +612,6 @@ async def install_flutter(on=None) -> str:
     """Flutter SDK, stable channel, from Google's release list for this OS and processor, checked against the SHA-256
     it publishes; unpacked into data/mobile/flutter (no admin). It uses the app's Android SDK and JDK."""
     import hashlib
-    import tarfile
     osname = {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
     async with httpx.AsyncClient(follow_redirects=True, timeout=60) as c:
         rel = (await c.get(f"https://storage.googleapis.com/flutter_infra_release/releases/releases_{osname}.json")).json()
@@ -569,14 +632,11 @@ async def install_flutter(on=None) -> str:
     if on:
         on(0.9, f"Flutter {pick['version']} · unpacking")
     tmp = ROOT / "_flutter_tmp"
-    shutil.rmtree(tmp, ignore_errors=True)
-    if archive.suffix == ".zip":
-        await asyncio.to_thread(lambda: zipfile.ZipFile(archive).extractall(tmp))
-    else:
-        await asyncio.to_thread(lambda: tarfile.open(archive).extractall(tmp))
-    shutil.rmtree(FLUTTER_DIR, ignore_errors=True)
+    await aside.remove(tmp)
+    await aside.unpack(archive, tmp)
+    await aside.remove(FLUTTER_DIR)
     (tmp / "flutter").rename(FLUTTER_DIR)
-    shutil.rmtree(tmp, ignore_errors=True)
+    await aside.remove(tmp)
     archive.unlink(missing_ok=True)
     if sys.platform != "win32":
         for x in (FLUTTER_DIR / "bin").iterdir():
@@ -589,6 +649,59 @@ async def install_flutter(on=None) -> str:
         await _run(fl, "config", f"--jdk-dir={jh}", timeout=300)
     await _run(fl, "precache", "--android", timeout=1800)  # the Android engine once, not at the first build
     return fl
+
+
+async def _cmdline_tools(tools: Path, on) -> None:
+    """Google's command-line tools (sdkmanager, avdmanager) into tools = <sdk>/cmdline-tools/latest."""
+    url = CMDLINE["win32" if sys.platform == "win32" else "darwin" if sys.platform == "darwin" else "linux"]
+    ROOT.mkdir(parents=True, exist_ok=True)
+    zpath = ROOT / "cmdline-tools.zip"
+    await _fetch(url, zpath, lambda f, d: on(f * 0.9, d), "Android command-line tools")
+    on(0.93, "Android command-line tools · unzipping")
+    tmp = tools.parent / "_tmp"
+    await aside.remove(tmp)
+    await aside.unpack(zpath, tmp)
+    await aside.remove(tools)
+    (tmp / "cmdline-tools").rename(tools)
+    await aside.remove(tmp)
+    zpath.unlink(missing_ok=True)
+    if sys.platform != "win32":
+        for x in (tools / "bin").iterdir():
+            x.chmod(0o755)
+
+
+async def install_level(api: str, on=None) -> str:
+    """One Android level (Settings > Modules switch) with everything it needs: a JDK and the SDK tools when this
+    computer has none, the newest stable platform and build tools of that level, platform-tools. on(0..1, detail)."""
+    on = on or (lambda f, d="": None)
+    sdk = sdk_root()
+    sdk.mkdir(parents=True, exist_ok=True)
+    jh = java_home()
+    if not jh:
+        jh = Path(await install_java(21, on=lambda f, d="": on(f * 0.2, d)))
+    tools = sdk / "cmdline-tools" / "latest"
+    if not (tools / "bin" / f"sdkmanager{BAT}").exists() and (alt := sorted((sdk / "cmdline-tools").glob("*/bin/sdkmanager*"))):
+        tools = alt[-1].parent.parent
+    if not (tools / "bin" / f"sdkmanager{BAT}").exists():
+        await _cmdline_tools(tools, lambda f, d="": on(0.2 + f * 0.25, d))
+    save_paths(sdk=sdk, jdk=jh)
+    sdkm = str(tools / "bin" / f"sdkmanager{BAT}")
+    on(0.46, "sdkmanager")
+    await _run(sdkm, f"--sdk_root={sdk}", "--licenses", timeout=300, stdin="y\n" * 30)
+    names: set[str] = set()  # line by line: the list is long and _run keeps only the end of an output
+    code, out = await _run_live(sdkm, f"--sdk_root={sdk}", "--list", timeout=300,
+                                on_line=lambda ln: names.add(ln.split("|")[0].strip()) if "|" in ln else None)
+    key = lambda p: tuple(int(x) for x in re.findall(r"\d+", p))  # noqa: E731
+    plats = sorted((p for p in names if re.fullmatch(rf"platforms;android-{api}(?:\.\d+)?", p)), key=key)
+    tools_ = sorted((p for p in names if re.fullmatch(rf"build-tools;{api}\.\d+\.\d+", p)), key=key)
+    if not plats:
+        raise RuntimeError(f"Android {api}: no stable platform in Google's list" + ("" if not code else f" ({out[-300:]})"))
+    want = [plats[-1], *tools_[-1:], *([] if (sdk / "platform-tools").is_dir() else ["platform-tools"])]
+    code, out = await _run_live(sdkm, f"--sdk_root={sdk}", *want, timeout=3600, stdin="y\n" * 10,
+                                on_line=sdk_progress(want, lambda f, d="": on(0.5 + min(f, 1.0) * 0.35, d)))
+    if code or api not in installed_levels(sdk):
+        raise RuntimeError(f"sdkmanager: {out[-500:]}")
+    return " ".join(want)
 
 
 async def setup(progress=None, meter=None, parts=None) -> dict:
@@ -639,22 +752,7 @@ async def setup(progress=None, meter=None, parts=None) -> dict:
     if not (tools / "bin" / f"sdkmanager{BAT}").exists():
         say("downloading Android command-line tools")
         m.start("cmdline", "Android command-line tools")
-        url = CMDLINE["win32" if sys.platform == "win32" else "darwin" if sys.platform == "darwin" else "linux"]
-        ROOT.mkdir(parents=True, exist_ok=True)
-        zpath = ROOT / "cmdline-tools.zip"
-        await _fetch(url, zpath, lambda f, d: m.emit(f * 0.9, d), "Android command-line tools")
-        m.emit(0.93, "Android command-line tools · unzipping")
-        tmp = SDK_ / "cmdline-tools" / "_tmp"
-        shutil.rmtree(tmp, ignore_errors=True)
-        with zipfile.ZipFile(zpath) as z:
-            z.extractall(tmp)
-        shutil.rmtree(tools, ignore_errors=True)
-        (tmp / "cmdline-tools").rename(tools)
-        shutil.rmtree(tmp, ignore_errors=True)
-        zpath.unlink(missing_ok=True)
-        if sys.platform != "win32":
-            for x in (tools / "bin").iterdir():
-                x.chmod(0o755)
+        await _cmdline_tools(tools, m.emit)
     sdkm = str(tools / "bin" / f"sdkmanager{BAT}")
     say("accepting licences")
     m.start("licenses", "Android SDK licences")
@@ -718,12 +816,11 @@ async def install_maestro(on=None) -> str:
         ROOT.mkdir(parents=True, exist_ok=True)
         zpath = ROOT / "maestro.zip"
         await _fetch(url, zpath, (lambda f, d: on(f * 0.9, d)) if on else None, "Maestro")
-        with zipfile.ZipFile(zpath) as z:
-            z.extractall(dest.parent / "_maestro_tmp")
+        await aside.unpack(zpath, dest.parent / "_maestro_tmp")
         inner = dest.parent / "_maestro_tmp" / "maestro"
-        shutil.rmtree(dest, ignore_errors=True)
+        await aside.remove(dest)
         inner.rename(dest)
-        shutil.rmtree(dest.parent / "_maestro_tmp", ignore_errors=True)
+        await aside.remove(dest.parent / "_maestro_tmp")
         zpath.unlink(missing_ok=True)
         return str(dest / "bin")
     code, out = await _run("bash", "-c", "curl -fsSL https://get.maestro.mobile.dev | bash", timeout=600)
@@ -738,9 +835,10 @@ async def sdk_install(packages: list[str]) -> tuple[int, str]:
     if not sdkm.exists():
         raise RuntimeError("no sdkmanager: call mobile_env action=setup first")
     if packages == ["--list"]:
-        code, out = await _run(str(sdkm), f"--sdk_root={sdk_root()}", "--list", timeout=300)
-        keep = [ln for ln in out.splitlines() if re.search(r"android-3[4-9]|build-tools;3[4-9]|Installed|Available", ln)]
-        return code, "\n".join(keep)[-6000:]
+        keep: list[str] = []  # line by line: _run keeps only the last 4000 characters of this long list
+        code, _out = await _run_live(str(sdkm), f"--sdk_root={sdk_root()}", "--list", timeout=300, on_line=lambda ln: keep.append(
+            re.sub(r"\s{2,}", " ", ln)) if re.search(r"platforms;android-3[4-9]|build-tools;3[4-9]|Installed|Available", ln) else None)
+        return code, "\n".join(keep)[:6000]
     await _run(str(sdkm), f"--sdk_root={sdk_root()}", "--licenses", timeout=300, stdin="y\n" * 30)
     return await _run(str(sdkm), f"--sdk_root={sdk_root()}", *packages, timeout=3600, stdin="y\n" * 10)
 

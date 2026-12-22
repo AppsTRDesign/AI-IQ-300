@@ -80,6 +80,10 @@ def test_telegram_and_discord(sent):
     config.set_secret("notify_telegram_token", "123:abc")
     config.save_settings({"notify": {"telegram": {"chat_id": "42"}}})
     config.set_secret("notify_discord_webhook", "https://discord.com/api/webhooks/1/x")
+    config.save_settings({"notify": {"channels": []}})
+    res = asyncio.run(notifier.send("T", "body", ["telegram", "discord"]))
+    assert not sent and "switched off" in res["telegram"] and "switched off" in res["discord"]  # off = nothing goes out
+    config.save_settings({"notify": {"channels": ["telegram", "discord"]}})
     res = asyncio.run(notifier.send("T", "body", ["telegram", "discord"]))
     assert res == {"telegram": "ok", "discord": "ok"}
     tg = next(r for r in sent if r.url.host == "api.telegram.org")
@@ -97,7 +101,7 @@ def test_phone_number_forms():
 
 def test_discord_rejects_other_hosts():
     config.set_secret("notify_discord_webhook", "https://evil.example.com/hook")
-    res = asyncio.run(notifier.send("T", "b", ["discord"]))
+    res = asyncio.run(notifier.send("T", "b", ["discord"], test=True))
     assert "Discord webhook" in res["discord"]
 
 
@@ -157,10 +161,10 @@ def test_chat_bell(monkeypatch):
     notifier.set_chat_flag("s-bell", True)
     notifier.chat_turn_finished(sess, "ok", "Bitti.")
     notifier.chat_turn_finished(sess, "cancelled", "x")  # a stop by the user is not announced
-    assert fired == [("✓ Mağaza", "Bitti.", ["desktop"])]  # no push device yet: only the computer
+    assert fired == [("✓ Mağaza", "Bitti.", None)]  # None: the channels that are switched on, no others
     notifier.push_subscribe({"endpoint": "https://push.example/bell", "keys": {"p256dh": "p", "auth": "a"}})
     notifier.chat_turn_finished(sess, "error", "")
-    assert fired[-1][0].startswith("⚠") and fired[-1][2] == ["desktop", "push"]
+    assert fired[-1][0].startswith("⚠") and fired[-1][2] is None
     notifier.push_unsubscribe("https://push.example/bell")
     from backend.app.main import app
     c = TestClient(app)

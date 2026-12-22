@@ -1,19 +1,25 @@
-"""App Factory: one request -> a runnable, tested, packaged application, built in eight fixed stages.
+"""The two factories of the composer's (+) menu: one request -> a runnable, tested, packaged product, in eight fixed
+stages (opts.factory_mode: "web" or "app"; an old saved task's true = web).
 
-The composer's (+) menu turns it on for one message (factory_mode). The task starts with the eight stages as its
-to-do list (in the active language) and an instruction that says what each stage delivers; the model works through
-them in order as each specialist (with the team tool for parallel parts when a model pool exists). The chat shows
-the list as the factory board (FactoryBoard.jsx) with quick links to the running site, its logs, the database and
-the package (info())."""
+- Web Factory: a website or web application (server, database, pages, security, ZIP package).
+- App Factory: an Android / iPhone application (screens, device data, APK / AAB, a run on the emulator).
+
+The task starts with the eight stages as its to-do list (in the active language) and an instruction that says what
+each stage delivers; the model works through them in order. The chat shows the list as the factory board
+(FactoryBoard.jsx) with quick links to what was built (info())."""
 from __future__ import annotations
 
 import json
 import os
 import re
 import time
+import zipfile
 from pathlib import Path
 
-STAGES = ["architect", "backend", "frontend", "database", "server", "qa", "security", "release"]
+STAGES = {
+    "web": ["architect", "backend", "frontend", "database", "server", "qa", "security", "release"],
+    "app": ["m_plan", "m_design", "m_features", "m_data", "m_build", "m_device", "m_review", "m_package"],
+}
 
 # Shown in the to-do list in the active language (languages/*.json ai_factory_* keys); English fallback here.
 FALLBACK = {
@@ -25,14 +31,29 @@ FALLBACK = {
     "qa": "QA agent: function and browser tests",
     "security": "Security agent: security review and fixes",
     "release": "Release agent: ZIP, SQL, README and setup",
+    "m_plan": "App architect: platforms, screens and data plan",
+    "m_design": "Design agent: theme, navigation, icon and screens",
+    "m_features": "Feature agent: what the app does, screen by screen",
+    "m_data": "Data agent: storage on the device, API and offline use",
+    "m_build": "Build agent: code check and Android APK",
+    "m_device": "Test agent: run on the emulator, flows and screenshots",
+    "m_review": "Review agent: permissions, privacy and accessibility",
+    "m_package": "Release agent: APK / AAB, iPhone project, README",
 }
 
-NOTE = """
-[App Factory mode: build this request as a complete, runnable, tested and shippable application. The to-do list \
-already holds the 8 factory stages in order; do each stage's real work as that specialist, then mark it with todo \
-advance=true (never retype the list, never skip a stage, never mark a stage done without its deliverable). When a \
-multi-model pool exists you may use the team tool for independent parts of a stage.
-1 System architect: pick the stack from the request (PHP + MySQL -> plain PHP 8 with PDO unless a framework is asked; \
+
+def kind_of(opts: dict | None) -> str:
+    """"web", "app" or "" (no factory). A task saved before there were two factories has true: the web one."""
+    v = (opts or {}).get("factory_mode")
+    return "app" if v == "app" else "web" if v else ""
+
+
+HEAD = """
+[{name} mode: build this request as a complete, runnable, tested and shippable {what}. The to-do list already holds \
+the 8 factory stages in order; do each stage's real work, then mark it with todo advance=true when its deliverable \
+exists. The list is fixed: extra work goes inside the current stage.{team}
+"""
+NOTE_WEB = """1 System architect: pick the stack from the request (PHP + MySQL -> plain PHP 8 with PDO unless a framework is asked; \
 otherwise what fits), the folder layout and the data model; write docs/ARCHITECTURE.md with the tables and pages.
 2 Backend: the server code / API: input validation, prepared statements, sessions, auth if needed; every language \
 the request names (a lang/ folder or an i18n layer, a switch, no hard-coded UI strings).
@@ -47,15 +68,45 @@ tests); fix what fails and test again.
 code; fix every finding; write docs/SECURITY.md (checked / fixed).
 8 Release: README.md (what it is, requirements, install, run, demo login; in each language the request names), \
 .env.example / config sample, the SQL files, and a package dist/<name>-<version>.zip without dist/, release/, \
-vendor/, node_modules/, .git/, other .zip files and secrets. Make it with run shell=python and exactly this code (fill \
+vendor/, node_modules/, hidden folders (.git, .session: this chat's records), other .zip files and secrets. Make it with run shell=python and exactly this code (fill \
 NAME): import os, zipfile; out = "dist/NAME.zip"; os.makedirs("dist", exist_ok=True); skip = {"dist", "release", \
-"vendor", "node_modules", ".git", "__pycache__"}; z = zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED); \
+"vendor", "node_modules", "venv", "__pycache__"}; z = zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED); \
 [z.write(os.path.join(r, f)) for r, d, fs in os.walk(".") if not d.__setitem__(slice(None), [x for x in d if x not in \
-skip]) for f in fs if not f.endswith(".zip") and f != ".env"]; z.close(). Never walk "." without skipping dist/: \
+skip and x[0] != "."]) for f in fs if not f.endswith(".zip") and f != ".env"]; z.close(). Never walk "." without skipping dist/: \
 the archive would pack itself until the disk is full.
 End with a short report: the URL, demo logins, the package path, what was tested.]"""
-# The tools the note names: their groups are opened with the factory (orchestrator), so every call it asks for exists.
-NOTE_TOOLS = {"wsl_env", "team", "browser_check", "start", "run"}
+NOTE_APP = """1 App architect: the platforms the request names (none named: Android and iPhone) and the framework: both \
+platforms -> Flutter when software_info / mobile_env status shows it installed, else React Native with Expo; Android \
+only -> Kotlin (mobile_env action=scaffold). Never a web site instead of an app. Write docs/PLAN.md: screens, \
+navigation, data model, permissions with the reason for each.
+2 Design: a theme file (colours, spacing, radius, type), light and dark, the navigation, the app name and its icon; \
+every language the request names through the framework's own translation files, no hard-coded texts.
+3 Features: every screen of the plan working with real content: loading, empty and error states, form checks, back \
+button and rotation.
+4 Data: storage on the device (SQLite / Room / the framework's own), data that survives closing the app; a server \
+only when the request needs one, with offline behaviour.
+5 Build: the project's analyser and tests first (flutter analyze + flutter test, npx tsc --noEmit, gradlew test), then \
+the Android debug APK. mobile_env action=status gives every path and version set; load use_skill mobile-app-test for \
+the exact steps.
+6 Device test: mobile_env start, install, launch, one flow .yaml per main task (action=flow), screenshots into shots/. \
+Fix what fails and run it again. No emulator possible here: say so and test the shared code instead. iPhone builds run \
+only on a Mac: on another computer the shared code is tested on Android and the ios/ folder is delivered ready to build.
+7 Review: only the permissions that are used, no secrets in the code, no personal data in logs, text sizes and touch \
+targets, screen reader labels; fix every finding; write docs/REVIEW.md (checked / fixed).
+8 Release: a release APK or AAB under dist/ (unsigned or debug-signed is said plainly; never invent a keystore \
+password), README.md (what it is, install, build for Android and for iPhone on a Mac) in each language the request names.
+End with a short report: the APK path, what was tested on which device, what needs a Mac or a store account.]"""
+# The tools each note names: their groups are opened with the factory (orchestrator), so every call it asks for exists.
+NOTE_TOOLS = {"web": {"wsl_env", "browser_check", "start", "run"},
+              "app": {"mobile_env", "software_info", "inspect_media", "start", "run"}}
+
+
+def note(kind: str, team: bool = False) -> str:
+    """The factory's instruction. team: a pool or a subscription agent can really take a part."""
+    return HEAD.format(name="App Factory" if kind == "app" else "Web Factory",
+                       what="mobile application for Android / iPhone" if kind == "app" else "web application",
+                       team=" Independent parts of a stage can go to other models with the team tool." if team else "") \
+        + (NOTE_APP if kind == "app" else NOTE_WEB)
 
 
 # What each stage is to the evidence checks (tooling.item_kind): set here, never guessed from the stage's words, so
@@ -70,14 +121,22 @@ STAGE_META = {
     "qa": {"kind": "test", "check": "browser"},
     "security": {"kind": "doc", "paths": ["docs/SECURITY.md"]},  # "fix" would be ticked by any passing test run
     "release": {"kind": "build", "paths": ["README.md"]},
+    "m_plan": {"kind": "doc", "paths": ["docs/PLAN.md"]},
+    "m_design": {"kind": "build"},
+    "m_features": {"kind": "build"},
+    "m_data": {"kind": "build"},
+    "m_build": {"kind": "run"},
+    "m_device": {"kind": "test", "check": "command"},
+    "m_review": {"kind": "doc", "paths": ["docs/REVIEW.md"]},
+    "m_package": {"kind": "build", "paths": ["README.md"]},
 }
 
 
-def todos(lang_label) -> list[dict]:
+def todos(lang_label, kind: str = "web") -> list[dict]:
     """The eight stages as the task's to-do list; lang_label(key, fallback) gives the active language's text."""
     return [{"content": lang_label(f"ai_factory_{k}", FALLBACK[k]), "status": "in_progress" if i == 0 else "pending",
              "stage": k, **{m: (list(v) if isinstance(v, list) else v) for m, v in STAGE_META[k].items()}}
-            for i, k in enumerate(STAGES)]
+            for i, k in enumerate(STAGES[kind])]
 
 
 def _site_for(root: Path) -> str:
@@ -205,8 +264,71 @@ def _answered_url(session_id: str) -> str:
     return ""
 
 
+APK_DIRS = ("dist", "release", "build/app/outputs", "app/build/outputs", "android/app/build/outputs")
+
+
+def signed(apk: Path) -> bool:
+    """A phone or emulator installs a signed .apk only; Gradle's release build without a key is not one. Signed (scheme
+    v2 and later) means the signature block stands right before the zip's file list."""
+    try:
+        with zipfile.ZipFile(apk) as z:
+            if any(n.startswith("META-INF/") and n.endswith((".RSA", ".DSA", ".EC")) for n in z.namelist()):
+                return True
+            at = z.start_dir
+        with apk.open("rb") as f:
+            f.seek(max(0, at - 16))
+            return f.read(16) == b"APK Sig Block 42"
+    except (OSError, ValueError, zipfile.BadZipFile):
+        return False
+
+
+def app_file(root: Path) -> str:
+    """The newest .apk that installs (else any .apk, else .aab) the project built: in the project folder or one project
+    folder below it."""
+    found: dict[str, list[Path]] = {".apk": [], ".aab": []}
+    try:
+        bases = [root, *(d for d in root.iterdir() if d.is_dir() and d.name not in SKIP_DIRS and not d.name.startswith("."))][:40]
+    except OSError:
+        return ""
+    for base in bases:
+        for d in APK_DIRS:
+            if (base / d).is_dir():
+                for ext, rows in found.items():
+                    rows += [p for p in (base / d).rglob(f"*{ext}") if "androidTest" not in p.name]
+    for rows in found.values():
+        if rows:
+            newest = sorted(rows, key=lambda p: p.stat().st_mtime, reverse=True)
+            return str(next((p for p in newest if p.suffix == ".apk" and signed(p)), newest[0]))
+    return ""
+
+
+def app_id(root: Path) -> str:
+    """The Android application id the project declares (build.gradle, app.json)."""
+    for pat in ("app/build.gradle*", "android/app/build.gradle*", "*/app/build.gradle*", "*/android/app/build.gradle*"):
+        for p in root.glob(pat):
+            try:
+                if m := re.search(r"applicationId\s*=?\s*[\"']([\w.]+)[\"']", p.read_text(encoding="utf-8", errors="replace")):
+                    return m.group(1)
+            except OSError:
+                continue
+    for p in (*root.glob("app.json"), *root.glob("*/app.json")):
+        try:
+            if m := re.search(r'"package"\s*:\s*"([\w.]+)"', p.read_text(encoding="utf-8", errors="replace")):
+                return m.group(1)
+        except OSError:
+            continue
+    return ""
+
+
+def app_info(root: Path) -> dict:
+    """Quick links of the App Factory board: the built app, its id and the newest screenshot folder."""
+    apk = app_file(root)
+    shots = next((str(d) for d in (root / "shots", root / "screenshots", *root.glob("*/shots")) if d.is_dir()), "")
+    return {"kind": "app", "apk": apk, "app_id": app_id(root), "shots": shots, "package": apk, "checked": time.time()}
+
+
 def info(session_id: str, root: Path) -> dict:
-    """Quick links of the factory board: the running site, the project's database (MySQL in WSL: phpMyAdmin with the
+    """Quick links of the Web Factory board: the running site, the project's database (MySQL in WSL: phpMyAdmin with the
     login it needs; SQLite: the file), the newest package."""
     preview = _site_for(root)
     if not preview:
@@ -240,5 +362,5 @@ def info(session_id: str, root: Path) -> dict:
     except OSError:
         pass
     sql = next((str(p) for p in (root / "database" / "schema.sql", root / "schema.sql", root / "database.sql") if p.is_file()), "")
-    return {"preview": preview, "db": db, "db_login": db_login, "sqlite": sqlite, "package": pkg, "sql": sql,
+    return {"kind": "web", "preview": preview, "db": db, "db_login": db_login, "sqlite": sqlite, "package": pkg, "sql": sql,
             "start": "" if preview else start_command(root), "checked": time.time()}

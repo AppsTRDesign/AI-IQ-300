@@ -127,8 +127,9 @@ class _Server:
         rid = self.seq
         try:
             self._send({"id": rid, "method": method, "params": params})
-            await self.proc.stdin.drain()
-            return await asyncio.wait_for(fut, timeout)
+            end = time.monotonic() + timeout  # the pipe too: a server that stopped reading held the file write for good
+            await asyncio.wait_for(self.proc.stdin.drain(), timeout)
+            return await asyncio.wait_for(fut, max(0.05, end - time.monotonic()))
         finally:
             self.waiting.pop(rid, None)
 

@@ -139,6 +139,24 @@ def has_key(sid: str) -> bool:
     return bool(get_secret(spec["secret"]))
 
 
+def _missing_id(sid: str) -> bool:
+    """Cloudflare is addressed by an account id besides its key: without one every call fails."""
+    if sid != "cloudflare":
+        return False
+    s = load_settings()
+    return not ((s.get("media") or {}).get("cloudflare_account")
+                or ((s.get("providers") or {}).get("cloudflare") or {}).get("account_id"))
+
+
+def key_changed(secret: str) -> None:
+    """A new (or removed) key: what the old account used up or answered says nothing about this one."""
+    mine = [sid for sid, spec in CATALOG.items() if spec.get("secret") == secret]
+    for sid in mine:
+        _entry(sid).update(blocked_until=0.0, reason="", last_error="", remaining=None, limit=None, window=[])
+    if mine:
+        _save()
+
+
 def ordered(kind: str) -> list[str]:
     """The user-facing services of a kind, in priority order (system services excluded)."""
     return [sid for sid, s in CATALOG.items() if s["kind"] == kind and not s.get("system")]
@@ -150,7 +168,7 @@ def usable(kind: str) -> list[str]:
     off = _disabled(kind)
     out = []
     for sid in ordered(kind):
-        if sid in off or not has_key(sid):
+        if sid in off or not has_key(sid) or _missing_id(sid):
             continue
         if _entry(sid)["blocked_until"] > now:
             continue
@@ -237,6 +255,7 @@ async def call(sid: str, fn: Callable[[], Awaitable[T]]) -> T:
     e["window"].append(time.time())
     e["last_ok"] = time.time()
     e["last_error"] = ""
+    e["blocked_until"], e["reason"] = 0.0, ""  # it answered (a test after credit was added): in use again at once
     _save()
     return out
 

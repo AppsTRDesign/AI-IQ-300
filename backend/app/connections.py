@@ -25,7 +25,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
-from .config import get_secret, load_settings, save_settings, set_secret
+from .config import DATA_DIR, ROOT, get_secret, load_settings, save_settings, set_secret
 
 
 class ConnError(Exception):
@@ -69,11 +69,49 @@ async def _drop_mcp(sids: list[str]) -> None:
         save_settings({"mcp_servers": {sid: None}})
         set_secret(f"mcp_{sid}", None)
         set_secret(f"mcp_oauth_{sid}", None)
-    await mcp_client.ensure()
+        await mcp_client.drop(sid)
 
 
 def _managed(kind: str) -> list[str]:
     return [k for k, v in (load_settings().get("mcp_servers") or {}).items() if (v or {}).get("managed") == kind]
+
+
+def _tools(kind: str, st: dict) -> dict:
+    """What the chat really has from a connection: the state of its servers in Settings > MCP, where they are switched.
+    none (removed there), off, signin (the service no longer accepts the sign-in), error, starting, ready."""
+    rows = [st[k] for k in _managed(kind) if k in st]
+    on = [r for r in rows if r["enabled"]]
+    state = ("none" if not rows else "off" if not on else "signin" if any(r["needs_auth"] for r in on)
+             else "ready" if any(r["running"] for r in on) else "error" if all(r["error"] for r in on) else "starting")
+    return {"state": state, "servers": len(rows), "on": len(on), "running": sum(r["running"] for r in on),
+            "count": sum(len(r["tools"]) for r in on if r["running"]),
+            "error": next((r["error"] for r in on if r["error"]), "") if state == "error" else ""}
+
+
+async def tools_on(kind: str) -> dict:
+    """The connection's servers back in the chat: switched on, and set up again when they were removed."""
+    from . import mcp_client
+    if kind == "github":
+        await _github_server(_token())
+    elif kind == "google":
+        d = _load("google")
+        if not d.get("refresh_token"):
+            raise ConnError("google_not_connected", "Google is not connected: Settings > Connections > Google.")
+        have = set(_managed("google"))
+        for k in d.get("services") or GOOGLE_DEFAULT:
+            if f"google-{k}" not in have:
+                await _google_server(k, d)
+        for sid in have:
+            save_settings({"mcp_servers": {sid: {"enabled": True}}})
+        await mcp_client.ensure()
+    elif kind == "microsoft":
+        d = _load("microsoft")
+        if not d.get("connected"):
+            raise ConnError("ms_not_connected", "Microsoft 365 is not connected: Settings > Connections.")
+        await _microsoft_server(bool(d.get("org")))
+    else:
+        raise ConnError("not_found", "Unknown connection")
+    return status()
 
 
 async def _proc(*argv: str, stdin: str | None = None, timeout: float = 30, cwd: str | None = None,
@@ -135,9 +173,15 @@ async def github_connect(token: str | None = None) -> dict:
     user = await _github_user(token)
     _store("github", {"token": token, "login": user.get("login"), "name": user.get("name"), "method": method,
                       "avatar": user.get("avatar_url"), "at": time.time()})
-    await _set_mcp("github", {"name": "GitHub", "transport": "http", "url": GITHUB_MCP, "managed": "github"},
-                   headers={"Authorization": f"Bearer {token}"})
+    await _github_server(token)
     return github_status()
+
+
+async def _github_server(token: str) -> None:
+    # a server the user added by hand under the name "github" stays as it is
+    mine = (load_settings().get("mcp_servers") or {}).get("github")
+    await _set_mcp("github" if not mine or mine.get("managed") == "github" else "github-account", {"name": "GitHub", "transport": "http", "url": GITHUB_MCP, "managed": "github"},
+                   headers={"Authorization": f"Bearer {token}"})
 
 
 def github_status() -> dict:
@@ -520,6 +564,7 @@ def google_status() -> dict:
     # a saved client that is the built-in one (the developer pasted the same keys) counts as built in
     own = bool(d.get("client_id")) and d.get("client_id") != google_builtin()[0]
     return {"connected": bool(d.get("refresh_token")), "email": d.get("email"),
+            "expired": bool(d.get("refresh_token") and d.get("expired")), "mcp_blocked": google_mcp_blocked(),
             "client_set": own or bool(google_builtin()[0]), "builtin": not own and bool(google_builtin()[0]),
             "login": dict(_GOOGLE_LOGIN),
             "client_id": (d.get("client_id") or "")[:12] + "…" if own else "",
@@ -600,17 +645,50 @@ async def google_finish(state: str, code: str) -> dict:
             pass
     refresh = tok.get("refresh_token") or d.get("refresh_token")
     _store("google", {**d, "refresh_token": refresh, "email": email, "services": flow["services"], "at": time.time(),
-                      "access_token": tok["access_token"],
+                      "access_token": tok["access_token"], "expired": False,
                       "expires_at": time.time() + float(tok.get("expires_in") or 3600)})
-    oauth = {"client_id": cid, "client_secret": csecret, "token_endpoint": GOOGLE_TOKEN,
-             "access_token": tok["access_token"], "refresh_token": refresh,
-             "expires_at": time.time() + float(tok.get("expires_in") or 3600)}
+    d = _load("google")
     await _drop_mcp([s for s in _managed("google") if s.removeprefix("google-") not in flow["services"]])
-    for k in flow["services"]:
-        name, url, _ = GOOGLE_SERVICES[k]
-        await _set_mcp(f"google-{k}", {"name": name, "transport": "http", "url": url, "managed": "google"},
-                       oauth=dict(oauth))
+    await asyncio.gather(*(_google_server(k, d) for k in flow["services"]))
     return google_status()
+
+
+async def _google_server(k: str, d: dict) -> None:
+    name, url, _ = GOOGLE_SERVICES[k]
+    cid, csecret = _gcred(d)
+    await _set_mcp(f"google-{k}", {"name": name, "transport": "http", "url": url, "managed": "google"},
+                   oauth={"client_id": cid, "client_secret": csecret, "token_endpoint": GOOGLE_TOKEN,
+                          "access_token": d.get("access_token"), "refresh_token": d.get("refresh_token"),
+                          "expires_at": d.get("expires_at") or 0})
+
+
+async def google_services(services: list[str]) -> dict:
+    """Services taken out of the connection at once, without a new sign-in (adding one needs Google's page)."""
+    d = _load("google")
+    have = d.get("services") or GOOGLE_DEFAULT
+    keep = [s for s in have if s in services]
+    if not d.get("refresh_token") or not keep or set(services) - set(have):
+        raise ConnError("google_signin_needed", "Adding a Google service needs the Google sign-in page.")
+    _store("google", {**d, "services": keep})
+    await _drop_mcp([s for s in _managed("google") if s.removeprefix("google-") not in keep])
+    return status()
+
+
+# address of a Google API -> the scopes that belong to it; a service the user took out is refused here, because the
+# sign-in itself keeps every permission it was ever given
+_API_SCOPES = ((re.compile(r"//gmail\.", re.I), ("gmail.",)), (re.compile(r"//docs\.", re.I), ("documents",)),
+               (re.compile(r"//sheets\.", re.I), ("spreadsheets",)), (re.compile(r"//slides\.", re.I), ("presentations",)),
+               (re.compile(r"//chat\.", re.I), ("chat.",)), (re.compile(r"//people\.", re.I), ("contacts", "userinfo", "directory")),
+               (re.compile(r"googleapis\.com/calendar/|//calendar", re.I), ("calendar.",)),
+               (re.compile(r"googleapis\.com/(upload/)?drive/|//drive\.", re.I), ("drive.",)))
+
+
+def _service_on(url: str) -> None:
+    chosen = _load("google").get("services")
+    need = next((sc for rx, sc in _API_SCOPES if rx.search(url or "")), None)
+    if chosen and need and not any(s.startswith(need) for k in chosen if k in GOOGLE_SERVICES for s in GOOGLE_SERVICES[k][2]):
+        raise ConnError("google_service_off", "This Google service is not chosen on the Google card in Settings > "
+                                              "Connections: the user adds it there.")
 
 
 def google_connected() -> bool:
@@ -631,11 +709,13 @@ async def google_token() -> str:
         r = await c.post(GOOGLE_TOKEN, data={"client_id": cid, "client_secret": csecret,
                                              "refresh_token": d["refresh_token"], "grant_type": "refresh_token"})
     if r.status_code >= 400:
+        if "invalid_grant" in r.text:  # Google ended it: the card says so instead of "connected"
+            _store("google", {**_load("google"), "expired": True})
         raise ConnError("google_token", "The Google sign-in expired or was revoked: reconnect Google in Settings > "
                                         f"Connections. ({r.text[:200]})")
     tok = r.json()
     d = _load("google")  # re-read: another call may have stored meanwhile
-    _store("google", {**d, "access_token": tok["access_token"],
+    _store("google", {**d, "access_token": tok["access_token"], "expired": False,
                       "expires_at": time.time() + float(tok.get("expires_in") or 3600)})
     return tok["access_token"]
 
@@ -673,6 +753,8 @@ async def google_api_check(force: bool = False) -> dict:
         text = body[:2000].decode("utf-8", "replace")
         return s if status == 403 and ("SERVICE_DISABLED" in text or "has not been used in project" in text) else None
     disabled = [s for s in await asyncio.gather(*(probe(s) for s in services)) if s]
+    if _load("google").get("expired"):  # nothing could be asked: "ready" was shown for a sign-in that had ended
+        return {"disabled": [], "enable_url": "", "expired": True}
     mcp_blocked = await google_mcp_check()
     result = {"disabled": disabled, "enable_url": google_enable_url(d.get("client_id") or "", disabled),
               "mcp_blocked": mcp_blocked}
@@ -727,6 +809,7 @@ async def google_api(method: str, url: str, params: dict | None = None, body=Non
     if not GOOGLE_API_HOST.match(url or ""):
         raise ConnError("google_bad_url", "Only https://<api>.googleapis.com/... addresses (e.g. "
                                           "https://gmail.googleapis.com/gmail/v1/users/me/messages).")
+    _service_on(url)
     headers = {"Authorization": f"Bearer {await google_token()}"}
     kw: dict = {"params": params or None}
     if raw is not None:
@@ -750,6 +833,7 @@ async def google_upload(method: str, url: str, params: list | dict | None, metad
     import uuid
     if not GOOGLE_API_HOST.match(url or ""):
         raise ConnError("google_bad_url", "Only https://<api>.googleapis.com/... addresses.")
+    _service_on(url)
     size = path.stat().st_size
     q = [(k, v) for k, v in (params.items() if isinstance(params, dict) else params or []) if k != "uploadType"]
     meta = _json.dumps(metadata or {}, ensure_ascii=False).encode("utf-8")
@@ -830,8 +914,8 @@ async def microsoft_connect(org: bool = False) -> dict:
     if not npx:
         raise ConnError("node_missing", "Node.js is needed for the Microsoft 365 connection: winget install "
                                         "OpenJS.NodeJS.LTS (macOS: brew install node).")
-    if _MS.get("state") == "waiting" and _MS.get("proc") and _MS["proc"].returncode is None:
-        return microsoft_status()
+    if _MS.get("state") in ("starting", "waiting") and _MS.get("proc") and _MS["proc"].returncode is None:
+        return microsoft_status()  # one sign-in at a time, also from a second window
     p = await asyncio.create_subprocess_exec(npx, *_ms_args(org), "--login", env={**os.environ, "NO_COLOR": "1"},
                                              stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
                                              stderr=asyncio.subprocess.STDOUT)
@@ -842,6 +926,8 @@ async def microsoft_connect(org: bool = False) -> dict:
     async def reader():
         assert p.stdout
         while line := await p.stdout.readline():
+            if _MS.get("proc") is not p:  # cancelled meanwhile: its last lines belong to nobody
+                break
             _MS["out"] = (_MS["out"] + line.decode("utf-8", "replace"))[-4000:]
             url = re.search(r"https://\S*(?:devicelogin|/device)\S*", _MS["out"], re.I)
             # Microsoft's own sentence: "... and enter the code GX8W3ZB4K to authenticate." Upper case only (a
@@ -854,11 +940,11 @@ async def microsoft_connect(org: bool = False) -> dict:
                 got.set()
         rc = await p.wait()
         if _MS.get("proc") is not p:  # cancelled (or a newer sign-in took over): nothing to record
+            got.set()
             return
         if rc == 0 and not re.search(r"\b(error|failed|expired)\b", _MS["out"][-600:], re.I):
-            _store("microsoft", {"connected": True, "org": org, "at": time.time()})
-            await _set_mcp("microsoft-365", {"name": "Microsoft 365", "transport": "stdio", "command": "npx",
-                                             "args": _ms_args(org), "managed": "microsoft"})
+            _store("microsoft", {"connected": True, "org": org, "at": time.time(), "here": True})
+            await _microsoft_server(org)
             _MS.update({"state": "done"})
         else:
             _MS.update({"state": "error", "error": _MS["out"][-400:].strip() or f"exit {rc}"})
@@ -868,8 +954,38 @@ async def microsoft_connect(org: bool = False) -> dict:
     try:
         await asyncio.wait_for(got.wait(), 180)  # the first npx run downloads the package
     except asyncio.TimeoutError:
-        _MS.update({"state": "error", "error": "No sign-in code within 3 minutes: " + _MS["out"][-300:]})
+        if _MS.get("proc") is not p:
+            return microsoft_status()
+        out = _MS.get("out") or ""
+        microsoft_cancel()  # the program that never gave a code is stopped too
+        _MS.update({"state": "error", "error": "No sign-in code within 3 minutes: " + out[-300:]})
     return microsoft_status()
+
+
+async def microsoft_check() -> None:
+    """Is the account still signed in? Microsoft's program runs and lists its tools without a sign-in too, so the card
+    said "connected, 203 tools" while every call was refused (2026-12-22). Asked with the program's own read-only
+    question; an answer that is about the network says nothing about the sign-in."""
+    from . import mcp_client
+    for sid in _managed("microsoft"):
+        srv = mcp_client._servers.get(sid)
+        if not srv or not srv.alive or not any(t.get("name") == "verify-login" for t in srv.tools):
+            continue
+        try:
+            _, text = await asyncio.wait_for(srv.call("verify-login", {}), 30)
+            ans = json.loads(text)
+        except Exception:  # noqa: BLE001 - no answer: what was known stays
+            continue
+        out = not ans.get("success") and bool(re.search(r"no token|no valid|not logged|sign.?in|interaction|invalid_grant",
+                                                        str(ans.get("message") or ""), re.I))
+        if (ans.get("success") or out) and srv.signed_out != out:
+            srv.signed_out = out
+            mcp_client._changed()
+
+
+async def _microsoft_server(org: bool) -> None:
+    await _set_mcp("microsoft-365", {"name": "Microsoft 365", "transport": "stdio", "command": "npx",
+                                     "args": _ms_args(org), "managed": "microsoft"})
 
 
 def microsoft_cancel() -> dict:
@@ -883,9 +999,14 @@ def microsoft_cancel() -> dict:
 
 
 async def microsoft_disconnect() -> None:
+    """Forgets the account. Microsoft's program keeps the sign-in for the Windows user, not in this data folder: a
+    second copy of the app with other data (a test) that never signed in itself must not end the real app's sign-in
+    (it did on 2026-12-22), so the program's own sign-out runs only for the app's own data or a sign-in made here."""
     import os
+    microsoft_cancel()  # a sign-in still waiting for its code ends with it
     d = _load("microsoft")
-    if npx := shutil.which("npx"):
+    own = bool(d.get("here")) or (bool(d) and DATA_DIR.resolve() == (ROOT / "data").resolve())
+    if own and (npx := shutil.which("npx")):
         p = await asyncio.create_subprocess_exec(npx, *_ms_args(bool(d.get("org"))), "--logout", env=os.environ,
                                                  stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
         try:
@@ -899,4 +1020,7 @@ async def microsoft_disconnect() -> None:
 
 
 def status() -> dict:
-    return {"github": github_status(), "google": google_status(), "microsoft": microsoft_status()}
+    from . import mcp_client
+    st = mcp_client.status()
+    return {k: {**one(), "tools": _tools(k, st)}
+            for k, one in (("github", github_status), ("google", google_status), ("microsoft", microsoft_status))}

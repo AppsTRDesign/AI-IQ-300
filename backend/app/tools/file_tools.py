@@ -140,6 +140,8 @@ def _given_test_before(ctx, args) -> str:
     known = ctx.__dict__.setdefault("given_tests_changed", [])
     if not GIVEN_TEST.search(rel) or not target.is_file():
         return ""
+    if undo.made_here(ctx, target):  # written in an earlier task of this chat: the model's own test, not a given one
+        return ""
     return rel if rel in known or rel not in ctx.files_changed else ""
 
 
@@ -174,7 +176,14 @@ async def write_file(ctx, args, body):
     res = await _write_file_outer(ctx, args, body)
     _given_test_note(ctx, given, res)
     _bool_fields_note(ctx, args, before, res)
+    if res.ok and getattr(ctx, "local_origin", False) and Path(str((res.data or {}).get("path") or "")).suffix.lower() in PROGRAMS:
+        # A fact in the result, no extra turn: glm4.7-flash wrote kdv.py, ran nothing and reported "it was run" (2 of 3
+        # runs, 2026-12-22).
+        res.output += "\nIt has not been run."
     return res
+
+
+PROGRAMS = {".py", ".js", ".mjs", ".cjs", ".ts", ".php", ".rb", ".pl", ".sh", ".ps1", ".bat"}
 
 
 def _text_before(ctx, args) -> str | None:
@@ -312,9 +321,6 @@ async def _commit_stage(ctx, target: Path, rel: str, stage: dict, content: str, 
         head = old + ("" if not old or old.endswith("\n") or not saved else "\n") + saved
     rest = trim_overlap(head, content)[0]  # the whole text before it is the context (tags opened in the base)
     joined = head + ("" if not head or head.endswith("\n") or rest.startswith("\n") else "\n") + rest
-    from .android_project import migration_guard
-    if issue := await migration_guard(ctx, target, joined):
-        return ToolResult(False, issue)
     async with langserver.watch(ctx, target, joined) as uses:
         undo.before(ctx, target)
         safe_io.wrote(ctx, target, safe_io.atomic_write_text(target, joined))
@@ -436,13 +442,18 @@ async def _write_file(ctx, args, body):
         old_text = _text_of(target) or ""
         key = str(target.resolve())
         seen = any(k.split("#")[0] == key for k in (getattr(ctx, "read_seen", None) or {}))
+        # Written in an earlier task of this chat and still in front of the model as it is on disk: it knows the file.
+        # (gemma4-26b rewrote its own 21 lines, was refused, and lost 70 s: 2026-12-22)
+        seen = seen or bool((view := getattr(ctx, "in_view", None)) and view(old_text))
         tried = ctx.__dict__.setdefault("unread_refused", set())
         if old_text.strip() and not seen and rel0 not in tried:
             tried.add(rel0)
             from .registry import file_outline
             n = old_text.count("\n") + 1
-            return ToolResult(False, f"Not written: {rel0} already exists ({n} lines) and has not been read in this "
-                              "task, so replacing it could drop what it has (functions, fields, data the rest of "
+            why = ("was read earlier in this task, but its text is no longer in front of you (shortened to save context)"
+                   if key in ctx.__dict__.get("read_gone", ()) else "has not been read in this task")
+            return ToolResult(False, f"Not written: {rel0} already exists ({n} lines) and {why}, "
+                              "so replacing it could drop what it has (functions, fields, data the rest of "
                               "the project uses)." + (file_outline(old_text, rel0) or "")
                               + f"\nRead it first (read_file path={rel0}) and change it with edit_file, or keep the "
                               "same names and behaviour in the new version. To replace it on purpose, send this same "
@@ -542,9 +553,6 @@ async def _write_file(ctx, args, body):
                                   f"{old_lines} lines are gone. Check that no feature of the old version was lost "
                                   "(forms, routes, data, scripts)" + (f"; the old version is kept at {bpath}" if bpath
                                                                       else "") + ".")
-    from .android_project import migration_guard
-    if issue := await migration_guard(ctx, target, content):
-        return ToolResult(False, issue)
     async with langserver.watch(ctx, target, content) as uses:
         undo.before(ctx, target)
         safe_io.wrote(ctx, target, safe_io.atomic_write_text(target, content))
@@ -664,10 +672,9 @@ def half_block(body: str, text: str) -> bool:
 
 @tool("edit_file",'<tool name="edit_file" path="REL/PATH">\n<<<<<<< SEARCH\nexact lines from the file\n=======\nnew lines\n'
       '>>>>>>> REPLACE\n</tool>',
-      "Change part of an existing file: replace an exact snippet (copied from the file, a few lines that occur once) "
-      "with new text. Much faster than rewriting the whole file. Plan the change first: every change to one file goes "
-      "into ONE call as several SEARCH/REPLACE blocks one after another (not one call per change). Use write_file "
-      "only for new files or complete rewrites.",
+      "Change part of an existing file: replace an exact snippet (copied from the file, a few lines that occur "
+      "once) with new text. Every change to one file goes into ONE call as several SEARCH/REPLACE blocks one "
+      "after another. write_file is only for new files or complete rewrites.",
       {"path": S("File path relative to the working directory"),
        "old": S("Exact text to replace, copied from the file (a few lines that occur once)"),
        "new": S("Replacement text (empty to delete the snippet)"),
@@ -711,7 +718,10 @@ def _regions(patch: str, text: str, rows_max: int = 70) -> str:
             out.append("... (more changed lines; read them by range if needed)")
             break
         used += b - a + 1
-        out.append(f"lines {a}-{b} now:\n" + "\n".join(f"{i:5d} | {rows[i - 1][:240]}" for i in range(a, b + 1)))
+        shown = [f"{i:5d} | {rows[i - 1][:240]}" for i in range(a, b + 1)]
+        if len(shown) > 20:  # a long new block is what the call just wrote: its seams are what may be wrong
+            shown[8:-8] = [f"      ... ({len(shown) - 16} lines, as you wrote them)"]
+        out.append(f"lines {a}-{b} now:\n" + "\n".join(shown))
     if not out:
         return ""
     return ("\n".join(out) + f"\n({len(rows)} lines in the file; the rest is unchanged - no need to read it again. The "
@@ -890,9 +900,6 @@ async def _edit_file(ctx, args, body):
                           "read_file the file (or search_code for the wrong value) and check what really causes the "
                           "problem before editing again." + rest,
                           {"path": args["path"], "noop": True, "left_over": bool(rest)})
-    from .android_project import migration_guard
-    if issue := await migration_guard(ctx, target, after):
-        return ToolResult(False, issue)
     op = {"tool": "edit_file", "path": str(target), "sha": hashlib.sha256(after.encode()).hexdigest()[:16]}
     preview = lambda: change_preview("edit", before.replace("\r\n", "\n"), text, _rel(ctx, target))  # noqa: E731
     if msg := await gate(ctx, op, policy.decide_file_write(target, ctx.root, ctx.mode), preview):
@@ -1188,9 +1195,6 @@ async def list_dir(ctx, args, body):
       {"path": S("File path")}, required=("path",))
 async def delete_file(ctx, args, body):
     target = _path(ctx, args["path"])
-    from .android_project import migration_guard
-    if issue := await migration_guard(ctx, target, ""):
-        return ToolResult(False, issue)
     op = {"tool": "delete_file", "path": str(target)}
     preview = lambda: change_preview("delete", _text_of(target), None, _rel(ctx, target)) if target.is_file() else None  # noqa: E731
     if ".session" in target.parts:

@@ -176,7 +176,8 @@ def blocks_body(args: dict, body: str, skip_args: bool = False) -> str:
 
 _OPEN = re.compile(r"^[ \t]*<{3,9} ?(?:SEARCH|ORIGINAL|OLD|FIND|BEFORE)\b", re.I)
 _DIV = re.compile(r"^[ \t]*={3,9}[ \t]*(?:(?:REPLACE|UPDATED|NEW|AFTER|DIVIDER)\b.*)?$", re.I)
-_CLOSE = re.compile(r"^[ \t]*>{3,9} ?(?:REPLACE|UPDATED|NEW|AFTER)\b", re.I)
+# (">>>>>>> SEARCH" and a bare ">>>>>>>" close a block too: DeepSeek V4.1 wrote the first, and the edit was refused)
+_CLOSE = re.compile(r"^[ \t]*(?:>{3,9} ?(?:REPLACE|UPDATED|NEW|AFTER)\b|>{5,9} ?(?:SEARCH|END|EDIT)?[ \t]*$)", re.I)
 _FENCE = re.compile(r"^[ \t]*```[\w.+-]*[ \t]*$")
 
 
@@ -302,6 +303,10 @@ def _reindent(new: str, old: str, found: str) -> str:
     return "\n".join(out)
 
 
+def _written_out(text: str) -> str:
+    return text.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\t", "\t").replace('\\"', '"')
+
+
 def apply_edit(text: str, old: str, new: str, replace_all: bool = False) -> tuple[str, int]:
     """Returns (new text, replacements). Raises EditError with a hint the model can act on."""
     if not old.strip():
@@ -313,6 +318,12 @@ def apply_edit(text: str, old: str, new: str, replace_all: bool = False) -> tupl
             raise EditError(f"The snippet occurs {count} times. Add surrounding lines so it is unique, "
                             "or set replace_all to change every occurrence.")
         return text.replace(old, new) if replace_all else text.replace(old, new, 1), count if replace_all else 1
+    # The snippet with its line ends written out as \\n (JSON escaped once too often): a correct edit was refused three
+    # times (glm4.7-flash, 2026-12-22). Taken only when the file really holds the lines it stands for.
+    if "\\n" in old and "\n" not in old.strip("\n"):
+        lines = _written_out(old)
+        if any(_find_lines(text, lines, norm) for norm in (str.rstrip, str.strip)):
+            return apply_edit(text, lines, _written_out(new) if "\n" not in new.strip("\n") else new, replace_all)
     # Forgiving passes: trailing spaces, then indentation (whole lines only).
     for norm in (str.rstrip, str.strip):
         hits = _find_lines(text, old, norm)

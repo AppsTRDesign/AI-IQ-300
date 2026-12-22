@@ -14,7 +14,7 @@ anything of a chat (messages, summary and task progress live in the app, not in 
      local models nothing uses are unloaded;
   2. still critical: the window of the model in use is made smaller (16K -> 8K). Its KV cache shrinks with it; the
      running task summarizes its own progress, continues in the smaller window and keeps its checkpoint;
-  3. only when the user allowed it (Settings > Security > emergency unload) and nothing else is left, the model
+  3. only when the user allowed it (Settings > Providers > emergency unload) and nothing else is left, the model
      itself is unloaded; the task then stops with its checkpoint and "continue" resumes it.
 """
 from __future__ import annotations
@@ -107,7 +107,7 @@ def limits(total: int, low_pct: float = 12, critical_pct: float = 6) -> tuple[in
 def vram_limits(total: int) -> tuple[int, int]:
     """The same for dedicated GPU memory (a GPU is meant to be nearly full, so the limits are tighter)."""
     return int(max(256 * 1024 ** 2, min(total * 0.06, 1 * GB))), int(max(128 * 1024 ** 2, min(total * 0.03, 0.5 * GB)))
-_SIZES: tuple[float, dict[str, int]] = (0.0, {})
+_SIZES: tuple[float, dict[str, int], str] = (0.0, {}, "")
 KV_BYTES = {"q8_0": 1.0, "q4_0": 0.5}  # per element; f16 (Ollama's default) is 2
 FLOOR = 8192  # the guard never makes a window smaller than this (the instructions and one reply must still fit)
 
@@ -158,20 +158,40 @@ def _env() -> tuple[int, float]:
 
 
 def _sizes(base_url: str) -> dict[str, int]:
-    """Model file sizes (/api/tags), the memory of loaded models (/api/ps) and their VRAM part, cached for 20 s."""
+    """Model file sizes (/api/tags), the memory of loaded models (/api/ps) and their VRAM part, cached for 20 s.
+    LM Studio (an address ending in /v1) tells the same in its own listing; the GPU part is not in it."""
     global _SIZES
-    if time.monotonic() - _SIZES[0] < 20:
+    if time.monotonic() - _SIZES[0] < 20 and _SIZES[2] == base_url:
         return _SIZES[1]
     out: dict[str, int] = {}
     try:
+        if base_url == "pool":  # llama.cpp: the files themselves, and the one its server holds now
+            from . import llamacpp, localpool
+            for e in localpool.scan():
+                out[e["id"]] = e["size"]
+            if llamacpp.running() and llamacpp.S.model in out:
+                out["loaded:" + llamacpp.S.model] = out[llamacpp.S.model]
+                out["ctx:" + llamacpp.S.model] = llamacpp.S.ctx
+            _SIZES = (time.monotonic(), out, base_url)
+            return out
+        if base_url.endswith("/v1"):
+            r = httpx.get(f"{base_url.removesuffix('/v1')}/api/v1/models", timeout=3)
+            for m in (r.json().get("models") or []) if r.status_code < 400 else []:
+                out[m["key"]] = int(m.get("size_bytes") or 0)
+                if on := m.get("loaded_instances"):
+                    out["loaded:" + m["key"]] = out[m["key"]]
+                    out["ctx:" + m["key"]] = int((on[0].get("config") or {}).get("context_length") or 0)
+            _SIZES = (time.monotonic(), out, base_url)
+            return out
         for m in httpx.get(f"{base_url}/api/tags", timeout=3).json().get("models", []):
             out[m["name"]] = int(m.get("size") or 0)
         for m in httpx.get(f"{base_url}/api/ps", timeout=3).json().get("models", []):
             out["loaded:" + m["name"]] = int(m.get("size") or 0)
             out["vram:" + m["name"]] = int(m.get("size_vram") or 0)
-    except (httpx.HTTPError, ValueError):
+            out["ctx:" + m["name"]] = int(m.get("context_length") or 0)
+    except (httpx.HTTPError, ValueError, KeyError, AttributeError):
         pass
-    _SIZES = (time.monotonic(), out)
+    _SIZES = (time.monotonic(), out, base_url)
     return out
 
 
@@ -223,9 +243,32 @@ def num_thread() -> int | None:
     return threads() if active() and guard_settings().get("spare_core") else None
 
 
+def _held_elsewhere(base_url: str) -> int:
+    """The memory of models the other local programs hold now: it comes back too, a switch unloads them first. Without
+    it a model of another program "did not fit" beside the loaded one, was refused, and the old one stayed in the RAM."""
+    import psutil
+    from . import colibri, llamacpp, localservers
+    from ..config import load_settings
+    held = 0
+    for on, proc in ((base_url != "pool" and llamacpp.running(), llamacpp.S.proc), (colibri.running(), colibri._proc)):
+        try:  # what the process really holds: Colibri reads a part of the model from the disk
+            for p in [psutil.Process(proc.pid), *psutil.Process(proc.pid).children(recursive=True)] if on else []:
+                held += p.memory_info().rss
+        except (psutil.Error, AttributeError):
+            pass
+    global _SIZES
+    own = _SIZES
+    for pid, c in (load_settings().get("providers") or {}).items():
+        url = (c.get("base_url") or "").rstrip("/")
+        if c.get("enabled") and localservers.kind_of(pid, c) in ("ollama", "lmstudio") and url != base_url.rstrip("/"):
+            held += sum(v for k, v in _sizes(url).items() if k.startswith("loaded:"))
+    _SIZES = own
+    return held
+
+
 def _forget_sizes() -> None:
     global _SIZES
-    _SIZES = (0.0, {})
+    _SIZES = (0.0, {}, "")
 
 
 # ---------------------------------------------------------------- VRAM
@@ -447,7 +490,7 @@ def release_app_memory(trim: bool = False) -> int:
 
 async def watchdog(state, busy, notify, relief=None, other_local=None) -> None:
     """Background guard (every 2 s). state() -> {"base_url", "active" (Ollama name of the chosen model), "enabled",
-    "emergency_unload", "low", "critical"}; busy(name) -> a task is running on that model; notify(kind, **info)
+    "emergency_unload", "low"}; busy(name) -> a task is running on that model; notify(kind, **info)
     tells the user; relief() is the app's own extra cleanup (an idle browser)."""
     import asyncio
     try:
@@ -470,7 +513,7 @@ async def watchdog(state, busy, notify, relief=None, other_local=None) -> None:
             free_now = free_memory()
             commit_now = commit_free()
             share = free_now / vm.total
-            low_b, _crit = limits(vm.total, st.get("low", 12), st.get("critical", 6))
+            low_b, _ = limits(vm.total, st.get("low", 12))
             base = st.get("base_url") or ""
             loaded: list[dict] = []
             v = None
@@ -552,8 +595,9 @@ async def watchdog(state, busy, notify, relief=None, other_local=None) -> None:
                     new = shrink(name, ctx) if ctx else None
                     if new:
                         from .local_runtime import prefill_opts
+                        from .providers import keep_alive
                         opts = {**prefill_opts(), "num_ctx": new, **({"num_thread": n} if (n := num_thread()) else {})}
-                        body = {"model": name, "keep_alive": "10m", "options": opts}
+                        body = {"model": name, "keep_alive": keep_alive(), "options": opts}
                         await c.post(f"{base}/api/generate", json=body, timeout=600)
                         notify("shrunk", model=name, old=ctx, new=new, free=free_gb, total=total_gb, what=what)
                     elif st.get("emergency_unload"):
@@ -598,6 +642,8 @@ def safe_window(base_url: str, model: str, kv_tok: int | None) -> dict | None:
     loaded = sum(v for k, v in sizes.items() if k.startswith("loaded:"))
     in_vram = sum(v for k, v in sizes.items() if k.startswith("vram:"))
     free = free_memory() + (loaded - in_vram) - reserve(vm.total)  # commit headroom on Windows (RAM + page file)
+    if free < weights * 1.05 + 4096 * kv_tok:  # asked only when it decides something
+        free += _held_elsewhere(base_url)
     gpu = None
     if sizes.get("vram:" + model):
         # This model runs (partly) on the GPU: the free dedicated VRAM, plus what loaded models hold there now, is
@@ -607,11 +653,19 @@ def safe_window(base_url: str, model: str, kv_tok: int | None) -> dict | None:
             free += max(0, gpu["free"] + in_vram - 512 * 1024 ** 2)
         else:
             free += in_vram
-    parallel, kv_bytes = _env()
+    parallel, kv_bytes = (1, 2.0) if base_url.endswith("/v1") else _env()  # LM Studio shares one KV cache between slots
+    if base_url == "pool":
+        from . import llamacpp
+        parallel, kv_bytes = 1, KV_BYTES.get(str(llamacpp.config()["kv_type"]).lower(), 2.0)
     per_token = kv_tok * kv_bytes / 2 * parallel
     room = free - weights * 1.05
     fit = int(room / per_token) // 1024 * 1024 if room > 0 else 0
+    if "loaded:" + model in sizes:
+        # It is in memory with this window already: nothing new is needed for a request. The estimate above (5% on the
+        # weights, the reserve) refused a model that had just been loaded and was ready (llama.cpp, 2026-12-22).
+        fit = max(fit, sizes.get("ctx:" + model) or 2048)
     return {"max": fit, "short": fit < 2048, "parallel": parallel, "weights_gb": round(weights / 1024 ** 3, 1),
+            "need_gb": round((weights * 1.05 + 2048 * per_token) / 1024 ** 3, 1),  # what "short" really compares with
             "reserve_gb": round(reserve(vm.total) / GB, 1),
             "free_gb": round(free / 1024 ** 3, 1), "total_gb": round(vm.total / 1024 ** 3, 1),
             "cap": _CAPS.get(model),

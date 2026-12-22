@@ -46,10 +46,6 @@ def test_every_enabled_server_reaches_the_model_with_its_purpose(monkeypatch):
     monkeypatch.setattr(mcp_client, "hidden_servers", lambda: set())
     section = mcp_client.prompt_section("bilgisayarı raporla")
     assert all(f"- {k}/echo" in section for k in ("everything", "demo", "github"))  # nothing hidden
-    assert "everything" in mcp_client.named_servers("everything ve github")
-    assert mcp_client.wanted("github depolarımı listele")
-    assert not mcp_client.wanted("bu pcnin donanımını pdf ile raporla")
-    assert mcp_client.wanted("mcp araçlarını göster")
 
 
 @pytest.mark.parametrize("err,tool", [

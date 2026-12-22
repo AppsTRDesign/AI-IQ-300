@@ -1,38 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { Bell, Cloud, Copy, Laptop, Loader2, QrCode, RefreshCw, ShieldCheck, Smartphone, Trash2, Wifi } from "lucide-react";
+import { Copy, Laptop, Loader2, QrCode, RefreshCw, Smartphone, Trash2 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
-import { notifyState, requestNotify } from "../lib/notify";
 import { Button, Toggle, inputCls } from "./ui";
+import { Advanced, Card, Row } from "./settings/parts";
 import BackgroundCard from "./BackgroundCard";
 
 // Settings > Remote control: the app on a phone while this PC stays on (backend/app/remote.py).
 // Off by default; a paired device needs a one-time QR code made here; only the computer changes these settings.
-const ago = (t, ts, lang) => {
+const ago = (t, ts) => {
   if (!ts) return "";
-  const s = Math.max(0, Date.now() / 1000 - ts);
-  if (s < 90) return t("rc_now");
-  return new Date(ts * 1000).toLocaleString(lang === "tr" ? "tr-TR" : "en-US", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  if (Date.now() / 1000 - ts < 90) return t("rc_now");
+  return new Date(ts * 1000).toLocaleString(document.documentElement.lang || undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 };
-
-function Section({ icon: Icon, title, desc, children }) {
-  return (
-    <section className="rounded-2xl border border-line bg-elev">
-      <div className="border-b border-line px-4 py-3.5 @md:px-5">
-        <h3 className="flex items-center gap-2 text-[14px] font-semibold"><Icon size={15} className="text-accent" />{title}</h3>
-        {desc && <p className="mt-0.5 text-xs leading-snug text-muted">{desc}</p>}
-      </div>
-      <div className="divide-y divide-line">{children}</div>
-    </section>
-  );
-}
-
-const Line = ({ label, desc, children }) => (
-  <div className="flex items-center justify-between gap-3 px-4 py-3 @md:px-5">
-    <div className="min-w-0 flex-1"><div className="text-[13px] font-medium">{label}</div>{desc && <div className="mt-0.5 text-xs leading-snug text-muted">{desc}</div>}</div>
-    <div className="shrink-0">{children}</div>
-  </div>
-);
+const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 function PairBox({ onClose }) {
   const t = useT();
@@ -54,7 +35,7 @@ function PairBox({ onClose }) {
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-4 @md:flex-row @md:items-start @md:px-5">
       {link ? (
-        <div className="w-48 shrink-0 rounded-xl bg-white p-2 [&_svg]:h-auto [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: link.qr }} />
+        <div className={`w-48 shrink-0 rounded-xl bg-white p-2 [&_svg]:h-auto [&_svg]:w-full ${left > 0 ? "" : "opacity-20"}`} dangerouslySetInnerHTML={{ __html: link.qr }} />
       ) : <div className="text-[12.5px] text-danger">{t("rc_no_address")}</div>}
       <div className="min-w-0 flex-1 space-y-2 text-[12.5px]">
         <p className="leading-snug text-muted">{t("rc_scan")}</p>
@@ -87,47 +68,80 @@ function PairBox({ onClose }) {
   );
 }
 
+// What the outside address does right now, in one line under its switch
+function TunnelState({ st, now }) {
+  const t = useT();
+  const waited = st.tunnel_since ? Math.max(0, Math.round(now - st.tunnel_since)) : 0;
+  const more = [waited >= 5 ? t("rc_tunnel_waited", { t: clock(waited) }) : "", st.tunnel_renewed ? t("rc_tunnel_renewed") : ""].filter(Boolean).join(" · ");
+  if (!st.cloudflared) return t("rc_cf_missing");
+  if (!st.tunnel) return t("rc_tunnel_desc");
+  if (st.tunnel_url && !st.tunnel_error) return <span className="block break-all font-mono text-ok">{st.tunnel_url}</span>;
+  if (st.tunnel_error && st.tunnel_error !== "tunnel_unverified") return <span className="text-danger">{t("rc_tunnel_failed")}</span>;
+  return (
+    <span className="flex items-start gap-1.5"><Loader2 size={12} className="mt-0.5 shrink-0 animate-spin" />
+      <span className="min-w-0">{t(st.tunnel_url ? "rc_tunnel_unverified" : st.tunnel_checking ? "rc_tunnel_checking" : "rc_tunnel_starting")}
+        {more && <span className="block text-subtle">{more}</span>}</span></span>
+  );
+}
+
 export default function RemotePane() {
   const t = useT();
-  const lang = useStore((s) => s.prefs.lang);
   const notify = useStore((s) => s.notify);
+  const saved = useStore((s) => JSON.stringify(s.settings?.remote || 0)); // the switch is in the side panel too
   const [st, setSt] = useState(null);
+  const [away, setAway] = useState(false); // this page is open on the phone itself
   const [busy, setBusy] = useState("");
   const [pairing, setPairing] = useState(false);
-  const [port, setPort] = useState("");
-  const [nState, setNState] = useState(notifyState());
-  const load = () => api.get("/api/remote").then((r) => { setSt(r); setPort(String(r.port)); }).catch((e) => notify(t("rc_load_failed"), "error", e.message));
-  useEffect(() => { load(); const h = setInterval(load, 15000); return () => clearInterval(h); }, []);
-  // While the tunnel is coming up its address arrives a few seconds later: look more often until it is there.
-  const waitingUrl = !!(st && st.enabled && st.tunnel && !st.tunnel_url && !st.tunnel_error);
-  useEffect(() => { if (!waitingUrl) return; const h = setInterval(load, 2000); return () => clearInterval(h); }, [waitingUrl]);
-  // Shown but not verified yet (Cloudflare can take 4-8 minutes to publish a new name, 2026-12-16): the server goes on
-  // checking, so the page asks every few seconds and says so the moment it really opens
-  const unverified = !!(st && st.tunnel && st.tunnel_url && st.tunnel_error === "tunnel_unverified");
-  useEffect(() => { if (!unverified) return; const h = setInterval(load, 5000); return () => clearInterval(h); }, [unverified]);
-  const wasUnverified = useRef(false);
-  useEffect(() => {
-    if (wasUnverified.current && st?.tunnel_url && !st.tunnel_error) notify(t("rc_tunnel_ready"), "ok");
-    wasUnverified.current = unverified;
-  }, [unverified, st?.tunnel_url, st?.tunnel_error]);
-  const [nowS, setNowS] = useState(Date.now() / 1000);
-  useEffect(() => { if (!waitingUrl && !unverified) return; const h = setInterval(() => setNowS(Date.now() / 1000), 1000); return () => clearInterval(h); }, [waitingUrl, unverified]);
-  const waited = st?.tunnel_since ? Math.max(0, Math.round(nowS - st.tunnel_since)) : 0;
-  const waitedText = waited >= 5 ? t("rc_tunnel_waited").replace("{t}", `${Math.floor(waited / 60)}:${String(waited % 60).padStart(2, "0")}`) : "";
-  // The address is published only once it really answers (DNS can lag behind cloudflared by a minute): say so when
-  // the wait ends, so the user opens it at the right moment instead of hitting "this site can't be reached".
-  const [wasWaiting, setWasWaiting] = useState(false);
-  useEffect(() => {
-    if (waitingUrl) { setWasWaiting(true); return; }
-    if (wasWaiting && st?.tunnel_url) notify(t(st.tunnel_error === "tunnel_unverified" ? "rc_tunnel_unverified" : "rc_tunnel_ready"), st.tunnel_error ? "warn" : "ok");
-    setWasWaiting(false);
-  }, [waitingUrl, st?.tunnel_url]);
-  const put = async (patch, key = "save") => {
-    setBusy(key);
-    try { setSt(await api.put("/api/remote", patch)); }
-    catch (e) { notify(t("rc_save_failed"), "error", e.message); }
-    finally { setBusy(""); }
+  const [port, setPort] = useState(null); // only while it is being typed: the page reads the state again every few seconds
+  const [now, setNow] = useState(Date.now() / 1000);
+  const turn = useRef(0), sending = useRef(0), told = useRef(false);
+
+  const load = () => {
+    const mine = turn.current;
+    return api.get("/api/remote").then((r) => { told.current = false; if (!sending.current && mine === turn.current) setSt(r); })
+      .catch((e) => {
+        if (e.code === "remote_local_only") return setAway(true);
+        if (!told.current) notify(t("rc_load_failed"), "error", e.message);
+        told.current = true;
+      });
   };
+  // The change shows at once; an answer asked for before it never puts the switch back.
+  const put = async (patch, key = "", shown = {}) => {
+    const mine = ++turn.current;
+    sending.current += 1;
+    setSt((s) => ({ ...s, ...patch, ...shown })); setBusy(key);
+    let r = null;
+    try { r = await api.put("/api/remote", patch); }
+    catch (e) { notify(t("rc_save_failed"), "error", e.message); }
+    sending.current -= 1;
+    if (mine !== turn.current) return;
+    setBusy("");
+    if (r) setSt(r); else load();
+  };
+
+  const starting = !!(st?.enabled && st.tunnel && !st.tunnel_url && !st.tunnel_error);
+  // Cloudflare can take 4-8 minutes to publish a new name (2026-12-16): the server goes on checking, the page says so
+  // the moment the address really opens
+  const unverified = !!(st?.tunnel && st.tunnel_url && st.tunnel_error === "tunnel_unverified");
+  const every = away ? 0 : starting || pairing ? 2500 : unverified ? 5000 : 15000;
+  useEffect(() => { load(); }, [saved]);
+  useEffect(() => { if (!every) return undefined; const h = setInterval(load, every); return () => clearInterval(h); }, [every]);
+  useEffect(() => { if (!starting && !unverified) return undefined; const h = setInterval(() => setNow(Date.now() / 1000), 1000); return () => clearInterval(h); }, [starting, unverified]);
+  const wasWaiting = useRef(false);
+  useEffect(() => {
+    if (wasWaiting.current && st?.tunnel_url && !st.tunnel_error) notify(t("rc_tunnel_ready"), "ok");
+    wasWaiting.current = starting || unverified;
+  }, [starting, unverified]);
+  // A phone that has just paired: the code is used up, its box closes
+  const known = useRef(null);
+  useEffect(() => {
+    if (!st) return;
+    const fresh = known.current && (st.devices || []).find((d) => !known.current.has(d.id));
+    known.current = new Set((st.devices || []).map((d) => d.id));
+    if (fresh && pairing) { setPairing(false); notify(t("rc_paired", { name: fresh.name }), "ok"); }
+  }, [st?.devices]);
+  useEffect(() => { if (st && !st.enabled) setPairing(false); }, [st?.enabled]);
+
   const forget = async (d) => {
     if (!(await useStore.getState().confirm({ title: t("rc_forget_q"), message: d.name, danger: true, confirmLabel: t("delete") }))) return;
     try { const r = await api.del(`/api/remote/devices/${d.id}`); setSt((s) => ({ ...s, devices: r.devices })); } catch (e) { notify(t("rc_save_failed"), "error", e.message); }
@@ -138,86 +152,78 @@ export default function RemotePane() {
     catch (e) { notify(t("rc_cf_failed"), "error", e.message); }
     finally { setBusy(""); }
   };
+  const copy = (u) => navigator.clipboard?.writeText(u).then(() => notify(t("copied"), "ok"));
+  const notifyRow = (
+    <Row tight label={t("set_notify")} desc={t("rc_notify_link")}>
+      <Button onClick={() => useStore.setState({ settingsTab: "notify" })}>{t("rc_notify_open")}</Button>
+    </Row>
+  );
+
+  if (away) return <Card title={t("rc_title")} desc={t("err_remote_local_only")}>{notifyRow}</Card>;
   if (!st) return <div className="grid h-40 place-items-center"><Loader2 size={18} className="animate-spin text-accent" /></div>;
-  const on = st.enabled;
+  const on = st.enabled, live = on && st.running, devices = st.devices || [];
+  const savePort = () => { const p = +port; setPort(null); if (p && p !== st.port) put({ port: p }); };
   return (
     <div className="space-y-4">
-      <BackgroundCard />
-      <Section icon={Smartphone} title={t("rc_title")} desc={t("rc_desc")}>
-        <Line label={t("rc_enable")} desc={st.error ? <span className="text-danger">{st.error}</span> : on && st.running ? t("rc_running", { n: st.urls.length }) : t("rc_enable_desc")}>
-          {busy === "enabled" ? <Loader2 size={16} className="animate-spin text-accent" /> : <Toggle checked={on} onChange={(v) => put({ enabled: v }, "enabled")} />}
-        </Line>
-        <Line label={t("rc_port")} desc={t("rc_port_desc")}>
-          <input value={port} inputMode="numeric" onChange={(e) => setPort(e.target.value.replace(/\D/g, "").slice(0, 5))}
-            onBlur={() => +port !== st.port && port && put({ port: +port })} className={`${inputCls} !w-24 !py-1 text-center font-mono`} aria-label={t("rc_port")} />
-        </Line>
-        {on && st.running && (
-          <div className="px-4 py-3 @md:px-5">
-            <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-medium"><Wifi size={13} className="text-ok" />{t("rc_addresses")}</div>
-            <div className="space-y-1">
-              {[...(st.tunnel_url ? [st.tunnel_url + "/"] : []), ...st.urls].map((u) => (
-                <div key={u} className="truncate font-mono text-[11.5px] text-muted">{u}</div>
-              ))}
-            </div>
-            <p className="mt-1.5 text-[11px] leading-snug text-subtle">{t("rc_firewall")}</p>
-          </div>
+      <Card title={t("rc_title")} desc={t("rc_desc")}>
+        <Row tight label={t("rc_enable")} desc={busy === "enabled" && on ? t("rc_opening")
+          : on && st.error ? <span className="text-danger">{t("rc_port_busy", { p: st.port })}</span> : t(live ? "rc_running" : "rc_enable_desc")}>
+          <Toggle checked={on} label={t("rc_enable")} disabled={busy === "enabled"} onChange={(v) => put({ enabled: v }, "enabled")} />
+        </Row>
+        {live && (
+          <>
+            <Row tight label={t("rc_tunnel")} desc={<TunnelState st={st} now={now} />}>
+              {!st.cloudflared
+                ? <Button onClick={installCf} disabled={busy === "cf"}>{busy === "cf" && <Loader2 size={13} className="animate-spin" />}{t("rc_cf_install")}</Button>
+                : (
+                  <div className="flex items-center gap-1.5">
+                    {st.tunnel && st.tunnel_url && !st.tunnel_error && <button onClick={() => copy(st.tunnel_url)} title={t("copy")} aria-label={t("copy")} className="rounded-lg p-1.5 text-muted hover:bg-hover"><Copy size={14} /></button>}
+                    {st.tunnel && st.tunnel_error && !unverified && <Button variant="ghost" onClick={() => put({ tunnel: true }, "", { tunnel_error: "" })}><RefreshCw size={13} />{t("rc_retry")}</Button>}
+                    <Toggle checked={st.tunnel} label={t("rc_tunnel")} onChange={(v) => put({ tunnel: v }, "", { tunnel_url: "", tunnel_error: "" })} />
+                  </div>
+                )}
+            </Row>
+            <Row tight label={t("rc_ask_mode")} desc={t("rc_ask_mode_desc")}><Toggle checked={st.ask_mode} label={t("rc_ask_mode")} onChange={(v) => put({ ask_mode: v })} /></Row>
+            <Row tight label={t("rc_keep_awake")} desc={t("rc_keep_awake_desc")}><Toggle checked={st.keep_awake} label={t("rc_keep_awake")} onChange={(v) => put({ keep_awake: v })} /></Row>
+            {notifyRow}
+          </>
         )}
-      </Section>
-
-      {on && st.running && (
-        <Section icon={QrCode} title={t("rc_pair_title")} desc={t("rc_pair_desc")}>
-          {pairing ? <PairBox onClose={() => { setPairing(false); load(); }} /> : (
-            <div className="px-4 py-3 @md:px-5"><Button variant="primary" onClick={() => setPairing(true)}><QrCode size={14} /> {t("rc_pair_btn")}</Button></div>
+        <Advanced key={st.error ? "error" : ""} open={!!st.error}>
+          <Row tight label={t("rc_port")} desc={t("rc_port_desc")}>
+            <input value={port ?? st.port} inputMode="numeric" onChange={(e) => setPort(e.target.value.replace(/\D/g, "").slice(0, 5))}
+              onBlur={savePort} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} className={`${inputCls} !w-24 !py-1 text-center font-mono`} aria-label={t("rc_port")} />
+          </Row>
+          {live && (
+            <Row stack label={t("rc_addresses")} desc={t("rc_firewall")}>
+              <div className="space-y-1">
+                {st.urls.map((u) => (
+                  <button key={u} onClick={() => copy(u)} title={t("copy")} className="flex max-w-full items-center gap-1.5 rounded-lg px-1.5 py-0.5 font-mono text-[11.5px] text-muted hover:bg-hover hover:text-fg">
+                    <span className="truncate">{u}</span><Copy size={11} className="shrink-0" /></button>
+                ))}
+              </div>
+            </Row>
           )}
-          {(st.devices || []).map((d) => (
+        </Advanced>
+      </Card>
+
+      {live && (
+        <Card title={t("rc_pair_title")} desc={devices.length ? "" : t("rc_no_devices")}
+          action={!pairing && <Button variant={devices.length ? "default" : "primary"} onClick={() => setPairing(true)}><QrCode size={14} /> {t("rc_pair_btn")}</Button>}>
+          {pairing && <PairBox onClose={() => { setPairing(false); load(); }} />}
+          {devices.map((d) => (
             <div key={d.id} className="flex items-center gap-3 px-4 py-2.5 @md:px-5">
               {/(iPhone|Android|iPad|Pixel|Galaxy)/i.test(d.name) ? <Smartphone size={16} className="shrink-0 text-muted" /> : <Laptop size={16} className="shrink-0 text-muted" />}
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1" title={d.ip || ""}>
                 <div className="truncate text-[13px] font-medium">{d.name}</div>
-                <div className="text-[11px] text-subtle">{t("rc_last_seen")}: {ago(t, d.last_seen, lang)}{d.ip ? ` · ${d.ip}` : ""}</div>
+                <div className="text-[11px] text-subtle">{t("rc_last_seen")}: {ago(t, d.last_seen)}</div>
               </div>
               <button onClick={() => forget(d)} title={t("delete")} aria-label={t("delete")} className="rounded-lg p-1.5 text-danger hover:bg-hover"><Trash2 size={14} /></button>
             </div>
           ))}
-          {!(st.devices || []).length && <div className="px-4 py-2.5 text-[12px] text-subtle @md:px-5">{t("rc_no_devices")}</div>}
-        </Section>
+        </Card>
       )}
 
-      <div className={on ? "" : "pointer-events-none select-none opacity-50"} aria-disabled={!on}>
-        {!on && <p className="mb-2 px-1 text-[12px] text-subtle">{t("rc_needs_on")}</p>}
-        <Section icon={ShieldCheck} title={t("rc_safety")}>
-          <Line label={t("rc_ask_mode")} desc={t("rc_ask_mode_desc")}><Toggle checked={on && st.ask_mode} disabled={!on} onChange={(v) => put({ ask_mode: v })} /></Line>
-          <Line label={t("rc_keep_awake")} desc={t("rc_keep_awake_desc")}><Toggle checked={on && st.keep_awake} disabled={!on} onChange={(v) => put({ keep_awake: v })} /></Line>
-        </Section>
-      </div>
-
-      <div className={on ? "" : "pointer-events-none select-none opacity-50"} aria-disabled={!on}>
-      <Section icon={Cloud} title={t("rc_tunnel")} desc={t("rc_tunnel_desc")}>
-        <Line label={t("rc_tunnel_on")} desc={!on ? t("rc_tunnel_off")
-          : st.tunnel_url ? <span className="flex flex-col gap-0.5"><span className={`font-mono ${st.tunnel_error === "tunnel_unverified" ? "text-warn" : "text-ok"}`}>{st.tunnel_url}</span>
-            {unverified && <span className="flex items-center gap-1.5 text-warn"><Loader2 size={12} className="shrink-0 animate-spin" />{t("rc_tunnel_unverified")}</span>}
-            {unverified && waitedText && <span className="text-subtle">{waitedText}{st.tunnel_renewed ? " · " + t("rc_tunnel_renewed") : ""}</span>}</span>
-          : st.tunnel_checking ? <span className="flex flex-col gap-0.5"><span className="flex items-center gap-1.5"><Loader2 size={12} className="animate-spin" />{t("rc_tunnel_checking")}</span>
-            <span className="font-mono text-subtle">{st.tunnel_checking}</span>
-            {waitedText && <span className="text-subtle">{waitedText}{st.tunnel_renewed ? " · " + t("rc_tunnel_renewed") : ""}</span>}</span>
-          : waitingUrl || busy === "tunnel" ? <span className="flex items-center gap-1.5"><Loader2 size={12} className="animate-spin" />{t(st.tunnel || busy === "tunnel" ? "rc_tunnel_starting" : "rc_tunnel_hint")}</span>
-          : st.tunnel_error === "cloudflared_missing" ? t("rc_cf_missing") : st.tunnel_error && st.tunnel ? <span className="text-danger">{t("rc_tunnel_failed")}</span> : t("rc_tunnel_hint")}>
-          {busy === "tunnel" ? <Loader2 size={16} className="animate-spin text-accent" /> : <Toggle checked={on && st.tunnel} onChange={(v) => put({ tunnel: v }, "tunnel")} disabled={!on || (!st.cloudflared && !st.tunnel)} />}
-        </Line>
-        {on && st.tunnel_url && <p className="px-4 pb-3 text-[11px] leading-snug text-subtle @md:px-5">{t("rc_tunnel_callbacks")}</p>}
-        {!st.cloudflared && (
-          <div className="px-4 py-3 @md:px-5">
-            <Button onClick={installCf} disabled={busy === "cf"}>{busy === "cf" ? <Loader2 size={13} className="animate-spin" /> : <Cloud size={13} />} {t("rc_cf_install")}</Button>
-          </div>
-        )}
-      </Section>
-      </div>
-
-      <Section icon={Bell} title={t("rc_notify")} desc={t("rc_notify_desc")}>
-        <Line label={t("rc_notify_this")} desc={t(`rc_notify_${nState}`)}>
-          <Button disabled={nState !== "ask"} onClick={async () => setNState(await requestNotify())}>{t(nState === "on" ? "rc_notify_on_btn" : "rc_notify_btn")}</Button>
-        </Line>
-      </Section>
+      <BackgroundCard full />
     </div>
   );
 }

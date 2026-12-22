@@ -27,7 +27,8 @@ _ATTR = re.compile(r"\b(?:src|href|action)\s*=\s*[\"']([^\"'#?{}<>$\s]+)")
 _LOCATION = re.compile(r"Location:\s*([^'\"?#\s]+\.php)")
 _JS_IMPORT = re.compile(r"(?:\bimport\s+(?:[^'\";]+?\s+from\s+)?|\brequire\(\s*|\bimport\(\s*)['\"](\.{1,2}/[^'\"]+)['\"]")
 _CREATE = re.compile(r"(?i)\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?[`\"\[]?(\w+)")
-_USE_TABLE = re.compile(r"\b(?:FROM|INTO|UPDATE|JOIN)\s+[`\"\[]?([A-Za-z_]\w*)")
+# not a table: the word after UPDATE in "BEFORE UPDATE ON t", "ON UPDATE CASCADE", "DO UPDATE SET"
+_USE_TABLE = re.compile(r"\b(?:FROM|INTO|UPDATE|JOIN)\s+[`\"\[]?(?!(?i:ON|OF|SET|SELECT|CASCADE|RESTRICT|NO|OR|LATERAL)\b)([A-Za-z_]\w*)")
 # What a .sql file puts into which table (2026-12-17, live factory run): the model had added two demo loans to
 # seed.sql, later "remembered" the seed as having no loans and spent two long reasoning rounds on a phantom bug
 # ("the book is already lent" in a fresh test database). Listed per file, the fact is in front of it every turn.
@@ -380,7 +381,7 @@ def view(run, root: Path | None, session_id: str, lean: bool = False) -> str:
         if made:
             no_table = {t: b for t, b in used.items() if t not in made}
             if no_table:
-                problems.append("Tables used in code but created in no SQL file here: " + "; ".join(
+                problems.append("Tables used in code but created in none of these files: " + "; ".join(
                     f"{t} (in {', '.join(sorted(set(b))[:3])})" for t, b in list(no_table.items())[:10]))
         if kdef:
             no_key = {k: b for k, b in kuse.items() if k not in kdef and k.split(".")[-1] not in kdef}
@@ -431,9 +432,15 @@ def view(run, root: Path | None, session_id: str, lean: bool = False) -> str:
             out.append(plan)
         out.append(f"Files ({len(rows)}; names defined in each, local files it uses, tables it queries):")
         head = "\n".join(out)
-        tail = ("Use exactly these paths and names (functions, tables, keys) when one file uses another; a file not "
-                "listed here may be outside this partial view. Check its parent with list_dir before relying on it. File bodies are "
-                "not in the conversation: read_file before editing or describing one, never from memory.")
+        if lean and not problems and len(rows) <= 3 and not idx["before"] and not idx["made"]:
+            # one to three small files, all written in this chat and nothing wrong with them: the write results above
+            # already say it. The block was ~200 tokens (8 s on a CPU) after "write kdv.py".
+            return ""
+        tail = ("Use exactly these paths and names. read_file a file whose text is not above before editing it."
+                if lean else
+                "Use exactly these paths and names (functions, tables, keys) when one file uses another; a file not "
+                "listed here may be outside this partial view. Check its parent with list_dir before relying on it. "
+                "Edit or describe a file only when its text is above; otherwise read_file first.")
         room = cap - len(head) - len(tail) - 2
         shown = []
         for line in reversed(rows):  # newest first fit, shown in order
@@ -464,20 +471,65 @@ def attach(msgs: list[dict], note: str) -> list[dict]:
     return msgs[:-1] + [new]
 
 
+def given(msgs: list[dict]) -> set[str] | None:
+    """The map's lines as the conversation has them now: earlier requests keep theirs, the latest one about a file or
+    subject counts (a file that went back to an older state is told again). None when there is no map."""
+    lines: dict[str, str] = {}
+    for m in msgs:
+        c = m.get("content")
+        if m.get("role") in ("user", "tool") and isinstance(c, str) and WORKMEM_TAG in c:
+            for ln in c[c.rindex(WORKMEM_TAG):].splitlines():
+                lines[re.split(r" \(|: ", ln, maxsplit=1)[0]] = ln
+    return set(lines.values()) or None
+
+
+def cut_at(text: str, n: int) -> str:
+    """At most n characters, ended at a word."""
+    return text if len(text) <= n else text[:n - 1].rsplit(" ", 1)[0].rstrip(" ,;:-") + "…"
+
+
+def gist(answer: str, n: int = 160) -> str:
+    """What an answer says came out: its first full sentence(s), as plain text. Chosen by form, not by words: headings,
+    labels ("Yapılan işlemler:"), table rows, code and one- or two-word lines ("Tamamlandı.") say nothing on their own
+    and are passed over (2026-12-22: the memory kept "Yapılan İşlemler: → 1 file"). Sentences come before list items:
+    a list alone ("12000 TL: %20 ...") does not say what was done."""
+    return _sentences(answer, n) or _sentences(answer, n, items=True)
+
+
+def _sentences(answer: str, n: int, items: bool = False) -> str:
+    text = re.sub(r"```.*?(?:```|\Z)", "\n", answer or "", flags=re.S)
+    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)  # links -> their text
+    out = ""
+    for line in text.splitlines():
+        raw = line.strip()
+        if not raw or raw[0] in "#|" or re.fullmatch(r"(\*\*|__).+\1:?", raw):
+            continue
+        if not items and re.match(r"(?:[*+•\-–]|\d+[.)])\s", raw):
+            continue
+        plain = re.sub(r"\s+", " ", re.sub(r"[*`]+|(?<!\w)_+|_+(?!\w)", "", re.sub(r"^(?:[>*+•\-–\s]+|\d+[.)]\s+)+", "", raw))).strip()
+        plain = re.sub(r"^[^\w\"'“«(%$€£₺]+", "", plain)  # a leading mark or emoji
+        if plain.endswith((":", "：")):  # "I wrote and ran it. The results:" - the label goes, the sentence stays
+            plain = " ".join(re.split(r"(?<=[.!?。！？])\s+", plain)[:-1])
+        if not plain:
+            continue
+        for part in re.split(r"(?<=[.!?。！？])\s+", plain):
+            if not out and len(part.split()) < 3 and not re.search(r"[぀-ヿ㐀-鿿]{6}", part):
+                continue
+            if out and len(out) + len(part) + 1 > n:
+                return out
+            out = f"{out} {part}".strip()
+        if len(out) >= n // 3:
+            break
+    return cut_at(out, n)
+
+
 def task_note(request: str, answer: str, files: list[str], lang: str) -> str:
     """The memory line of a finished task: what came out (the answer's first sentence), not the user's raw request
     (FINDINGS5 E12: the chat history kept "…kaldırabilir misin" instead of what was removed). The request is used only
     when the answer has no text."""
     from .checks import ui_text
-    text = re.sub(r"```.*?```", " ", answer or "", flags=re.S)
-    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)  # links -> their text
-    first = ""
-    for line in text.splitlines():
-        line = re.sub(r"^[#>*\-\s\d.|]+", "", line).replace("**", "").replace("`", "").strip()
-        if len(line) >= 12:
-            first = re.split(r"(?<=[.!?])\s", line, maxsplit=1)[0]
-            break
-    head = " ".join((first or request).split())[:160]
+    asked = " ".join((request or "").split())
+    head = _sentences(answer, 160) or (f"{cut_at(asked, 90)} → {listed}" if (listed := gist(answer, 70)) else cut_at(asked, 160))
     if not files:
         return head
     return head + " → " + ui_text(lang, "ai_mem_files", "{n} files: {list}", n=len(files), list=", ".join(files[:5]))

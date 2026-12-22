@@ -13,7 +13,9 @@ import asyncio
 import json
 import hashlib
 import re
+import time
 import uuid
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator
 
@@ -66,17 +68,20 @@ KEEP_ALIVE = "30m"  # resident between tasks (no reload, the chat's KV cache kep
 KEEP_ALIVE_LOW = "10m"  # while free memory is short: the RAM goes back to the system sooner
 
 
-def keep_alive() -> str:
+def keep_alive() -> str | int:
     """The keep-alive of local requests. KV plan 1.3 (2026-12-10): 10 minutes was shorter than a user reading an
     answer and writing the next request - the model was unloaded, and the next task paid a reload plus reading the
     whole chat again (its KV cache went with it). Now 30 minutes, and 10 minutes when free memory is short (under 8% of
-    the RAM with the model already loaded - holding it longer takes no more memory, it only returns it later); the
-    recommended profile's own value (H2) when it was applied."""
+    the RAM with the model already loaded - holding it longer takes no more memory, it only returns it later). The
+    value chosen in Settings > Providers > Ollama comes first: it is saved as OLLAMA_KEEP_ALIVE, and what a request
+    carries wins over that variable, so the choice did nothing for this app (2026-12-22)."""
     try:
-        from ..config import load_settings
-        prof = load_settings().get("local_profile") or {}
-        if prof.get("applied") and prof.get("keep_alive"):
-            return str(prof["keep_alive"])
+        from .local_runtime import read_vars
+        chosen = read_vars().get("OLLAMA_KEEP_ALIVE") or ""
+        if chosen.lstrip("-").isdigit():  # -1 = always; as text a number without a unit is refused by Ollama
+            return int(chosen)
+        if chosen[:1].isdigit() and chosen[-1] in "smh":
+            return chosen
     except Exception:  # noqa: BLE001
         pass
     try:
@@ -424,6 +429,60 @@ async def _raise_for(resp: httpx.Response, name: str) -> None:
         raise ProviderError(code, f"{name} · HTTP {resp.status_code}: {_error_message(body)}", when)
 
 
+# Fields a request can do without. A server that refuses one names it in its error (400 / 422): the request goes out
+# again without it and the model is remembered, so a model or a server the app does not know yet costs one refused
+# request instead of a failed task (Bulgu 59, 2026-12-22). For this run of the app only: a server may learn the field.
+_OPTIONAL = ("reasoning_effort", "reasoning_format", "reasoning", "thinking", "enable_thinking", "thinking_token_budget",
+             "temperature", "top_p", "top_k", "min_p", "frequency_penalty", "presence_penalty", "response_format",
+             "prompt_cache_key", "stream_options", "chat_template_kwargs")
+REFUSED: dict[str, set[str]] = {}  # "provider:model" -> the fields its server refused
+
+
+def _without(body: dict, names) -> dict:
+    """The request without these fields, at the top level and in the template's own switches."""
+    out = {k: v for k, v in body.items() if k not in names}
+    if kw := out.get("chat_template_kwargs"):
+        out["chat_template_kwargs"] = {k: v for k, v in kw.items() if k not in names}
+        if not out["chat_template_kwargs"]:
+            out.pop("chat_template_kwargs")
+    return out
+
+
+def refused_fields(body: dict, text: str) -> set[str]:
+    """The optional fields of this request that the server's error names. A plain word (thinking, reasoning,
+    temperature) counts only when it is written as a field: quoted, or with a value or a sub-field after it."""
+    sent = [k for k in _OPTIONAL if k in body] + list(body.get("chat_template_kwargs") or {})
+    hit = {k for k in sent if re.search(rf"(?<![\w-]){k}(?![\w-])" if "_" in k else
+                                        rf"""['"`]{k}(?:\.\w+)?['"`]|(?<![\w-]){k}(?:\.[a-z]|\s*[=:])""", text or "")}
+    return hit - {"chat_template_kwargs"} or hit  # one switch named inside it: only that one goes
+
+
+async def _refusal(resp: httpx.Response, body: dict, key: str) -> dict | None:
+    """The request to send instead after a refused field, else None (every other error is reported as before)."""
+    if resp.status_code not in (400, 422):
+        return None
+    text = (await resp.aread()).decode(errors="replace")[:4000]
+    if classify_error(resp.status_code, text) not in ("bad_request", "http"):
+        return None
+    if not (names := refused_fields(body, text)):
+        return None
+    REFUSED.setdefault(key, set()).update(names)
+    return _without(body, names)
+
+
+@asynccontextmanager
+async def _stream_post(c, url: str, body: dict, headers: dict, key: str):
+    """A streamed POST that is sent again, at most three times, without the fields its server refuses."""
+    for _ in range(3):
+        async with c.stream("POST", url, json=body, headers=headers) as r:
+            if (less := await _refusal(r, body, key)) is None:
+                yield r
+                return
+        body = less
+    async with c.stream("POST", url, json=body, headers=headers) as r:
+        yield r
+
+
 def _cached_of(u: dict) -> int:
     """H1: prompt tokens the provider served from its prompt cache (OpenAI-style details, DeepSeek's own field)."""
     return int((u.get("prompt_tokens_details") or {}).get("cached_tokens") or u.get("prompt_cache_hit_tokens")
@@ -435,6 +494,55 @@ def _connect_error(name: str, e: Exception) -> ProviderError:
 
 
 # ---------------------------------------------------------------- Ollama
+# Ollama 0.40+ runs llama.cpp's own server: prompt_eval_count is then the whole prompt, also the part reused from the
+# cache (measured 2026-12-22: the same 5472-token prompt read again in 0.2 s, counted 5472). Older Ollama counted only
+# the part it evaluated. The cached part is what this prompt has in common with the start of a recent one (the server keeps
+# the last prompts); told by time alone, a prompt read from the cache for 1468 of 1644 tokens was shown as "0 cached".
+_OLLAMA_FULL: dict[str, bool] = {}
+_COLD_TPS: dict[str, float] = {}  # reading speed of a prompt with nothing in the cache
+_SENT_TEXT: dict[str, list[str]] = {}
+_SEEN_LOAD: set[str] = set()  # models loaded while the app was open: only then is everything in the cache known here
+
+
+async def _ollama_counts_all(base_url: str) -> bool:
+    if base_url not in _OLLAMA_FULL:
+        try:
+            async with pooled(timeout=4) as c:
+                v = (await c.get(f"{base_url}/api/version")).json().get("version", "")
+            nums = [int(x) for x in re.findall(r"\d+", v)[:2]]
+            _OLLAMA_FULL[base_url] = tuple(nums) >= (0, 40)
+        except Exception:  # noqa: BLE001 - unknown: the older meaning (a lower bound)
+            _OLLAMA_FULL[base_url] = False
+    return _OLLAMA_FULL[base_url]
+
+
+def _prompt_text(body: dict) -> str:
+    tools = json.dumps(body["tools"], ensure_ascii=False) if body.get("tools") else ""
+    return tools + "".join(f"\0{m['role']}\0{m['content']}" for m in body["messages"])
+
+
+def _ollama_cached(model: str, count: int, seconds: float, text: str, load_ms: float, reply: str = "") -> int:
+    """How much of a counted prompt came from the cache: the part it shares with the start of one of the last prompts."""
+    import os
+    seen = _SENT_TEXT.setdefault(model, [])
+    if load_ms > 1000:
+        _SEEN_LOAD.add(model)
+        seen.clear()  # the model was loaded for this request: nothing was in the cache
+    shared = max((len(os.path.commonprefix((text, old))) for old in seen), default=0)
+    hit = int(count * shared / max(len(text), 1))
+    cold = _COLD_TPS.get(model)
+    if count >= 256 and seconds > 0 and hit < count * 0.1:
+        # A model that was already loaded when the app started may hold prompts this list does not know: one of them
+        # read in 0.5 s was taken for the cold speed, and every later turn was shown as "0 cached" (2026-12-22).
+        if model in _SEEN_LOAD:
+            _COLD_TPS[model] = count / seconds
+    elif cold and seconds * cold > 3 * (count - hit) + 200:
+        hit = max(0, int(count - seconds * cold))  # read far longer than the new part needs: the cache was gone
+    seen.append(text + (f"\0assistant\0{reply}" if reply else ""))
+    del seen[:-4]
+    return min(hit, count)
+
+
 class OllamaProvider(Provider):
     native_tools = True
 
@@ -465,6 +573,8 @@ class OllamaProvider(Provider):
         m = re.search(r"num_ctx\s+(\d+)", d.get("parameters") or "")
         caps = d.get("capabilities")
         families = (d.get("details") or {}).get("families") or []
+        from .families import learn_model
+        learn_model(f"{self.name}:{model}", d.get("template") or "", d.get("details"), d.get("model_info"))
         from .memguard import kv_per_token
         mi = d.get("model_info") or {}
         return {"context": ctx, "default_ctx": int(m.group(1)) if m else None,
@@ -521,7 +631,7 @@ class OllamaProvider(Provider):
         return out
 
     async def stream(self, model, messages, opts):
-        options = {k: v for k, v in opts.items() if k in ("temperature", "num_ctx", "top_p", "repeat_penalty", "repeat_last_n")}
+        options = {k: v for k, v in opts.items() if k in ("temperature", "num_ctx", "top_p", "top_k", "min_p", "repeat_penalty", "repeat_last_n")}
         if self.local or not self.base_url.startswith("https://ollama.com"):
             from .memguard import num_thread
             from .local_runtime import prefill_opts
@@ -537,12 +647,18 @@ class OllamaProvider(Provider):
                       "options": options, "keep_alive": keep_alive()}
         if "think" in opts:  # model profile: thinking on / off
             body["think"] = opts["think"]
-        if e := opts.get("effort"):  # effort: gpt-oss takes the level, other thinking models on / off
+        if e := opts.get("effort"):  # effort: a model with levels takes its own word for it, the others on / off
+            if e not in ("off", "on"):
+                # Ollama hands the word to the model's template: "medium" ended every request to Qwen4 (low / high only)
+                # with HTTP 500 "Unexpected reasoning effort" (measured 2026-12-22)
+                from . import families
+                e = families.effort_switch(families.family(model)[1], e).get("reasoning_effort") or e
             body["think"] = False if e == "off" else True if e == "on" else e
         if opts.get("tools"):
             body["tools"] = [{"type": "function", "function": t} for t in opts["tools"]]
         if opts.get("json") and not opts.get("tools"):
             body["format"] = "json"  # constrained decoding: a workflow draft is one JSON object (big test 2026-12-08)
+        said, thought = [], False
         try:
             async with pooled(timeout=TIMEOUT) as c, \
                     c.stream("POST", f"{self.base_url}/api/chat", json=body, headers=self.headers()) as r:
@@ -558,8 +674,10 @@ class OllamaProvider(Provider):
                         raise ProviderError(classify_error(400, d["error"]) if "tool" in d["error"] else stream_error(d["error"]).code, d["error"])
                     msg = d.get("message", {})
                     if t := msg.get("thinking"):
+                        thought = True
                         yield {"type": "thinking", "text": t}
                     if t := msg.get("content"):
+                        said.append(t)
                         yield {"type": "text", "text": t}
                     for call in msg.get("tool_calls") or []:
                         fn = call.get("function", {})
@@ -571,11 +689,18 @@ class OllamaProvider(Provider):
                             # reported like a cloud provider's finish_reason "length", so the task keeps what was
                             # written and continues it instead of taking a cut answer or a half file as finished.
                             yield {"type": "truncated", "name": None, "chars": 0, "reason": "length"}
-                        # prompt_eval_count leaves out the prefix Ollama reused from its cache: "partial" tells the
-                        # context meter it is a lower bound, not the prompt's size.
-                        yield {"type": "usage", "input": d.get("prompt_eval_count"), "output": d.get("eval_count"),
-                               "partial": True, **{key: d[key] / 1_000_000 for key in
-                               ("eval_duration", "prompt_eval_duration", "load_duration") if d.get(key)}}
+                        times = {key: d[key] / 1_000_000 for key in ("eval_duration", "prompt_eval_duration", "load_duration")
+                                 if d.get(key)}
+                        n = d.get("prompt_eval_count")
+                        if n and await _ollama_counts_all(self.base_url):
+                            # the whole prompt; the part reused from the cache is told by _ollama_cached
+                            hit = _ollama_cached(model, int(n), (d.get("prompt_eval_duration") or 0) / 1e9, _prompt_text(body),
+                                                 times.get("load_duration", 0), "" if thought else "".join(said))
+                            yield {"type": "usage", "input": n, "output": d.get("eval_count"), "cached": hit, **times}
+                        else:
+                            # older Ollama: prompt_eval_count leaves out the reused prefix - "partial" tells the
+                            # context meter it is a lower bound, not the prompt's size.
+                            yield {"type": "usage", "input": n, "output": d.get("eval_count"), "partial": True, **times}
         except httpx.ConnectError as e:
             raise _connect_error(self.name, e)
         yield {"type": "done"}
@@ -588,9 +713,13 @@ JSON_MODE_HOSTS = ("api.openai.com", "integrate.api.nvidia.com", "openrouter.ai"
                    "api.fireworks.ai")
 
 
+LMS_THINK_OFF: dict[tuple[str, str], bool] = {}  # (LM Studio address, model) -> its thinking can be switched off
+
+
 class OpenAICompatProvider(Provider):
     """OpenAI and OpenAI-compatible servers (LM Studio, Groq, OpenRouter, EVREN, gateways...)."""
     native_tools = True
+    own_template = False  # a server of this computer that takes the switches of the model's own chat template
 
     async def list_models(self) -> list[dict]:
         if "generativelanguage.googleapis.com" in self.base_url:
@@ -607,6 +736,14 @@ class OpenAICompatProvider(Provider):
         except httpx.HTTPError as e:
             raise _connect_error(self.name, e)
         items = data.get("data", data if isinstance(data, list) else [])
+        own = await self._lms_models() if self.local else {}
+        if own:
+            from . import localpool, template_facts
+            for key, d in own.items():  # its files are in the shared pool: the family, the call form and the switches
+                await asyncio.to_thread(localpool.learn_as, self.name, key)  # come from the file itself
+                # "trained_for_tool_use" is false for a renamed model whose template has a call form (Cyber Coder)
+                if template_facts.of(f"{self.name}:{key}").get("dialect"):
+                    d["tools"] = True
         out = []
         for m in items:
             if not (isinstance(m, dict) and m.get("id")):
@@ -625,14 +762,42 @@ class OpenAICompatProvider(Provider):
             for k, v in infer_caps(m["id"]).items():
                 if caps.get(k) is None:
                     caps[k] = v
-            out.append({"id": m["id"], "context": _ctx_from(m), **caps})
+            told = {k: v for k, v in own.get(m["id"], {}).items() if k in ("context", "tools", "vision", "thinking", "effort_values") and v is not None}
+            out.append({"id": m["id"], "context": _ctx_from(m), **caps, **told})
         return out or await super().list_models()
 
     def _root(self) -> str:
         return re.sub(r"/v1$", "", self.base_url)
 
+    async def _lms_models(self) -> dict[str, dict]:
+        """LM Studio 0.4+: what its own listing says about each model (window, vision, tools, whether thinking can be
+        switched). {} for every other local server."""
+        try:
+            async with pooled(timeout=5) as c:
+                r = await c.get(f"{self._root()}/api/v1/models", headers=self.headers())
+            rows = r.json().get("models") if r.status_code < 400 else None
+        except (httpx.HTTPError, ValueError, AttributeError):
+            return {}
+        out = {}
+        for m in rows if isinstance(rows, list) else []:
+            caps = m.get("capabilities") or {}
+            think = (caps.get("reasoning") or {}).get("allowed_options") or []
+            loaded = next((i for i in m.get("loaded_instances") or [] if isinstance(i, dict)), {})
+            out[m.get("key")] = {"context": m.get("max_context_length"), "tools": caps.get("trained_for_tool_use"),
+                                 "default_ctx": (loaded.get("config") or {}).get("context_length"),
+                                 "state": "loaded" if loaded else "not-loaded",
+                                 "vision": caps.get("vision"), "thinking": bool(think) if caps else None,
+                                 "effort_values": think or None}
+            LMS_THINK_OFF[(self.base_url, m.get("key"))] = "off" in think
+        return out
+
     async def model_info(self, model: str) -> dict:
-        if self.local:  # LM Studio native REST exposes max/loaded context
+        if self.local and (info := (await self._lms_models()).get(model)):
+            from . import template_facts
+            if template_facts.of(f"{self.name}:{model}").get("dialect"):  # as in list_models
+                info["tools"] = True
+            return info
+        if self.local:  # LM Studio before 0.4: max / loaded context only
             try:
                 async with pooled(timeout=5) as c:
                     r = await c.get(f"{self._root()}/api/v0/models/{model}")
@@ -915,7 +1080,7 @@ class OpenAICompatProvider(Provider):
         if "top_p" in opts:
             body["top_p"] = opts["top_p"]
         if self.is_evren or "integrate.api.nvidia.com" in self.base_url or self.cfg.get("template_kwargs"):
-            for k in ("top_k", "presence_penalty"):
+            for k in ("top_k", "min_p", "presence_penalty"):
                 if k in opts:
                     body[k] = opts[k]
         if opts.get("repeat_penalty") and not _no_penalty(self.base_url, model):
@@ -932,7 +1097,12 @@ class OpenAICompatProvider(Provider):
         if _fixed_sampling(self.base_url, model):
             body.pop("temperature", None)
             body.pop("top_p", None)
-        if e := opts.get("effort"):  # reasoning effort: OpenRouter's reasoning object, else OpenAI's field
+        off = opts.get("no_think") or opts.get("think") is False or opts.get("effort") == "off"
+        # the level: the user's, else the one real runs showed to be enough for this family (families.run_effort)
+        level = opts.get("effort") or (None if off else fam["run_effort"])
+        if level and level not in ("on", "off") and (sw := families.effort_switch(fam, level)):
+            level = sw.get("reasoning_effort") or level  # the model's own word for it (Kimi K3 has no "medium")
+        if e := level:  # reasoning effort: OpenRouter's reasoning object, else OpenAI's field
             if "openrouter" in self.base_url:
                 body["reasoning"] = {"enabled": False} if e == "off" else {"effort": e}
             elif e == "off" and "generativelanguage.googleapis.com" in self.base_url:
@@ -946,7 +1116,6 @@ class OpenAICompatProvider(Provider):
                 body["reasoning_effort"] = "medium"
         if opts.get("tools"):
             body["tools"] = [{"type": "function", "function": t} for t in opts["tools"]]
-        off = opts.get("no_think") or opts.get("think") is False or opts.get("effort") == "off"
         if off and "api.cerebras.ai" in self.base_url:
             body["reasoning_effort"] = "none"  # Cerebras: "none" turns reasoning off (disable_reasoning was removed)
         if opts.get("tools") and "api.groq.com" in self.base_url and re.search(r"qwen", model, re.I):
@@ -956,9 +1125,10 @@ class OpenAICompatProvider(Provider):
         if (sw := _thinking_switch(self.base_url, model, opts)) is not None:
             body.update(sw)
             body.pop("reasoning_effort", None)  # Kimi K2.x / GLM take their own switch, not this field (Kimi docs)
+        if off and self.local and LMS_THINK_OFF.get((self.base_url, model)):
+            body["reasoning_effort"] = "none"  # LM Studio: its switch; it does not read chat_template_kwargs (measured)
         # vLLM / SGLang / NIM servers read chat_template_kwargs; a self-hosted one is marked so in its provider settings
         template_server = self.is_evren or "integrate.api.nvidia.com" in self.base_url or bool(self.cfg.get("template_kwargs"))
-        effort_ctl = fam["think_effort"]
         if fam["think_line"] and (off or (opts.get("tools") and fam["tools_think_off"])):
             # Llama-Nemotron: the switch is a line of the system prompt, and tool calls work only with it off (NIM).
             line = fam["think_line"].format(on_off="off")
@@ -967,27 +1137,25 @@ class OpenAICompatProvider(Provider):
                                        "content": f"{line}\n\n{body['messages'][0].get('content') or ''}"}
             else:
                 body["messages"].insert(0, {"role": "system", "content": line})
-        elif off and template_server and effort_ctl and effort_ctl.get("off"):
-            # F17b: Qwen4's template reads reasoning_effort (off/low/high/xhigh), not enable_thinking - the unknown-model
-            # fallback sent both enable_thinking and thinking, which its template is reported to reject.
-            body["chat_template_kwargs"] = {effort_ctl["key"]: effort_ctl["off"]}
+        elif off and (template_server or self.own_template):
+            # vLLM / NIM ignore reasoning_effort; the template's own switch really turns reasoning off (checked on
+            # EVREN: 0 reasoning tokens). Which switch: the model's profile (families), read from its template. A
+            # model that cannot stop reasoning gets its lowest level instead. Nothing known: both usual keys - a key
+            # the template does not use is ignored.
+            body["chat_template_kwargs"] = (dict(fam["no_reasoning"]) if fam["no_reasoning"] or fam["always_thinks"]
+                                            else {"enable_thinking": False, "thinking": False})
             body.pop("reasoning_effort", None)
-        elif off and template_server:
-            # vLLM / NIM ignore reasoning_effort; the chat template switch really turns reasoning off (checked on
-            # EVREN: 0 reasoning tokens). The key depends on the model's template (vLLM docs): Qwen / Nemotron / GLM
-            # read enable_thinking, DeepSeek V3.1+ reads thinking - a key the template does not use is ignored, so
-            # both are sent (before, DeepSeek on EVREN kept reasoning for 190 s with "off").
-            key = fam["think_key"]
-            # the family's own key when known (models.families); both when not - a key the template does not use
-            # is ignored. A model that always reasons gets nothing (its template has no switch).
-            if not fam["always_thinks"]:
-                body["chat_template_kwargs"] = {key: False} if key else {"enable_thinking": False, "thinking": False}
-        elif template_server and effort_ctl and (e := opts.get("effort")) and e not in ("on", "off"):
-            # A level for a family that sets reasoning by effort in its template (Qwen4): the template's own values.
-            e = (effort_ctl.get("aliases") or {}).get(e, e)
-            if e in (effort_ctl.get("values") or []):
-                body.setdefault("chat_template_kwargs", {})[effort_ctl["key"]] = e
+        elif template_server and level and level != "off":
+            # A level (or "on" for a model that reasons only when asked, Gemma 4 / Laguna XS) in the template's words
+            kwargs = {**fam["on"], **(families.effort_switch(fam, level) if level != "on" else {})}
+            if kwargs or fam["think_effort"]:
+                body.setdefault("chat_template_kwargs", {}).update(kwargs)
                 body.pop("reasoning_effort", None)
+        elif self.own_template and (want := opts.get("effort") or ("on" if opts.get("think") else "")):
+            # llama-server and Colibri: only what the user chose is sent (Colibri does not reason unless told)
+            body["chat_template_kwargs"] = {**({fam["think_key"]: True} if fam["think_key"] else {}), **fam["on"],
+                                            **(families.effort_switch(fam, want) if want != "on" else {})}
+            body.pop("reasoning_effort", None)
         if off and self.is_evren and not fam["always_thinks"]:
             # F28: EVREN's documented switch, the same for all its chat models (EVREN API docs): top-level thinking,
             # sent together with the template key (both measured / documented to work; unknown fields are ignored).
@@ -1002,6 +1170,8 @@ class OpenAICompatProvider(Provider):
             # loops on tool calls with empty arguments; GLM clear_thinking=false). Template kwargs a template does not
             # use are ignored.
             body.setdefault("chat_template_kwargs", {}).update(fam["preserve"])
+        if body.get("chat_template_kwargs") == {}:
+            body.pop("chat_template_kwargs")
         if not off and fam["family"] == "glm" and ("api.z.ai" in self.base_url or "bigmodel.cn" in self.base_url) \
                 and opts.get("tools"):
             body["thinking"] = {**(body.get("thinking") if isinstance(body.get("thinking"), dict) else
@@ -1026,11 +1196,19 @@ class OpenAICompatProvider(Provider):
         url = f"{self.base_url}/chat/completions"
         hint_body, hint_headers = cache_hints(self.base_url, opts)
         body.update(hint_body)
+        refused_key = f"{self.name}:{model}"
+        if REFUSED.get(refused_key):
+            body = _without(body, REFUSED[refused_key])
         req_headers = {**self.headers(), **hint_headers}
         try:
             async with pooled(timeout=TIMEOUT) as c:
                 if not streaming:
                     r = await c.post(url, json=body, headers=req_headers)
+                    for _ in range(3):
+                        if (less := await _refusal(r, body, refused_key)) is None:
+                            break
+                        body = less
+                        r = await c.post(url, json=body, headers=req_headers)
                     await _raise_for(r, self.name)
                     routed_seen = False
                     for evt in self._route_headers(model, getattr(r, "headers", None) or {}):
@@ -1065,7 +1243,8 @@ class OpenAICompatProvider(Provider):
                     ended = False  # the provider's own "[DONE]" arrived
                     produced = 0  # characters of reasoning received
                     answered = False  # any answer text or tool call arrived
-                    async with c.stream("POST", url, json=body, headers=req_headers) as r:
+                    sent_at, first_at, said = time.monotonic(), 0.0, []
+                    async with _stream_post(c, url, body, req_headers, refused_key) as r:
                         await _raise_for(r, self.name)
                         routed_seen = False
                         for evt in self._route_headers(model, getattr(r, "headers", None) or {}):
@@ -1086,6 +1265,8 @@ class OpenAICompatProvider(Provider):
                                 produced += len(str(dl.get("reasoning_content") or dl.get("reasoning") or ""))
                                 if dl.get("content") or dl.get("tool_calls"):
                                     answered = True
+                                if not first_at and (produced or answered):
+                                    first_at = time.monotonic()
                             if d.get("error"):
                                 raise self._tool_stream_failed(model, opts, stream_error(d["error"]))
                             for ch in d.get("choices") or []:
@@ -1099,6 +1280,7 @@ class OpenAICompatProvider(Provider):
                                 if th:
                                     yield {"type": "thinking", "text": th}
                                 if t:
+                                    said.append(t)
                                     yield {"type": "text", "text": t}
                                 for tc in delta.get("tool_calls") or []:  # arguments arrive in fragments
                                     if "index" in tc:
@@ -1147,9 +1329,16 @@ class OpenAICompatProvider(Provider):
                     if last_usage:
                         u = last_usage
                         tm = last_timings or {}
+                        cached = _cached_of(u) or int(tm.get("cache_n") or 0)
+                        if self.local and not cached and not tm and "prompt_tokens_details" not in u and u.get("prompt_tokens"):
+                            # LM Studio and Colibri reuse the prompt they hold but never say how much: counted like
+                            # Ollama's (every turn was shown as "0 cached", 2026-12-22)
+                            cached = _ollama_cached(f"{self.name}:{model}", int(u["prompt_tokens"]),
+                                                    max(0.0, first_at - sent_at), _prompt_text(body), 0,
+                                                    "" if produced else "".join(said))
                         yield {"type": "usage", "input": u.get("prompt_tokens"), "output": u.get("completion_tokens"),
                                "reasoning": (u.get("completion_tokens_details") or {}).get("reasoning_tokens"),
-                               "cached": _cached_of(u) or int(tm.get("cache_n") or 0),
+                               "cached": cached,
                                **({"prompt_eval_duration": tm["prompt_ms"]} if tm.get("prompt_ms") else {}),
                                **({"eval_duration": tm["predicted_ms"]} if tm.get("predicted_ms") else {})}
                     for slot in calls.values():
@@ -1660,8 +1849,9 @@ class CloudflareProvider(OpenAICompatProvider):
 
 # ---------------------------------------------------------------- llama.cpp llama-server (KV plan layer 3)
 class LlamaCppProvider(OpenAICompatProvider):
-    """llama-server started by the app on Ollama's own GGUF files; each chat's KV cache is saved to disk and read
+    """llama-server started by the app on the GGUF files of the shared pool (localpool.py); each chat's KV cache is saved to disk and read
     back (llm/llamacpp.py). The requests are ordinary OpenAI-compatible ones once the server holds the chat."""
+    own_template = True
 
     @property
     def base_url(self) -> str:
@@ -1672,13 +1862,61 @@ class LlamaCppProvider(OpenAICompatProvider):
         from . import llamacpp
         if not llamacpp.server_exe():
             raise ProviderError("not_installed", "llama-server is not installed (install.bat or Settings > Providers)")
-        found = await asyncio.to_thread(llamacpp.ollama_models)
-        return [{"id": name, "context": None, "size": v["size"], **infer_caps(name)} for name, v in sorted(found.items())]
+        from . import localpool
+        found = await asyncio.to_thread(llamacpp.models)
+        return [{"id": name, "size": v["size"], **(await asyncio.to_thread(localpool.learn, self.name, v["entry"])
+                                                  if v.get("entry") else {"context": None, **infer_caps(name)})}
+                for name, v in sorted(found.items())]
+
+    async def model_info(self, model):
+        from . import localpool
+        e = await asyncio.to_thread(localpool.find, model)
+        return await asyncio.to_thread(localpool.learn, self.name, e) if e else {"context": None}
 
     async def stream(self, model, messages, opts):
         from . import llamacpp
         ctx = int(opts.get("num_ctx") or llamacpp.config()["ctx"])
         await llamacpp.prepare(model, ctx)  # what happened to the KV (kept / restored / new): llamacpp.LAST
+        opts = {k: v for k, v in opts.items() if k != "num_ctx"}
+        async for evt in super().stream(model, messages, opts):
+            yield evt
+
+
+class ColibriProvider(OpenAICompatProvider):
+    """`coli serve` started by the app with the model a request names (llm/colibri.py): every model of the shared pool its
+    engine knows. A server the user started on that port is used as it is."""
+    own_template = True
+
+    async def _foreign(self) -> bool:
+        from . import colibri
+        if colibri.running():
+            return False
+        try:
+            async with pooled(timeout=httpx.Timeout(4, connect=0.8)) as c:
+                return (await c.get(f"{self.base_url}/models", headers=self.headers())).status_code < 400
+        except httpx.HTTPError:
+            return False
+
+    async def list_models(self) -> list[dict]:
+        from . import colibri, localpool
+        if await self._foreign():
+            return await super().list_models()
+        if not colibri.launcher():
+            raise ProviderError("not_installed", "Colibri is not installed (Settings > Modules)")
+        rows = await asyncio.to_thread(colibri.models)
+        return [{"id": e["id"], "size": e["size"], **(await asyncio.to_thread(localpool.learn, self.name, e) if e["arch"]
+                                                     else {"context": None, **infer_caps(e["id"])})} for e in rows]
+
+    async def model_info(self, model):
+        from . import colibri, localpool
+        own = int(colibri.config()["ctx"] or 0)
+        e = await asyncio.to_thread(localpool.find, model)
+        info = await asyncio.to_thread(localpool.learn, self.name, e) if e else {"context": None}
+        return {**info, **({"default_ctx": own, "context": own} if own else {})}
+
+    async def stream(self, model, messages, opts):
+        from . import colibri
+        await colibri.ensure(model, int(opts.get("num_ctx") or 0))
         opts = {k: v for k, v in opts.items() if k != "num_ctx"}
         async for evt in super().stream(model, messages, opts):
             yield evt

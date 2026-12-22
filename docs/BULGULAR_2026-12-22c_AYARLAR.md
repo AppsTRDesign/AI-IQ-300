@@ -1,0 +1,784 @@
+# Bulgular 2026-12-22 (üçüncü liste): Sesler ve bütün Ayarlar
+
+Kapsam: Ayarlar'daki 14 sayfa, sesleri kullanan her yer ve ayarların arka uçta okunduğu yerler. Açma kapamada anlık eşitlik, sisteme uymayan ya da işe yaramayan ayarlar ve dağınık tasarım denetlendi.
+Durum: 186 kapalı, açık yok. Mevcut 1.113 test geçti. Yayımlanmadı.
+
+## Açık kalanlar
+
+Yok.
+
+## A. Sesler
+
+- [x] ~~Bulgu 102: ElevenLabs kütüphanesinden eklenen hazır sesler (Cavit Pancar, Alp) "klonlanmış sesim" diye görünüyordu. Uygulama ElevenLabs'in "professional" etiketini klon sayıyordu.~~
+  - Çözüm: Sesin kaynağı ElevenLabs'in sahiplik bilgisinden okunur: kütüphaneden, kendi klonum ya da hazır ses. Aynı ses ikinci kez eklenmez.
+  - Kabul: Kütüphaneden eklenen ses "kütüphaneden" yazar; "Kendi klonladıklarım" yalnız gerçek klonları gösterir.
+  - Kanıt: ElevenLabs'in belgelenmiş yanıt biçimini veren yerel taklit sunucuyla ekranda denendi: Cavit Pancar ve Alp "kütüphaneden", kullanıcının kendi kaydı "kendi klonum" çıktı. Gerçek hesapla deneme, uygulama yeniden başlatılınca görülecek.
+- [x] ~~Bulgu 103: Varsayılan ses listede üstte değildi, liste ona kaymıyordu.~~
+  - Çözüm: Varsayılan ses sayfanın başında ayrı kartta durur. Liste "Değiştir" ile açılır; seçili ses her motorda ilk sıradadır.
+  - Kabul: "Tüm motorlar" seçiliyken varsayılan ses ilk satırdadır.
+  - Kanıt: 29 ses ve "Tüm motorlar" ile ekranda Alp ilk satırda, işaretli.
+- [x] ~~Bulgu 104: Birbirinden bağımsız iki dil seçimi vardı, "Dene" seçilen dilde okumuyordu (Afrikaanca ses İngilizce cümle okuyordu).~~
+  - Çözüm: Sesler sayfasının tek dil seçimi var; varsayılan, dinleme, ElevenLabs kütüphanesi ve klon aynı dili kullanır. Bütün ses dilleri için örnek cümle eklendi. Dinleme başka sesle okumaz; ses konuşamazsa bunu söyler.
+  - Kabul: Dil değişince cümle ve ses o dilde olur; olmayan ses sessizce başkasıyla değişmez.
+  - Kanıt: Afrikaanca Piper, İngilizce Kokoro, Almanca ve Filipince Microsoft sesleri kendi kimliğiyle okudu; olmayan ses hata verdi.
+- [x] ~~Bulgu 105: Kapatılan ElevenLabs hâlâ sayıda, bakiyede, ayarlarda, yedek sırasında ve varsayılan seste duruyordu; varsayılan ham kimlik (`elevenlabs:Y2T2…`) olarak görünüyordu. Kapalı servis konuşmaya devam edip kredi harcayabiliyordu.~~
+  - Çözüm: Kapalı servis hiçbir listede görünmez, sunucu da onunla konuşmaz. Seçim silinmez: servis yeniden açılınca geri gelir. O sırada kimin konuştuğu ekranda yazar.
+  - Kabul: Anahtar çevrilince her yer hemen değişir.
+  - Kanıt: Ekranda kapatınca rozet, panel ve sesler kalktı, "Şimdilik Eren konuşuyor" çıktı; açınca Alp geri geldi. Kapalıyken ses kimliğiyle istek de reddedildi, taklit sunucuya konuşma isteği gitmedi.
+- [x] ~~Bulgu 106: Hesaptan silinen ses varsayılan olarak kalıyordu.~~
+  - Çözüm: Silinen ses varsayılanlardan da çıkar.
+  - Kabul: Silinen sesin yerine otomatik ses konuşur.
+  - Kanıt: Taklit sunucuda iki dilin varsayılanı olan ses silindi: iki varsayılan da boşaldı, Türkçe için Eren konuştu.
+- [x] ~~Bulgu 107: Aynı ayar birkaç yerdeydi: iki "Hız" kaydırıcısı, ElevenLabs modeli ve ayarları üç yerde, bakiye iki yerde, sesli yanıtın Genel sayfasında kendi sesi ve hızı vardı. Bu yüzden Sesler'de seçilen ses sohbette konuşmuyordu.~~
+  - Çözüm: Sekmeler: Varsayılan ses, Yerel sesler, Bulut sesleri, Kendi sesim, Yedek sırası, Duygu rehberi. ElevenLabs'in her şeyi Bulut sesleri'nde. Sesli yanıt Sesler'deki varsayılanı kullanır; Genel'de yalnız aç/kapa, dene ve Sesler bağlantısı kaldı. Eski seçimler bir kez taşınır.
+  - Kabul: Her ayar tek yerde.
+  - Kanıt: Altı sekme açık/koyu temada, geniş ve telefon genişliğinde ekranda görüldü.
+- [x] ~~Bulgu 108: Ses modeli ya da tonu değişince eskiden saklanan ses kaydı çalınıyordu.~~
+  - Çözüm: Saklanan kaydın anahtarına ses ve servis ayarları eklendi.
+  - Kabul: Ayar değişince aynı cümle yeni ayarla okunur.
+  - Kanıt: Aynı cümle ikinci kez saklanan kayıttan çalındı (0 istek), model değişince yeniden okundu (1 istek).
+- [x] ~~Bulgu 109: Filipince Fince sayılıyordu ("fil" iki harfe kesilip "fi" oluyordu).~~
+  - Çözüm: Dil kodu tek yerde çevriliyor (`tts.lang_code`).
+  - Kabul: Filipince için Filipince ses seçilir.
+  - Kanıt: Filipince otomatik ses ve dinleme denendi.
+- [x] ~~Bulgu 110: Klon stüdyosunda yeni mikrofon kaydı, önceki kaydın analiziyle kaydedilebiliyordu; "ali-2" varsayılanken "ali" de varsayılan görünüyordu; kaydetme başarısızken de "kaydedildi" yazıyordu.~~
+  - Çözüm: Yeni kayıt eski analizi siler, ad tam karşılaştırılır, bildirim yalnız kayıt gerçekten başarılıysa çıkar.
+  - Kabul: Kaydedilen ses son kayıttır; tek ses varsayılan görünür.
+  - Kanıt: Codex 6.3 Astra'nın kod okumasında bulundu, `CloneStudio.jsx` içinde düzeltildi. Mikrofonla ekranda denenmedi.
+- [x] ~~Bulgu 111: Bulut ses modeli "varsayılan"a döndürülünce liste eski modeli gösteriyordu.~~
+  - Çözüm: Seçim boşalınca servisin varsayılanı gösterilir.
+  - Kabul: Seçim anında değişir.
+  - Kanıt: `CloudVoiceExtras.jsx` `VoiceModelSelect`.
+- [x] ~~Bulgu 112: Ayarlarda aç/kapa geç görünüyor, arka arkaya iki değişiklik birbirini ezebiliyordu. Başka pencerede, telefonda ya da model tarafından yapılan değişiklik açık pencerede görünmüyordu.~~
+  - Çözüm: Değişiklik anında gösterilir, sırayla kaydedilir, hata olursa gerçek değere dönülür. Ayar değişince sunucu bütün pencerelere haber verir.
+  - Kabul: Anahtar tıklanınca hemen döner; başka yerden yapılan değişiklik saniyeler içinde görünür.
+  - Kanıt: Sayfa açıkken anahtar ve servis dışarıdan değiştirildi; sayfa yenilenmeden rozet, panel ve sesler güncellendi.
+
+## B. Sesleri kullanan yerler ve ayar anahtarları
+
+- [x] ~~Bulgu 113: Çıktı galerisinde ses listesi ayrı yazılmıştı ve bir sese tıklamak dosyayı hemen yeniden oluşturuyordu.~~
+  - Çözüm: Ortak `VoicePicker` kullanılıyor. Ton bölümü kapalı bir başlıkta duruyor. Dosya yalnız "Bu sesle yeniden oluştur" düğmesiyle yazılıyor.
+  - Kabul: Ses seçmek ve dinlemek dosyayı değiştirmez; düğme tek seferde değiştirir.
+  - Kanıt: `components/OutputGallery.jsx` `RemakeVoice`. Sunucu tarafı 8267'de denendi. Ekran görünümüne bakılmadı.
+- [x] ~~Bulgu 114: Galerideki ses kartı yalnız .mp3 için çalışıyordu, altyazı ve konuşmacılar yeniden oluşturmada kayboluyordu.~~
+  - Çözüm: `/tts-file` .wav, .m4a, .ogg ve .flac da alıyor; dil, altyazı ve konuşmacıları kabul ediyor; seçilen ses ve ton adım kaydına yazılıyor.
+  - Kabul: .wav + altyazı yeniden oluşur; kötü yol 400 döner.
+  - Kanıt: `main.py` `/api/sessions/{sid}/tts-file`; canlı denemede ikisi de doğrulandı.
+- [x] ~~Bulgu 115: Ton sürgüleri ayarlarda kayıtlı değeri değil 1.00× ve %50 gösteriyordu.~~
+  - Çözüm: Yeni `lib/voiceTone.js` kayıtlı tonu başlangıç değeri yapar; yalnız değiştirilen değer gönderilir.
+  - Kabul: Ayarlarda hız 1.2 ise video ve galeride 1.2 görünür.
+  - Kanıt: `components/VideoStudio.jsx` `withTone/ownTone`; derleme geçti, ekranda bakılmadı.
+- [x] ~~Bulgu 116: Konuşma metninde seçilen ses dikkate alınmıyordu.~~
+  - Çözüm: Ses seçilirse bütün satırları o okur; seçilmezse her konuşmacı kendi sesinde kalır.
+  - Kabul: "Ahmet" seçilince konuşmanın tamamı Ahmet'in sesidir.
+  - Kanıt: `tools/speech.py` `text_to_speech`; canlı denemede doğrulandı.
+- [x] ~~Bulgu 117: Varsayılan ses değişince video stüdyosu eski sesle yapılmış klibi veriyordu.~~
+  - Çözüm: Klip adı gerçekten okuyacak sesten üretiliyor. Yedek sesle okunan klip, istenen sesin adıyla saklanmıyor.
+  - Kabul: Varsayılan değişince yeni klip oluşur.
+  - Kanıt: `main.py` `/video/voice`; canlı denemede yeni ad oluştu.
+- [x] ~~Bulgu 118: Seçilen ses okuyamayınca başka ses okuyor, bu kimseye söylenmiyordu.~~
+  - Çözüm: Sonuçta `swaps` / `voice_swaps` var: hangi ses, yerine kim, neden (servis kapalı ya da okuyamadı). Model de, kullanıcı da görüyor.
+  - Kabul: Kapalı serviste "servisi kapalı", hatada "okuyamadı" yazar.
+  - Kanıt: `tools/speech.py` `swap_note`, `tools/media_tools.py`, `tools/video_edit.py`; iki neden de canlı denendi.
+- [x] ~~Bulgu 119: Dil kodu kesiliyordu: "fil" "fi" (Fince) oluyordu; dili verilmeyen Almanca ses Türkçe yedeklere düşüyordu.~~
+  - Çözüm: `reading_lang` tam kodu kullanır; dil verilmemişse sesin kendi dili geçerlidir.
+  - Kabul: fil, de, pt, no doğru kalır.
+  - Kanıt: `tools/speech.py` `reading_lang`; betikle 10 durum, canlıda de ve fil denendi.
+- [x] ~~Bulgu 120: İş akışı taslağındaki örnek dili hep Türkçe veriyordu; video asistanı ve `skills/video-studio.md` sabit ses adı (Emel) yazdırıyordu.~~
+  - Çözüm: Örnek uygulama dilini alır. Asistana yalnız kullanıcıda gerçekten bulunan sesler yazılır. Beceri metni varsayılan sesi kullanmayı söyler.
+  - Kabul: Kullanıcı ses istemedikçe varsayılan sesi okur.
+  - Kanıt: `workflows/api.py`, `main.py` `STUDIO_AI`, `skills/video-studio.md`. Gerçek modelle denenmedi.
+- [x] ~~Bulgu 121: Sesli komutlar yalnız Türkçe ve İngilizceydi; "sunucuyu başlat" denince yazı "sunucuyu" olarak gönderiliyordu.~~
+  - Çözüm: 8 dil eklendi. Cümle sonunda yalnız "gönder" anlamındaki sözler gönderir. Tanıma dili tam yerel kodla verilir (de-DE, pt-BR, ar-SA).
+  - Kabul: Her dilde gönder, durdur, onayla, reddet çalışır.
+  - Kanıt: `lib/voiceControl.js`; betikle 8 dil denendi. Gerçek mikrofonla denenmedi.
+- [x] ~~Bulgu 122: Kapatılan ses motoru önizlemede hâlâ konuşuyor. Edge kapalıyken metin yine Microsoft'a gidiyor.~~
+  - Çözüm: `render()` içinde `if strict and voice and not usable(voice, cfg): raise VoiceError(...)`.
+  - Kabul: Kapalı motorun sesi dinlenince "kapalı" uyarısı çıkar, ağ isteği gitmez.
+  - Kanıt: 8268'de Edge kapatılıp önizleme istendi: "this voice's engine is switched off" hatası geldi, ses üretilmedi.
+- [x] ~~Bulgu 123: Google ve Azure seslerinde "fil-PH" dili "fi" oluyor.~~
+  - Çözüm: `name[:2]` yerine `lang_code(name)`.
+  - Kabul: `lang_of("google:fil-PH-…")` "fil" verir.
+  - Kanıt: "Kumusta ka?" fil dilinde fil-PH-BlessicaNeural ile okundu.
+- [x] ~~Bulgu 124: "Tarih: …", "Yer: …" gibi başlıklı düz metin konuşma sanılıyor; başlıklar okunmuyor, satırlar sırayla kadın ve erkek sesle okunuyor.~~
+  - Çözüm: Konuşmacı listesi verilmemişse en az bir adın tekrar etmesi istensin.
+  - Kabul: Adı tekrar etmeyen başlıklı liste tek sesle, başlıklarıyla okunur.
+  - Kanıt: "Tarih / Yer / Saat" listesi tek sesle (Emel) okundu; "Ayşe: … / Can: …" iki sesle okunmayı sürdürüyor (mevcut test).
+- [x] ~~Bulgu 125: Ses seçmeden listenin dilini değiştirmek okuma dilini değiştirmiyor (kullanıcının şikâyet ettiği "iki dil birbirinden bağımsız" durumu).~~
+  - Çözüm: `VoicePicker` `onLang` alsın: `onChange={(l) => { setLang(l); onLang?.(l); }}`. `VideoStudio.jsx:448` ve `:1249` bunu zaten gönderiyor. `TTSDialog` da aynı yolu kullansın.
+  - Kabul: Almanca seçilip ses seçilmezse Almanca varsayılan ses okur.
+  - Kanıt: Yazıdan ses penceresinde ses seçmeden Almanca seçildi: istek "de" ile gitti, de-DE-TanjaNeural okudu.
+- [x] ~~Bulgu 126: `VoicePicker` ve `TTSDialog` hız sürgüsü dokunulmadan 1.00× gösteriyor, okuma ise ayarlardaki hızla yapılıyor.~~
+  - Çözüm: `lib/voiceTone.js` `withTone` kullanılsın.
+  - Kabul: Sürgü kayıtlı hızı gösterir.
+  - Kanıt: Kayıtlı hız 1,2 iken pencerede 1.20× göründü.
+- [x] ~~Bulgu 127: Mikrofonla yazdırma ve tarayıcı sesi Türkçe (ve tarayıcı sesinde İngilizce) dışında kısa dil kodu kullanıyor.~~
+  - Çözüm: `voiceControl.js` içindeki `speechLocale(lang)`.
+  - Kabul: Almancada `de-DE`, Arapçada `ar-SA` gider.
+  - Kanıt: `speech.speechLocale` tek yerden kullanılıyor (de-DE, ar-SA). Mikrofonla konuşarak denenmedi.
+- [x] ~~Bulgu 128: MCP'ye verilen ayar özetinde boş ya da servisi kapalı varsayılan ses yazıyor ("tr = ").~~
+  - Çözüm: Yalnız dolu ve `render.usable(v)` olanlar yazılsın.
+  - Kabul: Silinen ya da kapalı ses özetten çıkar.
+  - Kanıt: Özet satırı: yalnız dolu ve açık servisin sesi yazıyor (silinen ElevenLabs sesi ve boş İngilizce çıkmadı).
+- [x] ~~Bulgu 129: `local_profile.keep_alive` yazılıyor, hiçbir yerde okunmuyor.~~
+  - Çözüm: Anahtar kaldırılsın; süre zaten `OLLAMA_KEEP_ALIVE` değişkeninden geliyor.
+  - Kabul: Aramada tek yazım kalmaz, profil düğmesi aynı çalışır.
+  - Kanıt: Anahtar kaldırıldı; kod taramasında `local_profile` içinde kalmadı.
+- [x] ~~Bulgu 130: Bellek koruması modelin penceresini küçültürken seçilen "bellekte kalma süresi"ni yok sayıyor, hep 10 dakika yazıyor.~~
+  - Çözüm: `"10m"` yerine `providers.keep_alive()`.
+  - Kabul: "Her zaman" seçiliyken pencere küçülünce model 10 dakika sonra kapanmaz.
+  - Kanıt: Koruma aynı `keep_alive()` değerini gönderiyor. Gerçek Ollama'da: "her zaman" seçiliyken pencere 2048'den 1024'e indi, bitiş süresi 2319 kaldı (10 dakikaya düşmedi).
+- [x] ~~Bulgu 131: `local_guard.critical` okunup atılıyor; `low` işe yarıyor ama arayüzde yok.~~
+  - Çözüm: `critical` ayarı kaldırılsın; `low` arayüze eklenmeyecekse iç değer olduğu yazılsın.
+  - Kabul: Ayarlarda işe yaramayan anahtar kalmaz.
+  - Kanıt: `critical` ayarı `config.py`, `main.py` ve `memguard.py` içinden kaldırıldı; `low` iç değer olarak belgelendi.
+- [x] ~~Bulgu 132: Ayrı abonelik programlarına (Codex, Claude Code, Antigravity) verilen iş 20 dakika sınırıyla bekleniyor; bu sınır arayüzde hiç görünmüyor.~~
+  - Çözüm: Çoklu model sayfasında "en uzun bekleme" satırı.
+  - Kabul: Kullanıcı süreyi görür ve değiştirir.
+  - Kanıt: Çoklu model > Abonelik ajanları > Gelişmiş: en uzun bekleme (5–240 dk). Gerçek bir işin süreyle kesilmesi denenmedi.
+- [x] ~~Bulgu 133: Aynı programların `path` ayarı okunuyor ama arayüzde alan yok; program bulunamazsa kullanıcı yolu gösteremiyor.~~
+  - Çözüm: "Bulunamadı" durumunda program yolu alanı.
+  - Kabul: Yol yazılınca program bulunur.
+  - Kanıt: Program bulunamayınca Sağlayıcılar'da yol alanı çıkıyor.
+- [x] ~~Bulgu 134: 20 GB'tan çok yazan komut durduruluyor; bu sınır ne arayüzde ne varsayılan ayarlarda var.~~
+  - Çözüm: Ajan sınırları bölümüne satır eklensin ve `DEFAULT_SETTINGS`'e yazılsın.
+  - Kabul: Büyük dosya üreten kullanıcı sınırı görüp yükseltebilir.
+  - Kanıt: Ajan ve güvenlik > Gelişmiş > Komutun disk sınırı (1–500 GB). 50 yazılınca komut denetiminin sınırı 50 GB oldu.
+- [x] ~~Bulgu 135: Sağlayıcı dakikalık istek sınırları (`rpm`, `free_rpm`) istekleri yavaşlatıyor, arayüzde görünmüyor ve değiştirilemiyor.~~
+  - Çözüm: Sağlayıcı kartında eşzamanlılık satırının yanında gösterilsin.
+  - Kabul: Ücretli anahtarı olan kullanıcı sınırı yükseltebilir.
+  - Kanıt: Sağlayıcı kartında ikisi de görünüyor, kaydı doğrulandı.
+- [x] ~~Bulgu 136: llama.cpp'nin 10 ayarı okunuyor, hiçbiri arayüzden ya da API ile yazılamıyor.~~
+  - Çözüm: En az pencere, iş parçacığı ve KV önbellek sınırı "Gelişmiş" altında gösterilsin; ötekiler sabit olsun.
+  - Kabul: Yazılamayan ayar kalmaz.
+  - Kanıt: Karar: iç değer. Uygulama bu değerleri kendisi seçer; `config.py` içinde böyle yazıldı.
+- [x] ~~Bulgu 137: Colibri'nin `max_queue` ve `queue_timeout`, bildirimin `push_contact`, sağlayıcının `auth_header` alanlarını API alıyor, arayüzde yok.~~
+  - Çözüm: Küçük konu; arayüze eklenmeyecekse iç değer sayılsın.
+  - Kabul: Karar verilip not düşülür.
+  - Kanıt: Karar: iç değer; arayüze eklenmedi.
+- [x] ~~Bulgu 138: Aynı ayar iki sayfada düzenleniyor: özetleme eşiği (Bağlam + Ortam paneli) ve genel kurallar (Genel + Ortam paneli). "Kendiliğinden hafızaya yaz" ise yalnız Ortam panelinde.~~
+  - Çözüm: Her ayarın tek evi olsun, öteki yer oraya bağlantı versin; hafıza anahtarı Ayarlar'da da bulunsun.
+  - Kabul: Bir ayar tek yerde değişir.
+  - Kanıt: Ortam panelindeki iki kopya kısayol olarak kaldı ve aynı anahtarı yazıyor. Otomatik bellek anahtarı artık Ayarlar > Genel'de de var; panel değişikliği izliyor.
+- [x] ~~Bulgu 139: Kullanılan birçok bölüm `DEFAULT_SETTINGS` içinde yok: `voice.mood/moods/cloud_on`, `voice_cloud`, `llamacpp`, `colibri`, `remote`, `duet`, `mcp_server`, `notify`, `automation`, `app`, `callback_base`, `limits`, `places`, `module_updates`.~~
+  - Çözüm: Varsayılanlar ayrı dosyalarda durabilir; ama `config.py` içinde hangi bölümün nerede tanımlandığı yazılsın.
+  - Kabul: Bir bölümün varsayılanı tek aramayla bulunur.
+  - Kanıt: `config.py` başında hangi bölümün hangi dosyada tanımlandığı yazıldı.
+
+## C. Genel, Diller, Bildirimler
+
+- [x] ~~Bulgu 140: Uygulamanın dili tek yerde tutulmuyordu. Her pencere ve telefon açılırken kendi dilini ortak ayarın üstüne yazıyordu; İngilizce bir telefon açılınca bilgisayarın otomasyon ve bildirim metinleri İngilizceye dönüyordu. Genel'de dil değişince öteki açık pencereler eski dilde kalıyordu.~~
+  - Çözüm: Dil artık yalnız sunucudaki `settings.language` ayarı. Seçim Genel sayfasından yapılır; açık pencereler ve telefon yenilemeden aynı dile geçer. Yeni açılan pencere ayarı ezmez, ona uyar (`store.js` `loadLanguage`, `followLanguage`). İlk açılışta bir kez tarayıcının dili yazılır.
+  - Kabul: Bir pencerede dil seçilince diğer pencere ve telefon da değişir; yeni bir cihaz açılınca ayar değişmez.
+  - Kanıt: Boş veriyle 8261'de görünmez Chromium: Almanca seçildi, ikinci pencere ve Fransızca tarayıcılı 375 px sayfa yenilemeden Almancaya geçti. Fransızca tarayıcı ilk açıldığında ayar değişmedi.
+- [x] ~~Bulgu 141: Pencereler birbirinin tarayıcı ayarını eziyordu. Bir pencerede tema değişip ötekinde panel açılınca eski tema geri yazılıyordu, çünkü `setPref` pencerenin bütün eski kopyasını kaydediyordu.~~
+  - Çözüm: Yalnız değişen değer kaydedilir. Tema ve sesli yanıt aynı tarayıcının öteki pencerelerine anında yansır. İkisi bilerek cihaza özel kaldı (telefon ayrı); tema açıklaması bunu söyler.
+  - Kabul: Tema bir pencerede değişince öteki pencere de değişir, telefon değişmez.
+  - Kanıt: Aynı denemede iki pencere koyu temaya geçti, telefon açık kaldı.
+- [x] ~~Bulgu 142: Aynı sohbet iki pencerede açıkken sesli yanıt iki kez okunabiliyordu.~~
+  - Çözüm: Pencereler tarayıcı kilidiyle anlaşır; cevabı öndeki pencere okur (`store.js` `sayOnce`).
+  - Kabul: İki pencerede tek ses duyulur.
+  - Kanıt: Aynı tarayıcıda iki pencereyle aynı cevap için kilit istendi: ilki okudu, ikincisi okumadı; yeni cevapta kilit yeniden alındı. Gerçek model cevabıyla dinlenmedi.
+- [x] ~~Bulgu 143: Diller sayfası uygulamayla gelen 8 dilden yalnız Türkçe ve İngilizceyi koruyordu. Almanca, Fransızca, Portekizce, Japonca, Çince ve Arapça silinebiliyor ya da "ekle" ile makine çevirisi üstlerine yazılabiliyordu.~~
+  - Çözüm: 8 dil silinemez ve üstüne yazılamaz (`i18n.SHIPPED`).
+  - Kabul: `de` eklemek ve `fr` silmek reddedilir.
+  - Kanıt: İki istek de `language_shipped` ve `default_language` hatasıyla döndü.
+- [x] ~~Bulgu 144: Kullanımdaki bir dil silinince ayar silinmiş dilde kalıyordu.~~
+  - Çözüm: Silinen dil kullanımdaysa uygulama İngilizceye geçer.
+  - Kabul: Bütün pencereler İngilizceye döner.
+  - Kanıt: İspanyolca kullanılırken silindi; iki pencere, telefon ve ayar `en` oldu.
+- [x] ~~Bulgu 145: Dil eklerken kod ve İngilizce ad elle yazılıyordu. Çevrilemeyen parçalar İngilizce olarak dosyaya yazıldığı için bir daha tamamlanamıyordu; sonradan gelen yeni metinler de çevrilmiyordu. Sayfadan çıkınca süren çeviri görünmez oluyordu. Bozuk tek bir dil dosyası bütün listeyi düşürüyordu.~~
+  - Çözüm: Dil listeden seçilir. Eksik metin sayısı görünür; "Tamamla" yalnız eksikleri çevirir. Sayfaya dönünce süren çeviri görünür. Bozuk dosya atlanır. Parça parça tablo kaldırıldı, yüzde ve sayaç kaldı.
+  - Kabul: 5 metni eksik bir dilde yalnız 5 metin çevrilir.
+  - Kanıt: İspanyolca dosyada `missing: 5` göründü, iş 5 metinle `done` bitti. Önceki sürümde kısmi eklenmiş dillerin İngilizce kalmış metinleri ayırt edilemez; o dili silip yeniden eklemek gerekir.
+- [x] ~~Bulgu 146: Bildirimler sayfasında kurulmamış kanal açık görünebiliyordu (webhook'suz Discord, cihazsız push). Varsayılan ayarda cihaz yokken her bildirim adımının çıktısına "no device has turned on push" hatası ekleniyordu (`notifier.send`).~~
+  - Çözüm: Kurulmamış kanal kapalı görünür ve genel gönderimde atlanır (`notifier.ready`, `on_channels`). Anahtarına basınca kurulum alanları açılır. Akışın adıyla istediği kanal yine hata verir.
+  - Kabul: Bilgisi silinen kanal kapalı görünür.
+  - Kanıt: SMS kuruldu ve açıldı; sağlayıcı anahtarsız değiştirilince anahtar kapalı göründü.
+- [x] ~~Bulgu 147: Hızlı değişiklikler birbirini eziyordu. Bildirim sayfası eski listeyi, sunucu da bütün `notify` bölümünü geri yazıyordu. Başka pencerede yapılan değişiklik sayfaya gelmiyor, üstteki "kaydedildi" göstergesi bu sayfada çalışmıyordu.~~
+  - Çözüm: Değişiklik anında görünür, sırayla kaydedilir, yalnız değişen değer yazılır; sayfa başka yerdeki değişikliği izler.
+  - Kabul: Aynı anda üç anahtar çevrilince üçü de kaydedilir.
+  - Kanıt: Üç olay anahtarı aynı anda çevrildi, üçü de kaydedildi. Dışarıdan yapılan değişiklik yenilemeden göründü.
+- [x] ~~Bulgu 148: SMS sağlayıcısı değişince eski sağlayıcının anahtarı yeni sağlayıcı için "kayıtlı" görünüyordu.~~
+  - Çözüm: Bütün SMS alanları tek "Kaydet" ile yazılır; sağlayıcı değişince eski anahtarlar silinir.
+  - Kabul: Yeni sağlayıcıda eski anahtar kalmaz.
+  - Kanıt: Twilio'dan Telnyx'e geçince kayıtlı SMS anahtarı kalmadı.
+- [x] ~~Bulgu 149: "Push" anahtarı tarayıcı izni geri alınınca ya da abonelik bitince açık kalıyordu; bu durumda sayfa kendi bildirimini de göstermiyordu (`!pushOn()`). Hangi cihazların bildirim aldığı görünmüyor, eski cihaz kaldırılamıyordu.~~
+  - Çözüm: Tarayıcının durumu sunucuyla karşılaştırılır. Cihazlar adlarıyla listelenir ve tek tek kaldırılır. Servisin bitirdiği abonelik kendiliğinden yenilenir.
+  - Kabul: Kaldırılan cihazın anahtarı kendi sayfasında kapanır.
+  - Kanıt: Gerçek Chrome ve Google'ın gerçek push servisiyle denendi: açınca cihaz eklendi, deneme bildirimi geldi. Başka cihazdan kaldırılınca iki anahtar da kapandı.
+- [x] ~~Bulgu 150: Zili açık sohbetlerin listesi yalnız Ortam paneli açılınca okunuyordu; panel kapalıyken aynı cevap için iki bildirim gelebiliyordu.~~
+  - Çözüm: Sayfa artık kendisi bildirim göndermiyor; bildirimi yalnız sunucu, açık kanallardan gönderiyor (Bulgu 268).
+  - Kabul: Panel hiç açılmadan tek bildirim gelir.
+  - Kanıt: Gerçek Chrome'da zili açık sohbet bitti: telefon ve tarayıcı bildirimi açıkken tek bildirim geldi, kapalıyken hiç gelmedi.
+- [x] ~~Bulgu 151: Sohbet bitiş ve deneme bildirimleri yalnız Türkçe ve İngilizceydi.~~
+  - Çözüm: Metinler dil dosyalarından gelir (8 dil).
+  - Kabul: Her dilde kendi metni vardır.
+  - Kanıt: Metinler `lang/genel.json` içinde; kod incelendi. Ekrana bildirim gönderilmedi.
+- [x] ~~Bulgu 152: Genel kurallar alanı uzun metni 6000 karakterde sessizce kesiyordu. Alandan çıkmadan sayfa değişince ya da kural başka yerde değişince yazılan metin kaybolabiliyordu.~~
+  - Çözüm: Alan 6000 karakterde durur, sayfadan çıkınca kaydeder, yazılmakta olan metni ezmez.
+  - Kabul: Yazarken başka sayfaya geçince metin kayıtlıdır.
+  - Kanıt: Alandan çıkmadan sayfa değiştirildi, kural ayarda göründü.
+- [x] ~~Bulgu 153: Ayar menüsündeki 14 sayfa tek sırada, başlıksızdı; dar ekranda yana kayan şeritte çoğu görünmüyordu. Yeni sayfa önceki sayfanın kaydırma yerinden açılıyordu.~~
+  - Çözüm: Üç grup (Uygulama, Yapay zekâ, Araçlar); dar ekranda aynı gruplarla tek açılır menü. Sayfa hep baştan açılır. Kimlikler değişmedi.
+  - Kabul: 375 px'te bütün sayfalara ulaşılır, yana taşma olmaz.
+  - Kanıt: 1280 px, 375 px ve Arapça (sağdan sola) ekran görüntüleriyle bakıldı; 375 px'te taşma yok.
+- [x] ~~Bulgu 154: Bildirimler sayfası dağınıktı: dört ayrı kutu, iki ayrı push anahtarı, `SetThreadExecutionState` gibi teknik adlar.~~
+  - Çözüm: Kanallar tek listede; alanları tıklayınca açılır. Altında "Ne zaman bildirilsin" ve "Bilgisayarı uyanık tut" var; Discord ve WhatsApp'tan gelen mesaj ayarları kapalı gelen bölümde.
+  - Kabul: En üstte yalnız kanal adı, durumu ve anahtarı görünür.
+  - Kanıt: Ekran görüntüleriyle bakıldı.
+- [x] ~~Bulgu 155: Uzaktan kontrol sayfasında ikinci bir "Bildirimler" kutusu var (`RemotePane.jsx`, `rc_notify`). Yalnız tarayıcı izni ister, Bildirimler sayfasındaki "Bu tarayıcı" anahtarıyla karışır.~~
+  - Çözüm: Kutu yerine Bildirimler sayfasına bağlantı verilmesi önerilir.
+  - Kabul: Bildirim izni tek yerden verilir.
+  - Kanıt: Kutu kaldırıldı, Bildirimler sayfasına bağlantı kondu; ekranda görüldü.
+- [x] ~~Bulgu 156: Kullanım kılavuzu (`content/guide.js`, "Bilgisayarı açık tut" ve "Bildirim kanalları" maddeleri, TR ve EN) eski seçenek adlarını yazıyor.~~
+  - Çözüm: Yeni adlar yazılmalı: "Otomasyon çalışırken", "Zamanlanmış otomasyon varken".
+  - Kabul: Kılavuz ekrandaki adlarla aynıdır.
+  - Kanıt: Kılavuzdaki adlar dil dosyasındakilerle aynı yapıldı (TR ve EN).
+
+## D. Sağlayıcılar ve yerel programlar
+
+- [x] ~~Bulgu 157: Sağlayıcı başka pencereden, telefondan ya da MCP'den açılıp kapatılınca ayar sayfası yenileniyor, model seçici yenilenmiyordu.~~
+  - Çözüm: `store.js` `listsChanged("settings")`: sağlayıcının açık/kapalı durumu, adresi ya da anahtarının varlığı değiştiyse model listesi de okunur. Eskiden bunu yapan `applyHealth`, ayarlar artık ondan önce yenilendiği için farkı göremiyordu.
+  - Kabul: Değişiklikten sonra hem anahtar hem model seçici birkaç saniye içinde uyar.
+  - Kanıt: Canlı deneme (8263, başsız tarayıcı): dışarıdan aç ve kapat, ikisi de 0,3 sn'de sayfaya ve seçiciye yansıdı.
+- [x] ~~Bulgu 158: Ollama'daki "Yüklü tutma" ayarı bu uygulamada etkisizdi. Ayar `OLLAMA_KEEP_ALIVE` olarak kaydediliyor, uygulama ise her istekte kendi süresini gönderiyordu; istekteki değer değişkeni ezer.~~
+  - Çözüm: `providers.py` `keep_alive()` önce seçilen değeri kullanır. "Her zaman" (-1) sayı olarak gider. Bu ayar için artık Ollama'yı yeniden başlatma uyarısı çıkmaz.
+  - Kabul: 10 dk / 1 sa / her zaman seçimi isteğe aynen geçer; otomatikte eski davranış (30 dk, bellek azsa 10 dk) sürer.
+  - Kanıt: Sahte ortam değişkeniyle işlev denemesi: otomatik 30m, 10m, 1h, -1, 3600 doğru; geçersiz değer otomatiğe döndü.
+- [x] ~~Bulgu 159: "Yüklü tutma" düzeltmesi gerçek Ollama ile denenmedi.~~
+  - Çözüm: Kod hazır. Yerel program başlatmak yasak olduğu için deneme kaldı.
+  - Kabul: 10 dk seçiliyken bir mesajdan sonra `ollama ps` bitiş süresi 10 dakikayı gösterir.
+  - Kanıt: Ayrı bir Ollama'da gerçek modelle: Otomatik 30 dk, 45 dk seçilince 45 dk, "her zaman" seçilince sınırsız (bitiş 2319).
+- [x] ~~Bulgu 160: Önerilen hız profili uygulandıktan sonra kapatılamıyordu; her modelin penceresini sabitleyen `fixed_ctx` sürekli açık kalıyordu.~~
+  - Çözüm: Profil üç seçenekli oldu: Otomatik / Hızlı okuma / Hızlı yazma. "Otomatik" hepsini varsayılana döndürür (`local_runtime.apply_profile("off")`). Bellekte tutma süresini değiştirmek profili artık bozmuyor. Daha önce sabitlenmiş model pencereleri silinmez; Bağlam sayfasından değiştirilir.
+  - Kabul: Otomatik seçilince profil değişkenleri silinir, `applied` ve `fixed_ctx` kapanır.
+  - Kanıt: Sahte ortam değişkeniyle işlev denemesi.
+- [x] ~~Bulgu 161: "İstem hızını ölç" sonucu kaydediliyor ve her istekte kullanılıyordu, ama hiçbir yerde görünmüyor ve geri alınamıyordu.~~
+  - Çözüm: Ölçülen değer satırda yazıyor, yanında "Sıfırla" var (`DELETE /api/local/{pid}/tune`).
+  - Kabul: Sıfırlayınca `num_batch` / `num_thread` isteklerden kalkar.
+  - Kanıt: Uç canlı sunucuda yanıt verdi; satır örnek veriyle ekranda görüldü. Dolu bir ölçümün silinmesi ayrıca denenmedi.
+- [x] ~~Bulgu 162: Silinen llama.cpp geri eklenemiyordu: pencerede Kaydet düğmesi adres boş diye kapalıydı, sunucu da bu türü reddediyordu. Silinen hazır bulut sağlayıcısının da kolay geri dönüşü yoktu.~~
+  - Çözüm: "Sağlayıcı ekle" penceresi silinen hazır sağlayıcıları da listeler; istek sınırı ve anahtar bağlantısıyla geri gelirler. İkinci bir llama.cpp eklenemez.
+  - Kabul: Sil, sonra ekle: sağlayıcı eski ayarlarıyla döner.
+  - Kanıt: llama.cpp arayüzden silinip eklendi; Groq API'den silinip eklendi, sınır 30 ve bağlantı geri geldi.
+- [x] ~~Bulgu 163: Silinen sağlayıcının modeli seçili kalıyordu (etkin model, görsel modeli, yedek model, çoklu model havuzu).~~
+  - Çözüm: `delete_provider` bu seçimleri de temizler. Pencerede seçili model silinenin modeliyse ilk uygun model seçilir.
+  - Kabul: Silmeden sonra hiçbir ayar o sağlayıcıyı göstermez.
+  - Kanıt: Canlı API denemesi: dört yer de temizlendi, havuzdaki öteki model kaldı.
+- [x] ~~Bulgu 164: Açık bir yerel sağlayıcı silinince programı ve bellekteki modeli açık kalıyordu; uygulamada onu kapatacak yer de kalmıyordu.~~
+  - Çözüm: Silmeden önce sağlayıcı kapatılır, programın durması en çok 30 sn beklenir, sonra kayıt silinir.
+  - Kabul: Silme sonrası programın süreci ve modeli bellekte kalmaz.
+  - Kanıt: Kapatma ve silme sırası canlı sunucuda hatasız çalıştı, ama program başlatma/durdurma o sunucuda kapalıydı.
+- [x] ~~Bulgu 165: Yerel programların gerçek açılıp kapanması yeni sayfadan denenmedi (aç/kapa, yeniden başlat, açıkken silme).~~
+  - Çözüm: Durum değişince bütün pencerelere hemen haber gidiyor (Bulgu 280).
+  - Kabul: Her programda aç: Açılıyor, sonra Hazır. Kapat: Kapanıyor, sonra Kapalı. Silince süreç biter.
+  - Kanıt: Yeni sayfadan gerçek programlarla denendi, iki pencere aynı anda izlendi. LM Studio: Açılıyor, 6,6 sn'de Hazır, yeniden başlatma 10 sn, kapatınca 1,8 sn'de Kapalı, süreç 0. Colibri: Cyber Coder yüklendi, yeniden başladı, 1 sn'de kapandı. llama.cpp: aynı adımlar; açıkken silince süreç 0,2 sn'de bitti. llama.cpp küçük bir dosyayla denendi, çünkü boş RAM (17,8 GB) büyük modellere yetmiyordu; büyük modelle denemesi Bulgu 100'de var.
+- [x] ~~Bulgu 166: Kapalı sağlayıcıda da "Başlat" düğmesi vardı. Basınca program açılıyor, anahtar kapalı kalıyordu.~~
+  - Çözüm: Programı sağlayıcının anahtarı açar; içerideki düğme yalnız sağlayıcı açıkken görünür. Program dışarıdan açılmışsa kart bunu söyler.
+  - Kabul: Kapalı sağlayıcının kartında başlatma düğmesi yoktur.
+  - Kanıt: Ekran görüntüleri (Ollama, LM Studio, Colibri kapalıyken).
+- [x] ~~Bulgu 167: Program açılamayınca neden yalnız LM Studio'da ve yalnız kart açıkken görünüyordu; Ollama ve ötekiler "açık" görünüyordu.~~
+  - Çözüm: Yeni `GET /api/local/status`: kurulu mu, açılıyor/kapanıyor mu, son hata, bellekteki model. Satırda tek sözcükle yazar, sayfa görünürken 4 sn'de bir yenilenir.
+  - Kabul: Her yerel satır gerçek durumu gösterir.
+  - Kanıt: Uç dört program için yanıt verdi. "Açılıyor", "Bellekte", "Kapalı" ekranda görüldü (örnek veri); "Başlatılamadı" görülmedi.
+- [x] ~~Bulgu 168: Kullanıcının kendi eklediği yerel sunucuda (ör. vLLM) işe yaramayan LM Studio ayarları ve her zaman hata veren "Başlat" düğmesi çıkıyordu.~~
+  - Çözüm: Program ayarları yalnız uygulamanın yönettiği dört programda gösterilir.
+  - Kabul: Özel yerel sunucuda yalnız modeller ve bağlantı ayarları görünür.
+  - Kanıt: Kod okuma: `localservers.kind_of` böyle bir sunucu için boş döner, restart ucu 400 verir. Ekranda denenmedi.
+- [x] ~~Bulgu 169: Kapalı bir yerel sağlayıcıya isteğe bağlı anahtar kaydedilince sağlayıcı açık yazılıyor, programı başlamıyordu.~~
+  - Çözüm: `put_secret` yalnız bulut sağlayıcısını kendiliğinden açar. Yerel sunucu anahtarı için de kartta alan var; Colibri "anahtar reddedildi" diyebiliyordu ama anahtar yazacak yer yoktu.
+  - Kabul: Yerel sağlayıcıya anahtar yazmak anahtarını oynatmaz.
+  - Kanıt: Kod okuma; anahtar yazmak yasak olduğu için denenmedi.
+- [x] ~~Bulgu 170: Colibri'nin adresi iki yerdeydi (Adres ve Port); Port her kayıtta Adres'i eziyordu.~~
+  - Çözüm: Bu bilgisayardaki Colibri'de yalnız Port gösterilir.
+  - Kabul: Tek alan.
+  - Kanıt: `colibri.py` `_sync_provider`; ekran görüntüsü.
+- [x] ~~Bulgu 171: Bellek koruması dört yerde duruyordu (üç yerel program kartı ve Güvenlik sayfası), adında yalnız "Ollama ve LM Studio" yazıyordu; oysa llama.cpp'yi de denetler.~~
+  - Çözüm: Tek yer: Sağlayıcılar > Yerel modeller > Bellek koruması. Güvenlik sayfasını sahibi kısa bir satıra çevirmiş. "Modele kalan" artık boş bırakılacak RAM'i düşer; eskiden boş RAM ile aynı sayıydı.
+  - Kabul: Ayarların tamamı tek yerdedir.
+  - Kanıt: `grep MemoryGuard`; `llamacpp.py` `_start` içinde `memguard.active()`.
+- [x] ~~Bulgu 172: OpenRouter'ın ücretsiz modellerindeki dakikalık sınır (`free_rpm`, 20) istekleri yavaşlatıyor, ama arayüzde görünmüyordu. Genel sınır (`rpm`) zaten vardı: "Dakikalık istek sınırı".~~
+  - Çözüm: Gelişmiş bölümünde, eşzamanlı isteğin yanında "Ücretsiz modellerde sınır" satırı.
+  - Kabul: Sayfadan yazılan değer `settings.json`'a geçer; `router.py` 498 ve 543 onu okur.
+  - Kanıt: Canlı: 15 yazıldı, ayarda 15 okundu.
+- [x] ~~Bulgu 173: Sınır gibi model listesini değiştirmeyen her ayar, listeyi yeniden indirip "N model bulundu" bildirimi çıkarıyordu.~~
+  - Çözüm: Liste yalnız aç/kapa, adres ya da hesap kimliği değişince yenilenir.
+  - Kabul: Sürgü oynatınca bildirim çıkmaz.
+  - Kanıt: Kod okuma (`ProviderCard.save`).
+- [x] ~~Bulgu 174: `user_disabled` ayarı yazılıyor, hiçbir yerde okunmuyordu.~~
+  - Çözüm: Yazan satır kaldırıldı.
+  - Kabul: Yeni kayıtlarda oluşmaz.
+  - Kanıt: `grep user_disabled`: tek eşleşme yazan satırdı.
+- [x] ~~Bulgu 175: Ollama kapalıyken kartı 4,6 sn "Yükleniyor" kalıyordu.~~
+  - Çözüm: `server_info` bağlantı beklemesi 0,8 sn.
+  - Kabul: Kapalı sunucuda yaklaşık 1 sn.
+  - Kanıt: Önce 4,6 sn (8300, uç yanıtının tamamı); sonra yalnız `server_info` 1,06 sn. Ucun tamamı yeniden ölçülmedi.
+- [x] ~~Bulgu 176: Sayfa çok karışıktı: 29 bulut sağlayıcısının hepsi Test düğmesi ve kapalı anahtarla sıralı, yerel kartlarda en önde ortam değişkenleri ve uzun açıklamalar vardı.~~
+  - Çözüm: Sıra: yerel programlar, abonelik ajanları, anahtarı olan bulut sağlayıcıları; anahtarsızlar tek satırda kapalı. Kartta önce durum, sonra modeller, ince ayarlar tek "Gelişmiş"te. Açıklamalar bir iki kısa cümleye indi. Yerel paneller `LocalServers.jsx` dosyasına ayrıldı. "Yalnızca aktif" süzgeci gruplama yerine geçtiği için kalktı; Colibri'deki ikinci model seçme satırı kalktı (model listeden seçilir). Silinen anahtar görsel/ses servislerinde de kullanılıyorsa onay bunu söyler.
+  - Kabul: 1280 px açık ve 375 px koyu temada taşma ve konsol hatası yok.
+  - Kanıt: 30 ekran görüntüsü; iki boyutta da taşma 0, hata 0. Sonraki küçük değişiklikten (modeller Gelişmiş'in üstüne alındı, bellek kutularındaki iki sayı) sonra yalnız OpenRouter kartına bakıldı. Öteki altı dilin metinleri ekranda gözden geçirilmedi.
+- [x] ~~Bulgu 177: LM Studio'da Flash Attention, önbellek yeri ya da adım başına token seçiliyken ekran kartı payı ve boşta kalma süresi gönderilmiyor.~~
+  - Çözüm: Kart şimdilik bunu uyarıyla söylüyor. Asıl düzeltme `router.py` `_lms_load` içinde (dokunmam yasaktı): REST yüklemesi iki ayarı almıyorsa kullanıcıya hangisinin geçerli olduğu yükleme sonucunda da söylenmeli.
+  - Kabul: İki grup birlikte seçilince ya ikisi de uygulanır ya da hangisinin uygulanmadığı yazılır.
+  - Kanıt: Kart, iki grup birlikte seçilince hangisinin uygulanmadığını yazıyor. LM Studio'nun REST yüklemesi o iki ayarı almıyor.
+- [x] ~~Bulgu 178: `local_profile.keep_alive` artık okunmuyor, ama hâlâ yazılıyor.~~
+  - Çözüm: Anahtarı koordinatör kaldırıyor. `config.py` 88'in yanında `local_runtime.py` `apply_profile` içindeki iki `"keep_alive"` yazımı da silinmeli; yoksa profil uygulanınca anahtar geri gelir.
+  - Kabul: `grep` ile `local_profile` içinde `keep_alive` kalmaz.
+  - Kanıt: İki yazım da silindi.
+
+## E. Modeller, Bağlam, Çoklu model
+
+- [x] ~~Bulgu 179: Etkin modelin sağlayıcısı kapanınca pencereler ve sunucu farklı model gösterebiliyordu.~~
+  - Çözüm: Seçim tek yerden okunuyor; yeni model sunucuya da yazılıyor ve kullanıcıya bildiriliyor.
+  - Kabul: Sağlayıcı kapanınca açık pencere ve sunucu aynı yeni modeli gösterir.
+  - Kanıt: `frontend/src/lib/store.js:368-388`; denemede pencere ve sunucu birlikte `groq:fast-8b` oldu.
+- [x] ~~Bulgu 180: Bir pencerede değişen etkin model diğer pencereye yansımıyordu.~~
+  - Çözüm: Ayar değişikliği geldiğinde pencere yeni modeli izliyor.
+  - Kabul: İkinci pencere yenilenmeden değişir.
+  - Kanıt: `store.js:448`; iki pencereyle denendi.
+- [x] ~~Bulgu 181: Kapalı sağlayıcının modeli görsel ya da yedek model olarak seçili kalıyor, kullanıcı bunu görmüyor, uygulama da onu denemeye devam ediyordu.~~
+  - Çözüm: Kapalı sağlayıcının modeli kullanılmıyor; seçim korunuyor ve altında uyarı yazıyor.
+  - Kabul: Uyarı görünür; sağlayıcı yeniden açılınca seçim geri gelir.
+  - Kanıt: `backend/app/llm/router.py:1354`, `:583`; `agents/orchestrator.py:330`, `:768`; `tools/visual.py:112`, `:242`; `settings/ModelsPane.jsx:33`. Kapalıyken seçilmediği işlev düzeyinde denendi, uyarı ekranda görüldü. Yeniden açma denenmedi.
+- [x] ~~Bulgu 182: Yedek model anahtarı kapalıyken de yan işlerde yedek model kullanılabiliyordu.~~
+  - Çözüm: Yan işler de anahtara bakıyor.
+  - Kabul: Anahtar kapalıyken yedek seçilmez, açıkken seçilir.
+  - Kanıt: `router.py` `side_model`; iki durum da işlev düzeyinde denendi.
+- [x] ~~Bulgu 183: Menüde sunulan bazı düşünme düzeyleri (xhigh, max, ultra) kaydedilirken reddediliyordu.~~
+  - Çözüm: Sunucu bu düzeyleri kabul ediyor.
+  - Kabul: Üçü de kaydedilir, geçersiz değer reddedilir.
+  - Kanıt: `router.py:76`; 8262'de üçü 200, geçersiz değer 400 döndü.
+- [x] ~~Bulgu 184: "Yenile" düğmesi listeyi gerçekten yenilemiyor, 5 dakikalık kopyayı gösteriyordu.~~
+  - Çözüm: Düğme listeyi sağlayıcılardan yeniden istiyor.
+  - Kabul: Tıklayınca sağlayıcılar yeniden sorulur.
+  - Kanıt: `settings/ModelsPane.jsx` `ProvidersLine`; koddan okundu, gerçek sağlayıcıyla denenmedi.
+- [x] ~~Bulgu 185: Düşünme iki ayrı ayardı ve birbiriyle çelişebiliyordu.~~
+  - Çözüm: Tek ayar oldu; ince ayarlar "Gelişmiş" altında, ölçümler kapalı bir başlıkta. Ölçümleri silmek onay istiyor.
+  - Kabul: Düzey seçince yalnız düzey, "Kapalı" seçince yalnız kapalı kaydedilir.
+  - Kanıt: `ModelsPane.jsx:158`, `:192`; denemede kayıt `effort: low`, sonra `thinking: off` oldu.
+- [x] ~~Bulgu 186: Sayfa, özetlemenin gerçekte nerede başladığını göstermiyordu; boştaki sohbette sohbet penceresindeki değer eski ayara göre kalıyordu.~~
+  - Çözüm: "Kısaltma başlangıcı" satırı, sunucunun kullandığı kuralla güncel ayarlardan hesaplanıyor. Kural ve varsayılanlar aynı.
+  - Kabul: Ayar değişince değer hemen değişir.
+  - Kanıt: `orchestrator.py:433`, `main.py:1581`; 128K modelde 94.208 → 55.808 (eşik %50) → 40.000 (hedef 40K) → 20.000 (üst sınır 20K).
+- [x] ~~Bulgu 187: İstek üst sınırı sürgüsü en sola çekilince 1 token kaydedebiliyordu; hedef, üst sınırdan büyük olabiliyordu.~~
+  - Çözüm: En az 16.000; "Sınırsız" ayrı düğme. Hedef ve üst sınır birbirini izliyor.
+  - Kabul: Hedef 300K yapılınca üst sınır da 300K olur.
+  - Kanıt: `settings/ContextPane.jsx:36-40`; ekranda denendi.
+- [x] ~~Bulgu 188: Seçilen bağlam belleğe sığmayıp küçültülünce kullanıcı bunu görmüyordu.~~
+  - Çözüm: Gerçekte kullanılan ve seçilen boyut birlikte yazılıyor.
+  - Kabul: Küçültme olunca not görünür.
+  - Kanıt: `ContextPane.jsx:22`; yerel model açmak yasak olduğu için ekranda görülmedi.
+- [x] ~~Bulgu 189: "Kota dolunca otomatik geçiş" kapalıyken de iş havuzdaki başka modele geçebiliyordu.~~
+  - Çözüm: Geçiş anahtara bakıyor.
+  - Kabul: Kapalıyken geçmez, açıkken geçer.
+  - Kanıt: `orchestrator.py:322-330`; iki durum da işlev düzeyinde denendi.
+- [x] ~~Bulgu 190: Havuzda kapalı sağlayıcının modeli ya da abonelik programı kalınca işe yaramadığı görünmüyordu.~~
+  - Çözüm: Satırda uyarı var; abonelik programları seçim listesinden çıkarıldı.
+  - Kabul: Her iki durumda uyarı görünür.
+  - Kanıt: `settings/MultiModelPane.jsx:214`; ekranda görüldü.
+- [x] ~~Bulgu 191: Havuza ekleme boş satır kaydediyor, etiket önerisi başarısız olunca seçilen model kayboluyordu.~~
+  - Çözüm: Model önce kaydediliyor, etiketler sonra geliyor; her değişiklik güncel havuzdan başlıyor.
+  - Kabul: Öneri başarısız olsa da model havuzda kalır.
+  - Kanıt: `MultiModelPane.jsx:268`; koddan okundu. Ekranda yalnız sıra değiştirme denendi.
+- [x] ~~Bulgu 192: Kota bölümü kapalı sağlayıcıları da gösteriyor, her sağlayıcıda dört sürgü açık duruyordu.~~
+  - Çözüm: Yalnız açık sağlayıcılar var; sınırlar ve model tablosu kapalı başlıkta. Sınırların yalnız çoklu model açıkken geçerli olduğu yazıyor.
+  - Kabul: Kapalı sağlayıcı listede yok.
+  - Kanıt: `main.py:4339`, `MultiModelPane.jsx:104`, `:177`; yeni düzen örnek kota verisiyle ekranda görüldü, kapalı sağlayıcının gizlenmesi koddan okundu.
+- [x] ~~Bulgu 193: Codex / Claude Code / Antigravity kartında her küçük değişiklik programları baştan yokluyordu.~~
+  - Çözüm: Yoklama yalnız hesap ayarı ya da program yolu değişince yapılıyor; açma/kapama model listesini hemen yeniliyor.
+  - Kabul: Model ya da düzey değişince kart beklemeye girmez.
+  - Kanıt: `MultiModelPane.jsx` `ExternalAgents`; koddan okundu, kart ekranda görüldü. Gerçek programlarla aç/kapa denenmedi.
+- [x] ~~Bulgu 194: Codex / Claude Code / Antigravity'ye verilen işin en uzun bekleme süresi (20 dk) ekranda yoktu.~~
+  - Çözüm: Çoklu model sayfasındaki abonelik kartında "Gelişmiş" altına satır eklendi (5–240 dk). Varsayılan 20 dk kaldı. Program açık değilse satır görünmez.
+  - Kabul: Değer kaydedilir ve sunucu onu okur; arka plandaki işler etkilenmez.
+  - Kanıt: `MultiModelPane.jsx:343`, `backend/app/tools/agent_tools.py:1166`; ekranda 45 yapıldı ve sunucuya 45 yazıldı. Gerçek bir işin bu sürede durduğu denenmedi.
+- [x] ~~Bulgu 195: Program bulunamadığında yerini göstermenin ekranda yolu yoktu.~~
+  - Çözüm: Yalnız "bulunamadı" durumundaki programda yol alanı çıkıyor. Tırnaklı yol temizleniyor; yanlış yolda uyarı yazıyor. Alan, bu kartın durduğu Sağlayıcılar sayfasında.
+  - Kabul: Yanlış yolda alan kalır ve uyarır; doğru yolda program bulunur ve alan kaybolur.
+  - Kanıt: `MultiModelPane.jsx:430`, `backend/app/external_agents.py:45-64`; ekranda iki durum da taklit program bilgisiyle denendi, sunucunun yolu okuduğu işlev düzeyinde denendi.
+- [x] ~~Bulgu 196: Sohbetteki model menüsü, bellek yüzünden küçültülen bağlam yerine seçilen boyutu gösterebilir. Yalnız koddan okundu.~~
+  - Çözüm: `components/Composer.jsx:186` gerçekte kullanılan boyutu önce göstermeli.
+  - Kabul: Menü ve Bağlam sayfası aynı sayıyı gösterir.
+  - Kanıt: `Composer.jsx` canlı değeri önce okuyor. Belleği dar bir yüklemeyle ekranda görülmedi.
+- [x] ~~Bulgu 197: Sohbetteki ekip seçici, sağlayıcısı kapalı havuz modellerini de listeliyor. Yalnız koddan okundu.~~
+  - Çözüm: `TeamPicker` kapalı sağlayıcıları gizlemeli ya da işaretlemeli.
+  - Kabul: Kapalı sağlayıcının modeli seçilemez.
+  - Kanıt: Kapalı sağlayıcının havuz modelleri listeden süzülüyor ; iki modelli havuzla ekranda denendi, yalnız açık sağlayıcının modeli çıktı.
+- [x] ~~Bulgu 198: Düşünme düzeyi "kapalı" kayıtlıyken sohbetteki düğme açık görünebilir. Yalnız koddan okundu.~~
+  - Çözüm: `ThinkToggle` düzeyin "off" değerini de kapalı saymalı.
+  - Kabul: Düğme ve Modeller sayfası aynı durumu gösterir.
+  - Kanıt: Düğme `effort: off` değerini de kapalı sayıyor, açınca o değeri siliyor ; ekranda düğme kapalı göründü, `thinking: on` olunca açıldı (gerçek modelle denenmedi).
+- [x] ~~Bulgu 199: Telefonda sayı kutusundaki "Otomatik" ve "Sınırsız" yazısının son harfi kesiliyor.~~
+  - Çözüm: `components/RangeField.jsx` kutusunda bu yazı küçültülmeli.
+  - Kabul: 375 px'te yazının tamamı görünür.
+  - Kanıt: 390 px ekranda "Sınırsız" tam okunuyor; kutu yeniden tasarlandı (bölüm I).
+- [x] ~~Bulgu 200: "Şimdi sıkıştır", "Korunacak son mesaj" ayarını kullanmıyor, sabit 2 mesaj bırakıyor. Davranış değişikliği olacağı için dokunulmadı; açıklama yalnız kendiliğinden özetlemeyi söylüyor.~~
+  - Çözüm: İstenirse elle sıkıştırma da ayara bağlanabilir.
+  - Kabul: Karar kullanıcıda.
+  - Kanıt: Karar: elle sıkıştırma bilerek en kısa hâle getirir (son 2 mesaj kalır). Ayarın açıklaması "kendiliğinden özetlemede" diyor.
+- [x] ~~Bulgu 201: `context.local_summary` ayarının ekranda karşılığı yok.~~
+  - Çözüm: Varsayılan korunarak böyle bırakıldı; önbellek kararını etkilediği için eklenmedi.
+  - Kabul: Karar kullanıcıda.
+  - Kanıt: Karar: iç değer; önbellek kararını etkilediği için ekrana konmadı.
+
+## F. Web ve medya, Ajan ve güvenlik
+
+- [x] ~~Bulgu 202: Sayfada 5 hizmet kartı, 29 hizmet, tarayıcı ve arama denemesi alt alta duruyordu. Anahtar isteyen 20 kadar hizmet, kullanılanların arasına karışıyordu.~~
+  - Çözüm: Sayfa iki görünüme ayrıldı: "Arama ve tarayıcı", "Görsel ve video". Hazır hizmetler önde, ötekiler kapalı "Diğer hizmetler (n)" satırında. Anahtar girilince kart açık hâliyle ve test sonucuyla yukarı taşınıyor. SearXNG hep en üstte.
+  - Kabul: Anahtarsız hizmetler kapalı gelir; anahtar kaydedilince hizmet öne geçer, sonucu kaybolmaz.
+  - Kanıt: Gizli tarayıcıda sahte yanıtla denendi (gerçek anahtar yazılmadı): sayı 3'ten 4'e çıktı, "Çalışıyor: 5 sonuç" yerinde kaldı. 375 px'te yana taşma 0.
+- [x] ~~Bulgu 203: Arama motoru kapatılsa da bir kısmı çalışmaya devam ediyordu. "Wikipedia / Wikidata" kapalıyken Wikidata soruluyordu. DDGS ve DuckDuckGo kapalıyken Bing sayfası ve arka plandaki tarayıcı aramayı sürdürüyordu. Wikipedia kapalıyken yerine iki DDGS motoru soruluyordu.~~
+  - Çözüm: `tools/web.py` `switched_off`: her motor, ekrandaki kartının anahtarına bağlı.
+  - Kabul: Kapatılan kartın hiçbir motoru test raporunda görünmez.
+  - Kanıt: Canlı aramada DDGS ve Wikipedia kapalıyken yalnız `duckduckgo` soruldu; üçü de kapalıyken hiçbir motor sorulmadı.
+- [x] ~~Bulgu 204: Motor açıp kapatınca aynı arama 10 dakika eski sonucu veriyordu (önbellek ayara bakmıyordu).~~
+  - Çözüm: Önbellek kaydı arama ayarlarıyla birlikte tutuluyor; SearXNG ayarı değişince önbellek boşalıyor.
+  - Kabul: Ayar değişince aynı arama yeniden yapılır.
+  - Kanıt: Kodla doğrulandı (`tools/web.py` `search`, `sig`). Test düğmesi önbelleği zaten sildiği için ayrı bir canlı ölçüm yok.
+- [x] ~~Bulgu 205: SearXNG kapatılınca WSL içindeki sunucu uygulama kapanana kadar bellekte kalıyordu; açılınca da ilk aramaya kadar başlamıyordu.~~
+  - Çözüm: Anahtar çevrilince uygulamanın kendi SearXNG'si duruyor ya da başlıyor. Docker'daki kopya da artık duruyor; önceden hiç durmuyordu (`searx_local.switched`).
+  - Kabul: SearXNG kapatılınca WSL'deki işlem biter, açılınca yanıt verir.
+  - Kanıt: Ayrı kapsayıcı ve WSL servisiyle denendi; kullanıcının 8888'deki sunucusuna dokunulmadı. Docker: kapatınca 0,7 sn, açınca 4,2 sn. WSL: kapatınca 0,1 sn ve süreç 0, açınca 5,2 sn. Hızlı kapat-aç-kapat kapalı bitti.
+- [x] ~~Bulgu 206: Kotası dolan hizmetin yeni anahtarı girilse ya da kredisi yüklenip testi geçse bile hizmet, süresi dolana kadar (çoğu kez ertesi gün) "kota dolu" kalıyordu.~~
+  - Çözüm: Anahtar değişince ve hizmet başarıyla yanıt verince engel kalkıyor (`services.key_changed`, `services.call`).
+  - Kabul: Yeni anahtar ya da başarılı test sonrası hizmet hemen kullanılır.
+  - Kanıt: Geçici veri klasöründe: 402 sonrası liste boş, anahtar değişince `pexels`, başarılı çağrı sonrası `pexels`.
+- [x] ~~Bulgu 207: Cloudflare görsel hizmeti hesap kimliği olmadan da kullanılabilir sayılıyor, her görselde önce boşa deneniyordu.~~
+  - Çözüm: Hesap kimliği yoksa sıraya girmiyor; kartta "kurulum gerekli" yazıyor.
+  - Kabul: Kimlik yokken Cloudflare denenmez.
+  - Kanıt: Kimliksiz `usable("image")` boş, kimlik girilince `cloudflare`.
+- [x] ~~Bulgu 208: Görsel ya da video kartından Gemini, OpenAI, Cloudflare, Hugging Face, Together anahtarı silinince aynı anahtarı kullanan sohbet modelleri de uyarısız çalışmaz oluyordu.~~
+  - Çözüm: Kartta anahtarın ortak olduğu yazıyor, silmeden önce soruluyor. Bulut sesleri aynı kartı kullandığı için orada da geçerli.
+  - Kabul: Ortak anahtar onaysız silinmez.
+  - Kanıt: `ServiceCard.jsx` `SHARED_KEYS`, `dropKey`; derleme geçti, onay penceresi denenmedi.
+- [x] ~~Bulgu 209: Kapatılan ya da anahtarı silinen hizmetin noktası eski test yüzünden yeşil kalabiliyordu. İki anahtar hızla çevrilince ikincisi birincisini geri alabilirdi.~~
+  - Çözüm: Kapalı ya da kurulmamış hizmet hep gri; son çağrısı hata veren sarı. Çevirme en güncel listeden yapılıyor.
+  - Kabul: Nokta ile anahtar çelişmez.
+  - Kanıt: DuckDuckGo kapatılınca başlıktaki sayı hemen 3'ten 2'ye indi. Nokta rengi kodla doğrulandı.
+- [x] ~~Bulgu 210: Tarayıcı kartı ajanın şifre yazmadığını ve "gönder / sil / satın al" için onay istediğini söylüyordu. Bu iki koruma kullanıcı isteğiyle kapalı; yazı yanlış güven veriyordu.~~
+  - Çözüm: Yazı gerçeğe uyduruldu. Davranış değiştirilmedi.
+  - Kabul: Yazı, çalışan davranışla aynı.
+  - Kanıt: `tools/browser_tools.py:102` ve `:118`: iki işlevin gövdesi metin içine alınmış, hiçbir şey yapmıyor.
+- [x] ~~Bulgu 211: Tarayıcı ayarları sessizce etkisiz kalıyordu: pencere açıkken yapılan değişiklik sonraki açılışa kalıyor, "Hızlı okuyucu" seçiliyken "Görünür pencere" işe yaramıyor, "Playwright MCP" seçilip bağlı değilse yerleşik tarayıcı kullanılıyordu.~~
+  - Çözüm: Üç durum da kartta yazıyor; işe yaramayan anahtar kapalı görünüyor. Motor, tarayıcı türü ve açılır pencere ayarı Gelişmiş'e alındı. "Tüm girişleri unut" artık soruyor ve silinemezse bunu söylüyor.
+  - Kabul: Etkisiz kalan ayarın nedeni yanında yazar.
+  - Kanıt: "Pencere açık" ve "MCP bağlı değil" uyarıları sahte durum yanıtıyla ekranda görüldü. Gerçek açık pencereyle denenmedi.
+- [x] ~~Bulgu 212: SearXNG panelinde nadir ayarlar (zaman aşımı, DNS, HTTP/2) ve uzun motor listesi en öndeydi.~~
+  - Çözüm: Önde durum, dil ve güvenli arama; motor listesi ile ince ayarlar kapalı.
+  - Kabul: Panel açılınca iki seçim ve iki kapalı satır görünür; kaydetme çalışır.
+  - Kanıt: Sahte yanıtla ekranda görüldü; kaydetme isteği yalnız değişen motoru gönderdi.
+- [x] ~~Bulgu 213: Arama denemesindeki örnek sorgu her dilde Türkçeydi.~~
+  - Çözüm: Örnek sorgu etkin dilde geliyor; deneme, arama kartının içine alındı.
+  - Kabul: Dil değişince örnek de değişir.
+  - Kanıt: `web_test_query` anahtarı 8 dilde yazıldı; Türkçesi ekranda görüldü.
+- [x] ~~Bulgu 214: Bütün yer servisleri kapalıyken modele "daha geniş alan dene" deniyordu.~~
+  - Çözüm: Not artık servislerin kapalı olduğunu söylüyor (`tools/maps.py`).
+  - Kabul: Kapalı servisler yüzünden sonuç yoksa nedeni yazar.
+  - Kanıt: Kodla doğrulandı, canlı denenmedi.
+- [x] ~~Bulgu 215: MCP'den bağlanan programlara verilen ayar özetinde bulut sesleri hiç görünmüyor.~~
+  - Çözüm: `mcp_prefs.py:70` "voice" türünü `services.usable` ile soruyor; orada bu tür olmadığı için satır sessizce atlanıyor. `voice.cloud.active()` kullanılmalı.
+  - Kabul: Bulut sesi açıkken özet satırında adı geçer.
+  - Kanıt: Özet artık açık bulut seslerini adıyla, yoksa "none switched on" diye yazıyor.
+- [x] ~~Bulgu 216: Uygulama içi kılavuzda eski sayfa adları geçiyor ("Settings > Web", "Settings > Web research").~~
+  - Çözüm: `frontend/src/content/guide.js` yeni adlara uydurulmalı (Web ve medya, Ajan ve güvenlik); `pages.js` de gözden geçirilmeli.
+  - Kabul: Kılavuzdaki yol, menüdeki adla aynı.
+  - Kanıt: Kılavuz, hata iletileri ve belgelerdeki yollar yeni menü adlarıyla değiştirildi (8 dil).
+- [x] ~~Bulgu 217: Bütçe ve adım sınırı mesajları kullanıcıyı "Ayarlar > Ajan" sayfasına gönderiyordu; öyle bir sayfa yoktu.~~
+  - Çözüm: Sayfanın adı "Ajan ve güvenlik" oldu. Bütçe adları mesajlardakiyle aynı bırakıldı.
+  - Kabul: Mesajdaki yol menüde bulunur.
+  - Kanıt: `ai_budget_tokens`, `ai_budget_steps`, `ai_budget_calls`, `ai_budget_minutes`, `ai_budget_note`.
+- [x] ~~Bulgu 218: Diske çok yazan komutu durduran sınır (`limits.command_disk_gb`, 20 GB) arka uçta vardı ama arayüzde ve varsayılan ayarlarda yoktu; kullanıcı ne görebiliyor ne değiştirebiliyordu.~~
+  - Çözüm: Gelişmiş'e "Komutun disk sınırı" kaydırıcısı (1-500 GB) ve `DEFAULT_SETTINGS`'e `limits: {command_disk_gb: 20}` eklendi. "Varsayılanlara dön" bunu da kapsıyor. Varsayılan davranış aynı.
+  - Kabul: Kaydırıcıda seçilen değer komut denetiminde kullanılır.
+  - Kanıt: Okunduğu yer `process_manager.py:48`. Geçici veri klasöründe ayar kaydı 50'yi kabul etti, denetimin sınırı 20'den 50 GB'a çıktı. Kaydırıcı eklendikten sonra derleme geçti, ekran görüntüsü alınmadı. Not: ölçüm sürücünün azalan boş alanıdır; aynı anda diske yazan başka program da sayılır.
+- [x] ~~Bulgu 219: "Aynı hata" kaydırıcısı 0-50 gösteriyordu ama arka uç yalnız 2-10 arasını kullanıyor: 0 = 3, 1 = 2, 10 üstü = 10. "Sınırsız hata ayıklama" ise sınırı kaldırmıyor, aynı eşiği 6 yapıyordu; kaydırıcıda 10 seçmek "sınırsız"dan daha sabırlıydı. Hata sayısı görevi zaten hiç durdurmuyor.~~
+  - Çözüm: Tek kaydırıcı (2-10): "Aynı hatada yol değiştir". "Sınırsız" kaydı 6 olarak görünür, davranış aynı kalır.
+  - Kabul: Seçilen sayı arka uçta kullanılan sayıdır.
+  - Kanıt: `agents/orchestrator.py:3033`.
+- [x] ~~Bulgu 220: 20'den fazla ayar tek sayfada açık duruyordu; adım sınırı iki ayrı ayardı.~~
+  - Çözüm: Önde izin kipi ve 5 ayar (adım, token, süre, komut süresi, paralel çalışma). 16 ince ayar tek "Gelişmiş" bölümünde, üç başlık altında, "Varsayılanlara dön" düğmesiyle. Adım sınırında "Sınırsız" düğmesi var.
+  - Kabul: Sayfa açılınca yalnız 4 kaydırıcı görünür; varsayılanlar değişmez.
+  - Kanıt: Canlı: Sınırsız `unlimited_iterations` ayarını açtı, kaydırınca kapandı; başka yerden değişen değer ekrana geldi; varsayılana dönüş değerleri geri yazdı. 375 px'te taşma 0.
+- [x] ~~Bulgu 221: RAM koruması hem burada hem Sağlayıcılar'daydı.~~
+  - Çözüm: Yalnız Sağlayıcılar'da; buradan kısa bağlantı var.
+  - Kabul: Ayar tek yerde.
+  - Kanıt: `SecurityPane.jsx`; koruma `ProvidersPane.jsx` içindeki yerel sunucu kartında.
+- [x] ~~Bulgu 222: Süre ve sınır ayarlarının okunup okunmadığı belli değildi.~~
+  - Çözüm: Hepsi izlendi; hiç okunmayan ayar yok.
+  - Kabul: Her ayarın okunduğu yer yazılı.
+  - Kanıt (`backend/app` altında): adım `agents/orchestrator.py:1339`; token `:494`; araç çağrısı `:496`; dakika `:498`; yeniden deneme `:2141`; aynı hata `:3033`; sunucu kapatma `:3159`; talimat boyu `:1303`; izin kipi `:542`; paralel `agents/tooling.py:1005`; komut süresi `tools/shell_tools.py:591, 782`; komut diski `process_manager.py:48`; bölerek yazma `agents/prompting.py:344, 356` ve `agents/continuity.py:855`; bağlantı denetimi `agents/streaming.py:259`; kopan akış `:288`; sessiz araç `:353`; yarım dosya `:363`; yerel bekleme `llm/router.py:211`; yanıt ortası `:213`; ilk yanıt `:214`; duran dosya `:300`; izinli adresler `main.py:334`.
+- [x] ~~Bulgu 223: "İlk yanıt bekleme süresi" sabit bir süre gibi anlatılıyordu. Gerçekte üst sınır: hiç denenmemiş modelde en çok 180 sn, hızı ölçülen modelde olağan beklemesinin 3 katı (en az 60 sn), son isteği sessiz kalan modelde en çok 90 sn.~~
+  - Çözüm: Açıklama "en çok bu kadar" diyor ve kısalabileceğini söylüyor. Davranış değişmedi.
+  - Kabul: Açıklama davranışla çelişmez.
+  - Kanıt: `llm/router.py` `first_token_limit`.
+- [x] ~~Bulgu 224: Adım, token, araç çağrısı ve süre sınırları, ana model Codex CLI / Claude Code / Antigravity iken uygulanmıyor görünüyor; sayfa bunu söylemiyor.~~
+  - Çözüm: `agents/external_main.py` incelenmeli; uygulanmadığı kesinleşirse ya sınır eklenmeli ya da sayfada yazılmalı.
+  - Kabul: Dış ajanla çalışan görevde hangi sınırın geçerli olduğu belli.
+  - Kanıt: `external_main.py` incelendi: sınırlar uygulanmıyor, program kendi sınırını kullanıyor. Sayfa bunu artık söylüyor (8 dil).
+
+## G. Bağlantılar ve MCP
+
+- [x] ~~Bulgu 225: Denetim sırasında kullanıcının gerçek Microsoft 365 oturumu kapandı (22 Aralık 16:20:58). Neden: test betiği "bağlantıyı kes" işlevini çağırdı. Bu işlev Microsoft programının çıkış komutunu çalıştırıyor. Oturum da uygulamanın veri klasöründe değil, Windows kullanıcısında duruyor.~~
+  - Çözüm: Kullanıcı Ayarlar > Bağlantılar > Microsoft 365'ten yeniden girdi. Kart artık oturumun bittiğini kendisi söylüyor (Bulgu 282).
+  - Kabul: Kart "Bağlı" gösterir ve araç sayısı görünür.
+  - Kanıt: 22 Aralık 20:51'de çalışan uygulamada denetlendi: bağlı, 203 araç hazır, giriş gerekmiyor. Microsoft programı hesap bilgisini Microsoft'tan başarıyla okudu.
+- [x] ~~Bulgu 226: Microsoft oturumu veri klasörüne bağlı değil. Ayrı veriyle açılan ikinci bir uygulama (test, kopya) "bağlantıyı kes" derse asıl uygulamanın oturumu da kapanır.~~
+  - Çözüm: Oturum dosyasının yeri veri klasörüne taşınabilir. Var olan oturumlar bir kez yeniden giriş ister, bu yüzden karar kullanıcının.
+  - Kabul: Boş veriyle açılan uygulamada bağlantıyı kesmek asıl oturumu etkilemez.
+  - Kanıt: Çıkış komutu artık yalnız uygulamanın kendi verisinde ya da oturum o kopyada açıldıysa çalışıyor. Ayrı veriyle "bağlantıyı kes" denendi (program başlatma engellenmiş hâlde): komut çağrılmadı.
+- [x] ~~Bulgu 227: Aynı sunucu hem Bağlantılar'da hem MCP'de yönetiliyordu; hangisinin neyi yaptığı belli değildi.~~
+  - Çözüm: Hesaba giriş ve çıkış yalnız Bağlantılar'da, sunucuyu açıp kapatma MCP'de. Hesaptan gelen sunucuda "hesabınızdan" etiketi ve "Hesabı yönet" düğmesi var.
+  - Kabul: Hesap sunucusunda düzenle ve sil düğmesi çıkmaz.
+  - Kanıt: Örnek verili ekran görüntüleri, açık ve koyu tema, 1280 ve 375 px.
+- [x] ~~Bulgu 228: MCP sayfasında sayılar şişiyordu (Google iki kez sayılıyordu), Google hizmetleri iki kez listeleniyordu.~~
+  - Çözüm: Üç görünüm: Sunucularım, Yeni ekle, Başka programlar. Sayı, gerçek sunucu sayısı. Eklenecekler listesinde Google tek satır.
+  - Kabul: Sekmedeki sayı listedeki satır sayısına eşit.
+  - Kanıt: Ekran görüntüsü, 3 ve 7 sunucuyla.
+- [x] ~~Bulgu 229: Sunucuyu kapatmak için ayrıntı penceresini açmak gerekiyordu, değişiklik de geç görünüyordu.~~
+  - Çözüm: Her satırda anahtar var ve tıklandığı anda değişiyor.
+  - Kabul: Diğer pencere ve mesaj kutusundaki araç listesi 1 saniye içinde güncellenir.
+  - Kanıt: İki pencereli deneme: kapatınca araç sayısı iki pencerede de 2'den 1'e indi, açınca 2'ye döndü.
+- [x] ~~Bulgu 230: Bir sunucu ilk kez indirilirken başka bir sunucuyu kapatmak dakikalarca bekleyebiliyordu.~~
+  - Çözüm: Her sunucu ayrı başlıyor.
+  - Kabul: Kapatma beklemeden biter.
+  - Kanıt: 15 saniyede açılan bir sunucu başlarken diğeri 0,04 saniyede kapandı.
+- [x] ~~Bulgu 231: Kendiliğinden kapanan sunucu "Başlatılıyor" yazısında kalıyordu; kapanan adresli sunucu "Çalışıyor" görünüyordu.~~
+  - Çözüm: Kapanan sunucu hata gösteriyor. Sayfa açılınca adresli sunucular yoklanıyor.
+  - Kabul: Durum gerçeği gösterir.
+  - Kanıt: Kapanan program ve kapatılan adres, ikisi de hata durumuna geçti.
+- [x] ~~Bulgu 232: İnternet yokken başarısız olan sunucu, internet gelince de kapalı kalıyordu.~~
+  - Çözüm: Ağ hatası alan sunucu en az 60 saniye sonra, sıradaki kullanımda yeniden deneniyor.
+  - Kabul: Bağlantı gelince elle yeniden başlatma gerekmez.
+  - Kanıt: Kapalı bir adrese bağlı sunucu "ağ" hatası verdi. Sunucu geldi; 60 saniye dolunca sıradaki kullanımda kendiliğinden bağlandı ve aracı göründü.
+- [x] ~~Bulgu 233: Kart "Bağlı" diyor ama sunucusu MCP'de kapatılmış ya da silinmiş olabiliyordu.~~
+  - Çözüm: Kartta araçların gerçek durumu ve tek düğme var (Aç, Yeniden kur, Yeniden bağlan).
+  - Kabul: MCP'de kapatılınca kart bunu yazar, "Aç" geri getirir.
+  - Kanıt: Uydurma hesap ve yerel sunucularla kapatıldı, karttaki işlevle geri açıldı.
+- [x] ~~Bulgu 234: Süresi biten Google oturumu "hazır" görünüyordu; seçimi kaldırılan Google hizmetine yerleşik araç yine erişebiliyordu.~~
+  - Çözüm: "Oturum sona erdi" rozeti eklendi. Kaldırılan hizmet hemen kapanıyor, yeniden giriş istemiyor.
+  - Kabul: Gmail seçimden çıkınca Gmail isteği reddedilir, takvim çalışır.
+  - Kanıt: Uydurma hesapla denendi. Gerçek Google hesabıyla denenmedi.
+- [x] ~~Bulgu 235: Microsoft girişi hazırlanırken iptal edilemiyordu; oturumu bitmiş hesapta yeniden bağlanınca kod görünmüyordu.~~
+  - Çözüm: İptal her an çalışıyor, kod kartın her durumunda görünüyor. Aynı anda tek giriş var; iptalden sonra gelen satır yeni girişe karışmıyor.
+  - Kabul: Gerçek girişte kod çıkar, iptal düğmesi hemen serbest bırakır.
+  - Kanıt: Microsoft programının yerine geçen bir taklitle bütün akış ekranda denendi: hazırlanırken iptal 0,1 sn, kod görününce iptal, ikinci pencerede aynı kod, giriş, oturum bitince yeniden bağlanırken kod. İptalden sonra program kalmadı.
+- [x] ~~Bulgu 236: Aynı adla eklenen yeni sunucu eskisinin üzerine sessizce yazılıyordu.~~
+  - Çözüm: Formda uyarı çıkıyor; listeden eklenene boş bir ad veriliyor.
+  - Kabul: Var olan sunucu değişmez.
+  - Kanıt: "deneme" adlı sunucu varken formda aynı ad yazıldı: "Bu adda bir sunucu var" uyarısı çıktı, Bağlan düğmesi kapandı; başka adla açıldı.
+- [x] ~~Bulgu 237: "Başka programlar" kapalı görünürken internet adresi açık olabiliyordu; iki ayrı izin aynı adı taşıyordu.~~
+  - Çözüm: İki yol iki satırda, her biri kendi durumuyla. İnternet izninin adı ayrı. Adres, belirteç ve teknik bilgi "İzinler ve adres" sekmesinde.
+  - Kabul: İnternet adresi açıkken üst satır bunu gösterir.
+  - Kanıt: Kapalı hali görüldü. Açık hali kullanıcının tüneline dokunmamak için denenmedi.
+- [x] ~~Bulgu 238: Genel ayar ucu, internet adresinin ve MCP sunucusunun ayarlarını da kabul ediyordu. Böylece "yalnız bu bilgisayardan" denetimi atlanabiliyordu.~~
+  - Çözüm: Genel uç bu iki alanı yok sayıyor; değişiklik yalnız kendi uçlarından yapılıyor.
+  - Kabul: Genel uçtan gönderilen değer kaydedilmez.
+  - Kanıt: İkisi de gönderildi, ayarlar değişmedi.
+- [x] ~~Bulgu 239: Model bir sunucuyu kendi aracıyla silerse sunucunun oturum anahtarı kayıtta kalıyor.~~
+  - Çözüm: `tools/agent_tools.py` `mcp_add remove=true`, sayfadaki silmeyle aynı temizliği yapmalı.
+  - Kabul: Silinen sunucunun oturum kaydı kalmaz.
+  - Kanıt: `mcp_add remove` denendi: anahtar ve oturum kaydı silindi.
+- [x] ~~Bulgu 240: Mesaj kutusunda seçili duran MCP aracı, sunucusu silinse de seçili kalıyor. Araç seçme penceresi açıkken listesi yenilenmiyor.~~
+  - Çözüm: `ComposerModes.jsx`, `mcpTick` değişince listeyi yenilemeli ve olmayan aracı bırakmalı.
+  - Kabul: Silinen sunucunun aracı seçili kalmaz.
+  - Kanıt: `Composer.jsx` silinen sunucunun aracını bırakıyor, seçme penceresi canlı yenileniyor (kod; tıklanarak denenmedi).
+- [x] ~~Bulgu 241: GitHub hesabı bağlanınca, kullanıcının elle eklediği "github" adlı sunucunun üzerine yazılıyor.~~
+  - Çözüm: Hesap sunucusu ayrı bir adla kurulmalı ya da önce sorulmalı.
+  - Kabul: Elle eklenen sunucu korunur.
+  - Kanıt: Elle eklenmiş "github" varken hesap sunucusu "github-account" adıyla kuruldu; bağlantı kesilince elle eklenen kaldı.
+- [x] ~~Bulgu 242: Google kendi sunucularını reddederken bu sunucular modele gönderilmiyor (`hidden_servers`, eski davranış). "Etkin sunucu her zaman modele gider" kuralıyla çelişebilir.~~
+  - Çözüm: Kullanıcının genel kuralı uygulandı: açık sunucu her zaman modele gider. Google reddediyorsa bunun izin sorunu olmadığı ve yerleşik Google aracının aynı işi yaptığı yanına yazılıyor.
+  - Kabul: Açık hiçbir sunucu modelden gizlenmez.
+  - Kanıt: Google'ın reddettiği durumda `google-drive` araçları istemde, yanında ret bilgisiyle duruyor (mevcut test bu davranışa göre güncellendi).
+
+## H. Uzaktan kontrol ve Modüller
+
+- [x] ~~Bulgu 243: Uzaktan kontrol için başka bir programın kullandığı port seçilince AI IQ 300 tamamen kapanıyordu; port kaydedildiği için sonraki açılışlarda da kapanırdı.~~
+  - Çözüm: Sunucu kütüphanesinin (uvicorn) dinleyemeyince yaptığı `sys.exit` yakalandı; port önce denetleniyor. Meşgul port reddediliyor, eski ayar kalıyor. Açılışta meşgulse uygulama açılır, sayfada neden yazar.
+  - Kabul: Meşgul port seçilince uygulama açık kalır, "Bu portu başka bir program kullanıyor" uyarısı çıkar.
+  - Kanıt: Aynı çağrı ayrı bir betikte denendi: süreç 3 koduyla kapandı (`uvicorn/server.py:193`). Düzeltmeden sonra benzetimde `running False, error port_busy`; 8266'daki sunucuda PUT `enabled:true` 8300 portuyla 409 döndü ve ayar değişmedi. Kod: `backend/app/remote.py` `_serve`, `port_taken`, `_start`.
+- [x] ~~Bulgu 244: Windows, 127.0.0.1'de dinleyen bir programın portunu uzaktan kontrole de veriyordu. Tünel 127.0.0.1'e gittiği için o program internete açılabilirdi (8300 seçilse uygulamanın eşleştirme istemeyen ana sayfası).~~
+  - Çözüm: `port_taken` 127.0.0.1'e de sorar; o port reddedilir.
+  - Kabul: 8300 gibi kullanılan bir port seçilemez.
+  - Kanıt: Betikte 127.0.0.1'de dolu port 0.0.0.0'a sorunsuz bağlandı. Tünel üstünden gerçek sızma denenmedi, koddan çıkarıldı.
+- [x] ~~Bulgu 245: Tünel açılırken kapatılırsa cloudflared arkada çalışır kalabiliyordu; aynı anda iki açma isteği de çakışabiliyordu.~~
+  - Çözüm: Açma/kapama sıraya alındı, geride kalan tünel başlatması kendini kapatıyor. Tünel isteği sayfayı artık 30 saniye bekletmiyor.
+  - Kabul: Anahtar kapalıysa tünel süreci yoktur.
+  - Kanıt: Sahte tünel süreciyle benzetim: açılırken kapatınca yaşayan süreç 0, açıkken 1, ölünce "tunnel_failed"; iki eşzamanlı açma sorunsuz. Gerçek cloudflared ile denenmedi.
+- [x] ~~Bulgu 246: Port kutusu yazılırken sayfanın düzenli yenilemesi yazılanı siliyordu; sınır dışı değer (80) kaydedilen değerle (1024) değil yazıldığı gibi görünüyordu.~~
+  - Çözüm: Kutu yalnız yazılırken kendi değerini tutar, sonra sunucudakini gösterir.
+  - Kabul: Yenileme sırasında yazılan port kaybolmaz.
+  - Kanıt: Gizli tarayıcıda 6 saniye yoklama altında kutuda 9012 kaldı.
+- [x] ~~Bulgu 247: Uzaktan kontrol sayfası telefonda sonsuz bekleme dairesi ve 15 saniyede bir hata bildirimi gösteriyordu.~~
+  - Çözüm: Telefonda "yalnız bilgisayarda değiştirilebilir" ve Bildirimler bağlantısı görünür.
+  - Kabul: Telefonda tek kart, yinelenen hata yok.
+  - Kanıt: 403 yanıtıyla ekran görüntüsü alındı; gerçek telefonda denenmedi.
+- [x] ~~Bulgu 248: Uzaktan kontrol yan panelden açılıp kapatılınca ayar sayfası 15 saniyeye kadar eski durumu gösteriyordu; geç gelen yanıt anahtarı geri çevirebiliyordu.~~
+  - Çözüm: Sayfa ayar değişince hemen okur, değişikliği anında gösterir, eski yanıtı yok sayar.
+  - Kabul: Anahtar tek yönde değişir, geri zıplamaz.
+  - Kanıt: `RemotePane.jsx` `saved`, `turn`, `sending`. İki pencereyle canlı denenmedi.
+- [x] ~~Bulgu 249: Sağdaki Ortam panelindeki uzaktan kontrol anahtarı kendi kopyasını tutuyor: ayar sayfasında kapatınca panelde açık kalıyor.~~
+  - Çözüm: `EnvironmentPanel.jsx` `RemoteToggle` içinde `const saved = useStore((s) => JSON.stringify(s.settings?.remote || 0));` ekleyip `useEffect` bağımlılığını `[saved]` yapmak; `catch` içinde hatayı bildirmek.
+  - Kabul: İki yerdeki anahtar aynı anda değişir.
+  - Kanıt: `RemoteToggle` ayar değişince yeniden okuyor, hatayı bildiriyor (kod; 8301'deki tünele dokunmamak için açılıp kapatılmadı).
+- [x] ~~Bulgu 250: Genel ayar ucu (`PATCH /api/settings`) uzaktan kontrol ve arka plan anahtarlarını kabul ediyordu: eşleşmiş bir telefon "yalnız bilgisayardan" kuralını aşabilir, ayar gerçek sunucudan farklı kaydedilebilirdi.~~
+  - Çözüm: Bu iki alan genel uçta yok sayılıyor; yalnız kendi uçları değiştirir.
+  - Kabul: PATCH sonrası durum değişmez.
+  - Kanıt: 8266'da PATCH ile ikisi açılmak istendi, GET yanıtlarında ikisi de kapalı kaldı.
+- [x] ~~Bulgu 251: Aynı uç `duet` (internet adresi) ayarlarını da kabul ediyor.~~
+  - Çözüm: `patch_settings` içinde `body.pop("duet", None)`; önce MCP sorumlusunun onayı gerekir.
+  - Kabul: Duet ayarı yalnız `PUT /api/duet` ile değişir.
+  - Kanıt: `patch_settings` `duet` ve `mcp_server` alanlarını yok sayıyor; gönderilip denendi, kaydedilmedi.
+- [x] ~~Bulgu 252: cloudflared kurulduktan sonra da "kurulu değil" yazıyordu. Tünel koparsa yeniden denemek için anahtarı kapatıp açmak gerekiyordu.~~
+  - Çözüm: Kurulumdan sonra eski hata siliniyor, tünel anahtarı açıksa kendiliğinden başlıyor; kopunca "Yeniden dene" düğmesi çıkıyor.
+  - Kabul: Kurulumdan sonra uyarı kalmaz.
+  - Kanıt: Koddan. Kurulum yasak olduğu için denenmedi.
+- [x] ~~Bulgu 253: Doğrulanmamış (henüz açılmayabilen) tünel adresi QR kodda ilk sıradaydı; bekleme süresi yazısında süre boş çıkıyordu; telefon eşleşince QR kutusu açık kalıyordu.~~
+  - Çözüm: Doğrulanmamış adres sona alındı, süre gösteriliyor, eşleşince kutu kapanıp cihaz adı bildiriliyor.
+  - Kabul: İlk QR çalışan adrestir.
+  - Kanıt: Kutunun kapanması ve süre ekran görüntüsünde görüldü; QR sırası koddan.
+- [x] ~~Bulgu 254: Bildirim izni hem Uzaktan kontrol hem Bildirimler sayfasındaydı; "Arka planda çalış" anahtarı da hem MCP hem Uzaktan kontrol sayfasındaydı.~~
+  - Çözüm: Bildirim için bağlantı düğmesi kaldı. Arka plan anahtarı Uzaktan kontrol sayfasında; MCP sayfası durumu ve "Değiştir" düğmesini gösterir.
+  - Kabul: Her ayar tek yerde.
+  - Kanıt: `RemotePane.jsx` `notifyRow`, `BackgroundCard.jsx` `full`.
+- [x] ~~Bulgu 255: Uzaktan kontrol sayfası kapalıyken bile soluk ve basılamayan bölümlerle doluydu.~~
+  - Çözüm: Kapalıyken yalnız anahtar, Gelişmiş ve arka plan kartı görünür. Port ve ağ adresleri Gelişmiş'te.
+  - Kabul: 375 px, koyu tema ve Arapça sağdan sola düzende taşma yok.
+  - Kanıt: Ekran görüntüleri alındı, yatay taşma ölçümü olumsuz.
+- [x] ~~Bulgu 256: Güncelleme sürerken Modüller sayfasından çıkıp dönünce ilerleme kayboluyor, "Tümünü güncelle" sayfa yenilenince yarıda kalıyordu.~~
+  - Çözüm: Güncelleme sırası sunucuda; sayfa süren, bekleyen ve denetlenen işi sunucudan okur.
+  - Kabul: Sayfaya dönünce "Güncelleniyor…" ve "Sırada" görünür.
+  - Kanıt: Sahte parçalarla sıra çalıştı; gizli tarayıcıda sayfa değişip dönünce ikisi de göründü. Gerçek güncelleme çalıştırılmadı.
+- [x] ~~Bulgu 257: "Şimdi denetle"ye basmak kendiliğinden güncellemeyi bir gün erteliyordu; her gün basan kullanıcıda güncelleme hiç yapılmayabilirdi.~~
+  - Çözüm: Güncelleme son denetimin saatine bağlı değil; aynı parça 24 saatte bir kez denenir. winget kaydı olmayan Antigravity de kendi komutuyla güncellenir.
+  - Kabul: Elle denetimden sonra otomatik açık ve geride olan parça güncellenir.
+  - Kanıt: Benzetimde elle denetimden hemen sonra `daily()` parçayı güncelledi. Antigravity yolu denenmedi.
+- [x] ~~Bulgu 258: Otomatik/elle seçimi kaydedilemese bile sayfada değişmiş görünüyordu.~~
+  - Çözüm: Hata olunca eski değere döner ve bildirir; başka pencerede değişince sayfa yeniden okur.
+  - Kabul: Görünen seçim kayıtla aynıdır.
+  - Kanıt: 8266'da kaydedildi ve ayarlardan geri okundu; 500 yanıtında anahtar geri döndü.
+- [x] ~~Bulgu 259: İnternet yokken son sürüm bilinmediği hâlde "güncel" yazıyordu; 3.0.5 ile 3.0.5.0 farklı sürüm sayılabiliyordu; eski "başarısız" yazısı güncel parçada kalıyordu.~~
+  - Çözüm: Bilinmeyen sürüm uyarı simgesi ve "öğrenilemedi" ile gösterilir; sürüm karşılaştırması ve eski hata temizliği düzeltildi. winget parçaları için bu ayrım yapılamıyor: winget çevrimdışıyken yine güncel sayar.
+  - Kabul: Son sürümü bilinmeyen parça "Hepsi güncel" dedirtmez (winget dışındakiler).
+  - Kanıt: Benzetimde sürüm karşılaştırmaları doğru; çevrimdışı canlı denenmedi.
+- [x] ~~Bulgu 260: Güncellemesi sayılan parça listede görünmeyebiliyordu (modülü kurulu sayılmayan cloudflared gibi); kurulu modüllerde "açık/kapalı" yazması anahtar sanılıyordu.~~
+  - Çözüm: Güncellemesi olanlar en üstte ayrı kartta; gerisi ad, sürüm ve anahtardan oluşan tek satır. Kurulu olmayanlar kapalı bölümde. Uzun açıklamalar üzerine gelince görünür.
+  - Kabul: Sayı ile listedeki satır sayısı aynıdır.
+  - Kanıt: 8300'den GET ile alınan gerçek listeyle ekran görüntüsü: 5 güncelleme, 5 satır.
+- [x] ~~Bulgu 261: Modül yöneticisi penceresi sihirbaz hazırlandıktan sonra açıldığı için tarayıcı engelleyebilir, engellerse sessiz kalıyordu; kapatılınca liste eski kalıyordu. Tünelden gelen istek de yöneticiyi başlatabiliyordu.~~
+  - Çözüm: Pencere tıklama anında açılır, engellenirse söylenir; kapanınca liste ve modül uyarıları yenilenir. Başlatma yalnız bilgisayardan.
+  - Kabul: Yönetici kapanınca sayfa kendiliğinden güncellenir.
+  - Kanıt: Koddan. Kurulum sihirbazı açılmadığı için canlı denenmedi.
+- [x] ~~Bulgu 262: `cli_updates.daily()` ve `/api/external-agents/updates` uçları arayüzden artık çağrılmıyor.~~
+  - Çözüm: Başka kullanan olmadığı doğrulanıp kaldırılabilir.
+  - Kabul: Kod taraması boş, güncellemeler Modüller sayfasından sürer.
+  - Kanıt: İki uç, `daily` ve `status` kaldırıldı; güncellemeler `updates.py` üzerinden sürüyor.
+
+## I. Ortak görünüm
+
+- [x] ~~Bulgu 263: Buton grupları dar sütunda ikinci satıra düşüyordu ("Her zaman", "Kapalı"); kaydırıcı, kutu ve düğmeler satırdan satıra hizasızdı.~~
+  - Çözüm: Ortak `Segmented` her zaman tek satır ve sütunu dolduruyor; sözcükler sığmazsa aynı seçenekler liste olarak açılıyor. Sayı kutusu tek genişlikte; birim ve "otomatik / sınırsız" düğmesi kutunun içinde. MCP ve internet adresi panellerindeki elle yazılmış gruplar da buna geçti.
+  - Kabul: Hiçbir ayar sayfasında buton grubu kırılmaz, kontroller aynı hizada biter.
+  - Kanıt: 14 sayfa, "Gelişmiş" bölümleri açık, Türkçe ve Almanca, 1280 ve 390 px: taşan ya da ikinci satıra düşen grup çıkmadı.
+- [x] ~~Bulgu 264: Kart başlığındaki düğme, açıklama uzunsa alt satıra ve sola düşüyordu.~~
+  - Çözüm: Metin düğmenin yanındaki yeri kullanıyor (`parts.jsx` `Card`).
+  - Kabul: Anahtar ve düğme sağda kalır.
+  - Kanıt: Çoklu model sayfasında ekranda görüldü.
+- [x] ~~Bulgu 265: Ses dilleri kendi adlarıyla yazılıyordu ("Deutsch"); Türkçe sayfada "Almanca" araması sonuç vermiyordu.~~
+  - Çözüm: Adlar sayfanın dilinde; kendi adı ve kodu da aranıyor.
+  - Kabul: "Almanca", "Deutsch" ve "de" aynı dili bulur.
+  - Kanıt: Sesler sayfasında "Bulgarca", "Türkçe" göründü.
+- [x] ~~Bulgu 266: Tek sağlayıcı kapatılınca sohbet kutusunda kapalı sağlayıcının modeli seçili görünüyordu.~~
+  - Çözüm: Sağlayıcısı kapalıysa "Model seç" yazıyor; sağlayıcı açılınca seçim geri geliyor.
+  - Kabul: Kapalı modelle mesaj gönderilecekmiş gibi görünmez.
+  - Kanıt: Ekranda sağlayıcı kapatılınca "Model seç" yazdı.
+- [x] ~~Bulgu 267: Almanca, Fransızca, Portekizce, Japonca, Çince ve Arapçada eski metinlerin bir bölümü bozuk makine çevirisi (örnek: Japonca bellek uyarısında "体重", yani vücut ağırlığı).~~
+  - Çözüm: Dil dosyaları baştan sona gözden geçirildi. Sayfa ve özellik adları her dilde tek adla geçiyor.
+  - Kabul: Her dilde metinler ana dili o olan birine doğal gelir.
+  - Kanıt: Altı dilde 4.343 metnin hepsi okundu; 11.840 düzeltme yapıldı (de 1.849, fr 1.780, pt 1.742, ja 2.305, zh 2.076, ar 2.088). Yer tutucular denetlendi. Sekiz dilde 15 ayar sayfası, otomasyonlar ve sohbet, 1280 ve 390 px: kesik ya da taşan düğme kalmadı.
+
+## J. Bildirimler ve anlık eşitlik (ikinci tarama)
+
+Bütün ayar sayfalarındaki anahtarlar iki ayrı tarayıcıda tek tek çevrildi: karşı pencerede en geç 0,4 saniyede göründü ve geri çevrilince eski hale döndü.
+
+- [x] ~~Bulgu 268: Yalnız "Bilgisayar bildirimi" açıkken Chrome bildirimi de geliyordu; bir kez izin verilince kapatmak işe yaramıyordu.~~
+  - Çözüm: Sayfa ayardan bağımsız olarak kendi tarayıcı bildirimini gösteriyordu. Bu yol tamamen kaldırıldı. Bildirimi yalnız sunucu, yalnız açık kanallardan gönderiyor.
+  - Kabul: Kapalı kanaldan hiçbir şey gelmez; hepsi kapalıysa hiçbir yerden gelmez.
+  - Kanıt: 12 durum tek tek denendi (zil, olay, kanal, uygulama ekranda). Gerçek Chrome'da kapalıyken bildirim gelmedi, açıkken bir tane geldi.
+- [x] ~~Bulgu 269: Zili açık sohbet bitince bildirim, kanallar kapalı olsa da bilgisayara ve telefona gidiyordu.~~
+  - Çözüm: `notifier.chat_turn_finished` yalnız açık kanalları kullanıyor. Zilin altında hangi kanalların açık olduğu yazıyor; hiçbiri açık değilse ayara götürüyor.
+  - Kabul: Zil tek başına kapalı bir kanalı açmaz.
+  - Kanıt: Yalnız bilgisayar, yalnız telefon ve hepsi kapalı durumlarında doğru sonuç.
+- [x] ~~Bulgu 270: "Telefon ve tarayıcı bildirimi" açılınca "Bu tarayıcı" açılıyor, kapatınca açık kalıyordu.~~
+  - Çözüm: İki anahtar birbirini izliyor. Kapatınca ikisi de hemen kapanıyor; son cihaz kaldırılınca ana anahtar da kapanıyor.
+  - Kabul: Ekrandaki durum her an gerçek durumdur.
+  - Kanıt: Gerçek Chrome'da aç, kapat, yeniden aç ve başka cihazdan kaldır adımları denendi.
+- [x] ~~Bulgu 271: Yeni bir tarayıcı bildirime ilk kez kaydolurken (ölçülen: 25 sn) anahtar kapalı görünüyordu; süresi biten abonelik sessizce kayboluyordu.~~
+  - Çözüm: Kayıt sürerken anahtar istenen durumu gösteriyor. Tarayıcı servisinin bitirdiği abonelik yenileniyor.
+  - Kabul: Tıklama hemen görünür.
+  - Kanıt: Tıklamadan 0,25 sn sonra anahtar açık göründü.
+- [x] ~~Bulgu 272: Sohbet bitişi ve onay bekleme bildirimlerinin anahtarı yoktu.~~
+  - Çözüm: "Ne zaman bildirilsin" bölümüne "Bir sohbet bitince" ve "Onayınız beklenince" eklendi. Uygulama ekrandayken bu ikisi gönderilmiyor.
+  - Kabul: Her bildirim türü ayrı kapatılabilir.
+  - Kanıt: Açık ve kapalı durumları denendi.
+- [x] ~~Bulgu 273: Otomasyonun bildirim adımı, Ayarlar'da kapalı olan kanala da gönderiyordu.~~
+  - Çözüm: Kapalı kanala gönderilmiyor. Düzenleyicide seçili ama kapalı kanal yazıyla gösteriliyor ve ayara götürüyor.
+  - Kabul: Kapalı kanal her yerde kapalıdır.
+  - Kanıt: Ekranda "Kapalı: Discord…" yazdı; bilgisayar bildirimi de kapatılınca yazı hemen ona da genişledi.
+- [x] ~~Bulgu 274: Kurulmamış Discord, Telegram ve SMS'in anahtarı basınca dönmüyordu.~~
+  - Çözüm: Kurulmamış kanalda anahtar yerine "Kur" düğmesi var.
+  - Kabul: Dönmeyen anahtar yoktur.
+  - Kanıt: Ekran görüntüsü.
+- [x] ~~Bulgu 275: "Ortak model havuzu" bir pencerede çevrilince öteki pencere eski durumu gösteriyordu.~~
+  - Çözüm: Kart ortak ayarı izliyor.
+  - Kabul: İki pencere aynı durumu gösterir.
+  - Kanıt: İki pencerede kapat ve aç denendi.
+- [x] ~~Bulgu 276: Kapatılan abonelik ajanı (Codex, Claude Code, Antigravity) seçili sohbette ve takımda çalışmaya devam ediyordu; sohbet kutusunda da seçili görünüyordu.~~
+  - Çözüm: Kapalı ajan hiçbir iş için başlatılmıyor ve nedeni kullanıcının dilinde yazılıyor. Sohbet kutusu "Model seç" gösteriyor.
+  - Kabul: Kapalı ajan çalışmaz.
+  - Kanıt: Codex kapatılınca gönderilen mesaj "Ayarlar > Sağlayıcılar'da kapalı" yanıtı aldı; iki pencerede de listeden kalktı.
+- [x] ~~Bulgu 277: Otomasyon anahtarı öteki pencerelere yansımıyordu. Açık düzenleyici, sonraki kaydında anahtarı ve başka penceredeki değişikliği eski haline çevirebiliyordu.~~
+  - Çözüm: Anahtarın kendi kaydı var; adımlarla birlikte gönderilmiyor. Değişiklik bütün pencerelere gidiyor, düzenleyici yenisini alıyor.
+  - Kabul: Yazarken hiçbir harf kaybolmaz, anahtar her yerde aynıdır.
+  - Kanıt: İki pencerede liste ve düzenleyici açıkken çevrildi, ad yazıldı, öteki pencereden kapatıldı: hepsi eşit kaldı.
+- [x] ~~Bulgu 278: Beceriler ve Ajanlar sayfası başka pencerede yapılan değişikliği göstermiyordu.~~
+  - Çözüm: Sunucu bu değişikliği hiç duyurmuyordu; artık duyuruyor ve sayfa ortak listeyi izliyor.
+  - Kabul: Değişiklik yeniden açmadan görünür.
+  - Kanıt: İki pencerede beceri eklendi 0,29 sn'de, silindi 0,32 sn'de göründü.
+- [x] ~~Bulgu 279: Sesli yanıt kapatılınca okunan cevap sonuna kadar okunuyordu. Bu ayarın yalnız o tarayıcıda geçerli olduğu yazmıyordu.~~
+  - Çözüm: Kapatınca okuma hemen kesiliyor (elle başlatılan okuma sürüyor). Açıklamaya "Yalnız bu tarayıcıda geçerlidir" eklendi.
+  - Kabul: Kapat deyince susar.
+  - Kanıt: İki pencere arası eşitlik ekranda denendi; kesme kodla doğrulandı, sesle dinlenmedi.
+- [x] ~~Bulgu 280: Yerel program kapatılırken kart önce "Kapalı", sonra "Kapanıyor" yazıyordu. Öteki pencere yeniden başlatmayı 10 saniye "Yanıt vermiyor" gösteriyordu.~~
+  - Çözüm: Tıklanınca "Açılıyor" ya da "Kapanıyor" hemen yazıyor. Başlama, durma ve modelin belleğe girişi bütün pencerelere anında gidiyor.
+  - Kabul: Kart her an doğru durumu yazar.
+  - Kanıt: LM Studio, Colibri ve llama.cpp ile iki pencerede ölçüldü.
+- [x] ~~Bulgu 281: Başka programlar (MCP) ve internet adresi panelleri öteki penceredeki değişikliği 3-5 saniye geç görüyordu.~~
+  - Çözüm: Ayar kaydedilince hemen yeniden okunuyor.
+  - Kabul: Gecikme görünmez.
+  - Kanıt: Başka programlar anahtarı ikinci pencerede 0,4 sn'de değişti. İnternet adresi yalnız kodla; açılması kullanıcının tünelini etkilerdi.
+- [x] ~~Bulgu 282: Microsoft 365 oturumu kapalıyken kart "Bağlı, 203 araç hazır" diyordu.~~
+  - Çözüm: Uygulama Microsoft programına oturumun geçerli olup olmadığını soruyor. Bitmişse Bağlantılar ve MCP sayfası bunu yazıyor, modele de giriş gerektiği söyleniyor.
+  - Kabul: Kart "Bağlı" diyorsa araçlar çalışır.
+  - Kanıt: Taklit programla: oturum bitince "Oturum sona erdi" ve "Yeniden bağlan" çıktı, MCP'de "giriş gerekli" oldu. Gerçek hesapta uygulama yeniden başlatılınca görülecek.
+- [x] ~~Bulgu 283: İki silme sorusu tarayıcının kendi penceresiyle geliyordu (ortak anahtarı silme, tarayıcı girişlerini unutma).~~
+  - Çözüm: İkisi de uygulamanın onay penceresini kullanıyor.
+  - Kabul: Bütün onaylar aynı görünür.
+  - Kanıt: Derleme ve kod.
+- [x] ~~Bulgu 284: Sesler sayfasının sekmeleri İngilizce, Almanca, Fransızca ve Portekizcede, telefonda her dilde kenardan taşıyordu.~~
+  - Çözüm: Sekmeler eşit genişlikte: geniş ekranda altı yan yana, dar yerde üçerli iki sıra.
+  - Kabul: Hiçbir sekme kesilmez.
+  - Kanıt: Fransızca 1280 ve 390 px ekran görüntüsü.
+- [x] ~~Bulgu 285: Bazı uyarılar olmayan düğme ve bölüm adı söylüyordu ("Yerel model belleği", "Test", "AI ile canlandır"). Almanca ve Arapçada onay düğmesindeki sözcük sesli komut olarak tanınmıyordu.~~
+  - Çözüm: Metinler gerçek adları kullanıyor (8 dil). "freigeben" ve "موافقة" sesli komutlara eklendi.
+  - Kabul: Metinde geçen ad ekranda vardır.
+  - Kanıt: Sekiz dilde metinler ve sesli komut listesi karşılaştırıldı.
+- [x] ~~Bulgu 286: Altı dilde modele "İngilizce düşün ve yanıtla" deniyordu (`ai_think_reply`).~~
+  - Çözüm: Her dil kendi dilini söylüyor.
+  - Kabul: Almanca kullanan Almanca yanıt alır.
+  - Kanıt: Sekiz dil dosyası okundu. Gerçek modelle ayrı bir dil koşusu yapılmadı.
+- [x] ~~Bulgu 287: Dil ekleme ve silme, ses kurma ve silme, kendi sesini kaydetme, kota ve model istatistiği temizleme, belge şablonu silme ve ajan girişi öteki pencerelere duyurulmuyordu.~~
+  - Çözüm: Değişiklik yapan bütün uçlar tarandı; listesi ekranda duranlar duyuruluyor, sayfalar yeniden okuyor (`useListTick`).
+  - Kabul: Bir pencerede değişen liste ötekinde yenilemeden değişir.
+  - Kanıt: Dil silme ekrandan 0,3 sn'de göründü; ses, kota ve istatistik haberi 0,3 sn'de ulaştı. Ajan girişi, ses kurma ve şablon silme aynı yolu kullanıyor, ayrıca çalıştırılmadı.

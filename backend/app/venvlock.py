@@ -43,7 +43,7 @@ def lock() -> str:
         text = MARK + " (rewritten at every start; the installer ignores it)\n" + "\n".join(sorted(pins.values())) + "\n"
         if not cons.exists() or cons.read_text(encoding="utf-8", errors="replace") != text:
             cons.write_text(text, encoding="utf-8")
-        # pip splits config values at spaces ("D:\Claude\AI IQ 300", "C:\Users\Onur GamePC"): a file:// address
+        # pip splits config values at spaces ("D:\Claude\AI IQ 300", "C:\Users\John Doe"): a file:// address
         # with %20 is one word
         body = (f"{MARK}: the packages the app installed stay as they are; new ones can still be added.\n"
                 f"[install]\nconstraint = {cons.resolve().as_uri()}\n")

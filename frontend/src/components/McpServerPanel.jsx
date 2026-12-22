@@ -1,19 +1,22 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import {
-  Activity, AlertTriangle, Check, CheckCircle2, ChevronDown, Copy, Eye, EyeOff, FolderOpen, KeyRound, Loader2, Lock,
+  Activity, AlertTriangle, Check, CheckCircle2, ChevronDown, Copy, Eye, EyeOff, FolderOpen, Globe, KeyRound, Loader2, Moon,
   Plug, RefreshCw, Search, Server, ShieldCheck, Terminal, Trash2, XCircle,
 } from "lucide-react";
+import { Card as PartCard, Segmented } from "./settings/parts";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
 import { Button, Toggle, inputCls } from "./ui";
 import DuetPanel from "./DuetPanel";
 import { CodeBox, GROUP_ORDER, MASK, MONO, TINT, snippet, useCopy } from "./McpConfig";
-import BackgroundCard from "./BackgroundCard";
+import { McpMemory } from "./EnvironmentPanel";
+import { PlaceButton } from "./PlacePicker";
 
 // Settings > MCP > AI IQ 300 MCP: this app as an MCP server for the other AI programs on this computer
-// (backend/app/mcp_server.py, mcp_clients.py). Overview (connection, access, folder), Programs (one-click add / remove
-// / update in each program's own configuration, or copy it by hand), Tools (grouped, searchable) and Activity.
-
+// (backend/app/mcp_server.py, mcp_clients.py). Two ways in, each with its own switch and permission: programs on this
+// computer, and the internet address (DuetPanel). Programs (one-click add / remove / update in each program's own
+// configuration, or copy it by hand), Internet address, Permissions (what a program may do, where it works, address and
+// token), Tools (grouped, searchable) and Activity.
 
 function IconBtn({ title, onClick, disabled, children }) {
   return (
@@ -22,33 +25,26 @@ function IconBtn({ title, onClick, disabled, children }) {
   );
 }
 
-function Card({ title, icon: Icon, desc, children, right, pad = true }) {
-  return (
-    <section className="rounded-2xl border border-line bg-elev">
-      {title && (
-        <header className="flex items-start gap-3 border-b border-line px-4 py-3 @md:px-5">
-          <div className="min-w-0 flex-1">
-            <h4 className="flex items-center gap-1.5 text-[13.5px] font-semibold">{Icon && <Icon size={14} className="text-muted" />}{title}</h4>
-            {desc && <p className="mt-0.5 text-[12px] leading-snug text-muted">{desc}</p>}
-          </div>
-          {right}
-        </header>
-      )}
-      <div className={pad ? "px-4 py-4 @md:px-5" : ""}>{children}</div>
-    </section>
-  );
-}
+// The settings pages' card, with the padding these blocks need
+const Card = ({ pad = true, children, ...p }) => <PartCard {...p}><div className={pad ? "px-4 py-4 @md:px-5" : ""}>{children}</div></PartCard>;
 
-function Stat({ label, children, mono }) {
+// One way in: what it is for, how it is doing, and its control
+function Way({ icon: Icon, title, desc, tone, state, children }) {
   return (
-    <div className="min-w-0 rounded-xl bg-bg/70 px-3 py-2.5 ring-1 ring-line">
-      <div className="text-[11px] text-subtle">{label}</div>
-      <div className={`mt-0.5 truncate text-[13px] font-medium ${mono ? "font-mono text-[12.5px]" : ""}`}>{children}</div>
+    <div className="flex items-start gap-3 px-4 py-3.5 @md:px-5">
+      <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl ${tone === "off" ? "bg-hover text-subtle" : "bg-accent text-accent-fg"}`}><Icon size={16} /></span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2"><h3 className="text-[14px] font-semibold">{title}</h3>
+          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${tone === "ok" ? "bg-ok/10 text-ok" : tone === "bad" ? "bg-danger/10 text-danger" : "bg-hover text-muted"}`}>
+            <span className={`h-1.5 w-1.5 rounded-full ${tone === "ok" ? "bg-ok" : tone === "bad" ? "bg-danger" : "bg-subtle"}`} />{state}</span></div>
+        <p className="mt-0.5 text-[12.5px] leading-snug text-muted">{desc}</p>
+      </div>
+      <div className="shrink-0 pt-1">{children}</div>
     </div>
   );
 }
 
-// ---------- Overview ----------
+// ---------- Permissions, folder, address ----------
 function Overview({ info, save, busy, setBusy, notify }) {
   const t = useT();
   const [show, setShow] = useState(false);
@@ -58,7 +54,7 @@ function Overview({ info, save, busy, setBusy, notify }) {
   useEffect(() => { setFolder(info.root); }, [info.root]);
 
   const renew = async () => {
-    if (!window.confirm(t("mcps_renew_confirm"))) return;
+    if (!(await useStore.getState().confirm({ title: t("mcps_renew"), message: t("mcps_renew_confirm"), confirmLabel: t("mcps_renew"), danger: true }))) return;
     setBusy("token");
     try { await save(null, "token", () => api.post("/api/mcp-server/token")); setTest(null); } finally { setBusy(""); }
   };
@@ -85,9 +81,35 @@ function Overview({ info, save, busy, setBusy, notify }) {
   };
 
   return (
-    <div className="grid gap-4 @4xl:grid-cols-[1fr_300px]">
-      <div className="min-w-0 space-y-4">
-        <Card title={t("mcps_connection")} icon={Plug}>
+    <div className="space-y-4">
+        <Card title={t("mcps_access")} desc={t("mcps_access_desc")}>
+          <div className="grid gap-2 @2xl:grid-cols-3" role="radiogroup">
+            {["read", "auto", "full"].map((a) => {
+              const sel = info.access === a;
+              return (
+                <button key={a} role="radio" aria-checked={sel} disabled={!info.local || busy === "access"} onClick={() => save({ access: a }, "access")}
+                  className={`rounded-xl border px-3 py-2.5 text-start transition ${!sel ? "border-line hover:bg-hover" : a === "full" ? "border-warn/60 bg-warn/10 ring-1 ring-warn/30" : "border-accent/60 bg-accent-soft ring-1 ring-accent/30"}`}>
+                  <div className="flex items-center gap-1.5 text-[13px] font-medium">
+                    <span className={`grid h-4 w-4 place-items-center rounded-full border ${sel ? "border-accent bg-accent" : "border-line"}`}>{sel && <span className="h-1.5 w-1.5 rounded-full bg-accent-fg" />}</span>
+                    {t(`mcps_access_${a}`)}<span className="ms-auto text-[11px] font-normal text-subtle">{t("mcps_n_short", { n: a === "read" ? info.tools.filter((x) => x.read).length : info.tools.length })}</span>
+                  </div>
+                  <div className="mt-1 text-[11.5px] leading-snug text-muted">{t(`mcps_access_${a}_desc`)}</div>
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-4 border-t border-line pt-3">
+            <div className="mb-1 flex items-center gap-1.5 text-[12px] font-medium text-muted"><FolderOpen size={13} />{t("mcps_folder")}</div>
+            <div className="flex gap-2">
+              <input className={`${inputCls} font-mono text-[12.5px]`} value={folder} disabled={!info.local} onChange={(e) => setFolder(e.target.value)} />
+              <Button disabled={!info.local} onClick={pick}><FolderOpen size={14} />{t("mcps_pick")}</Button>
+              <Button variant="primary" disabled={!info.local || folder === info.root || busy === "root"} onClick={() => save({ root: folder }, "root")}>{t("mcps_save")}</Button>
+            </div>
+            <p className="mt-1 text-[11.5px] leading-snug text-subtle">{t("mcps_folder_layout")}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-2"><McpMemory /><PlaceButton look="card" mcp /></div>
+          </div>
+        </Card>
+        <Card title={t("mcps_connection")}>
           <div className="space-y-3">
             <div>
               <div className="mb-1 text-[12px] font-medium text-muted">{t("mcps_address")}</div>
@@ -116,47 +138,15 @@ function Overview({ info, save, busy, setBusy, notify }) {
             </div>
           </div>
         </Card>
-
-        <Card title={t("mcps_access")} icon={ShieldCheck} desc={t("mcps_access_desc")}>
-          <div className="grid gap-2 @2xl:grid-cols-3" role="radiogroup">
-            {["read", "auto", "full"].map((a) => {
-              const sel = info.access === a;
-              return (
-                <button key={a} role="radio" aria-checked={sel} disabled={!info.local || busy === "access"} onClick={() => save({ access: a }, "access")}
-                  className={`rounded-xl border px-3 py-2.5 text-start transition ${!sel ? "border-line hover:bg-hover" : a === "full" ? "border-warn/60 bg-warn/10 ring-1 ring-warn/30" : "border-accent/60 bg-accent-soft ring-1 ring-accent/30"}`}>
-                  <div className="flex items-center gap-1.5 text-[13px] font-medium">
-                    <span className={`grid h-4 w-4 place-items-center rounded-full border ${sel ? "border-accent bg-accent" : "border-line"}`}>{sel && <span className="h-1.5 w-1.5 rounded-full bg-accent-fg" />}</span>
-                    {t(`mcps_access_${a}`)}<span className="ms-auto text-[11px] font-normal text-subtle">{t("mcps_n_short", { n: a === "read" ? info.tools.filter((x) => x.read).length : info.tools.length })}</span>
-                  </div>
-                  <div className="mt-1 text-[11.5px] leading-snug text-muted">{t(`mcps_access_${a}_desc`)}</div>
-                </button>
-              );
-            })}
-          </div>
-          <div className="mt-4 border-t border-line pt-3">
-            <div className="mb-1 flex items-center gap-1.5 text-[12px] font-medium text-muted"><FolderOpen size={13} />{t("mcps_folder")}</div>
-            <div className="flex gap-2">
-              <input className={`${inputCls} font-mono text-[12.5px]`} value={folder} disabled={!info.local} onChange={(e) => setFolder(e.target.value)} />
-              <Button disabled={!info.local} onClick={pick}><FolderOpen size={14} />{t("mcps_pick")}</Button>
-              <Button variant="primary" disabled={!info.local || folder === info.root || busy === "root"} onClick={() => save({ root: folder }, "root")}>{t("mcps_save")}</Button>
-            </div>
-            <p className="mt-1 text-[11.5px] leading-snug text-subtle">{t("mcps_folder_layout")} {t("mcps_folder_hint")}</p>
-          </div>
-        </Card>
-      </div>
-
-      <div className="min-w-0 space-y-4">
-        <Card title={t("mcps_how")}>
-          <ol className="space-y-2.5 text-[12.5px] leading-relaxed text-muted">
+        <details className="group rounded-2xl border border-line bg-elev">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 px-4 py-3 text-[13px] font-semibold @md:px-5">
+            <Terminal size={14} className="text-muted" />{t("mcps_how")}<ChevronDown size={14} className="ms-auto text-muted transition group-open:rotate-180" /></summary>
+          <ol className="space-y-2.5 border-t border-line px-4 py-3 text-[12.5px] leading-relaxed text-muted @md:px-5">
             {[1, 2, 3, 4, 5].map((i) => (
               <li key={i} className="flex gap-2.5"><span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-hover text-[11px] font-semibold text-fg/80">{i}</span><span>{t(`mcps_how_${i}`)}</span></li>
             ))}
           </ol>
-        </Card>
-        <details className="group rounded-2xl border border-line bg-elev">
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 px-4 py-3 text-[13px] font-semibold @md:px-5">
-            <Terminal size={14} className="text-muted" />{t("mcps_tech")}<ChevronDown size={14} className="ms-auto text-muted transition group-open:rotate-180" /></summary>
-          <dl className="space-y-2 border-t border-line px-4 py-3 text-[12px] @md:px-5">
+          <dl className="grid gap-x-6 gap-y-2 border-t border-line px-4 py-3 text-[12px] @2xl:grid-cols-2 @md:px-5">
             {[["mcps_t_transport", t("mcps_t_transport_v")], ["mcps_t_protocol", `JSON-RPC 2.0 · MCP ${info.protocols.join(", ")}`],
               ["mcps_t_auth", t("mcps_t_auth_v")], ["mcps_t_net", t("mcps_t_net_v")], ["mcps_t_methods", "initialize · ping · tools/list · tools/call"],
               ["mcps_t_stdio", t("mcps_t_stdio_v")]].map(([k, v]) => (
@@ -164,7 +154,6 @@ function Overview({ info, save, busy, setBusy, notify }) {
             ))}
           </dl>
         </details>
-      </div>
     </div>
   );
 }
@@ -173,7 +162,8 @@ function Overview({ info, save, busy, setBusy, notify }) {
 function Programs({ info, act, busy }) {
   const t = useT();
   const [open, setOpen] = useState("");
-  const rows = [...info.clients, { id: "generic", label: t("mcps_c_other"), installed: true, method: "manual" }];
+  const here = (c) => c.installed || c.added || c.unreadable; // the programs on this computer first
+  const rows = [...info.clients.filter(here), { id: "generic", label: t("mcps_c_other"), installed: true, method: "manual" }, ...info.clients.filter((c) => !here(c))];
   return (
     <div className="space-y-4">
       <div className="flex gap-2.5 rounded-2xl border border-line bg-elev px-4 py-3 text-[12.5px] leading-relaxed text-muted @md:px-5">
@@ -194,15 +184,14 @@ function Programs({ info, act, busy }) {
               <li key={c.id} className="px-4 py-3 @md:px-5">
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl font-mono text-[11.5px] font-bold text-white" style={{ background: TINT[c.id] }}>{MONO[c.id]}</span>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-[200px] flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[13.5px] font-medium">{c.label}</span>
                       <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${pill[0]}`}>{pill[1]}</span>
                     </div>
                     <div className="mt-0.5 text-[12px] leading-snug text-muted">{t(`mcps_cdesc_${c.id}`)}</div>
-                    {c.id !== "generic" && <div className="mt-0.5 truncate font-mono text-[11px] text-subtle" title={c.path}>{c.method === "cli" ? "claude mcp add --scope user" : c.path}</div>}
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="ms-auto flex shrink-0 items-center gap-1.5">
                     {isBusy && <Loader2 size={14} className="animate-spin text-accent" />}
                     {state === "outdated" && <Button variant="primary" className="!py-1 text-xs" disabled={isBusy} onClick={() => act(c, "add")}><RefreshCw size={13} />{t("mcps_c_update")}</Button>}
                     {(state === "ready" || state === "missing") && c.id !== "generic" && <Button variant="primary" className="!py-1 text-xs" disabled={isBusy || !info.local || state === "missing"} onClick={() => act(c, "add")}><Plug size={13} />{t("mcps_c_add")}</Button>}
@@ -217,6 +206,7 @@ function Programs({ info, act, busy }) {
                 {open === c.id && (
                   <div className="mt-3 space-y-2 ps-12">
                     <p className="text-[12px] text-muted">{t(`mcps_where_${c.id}`)}</p>
+                    {c.id !== "generic" && <div className="break-all font-mono text-[11px] text-subtle">{c.method === "cli" ? "claude mcp add --scope user" : c.path}</div>}
                     <CodeBox lang={sn.lang} label={c.label} code={snippet(c.id, info, MASK).code} copyText={sn.code} />
                     <p className="text-[11.5px] text-subtle">{t("mcps_copy_has_token")}</p>
                   </div>
@@ -249,11 +239,7 @@ function Tools({ info }) {
           <Search size={14} className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-subtle" />
           <input className={`${inputCls} ps-8`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("mcps_search")} />
         </div>
-        <div className="inline-flex rounded-xl bg-hover p-1">
-          {["all", "read", "write"].map((k) => (
-            <button key={k} onClick={() => setKind(k)} className={`rounded-lg px-3 py-1 text-[12.5px] transition ${kind === k ? "bg-elev font-medium shadow-sm" : "text-muted hover:text-fg"}`}>{t(`mcps_filter_${k}`)}</button>
-          ))}
-        </div>
+        <div className="min-w-0 max-w-full"><Segmented value={kind} onChange={setKind} options={["all", "read", "write"].map((k) => ({ id: k, label: t(`mcps_filter_${k}`) }))} /></div>
       </div>
       <div className="space-y-5 px-4 py-4 @md:px-5">
         {groups.length === 0 && <p className="py-6 text-center text-[13px] text-muted">{t("mcp_find_none")}</p>}
@@ -358,23 +344,26 @@ function ActivityView({ info }) {
 export default function McpServerPanel() {
   const t = useT();
   const notify = useStore((s) => s.notify);
+  const settings = useStore((s) => s.settings); // saved anywhere: read at once, not at the next round
   const [info, setInfo] = useState(null);
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useState("clients");
   const [busy, setBusy] = useState("");
-  const [done, copy] = useCopy();
 
   useEffect(() => {
     let live = true;
-    const get = () => api.get("/api/mcp-server").then((r) => live && setInfo(r)).catch((e) => live && notify(e.message, "error"));
+    let said = false; // once, not every 5 seconds while the app restarts
+    const get = () => api.get("/api/mcp-server").then((r) => { said = false; if (live) setInfo(r); })
+      .catch((e) => { if (live && !said) notify(e.message, "error"); said = true; });
     get();
     const i = setInterval(get, 5000);
     return () => { live = false; clearInterval(i); };
-  }, []);
+  }, [settings]);
 
   const save = async (patch, key, fn) => {
     setBusy(key);
+    if (patch) setInfo((x) => ({ ...x, ...patch })); // shows in the click; the answer (or the old value) follows
     try { setInfo(await (fn ? fn() : api.patch("/api/mcp-server", patch))); }
-    catch (e) { notify(e.message, "error"); }
+    catch (e) { notify(e.message, "error"); api.get("/api/mcp-server").then(setInfo).catch(() => {}); }
     setBusy("");
   };
   const act = async (c, what) => {
@@ -386,62 +375,41 @@ export default function McpServerPanel() {
     setBusy("");
   };
 
-  const counts = useMemo(() => info && ({ added: info.clients.filter((c) => c.added).length, live: info.sessions.filter((s) => Date.now() / 1000 - s.used < 300).length }), [info]);
   if (!info) return <div className="grid h-40 place-items-center"><Loader2 size={18} className="animate-spin text-accent" /></div>;
   const on = info.enabled;
   const outdated = info.clients.some((c) => c.added && !c.current);
+  const added = info.clients.filter((c) => c.added).length;
+  const net = info.internet || {};
 
   return (
     <div className="space-y-4">
       <section className="overflow-hidden rounded-2xl border border-line bg-elev">
-        <div className="flex items-start gap-4 px-4 py-4 @md:px-5">
-          <div className={`relative grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${on ? "bg-accent text-accent-fg" : "bg-hover text-subtle"}`}>
-            <Server size={20} />
-            {on && <span className="absolute -end-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-elev bg-ok" />}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-[16px] font-semibold tracking-tight">{t("mcps_title")}</h3>
-              <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${on ? "bg-ok/10 text-ok" : "bg-hover text-muted"}`}>
-                <span className={`h-1.5 w-1.5 rounded-full ${on ? "bg-ok" : "bg-subtle"}`} />{on ? t("mcps_on") : t("mcps_off")}</span>
-            </div>
-            <p className="mt-1 max-w-[78ch] text-[12.5px] leading-relaxed text-muted">{t("mcps_desc")}</p>
-          </div>
-          <Toggle checked={on} disabled={!info.local || busy === "on"} label={t("mcps_title")} onChange={(v) => save({ enabled: v }, "on")} />
-        </div>
-        <div className="grid gap-2 border-t border-line bg-hover/30 px-4 py-3 @lg:grid-cols-2 @3xl:grid-cols-[1.7fr_1fr_0.8fr_1.2fr] @md:px-5">
-          <Stat label={t("mcps_address")} mono>
-            <span className="flex items-center gap-1"><span className="truncate">{info.url}</span>
-              <button onClick={() => copy(info.url)} title={t("mcps_copy")} className="shrink-0 text-subtle hover:text-fg">{done ? <Check size={12} className="text-ok" /> : <Copy size={12} />}</button></span>
-          </Stat>
-          <Stat label={t("mcps_access")}><span className="inline-flex items-center gap-1">{info.access === "full" ? <AlertTriangle size={12} className="text-warn" /> : <Lock size={12} className="text-subtle" />}{t(`mcps_access_${info.access}`)}</span></Stat>
-          <Stat label={t("mcps_stat_tools")}>{info.active}</Stat>
-          <Stat label={t("mcps_stat_clients")}>{t("mcps_stat_clients_v", { added: counts.added, live: counts.live })}</Stat>
+        <div className="divide-y divide-line">
+          <Way icon={Server} title={t("mcps_here")} desc={t("mcps_here_desc")} tone={on ? "ok" : "off"} state={t(on ? "mcps_on" : "mcps_off")}>
+            <Toggle checked={on} disabled={!info.local || busy === "on"} label={t("mcps_here")} onChange={(v) => save({ enabled: v }, "on")} />
+          </Way>
+          <Way icon={Globe} title={t("mcps_sub_duet")} desc={t("mcps_net_desc")} tone={!net.enabled ? "off" : net.state === "error" ? "bad" : net.state === "ready" ? "ok" : "wait"}
+            state={t(!net.enabled ? "mcps_off" : net.state === "error" ? "duet_st_error" : net.state === "ready" ? "mcps_on" : "mcpx_starting")}>
+            {tab !== "duet" && <Button className="!px-2.5 !py-1 text-xs" onClick={() => setTab("duet")}>{t(net.enabled ? "mcpx_manage" : "mcps_net_setup")}</Button>}
+          </Way>
         </div>
         {!info.local && <p className="border-t border-line px-4 py-2.5 text-[12px] text-muted @md:px-5">{t("mcps_remote_note")}</p>}
         {info.turned?.at && Date.now() / 1000 - info.turned.at < 86400 && (
           <button onClick={() => setTab("clients")} className="flex w-full items-start gap-2.5 border-t border-line bg-warn/10 px-4 py-3 text-start text-[12.5px] leading-snug text-warn hover:bg-warn/15 @md:px-5">
             <AlertTriangle size={14} className="mt-0.5 shrink-0" /><span className="min-w-0 break-words">{t("mcps_turned", { client: info.turned.client || "?" })}</span></button>
         )}
+        {info.local && (on || net.enabled) && (
+          <button onClick={() => useStore.setState({ settingsTab: "remote" })} className="flex w-full items-center gap-2 border-t border-line px-4 py-2.5 text-start text-[12px] text-muted hover:bg-hover @md:px-5">
+            <Moon size={13} className="shrink-0" /><span className="min-w-0 flex-1">{t("mcps_bg_hint")}</span><span className="shrink-0 text-accent">{t("bg_title")}</span></button>
+        )}
       </section>
-      <BackgroundCard />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex rounded-xl bg-hover p-1" role="tablist">
-          {["overview", "clients", "duet", "tools", "activity"].map((k) => (
-            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] transition ${tab === k ? "bg-elev font-medium shadow-sm" : "text-muted hover:text-fg"}`}>
-              {t(`mcps_sub_${k}`)}
-              {k === "clients" && outdated && <span className="h-1.5 w-1.5 rounded-full bg-warn" />}
-              {k === "activity" && info.log.length > 0 && <span className="text-[11px] tabular-nums text-subtle">{info.log.length}</span>}
-            </button>
-          ))}
-        </div>
-      </div>
+      <Segmented value={tab} onChange={setTab} options={["clients", "duet", "overview", "tools", "activity"].map((k) => ({ id: k, label: t(`mcps_sub_${k}`),
+        extra: k === "clients" && <>{added > 0 && <span className="text-[11px] tabular-nums text-subtle">{added}</span>}{outdated && <span className="h-1.5 w-1.5 rounded-full bg-warn" />}</> }))} />
 
       {tab === "overview" && <Overview info={info} save={save} busy={busy} setBusy={setBusy} notify={notify} />}
       {tab === "clients" && <Programs info={info} act={act} busy={busy} />}
-      {tab === "duet" && <DuetPanel />}
+      {tab === "duet" && <DuetPanel onState={(enabled, state) => setInfo((x) => ({ ...x, internet: { enabled, state } }))} />}
       {tab === "tools" && <Tools info={info} />}
       {tab === "activity" && <ActivityView info={info} />}
     </div>

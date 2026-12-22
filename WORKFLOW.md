@@ -13,12 +13,12 @@ flowchart TD
 
   subgraph P1["1 · Read the request"]
     direction TB
-    R["Language and intent<br/>small talk · work · web · browser · document format"] --> G["Tool groups<br/>core + what fits the request · a requested document kind opens docs ·<br/>a loaded skill opens its tools · every enabled MCP server"]
+    R["Language of the answer<br/>your own choices: @agent · /skill · #MCP · mode · place"] --> G["Tool groups<br/>core + the ones the model opened in this chat ·<br/>a loaded skill opens its tools · every enabled MCP server"]
     G --> SP["System prompt<br/>identity · rules · capability map · agents<br/>byte for byte the same for the task (cache)"]
   end
 
   SP --> M{"Which model?"}
-  M -->|"Local"| L["Ollama / LM Studio / Colibri<br/>RAM-VRAM guard"]
+  M -->|"Local"| L["Ollama / LM Studio / llama.cpp / Colibri<br/>RAM-VRAM guard"]
   M -->|"Cloud"| C["Cloud provider<br/>quota check · auto switch"]
   M -->|"Team"| T[["Agent team<br/>stages on pool models"]]
   L --> LOOP
@@ -57,9 +57,10 @@ flowchart TD
   class T,C ext
 ```
 
-- **Read the request.** The reply language and the intent come first. The prompt carries only the tool groups this
-  conversation needs, so small and local models get a short prompt.
-  - When the request names a document kind ("report it as Word and PDF"), the document tools are open from the first turn.
+- **Read the request.** Only the reply language is read from the words of the message. No word opens a tool or adds a
+  rule: the model decides what the work needs. The prompt carries only the tool groups this conversation uses, so small
+  and local models get a short prompt.
+  - What you choose yourself counts at once: `@agent`, `/skill`, `#MCP`, a mode from the + menu, the place where commands run.
   - When the model loads a skill with `use_skill`, that skill's tool groups open too.
   - Other groups open when the model calls `need_tools`.
   - Every MCP server switched on in Settings reaches the model on every turn. The model sees each server only through what
@@ -229,7 +230,7 @@ flowchart TD
 - **Every 4 failing turns in a row:** "you are stuck, take a different route".
 - **The same call with the same result 3 times:** turned into a failure with an explanation.
 - **Tools that are not needed for the work itself** (for example a search API that keeps refusing) are switched off for the task after 3 identical errors. File, command and read tools never are.
-- **The step limit** (Settings > Agent, 60 by default, unlimited possible) ends the task; "Continue" resumes it with the record of what already ran.
+- **The step limit** (Settings > Agent and security, 60 by default, unlimited possible) ends the task; "Continue" resumes it with the record of what already ran.
 - **The error signature** comes from the line that names the error (`ModuleNotFoundError: …`, `SyntaxError: …`). The
   `exit_code` header or the first traceback line is never the signature; a failure with no output gets its own. The debug
   step number grows over the whole task.
@@ -312,14 +313,14 @@ flowchart TD
 - **Cache:** the system prompt and the tool list stay byte for byte the same for the whole task. The part that changes,
   the working memory that lists the files the task wrote, goes at the end of the request. Local servers and cloud caches
   then do not read the prompt again.
-- **Task budget:** an optional limit on total tokens, tool calls and minutes (Settings > Security). When it runs out, the
+- **Task budget:** an optional limit on total tokens, tool calls and minutes (Settings > Agent and security). When it runs out, the
   model writes what is done and what is left, without tools.
 
 ## 7. Where it lives in the code
 
 | Step | Module |
 |---|---|
-| Language, intent, tool groups, answer checks | `backend/app/agents/checks.py` |
+| Reply language, answer checks | `backend/app/agents/checks.py` |
 | Groups a skill opens, an unoffered tool, drive scans | `agents/tooling.py`, `agents/orchestrator.py` |
 | MCP servers and the MCP section sent to the model | `backend/app/mcp_client.py` |
 | Tool verifiers (PASS / PARTIAL / FAILED / UNVERIFIED) | `backend/app/verification/` |
@@ -340,6 +341,11 @@ flowchart TD
 | Handover after a model switch | `agents/continuity.py` (`_handover`), `agents/orchestrator.py` |
 | Agent teams | `agents/team.py` |
 | Providers, routing, quotas, model families | `llm/providers.py`, `llm/router.py`, `llm/usage.py`, `llm/families.py` |
+| Call form, thinking and sampling from the model's own template | `llm/template_facts.py` |
+| Only the changed context is sent | `agents/context_delta.py` |
+| Memory notes at the end of a task | `agents/memory_keeper.py` |
+| Where commands run (WSL, SSH, Codespaces, Dev Tunnel) | `backend/app/places.py` |
+| Local programs, shared model pool, reading ahead | `llm/localservers.py`, `llm/localpool.py`, `llm/warm.py` |
 | RAM / VRAM guard for local models | `llm/memguard.py` |
 | Colibri engine (experimental) | `llm/colibri.py` |
 | Tools (files, shell, web, browser, docs, media, diagrams, system) | `backend/app/tools/` |

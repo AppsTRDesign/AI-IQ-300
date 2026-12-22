@@ -2,7 +2,7 @@
 pictures, command records and CLI sessions were still in data/).
 
 A chat's files are in chat/<id>/ (leftovers.py deletes that folder). This module knows the other places:
-  data/memory/*.md            notes of the chat or project (memory.py)
+  data/memory/projects/<id>/  notes of a project (memory.py; a chat's own notes are in its folder)
   data/aiiq.db                its messages, its commands (processes), the words of its messages in the search index
   data/project_env.json       its variables; data/env_folders.json its extra folders; data/memory_log.json rule dates
   data/kv_cache               the local model's saved state (llamacpp.forget_chat), data/chat_notify.json its bell
@@ -58,20 +58,21 @@ def forget_cli(rows: list[dict]) -> int:
 
 
 def forget_chat(sid: str, cli: list[dict] | None = None) -> None:
-    from . import environment, memory, notifier
+    from . import environment, memory, notifier, places
     from .llm import llamacpp
     from .process_manager import manager
     _steps(lambda: notifier.set_chat_flag(sid, False) if notifier.chat_flags().get(sid) else None,
            lambda: memory.forget_scope(f"chat:{sid}"),
            lambda: environment.forget(f"s:{sid}"),
+           lambda: places.forget(f"s:{sid}"),
            lambda: manager.forget(sid),
            lambda: llamacpp.forget_chat(sid),
            lambda: forget_cli(cli or []))
 
 
 def forget_project(pid: str) -> None:
-    from . import environment, memory
-    _steps(lambda: memory.forget_scope(f"project:{pid}"), lambda: environment.forget(f"p:{pid}"))
+    from . import environment, memory, places
+    _steps(lambda: memory.forget_scope(f"project:{pid}"), lambda: environment.forget(f"p:{pid}"), lambda: places.forget(f"p:{pid}"))
 
 
 def pack() -> None:
@@ -123,10 +124,10 @@ def clear_remains() -> None:
     chats, projects = _alive()
 
     def notes() -> None:
-        for n in memory.all_notes():
-            m = re.fullmatch(r"(chat|project):(.+)", n["scope"])
+        for s in memory.all_scopes():
+            m = re.fullmatch(r"(chat|project):(.+)", s)
             if m and m[2] not in (chats if m[1] == "chat" else projects):
-                memory.delete(n["id"])
+                memory.forget_scope(s)
 
     def commands() -> None:
         for r in db.query("SELECT DISTINCT owner FROM processes"):

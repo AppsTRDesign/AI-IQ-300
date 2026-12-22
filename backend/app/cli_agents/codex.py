@@ -170,6 +170,9 @@ class Codex(CliAgent):
                 pass
         return "\n".join(info.tail).strip()
 
+    def no_shell(self, argv):  # before the prompt, which is the last argument
+        return [*argv[:-1], "-c", "features.shell_tool=false", "-c", "features.unified_exec=false", argv[-1]]
+
     def attach_images(self, argv, pics):
         for x in pics:
             argv[-1:-1] = ["-i", x]  # before the final "-" (the prompt on stdin)

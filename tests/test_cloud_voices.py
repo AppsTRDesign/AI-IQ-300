@@ -164,6 +164,7 @@ def test_engine_order_adds_new_engines(monkeypatch):
 def test_tts_accepts_cloud_voice_ids(monkeypatch):
     async def fake_render(text, target, **kw):
         target.write_bytes(b"ID3" + kw["voice"].encode())
+        return {"voice": kw["voice"]}
     monkeypatch.setattr(render, "render", fake_render)
     tts._AUDIO.clear()
-    assert asyncio.run(tts.synthesize("Merhaba", "openai:nova")).endswith(b"openai:nova")
+    assert asyncio.run(tts.synthesize("Merhaba", "openai:nova"))[0].endswith(b"openai:nova")

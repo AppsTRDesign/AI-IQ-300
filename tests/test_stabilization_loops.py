@@ -89,4 +89,5 @@ def test_a_repetition_cut_is_not_a_dropped_connection():
 def test_debug_hints_never_forbid_running_the_checks():
     from app.agents import orchestrator
     src = open(orchestrator.__file__, encoding="utf-8").read()
-    assert "if not is_check(c)" in src and src.count("Running the tests or checks again after a change is always allowed") == 2
+    assert "if not is_check(c)" in src and src.lower().count("run the test again") == 2
+    assert "do not run any of them again" not in src

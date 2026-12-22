@@ -119,6 +119,9 @@ Each provider was checked against its own current documentation. ✓ = in the co
 
 ### Model families: provider + model (`backend/app/llm/families.py`)
 The provider decides the transport. The **model family** decides how a model reasons and calls tools, whichever provider serves it, so a provider that later adds DeepSeek or Qwen gets the right behaviour without new code.
+
+**Since v1.6.0 the model's own chat template comes first** (`llm/template_facts.py`): the form of tool calls, the thinking switch, its levels and the sampling are read from it. The table in `families.py`, described below, serves closed models, models without a public template and measured exceptions.
+
 - **Tool calling.** Families without reliable function calling use the AI IQ 300 text protocol on every provider: DeepSeek-R1, Gemma, small Llama 3.x, Phi. The model profile "native" still overrides this.
 - **Reasoning switch on template servers (vLLM, NIM).** Each family gets its own key: Qwen3, GLM, Nemotron and Seed-OSS use `enable_thinking`; DeepSeek V3.1+ uses `thinking`. Families that always reason get no switch: R1, QwQ, `*-thinking`, gpt-oss, MiniMax, Magistral.
 - **Sampling.** The model card's sampling is used when nothing else set one: Qwen3 0.6/0.95, Kimi K2 0.6, R1 0.6, Gemma 1.0/0.95, MiniMax 1.0/0.95. Provider rules still drop what a server rejects (Claude 4.7+, OpenAI GPT-5/o, Kimi K2.5+ on Moonshot).
@@ -145,13 +148,13 @@ The provider decides the transport. The **model family** decides how a model rea
   - Qwen on Alibaba Model Studio uses `enable_thinking` (a new "qwen" provider).
 
 ### Silence watchdogs: where they are
-**Settings > Agent > "Model connection"**:
+**Settings > Agent and security > "Model connection"**:
 - `stream_timeout` (300 s)
 - `first_token_timeout` (300 s: this is the "300-second watchdog")
 - `local_stream_timeout` (∞)
 - `provider_retries`
 
-**Settings > Agent > "Silence watchdogs"** (new):
+**Settings > Agent and security > "Silence watchdogs"** (new):
 
 | Watchdog | Default |
 |---|---|

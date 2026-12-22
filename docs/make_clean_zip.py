@@ -15,7 +15,8 @@ SUB_SKIP = {"screenshots/media"}
 def skip_file(rel):
     n = os.path.basename(rel)
     # unins000.exe/.dat: Inno Setup's uninstaller of an installed copy (2026-12-16: the project runs from an install)
-    return n.endswith((".zip", ".pyc", ".log")) or n in {".env", "settings.local.json"} or (
+    # docs/DEVIR_*.md: hand-over notes between work sessions (2026-12-22)
+    return n.startswith("DEVIR_") or n.endswith((".zip", ".pyc", ".log")) or n in {".env", "settings.local.json"} or (
         "/" not in rel and n.lower().startswith("unins") and n.lower().endswith((".exe", ".dat", ".msg")))
 n = 0
 with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as z:

@@ -1,9 +1,9 @@
 """v0.18.4 fixes: locale-broken time zone names, MCP argument unwrapping, MCP tool picks, todo status words,
-the reply-language check on shared words."""
+stray foreign-script words in a reply."""
 import json
 
 from app.hostinfo import clean_text, tz_name
-from app.agents.checks import wrong_language
+from app.agents.checks import stray_script
 from app.tools.agent_tools import STATUS_ALIASES
 
 
@@ -20,11 +20,11 @@ def test_surrogate_time_zone_repaired():
 def test_turkish_answer_with_shared_words_is_not_foreign():
     text = ("Bugünkü kurlar: Dolar ve Euro para birimi. Kaynaklar doviz.com, internet sitesi, foto ve test de en son "
             "veriler. Para piyasası açık, site güncel.")
-    assert not wrong_language(text, "tr")
+    assert not stray_script(text, "tr")
     fr = ("Voici le rapport des taux de change. Les données sont mises à jour chaque jour pour vous, avec les sources "
           "et les détails dans le document que nous avons préparé pour la banque.")
-    assert wrong_language(fr, "tr")
-    assert wrong_language("Bugünkü kurlar hazır, dolar 50 TL 左右 seviyesinde.", "tr")
+    assert not stray_script(fr, "tr")  # another language altogether may be what the user asked for
+    assert stray_script("Bugünkü kurlar hazır, dolar 50 TL 左右 seviyesinde.", "tr")
 
 
 def test_todo_status_words():

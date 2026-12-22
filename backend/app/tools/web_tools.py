@@ -106,10 +106,9 @@ async def web_search(ctx, args, body):
 
 
 @tool("fetch_url", '<tool name="fetch_url" url="https://..." query="optional: what to look for"></tool>',
-      "Read a web page as plain text (real-browser fallback for JS pages; an archived copy when the page cannot be read). "
-      "Also reads online documents with page numbers: PDF (scanned pages OCR'd), Word, Excel, PowerPoint, OpenDocument, "
-      "CSV, and raw Markdown. For a long document give query to get the matching passages. Reading a URL returns "
-      "text, while save= writes a local file. If the result says BLOCKED, do not retry it.",
+      "Read a web page as plain text (JS pages too), or an online document with page numbers (PDF, Word, Excel,"
+      " PowerPoint, CSV, Markdown); query gets the matching passages of a long one. save= writes a local file "
+      "instead. If the result says BLOCKED, do not retry it.",
       {"url": S("https:// URL"), "query": S("Optional: what to look for in a long document"),
        "start_index": {"type": "integer", "minimum": 0, "description": "Read the next portion of plain text using its reported offset"},
        "expected_member": S("Required exact ZIP entry. Set save to require an archive even if Gradle is installed."),
@@ -374,6 +373,20 @@ async def my_location(ctx, args, body):
 
 async def _sysinfo(ctx, args, part: str, name: str, query: str = "") -> ToolResult:
     from . import sysinfo
+    from .. import places
+    at = places.for_ctx(ctx) if part != "now" else None
+    if at and str(args.get("machine") or "").strip().lower() != "local":
+        # While the chat works at a place, "this machine" is that one: with the report of the user's own PC first and a
+        # warning on top, 120B still answered with the PC's name and drives twice (codespace, 2026-12-22).
+        f = places.known_facts(at)
+        shell = "PowerShell" if f.get("system") == "windows" else "bash"
+        seen = time.strftime("%Y-%m-%d %H:%M", time.localtime(f["at"])) if f.get("at") else "not yet"
+        rows = "\n".join(f"{k}: {f[k]}" for k in ("host", "os", "arch", "user", "cpu", "ram", "sudo") if f.get(k))
+        tools = ", ".join(f"{k} {v}".strip() for k, v in (f.get("tools") or {}).items())
+        return ToolResult(True, f"This chat works on {places.line(at)}; this report is about that machine, as last read there ({seen}):\n"
+                                f"{rows or '(nothing read yet)'}\ninstalled: {tools or 'no common tool'}\n"
+                                f"For live numbers (free disk, memory in use, load, processes, other programs) run a command there in {shell}. "
+                                f"The user's own computer (where the app runs) is another machine: {name} with machine=local.")
     if name == "hardware_info" and args.get("fields") is None and ctx.__dict__.get("sysinfo_overview"):
         # system_info already gave OS, RAM, drives and VRAM in this task (or in this same reply): only the details
         # it lacks come here - the donanım report carried the same ~1.5K tokens twice (2026-12-09).
@@ -382,7 +395,13 @@ async def _sysinfo(ctx, args, part: str, name: str, query: str = "") -> ToolResu
         text = await asyncio.to_thread(sysinfo.selected_report, name, args, part, ctx.root, query)
     except Exception as e:  # noqa: BLE001 - a missing source must not break the task
         return ToolResult(False, f"{name} failed: {e}")
+    if at:
+        text = f"[The user's own computer, not {places.line(at)} where this chat's commands run.]\n\n" + text
     return ToolResult(True, text)
+
+
+MACHINE = {"machine": {"type": "string", "description": "Only when the chat works at another machine (WSL, SSH, codespace, tunnel): "
+                                                          "place (default) describes that machine, local the user's own computer"}}
 
 
 NOW_NOTE = "The default answer starts with now: today's date, time, weekday and time zone of this computer."
@@ -393,7 +412,7 @@ NOW_NOTE = "The default answer starts with now: today's date, time, weekday and 
       "with free space and disk type (SSD/HDD), the app's name, version, GitHub repo, folders and active model. "
       + NOW_NOTE + " part=now: date and time only. For details call hardware_info, software_info or mobile_info "
       "instead of this; never systeminfo/wmic/findstr/pip list commands." + info_fields.description(info_fields.SYSTEM),
-      {**info_fields.params(info_fields.SYSTEM), "part": {"type": "string", "description": "summary (default) | now (date and time only) | all (everything, slow)"}})
+      {**info_fields.params(info_fields.SYSTEM), "part": {"type": "string", "description": "summary (default) | now (date and time only) | all (everything, slow)"}, **MACHINE})
 async def system_info(ctx, args, body):
     return await _sysinfo(ctx, args, str(args.get("part") or body or "summary").strip(), "system_info")
 
@@ -403,7 +422,7 @@ async def system_info(ctx, args, body):
       "driver and VRAM, motherboard, BIOS, physical disks with health, each drive letter's disk and type (SSD/HDD), "
       "network adapters, monitors, battery, OS install / boot time. After system_info in the same task it leaves out "
       "what system_info already gave (OS, RAM totals, drives, VRAM)."
-      + info_fields.description(info_fields.HARDWARE), info_fields.params(info_fields.HARDWARE))
+      + info_fields.description(info_fields.HARDWARE), {**info_fields.params(info_fields.HARDWARE), **MACHINE})
 async def hardware_info(ctx, args, body):
     return await _sysinfo(ctx, args, "hardware", "hardware_info")
 
@@ -415,7 +434,7 @@ async def hardware_info(ctx, args, body):
       "find and download a GitHub project, skills, agents, commands and model providers, with their real counts. "
       "Python packages and MCP tools come as counts: query=<name> lists the matching packages / tools (query=<mcp "
       "server> all its tools). Use it before installing something." + info_fields.description(info_fields.SOFTWARE),
-      {**info_fields.params(info_fields.SOFTWARE), "query": {"type": "string", "description": "Optional: a package, MCP server or tool name to list in full"}})
+      {**info_fields.params(info_fields.SOFTWARE), "query": {"type": "string", "description": "Optional: a package, MCP server or tool name to list in full"}, **MACHINE})
 async def software_info(ctx, args, body):
     res = await _sysinfo(ctx, args, "software", "software_info", str(args.get("query") or body or "").strip())
     if res.ok and args.get("fields") is None:
@@ -598,11 +617,9 @@ def local_page_instead(ctx, url: str) -> tuple[str, str]:
 
 
 @tool("web_screenshot", '<tool name="web_screenshot" url="https://example.com" device="desktop|laptop|tablet|mobile" full_page="true"></tool>',
-      "Take a screenshot of a web page (or an .html file in the working folder) with a real browser; the image shows "
-      "in the chat. Options: device, width/height, full_page (default true), selector (one element), dark, "
-      "wait_ms, hide (CSS selectors to hide, e.g. cookie banners), path (.png, .jpg or .pdf). Web pages only: a "
-      ".docx / .pdf / .xlsx / .pptx file is read with read_document (text) or looked at with inspect_media (a PDF's "
-      "design); make_doc already reports what a document it made contains.",
+      "Take a screenshot of a web page (or an .html file in the working folder) with a real browser; it shows "
+      "in the chat, with the page's JavaScript errors and broken images. Web pages only: other files with "
+      "read_document (text) or inspect_media (look).",
       {"url": S("https:// URL or a .html path in the working folder"),
        "device": S("Viewport preset", enum=["desktop", "laptop", "tablet", "mobile"]),
        "width": S("Viewport width in px (optional)"), "height": S("Viewport height in px (optional)"),

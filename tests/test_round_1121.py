@@ -85,13 +85,6 @@ def test_stall_thresholds_follow_slow_batched_streams():
 
 # --- second part of the round: weak models, loops, broken PDFs, real layouts -----------------------------------------
 
-def test_request_core_drops_app_instructions():
-    from app.agents.checks import request_steps, request_parts
-    t = ('/docs PDF: [Şablon: X — make_doc template="x" - design only] **Senden istediklerim;**\n'
-         "1.) donanımı bul\n2.) araçları listele\n3.) skilleri yaz\n4.) rapor oluştur")
-    assert request_steps(t) == ["donanımı bul", "araçları listele", "skilleri yaz", "rapor oluştur"]
-    assert request_parts(t) == []
-
 
 def test_list_loop_is_cut():
     from app.agents.guards import _loop_cut
@@ -149,12 +142,11 @@ def test_layouts_build_their_own_first_part():
 
 def test_foreign_stems_do_not_hit_turkish_words():
     import re
-    from app.agents.checks import _extend, SMALL_TALK
-    # plan 24 (2026-12-09): VISUAL_ASK was no longer used by any check; the foreign-stem rule is tested on its own
-    visual = _extend(re.compile(r"grafi[kğg]|g[öo]rsel|resim|\bchart|\bimage|\bpicture", re.I), "visual")
-    assert visual.search("müşterilere bakım olacağını bildiren kısa bir resmî yazı") is None
-    assert visual.search("raporda bir grafik olsun") and visual.search("Erstelle einen Bericht mit einem Bild")
-    assert SMALL_TALK.search("hallo") and SMALL_TALK.search("merhaba")
+    from app.agents.checks import _extend
+    # 2026-12-22: no word list reads the user's request any more; the lists left read a model's own answer
+    failed = _extend(re.compile(r"yap[ıi]lamad", re.I), "failure")
+    assert failed.search("müşterilere bakım olacağını bildiren kısa bir resmî yazı") is None
+    assert failed.search("rapor yapılamadı") and failed.search("Das Skript ist fehlgeschlagen")
 
 
 def test_xlsx_designs_frame_the_table(tmp_path):
