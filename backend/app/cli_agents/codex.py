@@ -125,6 +125,8 @@ class Codex(CliAgent):
             argv += ["-m", model]
         if effort:
             argv += ["-c", f'model_reasoning_effort="{effort}"']
+        if structured:  # its thoughts for the live card, where the model writes a summary of them
+            argv += ["-c", 'model_reasoning_summary="auto"']
         return argv + _not_ourselves() + (agent_bridge.codex_config(bridge) if bridge else []) + [prompt]
 
     def sub_line(self, line, acc):
@@ -146,7 +148,10 @@ class Codex(CliAgent):
             return "$ " + str(item.get("command") or "")[:400]
         elif typ == "item.completed" and kind == "agent_message":
             acc["text"] = item.get("text") or acc.get("text", "")
+            self.muse(acc, item.get("text"))
             return acc["text"]
+        elif typ == "item.completed" and kind == "reasoning":
+            self.muse(acc, item.get("text"))
         elif typ == "item.completed" and kind == "file_change":
             return "~ " + ", ".join(f"{c.get('kind', '')} {c.get('path', '')}".strip()
                                     for c in item.get("changes") or [] if isinstance(c, dict))[:400]
@@ -263,6 +268,7 @@ class Codex(CliAgent):
                 _step(turn.run, "note", "agent", "done", str(it.get("message") or ""))
         elif t == "turn.completed":
             turn.usage = ev.get("usage") or {}
+            turn.error = ""  # a lost connection it got over
         elif t in ("turn.failed", "error"):
             turn.error = str((ev.get("error") or {}).get("message") if isinstance(ev.get("error"), dict)
                              else ev.get("message") or ev.get("error") or "error")

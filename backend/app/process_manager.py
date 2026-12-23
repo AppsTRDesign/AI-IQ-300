@@ -322,7 +322,14 @@ class ProcessManager:
         self.procs[info.id] = info
         self._persist(info)
         if not background:  # dev servers run for hours: they must not take the slots of short commands
-            await self._sem.acquire()
+            try:
+                await self._sem.acquire()
+            except asyncio.CancelledError:  # stopped while it waited for its turn: it stayed "queued" in the list for ever
+                info.state = "cancelled"
+                self._persist(info)
+                self._emit(info, "exit", state=info.state, exit_code=None)
+                info.done.set()
+                raise
         kwargs: dict = {}
         if sys.platform == "win32":
             kwargs["creationflags"] = 0x00000200 | 0x08000000  # NEW_PROCESS_GROUP | CREATE_NO_WINDOW
@@ -829,6 +836,17 @@ def _end_pids(tree: dict[int, float]) -> list[str]:
     return [f"pid {p.pid}" for p in alive]
 
 
+def kill_tree(pid: int) -> None:
+    """A program and everything it started, on every system (its own kill() leaves the children running)."""
+    import psutil
+    below = _children(pid)
+    try:
+        below = {pid: psutil.Process(pid).create_time(), **below}  # itself first: it could start one of them again
+    except psutil.Error:
+        pass
+    _end_pids(below)
+
+
 def window_open(pid: int | None) -> bool:
     """Sorun 46: the process (or one it started) shows a window: it waits for the user, not for work (Windows)."""
     if sys.platform != "win32" or not pid:
@@ -915,12 +933,17 @@ def reap_strays(root, since: float, keep: set[int]) -> list[str]:
                     return rp == base or base in rp.parents
                 except (OSError, TypeError, ValueError):
                     return False
-            # a program inside the folder (downloaded and started by the task), or one working in the folder whose
-            # starter is gone (detached by Start-Process / `start`); a terminal the user opened there has a living
-            # parent and is left alone
-            if not (_in(i.get("exe")) or (_in(i.get("cwd")) and not psutil.pid_exists(proc.ppid()))):
+            # a program inside the folder (downloaded and started by the task) or working in it, whose starter is gone
+            # (detached by Start-Process / `start`). One with a living starter is somebody's: the user's dev server on
+            # the project's own .venv, started in a terminal while the task ran, was killed with it (finding 404).
+            starter = proc.parent()
+            adopted = sys.platform != "win32" and starter is not None and (  # there init takes over what lost its starter
+                starter.pid == 1 or starter.name() in ("systemd", "launchd", "init"))
+            if not (_in(i.get("exe")) and (starter is None or adopted) or _in(i.get("cwd")) and starter is None):
                 continue
+            tree = _children(i["pid"])
             proc.kill()
+            _end_pids(tree)
             stopped.append(f"{i.get('name')} ({i['pid']})")
         except Exception:  # noqa: BLE001 - gone, or not ours to stop (access denied)
             continue

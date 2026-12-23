@@ -127,6 +127,8 @@ class Agy(CliAgent):
                 return ""
             if ev["event"] == "step_update":
                 su = ev.get("step_update") or {}
+                if su.get("step_type") == "agent_response":
+                    self.muse(acc, su.get("text_delta"), "")
                 if su.get("state") != "DONE":
                     return ""
                 if su.get("step_type") == "agent_response" and (u := su.get("usage")):
@@ -241,8 +243,8 @@ class Agy(CliAgent):
             if not turn.streamed and turn.answer:
                 _emit(turn.run, "delta", text=turn.answer)
             turn.usage = dict(r.get("usage") or {})  # the session's running totals (see _turn_usage)
-            if str(r.get("status") or "SUCCESS") != "SUCCESS":
-                turn.error = turn.answer or str(r.get("status"))
+            ok = str(r.get("status") or "SUCCESS") == "SUCCESS"
+            turn.error = "" if ok else turn.answer or str(r.get("status"))
         elif e == "error" or "error" in ev:
             turn.error = str(ev.get("message") or ev.get("error") or "error")
 

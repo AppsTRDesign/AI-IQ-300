@@ -9,12 +9,14 @@ import {
 import { useStore, useT } from "../lib/store";
 import { FaviconStack, PhotoResults, SearchResults } from "./SearchCards";
 import { api } from "../lib/api";
+import { copyText } from "../lib/clipboard";
 import CodeBlock from "./CodeBlock";
 import { providerHint, stripActionEcho, toolErrorLine } from "../lib/errors";
 import Markdown from "./Markdown";
 import ThinkText from "./ThinkText";
 import ProcProgress from "./ProcProgress";
 import { maskSecrets } from "../lib/secrets";
+import { formatPercent } from "../lib/fileTypes";
 
 // "2026-11-23-03-47" in the user's own time (toISOString is UTC: a 03:47 export was named 00-47).
 const localStamp = (d = new Date()) => {
@@ -148,7 +150,7 @@ function CompressSummary({ detail, t }) {
     <div className="rounded-xl border border-line bg-panel/60 px-3 py-2 text-xs text-muted">
       <div className="font-mono text-fg/80">
         {c.before.toLocaleString()} → {c.after.toLocaleString()} {t("unit_tokens")}
-        {pct > 0 && <span className="ms-1.5 text-ok">(−%{pct})</span>}
+        {pct > 0 && <span className="ms-1.5 text-ok">(−{formatPercent(pct)})</span>}
       </div>
       {c.mode === "summary" && c.compressed != null && (
         <div className="mt-0.5 text-subtle">{t("compress_messages_folded", { n: c.compressed })}</div>
@@ -425,7 +427,7 @@ function TimingRow({ timing }) {
     [t("timing_model"), `${sec(timing.model_ms)} ${u}`, [timing.turns && t("timing_turns", { n: timing.turns }),
       timing.model_wait_ms && `${t("timing_wait")} ${sec(timing.model_wait_ms)} ${u}`].filter(Boolean).join(" · ")],
     timing.out_tokens > 0 && [t("timing_output"), num(timing.out_tokens), [t("unit_tokens"), timing.tps && `${fmtTps(timing.tps)} ${t("unit_tps")} ${t("speed_avg_short")}`].filter(Boolean).join(" · ")],
-    timing.budget?.cap > 0 && [t("timing_budget"), `${Math.min(100, Math.round(timing.budget.used / timing.budget.cap * 100))}%`,
+    timing.budget?.cap > 0 && [t("timing_budget"), formatPercent(Math.min(100, timing.budget.used / timing.budget.cap * 100)),
       `${num(timing.budget.used)} / ${num(timing.budget.cap)}`, timing.budget.used / timing.budget.cap],
   ].filter(Boolean);
   const split = SPLIT.map(([k, label, color]) => [t(label), timing[k] || 0, color]).filter(([, ms]) => ms > 0);
@@ -537,8 +539,8 @@ function TraceExport({ steps, timing, model }) {
   const md = () => stepsMarkdown(t, steps, timing, model);
   const copy = async (e) => {
     e.stopPropagation();
-    try { await navigator.clipboard.writeText(md()); useStore.getState().notify(t("steps_copied"), "ok"); }
-    catch (err) { useStore.getState().notify(err.message, "error"); }
+    const ok = await copyText(md());
+    useStore.getState().notify(t(ok ? "steps_copied" : "copy_failed"), ok ? "ok" : "warn");
   };
   const save = (e) => {
     e.stopPropagation();
@@ -663,7 +665,7 @@ function BudgetMeter({ budget }) {
   const pct = Math.round((budget.used / budget.cap) * 100);
   return (
     <span title={t("budget_live", { used: budget.used.toLocaleString(), cap: budget.cap.toLocaleString(), left: Math.max(0, budget.cap - budget.used).toLocaleString() })}
-      className={`rounded-md px-1.5 py-px font-mono text-[11.5px] tabular-nums ${pct >= 80 ? "bg-warn/15 text-warn" : "bg-hover text-subtle"}`}>{t("budget_short")} {pct}%</span>
+      className={`rounded-md px-1.5 py-px font-mono text-[11.5px] tabular-nums ${pct >= 80 ? "bg-warn/15 text-warn" : "bg-hover text-subtle"}`}>{t("budget_short")} {formatPercent(pct)}</span>
   );
 }
 

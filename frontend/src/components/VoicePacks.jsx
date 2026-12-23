@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AlertTriangle, Cpu, Download, Loader2, Play, Sparkles, Trash2 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
+import { formatPercent } from "../lib/fileTypes";
 import { SAMPLES, installVoice, previewVoice } from "../lib/voices";
 import { Button } from "./ui";
 import Select from "./Select";
@@ -70,7 +71,7 @@ export default function VoicePacks({ voices, hardware, moods, onSaveMoods, onCha
               <button onClick={() => onRemove(v.id, name)} className="rounded-lg p-1.5 text-subtle hover:bg-hover hover:text-danger" title={t("delete")}><Trash2 size={14} /></button>
             </>
           )}
-          {!ready && p !== undefined && <span className="flex items-center gap-1.5 text-[12px] text-accent"><Loader2 size={13} className="animate-spin" />{Math.round(p * 100)}%</span>}
+          {!ready && p !== undefined && <span className="flex items-center gap-1.5 text-[12px] text-accent"><Loader2 size={13} className="animate-spin" />{formatPercent(p * 100)}</span>}
           {!ready && p === undefined && v.fit?.state !== "no" && (
             <Button className="text-xs" onClick={() => install(pack, v)}><Download size={14} />{t("vpk_install")}</Button>
           )}

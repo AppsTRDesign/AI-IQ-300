@@ -22,7 +22,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from .config import DATA_DIR
+from .config import DATA_DIR, swap_in
 
 log = logging.getLogger("aiiq.memory")
 MEM_DIR = DATA_DIR / "memory"
@@ -171,14 +171,7 @@ def _write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")
-    for i in range(6):  # Windows: an editor or a virus scanner may hold the file for a moment
-        try:
-            tmp.replace(path)
-            return
-        except PermissionError:
-            if i == 5:
-                raise
-            time.sleep(0.05 * (i + 1))
+    swap_in(tmp, path)
 
 
 def _dump(note: dict) -> str:

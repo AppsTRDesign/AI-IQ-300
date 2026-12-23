@@ -25,6 +25,7 @@ from collections import Counter
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+from ..process_manager import kill_tree
 from . import syntax
 from .editing import _walk
 
@@ -191,7 +192,7 @@ class _Server:
         _servers.pop((self.kind, str(self.root)), None)
         if self.proc and self.proc.returncode is None:
             try:
-                self.proc.kill()
+                await asyncio.to_thread(kill_tree, self.proc.pid)
                 await asyncio.wait_for(self.proc.wait(), 5)
             except (ProcessLookupError, OSError, asyncio.TimeoutError):
                 pass
@@ -336,7 +337,7 @@ class _Batch:
         try:
             out, _ = await asyncio.wait_for(proc.communicate(), max(self.min_time, until - time.monotonic()))
         except asyncio.TimeoutError:
-            proc.kill()
+            await asyncio.to_thread(kill_tree, proc.pid)  # with what it started, or that runs on
             await proc.wait()
             return None
         self.checks += 1

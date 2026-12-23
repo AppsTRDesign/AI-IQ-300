@@ -4,6 +4,7 @@ import {
   Repeat, RotateCcw, RotateCw, Volume1, Volume2, VolumeX,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { formatPercent } from "../lib/fileTypes";
 import { useStore, useT } from "../lib/store";
 
 // A full video player: custom controls that hide while watching, seek bar with buffered range, hover time and
@@ -169,8 +170,8 @@ export default function VideoPlayer({ url, path, inline = false }) {
       else if (key === "ArrowRight") skip(5);
       else if (key === "j" || key === "J") skip(-10);
       else if (key === "l" || key === "L") skip(10);
-      else if (key === "ArrowUp") { setVolume(m.volume + 0.05); say(`${Math.round(Math.min(1, m.volume + 0.05) * 100)}%`); }
-      else if (key === "ArrowDown") { setVolume(m.volume - 0.05); say(`${Math.round(Math.max(0, m.volume - 0.05) * 100)}%`); }
+      else if (key === "ArrowUp") { setVolume(m.volume + 0.05); say(formatPercent(Math.min(1, m.volume + 0.05) * 100)); }
+      else if (key === "ArrowDown") { setVolume(m.volume - 0.05); say(formatPercent(Math.max(0, m.volume - 0.05) * 100)); }
       else if (key === "m" || key === "M") toggleMute();
       else if (key === "f" || key === "F") fullscreen();
       else if (key === "c" || key === "C") { if (subs.length) pickTrack(track === -1 ? 0 : -1); }

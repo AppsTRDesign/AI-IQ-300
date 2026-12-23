@@ -7,7 +7,7 @@ import { errorText } from "../../lib/errors";
 import { Button } from "../ui";
 import { CapBadges } from "../Caps";
 import RangeField from "../RangeField";
-import { Advanced, Card, Row, Segmented, ModelSelect } from "./parts";
+import { Advanced, Card, Col, Cols, Row, Segmented, ModelSelect } from "./parts";
 
 // Settings page: Models.
 const NO_CONF = {};
@@ -81,7 +81,8 @@ export default function Models() {
   const visionBad = trouble(s.vision_model), backupBad = trouble(backup);
   const blind = !visionBad && s.vision_model && st.modelCaps(s.vision_model)?.vision === false;
   return (
-    <div className="space-y-4">
+    <Cols>
+      <Col>
       <Card title={t("active_model")} desc={t("active_model_desc")}>
         <div className="space-y-3 px-4 py-4 @md:px-5">
           <ModelSelect value={active} onChange={(v) => st.selectModel(v)} />
@@ -102,8 +103,9 @@ export default function Models() {
             : !backup && <Hint>{next.length ? t("helper_auto_backup", { n: next.length }) : t("helper_none_backup")}</Hint>}
         </Row>
       </Card>
-      <ModelProfiles active={active} />
-    </div>
+      </Col>
+      <Col><ModelProfiles active={active} /></Col>
+    </Cols>
   );
 }
 

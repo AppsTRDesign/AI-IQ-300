@@ -86,3 +86,16 @@ Kaynak: kullanıcının kendi takım koşusu (23 Aralık 14:54, dört üye: 120B
   - Sebep: Resim küçük haliyle okunuyordu ve satırlar sütun sütun geliyordu; 856 yerine "8" yanıtı çıktı.
   - Çözüm: Küçük resim 2–3 kat büyütülür (`docread.enlarge`), aynı yükseklikteki yazılar tek satır olur (`_rows`).
   - Kanıt: Aynı görüntüde "İstek | 856" okundu, 0,1 sn.
+
+## G. v1.7.4'ten sonra
+
+- [x] Bulgu 378: KaTeX 0.16.47 güvenlik uyarısı veriyor (Dependabot 19, düşük).
+  - Sebep: Sayfada başka bir açık `Object.prototype`ı değiştirirse formüldeki tehlikeli bağlantı çizilebiliyor. Belge üreticisinin kendi KaTeX kopyası da aynı sürümdü, GitHub onu görmüyordu.
+  - Çözüm: İkisi de 0.19.1. `overrides`, `rehype-katex` ve `mermaid`e aynı sürümü verir. 0.18'de CSS sınıf adları değiştiği için HTML belgelerinin stil bağlantısı artık paketteki sürümü kendisi okur (`docs_gen._katex_version`).
+  - Kabul: Zayıflık denemesi yeni sürümde bağlantı üretmez; formüller sohbette ve belgelerde eskisi gibi görünür.
+  - Kanıt: Deneme eskide `javascript:` bağlantısı üretti, yeni iki kopyada üretmedi. `npm audit` 0 uyarı. PDF ve Word çıktısı eskisiyle aynı boyutta, HTML belgesi, sohbet, düşünme kutusu, mesaj kutusu ve Mermaid tarayıcıda doğru. Belge testleri 239 geçti.
+- [x] Bulgu 379: `$$` içindeki matris ve denklem takımları sohbette ham yazı olarak çıkıyor.
+  - Sebep: `mathText.js`, zaten `$$` içinde duran `\begin{…}` bloğunu ikinci kez `$$` ile sarıyordu. Çok satırlı `$$\begin{…}` da açılış satırı sanılıyordu.
+  - Çözüm: Dolarları olan formüle dokunulmaz; metni dolarla aynı satırda başlayan çok satırlı formül kendi satırlarına alınır.
+  - Kabul: Matris, `cases`, `aligned`; tek satır, çok satır, liste içi ve yarım kalmış yazımlar doğru çizilir; para tutarları yazı kalır.
+  - Kanıt: 20 yazım biçiminde eski kod 9 hatalı, yeni kod 0 hatalı. Tarayıcıda dört blok formül doğru.

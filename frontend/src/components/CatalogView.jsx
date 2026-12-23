@@ -16,7 +16,7 @@ function EditorModal({ kind, name, isNew, onClose, onSaved }) {
   const [newName, setNewName] = useState(isNew ? "" : name);
   const [err, setErr] = useState("");
   useEffect(() => {
-    api.get(`/api/catalog/${kind}/${isNew ? "new-item" : name}`).then((r) => setContent(isNew ? r.content.replace(/new-item/g, "my-item") : r.content));
+    api.get(`/api/catalog/${kind}/${isNew ? "new-item" : name}`).then((r) => setContent(isNew ? r.content.replace(/new-item/g, "my-item") : r.content)).catch((e) => setErr(e.message));
   }, []);
   const save = async () => {
     try {
@@ -34,7 +34,7 @@ function EditorModal({ kind, name, isNew, onClose, onSaved }) {
           onChange={(e) => setNewName(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ""))} />
       )}
       <div className="h-[55vh] overflow-hidden rounded-2xl border border-line">
-        {content == null ? <div className="grid h-full place-items-center"><Loader2 className="animate-spin text-subtle" /></div> : (
+        {content == null ? <div className="grid h-full place-items-center">{!err && <Loader2 className="animate-spin text-subtle" />}</div> : (
           <Editor language="markdown" value={content} onChange={(v) => setContent(v ?? "")} theme={dark ? "vs-dark" : "vs"}
             options={{ fontSize: 13, minimap: { enabled: false }, wordWrap: "on", automaticLayout: true, scrollBeyondLastLine: false, padding: { top: 10 } }} />
         )}

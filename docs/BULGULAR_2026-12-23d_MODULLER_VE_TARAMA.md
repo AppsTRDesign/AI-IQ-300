@@ -1,0 +1,349 @@
+# Bulgular 2026-12-23d: modüller, güncellemeler, ayarların genişliği, genel tarama
+
+Kaynak: kullanıcının üç ekran görüntüsü (Modüller, Ollama güncellemesi, Docker durumu) ve istediği genel tarama. Tarama dört alt ajanla ve Codex GPT-6.3 Astra görüşüyle yapıldı.
+
+İşaretler: `[x]` kanıtla kapandı, `[~]` kısmen doğrulandı, `[ ]` açık.
+
+## A. Modüller ve güncellemeler
+
+- [x] Bulgu 380: Ollama güncellemesi takılmış görünüyor.
+  - Sebep: Takılmıyor, 2,1 GB iniyor (10 dakikada 936 MB). `winget` ilerleme yazmıyor, ekranda yalnız dönen işaret var. İndirme ve kurulum tek bir 30 dakikalık sınıra bağlı: yavaş bağlantıda büyük paketler yarıda kesilir ve baştan başlar. İptal yok, sıradakiler bekler.
+  - Çözüm: Dosyayı uygulama indirir (yüzde, MB, hız, kalan süre, iptal, kaldığı yerden devam; sınır yalnız sessizliğe). SHA256 doğrulanır, kurulumu yine `winget` yapar. Windows izin penceresi beklenirken ekran bunu söyler.
+  - Kabul: İlerleme görünür, iptal çalışır, yarım kalan indirme devam eder, sıradaki iş başlar.
+  - Kanıt: Gerçek pakette indirme 15,7 MB'ta iptal edildi, kaldığı yerden bitti, özet doğrulandı; yanlış özet reddedildi. İlerleme, sıra ve iptal ekranı sahte sunucu yanıtıyla görüldü. Yeni akışla baştan sona gerçek kurulum yapılmadı.
+- [x] Bulgu 381: Modüller sayfasındaki anahtarlar programı açıp kapatıyor sanılıyor; Docker açıkken kapalı görünüyor.
+  - Sebep: Anahtar yalnız "kendiliğinden güncelle" ayarı. Programın çalışıp çalışmadığı hiç gösterilmiyor. Güncelleme günde bir yapıldığı için anahtarı açmanın görünür bir sonucu da yok.
+  - Çözüm: Her satırda gerçek durum (çalışıyor / kapalı / kurulu). Çalışan türden programlarda gerçek aç / kapat. Otomatik güncelleme ayrı ve adıyla yazan bir seçim; açılınca bekleyen güncelleme hemen başlar.
+  - Kabul: Docker, Ollama ve SearXNG'nin durumu gerçeği gösterir; aç / kapat işler.
+  - Kanıt: Docker (1 konteyner), Ollama ve SearXNG'nin durumu doğru okundu. LM Studio anahtardan gerçekten açıldı (11 sn) ve kapandı (4 sn). 24 Aralık: Docker gerçek düğmeyle kapandı (17 sn) ve açıldı (17 sn), SearXNG kendiliğinden geri geldi; 4.102 → 4.103 güncellemesi indirmeden kuruluma kadar gerçekten çalıştı.
+- [x] Bulgu 382: Uygulama açılır açılmaz Ollama açılıyor.
+  - Sebep: `localservers.watch`, sağlayıcısı açık olan yerel sunucuyu başlangıçta çalıştırıyor. "Programlar gerektiğinde açılsın" ayarı (varsayılan açık) MCP ve SearXNG için geçerliydi, yerel sunuculara uygulanmıyordu. Windows'ta sunucu yerine Ollama'nın pencereli uygulaması açılıyordu.
+  - Çözüm: Ayar yerel sunucuları da kapsar: Ollama ve LM Studio, modeli istendiğinde açılır. Kapalı Ollama'nın modelleri diskteki kayıttan listelenir. Sunucu penceresiz başlar.
+  - Kabul: Uygulama açıldığında Ollama başlamaz, modeller listede durur, ilk istekte açılır.
+  - Kanıt: Ayrı kapıda gerçek Ollama: açılıştan 12 sn sonra kapalı, 4 model listede, ilk istekte 3,7 sn'de açıldı, kapatılınca durdu. Kullanıcının Ollama'sı aynı süreçle sürdü.
+
+## B. Ayarların görünümü
+
+- [x] Bulgu 383: Geniş ekranda ayarlar ortada küçük kalıyor.
+  - Sebep: İçerik 1024 pikselde sınırlı ve ortalanmış; 1920 piksellik pencerede sağda ve solda boşluk kalıyor.
+  - Çözüm: Sayfa 1720 piksele kadar genişler; 1240 pikselden sonra kartlar iki sütun, kontroller satırın sağında; yazılar bir kademe büyük.
+  - Kabul: 1920, 1366 ve 390 pikselde taşma ve boş kalan yarım sayfa yok.
+  - Kanıt: 15 sayfa 1920, 1366 ve 390 pikselde, 4 sayfa Arapça: taşma ve sayfa hatası yok.
+
+## C. Genel tarama
+
+### Arka uç arayüzü
+
+- [x] Bulgu 384: GitHub projesini kaldırmak "tamam" diyor, proje listede kalıyor.
+  - Sebep: `main.py`: `remove_project()` `await` olmadan çağrılıyor. Dosyalar silinirse proje boş klasöre bakıyor.
+  - Çözüm: `await` eklenir.
+  - Kanıt: Proje listeden, klasör diskten gitti. (Eski metin "boş klasör" diyordu; klasör de duruyordu.)
+- [x] Bulgu 385: UTF-8 olmayan dosya editörde açılıp kaydedilince Türkçe harfler kalıcı bozuluyor.
+  - Sebep: `main.py`: okuma `errors="replace"`, yazma UTF-8; CRLF de LF oluyor.
+  - Çözüm: Okurken kodlama ve satır sonu bulunur, aynısıyla yazılır; çözülemeyen dosya salt okunur açılır.
+  - Kanıt: UTF-8, BOM, UTF-16, Windows-1254, CRLF: 8 tür dosya bayt bayt aynı döndü.
+- [x] Bulgu 386: Okunamayan `settings.json` sonraki kayıtta bütün ayarları siliyor.
+  - Sebep: `config.py`, `workflows/store.py`, `environment.py`, `remote.py`: okuma hatası "dosya yok" sayılıyor.
+  - Çözüm: Yalnız eksik dosya boş sayılır; bozuk dosyanın yedeği alınır, okunamıyorsa kayıt reddedilir.
+  - Kanıt: BOM'lu ve bozuk dosyada kayıtlar korundu; okunamayan dosyanın kopyası kalıyor.
+- [x] Bulgu 387: Bir veritabanı yazımı başarısız olunca o iş parçacığı yeniden başlatmaya kadar kaydedemiyor.
+  - Sebep: `db.py`: hatada `rollback` yok.
+  - Çözüm: Hatada geri alınır.
+  - Kanıt: Hatadan sonraki 3 yazma da başarılı (önce 3'ü de hatalıydı).
+- [x] Bulgu 388: Aynı adlı ikinci ek birincinin yerine geçiyor.
+  - Sebep: `main.py`: iki yapıştırılmış görsel de `image.png` adıyla kaydediliyor.
+  - Çözüm: İkinciye boş bir ad verilir.
+  - Kanıt: Aynı adlı üç resim: `image.png`, `image-2.png`, `image-3.png`.
+- [x] Bulgu 389: İş akışında Durdur, çalışan adımın bitmesini bekliyor.
+  - Sebep: `workflows/engine.py`: durdurma yalnız adım bitince bakılıyor.
+  - Çözüm: Adım ve bekleme, durdurma sinyaliyle yarışır.
+  - Kanıt: Durdur 7 sn yerine en çok 2 sn'de etkili.
+- [x] Bulgu 390: Başlayamayan proje indirme sonsuza dek "çalışıyor" kalıyor.
+  - Sebep: `connections.py`: yalnız zaman aşımı yakalanıyor.
+  - Çözüm: Her hata duruma yazılır.
+  - Kanıt: Durum sebebiyle "hata" oldu.
+- [x] Bulgu 391: Aynı anda iki gönderim bir sohbette iki görev başlatıyor.
+  - Sebep: `main.py`: denetim ile başlatma arasında bekleme var.
+  - Çözüm: Başlatmadan hemen önce yeniden denetlenir.
+  - Kanıt: Aynı anda 3 mesaj: 1 görev, 2 yönlendirme.
+- [x] Bulgu 392: Modül yöneticisi sessiz başlarsa Modüller sayfası takılıyor.
+  - Sebep: `main.py`: kilit tutulurken `readline()` sınırsız bekliyor.
+  - Çözüm: Okuma sınırlı ve kilidin dışında yapılır.
+  - Kanıt: Yanıtsız yöneticide sayfa 9,1 sn yerine 0,0 sn'de geldi.
+- [x] Bulgu 393: Dosya başka yerde açıkken ayar kaydı Windows'ta başarısız oluyor.
+  - Sebep: `os.replace` yeniden denenmiyor.
+  - Çözüm: Kısa aralıklarla yeniden deneyen ortak yardımcı.
+  - Kanıt: İki okuyucu varken 200 kaydın 200'ü başarılı.
+- [x] Bulgu 394: Yalnız harf büyüklüğü değişen yeniden adlandırma reddediliyor.
+  - Sebep: `main.py`: Windows iki adı aynı dosya sayıyor.
+  - Çözüm: Aynı dosyaysa izin verilir.
+  - Kanıt: `readme.md` → `README.md` oldu; başka dosyanın üstüne yazma yine engelli.
+- [x] Bulgu 395: Çalışırken silinen iş akışının dosyaları diskte kalıyor.
+  - Sebep: `workflows`: çalışma bitince kayıt yeniden yazılıyor.
+  - Çözüm: Akış yoksa kaydedilmez, klasörü silinir.
+  - Kanıt: Silinen otomasyonun kaydı geri gelmedi.
+- [x] Bulgu 396: Sayı olmayan adım süresi boş bir 500 hatası veriyor.
+  - Sebep: `workflows/store.py`: denetimsiz dönüştürme.
+  - Çözüm: Adımın adını söyleyen 400 yanıtı.
+  - Kanıt: 500 yerine 200; sayı olmayan değer varsayılana döner.
+- [x] Bulgu 397: Bilinmeyen `/api/...` adresi web sayfasını 200 ile döndürüyor.
+  - Sebep: `main.py`: her yolu yakalayan sayfa yönlendirmesi.
+  - Çözüm: JSON 404 döner.
+  - Kanıt: Olmayan API adresi 404 JSON.
+- [x] Bulgu 398: Editör, dosyayı geldiği sohbete değil o an açık olana kaydediyor.
+  - Sebep: `store.js`: `tab.base` yalnız MCP sekmelerinde kullanılıyor.
+  - Çözüm: Her sekme kendi klasörüne kaydeder.
+  - Kanıt: A sohbetinin dosyası B açıkken kaydedildi; A değişti, B aynı kaldı.
+
+### Motor, modeller ve araçlar
+
+- [x] Bulgu 399: CLI modelinin turu kapanırken Durdur'a basınca sohbet sonsuza dek "çalışıyor" kalıyor.
+  - Sebep: `external_main.py`: iptal kapanış kısmına denk gelince yanıt saklanmıyor, çalışma kaydı silinmiyor.
+  - Çözüm: Kapanış her durumda tamamlanır.
+  - Kanıt: Kapanışta durdurulan görev kaydedildi ve kapandı.
+- [x] Bulgu 400: Yarıda kesilen Codex turu başarılı sayılıyor; kota beklemesi başlamıyor.
+  - Sebep: `external_main.py`: hata yalnız yanıt boşsa sayılıyor.
+  - Çözüm: Hata ya da sıfırdan farklı çıkış kodu turu hatalı yapar, metin korunur.
+  - Kanıt: Yarıda kesilen tur "hata" oldu, devam planlandı.
+- [x] Bulgu 401: CLI ana modelinde görevin arka plan programları hiç durdurulmuyor.
+  - Sebep: `external_main.py`: `stop_owner` çağrısı yok.
+  - Çözüm: Kapanışta çağrılır.
+  - Kanıt: Görevin programı bitişte durdu.
+- [x] Bulgu 402: CLI ana model çalışırken biten arka plan işinin haberi kayboluyor.
+  - Sebep: `external_main.py`: iş notları okunmuyor.
+  - Çözüm: Tur sonunda okunur.
+  - Kanıt: Bekleyen iş notu iletildi.
+- [x] Bulgu 403: Yedek model, ilk modelin yarım bıraktığı dosyanın içine yazıyor.
+  - Sebep: `router.py`: akışın ortasındaki hata da yedeğe geçiriyor.
+  - Çözüm: Yalnız hiçbir çıktı gelmemişse yedeğe geçilir.
+  - Kanıt: Yarım dosyaya ikinci modelin metni girmedi.
+- [x] Bulgu 404: Görev bitince kullanıcının proje klasöründe kendi açtığı program kapatılıyor.
+  - Sebep: `process_manager.py`: sahipsiz olma şartı yalnız bir durumda aranıyor.
+  - Çözüm: Şart her durumda aranır.
+  - Kanıt: Kullanıcının programı açık kaldı.
+- [x] Bulgu 405: Ekip üyesi aynı yanıtta dosyayı kendi yazımından önce okuyor.
+  - Sebep: `team.py`: bütün okumalar öne alınıyor.
+  - Çözüm: Yalnız art arda gelen okumalar birlikte çalışır.
+  - Kanıt: Okuma yeni içeriği gördü.
+- [x] Bulgu 406: Sağlayıcı hataları tek sözcükle yanlış sınıflanıyor.
+  - Sebep: `providers.py`: "load balancer" kota, "too many tokens" bağlam sayılıyor.
+  - Çözüm: Durum kodu öne alınır, kalıplar daraltılır.
+  - Kanıt: 429, 503 ve "search_terms" örnekleri doğru sınıflandı.
+- [x] Bulgu 407: CLI turu, çıktıyı açık tutan alt program bitene kadar bekliyor.
+  - Sebep: `external_main.py`: programın çıkışına bakılmıyor.
+  - Çözüm: Program bitince kısa süre sonra devam edilir.
+  - Kanıt: 25,2 sn yerine 7,2 sn.
+- [x] Bulgu 408: Durdur, video kodlayıcıyı durdurmuyor.
+  - Sebep: `video_edit.py`: iptalde `ffmpeg` kapatılmıyor.
+  - Çözüm: Her çıkışta kapatılır.
+  - Kanıt: Durdurunca kalan kodlayıcı 2'den 0'a indi.
+- [x] Bulgu 409: Bir ekip üyesindeki beklenmeyen hata ekibi bitiriyor, ötekiler görünmeden sürüyor.
+  - Sebep: `team.py`: yalnız sağlayıcı hatası yakalanıyor.
+  - Çözüm: Hata o üyenin kartına yazılır, ötekiler sürer.
+  - Kanıt: Hatalı parça "hata", öteki "bitti".
+- [x] Bulgu 410: Uzun istemde hemen kapanan CLI, sebep yerine boru hatası gösteriyor.
+  - Sebep: `external_main.py`: hata çıktısı istem yazıldıktan sonra okunuyor.
+  - Çözüm: Okuma önce başlar.
+  - Kanıt: 400 KB istemde gerçek sebep göründü (3/3).
+- [x] Bulgu 411: Zaman aşımına uğrayan CLI denetimleri program bırakıyor.
+  - Sebep: `external_agents.py`: süreç ağacı kapatılmıyor.
+  - Çözüm: Kapatılır.
+  - Kanıt: Kalan süreç 2'den 0'a indi.
+- [x] Bulgu 412: Başarısız ekip parçası sebebini söylemiyor.
+  - Sebep: `team.py`: sağlayıcının hatası rapora yazılmıyor.
+  - Çözüm: Yazılır.
+  - Kanıt: Sebep rapora geçti.
+
+### Ayarlar ve düzenleyici
+
+- [x] Bulgu 413: Kapatılmış ama çalışan yerel program "Kapalı" yazıyor.
+  - Sebep: Satır yalnız anahtara bakıyor; Ollama Windows'un kendi başlangıcından da açılıyor.
+  - Çözüm: Durum gerçeğe bakar: "Açık, burada kullanılmıyor".
+  - Kanıt: `/api/local/status` çalışma durumunu veriyor; satır gösteriyor.
+- [x] Bulgu 414: "Açınca program başlar" yazısı yeni davranışa uymuyor, kapalı duran Ollama "Hazır" görünüyor.
+  - Sebep: Bulgu 382'nin düzeltmesi yazılara yansımamıştı.
+  - Çözüm: Tek durum: "Gerektiğinde açılır"; açıklama 8 dilde yenilendi.
+  - Kanıt: 8 dilde yeni metin, tek durum.
+- [x] Bulgu 415: Kapatılan ses paketi kurulu değilmiş gibi görünüyor.
+  - Sebep: Kurulu listesi, kapalı motorları süzülmüş listeden okuyor.
+  - Çözüm: Yerel sesler ve yedek sekmeleri tam listeyi alır.
+  - Kanıt: Sekmeler tam listeyi alıyor (kod).
+- [x] Bulgu 416: Silinemeyen ses sessizce kalıyor.
+  - Sebep: Hata yakalanmıyor.
+  - Çözüm: Sebebiyle söylenir.
+  - Kanıt: Kod; başarısız her yazma isteğinin bildirildiği tarayıcıda görüldü.
+- [x] Bulgu 417: Ollama açılırken, kapanırken ve açılamayınca sayfa sebep göstermiyor.
+  - Sebep: Ollama yanıtlarında güç durumu yok (LM Studio'da var).
+  - Çözüm: Aynı alanlar Ollama'da da gelir, panel gösterir.
+  - Kanıt: Dört yanıt da güç durumunu taşıyor.
+- [x] Bulgu 418: SearXNG kapalıyken yeşil nokta; durum sayfa açıkken yenilenmiyor.
+  - Sebep: Nokta yalnız anahtara bakıyor.
+  - Çözüm: Gerçek durum okunur, 8 saniyede bir yenilenir; kapalıyken Başlat düğmesi çalışmaz.
+  - Kanıt: Kapalıyken gri nokta ve "Gerektiğinde açılır": tarayıcıda görüldü.
+- [x] Bulgu 419: Tarayıcı motorunda iki seçenek aynı işi yapıyor.
+  - Sebep: "Otomatik" ile "Playwright MCP" aynı kodu çalıştırıyor.
+  - Çözüm: İki seçenek: Otomatik, Yerleşik.
+  - Kanıt: Ekranda iki seçenek.
+- [x] Bulgu 420: Playwright MCP gezerken etkisi olmayan tarayıcı ayarları etkin görünüyor.
+  - Sebep: Yalnız pencere ayarı için not vardı.
+  - Çözüm: Yerleşik tarayıcıya ait ayarlar soluk, üstünde sebebi yazar.
+  - Kanıt: Ayarlar soluk, not üstte: tarayıcıda görüldü.
+- [x] Bulgu 421: "Yeniden başlatınca geçerli olacak" uyarısı uygulama yeniden açılınca kayboluyor.
+  - Sebep: Liste yalnız bellekte.
+  - Çözüm: Değişiklik zamanı diske yazılır, çalışan Ollama'nın başlama zamanıyla karşılaştırılır.
+  - Kanıt: Değişiklik kaydedildi, süreç kapanınca liste boşaldı.
+- [x] Bulgu 422: Üst bant "Tüm değişiklikler kaydedildi" derken kaydedilmemiş alan olabiliyor.
+  - Sebep: Uzaktan erişim, yerel programlar, model havuzu ve internet adresi kendi yollarından kaydediyor; bekleyen formlar sayılmıyor.
+  - Çözüm: Hepsi aynı kaydetme yolunu kullanır; bekleyen form varsa "Kaydedilmemiş alan var" yazar.
+  - Kanıt: Hepsi `persist` üzerinden; bekleyen anahtar alanında uyarı çıktı, silinince kalktı.
+- [x] Bulgu 423: Model havuzu ve arka plan kartı hata olunca yok oluyor.
+  - Sebep: Hata boş sonuç gibi işleniyor.
+  - Çözüm: Kart kalır, durum yazar, "Yeniden dene" düğmesi çıkar.
+  - Kanıt: Kart kalıyor, yeniden deneme düğmesi var: iki kart da kesilen istekle denendi.
+- [x] Bulgu 424: Kapanmayan tarayıcı için "girişler silinemedi" yazıyor.
+  - Sebep: İki işlem aynı hata metnini kullanıyor.
+  - Çözüm: Her işlemin kendi metni.
+  - Kanıt: "Ajanın tarayıcısı: işlem yapılamadı" bildirimi görüldü.
+- [x] Bulgu 425: Ajan zaman sınırı yalnız "Çoklu model" modunda görünüyor.
+  - Sebep: Kart mod bölümünün içindeydi.
+  - Çözüm: Kodlama ajanları kartına taşındı.
+  - Kanıt: Zaman sınırı ajan kartında.
+- [x] Bulgu 426: Bazı anahtarların ekran okuyucu için adı yok.
+  - Sebep: `label` verilmemiş.
+  - Çözüm: Anahtar adını satırından alır.
+  - Kanıt: 7 ayar sayfasında adsız anahtar kalmadı.
+- [x] Bulgu 427: "Varsayılanlara dön" neyi sıfırlayacağını söylemiyor.
+  - Sebep: Metin genel.
+  - Çözüm: "Bu bölümü varsayılana döndür".
+  - Kanıt: 8 dilde yenilendi.
+- [x] Bulgu 428: Düzenleyicide kaydedilemeyen dosya kaydedilmiş sanılabiliyor; kaydedilmemiş sekme sormadan kapanıyor.
+  - Sebep: `saveBuffer` hatayı yakalamıyor, `closeBuffer` değişikliğe bakmıyor.
+  - Çözüm: Hata sebebiyle söylenir; kapatırken sorulur; metin olarak okunamayan dosya salt okunur açılır.
+  - Kanıt: Tarayıcıda: hatada kayıt işareti kalıyor, kapatırken soruyor, salt okunur dosya kaydedilmiyor.
+- [x] Bulgu 429: Uzun MCP listeleri telefonda sayfayı uzatıyor, servis adları kesiliyor.
+  - Sebep: Bütün kategoriler tam açık.
+  - Çözüm: İlk 4 servis görünür, "Hepsini göster" ile açılır; ad iki satıra iner.
+  - Kanıt: 390 pikselde görüldü.
+
+### Ön yüzün kalanı
+
+- [x] Bulgu 430: Dosya önizlemesinden "Düzenleyicide aç" büyük dosyayı kesiyor.
+  - Sebep: Kısaltılmış önizleme metni dosyanın tamamı sayılıyor: 140.889 karakter kaydedilince 60.003'e indi.
+  - Çözüm: Dosya her zaman diskten okunur.
+  - Kanıt: Kod; `openFile` 180.000 karakterlik dosyada denendi.
+- [x] Bulgu 431: Yanıttaki tek bir bağlantı bütün uygulamayı beyaz sayfaya düşürüyor.
+  - Sebep: `50%indirim.pdf` gibi adlarda çözme hata veriyor, hatayı tutan bir sınır yok.
+  - Çözüm: Güvenli çözme; mesaj, sayfa ve pencere başına hata sınırı.
+  - Kanıt: Bağlantı çizildi. Bozuk mesaj yerinde "gösterilemedi" dedi, yanındaki mesaj göründü.
+- [x] Bulgu 432: Kabul edilmeyen mesaj kayboluyor.
+  - Sebep: Sunucu reddedince ya da sohbet oluşturulamayınca kutu boş kalıyor.
+  - Çözüm: Metin ve ekler kutuya döner.
+  - Kanıt: 409 ve bağlantı hatasında metin kutuda.
+- [x] Bulgu 433: Onay kartı, yanıt ulaşmasa da kayboluyor.
+  - Sebep: Hata yutuluyor.
+  - Çözüm: Kart yalnız yanıt ulaşınca kalkar.
+  - Kanıt: Kopan istekte kart kaldı, 404'te kalktı.
+- [x] Bulgu 434: Başlangıçta tek istek başarısız olursa uygulama boş kalıyor.
+  - Sebep: Yeniden denenmiyor.
+  - Çözüm: 2 saniyede bir yeniden denenir.
+  - Kanıt: İlk istek kesildi, ayarlar kendiliğinden geldi.
+- [x] Bulgu 435: Dosya yüklenirken gönderilen mesaj dosyasız gidiyor.
+  - Sebep: Yükleme görünmüyor ve beklenmiyor.
+  - Çözüm: Yüklenen dosya görünür, mesaj onu bekler.
+  - Kanıt: 2,5 sn'lik yüklemede mesaj `rapor.txt` ile gitti.
+- [x] Bulgu 436: Arapçada formül ve kod bloğu ters yönde.
+  - Sebep: Bu alanlar soldan sağa kuralının dışında.
+  - Çözüm: Kurala eklendi.
+  - Kanıt: Arapça sayfada formül ve kod soldan sağa ölçüldü.
+- [x] Bulgu 437: Dosya ve klasör birlikte bırakılınca iki sohbet açılıyor.
+  - Sebep: İki istek aynı anda sohbet oluşturuyor.
+  - Çözüm: Tek istek paylaşılır.
+  - Kanıt: Üç eşzamanlı istek, bir sohbet.
+- [x] Bulgu 438: A sohbetindeki alıntı B sohbetinde gidiyor.
+  - Sebep: Alıntılar sohbete bağlı değil.
+  - Çözüm: Her sohbetin alıntısı kendinde kalır.
+  - Kanıt: B'de 0, A'ya dönünce 1.
+- [x] Bulgu 439: Birçok işlem başarısız olunca sessiz.
+  - Sebep: Hata yakalanmıyor.
+  - Çözüm: Başarısız her yazma isteği söylenir; Durdur, görev numarası gelmeden basılırsa hatırlanır.
+  - Kanıt: Kesilen ad değiştirmede bildirim çıktı.
+- [x] Bulgu 440: Dokunmatik ekranda bazı düğmeler hiç çıkmıyor, sohbetlere klavyeyle ulaşılmıyor.
+  - Sebep: Yalnız fare üzerindeyken görünüyor.
+  - Çözüm: Dokunmatikte görünür, satırlar Tab ile seçilir.
+  - Kanıt: Dokunmatik telefonda gizli düğme 0; Tab ile sohbet açıldı.
+- [x] Bulgu 441: Yerel ağdan açılan telefonda Kopyala çalışmıyor.
+  - Sebep: Tarayıcı http sayfada panoyu kapatıyor.
+  - Çözüm: Tek yardımcı, eski yöntemle yedekli.
+  - Kanıt: Pano işlevi olmayan sayfada kopyalandı.
+- [x] Bulgu 442: Geç ya da başarısız yanıtlar yanlış şeyi gösteriyor.
+  - Sebep: Arama sırası, silme geri alma, sohbet ve otomasyon yükleme.
+  - Çözüm: Eski yanıt atılır, hata durumu ve "Yeniden dene" gösterilir.
+  - Kanıt: Geciktirilen arama yanıtı atıldı; kesilen istekte hata ve yeniden deneme çıktı.
+- [x] Bulgu 443: Çevrilmemiş metinler, pencere dışına kaçan odak, soluk yazı ve yüzde işareti.
+  - Sebep: Tek tek atlanmış yerler.
+  - Çözüm: Hepsi düzeltilir; yüzde dilin kuralına göre yazılır.
+  - Kanıt: 8 dilde 4.868 anahtar eşit; karşıtlık açıkta 4,51, koyuda 4,92; Türkçede %42.
+- [x] Bulgu 444: Windows iznine "Hayır" denince güncelleme "başarısız" görünüyor.
+  - Sebep: Her kurucu bunu kendi koduyla bildiriyor (Docker: -5).
+  - Çözüm: İzin penceresi kapanınca duran kurulum "izin verilmedi" sayılır.
+  - Kanıt: Üç durum denendi: red, sonradan hata, penceresiz.
+- [x] Bulgu 445: Canlı kart sohbette görünmüyor.
+  - Sebep: Kart Claude'a "beni yan panelde aç" diyordu ve sohbetten çıkıyordu. ChatGPT'nin "Work" sohbetleri araç kartını hiç çizmiyor (araç adını ve kart adresini atıyor). VS Code'un bağlantı dosyası boş. Codex, araç listesini yitirince kartı bulamıyordu.
+  - Çözüm: Kart sohbetin içinde açılır, yana alma düğmeyle. Kart adresi her yanıtta da gider; ChatGPT'nin okuduğu alanlar eklendi.
+  - Kanıt: Üç program kimliğiyle liste, sayfa ve yanıt okundu; kart sohbet benzeri sayfada çizildi. 24 Aralık: gerçek Codex penceresinde gözle görüldü; gerçek Claude'da çizilen kartın durumunu kendisi istediği kayıttan görüldü. VS Code'da bakılmadı.
+- [x] Bulgu 446: "Küçük pencerede izle" programların içindeki tarayıcılarda çalışmıyor.
+  - Sebep: Bu tarayıcılarda hep üstte duran pencere yok ya da var görünüp açılmıyor; ChatGPT'ninki kendini Chrome diye tanıtıyor.
+  - Çözüm: Sıra: hep üstte duran pencere (gerçekten çizildiyse) → ayrı pencere → bu bilgisayarda uygulamanın açtığı pencere → açıklama ve adresi kopyala. Sohbetteki kartta da düğme var.
+  - Kanıt: Dört yol da denendi; uygulamanın penceresi 430×660 açıldı. Başka siteden gelen istek 404.
+- [x] Bulgu 447: Karttan modellerin düşüncesi izlenmiyor.
+  - Sebep: Düşünceler karta hiç yazılmıyordu; Claude Code düşünce özetini istenmedikçe boş gönderiyor.
+  - Çözüm: Çalışan her modelin düşüncesinin sonu altında akar, basınca açılır; Claude Code ve Codex'ten özet istenir. Anahtarlar gizlenir, hiçbiri kaydedilmez.
+  - Kanıt: Vekil modelde 3 saniyede metin ilerledi; Codex, Claude Code ve Antigravity'de ara metinler geldi.
+- [x] Bulgu 448: İşini bitiren kod ajanı kartta kırmızı.
+  - Sebep: Ajanın satırı "bitti" diye işaretlenmiyordu, kart bunu hata sayıyordu.
+  - Çözüm: Çağrı başarılıysa satır da başarılı.
+  - Kanıt: Önce Codex, Claude Code ve Antigravity kırmızı; sonra Codex ve Claude Code yeşil.
+- [x] Bulgu 449: Görsel araçlarda "vision_helper yok" hatası, ekran görüntüsü alınamıyor.
+  - Sebep: Kod güncellenirken açık kalan uygulama eski parçayı bellekte tutuyordu; işlev dosyada var.
+  - Çözüm: Uygulama yeniden başlatılır; kod değişikliği gerekmedi.
+  - Kanıt: Taze sunucuda web, tarayıcı ve sayfa denetimi görüntüleri MCP yanıtıyla geldi; 216 dosyada eksik işlev yok.
+- [x] Bulgu 450: Aynı anda okunan iki PDF uygulamayı kapatabiliyor.
+  - Sebep: PDF kütüphanesi aynı anda iki işi kaldırmıyor (0xC0000374).
+  - Çözüm: PDF'ler uygulama genelinde sırayla açılır.
+  - Kanıt: Önce çökme ya da turda 8 denemeden 2 hata; sonra 24/24 inceleme ve 24/24 okuma sorunsuz.
+- [x] Bulgu 451: Tarayıcı özeti tek karakteri göstermiyor (sepet sayacı "0").
+  - Sebep: İki karakterden kısa metin atlanıyordu.
+  - Çözüm: Harf ve rakam tek başına da yazılır.
+  - Kanıt: Özet tıklamadan önce "0", sonra "1" gösterdi.
+- [x] Bulgu 452: Yeni Excel dosyasındaki formüller boş okunuyor.
+  - Sebep: Hesaplanmamış dosyada sonuç yok.
+  - Çözüm: Sayfada hiç sonuç yoksa formülün kendisi gösterilir.
+  - Kanıt: "Total" satırında =SUM(B1:B2) okundu.
+- [x] Bulgu 453: Web araştırmasında Vikipedi metnine şablon kalıntısı karışıyor.
+  - Sebep: Özelliğin içindeki ">" etiketin sonu sanılıyordu.
+  - Çözüm: Tırnak içindeki ">" etiketi bitirmez.
+  - Kanıt: FastAPI sayfasında 7 kalıntı 0 oldu; Python belgesinin metni aynı kaldı.
+- [x] Bulgu 454: MCP yanıtlarında yanlış ya da eksik bilgi.
+  - Sebep: Sayfa denetimi görüntüyü göndermiyor, notlar listelenmiyor, başarısız video kesimi plan dosyasını teslim ediyor, yanlış yön sessizce aşağı kaydırıyor, arama taranan dosyayı eşleşen gibi yazıyor.
+  - Çözüm: Hepsi düzeltildi.
+  - Kanıt: Sayfa denetimi görüntüyle, recall not listesiyle döndü; başarısız video dosya vermedi. 66 araç yerel ve internet yolundan çağrıldı; google ve external_agent orada yalnız hata yolunda.
+- [x] Bulgu 455: İngilizce arayüzde telefon tarayıcısı "Türkçeden çevir" diye soruyor.
+  - Sebep: Sayfa başlangıçta herkese Türkçe diye tanıtılıyor, başlığı ve açıklaması da Türkçeydi.
+  - Çözüm: Dil ilk çizimden önce ayarlanır; başlık "AI IQ 300", açıklama İngilizce.
+  - Kanıt: Android 16 telefonda dil "en", başlık "AI IQ 300" okundu.
+- [x] Bulgu 456: Çoklu model kapalıyken kutunun altından ince bir çizgi taşıyor.
+  - Sebep: İçi boş kutuda da başlığın alt çizgisi çiziliyordu.
+  - Çözüm: Kutu boşsa çizgi çizilmez.
+  - Kanıt: Boş kutuda çizgi 0, dolu kutularda 1 piksel.
+- [x] Bulgu 457: Windows iznine "Hayır" denince indirilen güncelleme siliniyor, sonraki denemede baştan iniyor.
+  - Sebep: winget, başarısız kurulumdan sonra kurucuyu siliyor (Docker: 620 MB).
+  - Çözüm: Dosya ikinci bir adla tutulur (yer kaplamaz), güncelleme başarılı olunca kaldırılır.
+  - Kanıt: Yerel sunucuyla denendi: silmeden sonra yeniden inen veri 0 bayt, dosya sağlam.
+- [x] Bulgu 458: Masaüstü olmayan Linux'ta tarayıcı açılmıyor, uygulama yanlış neden söylüyor; küçük pencere isteği çöküyor.
+  - Sebep: Chromium'un sistem kitaplıkları (NSS, ALSA) kurulumda denetlenmiyordu; "lock" geçen her hata "profil kullanımda" sayılıyordu; xdg-open yoksa hata yakalanmıyordu.
+  - Çözüm: Kurulum eksik kitaplığı bulur ve kurar, izin yoksa komutu yazar. Araçlar eksik kitaplığı ve komutu söyler. Pencere açılamazsa kart adresi gösterir.
+  - Kanıt: Ubuntu 24.04'te 206 paket uyumlu kuruldu; kitaplık yokken doğru ileti, varken ekran görüntüsü, tarayıcı, PDF, kart ve 14 ayar sayfası çalıştı. sudo ile kitaplık kurma adımı çalıştırılmadı.
+- [x] Bulgu 459: Docker'ı uygulama başlattıysa, uygulamanın süreç ağacı kapatılınca Docker da kapanıyor.
+  - Sebep: Docker Desktop uygulamanın alt süreci olarak açılıyordu.
+  - Çözüm: Docker, uygulamadan bağımsız başlatılır.
+  - Kanıt: Yeni yolla 4 saniyede hazır oldu, başlatan programın alt süreci kalmadı, SearXNG kendiliğinden geri geldi.

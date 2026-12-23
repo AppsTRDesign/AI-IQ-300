@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowUp, Check, Cloud, Cpu, Info, KeyRound, Loader2, Pencil, Plus, RefreshCw, Server, Trash2, X, Zap, LogIn, LogOut, Sparkles, ExternalLink, Terminal } from "lucide-react";
 import { useStore, useT, useListTick } from "../../lib/store";
 import { api } from "../../lib/api";
-import { formatTokens } from "../../lib/fileTypes";
+import { formatPercent, formatTokens } from "../../lib/fileTypes";
 import { Button, Modal, Toggle, inputCls } from "../ui";
 import Select from "../Select";
 import RangeField from "../RangeField";
 import { useModelTrouble } from "./ModelsPane";
-import { Advanced, Card, Row, ModelSelect, SliderRow } from "./parts";
+import { Advanced, Card, Col, Cols, Page, Row, ModelSelect, SliderRow } from "./parts";
 
 // Settings page: MultiModel.
 const CAPS = ["code", "reasoning", "fast", "vision", "long_context", "writing"];
@@ -63,7 +63,7 @@ function PlanBars({ t, plan, now, onSync }) {
             <div className="mb-1 flex flex-wrap items-baseline gap-x-2 text-[12px]">
               <span className="font-medium">{t(n === "5h" ? "quota_plan_bar_5h" : "quota_plan_bar_week")}</span>
               {reset > now && <span className="text-subtle">{fmtIn(t, reset, now)}</span>}
-              <span className="ms-auto tabular-nums font-semibold">%{Math.round(pct)}</span>
+              <span className="ms-auto tabular-nums font-semibold">{formatPercent(pct)}</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-hover"><div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} /></div>
           </div>
@@ -290,7 +290,9 @@ export default function MultiModel() {
   const taken = pool.map((e) => e.model);
   const idle = mm.enabled && pool.length > 0 && pool.every((e) => trouble(e.model));
   return (
-    <div className="space-y-4">
+    <Page>
+      <Cols>
+      <Col>
       <Card title={t("mm_title")} desc={t("mm_desc")} action={<Toggle checked={!!mm.enabled} label={t("mm_title")} onChange={(v) => save({ enabled: v })} />}>
         {!mm.enabled && pool.length > 0 && <div className="px-4 py-3 text-xs text-muted @md:px-5">{t("mm_off_note", { n: pool.length })}</div>}
         {mm.enabled && <>
@@ -299,9 +301,10 @@ export default function MultiModel() {
           <Row tight label={t("mm_prefer_fast")} desc={t("mm_prefer_fast_desc")}><Toggle checked={mm.prefer_fast !== false} onChange={(v) => save({ prefer_fast: v })} /></Row>
         </>}
       </Card>
-
+      <ExternalAgentsLink />
+      </Col>
       {mm.enabled && (
-        <Card title={t("mm_pool")} desc={t("mm_pool_desc")}
+        <Col><Card title={t("mm_pool")} desc={t("mm_pool_desc")}
           action={<Button className="text-xs" onClick={() => setAdding(!adding)}>{adding ? <X size={14} /> : <Plus size={14} />} {t(adding ? "cancel" : "add")}</Button>}>
           {idle && <div className="flex gap-1.5 px-4 py-3 text-xs text-warn @md:px-5"><AlertTriangle size={13} className="mt-px shrink-0" />{t("mm_idle")}</div>}
           {pool.length === 0 && !adding && <div className="px-5 py-6 text-center text-[13px] text-muted">{t("mm_empty_pool")}</div>}
@@ -311,21 +314,22 @@ export default function MultiModel() {
               onAuto={() => suggest(e.model)} onUp={() => up(e.model)} onRemove={() => edit((list) => list.filter((x) => x.model !== e.model))} />
           ))}
           {adding && <div className="px-4 py-3.5 @md:px-5"><ModelSelect cloudOnly noAgents without={taken} value="" onChange={add} /></div>}
-        </Card>
+        </Card></Col>
       )}
-
-      <ExternalAgentsLink />
+      </Cols>
 
       <div className="flex items-start justify-between gap-3 px-1 pt-3">
         <div className="min-w-0"><h3 className="text-[14px] font-semibold">{t("quota_title")}</h3><p className="mt-0.5 text-xs text-muted">{t("quota_desc")}</p></div>
         <button onClick={load} title={t("refresh")} aria-label={t("refresh")} className="rounded-lg p-1.5 text-muted hover:bg-hover"><RefreshCw size={15} /></button>
       </div>
+      <div className="grid gap-4 @[1240px]:grid-cols-2 @[1240px]:items-start @[1240px]:gap-5">
         <QuotaPanel data={usage} limits={mm.limits || {}} applied={!!mm.enabled} onClear={clear} onSync={async () => {
           try { await api.post("/api/external-agents/quota/sync"); } catch (e) { st.notify(e.message, "error"); }
           load();
         }}
           onLimit={(pid, k, v) => save({ limits: { [pid]: { [k]: v } } })} />
-    </div>
+      </div>
+    </Page>
   );
 }
 
@@ -341,12 +345,6 @@ function ExternalAgentsLink() {
       <div className="flex items-center gap-2 px-5 py-3 text-[13px]"><Terminal size={14} className="shrink-0 text-muted" />
         {on.length ? <span>{t("ext_enabled_list", { list: on.join(", ") })}</span> : <span className="text-muted">{t("ext_none_enabled")}</span>}
       </div>
-      {on.length > 0 && (
-        <Advanced>
-          <SliderRow label={t("ext_timeout")} desc={t("ext_timeout_desc")} value={ext.timeout_minutes || 20} min={5} max={240} step={5} unit={t("unit_min")}
-            onCommit={(v) => useStore.getState().updateSettings({ external_agents: { timeout_minutes: v } }).catch(() => {})} />
-        </Advanced>
-      )}
     </Card>
   );
 }
@@ -396,7 +394,7 @@ export function ExternalAgents() {
                 {!d.found && <div className="text-[11.5px] text-subtle">{t("ext_not_found")}</div>}
               </div>
               {d.found && <Button onClick={() => runTest(a, cfg)} disabled={tr?.busy} className="!px-2.5 !py-1">{tr?.busy ? <Loader2 size={13} className="animate-spin" /> : <Zap size={13} />}<span className="hidden sm:inline">{t("test")}</span></Button>}
-              <Toggle checked={!!cfg.enabled && d.found} disabled={!d.found} onChange={(v) => save(a, { enabled: v })} />
+              <Toggle label={name} checked={!!cfg.enabled && d.found} disabled={!d.found} onChange={(v) => save(a, { enabled: v })} />
             </div>
             {!d.found && <AgentPath value={cfg.path || ""} onSave={(v) => save(a, { path: v })} />}
             {d.found && <AgentLogin agent={a} d={d} apiKey={a === "claude" && cfg.auth === "api_key"} onChange={() => { load(true).then(() => st.loadModels(true)); }} />}
@@ -425,6 +423,10 @@ export function ExternalAgents() {
           </div>
         );
       })}
+      {data && <Advanced>
+        <SliderRow label={t("ext_timeout")} desc={t("ext_timeout_desc")} value={ext.timeout_minutes || 20} min={5} max={240} step={5} unit={t("unit_min")}
+          onCommit={(v) => st.updateSettings({ external_agents: { timeout_minutes: v } }).catch(() => {})} />
+      </Advanced>}
       <div className="flex gap-2 px-5 py-3 text-xs leading-snug text-muted"><Info size={14} className="mt-0.5 shrink-0" />{t("ext_note")}</div>
     </Card>
   );

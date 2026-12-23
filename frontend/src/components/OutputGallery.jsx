@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Clapperboard, Download, Film, Loader2, Mic2, Music2, RefreshCw, SlidersHorizontal, SquareArrowOutUpRight } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
-import { fileType, isAudio, isImage, isVideo, isWebPage } from "../lib/fileTypes";
+import { fileType, formatPercent, isAudio, isImage, isVideo, isWebPage } from "../lib/fileTypes";
 import VideoPlayer from "./VideoPlayer";
 import RevealButton from "./Reveal";
 import { AudioPlayer } from "./MediaPlayer";
@@ -49,7 +49,7 @@ function RemakeVoice({ path, tts, onDone }) {
       <div className="rounded-lg border border-line bg-elev">
         <button onClick={() => setToneOpen(!toneOpen)} aria-expanded={toneOpen} className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-start text-[12px] font-medium">
           <SlidersHorizontal size={13} className="shrink-0 text-accent" /><span className="min-w-0 truncate">{t("voice_tone_settings")}</span>
-          <span className="ms-auto shrink-0 text-[11px] font-normal tabular-nums text-subtle">{(+shown.rate).toFixed(2)}× · {shown.pitch > 0 ? "+" : ""}{(+shown.pitch).toFixed(1)} · {Math.round(shown.emotion * 100)}%</span>
+          <span className="ms-auto shrink-0 text-[11px] font-normal tabular-nums text-subtle">{(+shown.rate).toFixed(2)}× · {shown.pitch > 0 ? "+" : ""}{(+shown.pitch).toFixed(1)} · {formatPercent(shown.emotion * 100)}</span>
         </button>
         {toneOpen && <div className="border-t border-line px-2.5 py-2"><ToneSliders value={shown} onChange={change} presets={names?.presets} voice={value.voice} /></div>}
       </div>

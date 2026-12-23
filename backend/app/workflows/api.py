@@ -102,7 +102,7 @@ def update(wid: str, body: dict):
         try:
             store.patch_state(wid, next_at=schedule.next_due((nodes.trigger_of(wf) or {}).get("params") or {},
                                                              time.time()))
-        except ValueError:
+        except (ValueError, TypeError):
             pass
     return _out(store.get(wid) or wf)
 
@@ -162,7 +162,7 @@ async def try_step(wid: str, nid: str):
 
 
 @router.post("/runs/{rid}/stop")
-def stop(rid: str):
+async def stop(rid: str):  # async: the signal is given on the loop the run waits on
     return {"ok": engine.stop(rid)}
 
 

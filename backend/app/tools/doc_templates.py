@@ -730,13 +730,12 @@ def _drop_hairlines(im):
 
 def save_reference_images(path: Path, folder: Path) -> list[str]:
     """The reference's first page as a picture (for a vision check) and crops of its graphics (logos)."""
-    import pypdfium2 as pdfium
+    from .docread import pdfium
     folder.mkdir(parents=True, exist_ok=True)
     saved = []
-    pdf = pdfium.PdfDocument(str(path))
-    page = pdf[0]
     scale = 3
-    img = page.render(scale=scale).to_pil().convert("RGB")
+    with pdfium(str(path)) as pdf:
+        img = pdf[0].render(scale=scale).to_pil().convert("RGB")
     full = folder / f"{path.stem}_page1.png"
     pv = img.copy()
     pv.thumbnail((1600, 1600))
@@ -751,14 +750,16 @@ def save_reference_images(path: Path, folder: Path) -> list[str]:
     if regions:  # the crops come from the page drawn without hairlines (guide / dashed / ruled lines over a logo)
         try:
             import pypdfium2.raw as pdfium_c
-            clean = pdfium.PdfDocument(str(path))[0]
-            for obj in list(clean.get_objects()):
-                if obj.type == pdfium_c.FPDF_PAGEOBJ_PATH:
-                    x0, y0, x1, y1 = obj.get_pos()
-                    if (x1 - x0) < 2.5 or (y1 - y0) < 2.5:
-                        clean.remove_obj(obj)
-            clean.gen_content()
-            img = clean.render(scale=scale).to_pil().convert("RGB")
+            with pdfium(str(path)) as pdf:
+                clean = pdf[0]
+                for obj in list(clean.get_objects()):
+                    if obj.type == pdfium_c.FPDF_PAGEOBJ_PATH:
+                        x0, y0, x1, y1 = obj.get_pos()
+                        if (x1 - x0) < 2.5 or (y1 - y0) < 2.5:
+                            clean.remove_obj(obj)
+                            obj.close()
+                clean.gen_content()
+                img = clean.render(scale=scale).to_pil().convert("RGB")
         except Exception:  # noqa: BLE001 - the normal drawing still works
             pass
     for i, r in enumerate(regions[:4], 1):
@@ -820,8 +821,9 @@ def analyze_reference(path: Path) -> dict:
                     out["cover_fills"] = [f for f in dict.fromkeys(fills) if f][:6]
                     out["layout_facts"] = _page_facts(page)
         try:  # the rendered first page: what the eye sees (gradients, images)
-            import pypdfium2 as pdfium
-            img = pdfium.PdfDocument(str(path))[0].render(scale=0.5).to_pil().convert("RGB")
+            from .docread import pdfium
+            with pdfium(str(path)) as pdf:
+                img = pdf[0].render(scale=0.5).to_pil().convert("RGB")
             for c, rgb in img.quantize(colors=12).convert("RGB").getcolors(100000) or []:
                 add("#%02x%02x%02x" % rgb, c / 400)
         except Exception:  # noqa: BLE001

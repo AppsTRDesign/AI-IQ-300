@@ -16,7 +16,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 import time
@@ -27,6 +26,7 @@ from .cli_agents import EFFORT_LEVELS, REGISTRY  # one adapter per program: cli_
 from .cli_agents.agy import AGY_EFFORTS, agy_models  # noqa: F401 - kept names
 from .cli_agents.claude import CLAUDE_EFFORTS, CLAUDE_MODELS, READ_TOOLS, WRITE_TOOLS, claude_default  # noqa: F401
 from .cli_agents.codex import codex_home as _codex_home, codex_models, codex_quota  # noqa: F401
+from .process_manager import kill_tree
 
 AGENTS = tuple(REGISTRY)
 NAMES = {a: ad.name for a, ad in REGISTRY.items()}
@@ -159,10 +159,18 @@ async def _run_short(argv: list[str], timeout: float = 15, agent: str = "") -> t
         p = await asyncio.create_subprocess_exec(*argv, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
                                                  stderr=asyncio.subprocess.STDOUT, env=child_env(agent),
                                                  creationflags=0x08000000 if os.name == "nt" else 0)
+    except OSError as e:
+        return -1, str(e)
+    try:
         out, _ = await asyncio.wait_for(p.communicate(), timeout)
         return p.returncode or 0, out.decode("utf-8", "replace").strip()
-    except (OSError, asyncio.TimeoutError) as e:
-        return -1, str(e) or "timeout"
+    except (asyncio.TimeoutError, asyncio.CancelledError) as e:  # not left behind: one more of them at every check
+        await asyncio.shield(asyncio.to_thread(kill_tree, p.pid))
+        if isinstance(e, asyncio.CancelledError):
+            raise
+        return -1, "timeout"
+    except OSError as e:
+        return -1, str(e)
 
 
 _INFLIGHT: dict = {}
@@ -318,7 +326,13 @@ async def ask(agent: str, model: str, messages: list[dict], cancel: asyncio.Even
     if len(prompt) > MAX_PROMPT:  # Windows command lines end at 32K characters: the start (instructions) and the end
         prompt = prompt[:MAX_PROMPT // 3] + "\n[...]\n" + prompt[-(MAX_PROMPT * 2 // 3 - 10):]
     argv = build(agent, prompt, str(tmp), False, model, "", out_file, structured=True)
-    async with _ASK_SLOTS.setdefault(agent, asyncio.Semaphore(2)):  # a workflow fan-out does not burn the quota at once
+    slots = _ASK_SLOTS.setdefault(agent, asyncio.Semaphore(2))
+    while slots.locked():  # a stop is heard while it waits for its turn too
+        if cancel and cancel.is_set():
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise asyncio.CancelledError
+        await asyncio.sleep(0.3)
+    async with slots:  # a workflow fan-out does not burn the quota at once
         return await _ask_run(agent, ad, argv, tmp, out_file, cancel, timeout)
 
 
@@ -341,11 +355,7 @@ async def _ask_run(agent, ad, argv, tmp, out_file, cancel, timeout) -> dict:
         out, err = comm.result()
     except (asyncio.TimeoutError, asyncio.CancelledError) as e:
         if proc.returncode is None:
-            if os.name == "nt":
-                await asyncio.shield(asyncio.to_thread(subprocess.run, ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                                                       capture_output=True, creationflags=0x08000000))
-            else:
-                proc.kill()
+            await asyncio.shield(asyncio.to_thread(kill_tree, proc.pid))
         comm.cancel()
         shutil.rmtree(tmp, ignore_errors=True)
         if isinstance(e, asyncio.CancelledError):
@@ -531,14 +541,7 @@ async def login_cancel(lid: str) -> dict:
         item["state"] = "cancelling"
         p = item["proc"]
         if p.returncode is None:
-            try:
-                if os.name == "nt":
-                    await asyncio.to_thread(subprocess.run, ["taskkill", "/PID", str(p.pid), "/T", "/F"],
-                                            capture_output=True, creationflags=0x08000000)
-                else:
-                    p.kill()
-            except OSError:
-                pass
+            await asyncio.to_thread(kill_tree, p.pid)
     return {"ok": True}
 
 

@@ -198,7 +198,7 @@ export default function Performance() {
     load();
   };
   if (!data) return <div className="grid h-40 place-items-center"><Loader2 size={18} className="animate-spin text-accent" /></div>;
-  if (!rows.length) return <Card title={t("ms_title")}><div className="px-5 py-8 text-center text-[13px] text-muted">{t("ms_empty")}</div></Card>;
+  if (!rows.length) return <Card><div className="px-5 py-8 text-center text-[13px] text-muted">{t("ms_empty")}</div></Card>;
   return (
     <div className="space-y-4">
       <BestFor rows={rows} />

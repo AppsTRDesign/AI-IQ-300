@@ -6,7 +6,7 @@ import { checkPush, disablePush, enablePush, notifyState, pushOn } from "../lib/
 import { notifyError } from "../lib/errors";
 import { Button, Toggle, inputCls } from "./ui";
 import Select from "./Select";
-import { Advanced, Card, Row, SecretField, Segmented } from "./settings/parts";
+import { Advanced, Card, Col, Cols, Row, SecretField, Segmented, useDraft } from "./settings/parts";
 
 // Settings > Notifications (backend/app/notifier.py, notify_api.py): where messages go, what sends one, and the
 // keep-awake rule of automations. A channel that is not set up yet shows as off: its switch opens its fields.
@@ -48,6 +48,7 @@ function TextField({ value, onSave, placeholder, children }) {
   useEffect(() => { if (last.current.v === last.current.value) setV(value); }, [value]);
   useEffect(() => { last.current = { v, value }; });
   const dirty = v.trim() !== value;
+  useDraft(dirty);
   return (
     <div className="flex gap-2">
       <input className={`${inputCls} ${dirty ? "!border-warn" : ""}`} value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder}
@@ -69,6 +70,7 @@ export default function NotifyPane() {
   const [turning, setTurning] = useState(null); // this browser is being added (true) or taken off (false)
   const [chats, setChats] = useState(null);
   const [draft, setDraft] = useState(null); // the SMS form while it is being changed
+  useDraft(!!draft);
   const cur = useRef(null), pending = useRef(0), queue = useRef(Promise.resolve());
   const show = (x) => { cur.current = x; setD(x); };
   const load = () => api.get("/api/notify").then((r) => { if (!pending.current) show(r); })
@@ -138,8 +140,8 @@ export default function NotifyPane() {
   const awake = d.keep_awake;
 
   return (
-    <div className="space-y-4">
-      <Card title={t("nt_where")}>
+    <Cols>
+      <Col><Card title={t("nt_where")}>
         <Channel icon={Monitor} name={t("nt_desktop")} desc={d.ready.desktop ? "" : t("nt_desktop_missing")} {...channel("desktop")} />
         <Channel icon={Smartphone} name={t("nt_push")} desc={d.push_list.length ? t(pushes ? "nt_push_n" : "nt_push_off", { n: d.push_list.length }) : t("nt_push_none")}
           {...channel("push")} busy={turning} onSetup={() => !blocked && thisDevice(true)}>
@@ -186,8 +188,9 @@ export default function NotifyPane() {
             </div>
           )}
         </Channel>
-      </Card>
+      </Card></Col>
 
+      <Col>
       <Card title={t("nt_events")} desc={t("nt_events_desc")}>
         {d.all_events.map((ev) => (
           <Row key={ev} tight label={t(`nt_ev_${ev}`)}><Toggle checked={d.events.includes(ev)} onChange={(v) => flip("events", ev, v)} label={t(`nt_ev_${ev}`)} /></Row>
@@ -213,6 +216,7 @@ export default function NotifyPane() {
           </Row>
         </Advanced>
       </Card>
-    </div>
+      </Col>
+    </Cols>
   );
 }

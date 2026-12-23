@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 from . import workspace
-from .config import DATA_DIR, load_settings, save_settings
+from .config import DATA_DIR, atomic_write, load_settings, read_to_save, save_settings
 
 ENV_FILE = DATA_DIR / "project_env.json"
 MEMORY_LOG = DATA_DIR / "memory_log.json"
@@ -38,8 +38,9 @@ def owner_key(project: dict | None, sid: str | None) -> str:
 
 
 def _read(path: Path) -> dict:
+    """For showing and using; what is written back is read with config.read_to_save."""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -47,9 +48,7 @@ def _read(path: Path) -> dict:
 
 def _write(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, path)
+    atomic_write(path, json.dumps(data, ensure_ascii=False, indent=1))
 
 
 # --- environment variables ------------------------------------------------------------------------------------
@@ -76,7 +75,8 @@ def set_env(key: str, items: list[dict]) -> dict[str, str]:
     """items: [{key, value}] - value None keeps the stored value (a masked secret the user did not retype)."""
     if not key:
         raise ValueError("no project or chat")
-    old = get_env(key)
+    with _LOCK:  # a masked secret that was not typed again is taken from here: it must not count as empty
+        old = read_to_save(ENV_FILE).get(key) or {}
     new: dict[str, str] = {}
     for it in items[:MAX_VARS]:
         k = str(it.get("key") or "").strip()
@@ -87,12 +87,12 @@ def set_env(key: str, items: list[dict]) -> dict[str, str]:
         if k.upper() in RESERVED:
             raise ValueError(f"{k} is reserved")
         v = it.get("value")
-        v = old.get(k, "") if v is None else str(v)
+        v = str(old.get(k, "")) if v is None else str(v)
         if len(v) > MAX_VALUE:
             raise ValueError(f"{k}: value longer than {MAX_VALUE} characters")
         new[k] = v
     with _LOCK:
-        data = _read(ENV_FILE)
+        data = read_to_save(ENV_FILE)
         if new:
             data[key] = new
         else:
@@ -114,7 +114,7 @@ def _log_key(scope: str, pid: str, text: str) -> str:
 def log_memory(scope: str, pid: str, rule: str) -> None:
     """When the model saved a rule (remember tool): the panel shows the date next to it."""
     with _LOCK:
-        data = _read(MEMORY_LOG)
+        data = read_to_save(MEMORY_LOG)
         data[_log_key(scope, pid, rule)] = time.time()
         if len(data) > 2000:  # oldest first out
             data = dict(sorted(data.items(), key=lambda kv: kv[1])[-2000:])
@@ -167,7 +167,7 @@ def edit_memory(project: dict | None, scope: str, old: str, new: str | None) -> 
         save_settings({"rules": after.strip()})
         pid = ""
     with _LOCK:  # the date follows an edited rule; a deleted one leaves the log
-        data = _read(MEMORY_LOG)
+        data = read_to_save(MEMORY_LOG)
         ts = data.pop(_log_key(scope, pid, old), None)
         if ts and new:
             data[_log_key(scope, pid, new)] = ts
@@ -208,7 +208,7 @@ def set_extra_folders(key: str, paths: list[str]) -> list[str]:
     if len(out) > MAX_FOLDERS:
         raise ValueError(f"at most {MAX_FOLDERS} folders")
     with _LOCK:
-        data = _read(FOLDERS_FILE)
+        data = read_to_save(FOLDERS_FILE)
         if out:
             data[key] = out
         else:
@@ -221,11 +221,11 @@ def forget(key: str) -> None:
     """A deleted chat ("s:<id>") or project ("p:<id>"): its variables, its extra folders, the dates of its rules."""
     with _LOCK:
         for f in (ENV_FILE, FOLDERS_FILE):
-            data = _read(f)
+            data = read_to_save(f)
             if data.pop(key, None) is not None:
                 _write(f, data)
         if key.startswith("p:"):
-            data = _read(MEMORY_LOG)
+            data = read_to_save(MEMORY_LOG)
             kept = {k: v for k, v in data.items() if not k.startswith(f"project|{key[2:]}|")}
             if len(kept) != len(data):
                 _write(MEMORY_LOG, kept)
@@ -285,8 +285,33 @@ def browse(url: str) -> bool:
     if sys.platform == "win32":
         os.startfile(url)  # noqa: S606 - the caller passes addresses of this app only
     else:
-        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:  # a Linux without a desktop has no xdg-open
+            return False
     return True
+
+
+def small_window(url: str) -> bool:
+    """A page of this app in a small window of its own (Chrome or Edge without address bar), for the browsers inside other
+    programs, which open none. Without such a browser: a normal page."""
+    import shutil
+    if sys.platform == "win32":
+        bases = [os.environ.get(k, "") for k in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")]
+        found = [Path(b) / rest for rest in (r"Google\Chrome\Application\chrome.exe", r"Microsoft\Edge\Application\msedge.exe") for b in bases if b]
+    elif sys.platform == "darwin":
+        found = [Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"), Path("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge")]
+    else:
+        found = [Path(p) for n in ("google-chrome", "chromium", "chromium-browser", "microsoft-edge") if (p := shutil.which(n))]
+    for exe in found:
+        if exe.is_file():
+            try:
+                subprocess.Popen([str(exe), f"--app={url}", "--window-size=430,660"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL)
+                return True
+            except OSError:
+                continue
+    return browse(url)
 
 
 def open_terminal(path: Path) -> str:

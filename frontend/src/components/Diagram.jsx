@@ -3,7 +3,9 @@ import { createPortal } from "react-dom";
 import Editor from "@monaco-editor/react";
 import { Check, Code2, Download, Ellipsis, Eye, Maximize2, Minus, Plus, ScanSearch, X } from "lucide-react";
 import { useStore, useT } from "../lib/store";
+import { copyText } from "../lib/clipboard";
 import { diagramConfig } from "../lib/diagramTheme";
+import { formatPercent } from "../lib/fileTypes";
 
 // Mermaid diagrams (flowchart, sequence, gantt, mind map…) drawn in the chat in the app's own look: soft accent
 // nodes, pill edge labels, thin grey lines, light and dark. Mermaid (~1 MB) is loaded only when a diagram shows.
@@ -185,7 +187,7 @@ function DiagramViewer({ code, setCode, original, dark, onClose }) {
       {!edit && (
         <div className="mx-auto mt-3 flex items-center gap-1 rounded-full border border-line bg-elev p-1 shadow-lg">
           <ToolButton title={t("zoom_out")} onClick={() => setZoom((z) => Math.max(0.1, z / 1.2))}><Minus size={15} /></ToolButton>
-          <span className="w-14 text-center text-[13px] font-medium tabular-nums">%{Math.round(zoom * 100)}</span>
+          <span className="w-14 text-center text-[13px] font-medium tabular-nums">{formatPercent(zoom * 100)}</span>
           <ToolButton title={t("zoom_in")} onClick={() => setZoom((z) => Math.min(4, z * 1.2))}><Plus size={15} /></ToolButton>
           <ToolButton title={t("diagram_fit")} onClick={fit}><ScanSearch size={15} /></ToolButton>
         </div>
@@ -214,7 +216,8 @@ function Diagram({ code: source }) {
   }, [menu]);
 
   const copy = async () => {
-    try { await navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {}
+    if (await copyText(code)) { setCopied(true); setTimeout(() => setCopied(false), 1500); }
+    else useStore.getState().notify(t("copy_failed"), "warn");
   };
   const saveSvg = () => svg && saveBlob(new Blob([svg], { type: "image/svg+xml" }), "diagram.svg");
 

@@ -232,13 +232,15 @@ def file_base() -> str:
     return S.base + PATH if S.base and S.state != "off" else ""
 
 
-async def page(scope, send, answer, base: str) -> bool:
+async def page(scope, send, answer, base: str, here: bool = False) -> bool:
     """The pages of a delivered file and of a running task. The app serves them too, for the programs on this computer
-    (main.py), so both connections show the same."""
+    (main.py; here), so both connections show the same."""
     if m := re.fullmatch(PATH + r"/file/([a-f0-9]{64})(?:/.*)?", scope["path"]):
         await _file(m[1], scope, send, answer)
     elif m := re.fullmatch(PATH + r"/live/([a-f0-9]{64})", scope["path"]):
         await _live(m[1], scope, answer, base)
+    elif here and scope["method"] == "POST" and (m := re.fullmatch(PATH + r"/live/([a-f0-9]{64})/window", scope["path"])):
+        await _window(m[1], scope, answer, base)
     else:
         return False
     return True
@@ -257,6 +259,18 @@ async def _live(tok: str, scope, answer, base: str) -> None:
         "content-type": "text/html; charset=utf-8", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
         "content-security-policy": f"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'nonce-{nonce}'; "
                                    "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
+
+
+async def _window(tok: str, scope, answer, base: str) -> None:
+    """The page's own button, where its browser opens no small window (the ones inside ChatGPT and Codex): the app opens it.
+    Only for the live page itself, on this computer, and with the token of a card that is known."""
+    from . import environment, mcp_live, mcp_server
+    ask = {k.lower(): v for k, v in scope["headers"]}
+    if ask.get(b"origin", b"").decode("latin-1") + PATH != base or not await asyncio.to_thread(
+            mcp_live.state, tok, Path(mcp_server.cfg()["root"]), base):
+        return await answer(404)
+    ok = await asyncio.to_thread(environment.small_window, f"{base}/live/{tok}?small=1")
+    await answer(200 if ok else 500, b"{}")
 
 
 async def _file(tok: str, scope, send, answer) -> None:

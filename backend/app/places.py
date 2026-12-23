@@ -30,7 +30,7 @@ import time
 import uuid
 from pathlib import Path
 
-from .config import DATA_DIR, load_settings, save_settings
+from .config import DATA_DIR, atomic_write, load_settings, read_to_save, save_settings, swap_in
 
 log = logging.getLogger("aiiq.places")
 FILE = DATA_DIR / "places.json"  # owner key -> {"id", "dir"}; "facts:<id>" -> what the last look at the place said
@@ -62,7 +62,7 @@ class PlaceError(RuntimeError):
 # --- which place a chat has ---------------------------------------------------------------------------------------
 def _load() -> dict:
     try:
-        d = json.loads(FILE.read_text(encoding="utf-8"))
+        d = json.loads(FILE.read_text(encoding="utf-8-sig"))
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -70,12 +70,10 @@ def _load() -> dict:
 
 def _change(fn) -> None:
     with _LOCK:
-        d = _load()
+        d = read_to_save(FILE)
         fn(d)
         FILE.parent.mkdir(parents=True, exist_ok=True)
-        tmp = FILE.with_suffix(".tmp")
-        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, FILE)
+        atomic_write(FILE, json.dumps(d, ensure_ascii=False, indent=1))
 
 
 def saved() -> list[dict]:
@@ -719,7 +717,7 @@ async def _fetch(p: dict, root: Path, folder: str, rels: list[str], state: Path,
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 tmp = dst.with_name(dst.name + ".aiiq-part")
                 tmp.write_bytes(data)
-                os.replace(tmp, dst)
+                swap_in(tmp, dst)
                 os.utime(dst, (there[rel][0], there[rel][0]))
         await asyncio.to_thread(unpack)
 
@@ -751,9 +749,7 @@ def _state(f: Path) -> dict | None:
 
 def _write_state(f: Path, here: dict, there: dict) -> None:
     f.parent.mkdir(parents=True, exist_ok=True)
-    tmp = f.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"here": here, "there": there}), encoding="utf-8")
-    os.replace(tmp, f)
+    atomic_write(f, json.dumps({"here": here, "there": there}))
 
 
 def _same(a: list | None, b: list | None) -> bool:

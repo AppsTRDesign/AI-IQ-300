@@ -111,8 +111,14 @@ def checkpoint() -> None:
 
 def execute(sql: str, params: tuple = ()) -> sqlite3.Cursor:
     c = conn()
-    cur = c.execute(sql, params)
-    c.commit()
+    try:
+        cur = c.execute(sql, params)
+        c.commit()
+    except Exception:
+        # Without this the transaction stays open: this thread then reads an old state and every later write on it
+        # fails with "database is locked" until the app restarts.
+        c.rollback()
+        raise
     return cur
 
 

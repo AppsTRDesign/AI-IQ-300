@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, Check, Copy, ExternalLink, Eye, EyeOff, Info, Loader2, RefreshCw } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
+import { copyText } from "../lib/clipboard";
 import { Button, Toggle, inputCls } from "./ui";
 import { InternetConfigs } from "./McpConfig";
 import { Segmented } from "./settings/parts";
@@ -61,9 +62,9 @@ export default function DuetPanel({ onState }) {
       notify(t("duet_failed"), "error", e.code === "ngrok_install_failed" ? e.detail : e.message); return false;
     } finally { setBusy(""); }
   };
-  const put = (what, body) => run(what, () => api.put("/api/duet", body));
+  const put = (what, body) => run(what, () => useStore.getState().persist(() => api.put("/api/duet", body)));
   const copy = async (what, text) => {
-    try { await navigator.clipboard.writeText(text); } catch { notify(t("duet_copy_failed"), "warn"); return; }
+    if (!(await copyText(text))) { notify(t("duet_copy_failed"), "warn"); return; }
     setCopied(what); setTimeout(() => setCopied(""), 1500);
     if (what === "url") api.post("/api/duet/copied").then(setS).catch(() => {});
   };

@@ -1,4 +1,5 @@
 """Small, serializable receipts for interrupted tasks and local delivery summaries."""
+import asyncio
 import hashlib
 import json
 import re
@@ -200,6 +201,32 @@ def delivery(run, ctx, lang):
     for label, entries in zip(labels, (files, failed, todo)):
         lines.append(f"- **{label}** · " + (", ".join(dict.fromkeys(str(x)[:180] for x in entries[-15:])) or "—"))
     return "\n".join(lines)
+
+
+async def end_processes(run, ctx, status, lang) -> None:
+    """The end of a task for what it started (the app's own loop and the coding agents): what belongs to the task stops."""
+    from ..process_manager import manager
+    from .checks import ui_text
+    from .runstate import _step
+    if status == "cancelled":
+        # Stop: the model stops; its background jobs go on (no wake when they end - the user stopped the task;
+        # the next task of the chat is told they run)
+        for p in manager.procs.values():
+            if p.owner == ctx.owner and p.state == "running" and p.background and p.job:
+                p.notify = False
+    # Sorun 55 (2026-12-19): what the task leaves behind is said, not left to the user ("close the code --wait
+    # window"): background processes that end with it are listed as stopped, jobs and servers as left running.
+    bg = [p for p in manager.procs.values() if p.owner == ctx.owner and p.state == "running" and p.background]
+    await asyncio.shield(manager.stop_owner(ctx.owner, keep_session=status != "cancelled", keep_jobs=True))
+    stopped = [p for p in bg if p.state != "running"]
+    kept = [p for p in bg if p.state == "running"]
+    if stopped or kept:
+        name = lambda p: f"{p.id} ({(p.label or ' '.join(p.argv))[:70]})"  # noqa: E731
+        _step(run, "note", "process", "done", ui_text(
+            lang, "ai_note_bg_end", "Background processes at the end of the task - stopped: {stopped}; "
+            "still running: {kept}.", stopped=", ".join(map(name, stopped)) or "—",
+            kept=", ".join(f"{name(p)} · {p.kind or 'job'}" for p in kept) or "—"),
+            {"role": "system", "source": "app"})
 
 
 def end_activity(run, ctx, status, manager):

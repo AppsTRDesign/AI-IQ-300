@@ -17,6 +17,7 @@ import RemotePair from "./components/RemotePair";
 import WorkflowsView from "./components/WorkflowsView";
 import { api } from "./lib/api";
 import { ConfirmDialog, Toaster } from "./components/Feedback";
+import Broken from "./components/Broken";
 
 // Heavy parts load on first use, so the chat opens fast (Monaco alone is ~3 MB).
 const EditorPane = lazy(() => import("./components/EditorPane"));
@@ -92,13 +93,18 @@ function Main() {
   const st = useStore.getState();
   useTheme();
   useEffect(() => {
-    st.bootstrap().then(() => st.loadContext()).catch(() => {});
+    let gone = false;
+    const start = () => st.bootstrap().then(() => st.loadContext()).catch(() => {
+      // one failed request at the start left no chats and no models until F5: asked again until they are here
+      if (!gone && !useStore.getState().settings) setTimeout(start, 2000);
+    });
+    start();
     const go = (e) => st.openLink(e.detail || location.hash); // a notification was clicked while the page is open
     const hash = () => location.hash.length > 1 && st.openLink(location.hash);
     addEventListener("aiiq-open", go);
     addEventListener("hashchange", hash);
     const off = connectEvents();
-    return () => { removeEventListener("aiiq-open", go); removeEventListener("hashchange", hash); off?.(); };
+    return () => { gone = true; removeEventListener("aiiq-open", go); removeEventListener("hashchange", hash); off?.(); };
   }, []);
   const View = VIEWS[view] || ChatView;
   const docked = useWide("(min-width: 1280px)"); // a column beside the chat only where the chat keeps its width
@@ -112,15 +118,15 @@ function Main() {
       {sidebarOpen && (
         <div className="fixed inset-0 z-40 flex md:start-14 lg:hidden">
           <div className="fade-in flex h-full shadow-2xl"><div className="flex md:hidden"><IconRail mobile /></div><Sidebar /></div>
-          <button className="flex-1 bg-black/40" aria-label="close" onClick={() => st.toggle("sidebarOpen")} />
+          <button className="flex-1 bg-black/40" aria-label={t("close")} onClick={() => st.toggle("sidebarOpen")} />
         </div>
       )}
 
       {envShown && docked && envSide === "left" && <EnvironmentPanel />}
       <main className="relative flex min-w-0 flex-1 flex-col">
         <header className="flex h-12 shrink-0 items-center gap-1 px-2 sm:px-3">
-          <button className="rounded-lg p-2 text-muted hover:bg-hover lg:hidden" onClick={() => st.toggle("sidebarOpen")}><Menu size={19} /></button>
-          {!projectsOpen && <button className="hidden rounded-lg p-2 text-muted hover:bg-hover lg:block" onClick={() => st.toggle("projectsOpen")}><Menu size={18} /></button>}
+          <button className="rounded-lg p-2 text-muted hover:bg-hover lg:hidden" title={t("sidebar_show")} aria-label={t("sidebar_show")} onClick={() => st.toggle("sidebarOpen")}><Menu size={19} /></button>
+          {!projectsOpen && <button className="hidden rounded-lg p-2 text-muted hover:bg-hover lg:block" title={t("sidebar_show")} aria-label={t("sidebar_show")} onClick={() => st.toggle("projectsOpen")}><Menu size={18} /></button>}
           <div className="flex-1" />
           {!connected && (
             <span className="flex items-center gap-1.5 rounded-full bg-warn/10 px-2.5 py-1 text-xs text-warn"><WifiOff size={12} /> {t("disconnected")}</span>
@@ -139,13 +145,14 @@ function Main() {
           </button>
         </header>
         <div className="flex min-h-0 flex-1">
-          <div className={`min-w-0 flex-1 flex-col ${editorOpen ? "hidden lg:flex" : "flex"}`}><View /></div>
-          {editorOpen && <Suspense fallback={null}><EditorPane /></Suspense>}
+          <div className={`min-w-0 flex-1 flex-col ${editorOpen ? "hidden lg:flex" : "flex"}`}><Broken page on={view}><View /></Broken></div>
+          {editorOpen && <Broken page><Suspense fallback={null}><EditorPane /></Suspense></Broken>}
         </div>
         {panel && <ProcessPanel />}
       </main>
       {envShown && docked && envSide === "right" && <EnvironmentPanel />}
       {envShown && !docked && <EnvironmentPanel mode={phone ? "sheet" : "drawer"} />}
+      <Broken on={dialog} onClose={() => useStore.setState({ dialog: null })}>
       {dialog?.type === "project" && <ProjectDialog />}
       {dialog?.type === "rules" && <RulesDialog />}
       <Suspense fallback={null}>
@@ -159,6 +166,7 @@ function Main() {
         {dialog?.type === "tts" && <TTSDialog />}
         {dialog?.type === "stt" && <STTDialog />}
       </Suspense>
+      </Broken>
       <ConfirmDialog />
       <Toaster />
     </div>
@@ -191,7 +199,7 @@ function Ready() {
     const id = setInterval(load, 2000);
     return () => clearInterval(id);
   }, [has]);
-  return has ? <Main /> : <Splash />;
+  return has ? <Broken page><Main /></Broken> : <Splash />;
 }
 
 function Splash() {

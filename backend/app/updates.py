@@ -12,6 +12,7 @@ portable tools in data/). Rules:
 - Automatic updates run once a day for pieces whose automatic switch is on (Settings, per piece). Pieces that open a
   Windows admin prompt (winget machine installs, WSL) or stop running work (Ollama, Docker) are manual by default.
 - Nothing is updated while it runs (a CLI agent at work, a local model answering).
+- What a winget update downloads is downloaded by the app (winget_fetch.py): progress, cancel, continued after a break.
 - After an update every cached description of the machine is dropped (system/software/mobile info, the Modules
   page, the agents list), so the models, the MCP tools and the screens see the new versions at once.
 """
@@ -112,20 +113,25 @@ WINGET = {
     "cloudflared": ("deps", r"Cloudflare\.cloudflared", "cloudflared"),
     "ngrok": ("ngrok", r"Ngrok\.Ngrok", "ngrok"),
 }
-_WG: dict = {"at": 0.0, "list": {}, "upg": {}}
+_WG: dict = {"at": 0.0, "list": {}}
+_WG_LOCK = asyncio.Lock()
 
 
 def _wg_rows(text: str) -> dict[str, tuple[str, str]]:
     """{winget id: (installed, available)} from `winget list` / `winget upgrade` tables (column positions of the
     header line; names may contain spaces)."""
-    lines = text.splitlines()
-    head = next((i for i, ln in enumerate(lines) if re.search(r"\bId\b", ln) and re.search(r"\bVersion\b", ln)), -1)
+    # winget redraws its first line with carriage returns: the last part is what stands there
+    lines = [ln.rsplit("\r", 1)[-1] for ln in text.replace("\r\n", "\n").split("\n")]
+    # the heading is the line above the rule; its words are in Windows' language, their order is always
+    # Name, Id, Version, (Available), Source
+    head = next((i - 1 for i, ln in enumerate(lines) if i and re.fullmatch(r"-{20,}\s*", ln)), -1)
     if head < 0:
         return {}
-    h = lines[head]
-    c_id, c_ver = h.index("Id"), h.index("Version")
-    c_av = h.find("Available")
-    c_src = h.find("Source")
+    cols = [m.start() for m in re.finditer(r"(?<!\S)\S", lines[head])]
+    if len(cols) not in (4, 5):
+        return {}
+    c_id, c_ver, c_src = cols[1], cols[2], cols[-1]
+    c_av = cols[3] if len(cols) == 5 else -1
     out = {}
     for ln in lines[head + 2:]:
         if len(ln) <= c_ver:
@@ -141,15 +147,18 @@ def _wg_rows(text: str) -> dict[str, tuple[str, str]]:
 async def _winget(force: bool = False) -> dict[str, tuple[str, str]]:
     if not WIN or not shutil.which("winget"):
         return {}
-    if not force and time.time() - _WG["at"] < 600 and _WG["list"]:
-        return _WG["list"]
-    _, lst = await _run(["winget", "list", "--disable-interactivity"], 120)
-    _, upg = await _run(["winget", "upgrade", "--disable-interactivity"], 120)
-    rows = _wg_rows(lst)
-    for wid, (ver, av) in _wg_rows(upg).items():
-        rows[wid] = (ver, av or rows.get(wid, ("", ""))[1])
-    _WG.update(at=time.time(), list=rows)
-    return rows
+    async with _WG_LOCK:  # ten rows ask at once: one of them reads, the others take its answer
+        if not force and time.time() - _WG["at"] < 600 and _WG["list"]:
+            return _WG["list"]
+        (_, lst), (_, upg) = await asyncio.gather(_run(["winget", "list", "--disable-interactivity"], 120),
+                                                  _run(["winget", "upgrade", "--disable-interactivity"], 120))
+        rows = _wg_rows(lst)
+        for wid, (ver, av) in _wg_rows(upg).items():
+            rows[wid] = (ver, av or rows.get(wid, ("", ""))[1])
+        if not rows:  # winget did not answer: the last list is better than "nothing is installed"
+            return _WG["list"]
+        _WG.update(at=time.time(), list=rows)
+        return rows
 
 
 async def _check_winget(pid: str) -> dict:
@@ -166,31 +175,77 @@ async def _update_winget(pid: str, st: dict) -> tuple[bool, str]:
     wid = st.get("wid") or ""
     if not wid:
         return False, "not installed with winget"
-    if pid == "ollama" and await _ollama_busy() or pid == "lmstudio" and await _lmstudio_busy():
+    if pid in ("ollama", "lmstudio") and await _in_use(pid):
         return False, "busy"
+    from . import winget_fetch
+    version = st.get("latest") or ""
     # the user turned updates on (Settings > Modules): winget's own agreements for an already installed package
-    code, out = await _run(["winget", "upgrade", "--id", wid, "--exact", "--silent", "--disable-interactivity",
-                            "--accept-package-agreements", "--accept-source-agreements"], 1800)
+    agree = ["--disable-interactivity", "--accept-source-agreements"]
+    kept = None
+    _, text = await _run(["winget", "show", "--id", wid, "--exact", "--version", version, *agree], 60)
+    if what := winget_fetch.parse_show(text):
+        def step(done: int, total: int, speed: float) -> None:
+            NOW["step"] = {"phase": "download", "done": done, "total": total, "speed": int(speed)}
+        step(0, 0, 0)
+        kept = winget_fetch.target(wid, version, what["sha"])
+        try:
+            await winget_fetch.download(what["url"], what["sha"], kept, step, _CANCEL)
+            winget_fetch.keep(kept)
+        except winget_fetch.Cancelled:
+            return False, "cancelled"
+        except Exception as e:  # noqa: BLE001 - winget may still get it its own way (a mirror, another installer)
+            if "disk space" in str(e):
+                return False, str(e)
+        if pid in ("ollama", "lmstudio") and await _in_use(pid):
+            return False, "busy"  # a task started while it was downloading
+    if _CANCEL.is_set():
+        return False, "cancelled"
+    code, out = await _installing(_run(["winget", "upgrade", "--id", wid, "--exact", "--silent",
+                                        "--accept-package-agreements", *agree], 3600))
     _WG["at"] = 0.0
-    return code == 0 or "No available upgrade" in out or "No newer package" in out, out[-600:]
+    if code & 0xFFFFFFFF == 0x8A15002B:  # nothing newer applies: it is up to date
+        code = 0
+    if re.search(r"0x800704c7|\b(1223|1602)\b", out) or code and NOW.pop("refused", False):
+        return False, "declined"  # "No" in the Windows prompt
+    if kept and code == 0:
+        winget_fetch.drop(kept)
+    return code == 0, _said(out)
 
 
-async def _lmstudio_busy() -> bool:
-    """Its local server answers: a model may be at work, and the installer would close the program."""
-    base = ((load_settings().get("providers") or {}).get("lmstudio") or {}).get("base_url") or "http://127.0.0.1:1234/v1"
-    try:
-        await _json(base.rstrip("/") + "/models")
+async def _installing(work) -> tuple[int, str]:
+    """Runs the installer and says when Windows' own permission window is what everything waits for."""
+    import psutil
+    task, seen = asyncio.ensure_future(work), 0.0
+    NOW.pop("refused", None)
+    while not task.done():
+        asks = await asyncio.to_thread(lambda: any((p.info.get("name") or "").lower() == "consent.exe"
+                                                   for p in psutil.process_iter(["name"]))) if WIN else False
+        if asks:
+            seen = time.monotonic()
+        NOW["step"] = {"phase": "admin" if asks else "install"}
+        await asyncio.wait({task}, timeout=0.7)
+    # It gave up as soon as that window closed: the answer was No. Each installer has its own number for it (Docker's
+    # is -5), and "failed" sent the user looking for a fault that was not there.
+    NOW["refused"] = bool(seen) and time.monotonic() - seen < 4
+    return task.result()
+
+
+def _said(out: str) -> str:
+    """What a program said last, without its progress lines."""
+    lines = [ln.rsplit("\r", 1)[-1].strip() for ln in out.replace("\r\n", "\n").split("\n")]
+    return "\n".join([ln for ln in lines if re.search(r"\w{3}", ln)][-4:])[-600:]
+
+
+async def _in_use(pid: str) -> bool:
+    """A task of the app is writing with it. An update that starts by itself also leaves a model in memory alone:
+    another program may be using it."""
+    from .llm import localservers, router
+    cfg = (load_settings().get("providers") or {}).get(pid) or {}
+    if router._MAIN_ACTIVE.get(pid):
         return True
-    except Exception:  # noqa: BLE001 - not running
+    if NOW["by_user"] or not localservers.kind_of(pid, cfg) or not await localservers._answers(cfg):
         return False
-
-
-async def _ollama_busy() -> bool:
-    try:
-        d = await _json("http://127.0.0.1:11434/api/ps")
-        return bool((d or {}).get("models")) if isinstance(d, dict) else False
-    except Exception:  # noqa: BLE001 - not running: not busy
-        return False
+    return bool(await localservers.loaded(pid, {**cfg, "enabled": True}))
 
 
 # ------------------------------------------------------------------------------------------------ CLI agents
@@ -686,7 +741,9 @@ def _state_lock() -> asyncio.Lock:
     return _SL
 
 
-NOW: dict = {"checking": False, "now": "", "queue": []}  # what is at work (the page shows it whenever it is opened)
+# what is at work (the page shows it whenever it is opened); step: {"phase": "download" | "install" | "admin", "done", ...}
+NOW: dict = {"checking": False, "now": "", "queue": [], "step": None, "by_user": False}
+_CANCEL = asyncio.Event()  # the update at work is not wanted any more
 
 
 async def check_all() -> dict:
@@ -721,25 +778,35 @@ def enqueue(pids: list[str]) -> None:
         _WORK[0] = aside.background(_work())
 
 
+def cancel(pid: str) -> None:
+    """Out of the queue; the one at work stops while it downloads (what is here already is used next time). An
+    installer that runs is left to end: cut in the middle it would leave a half program."""
+    if pid in NOW["queue"]:
+        NOW["queue"].remove(pid)
+    elif pid == NOW["now"] and (NOW["step"] or {}).get("phase") == "download":
+        _CANCEL.set()
+
+
 async def _work() -> None:
     while NOW["queue"]:
         try:
-            await update(NOW["queue"][0])
+            await update(NOW["queue"][0], by_user=True)
         except Exception:  # noqa: BLE001 - the next one still gets its turn
             pass
 
 
-async def update(pid: str) -> dict:
+async def update(pid: str, by_user: bool = False) -> dict:
     """One piece now, then a fresh check and fresh machine descriptions."""
     try:
         async with _lock:
-            NOW["now"] = pid
+            _CANCEL.clear()
+            NOW.update(now=pid, step=None, by_user=by_user)
             if pid in NOW["queue"]:
                 NOW["queue"].remove(pid)
             return await _update(pid)
     finally:
         if NOW["now"] == pid:
-            NOW["now"] = ""
+            NOW.update(now="", step=None)
         if pid in NOW["queue"]:
             NOW["queue"].remove(pid)
 
@@ -753,7 +820,8 @@ async def _update(pid: str) -> dict:
         ok, out = await upd(st)
     except Exception as e:  # noqa: BLE001
         ok, out = False, str(e)[:400]
-    res = "ok" if ok else ("busy" if out == "busy" else "failed")
+    res = "ok" if ok else out if out in ("busy", "cancelled", "declined") else "failed"
+    NOW["step"] = {"phase": "check"}
     refresh_info()
     st = await check(pid)
     for other in RELATED.get(pid, []):  # what moved with it (JDK / Gradle after Android)
@@ -815,4 +883,4 @@ def status() -> dict:
         rows.append({**st, "id": pid, "module": mod, "name": name, "auto": auto_on(pid), "admin": admin,
                      "related": RELATED.get(pid, [])})
     return {"checked_at": d.get("_checked_at"), "items": rows, "level_now": dict(LEVEL_NOW),
-            "checking": NOW["checking"], "now": NOW["now"], "queue": list(NOW["queue"])}
+            "checking": NOW["checking"], "now": NOW["now"], "queue": list(NOW["queue"]), "step": NOW["step"]}

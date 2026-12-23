@@ -7,7 +7,7 @@ import { toolErrorLine } from "../../lib/errors";
 import Markdown from "../Markdown";
 import RevealButton from "../Reveal";
 import { FaviconStack, SearchResults } from "../SearchCards";
-import { Button } from "../ui";
+import { Button, copyNote } from "../ui";
 import { RUN, STEP, StateIcon, StepIcon, ago, channelName, clock, dayName, duration, fullWhen, nodeTitle, runState, startedBy, toolName } from "./shared";
 
 // The runs of an automation: a list by day, and one run read from the top down: how it ended, what it made (files,
@@ -149,7 +149,7 @@ function Clamp({ children, max = 340 }) {
 
 export function StepOutput({ wid, n, st, info = {} }) {
   const t = useT();
-  const copy = () => navigator.clipboard?.writeText(String(st.output || "")).then(() => useStore.getState().notify(t("copied"), "ok")).catch(() => {});
+  const copy = () => copyNote(String(st.output || ""));
   const links = st.links?.length ? st.links : st.link ? [{ url: st.link }] : [];
   const text = st.output && st.status !== "skipped" && !(st.link && st.output.includes(st.link)) && n.type !== "condition" && n.type !== "trigger";
   return (

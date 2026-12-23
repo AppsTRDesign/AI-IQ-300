@@ -71,12 +71,12 @@ def apply_profile(kind: str = "read") -> dict:
     if kind == "off":  # back to the defaults: the profile pinned a window per model and had no way out
         write_vars(dict.fromkeys(RECOMMENDED, ""))
         save_settings({"local_profile": {"applied": False, "fixed_ctx": False}})
-        return {"vars": read_vars(), "pending": sorted(_pending)}
+        return {"vars": read_vars(), "pending": pending()}
     write_vars(PROFILES.get(kind) or RECOMMENDED)
     guard = dict(load_settings().get("local_guard") or {})
     save_settings({"local_profile": {"applied": True, "fixed_ctx": True},
                    "local_guard": {**guard, "spare_core": False}})
-    return {"vars": read_vars(), "pending": sorted(_pending)}
+    return {"vars": read_vars(), "pending": pending()}
 
 
 # ---------------------------------------------------------------- prompt reading speed (prefill) of a CPU model
@@ -296,7 +296,34 @@ def prefetch(model: str, budget_s: float = 120.0, base_url: str | None = None) -
     return {"ok": True, "size": size, "read": read, "s": round(secs, 1),
             "mb_s": round(read / (1 << 20) / max(secs, 0.001))}
 
-_pending: set[str] = set()  # changed since Ollama was last restarted from here
+PENDING_FILE = DATA_DIR / "cache" / "ollama_pending.json"  # variable -> when it was changed
+
+
+def pending(port: int = 11434) -> list[str]:
+    """Variables changed after the Ollama that runs now was started: they count from its next start. Compared with the
+    process itself, so a restart of the app does not forget them and one of Ollama from outside is seen."""
+    try:
+        rows = json.loads(PENDING_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    import psutil
+
+    from .localservers import listeners
+    try:
+        since = max((psutil.Process(p).create_time() for p in listeners(port)), default=0.0)
+    except psutil.Error:
+        since = 0.0
+    return sorted(n for n, at in rows.items() if at > since) if since else []
+
+
+def _changed(names: list[str]) -> None:
+    try:
+        rows = json.loads(PENDING_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        rows = {}
+    rows.update(dict.fromkeys(names, time.time()))
+    PENDING_FILE.parent.mkdir(parents=True, exist_ok=True)
+    PENDING_FILE.write_text(json.dumps(rows), encoding="utf-8")
 
 
 def _valid(name: str, value) -> str:
@@ -400,7 +427,8 @@ def write_vars(values: dict) -> dict[str, str]:
         else:
             os.environ.pop(n, None)
     # the app sends the keep-alive with every request (providers.keep_alive): that one needs no restart
-    _pending.update(n for n in changed if n != "OLLAMA_KEEP_ALIVE")
+    if names := [n for n in changed if n != "OLLAMA_KEEP_ALIVE"]:
+        _changed(names)
     return read_vars()
 
 
@@ -493,11 +521,15 @@ async def restart_ollama(base_url: str) -> dict:
     if sys.platform == "win32":
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
     if app and sys.platform == "darwin":
-        argv = ["open", "-a", app]
-    elif app:
-        argv = [app]
-    else:
+        argv = ["open", "-g", "-a", app]
+    elif cli:
+        # The server itself, without a window: "ollama app.exe" opened its own window over the user's work. Not
+        # DETACHED_PROCESS: with it Windows ignores NO_WINDOW, and each model runner would get a console of its own.
         argv = [cli, "serve"]
+        if sys.platform == "win32":
+            flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
+    else:
+        argv = [app]
     subprocess.Popen(argv, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      creationflags=flags, close_fds=True, start_new_session=sys.platform != "win32")
     t0 = time.monotonic()
@@ -505,7 +537,6 @@ async def restart_ollama(base_url: str) -> dict:
         await asyncio.sleep(0.7)
         info = await server_info(base_url)
         if info["running"]:
-            _pending.clear()
             return {"ok": True, **info}
     return {"ok": False, "error": "ollama_start_timeout"}
 
@@ -516,7 +547,7 @@ async def ollama_status(base_url: str) -> dict:
     from ..config import load_settings
     prof = load_settings().get("local_profile") or {}
     return {"tuned": {k: prof.get(k) for k in ("num_batch", "num_thread", "prefill_tps", "tuned_model")} if prefill_opts() else None,
-            "vars": read_vars(), "pending": sorted(_pending), "installed": bool(app or cli),
+            "vars": read_vars(), "pending": await asyncio.to_thread(pending, _port_of(base_url, 11434)), "installed": bool(app or cli),
             "platform": sys.platform, "models_dir": str(mdir),
             "disk": await asyncio.to_thread(disk_kind, mdir) if mdir.exists() else "",
             "profile": bool(prof.get("applied")),

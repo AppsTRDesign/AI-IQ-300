@@ -11,7 +11,7 @@ import { CapIcons } from "../Caps";
 import RangeField from "../RangeField";
 import { ExternalAgents } from "./MultiModelPane";
 import { Experimental, LocalPanel, MemoryGuard, ModelPool } from "./LocalServers";
-import { Advanced, Card, Row } from "./parts";
+import { Advanced, Card, Col, Cols, Page, Row, useDraft } from "./parts";
 
 export { MemoryGuard };
 
@@ -94,9 +94,10 @@ function stateOf(t, cfg, hasKey, info, s) {
   const live = info && !info.error && (!info.loading || info.models?.length > 0); // being read again: still there
   if (s?.power) return [t(`rt_${s.power}`), "warn"];
   if (s?.installed === false && !live) return [t("mod_missing"), "warn"];
-  if (!cfg.enabled) return s?.loaded?.length ? [t("rt_stopping"), "warn"] : [t("rt_stopped"), "off"];
+  if (!cfg.enabled) return s?.loaded?.length ? [t("rt_stopping"), "warn"] : s?.running ? [t("prov_open_unused"), "warn"] : [t("rt_stopped"), "off"];
   if (s?.loaded?.length) return [t("prov_in_memory", { m: s.loaded.map((x) => x.replace(/:latest$/, "")).join(", ") }), "ok"];
   if (s?.power_error) return [t("prov_st_failed"), "bad"];
+  if (s?.waits && !s.running) return [t("rt_waits"), "off"];
   if (info?.error) return [t("prov_st_silent"), "bad"];
   return live ? [t("colibri_health_ready"), "ok"] : ["", "warn"];
 }
@@ -117,6 +118,7 @@ function ProviderCard({ id, cfg, hasKey, status, open, setOpen, reload, mark }) 
   useEffect(() => setUrl(cfg[field] || ""), [cfg[field]]);
   useEffect(() => { if (open) row.current?.scrollIntoView({ block: "nearest" }); }, [hasKey]); // its first key moves the row up
   const urlDirty = url.trim() !== (cfg[field] || "");
+  useDraft(!!key || urlDirty);
   const save = (p) => (cfg.local && "enabled" in p && mark(id, p.enabled), st.updateSettings({ providers: { [id]: p } })).then(async () => {
     reload();
     if (!("enabled" in p || field in p)) return; // a limit changes nothing in the model list
@@ -352,7 +354,7 @@ function AddProvider({ onClose, onAdded }) {
             {exists && <div className="rounded-xl bg-warn/10 px-3 py-2 text-xs text-warn">{t("prov_id_exists", { id: f.id })}</div>}
             <label className="text-xs text-muted">{t("base_url")}<input className={`${inputCls} mt-1 font-mono`} value={f.base_url} placeholder="https://api.example.com/v1" onChange={set("base_url")} /></label>
             {!preset && <div className="text-xs text-muted">{t("protocol")}<div className="mt-1"><Select value={f.kind} onChange={set("kind")} options={PROTOCOLS(t)} /></div></div>}
-            {!preset && <label className="flex items-center gap-2 text-[13px]"><Toggle checked={f.local} onChange={set("local")} /> {t("prov_is_local")}</label>}
+            {!preset && <label className="flex items-center gap-2 text-[13px]"><Toggle label={t("prov_is_local")} checked={f.local} onChange={set("local")} /> {t("prov_is_local")}</label>}
           </>
         )}
         {(again ? !preset.local : !f.local) && (
@@ -401,7 +403,7 @@ export default function Providers() {
   );
   const showRest = rest || !!q || !keyed.length;
   return (
-    <div className="space-y-4">
+    <Page>
       <div className="flex gap-2">
         <div className="relative min-w-0 flex-1">
           <Search size={14} className="absolute start-3 top-1/2 -translate-y-1/2 text-subtle" />
@@ -409,6 +411,8 @@ export default function Providers() {
         </div>
         <Button variant="primary" onClick={() => setAdding(true)} title={t("add_provider")}><Plus size={15} /><span className="hidden sm:inline">{t("add_provider")}</span></Button>
       </div>
+      <Cols>
+      {(local.length > 0 || !q) && <Col>
       {local.length > 0 && (
         <Card title={<span className="flex items-center gap-2"><Cpu size={15} />{t("local_providers")}</span>} desc={t("local_providers_desc")}>
           {local.map(card)}
@@ -417,7 +421,9 @@ export default function Providers() {
         </Card>
       )}
       {!q && <ExternalAgents />}
+      </Col>}
       {keyed.length + other.length > 0 && (
+        <Col>
         <Card title={<span className="flex items-center gap-2"><Cloud size={15} />{t("cloud_providers")}</span>} desc={t("cloud_providers_desc")}>
           {/* one list: a provider keeps its open card when its first key moves it from the lower part to the upper */}
           {[...keyed.map(card),
@@ -430,9 +436,11 @@ export default function Providers() {
             ),
             ...(showRest ? other.map(card) : other.filter(([id]) => id === openId).map(card))]}
         </Card>
+        </Col>
       )}
+      </Cols>
       {local.length + keyed.length + other.length === 0 && <div className="py-8 text-center text-[13px] text-subtle">{t("no_results")}</div>}
       {adding && <AddProvider onClose={() => setAdding(false)} onAdded={(id) => { setQ(""); setOpenId(id); reload(); }} />}
-    </div>
+    </Page>
   );
 }

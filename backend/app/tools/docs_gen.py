@@ -438,6 +438,11 @@ async def _pdf(src: Source, target: Path, theme: str, lang: str, landscape: bool
     return {"engine": "chromium"}
 
 
+def _katex_version() -> str:
+    """Version of the bundled KaTeX: its class names change between releases, so the linked styles must match it."""
+    return re.search(r'version:"([\d.]+)"', (KATEX / "katex.min.js").read_text(encoding="utf-8")).group(1)
+
+
 async def _html_out(src: Source, target: Path, theme: str, lang: str) -> dict:
     """A standalone HTML file: formulas typeset in place, KaTeX styles from the CDN for viewing anywhere."""
     title = src.title() or target.stem
@@ -450,7 +455,7 @@ async def _html_out(src: Source, target: Path, theme: str, lang: str) -> dict:
             _rm(tmp)
     html = re.sub(r'<script[^>]*katex[^>]*>.*?</script>|<script[^>]*auto-render[^>]*>.*?</script>', "", html, flags=re.S)
     html = re.sub(r'<link rel="stylesheet" href="file:[^"]*katex\.min\.css">',
-                  '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">', html)
+                  f'<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@{_katex_version()}/dist/katex.min.css">', html)
     html = re.sub(r'<base href="file:[^"]*">', "", html)
     target.write_text(html, encoding="utf-8")
     return {"engine": "chromium"}

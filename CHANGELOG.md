@@ -4,6 +4,21 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](docs/PROJECT_STATE.md).
 
+## New in v1.7.5 (switches that work, wide settings, a live card with thoughts)
+
+- **Modules tell the truth:** Settings > Modules shows what really runs. The switches for Docker, SearXNG and the local model programs now start and stop the program itself; automatic updates are a choice of their own.
+- **Updates you can follow:** a program's download shows percent, speed and time left, can be cancelled and goes on where it stopped. If you say No to Windows, the file stays and is not downloaded again.
+- **Ollama and LM Studio open when needed:** they start with the first message to one of their models, not with the app. The models of a closed Ollama are still listed.
+- **Settings use the whole screen:** two columns and larger text on wide screens, checked in eight languages and on the phone.
+- **The live card is back in the chat** of the programs connected over MCP, and shows what each running model thinks. Keys are hidden and no thought is saved. "Watch in a small window" also works from the browsers inside those programs.
+- **Formulas:** matrices and equation systems show in the chat, and KaTeX is updated with its security fix.
+- **Nothing gets lost:** the editor keeps a file's own encoding and asks before an unsaved tab closes. A damaged settings file is backed up instead of being replaced by an empty one. A message waits for the file that is still uploading, and a message that was not accepted returns to the box.
+- **Stop really stops:** workflow steps, the video encoder and the turns of Codex, Claude Code and Antigravity. A Codex turn that broke off counts as failed.
+- **Teams:** an unexpected error in one member no longer ends the whole team, and a failed part says why. A fallback model no longer writes into a half-finished answer.
+- **Tools:** two PDFs read at once no longer close the app, new Excel files show their formulas, and the browser summary shows single characters such as a cart's "0".
+- **Phone, keyboard and Arabic:** hidden buttons show on touch screens, chats can be reached with the keyboard, Copy works over the local network, and formulas and code stand the right way round in Arabic.
+- **Linux without a desktop:** setup looks for the system libraries the browser needs. If they are missing, the app names them and the command to run.
+
 ## New in v1.7.4 (teams wait less, pictures never stop a task)
 
 - **Teams wait less:** a member that marks its part done starts the parts that wait for it at once; its report no longer holds them up. The task list shows who waits, works, is done or failed.

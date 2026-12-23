@@ -90,7 +90,7 @@ async def inspect_media(ctx, args, body):
     from . import media_inspect
     target = _path(ctx, (args.get("path") or "").strip())
     if not target.is_file():
-        return ToolResult(False, f"No such file in the working folder: {args.get('path')}")
+        return ToolResult(False, f"No such file in the working folder: {args['path']}" if args.get("path") else "Give path: the file to look at.")
     try:
         res = await media_inspect.inspect(
             target, ctx.root, ctx.model, (args.get("question") or body or ctx.goal or "")[:400], ctx.lang or "tr",

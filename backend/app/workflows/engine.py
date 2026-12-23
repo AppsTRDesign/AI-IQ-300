@@ -26,6 +26,7 @@ from . import nodes as N
 from . import store
 
 log = logging.getLogger("aiiq.workflows")
+STOP_GRACE = 2  # seconds a step has to end by itself after Stop (a command closes its programs), then it is cut off
 OUT_LIMIT = 60_000  # characters of one node's output kept in the run record
 LIVE_LIMIT = 4000  # characters sent with the live event
 _RUNNING: dict[str, dict] = {}  # rid -> {"task", "cancel", "workflow_id", "run"}
@@ -176,6 +177,26 @@ def _publish_node(run: dict, nid: str) -> None:
         store.save_run(run)
 
 
+async def _until_stopped(work, limit: float | None, cancel: asyncio.Event) -> dict:
+    """A step's result, unless Stop is pressed or its time is over first. The step used to be asked only after it had
+    ended: Stop did nothing for as long as a video or a speech took, and a new run was refused meanwhile."""
+    job, stop = asyncio.ensure_future(work), asyncio.ensure_future(cancel.wait())
+    try:
+        await asyncio.wait({job, stop}, timeout=limit, return_when=asyncio.FIRST_COMPLETED)
+        if cancel.is_set():
+            await asyncio.wait({job}, timeout=STOP_GRACE)
+            raise Stopped
+        if not job.done():
+            raise asyncio.TimeoutError
+        return job.result()
+    finally:
+        stop.cancel()
+        job.cancel()
+        await asyncio.wait({job}, timeout=STOP_GRACE)
+        if job.done() and not job.cancelled():
+            job.exception()  # read, so that it is not reported as forgotten
+
+
 async def _run(wf: dict, run: dict, cancel: asyncio.Event) -> None:
     by_id = {n["id"]: n for n in wf["nodes"]}
     incoming: dict[str, list[dict]] = {n["id"]: [] for n in wf["nodes"]}
@@ -206,7 +227,7 @@ async def _run(wf: dict, run: dict, cancel: asyncio.Event) -> None:
                 try:
                     # a waiting step has its own time: with the limit of 600 s a wait of an hour always failed
                     limit = None if node["type"] == "delay" else node.get("timeout", 600)
-                    out = await asyncio.wait_for(_exec(wf, node, ctx, root, run, cancel), limit)
+                    out = await _until_stopped(_exec(wf, node, ctx, root, run, cancel), limit, cancel)
                     st.update(out)
                     st["status"] = "done"
                     last_err = ""
@@ -222,7 +243,11 @@ async def _run(wf: dict, run: dict, cancel: asyncio.Event) -> None:
                 if attempt < node.get("retry", 0):
                     st["error"] = last_err + " " + _say("retrying", "(retrying)")
                     _publish_node(run, nid)
-                    await asyncio.sleep(min(30, 3 * (attempt + 1)))
+                    try:  # the pause ends at once when the run is stopped, and the step is not tried again
+                        await asyncio.wait_for(cancel.wait(), min(30, 3 * (attempt + 1)))
+                        raise Stopped
+                    except asyncio.TimeoutError:
+                        pass
             if last_err:
                 st.update(status="error", error=last_err)
                 if node.get("on_error") == "continue":
@@ -261,10 +286,15 @@ async def _run(wf: dict, run: dict, cancel: asyncio.Event) -> None:
                 run["status"], run["error"] = "error", "; ".join(v.problems()[:3])
         except Exception:  # noqa: BLE001 - the check must never lose the run record
             log.exception("workflow run verification")
-        if not run.get("test"):
-            store.save_run(run)
-            store.patch_state(wf["id"], last_run={"id": run["id"], "status": run["status"], "ended": run["ended"],
-                                                  **({"warned": True} if run.get("warned") else {})})
+        try:
+            if not run.get("test"):
+                store.save_run(run)
+                store.patch_state(wf["id"], last_run={"id": run["id"], "status": run["status"], "ended": run["ended"],
+                                                      **({"warned": True} if run.get("warned") else {})})
+            if wf["id"] in store.GONE:
+                store.clear(wf["id"])
+        except OSError:  # a file held by another program: without this the run stayed "running" until a restart
+            log.exception("workflow run record")
         _RUNNING.pop(run["id"], None)
         from .. import keepawake
         keepawake.set_reason(f"run:{run['id']}", False)

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Check, ChevronDown, Copy } from "lucide-react";
-import { useT } from "../lib/store";
+import { useStore, useT } from "../lib/store";
+import { copyText } from "../lib/clipboard";
 
 // The configuration each AI program needs to use AI IQ 300, shared by the Programs tab (this computer, with the token)
 // and the Internet address tab (any computer, the address alone).
@@ -37,9 +38,11 @@ export function snippet(id, info, tok) {
 }
 
 export function useCopy() {
+  const t = useT();
   const [done, setDone] = useState("");
   const copy = async (text, key = "x") => {
-    try { await navigator.clipboard.writeText(text); setDone(key); setTimeout(() => setDone(""), 1500); } catch { /* clipboard refused */ }
+    if (await copyText(text)) { setDone(key); setTimeout(() => setDone(""), 1500); }
+    else useStore.getState().notify(t("copy_failed"), "warn");
   };
   return [done, copy];
 }

@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
+from . import aside
 from .config import DATA_DIR, ROOT, get_secret, load_settings, save_settings, set_secret
 
 
@@ -295,6 +296,8 @@ async def _clone(key: str, full_name: str, branch: str, target: Path) -> None:
                                                  stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
                                                  env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
         _IMPORT_PROCS[key] = p
+        if st.get("state") == "cancelled":  # cancelled while git was being started
+            _kill_tree(p)
         buf = b""
         deadline = time.time() + 3600
         while True:
@@ -314,6 +317,10 @@ async def _clone(key: str, full_name: str, branch: str, target: Path) -> None:
         _kill_tree(p)
         await p.wait()
         code, tail = -1, tail + "\ntimeout"
+    except Exception as e:  # noqa: BLE001 - git could not be started: said on the card, which showed 0 % for good
+        if p := _IMPORT_PROCS.get(key):
+            _kill_tree(p)
+        code, tail = -1, f"{tail}\n{e or type(e).__name__}"
     finally:
         _IMPORT_PROCS.pop(key, None)
     if tok:
@@ -324,7 +331,12 @@ async def _clone(key: str, full_name: str, branch: str, target: Path) -> None:
             st.update(state="error", error=tail.strip()[-400:] or "git clone failed")
         st["ended"] = time.time()
         return
-    proj = workspace.create_project(full_name.split("/")[1], str(target))
+    try:
+        proj = workspace.create_project(full_name.split("/")[1], str(target))
+    except Exception as e:  # noqa: BLE001 - the same: a reason instead of an import that never ends
+        await _remove_dir(target)
+        st.update(state="error", error=str(e)[-400:] or type(e).__name__, ended=time.time())
+        return
     st.update(state="done", pct=100, project_id=proj["id"], project_name=proj.get("name"), ended=time.time())
 
 
@@ -346,7 +358,7 @@ async def github_import(full_name: str, branch: str = "") -> dict:
     target = workspace.PROJECTS_DIR / f"{workspace.slugify(full_name.split('/')[1])}-{secrets.token_hex(2)}"
     target.parent.mkdir(parents=True, exist_ok=True)
     _IMPORTS[key] = {"full_name": full_name, "state": "running", "phase": "", "pct": 0, "started": time.time()}
-    asyncio.get_running_loop().create_task(_clone(key, full_name, branch, target))
+    aside.background(_clone(key, full_name, branch, target))
     return {"started": True, "full_name": full_name}
 
 
@@ -387,11 +399,11 @@ def github_import_cancel(full_name: str) -> dict:
     return github_imports()
 
 
-async def github_remove(pid: str, delete_files: bool) -> dict:
-    """Takes an imported repository out of the app; with delete_files, also deletes the clone, but only one the app
-    made itself in its projects folder (a folder added from disk is never deleted)."""
+async def github_remove(pid: str) -> dict:
+    """Forgets the import of a repository. The project and, when asked, its clone go with main.remove_project after
+    this: a folder is never deleted while a project still uses it. owned: the app made the clone itself in its projects
+    folder (a folder added from disk is never deleted)."""
     from . import workspace
-    from . import leftovers
     proj = workspace.get_project(pid)
     if not proj:
         raise ConnError("not_found", "Project not found.")
@@ -400,12 +412,7 @@ async def github_remove(pid: str, delete_files: bool) -> dict:
     for k, v in list(_IMPORTS.items()):
         if v.get("project_id") == pid:
             _IMPORTS.pop(k)
-    deleted, left = False, 0
-    if delete_files and owned and path.exists():
-        # git keeps its pack files read-only and an open program locks others: what stays is retried and reported
-        left = (await leftovers.purge(path, str(proj.get("name") or path.name))).get("left") or 0
-        deleted = not left
-    return {"ok": True, "deleted_files": deleted, "owned": owned, "left": left}
+    return {"ok": True, "owned": owned}
 
 
 def _github_projects() -> list[dict]:

@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
+import { formatPercent } from "../lib/fileTypes";
 import { inputCls } from "./ui";
 import Select from "./Select";
 import VideoPlayer from "./VideoPlayer";
@@ -451,7 +452,7 @@ function VoiceOverPanel({ t, st, onAdd, defaultVoice, onClose }) {
       <div className="flex items-center gap-2 text-[11.5px] text-muted">
         <span className="w-20 shrink-0">{t("vl_emotion")}</span>
         <input type="range" min={0} max={1} step={0.05} value={voice.emotion} onChange={(e) => setVoice({ ...voice, emotion: +e.target.value })} className="min-w-0 flex-1" />
-        <span className="w-10 text-end font-mono tabular-nums">{Math.round(voice.emotion * 100)}%</span>
+        <span className="w-10 text-end font-mono tabular-nums">{formatPercent(voice.emotion * 100)}</span>
       </div>
       <button onClick={make} disabled={busy || !text.trim()} className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent py-2 text-[12.5px] font-medium text-accent-fg disabled:opacity-50">
         {busy ? <Loader2 size={14} className="animate-spin" /> : <Mic size={14} />}{t("vs_voiceover_add")}</button>

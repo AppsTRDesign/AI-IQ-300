@@ -49,7 +49,7 @@ export function McpArgFields({ schema, vals, onChange, compact = false }) {
           {p.enum ? (
             <Select value={vals[k] ?? ""} onChange={(v) => set(k, v)} options={[{ value: "", label: "—" }, ...p.enum.map((x) => ({ value: String(x), label: String(x) }))]} />
           ) : p.type === "boolean" ? (
-            <Toggle checked={!!vals[k]} onChange={(v) => set(k, v)} />
+            <Toggle label={k} checked={!!vals[k]} onChange={(v) => set(k, v)} />
           ) : complex(p) ? (
             <textarea rows={compact ? 2 : 3} className={`${inputCls} font-mono text-[12.5px]`} value={vals[k] ?? ""} placeholder={p.type === "array" ? "[...]" : "{...}"}
               onChange={(e) => set(k, e.target.value)} />

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, Loader2, X } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { errorText } from "../lib/errors";
+import { trapFocus } from "./ui";
 
 // System notifications: stacked toasts (bottom-right on desktop, top on mobile), never blocking.
 export function Toaster() {
@@ -37,7 +38,7 @@ export function Toaster() {
                 </div>
               )}
             </div>
-            <button onClick={() => useStore.getState().dismiss(x.id)} className="rounded-md p-0.5 text-subtle hover:bg-hover hover:text-fg"><X size={14} /></button>
+            <button onClick={() => useStore.getState().dismiss(x.id)} title={t("close")} aria-label={t("close")} className="rounded-md p-0.5 text-subtle hover:bg-hover hover:text-fg"><X size={14} /></button>
           </div>
         );
       })}
@@ -50,19 +51,22 @@ export function ConfirmDialog() {
   const c = useStore((s) => s.confirmState);
   const t = useT();
   const btn = useRef(null);
+  const box = useRef(null);
   const [checked, setChecked] = useState(false); // an option of the question (c.check): off every time it opens
   useEffect(() => {
     if (!c) return;
     setChecked(false);
+    const free = trapFocus(box.current, document.activeElement);
     btn.current?.focus();
-    const k = (e) => { if (e.key === "Escape") useStore.getState().closeConfirm(false); };
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
+    // before every other listener: Escape answers the question alone, the dialog under it stays open
+    const k = (e) => { if (e.key === "Escape") { e.stopPropagation(); useStore.getState().closeConfirm(false); } };
+    window.addEventListener("keydown", k, true);
+    return () => { window.removeEventListener("keydown", k, true); free(); };
   }, [c]);
   if (!c) return null;
   const close = (v) => useStore.getState().closeConfirm(v);
   return (
-    <div role="alertdialog" aria-modal="true" className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 backdrop-blur-[2px] sm:items-center sm:p-4"
+    <div ref={box} tabIndex={-1} role="alertdialog" aria-modal="true" aria-label={c.title} className="fixed inset-0 z-[80] flex outline-none items-end justify-center bg-black/40 backdrop-blur-[2px] sm:items-center sm:p-4"
       onMouseDown={(e) => e.target === e.currentTarget && close(false)}>
       <div className="fade-in flex max-h-[80vh] w-full max-w-md flex-col rounded-t-3xl border border-line bg-elev p-5 shadow-2xl sm:rounded-3xl">
         <div className="flex min-h-0 flex-1 items-start gap-3 overflow-y-auto">

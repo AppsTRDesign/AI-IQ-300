@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, ChevronDown, FlaskConical, Gauge, HardDrive, Info, Loader2, Play, Plus, Power, RefreshCw, Save, X } from "lucide-react";
 import { useStore, useT } from "../../lib/store";
 import { api } from "../../lib/api";
-import { formatTokens } from "../../lib/fileTypes";
+import { formatPercent, formatTokens } from "../../lib/fileTypes";
 import { Button, Toggle, inputCls } from "../ui";
 import RangeField from "../RangeField";
-import { Advanced, Row, Segmented } from "./parts";
+import { Advanced, Row, Segmented, useDraft } from "./parts";
 
 // Settings > Providers: the local programs (Ollama, LM Studio, llama.cpp, Colibri), their shared model pool and the
 // memory guard. Every program's card has the same order: how it is now, its models, then one closed "Advanced".
@@ -33,6 +33,8 @@ const Pre = ({ children }) => <pre className="mt-1 max-h-48 overflow-auto whites
 const Details = ({ title, children }) => (
   <details className="px-4 py-3 text-xs text-muted @md:px-5"><summary className="cursor-pointer select-none hover:text-fg">{title}</summary>{children}</details>
 );
+const offText = (rt) => (rt.power ? `rt_${rt.power}` : rt.waits ? "rt_waits" : "rt_stopped");
+const saved = (fn) => useStore.getState().persist(fn); // the header of the page follows; a failure is said there and as a message
 const bare = (id) => String(id || "").replace(/:latest$/, "");
 
 // Asks again while the panel is open (not in a hidden tab); an answer that comes after a save never undoes it.
@@ -72,7 +74,11 @@ function OllamaPanel({ id, cfg, models, advanced, reload }) {
   };
   const v = rt.vars || {};
   const loaded = rt.loaded || [];
-  const set = (k) => (val) => run("save", () => api.put(`/api/local/${id}/runtime`, { values: { [k]: val ?? "" } }));
+  const set = (k) => async (val) => {
+    setBusy("save");
+    try { setRt(await saved(() => api.put(`/api/local/${id}/runtime`, { values: { [k]: val ?? "" } }))); } catch { /* said */ }
+    setBusy("");
+  };
   const auto = { id: "", label: t("prof_auto") };
   const onOff = [auto, { id: "1", label: t("prof_on") }, { id: "0", label: t("prof_off") }];
   // Two measured profiles (2026-12-22): f16 KV in both; Flash Attention on = fastest reading, off = fastest writing.
@@ -109,15 +115,16 @@ function OllamaPanel({ id, cfg, models, advanced, reload }) {
     .map(([k, val]) => (rt.platform === "win32" ? `setx ${k} ${val}` : `export ${k}=${val}`));
   return (
     <>
-      {(cfg.enabled || rt.running || !rt.installed) && <Bar text={<>
-        {rt.running ? t("rt_running", { v: rt.version || "?" }) : t(rt.installed ? "rt_stopped" : "rt_not_installed")}
+      {(cfg.enabled || rt.running || rt.power || !rt.installed) && <Bar text={<>
+        {rt.running && !rt.power ? t("rt_running", { v: rt.version || "?" }) : t(rt.installed ? offText(rt) : "rt_not_installed")}
         {loaded.map((m) => {
           const gpu = m.size ? Math.round((m.vram / m.size) * 100) : 0;
-          return <span key={m.name} title={t("rt_vram_hint")} className="ms-2 inline-block rounded-md bg-hover px-1.5 py-px font-mono text-[11px]">{bare(m.name)} · {gpu ? `GPU ${gpu}%` : "CPU"}</span>;
+          return <span key={m.name} title={t("rt_vram_hint")} className="ms-2 inline-block rounded-md bg-hover px-1.5 py-px font-mono text-[11px]">{bare(m.name)} · {gpu ? `GPU ${formatPercent(gpu)}` : "CPU"}</span>;
         })}</>}>
-        {rt.installed && cfg.enabled && <Small busy={busy === "restart"} icon={Power} variant={rt.pending?.length ? "primary" : undefined} disabled={!!busy} onClick={restart}>{t(rt.running ? "rt_restart" : "rt_start")}</Small>}
+        {rt.installed && cfg.enabled && <Small busy={busy === "restart"} icon={Power} variant={rt.pending?.length ? "primary" : undefined} disabled={!!busy || !!rt.power} onClick={restart}>{t(rt.running ? "rt_restart" : "rt_start")}</Small>}
       </Bar>}
-      {rt.running && !cfg.enabled && <Note tone="info" icon={Info}>{t("prov_outside")}</Note>}
+      {rt.running && !cfg.enabled && !rt.power && <Note tone="info" icon={Info}>{t("prov_outside")}</Note>}
+      {rt.power_error && cfg.enabled && !rt.running && <Note>{t("rt_restart_failed")}: {t(`rt_${rt.power_error}`) !== `rt_${rt.power_error}` ? t(`rt_${rt.power_error}`) : rt.power_error}</Note>}
       {rt.pending?.length > 0 && rt.running && <Note>{t("rt_pending", { n: rt.pending.length })}</Note>}
       {rt.disk === "HDD" && <Note>{t("rt_disk_hdd", { path: rt.models_dir || "" })}</Note>}
       {models}
@@ -176,8 +183,7 @@ function LmStudioPanel({ id, cfg, models, advanced, reload }) {
   const r = rt.runtime || {};
   const set = (k) => async (v) => {
     setBusy("save");
-    try { setRt(await api.put(`/api/local/${id}/runtime`, { values: { ...r, [k]: v ?? "" } })); }
-    catch (e) { st.notify(t("save_failed"), "error", e.message); }
+    try { setRt(await saved(() => api.put(`/api/local/${id}/runtime`, { values: { ...r, [k]: v ?? "" } }))); } catch { /* said */ }
     setBusy("");
   };
   const restart = async () => {
@@ -192,7 +198,7 @@ function LmStudioPanel({ id, cfg, models, advanced, reload }) {
   const onOff = [auto, { id: "on", label: t("prof_on") }, { id: "off", label: t("prof_off") }];
   return (
     <>
-      {(cfg.enabled || rt.running || rt.power) && <Bar text={t(rt.power ? `rt_${rt.power}` : rt.running ? "colibri_health_ready" : "rt_stopped")}>
+      {(cfg.enabled || rt.running || rt.power) && <Bar text={t(rt.running && !rt.power ? "colibri_health_ready" : offText(rt))}>
         {rt.lms && cfg.enabled && <Small busy={busy === "start"} icon={Power} disabled={!!busy || !!rt.power} onClick={restart}>{t(rt.running ? "rt_restart" : "rt_start")}</Small>}
       </Bar>}
       {rt.running && !cfg.enabled && !rt.power && <Note tone="info" icon={Info}>{t("prov_outside")}</Note>}
@@ -296,8 +302,7 @@ function ColibriPanel({ id, cfg, models, advanced, reload }) {
   };
   const save = async () => {
     setBusy("save");
-    try { await put(); st.notify(t("saved"), "ok"); st.loadProviderModels(id, true); }
-    catch (e) { st.notify(t("save_failed"), "error", e.message); }
+    try { await saved(put); st.notify(t("saved"), "ok"); st.loadProviderModels(id, true); } catch { /* said */ }
     setBusy("");
   };
   const act = async (what) => {
@@ -392,12 +397,12 @@ export function ModelPool({ status }) {
   const conf = useStore((s) => s.settings?.model_pool); // switched here, in another window or by the model
   const load = () => api.get("/api/local/pool").then(setD).catch(() => setD((x) => x || { error: true }));
   useEffect(() => { load(); if (!open) return; const i = setInterval(() => !document.hidden && load(), 8000); return () => clearInterval(i); }, [open, JSON.stringify(conf)]);
-  if (!d || d.error) return null;
+  if (!d) return null;
+  if (d.error) return <Row tight label={t("pool_title")} desc={t("pw_unknown")}><Button onClick={load}>{t("rc_retry")}</Button></Row>;
   const gb = (n) => `${(n / 2 ** 30).toFixed(1)} GB`;
   const save = async (patch) => {
     setBusy("save");
-    try { setD(await api.put("/api/local/pool", patch)); setDir(""); st.loadModels(true); }
-    catch (e) { st.notify(t("save_failed"), "error", e.message); }
+    try { setD(await saved(() => api.put("/api/local/pool", patch))); setDir(""); st.loadModels(true); } catch { /* said */ }
     setBusy("");
   };
   const toOllama = async (m) => {

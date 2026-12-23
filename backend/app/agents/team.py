@@ -11,6 +11,7 @@ import dataclasses
 import contextlib
 import functools
 import json
+import logging
 import re
 import textwrap
 import time
@@ -67,10 +68,12 @@ MAX_TURNS = 24  # model turns of one member; at the limit it still writes its re
 MEMBER_IDLE_S, MEMBER_IDLE_LOCAL_S = 240, 900
 
 
-async def _collect(agen, idle: float, meter: dict | None = None, now=None, cap: int = 0) -> list:
+async def _collect(agen, idle: float, meter: dict | None = None, now=None, cap: int = 0,
+                   mind=None) -> list:
     """Every event of a model stream; ProviderError('timeout') when no event arrives for `idle` seconds.
     meter: first_ms (the first token of the first turn) and write_s (seconds of writing, over all turns).
     now(kind): called when the model starts to think ("thinking") or to write ("writing"), for its card.
+    mind(text): each piece of its reasoning as it comes, for the live card.
     cap: characters of reasoning without a word or a call after which the turn ends here (the main task's THINK_CAP)."""
     thought = 0
     out, it, doing = [], agen.__aiter__(), ""
@@ -84,6 +87,8 @@ async def _collect(agen, idle: float, meter: dict | None = None, now=None, cap: 
                     meter.setdefault("first_ms", round((began - t0) * 1000, 1))
                 kind = {"thinking": "thinking", "text": "writing", "tool_call_start": "writing", "tool_call_progress": "writing",
                         "tool_call": "writing"}.get(out[-1].get("type"), "")
+                if mind and kind == "thinking":
+                    mind(out[-1].get("text") or "")
                 if cap and kind:
                     thought = thought + len(out[-1].get("text") or "") if kind == "thinking" and thought >= 0 else -1
                     if thought > cap:
@@ -432,6 +437,8 @@ async def _external_member(ctx: ToolContext, m: dict, card: dict, push, agent: s
         # Each tool call the program makes is a step of this card, as for a pool member (2026-12-17: CLI members
         # showed "0 steps" while working and after finishing). Pushes are limited to about two a second.
         announce()
+        if (thought := acc.pop("mind", "")) and tell:
+            tell("", {}, mind=thought)
         for one in line.strip().splitlines():  # one message may carry several calls (Claude Code)
             if one.startswith(("$ ", "~ ", "search: ", "tool: ")):
                 card["steps"] += 1
@@ -543,6 +550,7 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
         card["note"] = f"{who} is not enabled; a pool model does this part"
     titles = [c["title"] for c in board]
     tried: set[str] = set()
+    lost = ""  # why the last model gave this part up: the lead reads it when nobody else can take over
     transfer_steps = []
     log: list[str] = []  # what this member has done so far, whichever model did it (see the switch below)
     sub = dataclasses.replace(ctx, step=lambda kind, data: None, files_changed=ctx.files_changed, commands=ctx.commands,
@@ -554,7 +562,7 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
     while True:
         if card.get("solo"):  # no pool: the task's own model, one try (there is no other model to switch to)
             if tried:
-                card.update(state="error", report=card.get("report") or "The model failed on this part.")
+                card.update(state="error", report=lost or "The model failed on this part.", finished=time.time())
                 push()
                 return
             model, why = card["solo"], ""
@@ -567,7 +575,8 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
         if not model:  # every model busy in this team: share one rather than fail
             model, why = await router.pick(need_of(m), 6000, exclude=tried, kind=kind_of(m))
         if not model:
-            card.update(state="error", report=f"No pool model available ({why}).")
+            card.update(state="error", report=f"No pool model available ({why})." + (f" Before: {lost}" if lost else ""),
+                        finished=time.time())
             push()
             return
         if not await permitted(model):
@@ -651,6 +660,11 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
         retries, pushed = 0, 0  # pushed: turns sent on because they ended without a call or a word
 
         act_now = False  # the next request goes without reasoning: what it thought is already in the conversation
+        tell = _reporter(ctx, card)
+
+        def mind(text: str) -> None:  # called over MCP: the live card shows what the model thinks
+            if tell and text:
+                tell("", {}, mind=text)
 
         def doing(kind: str) -> None:  # a long first file looked like a stuck card ("0 steps")
             card["doing"] = kind
@@ -694,7 +708,7 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                     stream = await _collect(router.stream_chat(
                         model, messages, {**({"tools": tool_schemas(shown, True) + ([] if alone else TEAM_TOOLS)} if native else {}),
                                           **({"no_think": True} if act_now else {})}, ctx.cancel),
-                        MEMBER_IDLE_LOCAL_S if router.is_local(model) else MEMBER_IDLE_S, card.setdefault("meter", {}), doing, THINK_CAP)
+                        MEMBER_IDLE_LOCAL_S if router.is_local(model) else MEMBER_IDLE_S, card.setdefault("meter", {}), doing, THINK_CAP, mind)
                 except ProviderError as e:
                     # A busy or briefly failing provider: wait and retry the same model (its conversation is kept)
                     # before switching; quota/auth errors switch at once.
@@ -728,6 +742,7 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                 text, tag_calls = _visible_and_calls(text, think, member_tools(ctx))
                 if not calls and tag_calls:  # written as text or inside the reasoning (GLM): still a real call
                     calls = tag_calls
+                mind(("\n" + text.strip() if calls else "") + "\n")  # what it says between its steps belongs to its thoughts
                 act_now = False
                 if not calls and not text.strip() and (stream[-1:] == [{"type": "overthought"}] or not card.get("files")):
                     # Only reasoning, no act and no word (finding 361): it held the whole team up, or counted as done
@@ -755,19 +770,27 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                     messages.append({"role": "assistant", "content": text or "(tool calls)"})
                 tag_results: list[str] = []
                 # Lookups of one turn run together (as in the main task); changes run in order.
-                from .orchestrator import PARALLEL_SAFE
+                from .tooling import PARALLEL_SAFE, _mcp_server
                 from ..config import load_settings
                 par = (load_settings().get("agent") or {}).get("parallel_tools", True)
                 first = calls[0]  # shown while it runs, not after it ended
                 card["last"] = f"{first['name']} {(first['arguments'] if isinstance(first.get('arguments'), dict) else {}).get('path') or ''}".strip()
                 push()
                 pre: dict[int, ToolResult] = {}
-                if par and sum(c["name"] in PARALLEL_SAFE for c in calls) > 1:
-                    idx = [k for k, c in enumerate(calls) if c["name"] in PARALLEL_SAFE]
-                    got = await asyncio.gather(*(_run_tool(sub, calls[k]["name"], calls[k]["arguments"]) for k in idx))
-                    pre = dict(zip(idx, got))
                 failed, said = "", ""  # a change that failed in this turn; the report that came with "my part is done"
                 for k, c in enumerate(calls):
+                    if par and k not in pre and c["name"] in PARALLEL_SAFE:
+                        # Only the lookups that stand next to each other: one written after a change of the same reply
+                        # must see that change. Two calls to one MCP server (one browser page) take turns.
+                        idx, servers = [], set()
+                        for j in range(k, min(k + 8, len(calls))):
+                            srv = _mcp_server((calls[j]["name"], calls[j]["arguments"]))
+                            if calls[j]["name"] not in PARALLEL_SAFE or srv and srv in servers:
+                                break
+                            idx.append(j)
+                            servers.add(srv)
+                        pre.update(zip(idx, await asyncio.gather(*(
+                            _run_tool(sub, calls[j]["name"], calls[j]["arguments"]) for j in idx))))
                     if c["name"] in ("team_message", "team_tasks"):
                         mine = c["arguments"] if isinstance(c.get("arguments"), dict) else {}
                         if failed and mine.get("action") == "done":
@@ -838,7 +861,8 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                 modelstats.record(model, "switched", error=str(e), kind=kind_of(m, used_tools, card.get("files") or ()) or "other",
                                   source="team", role=card.get("role") or "", what=m["title"])
                 card["meter"] = {}
-            card.update(note=f"{model} failed ({e.code}); switching")
+            lost = f"{model}: {str(e)[:300]}"
+            card.update(note=f"{model} failed ({e.code})" + ("" if card.get("solo") else "; switching"))
             push()
 
 
@@ -1145,6 +1169,10 @@ async def run_team(ctx: ToolContext, members: list[dict]) -> ToolResult:
             async with turn:
                 await _member(ctx, {**m, "task": str(m["task"]) + _handover(before, 1500 if ctx.grant is None else 12_000)},
                               board, i, push, shared)
+        except Exception as e:  # noqa: BLE001 - one part's failure is its report: the others were left running unseen
+            logging.getLogger("aiiq.team").exception("team part %s", card["title"])
+            card.update(state="error", report=f"{type(e).__name__}: {e}"[:1500], finished=time.time())
+            push()
         finally:
             ended[i].set()
     await asyncio.gather(*(part(i, m) for i, m in enumerate(members)))

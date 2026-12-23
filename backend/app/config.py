@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
+import shutil
 import threading
+import time
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
@@ -155,10 +158,49 @@ def _read(path: Path) -> dict:
         sig = (st.st_mtime_ns, st.st_size)
         hit = _FILES.get(str(path))
         if not hit or hit[0] != sig:
-            hit = _FILES[str(path)] = (sig, path.read_text(encoding="utf-8"))
-        return json.loads(hit[1])
-    except (OSError, json.JSONDecodeError):
+            hit = _FILES[str(path)] = (sig, path.read_text(encoding="utf-8-sig"))  # Notepad may put a BOM in front
+        data = json.loads(hit[1])
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
         return {}
+
+
+def _patiently(act):
+    """Windows refuses to read or replace a file while another program (virus scanner, backup, an editor) or another
+    thread has it open, mostly for a few milliseconds: tried again for up to 0.75 s before the save fails."""
+    for i in range(6):
+        try:
+            return act()
+        except PermissionError:
+            if i == 5:
+                raise
+            time.sleep(0.05 * (i + 1))
+
+
+def swap_in(tmp: Path, path: Path) -> None:
+    """Puts a finished temporary file in the place of the real one."""
+    _patiently(lambda: os.replace(tmp, path))
+
+
+def read_to_save(path: Path) -> dict:
+    """The JSON file for a change that is written back. Only a missing file counts as empty: a file with a mistake in
+    it (edited by hand) is copied to <name>.unreadable-<time> first, and one that cannot be read now stops the save.
+    Both looked like "nothing saved yet" before, and the next switch wrote the defaults over every setting."""
+    try:
+        raw = _patiently(path.read_bytes)
+    except FileNotFoundError:
+        return {}
+    try:
+        data = json.loads(raw.decode("utf-8-sig"))
+        if isinstance(data, dict):
+            return data
+        why = "not a JSON object"
+    except ValueError as e:
+        why = str(e)
+    kept = path.with_name(f"{path.stem}.unreadable-{time.strftime('%Y%m%d-%H%M%S')}{path.suffix}")
+    shutil.copyfile(path, kept)
+    logging.getLogger("aiiq.config").warning("%s could not be read (%s); a copy is kept as %s", path.name, why, kept.name)
+    return {}
 
 
 DIRECT_NOW = {"minimax", "moonshot", "zai", "requesty", "vercel", "poe", "baseten", "qwen"}
@@ -215,7 +257,6 @@ def load_settings() -> dict[str, Any]:
 def rmtree_long(path: Path, strict: bool = False) -> None:
     """Deletes a folder tree also past Windows' 260-character path limit (node_modules of an Expo app nests deeper:
     rmtree failed there and, with ignore_errors, left the chat's folder half deleted) and read-only files."""
-    import shutil
     import stat
     import sys
     p = str(Path(path).resolve())
@@ -236,13 +277,12 @@ def rmtree_long(path: Path, strict: bool = False) -> None:
 def atomic_write(path: Path, text: str) -> None:
     """Write to a temporary file, flush it to disk, then swap it in: a crash or power cut mid-write (a blue screen
     once left VERSION as 8 zero bytes) keeps the old file instead of an empty or zeroed one."""
-    import os
     tmp = path.with_name(path.name + ".tmp")
     with open(tmp, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
         f.flush()
         os.fsync(f.fileno())
-    os.replace(tmp, path)
+    swap_in(tmp, path)
     _FILES.pop(str(path), None)
 
 
@@ -259,7 +299,7 @@ def _changed() -> None:
 
 def save_settings(patch: dict[str, Any]) -> dict[str, Any]:
     with _lock:
-        current = _read(SETTINGS_FILE)
+        current = read_to_save(SETTINGS_FILE)
         if "pool" in (patch.get("multi_model") or {}):  # the pool now holds the roles: old assignments are dropped
             old = (current.get("multi_model") or {}).get("agents") or {}
             if old:
@@ -275,27 +315,34 @@ def save_settings(patch: dict[str, Any]) -> dict[str, Any]:
 _SECRETS: tuple[tuple, dict] | None = None  # ((mtime_ns, size), secrets): opened again only when the file changed
 
 
-def _read_secrets() -> dict:
+def _read_secrets(to_save: bool = False) -> dict:
     """The key store, decrypted (secret_box). Asked for many times per second while a task streams, so the opened
-    dict is kept until the file changes. An older plain file is sealed the first time it is read."""
+    dict is kept until the file changes. An older plain file is sealed the first time it is read. to_save: the keys are
+    written back with a change, so a file that cannot be read now stops the save instead of losing every key."""
     global _SECRETS
     from . import secret_box
     try:
         st = SECRETS_FILE.stat()
+    except FileNotFoundError:
+        return {}
     except OSError:
+        if to_save:
+            raise
         return {}
     sig = (st.st_mtime_ns, st.st_size)
     if _SECRETS and _SECRETS[0] == sig:
         return dict(_SECRETS[1])
     with _lock:
         try:
-            text = SECRETS_FILE.read_text(encoding="utf-8")
+            text = _patiently(lambda: SECRETS_FILE.read_text(encoding="utf-8-sig"))
             data = secret_box.open_text(text, DATA_DIR)
-        except secret_box.Unreadable as e:
+        except (secret_box.Unreadable, ValueError) as e:
             secret_box.set_aside(SECRETS_FILE, str(e))
             _SECRETS = None
             return {}
-        except (OSError, ValueError):
+        except OSError:
+            if to_save:
+                raise
             return {}
         if data and '"_enc"' not in text:
             _write_secrets(data)  # an older plain file: seal it now
@@ -323,7 +370,7 @@ def get_secret(name: str) -> str | None:
 
 def set_secret(name: str, value: str | None) -> None:
     with _lock:
-        data = _read_secrets()
+        data = _read_secrets(to_save=True)
         if value:
             data[name] = value
         else:

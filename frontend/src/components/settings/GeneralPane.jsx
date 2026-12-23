@@ -6,7 +6,7 @@ import { useStore, useT, useListTick } from "../../lib/store";
 import { api } from "../../lib/api";
 import { Button, Toggle } from "../ui";
 import Select from "../Select";
-import { Card, Row, Segmented } from "./parts";
+import { Card, Col, Cols, Row, Segmented } from "./parts";
 
 // Settings page: General.
 // Global rules: added to every chat (project rules live in each project's AIIQ.md).
@@ -81,7 +81,8 @@ export default function General() {
   const langTick = useListTick("languages");
   useEffect(() => { api.get("/api/languages").then(setLangs).catch(() => {}); }, [langTick]);
   return (
-    <div className="space-y-4">
+    <Cols>
+    <Col>
     <Card title={t("appearance")}>
       <Row label={t("theme")} desc={t("theme_desc")}>
         <Segmented value={theme} onChange={(v) => useStore.getState().setPref("theme", v)}
@@ -95,11 +96,14 @@ export default function General() {
         </div>
       </Row>
     </Card>
-    <VoiceCard />
     <Performance />
     <GlobalRules />
+    </Col>
+    <Col>
+    <VoiceCard />
     <Remains />
-    </div>
+    </Col>
+    </Cols>
   );
 }
 

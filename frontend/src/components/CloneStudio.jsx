@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, AudioLines, CheckCircle2, CloudUpload, Loader2, Mic, Play, Square, Star, Trash2, Upload, Wand2 } from "lucide-react";
 import { useStore, useT, useListTick } from "../lib/store";
 import { api } from "../lib/api";
+import { formatPercent } from "../lib/fileTypes";
 import { SAMPLES, previewVoice, stopPreview } from "../lib/voices";
 import { Button, Toggle, inputCls } from "./ui";
 import Select from "./Select";
@@ -15,14 +16,14 @@ import { useCloudOn } from "./CloudVoiceExtras";
 
 const STEPS = ["highpass", "declick", "deess", "trim", "normalize"];
 
-function Meter({ label, before, after, unit = "", good }) {
+function Meter({ label, before, after, unit = "", fmt = (v) => `${v}${unit}`, good }) {
   const better = after !== undefined && good && good(after, before);
   return (
     <div className="rounded-xl bg-hover/60 px-3 py-2">
       <div className="text-[10.5px] uppercase tracking-wide text-subtle">{label}</div>
       <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 font-mono text-[13px]">
-        <span className="whitespace-nowrap text-muted">{before}{unit}</span>
-        {after !== undefined && <span className="whitespace-nowrap"><span className="text-subtle">→ </span><span className={better ? "font-semibold text-ok" : "font-semibold"}>{after}{unit}</span></span>}
+        <span className="whitespace-nowrap text-muted">{fmt(before)}</span>
+        {after !== undefined && <span className="whitespace-nowrap"><span className="text-subtle">→ </span><span className={better ? "font-semibold text-ok" : "font-semibold"}>{fmt(after)}</span></span>}
       </div>
     </div>
   );
@@ -125,8 +126,9 @@ export default function CloneStudio({ onSaved, defaults, lang = "tr", onMakeDefa
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail?.message || `HTTP ${r.status}`);
       const a = new Audio(URL.createObjectURL(await r.blob()));
       audio.current = a; setBusy("play-try");
-      a.onended = a.onpause = () => setBusy((b) => (b === "play-try" ? "" : b));
-      a.play().catch(() => setBusy(""));
+      const end = () => { URL.revokeObjectURL(a.src); setBusy((b) => (b === "play-try" ? "" : b)); };
+      a.onended = a.onpause = end;
+      a.play().catch(end);
     } catch (e) { st.notify(t("cs_try_failed"), "error", e.message); setBusy(""); }
   };
   const save = async (asDefault) => {
@@ -211,7 +213,7 @@ export default function CloneStudio({ onSaved, defaults, lang = "tr", onMakeDefa
               <Meter label={t("cs_m_speech")} before={b.speech_s} after={a.speech_s} unit=" s" />
               <Meter label={t("cs_m_snr")} before={b.snr_db} after={a.snr_db} unit=" dB" good={(x, y) => x > y} />
               <Meter label={t("cs_m_noise")} before={b.noise_db} after={a.noise_db} unit=" dB" good={(x, y) => x < y} />
-              <Meter label={t("cs_m_clip")} before={b.clip_pct} after={a.clip_pct} unit="%" good={(x, y) => x < y} />
+              <Meter label={t("cs_m_clip")} before={b.clip_pct} after={a.clip_pct} fmt={(v) => formatPercent(v, 2)} good={(x, y) => x < y} />
             </div>
             <div className="flex items-center gap-2 text-[12px] text-muted"><GenderIcon g={a.gender} />{t("cs_pitch", { hz: a.pitch_hz })}</div>
             {a.warnings.length > 0 && (
@@ -224,13 +226,13 @@ export default function CloneStudio({ onSaved, defaults, lang = "tr", onMakeDefa
                 <span className="w-32 shrink-0 font-medium">{t("cs_denoise")}</span>
                 <input type="range" min={0} max={1} step={0.05} value={opts.denoise} onChange={(e) => setOpts({ ...opts, denoise: +e.target.value })}
                   onPointerUp={() => reclean(opts)} onKeyUp={() => reclean(opts)} className="min-w-0 flex-1" />
-                <span className="w-10 text-end font-mono text-subtle">{Math.round(opts.denoise * 100)}%</span>
+                <span className="w-10 text-end font-mono text-subtle">{formatPercent(opts.denoise * 100)}</span>
               </div>
               <div className="grid gap-2 @md:grid-cols-2">
                 {STEPS.map((k) => (
                   <label key={k} className="flex items-center justify-between gap-2 text-[12px]">
                     <span><span className="font-medium">{t(`cs_o_${k}`)}</span><span className="block text-[11px] text-subtle">{t(`cs_o_${k}_d`)}</span></span>
-                    <Toggle checked={!!opts[k]} onChange={(v) => reclean({ ...opts, [k]: v })} />
+                    <Toggle label={t(`cs_o_${k}`)} checked={!!opts[k]} onChange={(v) => reclean({ ...opts, [k]: v })} />
                   </label>
                 ))}
               </div>

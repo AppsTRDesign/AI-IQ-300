@@ -5,13 +5,14 @@ folder, and the run history links to what they made."""
 from __future__ import annotations
 
 import json
+import math
 import secrets
 import threading
 import time
 import uuid
 from pathlib import Path
 
-from ..config import DATA_DIR, atomic_write
+from ..config import DATA_DIR, atomic_write, read_to_save, rmtree_long
 from ..sessions import CHAT_DIR
 
 FILE = DATA_DIR / "workflows.json"
@@ -19,16 +20,21 @@ RUNS_DIR = DATA_DIR / "workflow_runs"
 FILES_DIR = CHAT_DIR / "workflows"
 KEEP_RUNS = 40  # runs kept per workflow (older ones are deleted)
 _lock = threading.RLock()
+GONE: set[str] = set()  # deleted workflows: a run that is still stopping writes no history again
 
 PERMISSION_MODES = ("ask", "auto", "full")
 
 
 def _read() -> dict:
     try:
-        data = json.loads(FILE.read_text(encoding="utf-8"))
+        data = json.loads(FILE.read_text(encoding="utf-8-sig"))
         return {k: _today(v) for k, v in data.items()} if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+def _read_to_save() -> dict:
+    return {k: _today(v) for k, v in read_to_save(FILE).items()}
 
 
 def _today(wf: dict) -> dict:
@@ -58,6 +64,15 @@ def blank(name: str = "") -> dict:
             "edges": []}
 
 
+def _num(value, default: float) -> float:
+    """A number a client, a model or an imported file sent, else the default ("abc" ended in a bare error 500)."""
+    try:
+        v = float(value or default)
+    except (TypeError, ValueError):
+        return default
+    return v if math.isfinite(v) else default
+
+
 def normalize(wf: dict) -> dict:
     """The fields the engine and the editor rely on, whatever a client or a model sent."""
     out = {
@@ -69,7 +84,7 @@ def normalize(wf: dict) -> dict:
         "catch_up": bool(wf.get("catch_up", False)),
         "nodes": [],
         "edges": [],
-        "created": float(wf.get("created") or time.time()),
+        "created": _num(wf.get("created"), time.time()),
         "updated": time.time(),
     }
     seen: set[str] = set()
@@ -84,9 +99,9 @@ def normalize(wf: dict) -> dict:
         out["nodes"].append({
             "id": nid, "type": str(n.get("type") or "tool"), "label": str(n.get("label") or "")[:120],
             "params": n.get("params") if isinstance(n.get("params"), dict) else {},
-            "pos": {"x": float(pos.get("x") or 0), "y": float(pos.get("y") or 0)},
-            "retry": max(0, min(5, int(n.get("retry") or 0))),
-            "timeout": max(5, min(7200, int(n.get("timeout") or 600))),
+            "pos": {"x": _num(pos.get("x"), 0.0), "y": _num(pos.get("y"), 0.0)},
+            "retry": max(0, min(5, int(_num(n.get("retry"), 0)))),
+            "timeout": max(5, min(7200, int(_num(n.get("timeout"), 600)))),
             "disabled": bool(n.get("disabled")),
             "on_error": "continue" if n.get("on_error") == "continue" else "stop",
         })
@@ -114,7 +129,7 @@ def get(wid: str) -> dict | None:
 
 def save(wf: dict, keep_state: bool = True) -> dict:
     with _lock:
-        data = _read()
+        data = _read_to_save()
         old = data.get(wf.get("id") or "") or {}
         # the editor saves the steps; the switch has a call of its own and stays as it is when it is not sent
         wf = normalize({"enabled": old.get("enabled"), **wf, "created": old.get("created") or wf.get("created")})
@@ -132,7 +147,7 @@ def save(wf: dict, keep_state: bool = True) -> dict:
 def patch_state(wid: str, **fields) -> None:
     """Scheduler / engine bookkeeping (next_at, last_run) without touching updated."""
     with _lock:
-        data = _read()
+        data = _read_to_save()
         if wid in data:
             data[wid].update(fields)
             _write(data)
@@ -140,17 +155,24 @@ def patch_state(wid: str, **fields) -> None:
 
 def delete(wid: str) -> bool:
     with _lock:
-        data = _read()
+        data = _read_to_save()
         if data.pop(wid, None) is None:
             return False
         _write(data)
-    for f in (RUNS_DIR / wid).glob("*.json"):
-        f.unlink(missing_ok=True)
+        GONE.add(wid)
+        clear(wid)
+    return True
+
+
+def clear(wid: str) -> None:
+    """The history and the working files of a deleted workflow. What its runs made (videos, documents) stays: the
+    question before the delete names only the history."""
+    rmtree_long(RUNS_DIR / wid)
+    rmtree_long(FILES_DIR / wid / ".session")
     try:
-        (RUNS_DIR / wid).rmdir()
+        (FILES_DIR / wid).rmdir()  # only when nothing is in it
     except OSError:
         pass
-    return True
 
 
 def files_dir(wid: str) -> Path:
@@ -162,8 +184,11 @@ def files_dir(wid: str) -> Path:
 # ---------- run history ----------
 def save_run(run: dict) -> None:
     d = RUNS_DIR / run["workflow_id"]
-    d.mkdir(parents=True, exist_ok=True)
-    atomic_write(d / f"{run['id']}.json", json.dumps(run, ensure_ascii=False, indent=1))
+    with _lock:
+        if run["workflow_id"] in GONE:
+            return
+        d.mkdir(parents=True, exist_ok=True)
+        atomic_write(d / f"{run['id']}.json", json.dumps(run, ensure_ascii=False, indent=1))
     if run.get("status") == "running":
         return
     old = sorted(d.glob("*.json"), key=lambda p: p.stat().st_mtime)

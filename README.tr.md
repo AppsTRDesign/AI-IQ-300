@@ -58,7 +58,7 @@ Aynı zamanda bir MCP sunucusudur. Codex, Claude Desktop, Cursor ve diğer yapay
 | 🏠 **Önce yerel** | Ollama, LM Studio, llama.cpp ve Colibri kendi donanımınızda; telemetri yok, anahtarlar diskte şifreli; istediğinizde 29 bulut sağlayıcı |
 | 🤝 **Sohbet botu değil, ekip** | Bir işin parçaları farklı modellerde aynı anda çalışıyor, mümkün olduğunda bağımsız bir model denetliyor, aşamalı ekipler sonuçları aktarıyor, Çoklu ajan modu bulut modellerini kodlama ajanlarınızla birleştiriyor |
 | 📡 **Yapılan işi görürsünüz** | Sohbetteki canlı kart her adımı, modeli, sayfayı ve dosyayı o anda gösterir, biten dosyalar orada açılır |
-| 🔌 **Her yapay zekâ programı için tek MCP sunucusu** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI ve Antigravity tek tıkla 65 araca, model havuzuna ve kodlama ajanlarına kavuşuyor |
+| 🔌 **Her yapay zekâ programı için tek MCP sunucusu** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI ve Antigravity tek tıkla 66 araca, model havuzuna ve kodlama ajanlarına kavuşuyor |
 | 🧠 **Nedenini de hatırlıyor** | Her sohbetin ve projenin kararları, nedenleri ve düzeltmelerinizi tutan kendi belleği var; bütün modeller, ekip üyeleri ve kodlama ajanları aynı belleği kullanıyor |
 | 🖥️ **Kodunuz neredeyse orada çalışıyor** | Komutlar, dosyalar ve sunucular bu bilgisayarda, WSL'de, SSH ile, bir Codespace'te ya da uzak bir Windows makinede |
 | 🌐 **Bilgisayarınız her yerden** | Başka bir bilgisayardaki Claude, Claude Duet, Codex ya da Cursor aynı araçlara tek bir gizli https adresinden, seçtiğiniz erişim düzeyiyle ulaşır |
@@ -119,16 +119,16 @@ flowchart LR
   S --> M["MCP bağlayıcılarınız<br/>GitHub · Google · Notion · 70 tane daha"]
 ```
 
-## 🆕 v1.7.4'te yeni
+## 🆕 v1.7.5'te yeni
 
-**Takım daha az bekliyor, resim artık görevi durdurmuyor.** Her model kimin neyi iyi yaptığını biliyor, sayıların da kendi sayfası var.
+**Gerçekten çalışan anahtarlar, geniş ayarlar ve düşünceleri gösteren canlı kart.** Baştan sona denetimde çıkan 80 bulgu kapandı.
 
 | | |
 |---|---|
-| ⚡ | **Daha az bekleme:** üye parçasını bitti olarak işaretlediği anda sıradaki parça başlıyor |
-| 📊 | **Model performansı sayfası:** her modelin notu, hızı, güvenilirliği ve tokeni |
-| 🖼️ | **Resimler:** göremeyen model resmin anlatımını ya da uygulamanın okuduğu yazıyı alıyor |
-| 🔌 | **MCP'de:** daha dolu canlı kart ve yeni `model_performance` aracı |
+| 🔌 | **Modüller:** anahtarlar Docker'ı, SearXNG'yi ve yerel model programlarını gerçekten açıp kapatıyor; güncellemeler ilerlemesini gösteriyor |
+| 🖥️ | **Ayarlar** iki sütunla bütün ekranı kullanıyor |
+| 👁️ | **MCP'de canlı kart:** yeniden sohbetin içinde, her modelin ne düşündüğünü de gösteriyor |
+| 🛟 | **Hiçbir şey kaybolmuyor:** dosyalar kodlamasını koruyor, kaydedilmemiş sekme soruyor, Durdur gerçekten durduruyor |
 
 Her sürüm: [CHANGELOG.tr.md](CHANGELOG.tr.md)
 

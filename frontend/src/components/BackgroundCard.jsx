@@ -13,20 +13,26 @@ export default function BackgroundCard({ full = false }) {
   const { notify, confirm } = useStore.getState();
   const [s, setS] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(0);
   const boot = useStore((x) => x.boot), moving = useStore((x) => x.appMove), bgOn = useStore((x) => x.bgOn);
   useEffect(() => {
     if (moving) return undefined;
-    api.get("/api/app/background").then(setS).catch(() => {});
+    api.get("/api/app/background").then(setS).catch((e) => full && e.code !== "remote_local_only" && setFailed((n) => n + 1));
     return undefined;
   }, [boot, moving, bgOn]);
-  if (!s) return null;
+  if (!s) return !failed ? null : (
+    <section className="flex items-center gap-3 rounded-2xl border border-line bg-elev px-4 py-3.5 text-[13px] @md:px-5">
+      <Moon size={16} className="shrink-0 text-subtle" /><span className="min-w-0 flex-1"><b className="font-medium">{t("bg_title")}</b> · {t("pw_unknown")}</span>
+      <Button onClick={() => api.get("/api/app/background").then(setS).catch((e) => notify(e.message, "error"))}>{t("rc_retry")}</Button>
+    </section>
+  );
   const put = async (enabled) => {
     const now = await api.get("/api/app/background").catch(() => s);
     if (!enabled && now.hidden && !(await confirm({ title: t("bg_off"), message: t(now.running ? "bg_off_tasks" : "bg_quit_q", { n: now.running }), confirmLabel: t("bg_off_do"), danger: true }))) return;
     setBusy(true);
     try {
-      setS(await api.put("/api/app/background", { enabled }));
-    } catch (e) { notify(e.message, "error"); }
+      setS(await useStore.getState().persist(() => api.put("/api/app/background", { enabled })));
+    } catch { /* said by persist */ }
     setBusy(false);
   };
   const on = s.enabled;

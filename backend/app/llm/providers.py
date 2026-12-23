@@ -294,14 +294,15 @@ BODY_PATTERNS = [  # more specific causes hidden behind generic statuses
     (r"not found for account", "model_closed"),
     (r"workers paid plan|not available on the workers free plan|requires? (a )?paid plan|upgrade to access|"
      r"paid tier|not available on your plan", "plan_required"),
-    (r"terms|şart", "terms"),
+    (r"\bterms[ _](?:of (?:service|use)|and conditions|not[ _]accepted)|\b(?:accept|agree)\w*\b.{0,40}\bterms\b|"
+     r"\bterms\b.{0,40}\baccept|şart", "terms"),  # not a tool's own "search_terms"
     # "No user query found" (Qwen chat templates in Ollama/llama.cpp): the prompt was longer than num_ctx, the
     # server cut the oldest messages (the user's request with them) and the template refused the rest.
     (r"context_length_exceeded|maximum context length|prompt is too long|context window|too many tokens|"
      r"exceeds the context|input is too long|no user query found|truncating input|"
      # Ollama 0.3x / llama.cpp server: "request (9297 tokens) exceeds the available context size (8192 tokens)"
      r"exceeds the available context|available context size|context size has been exceeded|n_ctx", "context_length"),
-    (r"insufficient_quota|exceeded your current quota|quota|credit|balance|kredi|RESOURCE_EXHAUSTED|neurons|"
+    (r"insufficient_quota|exceeded your current quota|quota|credit|(?<!load[ _-])balance(?!r)|kredi|RESOURCE_EXHAUSTED|neurons|"
      r"daily free allocation", "quota"),
     # X1: with listing flags no longer trusted, a provider's own refusal is what moves a model to the text protocol
     # (OpenRouter: "No endpoints found that support tool use" - before the generic "no endpoints found" below)
@@ -407,12 +408,17 @@ def classify_error(status: int, body: str) -> str:
     if status in (403, 429, 503) and (code := _named_code(body)):
         return code
     code = STATUS_CODES.get(status, "server" if status >= 500 else "http")
+    if status == 429 and re.search(r"per[\s_-]?min", body, re.I) and not re.search(r"per[\s_-]?day|daily", body, re.I):
+        # A per-minute limit passes by waiting; its word "quota" named it a used-up plan (Gemini).
+        return code
     if status in (400, 402, 403, 404, 413, 422, 429, 500, 503):
         for pattern, specific in BODY_PATTERNS:
             if specific == "moderation" and status >= 500:
                 # A refused request is a 4xx. NVIDIA's 503 "content safety screening is temporarily unavailable" says that
                 # its own filter is down: shown as "blocked by the safety policy", and the task ended (2026-12-22).
                 continue
+            if specific == "context_length" and status == 429:
+                continue  # "too many tokens" there: for this minute, not for the window
             if re.search(pattern, body, re.I):
                 if specific == "auth" and status not in (400, 401, 403):
                     continue
@@ -561,15 +567,17 @@ class OllamaProvider(Provider):
         infos = await asyncio.gather(*(self.model_info(m["id"]) for m in models[:40]), return_exceptions=True)
         for m, info in zip(models, infos):
             if isinstance(info, dict):
-                m.update({k: info.get(k) for k in ("context", "default_ctx", "tools", "vision", "thinking")})
+                m.update({k: info.get(k) for k in ("context", "default_ctx", "tools", "vision", "thinking", "kv_per_token", "hybrid")})
         return models
 
     async def model_info(self, model: str) -> dict:
         try:
             async with pooled(timeout=10) as c:
                 r = await c.post(f"{self.base_url}/api/show", json={"model": model}, headers=self.headers())
-        except httpx.HTTPError:
-            return {"context": None}
+        except httpx.HTTPError:  # closed: what is known of the model without it
+            from . import localservers
+            rows = await asyncio.to_thread(localservers.known, self.name, self.cfg) if localservers.asleep(self.name, self.cfg) else []
+            return next((m for m in rows if m["id"] in (model, f"{model}:latest")), {"context": None})
         if r.status_code >= 400:
             return {"context": None}
         d = r.json()

@@ -49,4 +49,4 @@ Durum: v1.7.2 ile düzeltildi, 1.113 test geçti.
 - Uygulama içi tarayıcı (6): Yazılan adres her zaman http(s) yapılır; `javascript:` çalışmaz.
 - Şablon önizleme, çerçeve aktarıcı, ses günlüğü, betik etiketi arayan ifadeler, uzaktan erişim portu: Metin kaçırılıyor, ayrı adreste çalışıyor ya da eşleme gerektiriyor.
 - Anahtar dosyası: `secrets.json` şifreli yazılıyor. `wsl_env.json` yalnız kullanıcının kendi WSL veritabanının parolasını tutar, zip'e ve GitHub'a girmez.
-- `katex` (düşük): Yalnız sayfada önceden başka bir açık varsa işe yarar; `trust` seçeneği kapalı. Düzeltilmiş sürüm, kullandığımız `rehype-katex` ve `mermaid` ile uyumlu değil.
+- `katex` (düşük): Yalnız sayfada önceden başka bir açık varsa işe yarar; `trust` seçeneği kapalı. Düzeltilmiş sürüm, kullandığımız `rehype-katex` ve `mermaid` ile uyumlu görünmüyordu. Sonradan denendi ve yükseltildi (bulgu 378).

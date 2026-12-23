@@ -26,13 +26,13 @@
 }
 
 :root {
-  --bg: #ffffff; --panel: #f7f7f8; --elev: #ffffff; --fg: #18181b; --muted: #52525b; --subtle: #a1a1aa;
+  --bg: #ffffff; --panel: #f7f7f8; --elev: #ffffff; --fg: #18181b; --muted: #52525b; --subtle: #71717a;
   --line: #e4e4e7; --hover: #efeff1; --active: #e6e6ea; --accent: #2563eb; --accent-fg: #ffffff;
   --accent-soft: #eff4ff; --code: #fafafa; --danger: #dc2626; --ok: #16a34a; --warn: #d97706;
   color-scheme: light;
 }
 .dark {
-  --bg: #17171a; --panel: #1e1e22; --elev: #26262b; --fg: #ececf1; --muted: #a1a1aa; --subtle: #71717a;
+  --bg: #17171a; --panel: #1e1e22; --elev: #26262b; --fg: #ececf1; --muted: #a1a1aa; --subtle: #8b8b95;
   --line: #2f2f35; --hover: #2a2a30; --active: #33333a; --accent: #4f8cff; --accent-fg: #ffffff;
   --accent-soft: #1d2a44; --code: #1b1b1f; --danger: #f87171; --ok: #4ade80; --warn: #fbbf24;
   color-scheme: dark;
@@ -185,6 +185,11 @@ input[type="range"].slider::-moz-range-thumb { width: 14px; height: 14px; border
 .msg-actions { opacity: 0; transition: opacity .15s; }
 .msg:hover .msg-actions, .msg:focus-within .msg-actions { opacity: 1; }
 @media (hover: none) { .msg-actions { opacity: 1; } }
+/* Buttons at the end of a list row: on hover, when the keyboard is on them, always on touch screens. Out of the flow
+   until then and not display: none, which no Tab reaches. */
+.row-action { position: absolute; opacity: 0; pointer-events: none; }
+.group:hover > .row-action, .row-action:focus-visible { position: static; opacity: 1; pointer-events: auto; }
+@media (hover: none) { .row-action { position: static; opacity: 1; pointer-events: auto; } }
 
 /* A quote chip was clicked: the message blinks and the quoted words are marked (light and dark themes). */
 @keyframes flashmsg {
@@ -258,7 +263,8 @@ video::-webkit-media-text-track-container { transition: transform .2s; }
    text-start, border-s/e); code, terminals, editors, paths and timelines stay left to right; text whose first strong
    letter is Latin (an English answer, a file name) keeps its own direction inside an Arabic page. */
 [dir="rtl"] pre, [dir="rtl"] code, [dir="rtl"] kbd, [dir="rtl"] samp, [dir="rtl"] .font-mono:not(textarea):not(input),
-[dir="rtl"] .monaco-editor, [dir="rtl"] .xterm, [dir="rtl"] .cm-editor { direction: ltr; unicode-bidi: isolate; }
+[dir="rtl"] .monaco-editor, [dir="rtl"] .xterm, [dir="rtl"] .cm-editor, [dir="rtl"] .katex, [dir="rtl"] .code-colorized,
+[dir="rtl"] :has(> .code-colorized) { direction: ltr; unicode-bidi: isolate; }
 [dir="rtl"] pre { text-align: left; }
 [dir="rtl"] .prose-chat p, [dir="rtl"] .prose-chat li, [dir="rtl"] .prose-chat h1, [dir="rtl"] .prose-chat h2,
 [dir="rtl"] .prose-chat h3, [dir="rtl"] .prose-chat h4, [dir="rtl"] .prose-chat td, [dir="rtl"] .prose-chat th,

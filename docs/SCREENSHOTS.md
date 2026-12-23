@@ -2,6 +2,14 @@
 
 Every screen of the app, light and dark, desktop and phone. Back to the [README](../README.md) · [Türkçe](SCREENSHOTS.tr.md)
 
+## New in v1.7.5: switches that work, wide settings, thoughts on the live card
+
+| **Modules: the switches really start and stop the programs** | **Settings on a wide screen: two columns** |
+|---|---|
+| ![Modules](../screenshots/en-83-modules.png) | ![Wide settings](../screenshots/en-84-wide-settings.png) |
+
+<p align="center"><img src="../screenshots/en-85-live-thoughts.png" alt="Live card with thoughts" width="75%"><br><i>The live card over MCP during a real task: what the coding agent thinks right now</i></p>
+
 ## New in v1.7.0: messages while a task runs, new automations, less RAM
 
 | **A message sent while the task runs waits here, or is read at once** | **An automation: three questions researched together** |

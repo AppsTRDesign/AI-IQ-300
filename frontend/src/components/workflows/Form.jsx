@@ -4,7 +4,7 @@ import { api } from "../../lib/api";
 import { useStore, useT } from "../../lib/store";
 import Select from "../Select";
 import { Segmented } from "../settings/parts";
-import { Button, Toggle, inputCls } from "../ui";
+import { Button, Toggle, copyNote, inputCls } from "../ui";
 import { StepOutput, readable } from "./Runs";
 import { CHANNELS, STEP, StateIcon, argHint, argName, channelName, chName, nodeTitle, rulesOf, scheduleText, toolDesc, toolName, useModelOptions, weekday, when } from "./shared";
 
@@ -83,7 +83,7 @@ export function NodeForm({ wf, node, cat, live, seen, setNode, update, onRemove,
   };
   const insert = (token) => {
     const f = focused.current;
-    if (!f?.el?.isConnected) { navigator.clipboard?.writeText(token); useStore.getState().notify(t("copied"), "ok"); return; }
+    if (!f?.el?.isConnected) { copyNote(token); return; }
     const { el } = f, s = el.selectionStart ?? el.value.length, e = el.selectionEnd ?? s;
     f.apply(el.value.slice(0, s) + token + el.value.slice(e));
     requestAnimationFrame(() => { el.focus(); el.setSelectionRange(s + token.length, s + token.length); });
@@ -326,13 +326,12 @@ function TriggerForm({ p, setP, text, wf }) {
 function MessageTrigger({ p, setP, text, wf }) {
   const t = useT();
   const ch = p.channel || "telegram";
-  const notify = useStore((s) => s.notify);
   const [tunnel, setTunnel] = useState("");
   useEffect(() => { api.get("/api/remote").then((r) => setTunnel(r.tunnel_url || "")).catch(() => {}); }, []);
   const hooked = ["whatsapp", "sms", "webhook"].includes(ch);
   const path = wf?.hook_path || "";
   const url = tunnel && path ? tunnel.replace(/\/$/, "") + path : "";
-  const copy = (v) => navigator.clipboard?.writeText(v).then(() => notify(t("copied"), "ok")).catch(() => {});
+  const copy = copyNote;
   return <>
     <Field label={t("wf_msg_channel")}>
       <Select value={ch} onChange={(v) => setP({ channel: v })} options={CHANNELS.map((c) => ({ value: c, label: chName(t, c) }))} />

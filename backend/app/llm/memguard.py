@@ -189,7 +189,11 @@ def _sizes(base_url: str) -> dict[str, int]:
             out["loaded:" + m["name"]] = int(m.get("size") or 0)
             out["vram:" + m["name"]] = int(m.get("size_vram") or 0)
             out["ctx:" + m["name"]] = int(m.get("context_length") or 0)
-    except (httpx.HTTPError, ValueError, KeyError, AttributeError):
+    except httpx.HTTPError:  # Ollama is closed until it is needed: the sizes of its files
+        from . import localpool
+        if not out and not base_url.endswith("/v1") and base_url != "pool":
+            out = {e["id"]: e["size"] for e in localpool.scan() if e["source"] == "ollama"}
+    except (ValueError, KeyError, AttributeError):
         pass
     _SIZES = (time.monotonic(), out, base_url)
     return out

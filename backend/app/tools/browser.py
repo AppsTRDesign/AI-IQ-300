@@ -186,7 +186,7 @@ SNAPSHOT_JS = r"""(opts) => {
       } else {
         if (!onlyInt) {
           const t = ownText(el);
-          if (t.length > 1) out.push(pad + '- text "' + t.replace(/"/g, "'") + '"');
+          if (t.length > 1 || /[\p{L}\p{N}]/u.test(t)) out.push(pad + '- text "' + t.replace(/"/g, "'") + '"');
         }
         walk(el, depth);
       }
@@ -249,6 +249,19 @@ ARIA_ROLES = {"button", "link", "textbox", "combobox", "checkbox", "radio", "hea
 
 class BrowserError(Exception):
     pass
+
+
+def start_problem(e: Exception) -> str:
+    """Why Chromium did not start, with the command that helps; "" when it is something else. The first line of
+    Playwright's own message says nothing ("Target page, context or browser has been closed")."""
+    text = str(e)
+    if "Executable doesn't exist" in text:
+        return "Chromium for Playwright is missing: run `python -m playwright install chromium`."
+    lib = re.search(r"loading shared libraries: ([^\s:]+)", text)
+    if lib or "Host system is missing dependencies" in text:  # a Linux without a desktop
+        return (f"This Linux has no {lib[1] if lib else 'libraries'} that Chromium needs. Run in a terminal: "
+                f"sudo '{sys.executable}' -m playwright install-deps chromium")
+    return ""
 
 
 def host_of(url: str) -> str:
@@ -562,9 +575,9 @@ class BrowserAgent:
             await self.pw.stop()
             self.pw = None
             text = str(e)
-            if "Executable doesn't exist" in text:
-                raise BrowserError("Chromium for Playwright is missing: run `python -m playwright install chromium`.") from e
-            if "ProcessSingleton" in text or "already in use" in text or "lock" in text.lower():
+            if why := start_problem(e):
+                raise BrowserError(why) from e
+            if re.search(r"ProcessSingleton|already in use|SingletonLock|profile[^\n]*lock", text, re.I):
                 raise BrowserError("The browser profile is in use by another window of this app; close it and retry.") from e
             raise BrowserError(f"The browser could not start: {text.splitlines()[0][:300]}") from e
         if self.fast:

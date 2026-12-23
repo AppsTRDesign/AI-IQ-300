@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
-import { Button, MenuItem, MenuSep, Modal, Popover, inputCls } from "./ui";
+import { Button, MenuItem, MenuSep, Modal, Popover, copyNote, inputCls } from "./ui";
 
 // Where the commands of a chat (or of all chats of a project) run: this computer, a Linux of WSL, a machine over SSH, a
 // GitHub Codespace, a machine behind a dev tunnel (backend/app/places.py). The same button on the new-chat screen, in the
@@ -378,7 +378,7 @@ const Note = ({ children }) => <div className="space-y-2 rounded-xl border borde
 
 function Code({ text, clamp }) {
   const t = useT();
-  const copy = () => navigator.clipboard.writeText(text).then(() => useStore.getState().notify(t("copied"), "ok")).catch(() => {});
+  const copy = () => copyNote(text);
   return (
     <div className="flex items-center gap-1 rounded-lg border border-line bg-bg ps-2.5 pe-1 py-1">
       <code className={`min-w-0 flex-1 whitespace-pre-wrap font-mono text-[12px] text-fg [overflow-wrap:anywhere] ${clamp ? "line-clamp-4" : ""}`}>{text}</code>

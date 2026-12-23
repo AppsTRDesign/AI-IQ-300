@@ -114,7 +114,9 @@ def start_docker_desktop() -> bool:
     app = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Docker" / "Docker" / "Docker Desktop.exe"
     if os.name != "nt" or not app.is_file():
         return False
-    subprocess.Popen([str(app)], creationflags=0x00000008 | 0x00000200)  # DETACHED_PROCESS | NEW_PROCESS_GROUP
+    # through "start", whose cmd ends at once: as a child of the app, Docker ended with it when the app's process tree
+    # was closed (2026-12-24)
+    subprocess.run(f'start "" "{app}"', shell=True, creationflags=0x08000000, timeout=30)  # noqa: S602 - fixed command line
     for _ in range(60):
         if docker_up():
             return True

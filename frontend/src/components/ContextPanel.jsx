@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useState } from "react";
 import { Archive, ChevronRight, Code2, Loader2, Square, SquareTerminal } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
-import { formatTokens } from "../lib/fileTypes";
+import { formatPercent, formatTokens } from "../lib/fileTypes";
 import { Popover } from "./ui";
 
 // Category -> color; keys come from backend orchestrator.context_breakdown.
@@ -13,7 +13,7 @@ export const CATS = [
   ["notes", "#d946ef"], ["cli_fixed", "#71717a"], ["memory", "#06b6d4"], ["conversation", "#3b82f6"],
 ];
 
-const fmtPct = (n) => `%${n.toFixed(1)}`;
+const fmtPct = (n) => formatPercent(n, 1);
 export const elapsed = (t, start) => {
   const s = Math.max(0, Math.floor(Date.now() / 1000 - start));
   const [h, m, sec] = [t("unit_h"), t("unit_m"), t("unit_s")];
@@ -115,7 +115,7 @@ function ContextPanel() {
   const toggle = (k) => setSec((x) => ({ ...x, [k]: !x[k] }));
   const commit = async () => {
     if (val == null) return;
-    await useStore.getState().setModelContext(ctx.model, val);
+    await useStore.getState().setModelContext(ctx.model, val).catch(() => {}); // it said why; the slider goes back
     setVal(null);
   };
   // Only this chat's files: a context loaded for another chat (a switch mid-request) shows no list (Bulgu 15).

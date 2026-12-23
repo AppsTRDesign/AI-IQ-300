@@ -223,13 +223,25 @@ const beat=setInterval(clock,250);
 // the card scrolls away with the chat: beside it, or in a small window above all others, it stays in sight
 const side=()=>mode==='fullscreen'||at!==window;
 const beside=()=>{const no=()=>{noside=true;if(live&&live.state)drawLive(live.state)};return ask('ui/request-display-mode',{mode:'fullscreen'}).then(r=>r&&r.mode==='fullscreen'?setMode(r.mode):no()).catch(no)};
-// Only a real browser opens one. The browsers inside programs (ChatGPT, Codex, Claude, VS Code) have the function too, but nothing
-// opens there (2026-12-20); they name no maker of their own. When it does not open after all, its button goes away.
-let pip='documentPictureInPicture'in window&&self===top&&((navigator.userAgentData||{}).brands||[]).some(b=>!/chromium|not.*brand|webview|electron/i.test(b.brand))&&!/electron|codex|chatgpt|claude|vscode|cursor/i.test(navigator.userAgent),noside=false;
-async function small(){const w=await new Promise((ok,no)=>{let late=false;const t=setTimeout(()=>{late=true;no()},2500);documentPictureInPicture.requestWindow({width:430,height:600}).then(x=>{clearTimeout(t);late?x.close():ok(x)},no)}),d=w.document;
+// The page's small window (2026-12-23: "it does not work in the built-in browsers"). A real browser has one that stays above all
+// others. The browsers inside programs (ChatGPT, Codex, Claude, VS Code) have none, or say they have and show nothing, and one
+// of them calls itself Chrome - so it counts only when it really draws. Else a window of its own, else the app on this computer
+// opens one (duet.py _window), and when nothing did, the page says so and what helps.
+const SMALL=PAGE&&/[?&]small=1/.test(location.search),pip=PAGE&&!SMALL&&self===top&&!(matchMedia('(pointer:coarse)').matches&&innerWidth<760);let noside=false,pip_no=false;
+let stays='documentPictureInPicture'in window&&((navigator.userAgentData||{}).brands||[]).some(b=>!/chromium|not.*brand|webview|electron/i.test(b.brand))&&!/electron|codex|chatgpt|claude|vscode|cursor/i.test(navigator.userAgent);
+const nap=ms=>new Promise(r=>setTimeout(r,ms));
+const drawn=w=>Promise.race([new Promise(r=>w.requestAnimationFrame(()=>w.requestAnimationFrame(()=>r(w.innerWidth>0&&w.innerHeight>0)))),nap(1500).then(()=>false)]);
+async function small(){pip_no=false;if(stays)try{return await above()}catch(e){stays=false}
+ const u=location.origin+location.pathname.replace(/[a-f0-9]{64}$/,x=>live.token||x);let w=null;try{w=window.open(u+'?small=1','aiiq-live','popup,width=430,height=660')}catch(e){}
+ if(w){await nap(700);let tab=false;try{tab=w.closed||w.innerWidth>900}catch(e){}if(!tab)return;try{w.close()}catch(e){}}
+ try{if((await fetch(u+'/window',{method:'POST'})).ok)return}catch(e){}
+ pip_no=true;if(live.state)drawLive(live.state)}
+async function above(){const w=await new Promise((ok,no)=>{let late=false;const t=setTimeout(()=>{late=true;no()},2500);documentPictureInPicture.requestWindow({width:430,height:600}).then(x=>{clearTimeout(t);late?x.close():ok(x)},no)}),d=w.document;
+ if(!await drawn(w)){try{w.close()}catch(e){}throw 0}
  d.documentElement.lang=document.documentElement.lang;d.documentElement.dir=document.documentElement.dir;d.documentElement.className='side';d.title=document.title;
  for(const s of document.querySelectorAll('style'))d.head.append(s.cloneNode(true));d.body.append(root,V);const move=to=>{clearTimeout(timer);at.clearTimeout(timer);at=to;if(live.state)drawLive(live.state);tick()};
- w.setInterval(clock,250);w.addEventListener('pagehide',()=>{document.body.prepend(root,V);move(window)});move(w)}
+ // a window that ends without saying so (a crash, a browser that ends) must not take the view with it
+ w.setInterval(clock,250);let back=()=>{back=()=>{};clearInterval(eye);document.body.prepend(root,V);move(window)};const eye=setInterval(()=>w.closed&&back(),1000);w.addEventListener('pagehide',()=>back());move(w)}
 // the pages a step found, as in the app's own chat: a line of sites, opened it shows a card for each
 const shown=new Set(),hostOf=u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch(e){return u}};
 const site=h=>{const i=el('span','site',h[0].toUpperCase());let n=0;for(const c of h)n=(n*31+c.charCodeAt(0))%360;i.style.background='hsl('+n+' 48% 42%)';i.title=h;return i};
@@ -244,6 +256,7 @@ function modelOf(m,id,s){const r=el('div','sub '+m.state),st=m.state,busy=st==='
  if(st==='wait'&&m.after&&m.after.length)w.append(el('span','mut one',W.waits.replace('{list}',m.after.join(', '))));if(m.why){const y=el('span','mut two',m.why);y.title=m.why;w.append(y)}
  if(!tr.length&&(m.now||m.steps))w.append(el('span','mut one',dots([m.now,m.steps?W.steps.replace('{n}',m.steps):''])));
  const rows=(all?tr:busy&&LEVELS[level][2]?tr.slice(-LEVELS[level][2]):[]).slice().reverse();if(rows.length){const o=el('ul','trail');o.dataset.k='trail';rows.forEach((t,i)=>{const l=el('li');const q=el('span','mut one',short(t.what));q.title=t.what;l.append(mark(t.state),el('b','',t.label),q);o.append(l)});w.append(o)}
+ if(busy&&m.mind&&LEVELS[level][2]&&!LEVELS[level][3]){const mk=id+'mind',on=shown.has(mk),b=el('button','mind'),h=el('b','',W.thoughts),f=el('span','flow');b.dataset.k='mind';b.setAttribute('aria-expanded',on);b.style.setProperty('--n',LEVELS[level][2]>2?3:LEVELS[level][2]);h.append(svg(on?UP:DN));f.append(el('span','',m.mind));b.append(h,f);b.onclick=()=>more_(()=>on?shown.delete(mk):shown.add(mk));w.append(b)}
  const bar=el('div','chips');bar.dataset.k='chips';let grid=null;
  if(tr.length){const b=el('button','chip');b.dataset.k='st';b.setAttribute('aria-expanded',all);b.append(el('span','',W.steps.replace('{n}',Math.max(m.steps||0,tr.length))),svg(all?UP:DN));b.onclick=()=>more_(()=>all?shown.delete(id+'t'):shown.add(id+'t'));bar.append(b)}
  if(m.web&&m.web.length){const p=pagesOf({id:id+'w',web:m.web},true);grid=p.grid;bar.append(p)}
@@ -294,7 +307,9 @@ function paint(s){const c=el('div','card live '+s.state),h=el('div','lhead'),t=e
   if(open_files?fs.length>LEVELS[0][1]:fs.length>most){const b=fold(open_files,W.more_files.replace('{n}',fs.length-most),()=>{open_files=!open_files},' all');b.dataset.k='more';g.append(b)}c.append(g)}
  const f=el('div','lfoot');f.dataset.k='foot';
  if(!PAGE&&!side()&&!noside&&modes.includes('fullscreen')&&s.state!=='done'){const b=icon(el('button','btn main'),SIDE,W.side);b.dataset.k='side';b.onclick=beside;f.append(b)}
- if(PAGE&&!side()&&s.state!=='done'&&pip){const b=icon(el('button','btn main'),SIDE,W.pip);b.dataset.k='pip';b.onclick=()=>small().catch(()=>{pip=false;drawLive(live.state)});f.append(b)}
+ if(!PAGE&&mode==='inline'&&modes.includes('pip')&&s.state!=='done'){const b=icon(el('button','btn'),SIDE,W.pip);b.dataset.k='float';b.onclick=()=>ask('ui/request-display-mode',{mode:'pip'}).then(r=>setMode(r&&r.mode)).catch(()=>{});f.append(b)}
+ if(pip&&!side()&&s.state!=='done'){const b=icon(el('button','btn main'),SIDE,W.pip);b.dataset.k='pip';b.onclick=()=>{b.disabled=true;small().finally(()=>{b.disabled=false})};f.append(b);
+  if(pip_no){const h=el('div','hint'),c=el('button','btn',W.copy);h.dataset.k='hint';h.setAttribute('role','status');c.onclick=()=>navigator.clipboard.writeText(location.href).then(()=>{c.textContent=W.copied},()=>{c.textContent=W.copy_no});h.append(el('span','mut',W.pip_no),c);f.append(h)}}
  if(live.url&&!PAGE&&!(lim[3]&&f.children.length)){const b=link(icon(el('button','btn'),LIVE,W.follow),live.url);b.dataset.k='page';f.append(b)}
  if(f.children.length)c.append(f);
  return c}
@@ -322,7 +337,7 @@ function showLive(r){clearTimeout(probing);const now=((r._meta||{})['aiiq/live']
 // A program keeps the copy of the card it once got, Claude even after an update of the app. So an older card fetches the new
 // one and lets it take its place, in the same frame and with what is shown now; when that is not allowed, it stays as it is.
 async function renew(tool,token,v){if(dead||cur||at!==window||tried===v)return;tried=v;
- if(PAGE){location.replace(live.token?'./'+live.token:location.href);return}
+ if(PAGE){location.replace((live.token?'./'+live.token:location.pathname)+location.search);return}
  let h='';try{for(let i=0,n=1;i<n;i++){const d=await call(tool,{token:token||'',part:'card'+i});if(!d.text||d.card===VER)return;h+=d.text;n=d.pieces}}catch(e){return}
  const css=document.getElementById('aiiq-css'),mine=document.getElementById('aiiq-js'),D=document.documentElement;if(dead||cur||!css||!mine){tried='';return}
  const doc=new DOMParser().parseFromString(h,'text/html'),was=css.textContent,r=doc.getElementById('r'),b=doc.getElementById('v'),js=document.createElement('script');
@@ -343,7 +358,7 @@ const ctx=c=>{if(!c)return;hc={...hc,...c};const D=document.documentElement;if(c
 // a new width breaks the lines anew: the card is fitted and its height told again
 let wd=0,rq=0;const ro=new ResizeObserver(()=>{if(PAGE)return;cancelAnimationFrame(rq);rq=requestAnimationFrame(()=>{const w=document.documentElement.clientWidth;if(w!==wd){wd=w;again()}else size()})});ro.observe(document.body);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&live&&(PAGE||live.token))tick()});
-if(PAGE){live={url:''};news(PAGE);drawLive(PAGE);tick()}
+if(PAGE){if(SMALL){mode='fullscreen';document.documentElement.classList.add('side');if(outerWidth>560)try{resizeTo(430,660)}catch(e){}}live={url:''};news(PAGE);drawLive(PAGE);tick()}
 else{addEventListener('message',e=>{if(dead||e.source!==parent)return;const m=e.data;if(!m||m.jsonrpc!=='2.0')return;
  if(m.id!=null&&!m.method){const w=wait[m.id];if(w){delete wait[m.id];m.error?w[1](m.error):w[0](m.result)}return}
  if(m.method==='ui/notifications/tool-result')show(m.params||{});
@@ -352,6 +367,6 @@ else{addEventListener('message',e=>{if(dead||e.source!==parent)return;const m=e.
  else if(m.method==='ui/resource-teardown'){clearTimeout(timer);if(m.id!=null)send({id:m.id,result:{}})}
  else if(m.id!=null)send(m.method==='ping'?{id:m.id,result:{}}:{id:m.id,error:{code:-32601,message:'Method not found'}})});
 if(boot){try{can=boot.can;ctx(boot.hc);show(boot.last);boot.ver=VER}catch(e){dead=true;throw e}}
-else ask('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'AI IQ 300',version:'1'},appCapabilities:{availableDisplayModes:['inline','fullscreen']}})
+else ask('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'AI IQ 300',version:'1'},appCapabilities:{availableDisplayModes:KIND==='live'?['inline','fullscreen','pip']:['inline','fullscreen']}})
  .then(r=>{hc.host=r&&r.hostInfo&&r.hostInfo.name||'';ctx(r&&r.hostContext);send({method:'ui/notifications/initialized',params:{}});size()}).catch(()=>{})}
 })();

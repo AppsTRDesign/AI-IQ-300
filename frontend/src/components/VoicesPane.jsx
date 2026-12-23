@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Cloud, Cpu, Download, ListOrdered, Loader2, Mic, Pause, Play, Sparkles, Trash2, Volume2, Wand2 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
+import { formatPercent } from "../lib/fileTypes";
 import { CLOUD_ENGINES, ENGINE_LABEL, installVoice, langName, langOf, loadVoices, previewVoice, sampleFor, speaks, stopPreview, useAutoVoice, useVoices } from "../lib/voices";
 import { Button, Toggle } from "./ui";
 import Select from "./Select";
-import { Advanced, Card, Row } from "./settings/parts";
+import { Advanced, Card, Col, Cols, Row } from "./settings/parts";
 import CloudVoicesCard from "./settings/CloudVoicesCard";
 import { EngineBadge, GenderIcon, ToneSliders, VoicePicker } from "./VoiceLibrary";
 import VoicePacks from "./VoicePacks";
@@ -36,11 +37,11 @@ export default function VoicesPane() {
   const reload = () => loadVoices(true).catch(() => {});
   const remove = async (id, name) => {
     if (!(await st.confirm({ title: t("delete"), message: t("vp_remove_q", { name }), confirmLabel: t("delete"), danger: true }))) return;
-    await api.del(`/api/voices/${encodeURIComponent(id)}`);
+    try { await api.del(`/api/voices/${encodeURIComponent(id)}`); } catch (e) { st.notify(t("delete_failed"), "error", e.message); }
     reload();
   };
   if (!data) return <div className="grid h-40 place-items-center text-muted"><Loader2 className="animate-spin" /></div>;
-  const offNow = cfg.disabled || [];
+  const offNow = cfg.disabled || [], every = data.voices || []; // every: what is on the disk, also of an engine that is switched off
   const voices = (data.voices || []).filter((v) => !offNow.includes(v.engine)); // a switched-off engine shows on no tab but its own switch
   const makeDefault = async (vid) => { // a voice that cannot speak the page's language becomes the default of its own
     const v = ((await loadVoices(true).catch(() => null))?.voices || []).find((x) => x.id === vid); // it may have been saved just now
@@ -60,16 +61,17 @@ export default function VoicesPane() {
           </button>
         ))}
       </nav></div>
-      {tab === "voice" && <><DefaultVoice {...shared} onOpenCloud={() => setTab("cloud")} /><Tone {...shared} /></>}
-      {tab === "local" && <LocalVoices {...shared} />}
-      {tab === "cloud" && <>
+      {tab === "voice" && <Cols><Col><DefaultVoice {...shared} onOpenCloud={() => setTab("cloud")} /></Col><Col><Tone {...shared} /></Col></Cols>}
+      {tab === "local" && <LocalVoices {...shared} voices={every} />}
+      {tab === "cloud" && <Cols><Col>
         <CloudVoicesCard onChanged={reload} />
+        </Col><Col>
         <ElevenPanel lang={lang} onLang={setLang} />
         {clouds.some((c) => c !== "elevenlabs") && <section className="rounded-2xl border border-line bg-elev"><CloudBalance skip="elevenlabs" /></section>}
-      </>}
+      </Col></Cols>}
       {tab === "clone" && <CloneStudio key={voices.filter((v) => v.installed && (v.pack || v.engine === "chatterbox")).length}
         lang={lang} defaults={cfg.defaults} onSaved={reload} onMakeDefault={makeDefault} />}
-      {tab === "backup" && <BackupOrder {...shared} />}
+      {tab === "backup" && <BackupOrder {...shared} voices={every} />}
       {tab === "emotion" && <EmotionGuide />}
     </div>
   );
@@ -108,7 +110,7 @@ function DefaultVoice({ t, st, cfg, ui, lang, setLang, voices, save, onOpenCloud
               {busy === "test" ? <Loader2 size={14} className="animate-spin" /> : busy === "playing" ? <Pause size={14} /> : <Play size={14} className="ms-0.5" />}</button>
             <div className="min-w-0 flex-1">
               <div className="truncate text-[13px] font-semibold">{now?.name || t("vl_none")}</div>
-              <div className="truncate text-[11px] text-muted">{t(chosen ? "vp_now_chosen" : "vp_now_auto", { lang: langName(lang) })}</div>
+              <div className="text-[11px] leading-snug text-muted">{t(chosen ? "vp_now_chosen" : "vp_now_auto", { lang: langName(lang) })}</div>
             </div>
             {now && <EngineBadge engine={now.engine} />}
             <Button className="shrink-0 !px-2.5 !py-1 text-xs" aria-expanded={pick} onClick={() => setPick(!pick)}>{t(pick ? "vp_pick_close" : "vp_pick")}</Button>
@@ -172,8 +174,8 @@ function LocalVoices({ t, st, cfg, ui, data, voices, save, reload, remove }) {
     setCbx(null);
   };
   return (
-    <>
-      <Card title={t("vp_installed_title")} desc={t("vp_installed_desc")}>
+    <Cols>
+      <Col><Card title={t("vp_installed_title")} desc={t("vp_installed_desc")}>
         {files.map((v) => (
           <div key={v.id} className="flex items-center gap-2.5 px-4 py-2.5 text-[12.5px] @md:px-5">
             <GenderIcon g={v.engine === "kokoro" ? "" : v.gender} />
@@ -188,12 +190,12 @@ function LocalVoices({ t, st, cfg, ui, data, voices, save, reload, remove }) {
           <Sparkles size={15} className="shrink-0 text-amber-500" />
           <div className="min-w-0 flex-1 basis-56"><div className="text-[13px] font-medium">Chatterbox</div><div className="text-xs leading-snug text-muted">{t("vp_cbx_desc")}</div></div>
           {ready ? <Button variant="danger" className="text-xs" onClick={() => remove(`chatterbox:default@${ui}`, "Chatterbox")}><Trash2 size={14} />{t("vp_cbx_remove")}</Button>
-            : cbx !== null ? <span className="flex items-center gap-1.5 text-[12px] text-accent"><Loader2 size={13} className="animate-spin" />{Math.round(cbx * 100)}%</span>
+            : cbx !== null ? <span className="flex items-center gap-1.5 text-[12px] text-accent"><Loader2 size={13} className="animate-spin" />{formatPercent(cbx * 100)}</span>
               : <Button className="text-xs" onClick={install}><Download size={14} />{t("vp_cbx_install")}</Button>}
         </div>
-      </Card>
-      <VoicePacks voices={voices} hardware={data.hardware} moods={cfg.moods} onSaveMoods={(m) => save({ moods: m })} onChanged={reload} onRemove={remove} />
-    </>
+      </Card></Col>
+      <Col><VoicePacks voices={voices} hardware={data.hardware} moods={cfg.moods} onSaveMoods={(m) => save({ moods: m })} onChanged={reload} onRemove={remove} /></Col>
+    </Cols>
   );
 }
 
@@ -237,7 +239,7 @@ function BackupOrder({ t, cfg, data, voices, save }) {
               <button disabled={i === 0} onClick={() => move(i, -1)} className="rounded-lg p-1.5 text-subtle hover:bg-hover disabled:opacity-30" title={t("vp_up")}><ArrowUp size={14} /></button>
               <button disabled={i === list.length - 1} onClick={() => move(i, 1)} className="rounded-lg p-1.5 text-subtle hover:bg-hover disabled:opacity-30" title={t("vp_down")}><ArrowDown size={14} /></button>
             </div>
-            <Toggle checked={on} onChange={(v) => toggle(e, v)} />
+            <Toggle label={e === "edge" ? "Microsoft" : ENGINE_LABEL[e] || e} checked={on} onChange={(v) => toggle(e, v)} />
           </div>
         );
       })}

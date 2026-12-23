@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
+import { formatPercent } from "../lib/fileTypes";
 import RevealButton from "./Reveal";
 
 // Images the agent produced open in a zoomable lightbox; web pages open in an in-app browser that serves the
@@ -177,7 +178,7 @@ export function BrowserDialog() {
           </div>
           <select value={zoom} onChange={(e) => setZoom(Number(e.target.value))} title={t("browser_zoom")} aria-label={t("browser_zoom")}
             className="hidden rounded-lg border border-line bg-bg px-1 py-1 text-xs text-muted outline-none focus:border-accent lg:block">
-            {ZOOMS.map((z) => <option key={z} value={z}>{z}%</option>)}
+            {ZOOMS.map((z) => <option key={z} value={z}>{formatPercent(z)}</option>)}
           </select>
           <button onClick={() => setShowLogs(!showLogs)} title={t("browser_console")} aria-label={t("browser_console")} aria-pressed={showLogs}
             className={`relative flex items-center gap-1 rounded-lg p-1.5 text-xs hover:bg-hover ${showLogs ? "bg-hover text-fg" : "text-muted"}`}>

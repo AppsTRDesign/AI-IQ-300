@@ -21,7 +21,7 @@ async function req(method, url, body, isForm) {
     // The browser could not reach the app at all (closed, restarting): its own English "Failed to fetch" was shown
     // as the toast (user 2026-12-22). Said in the app's language; the browser's words stay as detail.
     const err = new Error((translate && translate("app_down")) || e.message);
-    err.code = "app_down"; err.detail = e.message;
+    err.code = "app_down"; err.detail = e.message; err.write = method !== "GET";
     throw err;
   }
   if (!res.ok) {
@@ -34,7 +34,7 @@ async function req(method, url, body, isForm) {
     } catch {}
     const translated = code && translate ? translate(code) : null;
     const err = new Error(translated || detail);
-    err.code = code; err.status = res.status; err.detail = detail; err.data = data;
+    err.code = code; err.status = res.status; err.detail = detail; err.data = data; err.write = method !== "GET";
     throw err;
   }
   return res.json();

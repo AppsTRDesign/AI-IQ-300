@@ -1,5 +1,6 @@
 import { waitForApp } from "./appMove";
 import { create } from "zustand";
+import { copyText } from "./clipboard";
 import { api, setErrorTranslator } from "./api";
 import { docKind, formatTokens, isAudio, isImage, isSqlite, isTextFile, isVideo, isWebPage } from "./fileTypes";
 // Static: the chat, settings and voice library import speech.js directly, so a dynamic import here split nothing off
@@ -100,6 +101,9 @@ function mergeSettings(base, patch) {
   return out;
 }
 
+let making = null; // the chat that is being created for a first message or file
+const quotesOf = new Map(); // chat id ('' = the new one) -> its quotes
+
 export const useStore = create((set, get) => ({
   view: "chat",
   sidebarOpen: false,
@@ -189,7 +193,11 @@ export const useStore = create((set, get) => ({
     if (down(text)) [text, detail] = [get().t("err_app_down"), detail && !down(detail) ? detail : ""];
     else if (down(detail)) detail = get().t("err_app_down");
     const id = Math.random().toString(36).slice(2);
-    set((s) => ({ toasts: [...s.toasts.filter((x) => x.text !== text), { id, text, kind, detail, actions }].slice(-4) }));
+    set((s) => { // four at most; one that waits for the user is not pushed out by the short ones
+      const all = [...s.toasts.filter((x) => x.text !== text), { id, text, kind, detail, actions, stays: sticky || kind === "busy" }];
+      const over = all.filter((x) => !x.stays && x.id !== id).slice(0, Math.max(0, all.length - 4));
+      return { toasts: all.filter((x) => !over.includes(x)) };
+    });
     if (kind !== "busy" && !sticky) setTimeout(() => get().dismiss(id), kind === "error" ? 7000 : 3500);
     return id;
   },
@@ -222,6 +230,7 @@ export const useStore = create((set, get) => ({
     } catch (e) {
       set({ saveState: { state: "error", at: get().saveState.at, error: e.message } });
       get().notify(get().t("save_failed"), "error", e.message);
+      e.write = false; // said already (main.jsx says the failures nobody else did)
       throw e;
     }
   },
@@ -590,7 +599,8 @@ export const useStore = create((set, get) => ({
   newChat(projectId) {
     try { sessionStorage.removeItem("aiiq_tab"); } catch { /* no storage */ }
     // the previous chat's outputs and count are not this new chat's (they stayed until the next load arrived)
-    set((s) => ({ sessionId: null, messages: [], hasMore: false, loadingMessages: false, quotes: [], attachments: [], msgSel: null, view: "chat", sidebarOpen: false,
+    get().keepQuotes("");
+    set((s) => ({ sessionId: null, messages: [], hasMore: false, loadingMessages: false, loadFailed: false, attachments: [], msgSel: null, view: "chat", sidebarOpen: false,
       context: s.context ? { ...s.context, used: 0, stats: {}, outputs: [], summarized: false, sid: null } : null,
       ...(projectId ? { projectId, scope: "project" } : {}) }));
     get().loadContext();
@@ -601,7 +611,8 @@ export const useStore = create((set, get) => ({
     const s = get().sessions.find((x) => x.id === id);
     // The chat opens with its latest page (a long chat no longer loads every message at once); a loading state
     // shows until it arrives, older pages load while scrolling up (loadOlder).
-    set({ sessionId: id, view: "chat", sidebarOpen: false, messages: [], hasMore: false, loadingMessages: true, msgSel: null,
+    get().keepQuotes(id);
+    set({ sessionId: id, view: "chat", sidebarOpen: false, messages: [], hasMore: false, loadingMessages: true, loadFailed: false, msgSel: null,
       context: id === get().sessionId ? get().context : null,
       projectId: s?.project_id || get().projectId, scope: s?.project_id ? "project" : "computer",
       sessions: get().sessions.map((x) => (x.id === id && x.unread ? { ...x, unread: 0 } : x)) });
@@ -610,7 +621,7 @@ export const useStore = create((set, get) => ({
     try {
       [page, active] = await Promise.all([api.get(`/api/sessions/${id}/messages?limit=${PAGE}`), api.get(`/api/sessions/${id}/active`)]);
     } catch (e) {
-      if (get().sessionId === id) set({ loadingMessages: false });
+      if (get().sessionId === id) set({ loadingMessages: false, loadFailed: true }); // the chat says so, with "try again"
       get().notify(e.message, "error");
       return;
     }
@@ -627,6 +638,7 @@ export const useStore = create((set, get) => ({
     });
   },
   hasMore: false,
+  loadFailed: false,
   loadingMessages: false,
   loadingOlder: false,
   async loadOlder() {
@@ -725,7 +737,11 @@ export const useStore = create((set, get) => ({
     const busy = get().notify(t("deleting_messages", { n }), "busy");
     try {
       await api.post(`/api/sessions/${sid}/messages/delete`, all ? { all: true } : { ids });
-    } catch (e) { get().dismiss(busy); set({ messages: before }); return get().notify(e.message, "error"); }
+    } catch (e) {
+      get().dismiss(busy);
+      if (get().sessionId === sid) set({ messages: before }); // another chat may be open by now
+      return get().notify(e.message, "error");
+    }
     get().dismiss(busy);
     get().notify(t("deleted_messages", { n }), "ok");
     get().loadContext();
@@ -736,15 +752,24 @@ export const useStore = create((set, get) => ({
     if (typeof m.id === "number") {
       try { await api.del(`/api/sessions/${sid}/messages/${m.id}`); } catch (e) { return get().notify(e.message, "error"); }
     } else if (sid) { // a message added live (id "run-..."/"local-..."): reload to learn its stored id, then delete
-      const page = await api.get(`/api/sessions/${sid}/messages?limit=${PAGE}`).catch(() => null);
-      const stored = page?.messages.slice().reverse().find((x) => x.role === m.role && x.content === m.content);
-      if (stored) await api.del(`/api/sessions/${sid}/messages/${stored.id}`).catch(() => {});
+      try {
+        const page = await api.get(`/api/sessions/${sid}/messages?limit=${PAGE}`);
+        const stored = page.messages.slice().reverse().find((x) => x.role === m.role && x.content === m.content);
+        if (stored) await api.del(`/api/sessions/${sid}/messages/${stored.id}`);
+      } catch (e) { return get().notify(e.message, "error"); }
     }
     set((s) => ({ messages: s.messages.filter((x) => x !== m) }));
     get().loadContext();
   },
   // "Add to chat": text selected in a message goes with the next message as a quote (optional comment).
   quotes: [],
+  keepQuotes(next) { // they belong to their chat: one taken in chat A went out with a message in chat B
+    const now = get().sessionId || "";
+    if (now === next) return;
+    quotesOf.set(now, get().quotes);
+    set({ quotes: quotesOf.get(next) || [] });
+    quotesOf.delete(next);
+  },
   addQuote(q) { set((s) => ({ quotes: [...s.quotes, { ...q, id: Math.random().toString(36).slice(2) }] })); },
   removeQuote(id) { set((s) => ({ quotes: s.quotes.filter((q) => q.id !== id) })); },
   // Where a notification leads: "/#chat=<id>" opens the chat and marks its newest answer, "#workflows" and
@@ -786,7 +811,7 @@ export const useStore = create((set, get) => ({
   },
   async exportSession(id, mode = "copy") {
     const r = await api.get(`/api/sessions/${id}/export`);
-    if (mode === "copy") { await navigator.clipboard.writeText(r.markdown); return get().notify(get().t("copied"), "ok"); }
+    if (mode === "copy") return (await copyText(r.markdown)) ? get().notify(get().t("copied"), "ok") : get().notify(get().t("copy_failed"), "error");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([r.markdown], { type: "text/markdown" }));
     a.download = `${(r.title || "chat").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 60)}.md`;
@@ -804,8 +829,12 @@ export const useStore = create((set, get) => ({
     await get().refreshSessions();
     if (get().sessions.every((x) => x.id !== get().sessionId)) get().newChat(id);
   },
-  async ensureSession() {
-    if (get().sessionId) return get().sessionId;
+  // A file and a folder dropped together ask at the same moment: both get the one new chat.
+  ensureSession() {
+    const open = get().sessionId;
+    return open ? Promise.resolve(open) : (making ||= get().makeSession().finally(() => { making = null; }));
+  },
+  async makeSession() {
     const { scope, projectId } = get();
     const s = await api.post("/api/sessions", { project_id: scope === "project" ? projectId : null });
     if (pendingBell.on) { // the bell was switched on before the chat existed
@@ -816,20 +845,30 @@ export const useStore = create((set, get) => ({
     if (place && !s.project_id) { // chosen before the chat existed; it answered then, so a failure now is said and the chat stays here
       try { await api.put("/api/places", { sid: s.id, id: place.id, dir: place.dir || "" }); } catch (e) { get().notify(e.message, "error", e.detail); }
     }
-    set((st) => ({ sessionId: s.id, sessions: [s, ...st.sessions], pendingPlace: null }));
+    if (get().sessionId) set((st) => ({ sessions: [s, ...st.sessions.filter((x) => x.id !== s.id)], pendingPlace: null })); // another chat was opened meanwhile
+    else set((st) => ({ sessionId: s.id, sessions: [s, ...st.sessions.filter((x) => x.id !== s.id)], pendingPlace: null }));
     return s.id;
   },
   // Uploads files into the chat; images keep a base64 copy for vision models. replaceAt swaps an existing attachment.
+  uploading: [], // [{ id, name }] shown as waiting chips; the message box sends when they are here
   async addAttachments(files, replaceAt = -1) {
-    const sid = await get().ensureSession();
-    for (const f of files) {
-      try {
-        const meta = await api.upload(`/api/sessions/${sid}/upload`, f);
-        const b64 = meta.kind === "image" ? await readB64(f) : undefined;
-        const item = { ...meta, b64, mime: f.type || undefined };
-        set((s) => ({ attachments: replaceAt >= 0 ? s.attachments.map((x, i) => (i === replaceAt ? item : x)) : [...s.attachments, item] }));
-      } catch (e) { get().notify(e.message, "error"); }
-    }
+    const jobs = [...files].map((f) => ({ f, id: Math.random().toString(36).slice(2), name: f.name }));
+    set((s) => ({ uploading: [...s.uploading, ...jobs.map(({ id, name }) => ({ id, name }))] }));
+    try {
+      const sid = await get().ensureSession();
+      for (const { f, id } of jobs) {
+        try {
+          const meta = await api.upload(`/api/sessions/${sid}/upload`, f);
+          const b64 = meta.kind === "image" ? await readB64(f) : undefined;
+          const item = { ...meta, b64, mime: f.type || undefined };
+          if (get().sessionId !== sid) addToDraft(sid, "", [item]); // the user went to another chat: it waits in its own
+          else set((s) => ({ attachments: replaceAt >= 0 ? s.attachments.map((x, i) => (i === replaceAt ? item : x)) : [...s.attachments, item] }));
+        } catch (e) { get().notify(e.message, "error", f.name); }
+        set((s) => ({ uploading: s.uploading.filter((x) => x.id !== id) }));
+      }
+    } catch (e) { get().notify(e.message, "error"); } // no chat could be made for them
+    const mine = new Set(jobs.map((j) => j.id));
+    set((s) => ({ uploading: s.uploading.filter((x) => !mine.has(x.id)) }));
   },
   async refreshSessions() {
     const list = await api.get("/api/sessions");
@@ -841,7 +880,11 @@ export const useStore = create((set, get) => ({
     return get().models[pid]?.models.find((m) => m.id === rest.join(":"));
   },
   async send(text, opts = {}) {
-    const sid = await get().ensureSession();
+    let sid;
+    try { sid = await get().ensureSession(); } catch (e) { // no chat for it: the text is not lost
+      dispatchEvent(new CustomEvent("aiiq:back", { detail: { text } }));
+      return get().notify(e.message, "error");
+    }
     const { attachments, settings, quotes } = get();
     if (quotes.length) { // quoted parts of earlier messages go first, each with its optional comment
       text = quotes.map((q) => q.text.split("\n").map((l) => `> ${l}`).join("\n") + (q.comment ? `\n\n${q.comment}` : "")).join("\n\n")
@@ -867,7 +910,9 @@ export const useStore = create((set, get) => ({
       });
       if (steered) return;
       if (busy) set((s) => ({ messages: [...s.messages, mine] })); // the task ended just before: an ordinary new request
-      set((s) => ({ runs: { ...s.runs, [sid]: { ...(s.runs[sid] || emptyRun()), id: run_id, status: "running" } } }));
+      const stop = get().runs[sid]?.stopWanted; // Stop was pressed before the task had a number
+      set((s) => ({ runs: { ...s.runs, [sid]: { ...(s.runs[sid] || emptyRun()), id: run_id, status: "running", stopWanted: false } } }));
+      if (stop) api.post(`/api/runs/${run_id}/cancel`).catch((e) => get().notify(e.message, "error"));
       if (!get().sessions.find((x) => x.id === sid)?.title) get().refreshSessions();
     } catch (e) {
       if (busy) { // not taken: back into the message box, the running task goes on
@@ -883,9 +928,9 @@ export const useStore = create((set, get) => ({
         set((s) => {
           const runs = { ...s.runs };
           delete runs[sid];
-          return { messages: s.messages.filter((m) => !(m.role === "user" && m.content === text && String(m.id).startsWith("local-"))), runs,
-            attachments: s.attachments.length ? s.attachments : attachments };
+          return { messages: s.messages.filter((m) => m.id !== localId), runs };
         });
+        if (!opts.resume) get().backToComposer(sid, text, attachments); // "Continue" is a button, not a typed message
         get().notify(e.message, "error");
         return;
       }
@@ -915,11 +960,15 @@ export const useStore = create((set, get) => ({
     } catch (e) { get().notify(e.message, "error"); }
   },
   async cancelRun() {
-    const run = get().runs[get().sessionId];
+    const sid = get().sessionId, run = get().runs[sid];
     if (run?.id) await api.post(`/api/runs/${run.id}/cancel`);
+    else if (run) set((s) => ({ runs: { ...s.runs, [sid]: { ...s.runs[sid], stopWanted: true } } }));
   },
   async answerApproval(sid, a, approved) {
-    try { await api.post(`/api/approvals/${a.approval_id}`, { hash: a.hash, approved }); } catch {}
+    try { await api.post(`/api/approvals/${a.approval_id}`, { hash: a.hash, approved }); } catch (e) {
+      // not delivered: the card stays, or the task waits with nothing to press (404/409: answered or over already)
+      if (e.status !== 404 && e.status !== 409) return get().notify(e.message, "error");
+    }
     set((s) => ({ runs: { ...s.runs, [sid]: { ...s.runs[sid], approvals: (s.runs[sid]?.approvals || []).filter((x) => x.approval_id !== a.approval_id) } } }));
   },
 
@@ -970,15 +1019,21 @@ export const useStore = create((set, get) => ({
     }
     // A link to a file outside the working folder (~/.claude-flow/config.json written by a command) is refused by the
     // server (403): say so instead of an uncaught promise error in the console on every click.
-    let content;
+    const base = get().fileApi(""); // saving goes back to this folder, also from another page or chat
+    const id = `${base}:${path}`; // the same name in two chats is two files
+    const old = get().editor.tabs.find((x) => x.id === id);
+    if (old && old.content !== old.saved) { // changes not saved yet are never read over
+      set((s) => ({ editor: { ...s.editor, active: id }, editorOpen: true }));
+      return;
+    }
+    let content, readonly;
     try {
-      ({ content } = await api.get(get().fileApi(`/file?path=${encodeURIComponent(path)}`)));
+      ({ content, readonly } = await api.get(get().fileApi(`/file?path=${encodeURIComponent(path)}`)));
     } catch (e) {
       get().notify(e.message || get().t("save_failed"), "error", path);
       return;
     }
-    const base = get().fileApi(""); // saving goes back to this folder, also from another page or chat
-    get().openBuffer({ id: base.includes("/mcp") ? `mcp:${path}` : path, path, base, content, saved: content });
+    get().openBuffer({ id, path, base, content, saved: content, readonly });
   },
   openBuffer(tab) {
     set((s) => {
@@ -990,7 +1045,10 @@ export const useStore = create((set, get) => ({
   editBuffer(id, content) {
     set((s) => ({ editor: { ...s.editor, tabs: s.editor.tabs.map((t) => (t.id === id ? { ...t, content } : t)) } }));
   },
-  closeBuffer(id) {
+  async closeBuffer(id) {
+    const tab = get().editor.tabs.find((t) => t.id === id);
+    if (tab && (tab.path || tab.onSave) && tab.content !== tab.saved
+      && !(await get().confirm({ title: get().t("ed_close_q"), message: (tab.path || tab.title || "").split("/").pop(), confirmLabel: get().t("ed_close_do"), danger: true }))) return;
     set((s) => {
       const tabs = s.editor.tabs.filter((t) => t.id !== id);
       return { editor: { tabs, active: tabs.at(-1)?.id || null }, editorOpen: tabs.length > 0 && s.editorOpen };
@@ -998,12 +1056,21 @@ export const useStore = create((set, get) => ({
   },
   async saveBuffer(id) {
     const tab = get().editor.tabs.find((t) => t.id === id);
-    if (!tab) return;
-    if (tab.onSave) await tab.onSave(tab.content);
-    else if (tab.path) await api.put(tab.base?.includes("/sessions/mcp") ? "/api/sessions/mcp/file" : get().fileApi("/file"), { path: tab.path, content: tab.content });
-    else return;
-    set((s) => ({ editor: { ...s.editor, tabs: s.editor.tabs.map((t) => (t.id === id ? { ...t, saved: t.content } : t)) } }));
+    if (!tab || tab.readonly || !(tab.onSave || tab.path)) return false;
+    try {
+      if (tab.onSave) await tab.onSave(tab.content);
+      else {
+        const [root, query] = tab.base.split("?");
+        await api.put(`${root}/file${query ? `?${query}` : ""}`, { path: tab.path, content: tab.content });
+      }
+    } catch (e) {
+      get().notify(get().t("save_failed"), "error", e.message);
+      return false;
+    }
+    // what was sent is saved; letters typed meanwhile still wait
+    set((s) => ({ editor: { ...s.editor, tabs: s.editor.tabs.map((t) => (t.id === id ? { ...t, saved: tab.content } : t)) } }));
     get().notify(get().t("saved"), "ok");
+    return true;
   },
 
   // After a reconnect that could not be filled from the replay buffer (or a restarted app): what may have changed

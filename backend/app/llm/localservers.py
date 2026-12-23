@@ -10,6 +10,7 @@ stopped by the port they listen on or as this app's own children, never by name 
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 import subprocess
@@ -18,7 +19,7 @@ import time
 
 import httpx
 
-from ..config import load_settings
+from ..config import DATA_DIR, load_settings
 
 _JOBS: set[asyncio.Task] = set()  # starts / stops going on
 _LOCKS: dict[str, asyncio.Lock] = {}
@@ -47,6 +48,81 @@ def kind_of(pid: str, cfg: dict) -> str:
     if cfg.get("colibri"):
         return "colibri"
     return "ollama" if cfg.get("kind") == "ollama" else "lmstudio" if pid == "lmstudio" else ""
+
+
+# ---- a server that is closed because nobody needs it yet (Settings > General > "Start programs when needed")
+def _known_file(pid: str):
+    return DATA_DIR / "cache" / "local_models" / f"{re.sub(r'[^A-Za-z0-9_-]', '_', pid)}.json"
+
+
+def remember(pid: str, models: list[dict]) -> None:
+    """The model list the server gave last: what the app shows while it is closed."""
+    f = _known_file(pid)
+    text = json.dumps(models, ensure_ascii=False)
+    try:
+        if not f.is_file() or f.read_text(encoding="utf-8") != text:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(text, encoding="utf-8")
+    except OSError:
+        pass
+
+
+def known(pid: str, cfg: dict) -> list[dict]:
+    """The models of a closed server: its files on the disk (Ollama), with what the server said about them last."""
+    try:
+        last = {m["id"]: m for m in json.loads(_known_file(pid).read_text(encoding="utf-8"))}
+    except (OSError, ValueError, KeyError, TypeError):
+        last = {}
+    if kind_of(pid, cfg) != "ollama":
+        return list(last.values())
+    from . import localpool
+    out = []
+    for e in localpool.scan():
+        if e["source"] == "ollama":
+            out.append(last.get(e["id"]) or {"id": e["id"], "size": e["size"], **localpool.learn(pid, e),
+                                             "vision": bool(e.get("mmproj"))})
+    return out or list(last.values())
+
+
+def asleep(pid: str, cfg: dict) -> bool:
+    """Closed is its normal state now: switched on, installed here, and started by the first request that needs it."""
+    from ..mcp_client import lazy
+    from . import router
+    return (bool(cfg.get("enabled")) and _allowed() and lazy() and kind_of(pid, cfg) in ("ollama", "lmstudio")
+            and bool(router.local_programs().get(pid)))
+
+
+async def wake(pid: str, cfg: dict) -> None:
+    """Before a request: the server is started if it is closed. Raises when it does not come up."""
+    if not cfg.get("enabled") or not _allowed() or kind_of(pid, cfg) not in ("ollama", "lmstudio"):
+        return
+    if await _answers(cfg):
+        return
+    async with _LOCKS.setdefault(pid, asyncio.Lock()):
+        if await _answers(cfg):
+            return
+        STATE[pid] = "starting"
+        tell(pid)
+        try:
+            up = await start(pid, cfg)
+        finally:
+            STATE.pop(pid, None)
+            tell(pid)
+        if up.get("ok"):
+            ERROR.pop(pid, None)
+            return
+        ERROR[pid] = str(up.get("error") or "")
+    from .providers import ProviderError
+    raise ProviderError("unavailable", f"{cfg.get('name') or pid}: {ERROR[pid]}")
+
+
+def start_all() -> None:
+    """The servers of the switched-on providers, now."""
+    from . import router
+    here = router.local_programs()
+    for pid, cfg in (load_settings().get("providers") or {}).items():
+        if cfg.get("enabled") and here.get(pid) and kind_of(pid, cfg) in ("ollama", "lmstudio"):
+            switched(pid)
 
 
 async def unload(pid: str, cfg: dict, keep: str = "") -> None:
@@ -131,8 +207,14 @@ async def start(pid: str, cfg: dict) -> dict:
     kind = kind_of(pid, cfg)
     base = (cfg.get("base_url") or "").rstrip("/")
     if kind == "ollama":
-        if (await local_runtime.server_info(base))["running"]:
-            return {"ok": True, "running": True}
+        # An Ollama that listens but is slow to answer (a model being loaded on a busy computer) is waited for: it was
+        # taken for a closed one and stopped with the work it was doing.
+        for _ in range(20):
+            if (await local_runtime.server_info(base))["running"]:
+                return {"ok": True, "running": True}
+            if not await asyncio.to_thread(listeners, local_runtime._port_of(base, 11434)):
+                break
+            await asyncio.sleep(1)
         return await local_runtime.restart_ollama(base)
     if kind == "lmstudio":
         if await local_runtime.lmstudio_running(base):
@@ -268,21 +350,18 @@ async def settled(pid: str, seconds: float = 75) -> None:
 
 
 async def watch() -> None:
-    """At the app's start: the servers of the switched-on providers. Then: a model downloaded or deleted in one program
-    reaches the others."""
+    """At the app's start: the servers of the switched-on providers, unless they wait until they are needed. Then: a model
+    downloaded or deleted in one program reaches the others."""
     if not _allowed():
         return
+    from ..mcp_client import lazy
     from . import localpool
     seen, last = "", None
     while True:
         try:
             on = {p: c for p, c in (load_settings().get("providers") or {}).items() if c.get("enabled") and kind_of(p, c)}
-            if last is None:
-                from . import router
-                here = router.local_programs()
-                for pid, cfg in on.items():
-                    if here.get(pid) and kind_of(pid, cfg) in ("ollama", "lmstudio"):
-                        switched(pid)
+            if last is None and not lazy():
+                start_all()
             if on:
                 await asyncio.to_thread(localpool.scan, True)
                 up = ",".join([p for p, c in on.items() if kind_of(p, c) == "ollama" and await _answers(c)])
@@ -299,7 +378,8 @@ async def watch() -> None:
 async def _answers(cfg: dict) -> bool:
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(3, connect=0.6)) as c:
-            return (await c.get(f"{(cfg.get('base_url') or '').rstrip('/')}/api/version")).status_code < 500
+            path = "/api/version" if cfg.get("kind") == "ollama" else "/models"
+            return (await c.get(f"{(cfg.get('base_url') or '').rstrip('/')}{path}")).status_code < 500
     except httpx.HTTPError:
         return False
 

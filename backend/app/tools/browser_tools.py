@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .. import policy
 from .browser import AGENT, BrowserError, _keys, host_of, is_local, is_named_test_host, loose
-from .registry import S, ToolResult, _network_gate, _path, _rel, clip, gate, keep_shot, tool
+from .registry import S, ToolResult, _network_gate, _path, _rel, clip, gate, keep_shot, shown, tool
 
 def is_browser_tool(name) -> bool:
     """A tool that drives the agent's browser, whichever engine runs it: the built-in tools and Playwright MCP's own
@@ -612,7 +612,10 @@ async def _scroll(ctx, args):
         return f"scrolled {what} into view", {}
     d = str(args.get("direction") or "down").lower()
     n = int(max(1, min(_num(args.get("amount"), 3), 20)) * 300)
-    dx, dy = {"down": (0, n), "up": (0, -n), "right": (n, 0), "left": (-n, 0)}.get(d, (0, n))
+    ways = {"down": (0, n), "up": (0, -n), "right": (n, 0), "left": (-n, 0)}
+    if d not in ways:
+        raise BrowserError(f"Unknown direction {d!r}. Give down, up, left or right.")
+    dx, dy = ways[d]
     # wheel scrolls what is under the mouse: the pointer goes to the middle of the window first (it stayed at 0,0 over
     # a fixed header and nothing moved); wheel does not wait for the scroll, so the position is read after a pause
     POS = ("() => { let p = document.elementFromPoint(innerWidth / 2, innerHeight / 2), inner = 0;"
@@ -728,8 +731,10 @@ async def _tabs(ctx, args):
     elif action in ("select", "close"):
         tid = str(args.get("tab") or "")
         page = next((p for p, t in AGENT.ids.items() if t == tid and p in AGENT.pages), None)
+        if not tid and action == "close" and AGENT.active in AGENT.pages:
+            page = AGENT.active  # the one in front, as a person means it
         if not page:
-            raise BrowserError(f"No tab {tid}. Open tabs: " + ", ".join(AGENT.ids[p] for p in AGENT.pages))
+            raise BrowserError((f"No tab {tid}." if tid else "Give tab.") + " Open tabs: " + ", ".join(AGENT.ids[p] for p in AGENT.pages))
         if action == "select":
             AGENT.active = page
             await page.bring_to_front()
@@ -768,7 +773,7 @@ async def _screenshot(ctx, args):
     ctx.files_changed.append(out)
     from .visual import describe_for
     seen = await describe_for(ctx.model, target, ctx.goal)
-    return (f"saved {out} ({size[0]}x{size[1]}px) of {page.url}. The image is shown to the user in the chat."
+    return (f"saved {out} ({size[0]}x{size[1]}px) of {page.url}. {shown(ctx).strip()}"
             + (f"\nThe vision model {seen[0]} looked at it:\n{seen[1]}" if seen else ""),
             {"path": out, "screenshot": keep_shot(ctx, target), "url": page.url, "title": await page.title(), "size": size})
 
@@ -1346,6 +1351,8 @@ def _batch_json(text: str):
       main="actions", required=("actions",))
 async def browser_batch(ctx, args, body):
     raw = args.get("actions") or body
+    if not raw:
+        return ToolResult(False, 'Give actions: [{"action": "click", "ref": "e3"}, ...].')
     try:
         steps = _batch_json(raw) if isinstance(raw, str) else raw
     except json.JSONDecodeError as e:

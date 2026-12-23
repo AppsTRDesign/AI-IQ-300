@@ -75,6 +75,8 @@ function FileRef({ path, viewer, children }) {
   );
 }
 
+const decoded = (s) => { try { return decodeURIComponent(s); } catch { return s; } }; // "50%indirim.pdf" is no code
+
 // Stable component maps: defined once so React never remounts code blocks between renders.
 // chips=false (text still being written live): a file named there may not exist yet, so it is no link; and a code
 // fence that is still open has no content yet (was shown as "undefined").
@@ -114,7 +116,7 @@ const makeComponents = (chips) => ({
     );
   },
   a({ href, children }) {
-    if (href?.startsWith("#mention-")) return <MentionChip token={decodeURIComponent(href.slice(9))} />;
+    if (href?.startsWith("#mention-")) return <MentionChip token={decoded(href.slice(9))} />;
     // A file written with its full path (file:///D:/x/report.pdf, D:\x\report.pdf: what the CLI agents write): "D:"
     // read as a URL scheme and the link went to a new browser tab. The file API takes a full path inside the chat folder.
     const full = (href || "").replace(/^file:\/\/\/?/i, "");
@@ -127,7 +129,7 @@ const makeComponents = (chips) => ({
     // A file of the chat folder (screenshots/home.png, docs/report.pdf): as a plain link the browser went to
     // <app>/screenshots/home.png, the app answered with its own page and the chat "reloaded". Open it in the app.
     if (href && (abs || !/^([a-z][a-z0-9+.-]*:|#|\/\/|\/api\/)/i.test(href))) {
-      const path = decodeURIComponent((abs ? href : href.replace(/^\.?\//, "")).split(/[?#]/)[0]);
+      const path = decoded((abs ? href : href.replace(/^\.?\//, "")).split(/[?#]/)[0]);
       const open = (e) => {
         e.preventDefault();
         e.stopPropagation();

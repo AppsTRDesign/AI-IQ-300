@@ -5,7 +5,7 @@ import { api } from "../../lib/api";
 import { serviceError } from "../../lib/errors";
 import { Button, Toggle, inputCls } from "../ui";
 import Select from "../Select";
-import { Advanced } from "./parts";
+import { Advanced, useDraft } from "./parts";
 
 // One outside service (search, maps, images, video, stock photos, cloud voices): key, switch, test, model.
 // Services whose model the user may pick (only models of that kind: image models for images, video models for video)
@@ -56,7 +56,7 @@ const SX_CATS = { general: "sx_cat_general", news: "sx_cat_news", images: "sx_ca
   define: "sx_cat_define", cargo: "sx_cat_cargo", wikimedia: "sx_cat_wikimedia" };
 const SX_EMPTY = { options: {}, engines: {}, dns: null };
 
-function SearxPanel() {
+function SearxPanel({ off, onState }) {
   const t = useT();
   const [d, setD] = useState(null);
   const [busy, setBusy] = useState("");
@@ -65,12 +65,14 @@ function SearxPanel() {
   const [cat, setCat] = useState("general");
   const load = () => api.get("/api/searxng").then(setD).catch((e) => setD({ error: e.message }));
   useEffect(() => { load(); }, []);
+  const isDraft = Object.keys(draft.options).length > 0 || Object.keys(draft.engines).length > 0 || draft.dns !== null;
+  useDraft(isDraft);
   const running = d?.job?.state === "running";
-  useEffect(() => {
-    if (!running) return undefined;
-    const id = setInterval(load, 2000);
+  useEffect(() => { // it starts with the first search and stops with its switch: read again while this is open
+    const id = setInterval(() => !document.hidden && load(), running ? 2000 : 8000);
     return () => clearInterval(id);
   }, [running]);
+  useEffect(() => { onState?.(!!d?.running); }, [!!d?.running]);
   const engines = d?.engines || [];
   const cats = useMemo(() => {
     const n = {};
@@ -109,7 +111,7 @@ function SearxPanel() {
   const setOn = (names, v) => setDraft((x) => ({ ...x, engines: { ...x.engines, ...Object.fromEntries(names.map((n) => [n, v])) } }));
   const shown = engines.filter((e) => (cat === "*" || (e.categories.length ? e.categories : ["other"]).includes(cat))
     && (!q || e.name.toLowerCase().includes(q.toLowerCase()) || (e.shortcut || "").toLowerCase() === q.toLowerCase()));
-  const dirty = Object.keys(draft.options).length > 0 || Object.keys(draft.engines).length > 0 || draft.dns !== null;
+  const dirty = isDraft;
   const catLabel = (c) => (SX_CATS[c] ? t(SX_CATS[c]) : c);
   const numField = (k, label, step) => (
     <label className="text-xs text-muted">{t(label)}
@@ -122,8 +124,8 @@ function SearxPanel() {
       <div className="flex flex-wrap items-center gap-2 p-3 text-xs">
         <span className={`h-2 w-2 rounded-full ${d.running ? "bg-ok" : "bg-warn"}`} />
         <span className="font-semibold text-fg">{t("sx_title")}</span>
-        <span className="text-muted">{d.running ? t("sx_running") : t("sx_stopped")}</span>
-        <Button className="ms-auto !px-2.5 !py-1" onClick={() => act("restart", () => api.post("/api/searxng/restart"))} disabled={!!busy}>
+        <span className="text-muted">{d.running ? t("sx_running") : t(off ? "pw_off" : "rt_waits")}</span>
+        <Button className="ms-auto !px-2.5 !py-1" onClick={() => act("restart", () => api.post("/api/searxng/restart"))} disabled={!!busy || off}>
           {busy === "restart" ? <Loader2 size={13} className="animate-spin" /> : d.running ? <RefreshCw size={13} /> : <Play size={13} />}{d.running ? t("sx_restart") : t("sx_start")}</Button>
       </div>
       <div className="grid gap-2 p-3 sm:grid-cols-2">
@@ -262,6 +264,9 @@ export function ServiceCard({ svc, section, kind, status, onTested }) {
   const [busy, setBusy] = useState(false);
   const ready = svc.free || (has && fieldsOf(svc, conf) && !!(svc.secret || (svc.fields || []).length));
   const dirty = Object.entries(vals).some(([k, v]) => v !== (conf[k] || ""));
+  useDraft(dirty || !!key);
+  const [up, setUp] = useState(null); // the app's own SearXNG: runs now?
+  useEffect(() => { if (svc.id === "searxng") api.get("/api/modules/power").then((r) => setUp(r.searxng ? r.searxng.run === "on" : null)).catch(() => {}); }, [off]);
   // after saving, the field shows the stored value again (it may later change from the provider card)
   const saveFields = async () => { if (dirty) { await st.updateSettings({ [section]: Object.fromEntries(Object.entries(vals).map(([k, v]) => [k, v.trim()])) }); setVals({}); } };
   const saveKey = async () => { if (!key) return; await st.setSecret(svc.secret, key); setKey(""); setTest(null); onTested?.(); };
@@ -288,13 +293,14 @@ export function ServiceCard({ svc, section, kind, status, onTested }) {
     onTested?.();
   };
   const blocked = !!status?.blocked;
-  const dot = !svc.system && (off || !ready) ? "bg-active" : test ? (test.ok ? "bg-ok" : "bg-danger") : blocked || (status?.last_error && !svc.system) ? "bg-warn" : "bg-ok";
+  const dot = !svc.system && (off || !ready || up === false) ? "bg-active" : test ? (test.ok ? "bg-ok" : "bg-danger") : blocked || (status?.last_error && !svc.system) ? "bg-warn" : "bg-ok";
   return (
     <div className="px-4 py-3 sm:px-5">
       <div className="flex items-center gap-3">
         <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
         <button onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 items-center gap-2 text-start">
-          <span className="truncate text-[13px] font-semibold">{svc.name}</span>
+          <span className="min-w-0 text-[13px] font-semibold leading-snug [overflow-wrap:anywhere] sm:truncate">{svc.name}</span>
+          {up === false && !off && <span className="shrink-0 rounded-md bg-hover px-1.5 py-px text-[10px] text-muted">{t("rt_waits")}</span>}
           {svc.free ? <span className="hidden shrink-0 rounded-md bg-ok/10 px-1.5 py-px text-[10px] text-ok sm:inline">{t("free_no_key")}</span>
             : has && svc.secret ? <KeyRound size={12} className="shrink-0 text-ok" />
               : !svc.secret ? (ready ? null : <span className="hidden shrink-0 rounded-md bg-hover px-1.5 py-px text-[10px] text-muted sm:inline">{t("svc_setup")}</span>) : <span className="hidden shrink-0 rounded-md bg-hover px-1.5 py-px text-[10px] text-muted sm:inline">{t("key_missing_short")}</span>}
@@ -354,7 +360,7 @@ export function ServiceCard({ svc, section, kind, status, onTested }) {
               </div>
             </label>
           ))}
-          {svc.id === "searxng" && <SearxPanel />}
+          {svc.id === "searxng" && <SearxPanel off={off} onState={setUp} />}
           {test && (
             <div className={`fade-in rounded-xl px-3 py-2 text-xs ${test.ok ? "bg-ok/10 text-ok" : "bg-danger/10 text-danger"}`}>
               {test.ok ? <>✓ {t("service_test_ok", { n: test.count, ms: test.ms })}</> : <><div className="font-medium">✕ {serviceError(t, test.error).title}</div>

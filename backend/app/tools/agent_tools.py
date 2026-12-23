@@ -1142,7 +1142,9 @@ async def external_agent(ctx, args, body):
         tell = _reporter(ctx, card)
         ctx.web_fn = _reporter(ctx, card, trail=False)
 
-        def progress(line: str, _acc: dict) -> None:
+        def progress(line: str, acc: dict) -> None:
+            if (thought := acc.pop("mind", "")) and tell:
+                tell("", {}, mind=thought)
             for one in line.strip().splitlines():
                 if one.startswith(("$ ", "~ ", "search: ", "tool: ")):
                     card["steps"] += 1
@@ -1152,7 +1154,7 @@ async def external_agent(ctx, args, body):
 
     def line_fn(line):
         shown = adapter.sub_line(line, acc)
-        if progress and shown:
+        if progress and (shown or acc.get("mind")):
             try:
                 progress(shown, acc)
             except Exception:  # noqa: BLE001 - a card update never stops the agent
@@ -1308,8 +1310,12 @@ async def recall(ctx, args, body):
         except ValueError:
             pass
     if not notes and (sid == "mcp-server" or not parts):
-        names = [n["file"] for n in memory.notes_for(pid, sid)]
-        parts.append(f"No saved note matches ({len(names)} notes: {', '.join(names[:60]) or 'none'}).")
+        known = memory.notes_for(pid, sid)
+        if query or not known:
+            parts.append(f"No saved note matches ({len(known)} notes: {', '.join(n['file'] for n in known[:60]) or 'none'}).")
+        else:  # asked for nothing in particular: what there is
+            parts.append(f"# Saved notes ({len(known)}; recall note=... reads one)\n" + "\n".join(
+                f"- {n['file']}: {(n['description'] or memory.one_line(n['body']))[:140]}" for n in known[:60]))
     return ToolResult(True, clip("\n\n".join(parts), 14_000 if notes else 6000))
 
 

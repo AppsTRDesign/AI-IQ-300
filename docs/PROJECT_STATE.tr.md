@@ -6,12 +6,13 @@
 Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsamlı yazılım geliştirme ve komuta merkezi.
 
 ## Mevcut Durum
-- **Tarih:** 2026-12-23
-- **Güncel sürüm:** v1.7.3 (2026-12-23, `VERSION` ve frontend paket dosyaları).
+- **Tarih:** 2026-12-24
+- **Güncel sürüm:** v1.7.5 (2026-12-24, `VERSION` ve frontend paket dosyaları).
 - **`eval/`:** benchmark ve test düzeneği yalnızca geliştiricinin bilgisayarında kalır: depoya ya da sürüme hiç girmez (2026-12-16). Bulduklarının özeti aşağıdaki sürüm bölümlerinde.
 - **Aktif görev:** açık görev yok. Benchmark bulgularının koşuya bağlı bütün maddeleri kapandı; F13 (iki NVIDIA anahtarının tek kotayı paylaşıp paylaşmadığı) yalnızca hesapta denetlenebilir. Sunucunun bildirdiği 429 beklemesi (N2) yerinde ama henüz canlı koşulmadı.
-- **Son sürüm:** v1.7.4 (2026-12-23): boş beklemesiz takım, performans sayfası, her modele resim (bulgu 364–377).
+- **Son sürüm:** v1.7.5 (2026-12-24): gerçek modül anahtarları, geniş ayarlar, düşünceleri gösteren canlı kart (bulgu 378–459).
 - **Son sürümler:**
+  - v1.7.5 (2026-12-24): gerçekten çalışan anahtarlar, geniş ayarlar, düşünceleri gösteren canlı kart
   - v1.7.4 (2026-12-23): takım daha az bekler, resim görevi durdurmaz
   - v1.7.3 (2026-12-23): öğrenen ve ölçülen ajan takımları
   - v1.7.2 (2026-12-23): güvenlik düzeltmeleri
@@ -33,6 +34,18 @@ Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsaml
 - **v0.16.0 ve öncesi:** v0.16.0 tamamlandı (susan akışlarda bağlantı denetimi, ücretli + ücretsiz AI video, medya model seçiciler, gömme / kapatılmış modelsiz canlı listeler, MCP sekmeleri, kurulum ilerlemesi). v0.15.1 tamamlandı (internet kesintisi: algılanır, gösterilir, görev bekleyip aynı modelle kaldığı yerden sürer; kurulumda çevrimdışı / proxy desteği). v0.15.0 tamamlandı (adım kaydı düzeltmeleri, modüler orkestratör / registry, profesyonel kurulum). v0.12.0 tamamlandı (zayıf modeller: düz metin araç çağrıları çalıştırılır, istenen dosya diskte denetlenir, system_info, sohbet araması, model kaydı, LM Studio bellek koruması, test paketi, orkestratör bölündü); v0.11.0 tamamlandı (kapsamlı tarama: yalın istem, kopma ve model değişiminde süreklilik, modeli kapatmayan RAM / VRAM koruması, eksiksiz WebSocket yeniden bağlanma, yarış düzeltmeleri); v0.10.7 tamamlandı (toplu seçme/silme, ilk mesajda yetenekler, 14 dilde araç algılama, bölmeden yazım); v0.10.6 tamamlandı (web tasarımı + stock_photo, sayfa JS/kırık görsel testi, gerçek sayıya çapalı bağlam, yerel pencere büyütme, Markdown canlı yanıt); v0.10.5 tamamlandı (gerçek token verisi, görsel model, ayar denetimi); v0.10.4 tamamlandı (ayarlar, yerel GPU, MCP, araç zinciri, beceriler); v0.10.3 tamamlandı (canlı test: Evren auto, NVIDIA Nemotron 3 Ultra 550B, Groq)
 - **v0.10.0** ile gelenler: profesyonel belge motoru (Chromium PDF/HTML + KaTeX, tasarımlı DOCX/PPTX/XLSX), ayarlanabilir akış zaman aşımları ve parçalı yazma, run_state.json ile kesinti sonrası devam, paralel araç yürütme, canlı todos, çok dilli niyet tablosu, zengin mesaj kutusu, mesaj sayfalama/kopyala/sil/alıntı, sağ tık menüleri, gruplu değişiklik kartı, medya oynatıcılar, servis kartları, kota/bakiye ekranı.
 - **v0.6** ile gelenler: kesintisiz orkestrasyon (devam ettirme, sessiz araç yazımında heartbeat, görev içi bağlam kırpma/özetleme, canlı bağlam sayımı, takılı adım temizliği, tekrar eden çağrı koruması, asılsız dosya iddiası koruması), todo aracı + canlı yapılacaklar listesi, otomatik yetenek algılama (use_skill), bilgi sorularında salt-okuma araçlar, arama alaka filtresi + Bing URL çözümü, canlı gruplu adımlar, model seçiciden bağlam düzenleme (ayarlarla senkron), aç/kapat popover'lar, çizim ekranı, klasör yükleme, hedef modu, belge kartları ve önizleme (xlsx/docx/pdf/pptx), kökteki gereksiz docs/ kaldırıldı.
+
+## v1.7.5 (2026-12-24): gerçekten çalışan anahtarlar, geniş ayarlar, düşünceleri gösteren canlı kart
+
+- **Modüller:** gerçek durum ve gerçek aç / kapat (`programs.py`). `winget_fetch.py` ilerleme, iptal ve kaldığı yerden devamla indirir, SHA256'yı denetler, Windows izni reddedilirse dosyayı saklar; kurulumu yine `winget` yapar.
+- **Yerel sunucular** (Ollama, LM Studio) uygulamayla değil ilk istekle açılır (`localservers.wake`). Docker, uygulamanın süreç ağacından ayrı başlatılır (`searx_local.start_docker_desktop`).
+- **Ayarlar** iki sütunla 1.720 piksele kadar genişler; ortak kart ve satır `parts.jsx` içinde.
+- **Canlı kart:** yine sohbette açılır, modellerin düşüncesini gösterir, programların içindeki tarayıcılardan da küçük pencerede izlenir (`mcp_view.display` / `link`, `mcp_live.note(mind=)`, `duet._window`).
+- **Arka uç, motor ve ön yüz taraması (384–443):** kaybolabilen veriler, Durdur, kodlama ajanlarının turları, sağlayıcı hataları, dokunmatik ekran, klavye ve sağdan sola yazı.
+- **Araçlar (449–454):** PDFium için tek kilit (`docread.pdfium`), tarayıcı özetinde tek karakterler, hiç hesaplanmamış Excel dosyalarının formülleri.
+- **Masaüstü olmayan Linux (458):** `browser.start_problem` eksik kitaplığı söyler, `installer._chromium_lacks` onu `ldd` ile bulur.
+- **Formüller (378, 379):** `overrides` ile KaTeX 0.19.1, `$$` içinde matrisler (`mathText.js`).
+- **Gerçekten denenenler:** Claude ve Codex'te kart, Android 16 emülatörü, Safari motoru, Ubuntu 24.04, uygulama içinden Docker güncellemesi. Denenmeyenler: VS Code, macOS, gerçek telefon.
 
 ## v1.7.4 (2026-12-23): takım daha az bekler, resim görevi durdurmaz
 
@@ -61,7 +74,7 @@ Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsaml
 - **İstekler (340):** `/api`'yi `main._foreign` korur: `Host` bu bilgisayarın adı ya da izinli bir adres olmalı (DNS rebinding GET isteğinde `Origin` göndermez), gezinme olmayan başka site isteği reddedilir. `mcp_server.allowed_request` kaynağı bütün olarak karşılaştırır.
 - **Dosyalar (341):** `/fs/raw`, `/upload/raw` ve otomasyon dosyalarını `policy.shown` gönderir: `nosniff`; HTML, XML ve SVG için `allow-same-origin` olmadan `Content-Security-Policy: sandbox`. Dosya döndüren her yeni adres bunu kullanır.
 - **İfadeler (342):** `factory.RUN_LINE`, `catalog.REPO_SPEC`, `stream_parser.ATTR`, `memory_import._sections` başlıkları ve `Runs.jsx`'teki gönderim satırı yalnızca tek yoldan eşleşir.
-- **Paketler (343):** `jspdf`, `exceljs`, `pptxgenjs`, `mathjs`, `echarts` ve `zod` kaldırıldı (hiçbir yer kullanmıyordu), `sharp` 0.35, `dompurify` 3.5. `katex` 0.16'da kalıyor (düşük; `rehype-katex` ve `mermaid` bunu istiyor).
+- **Paketler (343):** `jspdf`, `exceljs`, `pptxgenjs`, `mathjs`, `echarts` ve `zod` kaldırıldı (hiçbir yer kullanmıyordu), `sharp` 0.35, `dompurify` 3.5. `katex` bulgu 378'den beri her yerde 0.19.1: `overrides` kaydı `rehype-katex` ve `mermaid`e aynı sürümü verir, belgelerin kullandığı `doc_assets/katex` de aynı dosyaları taşır.
 - **GitHub (344):** CodeQL ve Dependabot uyarıları açık, `ci.yml` yalnızca `contents: read` yetkili. 311 uyarının ayrımı: [BULGULAR_2026-12-23b_GUVENLIK.md](BULGULAR_2026-12-23b_GUVENLIK.md).
 
 ## v1.7.1 (2026-12-23): silinen sohbet hemen gider, indirme adları artık değişmez

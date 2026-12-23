@@ -30,6 +30,11 @@ window.addEventListener("error", (e) => {
   if (el && (el.tagName === "LINK" || el.tagName === "SCRIPT") && /\/assets\//.test(el.href || el.src || "")) staleReload();
 }, true);
 
+// Something the user asked for failed and its button had no word for it: said here instead of nothing at all
+window.addEventListener("unhandledrejection", (e) => {
+  if (e.reason?.write) { e.preventDefault(); useStore.getState().notify(e.reason.message, "error"); }
+});
+
 createRoot(document.getElementById("root")).render(<App />);
 
 installTips(); // every `title` of the app in one themed tooltip

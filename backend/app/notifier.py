@@ -33,7 +33,7 @@ from xml.sax.saxutils import escape
 
 import httpx
 
-from .config import DATA_DIR, ROOT, _changed, atomic_write, get_secret, load_settings, set_secret
+from .config import DATA_DIR, ROOT, _changed, atomic_write, get_secret, load_settings, read_to_save, set_secret
 
 log = logging.getLogger("aiiq.notify")
 CHANNELS = ("desktop", "push", "discord", "telegram", "sms")
@@ -583,7 +583,7 @@ def chat_flags() -> dict[str, bool]:
 
 def set_chat_flag(sid: str, on: bool) -> dict[str, bool]:
     with _chat_lock:
-        d = chat_flags()
+        d = {k: True for k, v in read_to_save(CHAT_FILE).items() if v}
         if on:
             d[sid] = True
         else:

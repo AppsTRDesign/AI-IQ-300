@@ -7,14 +7,15 @@ import {
 } from "lucide-react";
 import { useStore, useT, useListTick } from "../lib/store";
 import { api } from "../lib/api";
-import { formatTokens } from "../lib/fileTypes";
+import { copyText } from "../lib/clipboard";
+import { formatPercent, formatTokens } from "../lib/fileTypes";
 import { ContextMeter, elapsed } from "./ContextPanel";
 import { FolderBrowser } from "./ProjectDialog";
 import { pickFolder } from "../lib/folders";
 import Markdown from "./Markdown";
 import MemoryImport from "./MemoryImport";
 import RevealButton from "./Reveal";
-import { Button, Toggle, inputCls } from "./ui";
+import { Button, Toggle, inputCls, useDialogFocus } from "./ui";
 import { pendingBell } from "../lib/notify";
 
 // The Environment panel, laid out like Claude's: a short list on top (the workspace, its folder with a menu,
@@ -24,6 +25,9 @@ import { pendingBell } from "../lib/notify";
 const SEC_KEY = "aiiq_env_sections";
 const loadSecs = () => { try { return JSON.parse(localStorage.getItem(SEC_KEY)) || {}; } catch { return {}; } };
 const DEFAULT_OPEN = { context: true, outputs: false, servers: true, tasks: true };
+
+const openPlace = (body) => api.post("/api/environment/open", body)
+  .catch((e) => useStore.getState().notify(useStore.getState().t("env_open_failed"), "error", e.message));
 
 const IconBtn = ({ icon: Icon, title, onClick, danger, disabled }) => (
   <button title={title} aria-label={title} onClick={onClick} disabled={disabled}
@@ -61,6 +65,8 @@ function Section({ id, icon: Icon, title, count, open, onToggle, children }) {
 
 // A dialog: centred card on wide screens, a full-height sheet on phones. `back` puts an arrow before the title.
 function Dialog({ title, onClose, back, children, footer, wide }) {
+  const t = useT();
+  const box = useDialogFocus();
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
@@ -69,14 +75,14 @@ function Dialog({ title, onClose, back, children, footer, wide }) {
     return () => window.removeEventListener("keydown", k);
   }, []);
   return (
-    <div role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-[2px] sm:items-center sm:p-4"
+    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}
+      className="fixed inset-0 z-50 flex outline-none items-end justify-center bg-black/40 backdrop-blur-[2px] sm:items-center sm:p-4"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`fade-in flex h-[100dvh] w-full flex-col overflow-hidden border-line bg-elev shadow-2xl sm:h-auto sm:max-h-[88vh] sm:rounded-3xl sm:border ${wide ? "sm:max-w-4xl" : "sm:max-w-2xl"}`}>
         <div className="flex items-center gap-1 px-4 pb-2 pt-[max(1rem,env(safe-area-inset-top))] sm:px-5 sm:pt-4">
-          {back && <IconBtn icon={ArrowLeft} title="back" onClick={back} />}
+          {back && <IconBtn icon={ArrowLeft} title={t("back")} onClick={back} />}
           <h2 className="min-w-0 flex-1 truncate text-[15.5px] font-semibold">{title}</h2>
-          <IconBtn icon={X} title="close" onClick={onClose} />
+          <IconBtn icon={X} title={t("close")} onClick={onClose} />
         </div>
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pb-4 sm:px-5">{children}</div>
         {footer && <div className="flex flex-wrap items-center gap-2 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-5">{footer}</div>}
@@ -95,15 +101,11 @@ function FolderMenu({ env, where, onClose, anchor }) {
     document.addEventListener("pointerdown", h);
     return () => document.removeEventListener("pointerdown", h);
   }, []);
-  const open = async (what) => {
-    onClose();
-    try { await api.post("/api/environment/open", { ...where, what }); }
-    catch (e) { notify(t("env_open_failed"), "error", e.message); }
-  };
+  const open = (what) => { onClose(); openPlace({ ...where, what }); };
   const copy = async () => {
     onClose();
-    try { await navigator.clipboard.writeText(env.folder); notify(t("env_path_copied"), "ok"); }
-    catch (e) { notify(t("env_open_failed"), "error", e.message); }
+    const ok = await copyText(env.folder);
+    notify(t(ok ? "env_path_copied" : "copy_failed"), ok ? "ok" : "warn");
   };
   const Item = ({ icon: Icon, label, onClick }) => (
     <button onClick={onClick} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-[13px] hover:bg-hover">
@@ -651,7 +653,7 @@ function EditEnvDialog({ env, where, onClose, onOpen, onSaved, setEnv }) {
                 </button>
               </div>
               <span className="hidden text-[12px] text-subtle sm:inline">{t(env.git ? "env_git_repo" : "env_not_git")}</span>
-              <IconBtn icon={FolderOpen} title={t("env_reveal")} onClick={() => api.post("/api/environment/open", { ...where, what: "folder" }).catch(() => {})} />
+              <IconBtn icon={FolderOpen} title={t("env_reveal")} onClick={() => openPlace({ ...where, what: "folder" })} />
             </div>
             {extra.map((f) => (
               <div key={f.path} className="flex items-center gap-3 px-4 py-3">
@@ -661,7 +663,7 @@ function EditEnvDialog({ env, where, onClose, onOpen, onSaved, setEnv }) {
                   <div className="truncate text-[12px] text-subtle">{f.path}</div>
                 </div>
                 <span className="hidden text-[12px] text-subtle sm:inline">{t(f.git ? "env_git_repo" : "env_not_git")}</span>
-                <IconBtn icon={FolderOpen} title={t("env_reveal")} onClick={() => api.post("/api/environment/open", { ...where, what: "folder", path: f.path }).catch(() => {})} />
+                <IconBtn icon={FolderOpen} title={t("env_reveal")} onClick={() => openPlace({ ...where, what: "folder", path: f.path })} />
                 <IconBtn icon={X} title={t("env_remove_folder")} onClick={() => saveFolders(extra.map((x) => x.path).filter((p) => p !== f.path))} />
               </div>
             ))}
@@ -692,7 +694,7 @@ function ContextSection() {
   const st = useStore.getState();
   const commit = async () => {
     if (val == null) return;
-    await st.updateSettings({ context: { compress_threshold: val } });
+    await st.updateSettings({ context: { compress_threshold: val } }).catch(() => {}); // it said why; the slider goes back
     setVal(null);
     st.loadContext();
   };
@@ -700,7 +702,7 @@ function ContextSection() {
     <div>
       <ContextMeter ctx={ctx} live={live} />
       <div className="mt-3">
-        <div className="flex justify-between text-[12px]"><span className="text-muted">{t("compress_threshold")}</span><span className="font-mono">%{val ?? threshold}</span></div>
+        <div className="flex justify-between text-[12px]"><span className="text-muted">{t("compress_threshold")}</span><span className="font-mono">{formatPercent(val ?? threshold)}</span></div>
         <p className="text-[11px] leading-snug text-subtle">{t("env_threshold_desc")}</p>
         <input type="range" className="slider mt-1 w-full" min={40} max={95} step={1} value={val ?? threshold} aria-label={t("compress_threshold")}
           onChange={(e) => setVal(+e.target.value)} onMouseUp={commit} onTouchEnd={commit} onKeyUp={commit} />
@@ -726,7 +728,7 @@ function OutputsSection() {
             className="flex min-w-0 flex-1 items-center gap-2 px-1.5 py-1.5 text-start text-[12.5px]">
             <Code2 size={13} className="shrink-0 text-subtle" /><span className="truncate">{o.path.split(/[\\/]/).pop()}</span>
           </button>
-          <RevealButton path={o.path} size={13} className="shrink-0 rounded-md p-1.5 text-subtle opacity-0 hover:text-fg focus-visible:opacity-100 group-hover:opacity-100" />
+          <RevealButton path={o.path} size={13} className="shrink-0 rounded-md p-1.5 text-subtle opacity-0 hover:text-fg focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100" />
         </div>
       ))}
       {outputs.length > 6 && <button onClick={() => setMore(!more)} className="px-1.5 py-1 text-[11.5px] text-muted hover:text-fg">{t(more ? "show_less" : "show_more")}</button>}
@@ -907,7 +909,7 @@ export default function EnvironmentPanel({ mode = "dock" }) {
   const close = () => st.setPref("envOpen", false);
   const setAuto = async (on) => {
     setEnv((e) => ({ ...e, auto_memory: on }));
-    await api.put("/api/environment/auto_memory", { on }).catch(() => load());
+    await api.put("/api/environment/auto_memory", { on }).catch((e) => { st.notify(t("save_failed"), "error", e.message); load(); });
   };
 
   const parent = env ? env.folder.replace(/[\\/][^\\/]*$/, "") : "";
@@ -925,7 +927,7 @@ export default function EnvironmentPanel({ mode = "dock" }) {
         </div>
         {(env.folders || []).map((f) => (
           <Row key={f.path} icon={FolderOpen} label={f.name} sub={f.path.split(/[\\/]/).slice(-3, -1).join("\\")} title={f.path}
-            onClick={() => api.post("/api/environment/open", { ...where, what: "folder", path: f.path }).catch(() => {})} />
+            onClick={() => openPlace({ ...where, what: "folder", path: f.path })} />
         ))}
         <Row icon={StickyNote} label={t("env_instructions")} onClick={() => setDialog("instructions")}
           right={<span className="text-[12.5px] text-muted">{env.rules?.text?.trim() ? t("edit") : t("add")}</span>} />

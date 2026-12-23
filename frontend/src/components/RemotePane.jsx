@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Copy, Laptop, Loader2, QrCode, RefreshCw, Smartphone, Trash2 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
-import { Button, Toggle, inputCls } from "./ui";
-import { Advanced, Card, Row } from "./settings/parts";
+import { Button, Toggle, copyNote, inputCls } from "./ui";
+import { Advanced, Card, Col, Cols, Row } from "./settings/parts";
 import BackgroundCard from "./BackgroundCard";
 
 // Settings > Remote control: the app on a phone while this PC stays on (backend/app/remote.py).
@@ -49,7 +49,7 @@ function PairBox({ onClose }) {
           </div>
         )}
         {link && (
-          <button onClick={() => navigator.clipboard?.writeText(link.url).then(() => notify(t("copied"), "ok"))}
+          <button onClick={() => copyNote(link.url)}
             className="flex w-full items-center gap-1.5 rounded-lg bg-hover px-2 py-1.5 text-start font-mono text-[11px] hover:bg-active" title={link.url}>
             <Copy size={12} className="shrink-0" /><span className="truncate">{link.url}</span>
           </button>
@@ -111,8 +111,7 @@ export default function RemotePane() {
     sending.current += 1;
     setSt((s) => ({ ...s, ...patch, ...shown })); setBusy(key);
     let r = null;
-    try { r = await api.put("/api/remote", patch); }
-    catch (e) { notify(t("rc_save_failed"), "error", e.message); }
+    try { r = await useStore.getState().persist(() => api.put("/api/remote", patch)); } catch { /* said by persist */ }
     sending.current -= 1;
     if (mine !== turn.current) return;
     setBusy("");
@@ -152,7 +151,7 @@ export default function RemotePane() {
     catch (e) { notify(t("rc_cf_failed"), "error", e.message); }
     finally { setBusy(""); }
   };
-  const copy = (u) => navigator.clipboard?.writeText(u).then(() => notify(t("copied"), "ok"));
+  const copy = copyNote;
   const notifyRow = (
     <Row tight label={t("set_notify")} desc={t("rc_notify_link")}>
       <Button onClick={() => useStore.setState({ settingsTab: "notify" })}>{t("rc_notify_open")}</Button>
@@ -164,8 +163,8 @@ export default function RemotePane() {
   const on = st.enabled, live = on && st.running, devices = st.devices || [];
   const savePort = () => { const p = +port; setPort(null); if (p && p !== st.port) put({ port: p }); };
   return (
-    <div className="space-y-4">
-      <Card title={t("rc_title")} desc={t("rc_desc")}>
+    <Cols>
+      <Col><Card title={t("rc_title")} desc={t("rc_desc")}>
         <Row tight label={t("rc_enable")} desc={busy === "enabled" && on ? t("rc_opening")
           : on && st.error ? <span className="text-danger">{t("rc_port_busy", { p: st.port })}</span> : t(live ? "rc_running" : "rc_enable_desc")}>
           <Toggle checked={on} label={t("rc_enable")} disabled={busy === "enabled"} onChange={(v) => put({ enabled: v }, "enabled")} />
@@ -204,8 +203,9 @@ export default function RemotePane() {
             </Row>
           )}
         </Advanced>
-      </Card>
+      </Card></Col>
 
+      <Col>
       {live && (
         <Card title={t("rc_pair_title")} desc={devices.length ? "" : t("rc_no_devices")}
           action={!pairing && <Button variant={devices.length ? "default" : "primary"} onClick={() => setPairing(true)}><QrCode size={14} /> {t("rc_pair_btn")}</Button>}>
@@ -224,6 +224,7 @@ export default function RemotePane() {
       )}
 
       <BackgroundCard full />
-    </div>
+      </Col>
+    </Cols>
   );
 }

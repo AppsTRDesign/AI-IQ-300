@@ -30,7 +30,8 @@ export default function WorkflowsView() {
   const target = useStore((s) => s.wfOpen); // a notification was clicked: {wid, rid, file}
   const [list, setList] = useState(null);
   const [failed, setFailed] = useState(false);
-  const [cat, setCat] = useState(null);
+  const [cat, setCat] = useState(null); // the kinds of steps: the editor cannot draw anything without them
+  const [noCat, setNoCat] = useState("");
   const [sel, setSel] = useState(null);
   const [making, setMaking] = useState(false);
   const load = useCallback(() => api.get("/api/workflows").then((r) => {
@@ -43,7 +44,14 @@ export default function WorkflowsView() {
       return { wfLive, wfApprovals: r.approvals };
     });
   }).catch(() => { setFailed(true); setList((l) => l || []); }), []);
-  useEffect(() => { load(); api.get("/api/workflows/node-types").then(setCat).catch(() => {}); }, [load]);
+  const loadCat = useCallback(() => api.get("/api/workflows/node-types").then(setCat).catch((e) => setNoCat(e.message)), []);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { // again until they are there
+    if (cat) return undefined;
+    loadCat();
+    const h = setInterval(loadCat, 5000);
+    return () => clearInterval(h);
+  }, [cat, loadCat]);
   useEffect(() => { if (tick) load(); }, [tick, load]);
   useEffect(() => { // the one opened last, else the first; on a phone the list comes first
     if (!list?.length || sel || !wide || target) return;
@@ -91,7 +99,15 @@ export default function WorkflowsView() {
       {current && cat ? (
         <Editor key={current.id} initial={current} cat={cat} onBack={wide ? null : () => setSel(null)} onChanged={load} target={target?.wid === current.id ? target : null}
           onDeleted={() => { setSel(null); load(); }} onCopy={(wf) => create({ workflow: { ...wf, name: `${wf.name} (2)` } })} />
-      ) : wide && list?.length > 0 && <div className="grid flex-1 place-items-center text-subtle"><Loader2 size={18} className="animate-spin" /></div>}
+      ) : (current || (wide && list?.length > 0)) && (
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-[13px] text-subtle">
+          {noCat ? <><CloudOff size={22} /><p>{noCat}</p></> : <Loader2 size={18} className="animate-spin" />}
+          <div className="flex gap-2">
+            {!wide && <Button onClick={() => setSel(null)}>{t("back")}</Button>}
+            {noCat && <Button onClick={loadCat}>{t("reload")}</Button>}
+          </div>
+        </div>
+      )}
       {making && <NewDialog onClose={() => setMaking(false)} onCreate={create} />}
     </div>
   );
@@ -159,8 +175,11 @@ function Editor({ initial, cat, onBack, onChanged, onDeleted, onCopy, target }) 
   const quiet = useRef(wf); // the copy that came from the server: nothing to save
   const mine = useRef(wf), at = useRef(initial.updated || 0), again = useRef(0);
   mine.current = wf;
-  const save = async () => {
+  const turn = useRef(null); // one after the other: of two on their way at once the older could be written last
+  const save = () => (turn.current = Promise.resolve(turn.current).then(send));
+  const send = async () => {
     const sent = mine.current;
+    if (quiet.current === sent) return true;
     try {
       const r = await api.put(`/api/workflows/${sent.id}`, body(sent));
       at.current = r.updated || 0;

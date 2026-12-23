@@ -38,7 +38,8 @@ def words() -> dict[str, str]:
         ("gone_hint", "Links end after 24 hours or when the connection is switched off. Ask for the file again in the chat."),
         ("close", "Close"), ("open_page", "Open in the browser"), ("view_none", "This file cannot be shown here; download it."),
         ("live_busy", "Working"), ("live_wait", "Thinking"), ("live_done", "Finished"), ("live_none", "Waiting for the first step…"),
-        ("thinking", "Preparing the next step…"), ("follow", "Follow live in the browser"), ("side", "Follow beside the chat"), ("pip", "Keep in a small window"), ("snapshot", "State when the card came"),
+        ("thinking", "Preparing the next step…"), ("follow", "Follow live in the browser"), ("side", "Follow beside the chat"), ("pip", "Keep in a small window"),
+        ("thoughts", "Thoughts"), ("pip_no", "The small window did not open here. Press once more, or open this page in your own browser."), ("snapshot", "State when the card came"),
         ("preview", "Preview"), ("code", "Code"), ("find", "Find"), ("next", "Next"), ("prev", "Previous"), ("wrap", "Wrap lines"),
         ("copy", "Copy"), ("copied", "Copied"), ("copy_no", "Copying is not allowed here"), ("edit", "Edit"), ("save", "Save"),
         ("saving", "Saving…"), ("saved", "Saved"), ("changed", "Not saved yet"),
@@ -224,6 +225,9 @@ td{padding:7px 11px;border-bottom:1px solid var(--line);vertical-align:top;max-w
 .mk{flex:none;width:18px;height:18px;margin-top:2px;border-radius:50%;display:grid;place-items:center;color:#fff;background:var(--good)}.mk.bad{background:var(--bad)}.mk svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 .mk.wait,.mk.skip{background:transparent;color:var(--mut)}.mk.wait svg{width:16px;height:16px;stroke-width:2}.mk.skip{border:1px solid var(--line)}.sub.wait{background:none;box-shadow:inset 0 0 0 1px var(--line)}.sub.wait b,.sub.skip b{color:var(--mut)}.sub>.txt>.one{display:block}
 .tags{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:4px}.tag{padding:1px 8px;border-radius:7px;background:color-mix(in srgb,var(--acc) 12%,transparent);color:var(--acc);font-size:11.5px;font-weight:600}.tag.hot{background:color-mix(in srgb,var(--good) 14%,transparent);color:var(--good)}
+.mind{display:block;width:100%;margin-top:7px;padding:0;border:0;padding-inline-start:9px;border-inline-start:2px solid color-mix(in srgb,var(--acc) 45%,transparent);background:none;color:var(--mut);font:inherit;font-size:12.5px;line-height:1.45;text-align:start;cursor:pointer}.mind>b{display:flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:var(--acc)}.mind>b svg{width:12px;height:12px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.mind>.flow{display:flex;flex-direction:column;justify-content:flex-end;max-height:calc(var(--n,3)*1.45em);overflow:hidden}.mind>.flow>span{white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}.mind[aria-expanded=true]>.flow{max-height:260px;overflow:auto;flex-direction:column-reverse;justify-content:flex-start;scrollbar-width:thin}.mind:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.hint{flex:1 1 100%;display:flex;align-items:center;gap:10px}.hint .mut{flex:1;min-width:0}
 .talk{margin-top:8px}.msg{margin-top:6px;padding:8px 10px;border:1px solid var(--line);border-radius:10px}.msg b{display:block;font-size:12.5px;overflow-wrap:anywhere}.msg .mut{display:block;unicode-bidi:plaintext}.job{display:flex;align-items:flex-start;gap:8px;margin-top:6px;font-size:12.5px}.job>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
 .mk.busy{background:transparent;color:var(--acc)}.mk.busy svg{width:17px;height:17px;stroke-width:2.6;animation:t 1s linear infinite}.mk.still svg{animation:none}
 .more{display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px 6px;border:0;background:none;padding:0;padding-inline-start:28px;color:var(--acc);font-size:12.5px;font-weight:600;cursor:pointer}.more svg{flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}.older{padding-inline-start:28px}.steps li.fold{position:sticky;bottom:0;z-index:3;background:var(--card)}.more.all{display:flex;width:100%;min-height:38px;padding:0 14px;border-top:1px solid var(--line);text-align:start}.more:hover{text-decoration:underline}.lfiles{border-top:1px solid var(--line)}.lfiles .many+.many{border-top:1px solid var(--line)}.lfoot{display:flex;flex-wrap:wrap;gap:8px;padding:0 14px 14px}
@@ -267,11 +271,18 @@ def html_of(kind: str, state: dict | None = None, nonce: str = "", ver: str | No
 
 
 def display(kind: str) -> dict:
-    """How the program may show the card. Claude opens the live card beside the conversation by itself, where it stays in
-    sight while the answer grows (claude.com/docs/connectors/building/mcp-apps/display-modes; 2026-12-20: in the chat it
-    scrolled away and nobody could follow it). Other programs: its button, or the browser."""
-    return {"prefersBorder": False, "availableDisplayModes": ["inline", "fullscreen"],
-            **({"preferredDisplayMode": "fullscreen"} if kind == "live" else {})}
+    """A card's _meta: how the program may show it. The card belongs in the chat, its buttons put it beside the chat or into a
+    small window. 2026-12-23: with preferredDisplayMode "fullscreen" (since 2026-12-20) Claude took the live card out of
+    the chat ("why did you remove it?"). ChatGPT reads its modes from a key of its own."""
+    modes = ["inline", "fullscreen", *(["pip"] if kind == "live" else [])]
+    return {"ui": {"prefersBorder": False, "availableDisplayModes": modes, "preferredDisplayMode": "inline"},
+            "openai/ui": {"availableDisplayModes": modes}}
+
+
+def link(kind: str) -> dict:
+    """Which card a tool, or one answer of it, is shown with. Codex loses its list of tools at times and then draws the card
+    only when the answer names it too (2026-12-23); "openai/outputTemplate" is ChatGPT's older name of the same thing."""
+    return {"ui": {"resourceUri": uri(kind)}, "openai/outputTemplate": uri(kind)}
 
 
 def uri(kind: str) -> str:

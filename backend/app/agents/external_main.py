@@ -13,9 +13,9 @@ from __future__ import annotations
 import asyncio
 import functools
 import json
+import logging
 import os
 import re
-import subprocess
 import time
 from pathlib import Path
 
@@ -100,6 +100,9 @@ async def compress(session: dict, model_id: str) -> dict:
     except asyncio.TimeoutError:
         _kill(proc)
         raise RuntimeError(f"{external_agents.NAMES[agent]}: compression took longer than 10 minutes")
+    except asyncio.CancelledError:
+        _kill(proc)
+        raise
     acc: dict = {"text": "", "error": ""}
     for line in out.decode("utf-8", "replace").splitlines():
         try:
@@ -300,16 +303,9 @@ def _context(session: dict, project: dict | None, root: Path, user_text: str, fi
 
 
 def _kill(proc: asyncio.subprocess.Process) -> None:
-    if proc.returncode is not None:
-        return
-    try:
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=10,
-                           creationflags=0x08000000)
-        else:
-            proc.kill()
-    except (OSError, subprocess.SubprocessError):
-        pass
+    if proc.returncode is None:
+        from ..process_manager import kill_tree
+        kill_tree(proc.pid)
 
 
 
@@ -691,6 +687,27 @@ async def _auto_compress(session: dict, model_id: str, lang: str) -> None:
 
 
 async def execute(run: Run, user_text: str, opts: dict) -> None:
+    try:
+        await _execute(run, user_text, opts)
+    except Exception as e:  # noqa: BLE001 - whatever breaks around the program, the chat is never left "working"
+        logging.getLogger("aiiq.run").exception("run %s: the turn could not be closed", run.id)
+        if run.id not in RUNS:
+            return  # the answer was stored and shown; only the work after it failed
+        why = f"{type(e).__name__}: {e}"
+        try:
+            db.add_message(run.session["id"], "assistant", run.text.strip(),
+                           {"steps": run.steps, "status": "error", "model": run.model, "todos": run.todos, "outputs": [],
+                            "error": why[:2000], "errorCode": "internal"})
+        except Exception:  # noqa: BLE001
+            logging.getLogger("aiiq.run").exception("run %s: the answer could not be stored", run.id)
+        _emit(run, "error", code="internal", message=why)
+        _emit(run, "done", status="error", text=run.text, steps=run.steps, context_used=0, todos=run.todos, outputs=[],
+              timing={}, changes=None, resumable=False)
+    finally:
+        RUNS.pop(run.id, None)
+
+
+async def _execute(run: Run, user_text: str, opts: dict) -> None:
     settings = load_settings()
     session = run.session
     sdir = sessions.path(session["id"])
@@ -723,6 +740,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                                                                 step_id))
     ctx.model, ctx.lang, ctx.goal = model_id, lang, user_text[:4000]
     run.live_ctx = ctx
+    from .task_record import end_processes
     status, answer, proc, bridge = "ok", "", None, None
     turn = _Turn(run, ctx, agent, lang)
     turn.model_id = model_id
@@ -748,23 +766,24 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
     # The same end of a task as the app's own models (2026-12-15): files and pictures made in the task show as cards
     # under the answer, the change review card, the ledger, the trace and memory events. Without these the CLI agents'
     # documents were only a link in the text and the chat's ledger / memory stayed empty.
-    # a compression started after the previous turn finishes first (both change the program's session)
-    from . import memory_keeper
-    await memory_keeper.settled((ctx.project or {}).get("id"), session["id"])
-    if (bg := BG_COMPRESS.pop(session["id"], None)) and not bg.done():
-        try:
-            await asyncio.wait_for(asyncio.shield(bg), 600)
-        except Exception:  # noqa: BLE001
-            pass
     parts: dict = {}  # what the app put into a new session's first prompt, in tokens (the context breakdown)
     before: dict = {}
-    try:
-        from .. import changes as changes_mod
-        before = await asyncio.to_thread(workspace.output_files, root) if root.is_dir() else {}
-        run.folder_snap = asyncio.create_task(asyncio.to_thread(changes_mod.take, root)) if root.is_dir() else None
-    except Exception:  # noqa: BLE001 - the cards are a help, never a failure
-        pass
-    try:
+    try:  # from the first wait on: a stop during one of them ended the task without its end (finding 399)
+        # a compression started after the previous turn finishes first (both change the program's session)
+        from . import memory_keeper
+        await memory_keeper.settled((ctx.project or {}).get("id"), session["id"])
+        if (bg := BG_COMPRESS.get(session["id"])) and not bg.done():
+            try:
+                await asyncio.wait_for(asyncio.shield(bg), 600)
+            except Exception:  # noqa: BLE001
+                pass
+        BG_COMPRESS.pop(session["id"], None)
+        try:
+            from .. import changes as changes_mod
+            before = await asyncio.to_thread(workspace.output_files, root) if root.is_dir() else {}
+            run.folder_snap = asyncio.create_task(asyncio.to_thread(changes_mod.take, root)) if root.is_dir() else None
+        except Exception:  # noqa: BLE001 - the cards are a help, never a failure
+            pass
         external_agents.need_on(agent)
         if not external_agents.find(agent):
             raise RuntimeError(ui_text(lang, "ai_ext_main_missing", "{name} was not found on this computer.",
@@ -872,16 +891,20 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             *argv, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             cwd=str(root), env=env, limit=2 ** 24,
             creationflags=0x08000000 if os.name == "nt" else 0)
-        if adapter.prompt_via == "stdin":
-            proc.stdin.write(prompt.encode("utf-8"))
-        await proc.stdin.drain()
-        proc.stdin.close()
         err_tail: list[str] = []
 
         async def read_err():
             async for line in proc.stderr:
                 err_tail.append(line.decode("utf-8", "replace").rstrip())
                 del err_tail[:-40]
+        errs = asyncio.create_task(read_err())
+        try:
+            if adapter.prompt_via == "stdin":
+                proc.stdin.write(prompt.encode("utf-8"))
+            await proc.stdin.drain()
+        except ConnectionError:
+            pass  # it ended without reading the prompt (not signed in, a wrong option): what it said is the reason
+        proc.stdin.close()
 
         async def watch_cancel():
             await run.cancel.wait()
@@ -904,12 +927,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     except Exception:  # noqa: BLE001
                         pass
 
-        errs = asyncio.create_task(read_err())
-        stopper = asyncio.create_task(watch_cancel())
-        meter_task = asyncio.create_task(watch_meter()) if hasattr(adapter, "request_meter") else None
-        try:
-            sent_at = time.monotonic()
-            turn.sent_at = sent_at
+        async def read_out():
             async for raw in proc.stdout:
                 try:
                     ev = json.loads(raw)
@@ -918,8 +936,22 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 if turn.first_at is None and ev.get("type") not in ("thread.started", "turn.started", "system"):
                     turn.first_at = time.monotonic() - sent_at
                 adapter.parse(turn, ev)
-            await proc.wait()
+
+        stopper = asyncio.create_task(watch_cancel())
+        meter_task = asyncio.create_task(watch_meter()) if hasattr(adapter, "request_meter") else None
+        sent_at = turn.sent_at = time.monotonic()
+        reader = asyncio.create_task(read_out())
+        try:
+            # A server the program left running can hold its output open: the turn ends with the program, not with it
+            while not (await asyncio.wait({reader}, timeout=1))[0]:
+                if proc.returncode is not None:
+                    await asyncio.wait({reader}, timeout=3)  # what it still had to say
+                    break
+            if reader.done():
+                reader.result()
+                await proc.wait()
         finally:
+            reader.cancel()
             stopper.cancel()
             if meter_task:
                 meter_task.cancel()
@@ -929,11 +961,11 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 errs.cancel()
         if run.cancel.is_set():
             status = "cancelled"
-        elif proc.returncode and not turn.answer:
+        elif turn.error or proc.returncode and not (turn.answer and turn.usage):
+            # Also after a first message: a turn that broke off behind it was stored as done (finding 400). The token
+            # count comes with the program's own end of the turn: with it, the answer is whole whatever the exit code.
             status = "error"
             turn.error = turn.error or "\n".join(err_tail[-8:]) or f"exit {proc.returncode}"
-        elif turn.error and not turn.answer:
-            status = "error"
         elif not turn.answer.strip() and not run.text.strip() and err_tail:
             # SUCCESS without a word (agy: a refused permission): the program's own reason, not an empty bubble
             status, turn.error = "error", "\n".join(err_tail[-6:])
@@ -966,21 +998,24 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         status, turn.error = "error", str(e) or type(e).__name__
         answer = run.text.strip()
     finally:
+        run.finishing = True  # the answer is being stored: a stop now must not cut that off
         if proc:
             _kill(proc)
         if bridge:
             await bridge.stop()
+    await end_processes(run, ctx, status, lang)
     try:  # servers the program left running in the task folder: taken in, so the Servers list shows and stops them
         from ..process_manager import manager as _pm, stray_servers
         for pid, port, cmd in await asyncio.to_thread(stray_servers, root, float(run.started or 0), _pm.tracked_pids()):
             _pm.adopt(pid, f"{session['id']}:cli", str(root), cmd, port)
     except Exception:  # noqa: BLE001 - never breaks the end of a task
         pass
-    if status == "error" and LIMIT_REPLY.search(f"{turn.error}\n{answer}"):
+    said = turn.error + ("\n" + answer if len(answer) < 400 else "")  # a long answer may only speak about limits
+    if status == "error" and LIMIT_REPLY.search(said):
         # the plan's limit: the task goes on by itself when it resets (same model, same CLI session, the factory's
         # stages kept), instead of waiting for the user to remember and type "continue"
         from . import quota_resume
-        if when := quota_resume.reset_at(f"{turn.error}\n{answer}"):
+        if when := quota_resume.reset_at(said):
             quota_resume.schedule(session["id"], when, {**opts, "model": model_id}, run.todos if run.factory else None,
                                   lang, external_agents.NAMES.get(agent, agent))
             at = time.strftime("%H:%M", time.localtime(when + quota_resume.MARGIN))
@@ -1179,6 +1214,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
     RUNS.pop(run.id, None)
     from . import steering
     goes_on = steering.follow_up(run, session, status, opts)  # written while the program worked: the next turn at once
+    if not goes_on:  # background jobs that ended meanwhile and asked to be told about (it reads no notes while it works)
+        from . import jobs
+        jobs.drain(session, status, run)
     try:
         from .. import notifier
         if not goes_on:

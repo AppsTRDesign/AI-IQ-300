@@ -7,7 +7,7 @@ import {
 import { useStore, useT, useListTick } from "../lib/store";
 import { api } from "../lib/api";
 import { isImage } from "../lib/fileTypes";
-import { Modal } from "./ui";
+import { Modal, ON_CARD } from "./ui";
 
 // The (+) menu's "make something" entries as coloured mode chips in the composer (not text typed into it): the chip
 // says what will be made, the text says what it should be; the instruction for the model is added when it is sent.
@@ -264,7 +264,7 @@ function TemplateCard({ tp, kind, lang, selected, onPick, onRemove, big = false 
       <div className={`mt-1.5 truncate text-center ${big ? "text-[13.5px] font-medium" : "text-[12.5px]"}`}>{tp.name}</div>
       {big && <div className="truncate text-center text-[11.5px] text-subtle">{tp.desc}</div>}
       {tp.user && (
-        <button onClick={() => onRemove(tp)} title={t("delete")} className="absolute end-1.5 top-1.5 hidden rounded-md bg-elev/90 p-1 text-subtle shadow hover:text-danger group-hover:block"><Trash2 size={12} /></button>
+        <button onClick={() => onRemove(tp)} title={t("delete")} aria-label={t("delete")} className={`absolute end-1.5 top-1.5 rounded-md bg-elev/90 p-1 text-subtle shadow hover:text-danger ${ON_CARD}`}><Trash2 size={12} /></button>
       )}
     </div>
   );

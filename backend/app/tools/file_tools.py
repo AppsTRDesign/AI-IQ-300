@@ -958,7 +958,7 @@ async def search_code(ctx, args, body):
     if not lines:
         return ToolResult(True, f"No matches for {query!r} in {scanned} files.", {"matches": 0})
     more = f"\n... {total - len(lines)} more matches (narrow the search with path or glob)" if total > len(lines) else ""
-    return ToolResult(True, f"{total} matches in {scanned} files:\n" + "\n".join(lines) + more, {"matches": total})
+    return ToolResult(True, f"{total} matches ({scanned} files searched):\n" + "\n".join(lines) + more, {"matches": total})
 
 
 MULTI_RANGE = re.compile(r"\s*\d+\s*-\s*\d+(?:\s*[,;]\s*\d+(?:\s*-\s*\d+)?)+\s*")

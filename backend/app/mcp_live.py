@@ -13,6 +13,7 @@ import atexit
 import hashlib
 import json
 import os
+import re
 import secrets
 import textwrap
 import threading
@@ -37,6 +38,7 @@ SENT = 120  # a step this long after the files were sent belongs to a new task
 LAST = {"ask_model", "ask_models", "team", "external_agent", "make_doc"}
 BREAK = 600  # a longer silence between two steps is no working time
 KEEP = 24 * 3600
+MIND = 1200  # characters of a model's thoughts that a card gets: their end, the newest
 QUIET = {"show_progress", "open_folder", "task_result"}
 _lives: dict[str, dict] = {}  # token -> card; a card of before the restart has "#" + the hash of its token
 _saving = threading.Lock()
@@ -175,15 +177,18 @@ CLI_TOOLS = {"Bash": "run", "PowerShell": "run", "run_command": "run", "command_
 
 
 def note(row: dict, root: Path, tool: str, args: dict, res=None, card: dict | None = None, trail: bool = True,
-         line: str = "") -> None:
+         line: str = "", mind: str = "") -> None:
     """One step of a call: before it runs (res None) and after it. card: the model that does it - its steps, pages and files
-    are kept apart from the other models' (2026-12-20: two models' pages came in one heap)."""
+    are kept apart from the other models' (2026-12-20: two models' pages came in one heap). mind: more of what it thinks."""
     from .config import redact
     if card is None:
         if res is not None:
             found(row["web"], tool, args, res)
         return
     who = row["who"].setdefault(id(card), {"web": {}, "trail": [], "files": {}})
+    if mind:  # comes in small pieces, many a second; only its end is shown and nothing of it is saved
+        who["mind"] = (who.get("mind", "") + mind)[-4000:]
+        return
     args = args if isinstance(args, dict) else {}
     if line:  # a coding agent's own step, as its adapter writes it
         head, _, what = line.partition(" ")
@@ -450,15 +455,18 @@ def _joined(steps: list[dict]) -> list[dict]:
 def _sub(card: dict, lang: str, who: dict | None = None, web: list | None = None) -> dict:
     """One model at work inside a call (ask_model, ask_models, team): its name, what it does now, its steps."""
     from .agents.checks import ui_text
-    from .config import redact
+    from .config import mask, redact
     tool, _, what = str(card.get("last") or "").removeprefix("mcp__aiiq__").partition(" ")
     provider, _, model = str(card.get("model") or "").rsplit("/", 1)[-1].partition(":")
     trail = (who or {}).get("trail") or []
     if card.get("state") == "running" and trail and (at := next((t for t in reversed(trail) if t["ok"] is None), None)):
         tool, what = at["tool"], at["what"]
     over = card.get("state") in ("done", "error", "skipped")
+    mind = mask(re.sub(r"\s*\n\s*", "\n", (who or {}).get("mind", "")).strip()) if card.get("state") == "running" else ""
+    if len(mind) > MIND:
+        mind = "… " + mind[-MIND:].partition(" ")[2]
     t0, t1 = card.get("started"), card.get("finished")
-    return {"web": web or [], "files": list((who or {}).get("files") or {})[-8:],
+    return {"web": web or [], "files": list((who or {}).get("files") or {})[-8:], "mind": mind,
             "trail": [{"label": (finished if t["ok"] or over and t["ok"] is None else label)(t["tool"], lang), "what": t["what"],
                        "state": "bad" if t["ok"] is False else "ok" if t["ok"] or over else "busy"} for t in trail[-24:]],
             "secs": round((t1 or time.time()) - t0, 1) if t0 and (t1 or not over) else 0,
@@ -531,7 +539,8 @@ def state(tok: str, root: Path, base: str = "") -> dict | None:
                       "web": web[r["id"]],
                       "secs": round((now - r["at"]) if r["ms"] is None else r["ms"] / 1000, 1),
                       "talk": _talk(r), "jobs": _jobs(r),
-                      "sub": [_sub(c if r["ms"] is None or c.get("state") in ("done", "error", "skipped") else {**c, "state": "error"}, lang,
+                      "sub": [_sub(c if r["ms"] is None or c.get("state") in ("done", "error", "skipped") else
+                                   {**c, "state": "done" if r["ok"] else "error"}, lang,
                                    r["who"].get(id(c)), web.get(id(c)))
                               for c in list(r["sub"])[:6]]} for r in rows[-200:]])[-100:]
     return {"title": v["title"], "state": "done" if over else "busy" if busy else "wait",

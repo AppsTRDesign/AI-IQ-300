@@ -573,6 +573,10 @@ def _fuse(lists: list[tuple[str, list[dict]]], terms: set[str]) -> list[dict]:
 
 
 # ------------------------------------------------------------------ page reading
+# A tag whose attribute holds a ">" (Wikipedia keeps whole templates in data-mw) ended there and the rest became text
+TAG = re.compile(r"""<[a-zA-Z/!](?:=\s*"[^"]*"|=\s*'[^']*'|[^>])*+>|<[^>]+>""")
+
+
 def html_to_text(html: str) -> tuple[str, str]:
     title = _strip((re.search(r"<title[^>]*>(.*?)</title>", html, re.S | re.I) or [None, ""])[1])
     body = html
@@ -583,7 +587,7 @@ def html_to_text(html: str) -> tuple[str, str]:
             break
     body = re.sub(r"<(script|style|noscript|svg|nav|footer|header|form|iframe)\b[^>]*>.*?</\1>", " ", body, flags=re.S | re.I)
     body = re.sub(r"<(br|/p|/div|/li|/h\d|/tr)\b[^>]*>", "\n", body, flags=re.I)
-    text = unescape(re.sub(r"<[^>]+>", " ", body))
+    text = unescape(TAG.sub(" ", body))
     text = re.sub(r"[ \t\xa0]+", " ", text)
     text = re.sub(r"\n\s*\n+", "\n\n", text).strip()
     return title, text

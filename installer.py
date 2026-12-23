@@ -870,7 +870,10 @@ def _linux_install(ui, pkgs: str) -> int:
         pkgs = NOTIFY_PKGS.get(mgr, pkgs)
     argv = {"apt-get": ["apt-get", "install", "-y"], "dnf": ["dnf", "install", "-y"],
             "pacman": ["pacman", "-S", "--noconfirm"], "zypper": ["zypper", "--non-interactive", "install"]}[mgr]
-    argv += pkgs.split()
+    return sh(ui, _elevated(argv + pkgs.split()))
+
+
+def _elevated(argv: list[str]) -> list[str]:
     if os.geteuid() != 0:  # type: ignore[attr-defined]
         if subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode == 0:
             argv = ["sudo", "-n", *argv]
@@ -878,7 +881,7 @@ def _linux_install(ui, pkgs: str) -> int:
             argv = ["pkexec", *argv]  # the desktop's own password dialog
         else:
             raise StepError("sudo " + " ".join(argv))
-    return sh(ui, argv)
+    return argv
 
 
 def _pkg_install(ui, name: str) -> None:
@@ -1038,11 +1041,24 @@ def step_pip(ui: UI) -> str:
     return "ok"
 
 
+def _chromium_lacks() -> list[str]:
+    """Linux: the system libraries that the installed Chromium does not find."""
+    if not sys.platform.startswith("linux") or not shutil.which("ldd"):
+        return []
+    found = [p for d in _chromium_dirs() for n in ("chrome", "chrome-headless-shell") for p in d.glob(f"*/{n}")]
+    out = "".join(subprocess.run(["ldd", str(p)], capture_output=True, text=True).stdout for p in found)
+    return sorted(set(re.findall(r"(\S+) => not found", out)))
+
+
 def _chromium_ready() -> bool:
+    return any(d.name.startswith("chromium-") for d in _chromium_dirs())
+
+
+def _chromium_dirs() -> list[Path]:
     cache = Path(os.environ.get("LOCALAPPDATA", Path.home())) if os.name == "nt" else (
         Path.home() / "Library/Caches" if sys.platform == "darwin" else Path(os.getenv("XDG_CACHE_HOME", Path.home() / ".cache")))
     base = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or cache / "ms-playwright")
-    return any(base.glob("chromium-*")) if base.is_dir() else False
+    return list(base.glob("chromium*-*")) if base.is_dir() else []
 
 
 def step_browser(ui: UI) -> str:
@@ -1050,7 +1066,18 @@ def step_browser(ui: UI) -> str:
         ui.steps[3].note = tr("offline")
         return "ok" if _chromium_ready() else "warn"
     if sh(ui, [str(VENV_PY), "-m", "playwright", "install", "chromium"]) == 0:
-        return "ok"
+        if not _chromium_lacks():
+            return "ok"
+        # a Linux without a desktop (server, WSL) has no NSS / ALSA: Chromium was there and never started (2026-12-24)
+        deps = [str(VENV_PY), "-m", "playwright", "install-deps", "chromium"]
+        try:
+            sh(ui, _elevated(deps))
+        except StepError:
+            pass  # no password at hand: the line below says what to run
+        if not _chromium_lacks():
+            return "ok"
+        ui.steps[3].note = "sudo " + " ".join(f"'{a}'" if " " in a else a for a in deps)
+        return "warn"
     ui.steps[3].note = (ui.err or "")[:120]
     return "warn"
 

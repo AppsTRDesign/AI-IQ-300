@@ -119,16 +119,16 @@ flowchart LR
   S --> M["Your MCP connectors<br/>GitHub · Google · Notion · 70 more"]
 ```
 
-## 🆕 What's new in v1.7.4
+## 🆕 What's new in v1.7.5
 
-**Teams wait less, and pictures never stop a task.** Every model now knows who is good at what, and the numbers have their own page.
+**Switches that work, wide settings and a live card with thoughts.** 80 findings of a full check are closed.
 
 | | |
 |---|---|
-| ⚡ | **Less waiting:** the next part starts the moment a member marks its part done |
-| 📊 | **Model performance page:** grades, speed, reliability and tokens of every model |
-| 🖼️ | **Pictures:** a model that cannot see gets a description, or the text the app reads itself |
-| 🔌 | **Over MCP:** a fuller live card and the new `model_performance` tool |
+| 🔌 | **Modules:** the switches really start and stop Docker, SearXNG and the local model programs; updates show their progress |
+| 🖥️ | **Settings** use the whole screen, in two columns |
+| 👁️ | **Live card over MCP:** back in the chat, and it shows what each model thinks |
+| 🛟 | **Nothing gets lost:** files keep their encoding, unsaved tabs ask, Stop really stops |
 
 Every version: [CHANGELOG.md](CHANGELOG.md)
 

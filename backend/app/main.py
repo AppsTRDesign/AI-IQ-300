@@ -604,6 +604,7 @@ def _env_where(sid: str | None, project_id: str | None) -> tuple[dict | None, st
 # serves the same wizard page the first install used, so the app and the wizard never disagree on a module.
 _MODULES: dict = {"at": 0.0, "data": None, "proc": None, "url": ""}
 _MODULES_LOCK = threading.Lock()
+_MANAGER_LOCK = threading.Lock()  # one start at a time; the status page does not wait for it
 
 
 def _installer_py() -> Path:
@@ -706,13 +707,44 @@ async def mobile_level(api: str, body: AutoIn, request: Request):
     return await updates.set_level(api, body.on)
 
 
-@app.put("/api/modules/updates/{pid}/auto")
-async def module_update_auto(pid: str, body: AutoIn):
+@app.delete("/api/modules/updates/{pid}")
+async def module_update_cancel(pid: str, request: Request):
+    """Out of the queue, or the download at work stopped."""
     from . import updates
+    _local_only(request)
+    updates.cancel(pid)
+    return {**updates.status(), "local": True}
+
+
+@app.put("/api/modules/updates/{pid}/auto")
+async def module_update_auto(pid: str, body: AutoIn, request: Request):
+    """Updates itself or not; switched on, a newer version that is already known is installed now."""
+    from . import updates
+    _local_only(request)  # it installs programs on the computer
     if pid not in updates._pieces():
         raise fail(404, "unknown_piece", "Unknown module part")
     updates.set_auto(pid, body.on)
-    return {"id": pid, "auto": updates.auto_on(pid)}
+    if body.on and pid in updates.behind():
+        updates.enqueue([pid])
+    return {**updates.status(), "local": True}
+
+
+@app.get("/api/modules/power")
+async def module_power():
+    """Which of the programs that serve something run now (programs.py)."""
+    from . import programs
+    return await programs.states()
+
+
+@app.post("/api/modules/power/{pid}")
+async def module_power_set(pid: str, body: AutoIn, request: Request):
+    from . import programs
+    _local_only(request)
+    if pid not in programs.KINDS:
+        raise fail(404, "unknown_piece", "Unknown module part")
+    if why := await programs.power(pid, body.on):
+        raise fail(409, f"power_{why}", "A task is using it" if why == "busy" else "It cannot be started or stopped from here")
+    return await programs.states()
 
 
 @app.post("/api/modules/manager")
@@ -723,29 +755,32 @@ def modules_manager(request: Request):
     host = request.client.host if request.client else ""
     if host not in ("127.0.0.1", "::1", "localhost"):
         raise HTTPException(403, "local only")
-    with _MODULES_LOCK:
-        p = _MODULES["proc"]
-        if p and p.poll() is None and _MODULES["url"]:
-            return {"url": _MODULES["url"]}
+    with _MANAGER_LOCK:
+        with _MODULES_LOCK:
+            p = _MODULES["proc"]
+            if p and p.poll() is None and _MODULES["url"]:
+                return {"url": _MODULES["url"]}
         p = subprocess.Popen([sys.executable, "-X", "utf8", "-u", str(_installer_py()), "--wizard", "--manage", "--no-window"],
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
                              encoding="utf-8", errors="replace", cwd=str(_installer_py().parent),
                              env={**os.environ, "AIIQ_LANG": str(ui_lang() or "")},
                              creationflags=0x08000000 if os.name == "nt" else 0)
-        url, t0 = "", time.time()
-        while time.time() - t0 < 90:
-            line = p.stdout.readline()
-            if not line:
-                break
-            if line.startswith("WIZARD_URL "):
-                url = line.split(" ", 1)[1].strip()
-                break
-        if not url:
+        said, found = threading.Event(), []
+
+        def listen() -> None:  # in a thread: a wizard that prints nothing is waited for 90 s, not for ever
+            for line in p.stdout:  # and to its end, so that its pipe never fills up
+                if line.startswith("WIZARD_URL ") and not found:
+                    found.append(line.split(" ", 1)[1].strip())
+                    said.set()
+            said.set()
+        threading.Thread(target=listen, daemon=True).start()
+        said.wait(90)
+        if not found:
             p.kill()
             raise HTTPException(500, "wizard did not start")
-        threading.Thread(target=lambda: [None for _ in p.stdout], daemon=True).start()  # keep its pipe drained
-        _MODULES.update(proc=p, url=url, at=0.0)  # a fresh status after the manager ran
-        return {"url": url}
+        with _MODULES_LOCK:
+            _MODULES.update(proc=p, url=found[0], at=0.0)  # a fresh status after the manager ran
+        return {"url": found[0]}
 
 
 @app.get("/api/environment")
@@ -1080,7 +1115,11 @@ async def pick_folder(body: PickFolderIn, request: Request):
         proc = await asyncio.create_subprocess_exec(
             sys.executable, "-c", PICK_FOLDER, body.start or "", body.title or "Select a folder",
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-        out, err = await asyncio.wait_for(proc.communicate(), 600)
+        try:
+            out, err = await asyncio.wait_for(proc.communicate(), 600)
+        finally:
+            if proc.returncode is None:  # a dialog nobody answered closes with its request
+                proc.kill()
     except (OSError, asyncio.TimeoutError) as e:
         raise fail(501, "picker_unavailable", f"The system folder dialog is not available: {e}")
     if proc.returncode:
@@ -1855,6 +1894,15 @@ class ChatIn(BaseModel):
     chips: list[dict] = []  # composer mode / template chips: shown as chips in the sent message
 
 
+def _guide(sid: str, body: ChatIn, text: str, root: Path) -> dict:
+    """The chat is working: the message does not start a second task (two would write over each other) and does not
+    stop the first; it reaches the running task as guidance."""
+    if run := steering.of(sid):
+        hint = steering.add(run, text, body.text, body.attachments, body.images)
+        return {"run_id": run.id, "steered": True, "steer_id": hint["id"], "mid": hint["mid"], "cwd": str(root)}
+    raise fail(409, "run_busy", "This chat is still working; wait for it or stop it first")
+
+
 @app.post("/api/sessions/{sid}/chat")
 async def chat(sid: str, body: ChatIn, request: Request):
     if request.scope.get("aiiq_remote"):
@@ -1866,14 +1914,8 @@ async def chat(sid: str, body: ChatIn, request: Request):
             body.permission_mode = "ask"
     session = {**_session(sid), "context_used": 0}
     if orchestrator.active_run(sid):
-        # The chat is working: the message does not start a second task (two would write over each other) and does
-        # not stop the first; it reaches the running task as guidance.
         root = workspace.session_root(session)
-        text = await asyncio.to_thread(_with_attachments, body.text, body.attachments, root)
-        if run := steering.of(sid):
-            hint = steering.add(run, text, body.text, body.attachments, body.images)
-            return {"run_id": run.id, "steered": True, "steer_id": hint["id"], "mid": hint["mid"], "cwd": str(root)}
-        raise fail(409, "run_busy", "This chat is still working; wait for it or stop it first")
+        return _guide(sid, body, await asyncio.to_thread(_with_attachments, body.text, body.attachments, root), root)
     if body.resume:
         from .agents.continuity import resumable_checkpoint
         if not resumable_checkpoint(sid):
@@ -1894,6 +1936,8 @@ async def chat(sid: str, body: ChatIn, request: Request):
     # every other chat's stream and the websocket until it was done.
     saved: list[str] = []
     text = await asyncio.to_thread(_with_attachments, body.text, body.attachments, root, saved)
+    if orchestrator.active_run(sid):  # another window sent a message while the attachments were copied
+        return _guide(sid, body, text, root)
     run = orchestrator.start_run(session, text, body.model_dump() | {"text": text, "display_text": body.text, "saved_attachments": saved})
     return {"run_id": run.id, "cwd": str(root)}
 
@@ -2009,6 +2053,23 @@ def approve(aid: str, body: ApprovalIn):
 
 
 # ---------- uploads ----------
+def _keep_upload(folder: Path, name: str, data: bytes) -> Path:
+    """Browsers name every pasted picture image.png: a second one with other content gets a free name (image-2.png)
+    instead of taking the place of the first, which an earlier message may still show."""
+    folder.mkdir(parents=True, exist_ok=True)
+    first = dest = policy.resolve_in(folder, name)
+    n = 2
+    while True:
+        try:
+            with open(dest, "xb") as f:
+                f.write(data)
+            return dest
+        except FileExistsError:
+            if dest.is_file() and dest.stat().st_size == len(data) and dest.read_bytes() == data:
+                return dest
+        dest, n = first.with_name(f"{first.stem}-{n}{first.suffix}"), n + 1
+
+
 @app.post("/api/sessions/{sid}/upload")
 async def upload(sid: str, file: UploadFile):
     _session(sid)
@@ -2016,10 +2077,8 @@ async def upload(sid: str, file: UploadFile):
         dest_dir = sessions.path(sid) / "uploads"
     except ValueError:
         raise fail(400, "bad_request", "Invalid chat id")
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    dest = policy.resolve_in(dest_dir, Path(file.filename or "file").name)
     data = await file.read()
-    dest.write_bytes(data)
+    dest = await asyncio.to_thread(_keep_upload, dest_dir, Path(file.filename or "file").name, data)
     is_image = (file.content_type or "").startswith("image/")
     kind = "image" if is_image else "text" if _looks_text(data) else "binary"
     return {"name": dest.name, "path": str(dest), "size": len(data), "kind": kind}
@@ -2096,12 +2155,36 @@ def files(sid: str, project_id: str | None = None):
     return {"root": str(root), "items": workspace.tree(root, 3000)}
 
 
+def _text_of(raw: bytes) -> tuple[str, str, bytes, str] | None:
+    """(text with \\n line ends, encoding, byte order mark, line end) of a file for the editor, so that saving gives it
+    back the way it was: a Windows-1254 file lost its Turkish letters for good, a .bat file its line ends. None: the
+    bytes are no text in an encoding that can be written back."""
+    import codecs
+    import locale
+    marks = {codecs.BOM_UTF8: "utf-8", codecs.BOM_UTF16_LE: "utf-16-le", codecs.BOM_UTF16_BE: "utf-16-be"}
+    bom = next((m for m in marks if raw.startswith(m)), b"")
+    if not bom and b"\0" in raw:
+        return None
+    for enc in [marks[bom]] if bom else ["utf-8", locale.getencoding(), "cp1254"]:
+        try:
+            text = raw[len(bom):].decode(enc)
+        except (UnicodeDecodeError, LookupError):
+            continue
+        crlf, lf = text.count("\r\n"), text.count("\n")
+        eol = "\r\n" if crlf * 2 > lf else "\n" if lf else "\r" if "\r" in text else ""
+        return text.replace("\r\n", "\n").replace("\r", "\n"), enc, bom, eol
+    return None
+
+
 @app.get("/api/sessions/{sid}/file")
 def read_file(sid: str, path: str, project_id: str | None = None):
     p = _resolve(sid, path, project_id)
     if not p.is_file():
         raise HTTPException(404)
-    return {"path": path, "content": p.read_text(encoding="utf-8", errors="replace")}
+    raw = p.read_bytes()
+    if found := _text_of(raw):
+        return {"path": path, "content": found[0]}
+    return {"path": path, "content": raw.decode("utf-8", "replace"), "readonly": True}
 
 
 class FileIn(BaseModel):
@@ -2113,7 +2196,19 @@ class FileIn(BaseModel):
 def write_file(sid: str, body: FileIn, project_id: str | None = None):
     p = _resolve(sid, body.path, project_id)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(body.content, encoding="utf-8", newline="")
+    text, enc, bom = body.content, "utf-8", b""
+    if p.is_file():
+        found = _text_of(p.read_bytes())
+        if not found:
+            raise fail(409, "file_not_text", "This file is not text in a known encoding; saving it here would damage it")
+        _, enc, bom, eol = found
+        if eol:
+            text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\n", eol)
+    try:
+        data = bom + text.encode(enc)
+    except UnicodeEncodeError:  # a new character the old code page does not have: UTF-8 has them all
+        data = text.encode("utf-8")
+    p.write_bytes(data)
     return {"ok": True}
 
 
@@ -2204,7 +2299,8 @@ def fs_op(sid: str, body: FsOp, project_id: str | None = None):
             raise fail(400, "root_protected", "The root folder cannot be changed")
         if body.op == "rename":
             new = target.with_name(name)
-            if new.exists():
+            # Windows and macOS find readme.md under the name README.md too: the same file may change its letters
+            if new.exists() and not (name.casefold() == target.name.casefold() and new.samefile(target)):
                 raise fail(409, "name_exists", "An item with this name already exists")
             target.rename(new)
             return _entry(new, root)
@@ -3997,7 +4093,7 @@ async def _health_now() -> dict:
     """Is each enabled local server up (and its model list fingerprint), and the settings revision."""
     import httpx
     from .config import SETTINGS_FILE
-    from .llm import localpool
+    from .llm import localpool, localservers
     settings = load_settings()
 
     async def ping(pid: str, cfg: dict) -> tuple[bool, str]:
@@ -4018,6 +4114,8 @@ async def _health_now() -> dict:
             async with httpx.AsyncClient(timeout=1.5) as c:
                 r = await c.get(url)
         except httpx.HTTPError:
+            if await asyncio.to_thread(localservers.asleep, pid, cfg):  # closed until it is needed, as llama.cpp above
+                return True, await asyncio.to_thread(localpool.signature)
             return False, ""
         if r.status_code >= 500:
             return False, ""
@@ -4067,7 +4165,8 @@ async def system_memory():
 @app.get("/api/local/status")
 async def local_status():
     """Settings > Providers: each local program of this computer now - installed, starting / stopping, why its last
-    start failed, the models in its memory (null: it does not say). A switched-off one is not asked."""
+    start failed, the models in its memory (null: it does not say), and whether it runs although it is switched off here
+    (Ollama has its own entry in Windows' start-up folder)."""
     from .llm import localservers
     providers = load_settings()["providers"]
     here = await asyncio.to_thread(router.local_programs)
@@ -4077,8 +4176,11 @@ async def local_status():
             return await asyncio.wait_for(localservers.loaded(pid, providers[pid]), 5)
         except Exception:  # noqa: BLE001 - closed, or busy loading
             return None
-    names = await asyncio.gather(*(held(p) for p in here))
-    return {p: {"installed": here[p], "loaded": m, **_power(p)} for p, m in zip(here, names, strict=True)}
+
+    async def runs(pid: str) -> bool:
+        return localservers.kind_of(pid, providers[pid]) in ("ollama", "lmstudio") and await localservers._answers(providers[pid])
+    names, live = await asyncio.gather(asyncio.gather(*(held(p) for p in here)), asyncio.gather(*(runs(p) for p in here)))
+    return {p: {"installed": here[p], "loaded": m, "running": r, **_power(p)} for p, m, r in zip(here, names, live, strict=True)}
 
 
 @app.get("/api/local/{pid}/runtime")
@@ -4088,14 +4190,16 @@ async def local_runtime_get(pid: str):
     if not cfg.get("local"):
         raise fail(404, "not_local", "Not a local provider")
     if cfg.get("kind") == "ollama":
-        return {"kind": "ollama", **await local_runtime.ollama_status(cfg.get("base_url", "").rstrip("/"))}
+        return {"kind": "ollama", **await local_runtime.ollama_status(cfg.get("base_url", "").rstrip("/")), **_power(pid)}
     return {"kind": "lmstudio", "runtime": cfg.get("runtime") or {}, "lms": bool(router._lms()),
             "running": await local_runtime.lmstudio_running(cfg.get("base_url", "")), **_power(pid)}
 
 
 def _power(pid: str) -> dict:
     from .llm import localservers
-    return {"power": localservers.STATE.get(pid, ""), "power_error": localservers.ERROR.get(pid, "")}
+    cfg = load_settings()["providers"].get(pid) or {}
+    return {"power": localservers.STATE.get(pid, ""), "power_error": localservers.ERROR.get(pid, ""),
+            "waits": localservers.asleep(pid, cfg)}  # closed is its normal state until a request needs it
 
 
 @app.get("/api/local/pool")
@@ -4158,7 +4262,7 @@ async def local_runtime_put(pid: str, body: RuntimeIn):
     try:
         if cfg.get("kind") == "ollama":
             local_runtime.write_vars(body.values)
-            return {"kind": "ollama", **await local_runtime.ollama_status(cfg.get("base_url", "").rstrip("/"))}
+            return {"kind": "ollama", **await local_runtime.ollama_status(cfg.get("base_url", "").rstrip("/")), **_power(pid)}
         rt = local_runtime.clean_lms(body.values)
     except ValueError as e:
         raise fail(400, "bad_runtime", str(e))
@@ -4178,7 +4282,7 @@ async def local_runtime_profile(pid: str, kind: str = "read"):
     if cfg.get("kind") != "ollama" or not cfg.get("local"):
         raise fail(400, "not_ollama", "The recommended profile is for a local Ollama server")
     local_runtime.apply_profile(kind)
-    return {"kind": "ollama", **await local_runtime.ollama_status(cfg.get("base_url", "").rstrip("/"))}
+    return {"kind": "ollama", **await local_runtime.ollama_status(cfg.get("base_url", "").rstrip("/")), **_power(pid)}
 
 
 @app.post("/api/local/{pid}/tune")
@@ -4205,7 +4309,7 @@ async def local_runtime_untune(pid: str):
     if cfg.get("kind") != "ollama" or not cfg.get("local"):
         raise fail(400, "not_ollama", "Tuning is for a local Ollama server")
     save_settings({"local_profile": dict.fromkeys(("num_batch", "num_thread", "prefill_tps", "tuned_model"))})
-    return {"kind": "ollama", **await local_runtime.ollama_status(cfg.get("base_url", "").rstrip("/"))}
+    return {"kind": "ollama", **await local_runtime.ollama_status(cfg.get("base_url", "").rstrip("/")), **_power(pid)}
 
 
 class WarmIn(BaseModel):
@@ -4611,11 +4715,11 @@ class _CardPage(Response):
     async def __call__(self, scope, receive, send):
         from . import duet
         answer = duet.answering(send)
-        if scope.get("aiiq_remote") or not await duet.page(scope, send, answer, self.base):
+        if scope.get("aiiq_remote") or not await duet.page(scope, send, answer, self.base, True):
             await answer(404)
 
 
-@app.api_route("/connect/{rest:path}", methods=["GET", "HEAD"], include_in_schema=False)
+@app.api_route("/connect/{rest:path}", methods=["GET", "HEAD", "POST"], include_in_schema=False)
 def card_page(rest: str, request: Request):
     r = _CardPage()
     r.base = _loopback_base(request) + "/connect"
@@ -5006,9 +5110,10 @@ class GhRemoveIn(BaseModel):
 @app.post("/api/connections/github/remove")
 async def connections_github_remove(body: GhRemoveIn):
     from . import connections
-    r = await _conn(connections.github_remove(body.project_id, body.delete_files))
-    remove_project(body.project_id)
-    return r
+    r = await _conn(connections.github_remove(body.project_id))
+    # the clone is deleted in the background, tried again and reported when something stays (leftovers.py)
+    done = await remove_project(body.project_id, files=body.delete_files and r["owned"])
+    return {**r, "deleted_files": done["files_deleted"], "left": 0}
 
 
 @app.get("/api/connections/github/projects")
@@ -5232,8 +5337,10 @@ def patch_settings(body: dict):
         searx_local.switched()
     if [(s.get("performance") or {}).get("lazy", True) for s in (before, out)] == [True, False]:
         from . import background, mcp_client  # everything up from the start: what sleeps starts now
+        from .llm import localservers
         from .tools import searx_local
         searx_local.switched()
+        localservers.start_all()
         if background.LOOP and not background.LOOP.is_closed():
             asyncio.run_coroutine_threadsafe(mcp_client.ensure(), background.LOOP)
     return out
@@ -5750,6 +5857,9 @@ def sqlite_edit(sid: str, body: SqliteEdit):
         con.close()
 
 
+SQL_SECONDS = 60
+
+
 class SqliteQuery(BaseModel):
     path: str
     sql: str
@@ -5768,6 +5878,7 @@ def sqlite_sql(sid: str, body: SqliteQuery):
         raise fail(400, "sqlite_empty", "Empty SQL")
     con = _sqlite_open(p, write=True)
     t0 = _t.perf_counter()
+    con.set_progress_handler(lambda: _t.perf_counter() - t0 > SQL_SECONDS, 10_000)  # a query without an end stops
     try:
         before = con.total_changes
         try:
@@ -6151,8 +6262,9 @@ if FRONTEND_DIST.exists():
 
     @app.get("/{full_path:path}")
     def spa(full_path: str):
-        if full_path.startswith(".well-known/"):
-            # an MCP client looks here for OAuth metadata before it connects: the page with 200 is not "there is none"
+        if full_path.startswith((".well-known/", "api/")):
+            # an MCP client looks here for OAuth metadata before it connects: the page with 200 is not "there is none";
+            # the same for an address the app does not have (a page newer than the running server)
             raise HTTPException(404)
         f = (FRONTEND_DIST / full_path).resolve()
         if full_path and f.is_file() and FRONTEND_DIST.resolve() in f.parents and f.name != "index.html":

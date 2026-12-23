@@ -1,8 +1,8 @@
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Save, SlidersHorizontal, X } from "lucide-react";
 import { useStore, useT } from "../../lib/store";
 import { formatTokens } from "../../lib/fileTypes";
-import { Button, inputCls } from "../ui";
+import { Button, RowName, inputCls } from "../ui";
 import Select from "../Select";
 import { CapIcons, capsHint } from "../Caps";
 import RangeField from "../RangeField";
@@ -11,9 +11,9 @@ import RangeField from "../RangeField";
 export const Card = ({ title, desc, children, action }) => (
   <section className="rounded-2xl border border-line bg-elev">
     {(title || action) && (
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-3.5 @md:px-5">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-3.5 @md:px-5 [&:has(+:empty)]:border-b-0">
         {/* the text takes the room beside the action: with a long text the button fell under it, on the left */}
-        <div className="min-w-0 flex-1 basis-56"><h3 className="text-[14px] font-semibold">{title}</h3>{desc && <p className="mt-0.5 text-xs text-muted">{desc}</p>}</div>
+        <div className="min-w-0 flex-1 basis-56"><h3 className="text-[14px] font-semibold @xl:text-[15px]">{title}</h3>{desc && <p className="mt-0.5 text-xs text-muted @xl:text-[12.5px]">{desc}</p>}</div>
         {action}
       </div>
     )}
@@ -21,14 +21,20 @@ export const Card = ({ title, desc, children, action }) => (
   </section>
 );
 
+// A page of settings. On a wide screen its cards stand in two columns (Cols > Col), each with its own height; below that
+// they follow one another. A column alone takes the whole width.
+export const Page = ({ children }) => <div className="flex flex-col gap-4 @[1240px]:gap-5">{children}</div>;
+export const Cols = ({ children }) => <div className="flex flex-col gap-4 @[1240px]:grid @[1240px]:grid-cols-2 @[1240px]:items-start @[1240px]:gap-5">{children}</div>;
+export const Col = ({ children }) => <div className="@container min-w-0 only:col-span-2"><div className="flex flex-col gap-4 @[1240px]:gap-5">{children}</div></div>;
+
 // tight: a small control (switch) on the right, the text takes the rest of the row at every width.
 // Layout follows the width of the settings column (container query), not the window: a narrow app window
 // with the sidebar open stacks label and control instead of squeezing the text into a thin column.
 const InRow = createContext(false); // the control column of a row: a button group fills it, so all controls line up
 export const Row = ({ label, desc, children, stack, tight }) => (
-  <div className={`flex gap-3 px-4 py-3.5 @md:px-5 ${stack ? "flex-col" : tight ? "items-center justify-between" : "flex-col @2xl:flex-row @2xl:items-center @2xl:justify-between"}`}>
-    <div className={`min-w-0 ${tight ? "flex-1" : stack ? "" : "@2xl:max-w-[48%]"}`}><div className="text-[13px] font-medium">{label}</div>{desc && <div className="mt-0.5 text-xs leading-snug text-muted">{desc}</div>}</div>
-    <div className={stack ? "min-w-0" : tight ? "shrink-0" : "min-w-0 @2xl:w-[320px] @2xl:shrink-0"}><InRow.Provider value={!stack && !tight}>{children}</InRow.Provider></div>
+  <div className={`flex gap-3 px-4 py-3.5 @md:px-5 ${stack ? "flex-col" : tight ? "items-center justify-between" : "flex-col @xl:flex-row @xl:items-center @xl:justify-between"}`}>
+    <div className={`min-w-0 ${tight ? "flex-1" : stack ? "" : "@xl:max-w-[48%]"}`}><div className="text-[13px] font-medium @xl:text-[14px]">{label}</div>{desc && <div className="mt-0.5 text-xs leading-snug text-muted @xl:text-[12.5px]">{desc}</div>}</div>
+    <div className={stack ? "min-w-0" : tight ? "shrink-0" : "min-w-0 @xl:w-[280px] @xl:shrink-0 @2xl:w-[320px]"}><RowName.Provider value={typeof label === "string" ? label : ""}><InRow.Provider value={!stack && !tight}>{children}</InRow.Provider></RowName.Provider></div>
   </div>
 );
 
@@ -99,10 +105,21 @@ export function ModelSelect({ value, onChange, allowEmpty, vision, cloudOnly, no
   return <Select value={value || ""} onChange={onChange} options={opts} searchable placeholder={t("select_model")} />;
 }
 
+// A form that waits for its Save button: the page header says so instead of "all changes saved"
+export function useDraft(dirty) {
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const add = (n) => useStore.setState((s) => ({ drafts: Math.max(0, (s.drafts || 0) + n) }));
+    add(1);
+    return () => add(-1);
+  }, [!!dirty]);
+}
+
 export function SecretField({ name, label, desc, placeholder }) {
   const t = useT();
   const has = useStore((s) => !!s.settings?.secrets?.[name]);
   const [v, setV] = useState("");
+  useDraft(!!v);
   const st = useStore.getState();
   const save = async () => { if (!v) return; await st.setSecret(name, v); setV(""); st.notify(t("saved"), "ok"); };
   return (
@@ -122,6 +139,7 @@ export function TextSetting({ section, field, label, desc, placeholder }) {
   const [v, setV] = useState(saved);
   const st = useStore.getState();
   const dirty = v !== saved;
+  useDraft(dirty);
   const save = () => st.updateSettings({ [section]: { [field]: v.trim() } });
   return (
     <Row label={label} desc={desc}>

@@ -15,6 +15,7 @@ import shutil
 from collections import Counter
 from pathlib import Path
 
+from ..process_manager import kill_tree
 from .base import NO_WINDOW, CliAgent, _brief, _remove
 
 # Claude Code's own aliases for the latest model of each family, then full names it also takes.
@@ -109,6 +110,9 @@ def _epoch(v):
         return datetime.fromisoformat(str(v).replace("Z", "+00:00")).timestamp()
     except ValueError:
         return None
+# without it the newer models' thinking blocks come empty (measured 2026-12-23 with Opus 5.5: "" without, a summary with it)
+SHOW_THOUGHTS = ["--settings", '{"showThinkingSummaries":true}']
+
 
 class Claude(CliAgent):
     def forget_session(self, sid: str) -> int:
@@ -175,7 +179,7 @@ class Claude(CliAgent):
         # structured: stream-json (2026-12-17) - one event per message, so a team card counts the member's tool calls
         # while it works (json printed only the result at the end: "0 steps" on a finished member)
         argv = [path, "-p", prompt, "--output-format", *(["stream-json", "--verbose"] if structured else ["text"]),
-                "--no-session-persistence",
+                "--no-session-persistence", *(SHOW_THOUGHTS if structured else []),
                 "--tools", WRITE_TOOLS if write else READ_TOOLS]
         argv += ["--allowedTools", WEB_TOOLS + (f",mcp__{agent_bridge.SERVER}" if bridge else "")]
         argv += ["--permission-mode", "acceptEdits"] if write else []
@@ -196,6 +200,9 @@ class Claude(CliAgent):
             if u := msg.get("usage"):
                 acc["live_ctx"] = int(u.get("input_tokens") or 0) + int(u.get("cache_read_input_tokens") or 0) + \
                     int(u.get("cache_creation_input_tokens") or 0) + int(u.get("output_tokens") or 0)
+            for b in msg.get("content") or []:
+                if isinstance(b, dict) and b.get("type") in ("thinking", "text"):
+                    self.muse(acc, b.get(b["type"]))
             tools = [b for b in msg.get("content") or [] if isinstance(b, dict) and b.get("type") == "tool_use"]
             return "\n".join("tool: " + _brief(b.get("name"), b.get("input")) for b in tools)
         if ev is None or ev.get("type") != "result":
@@ -213,7 +220,7 @@ class Claude(CliAgent):
     def main_argv(self, path, model, effort, mode, cwd, bridge, resume, system):
         from .. import agent_bridge
         perm = {"full": "bypassPermissions", "auto": "acceptEdits"}.get(mode, "default")
-        argv = [path, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+        argv = [path, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", *SHOW_THOUGHTS,
                 "--mcp-config", agent_bridge.claude_mcp_config(bridge), "--strict-mcp-config",
                 "--permission-mode", perm,
                 "--permission-prompt-tool", f"mcp__{agent_bridge.SERVER}__{agent_bridge.APPROVE}",
@@ -434,7 +441,7 @@ class Claude(CliAgent):
             pass
         finally:
             if proc.returncode is None:
-                proc.kill()
+                await asyncio.to_thread(kill_tree, proc.pid)
             try:
                 await asyncio.wait_for(proc.wait(), 5)
             except (TimeoutError, OSError):
@@ -485,5 +492,5 @@ class Claude(CliAgent):
             pass
         finally:
             if proc.returncode is None:
-                proc.kill()
+                await asyncio.to_thread(kill_tree, proc.pid)
         return out

@@ -36,7 +36,7 @@ export default function EditorPane() {
     <section className="flex min-w-0 flex-1 flex-col border-s border-line lg:max-w-[55%]">
       <div className="scroll-thin flex items-center overflow-x-auto border-b border-line bg-panel">
         {editor.tabs.map((x) => {
-          const dirty = x.path && x.content !== x.saved;
+          const dirty = (x.path || x.onSave) && x.content !== x.saved;
           return (
             <div key={x.id} onClick={() => useStore.setState((s) => ({ editor: { ...s.editor, active: x.id } }))}
               className={`flex shrink-0 cursor-pointer items-center gap-1.5 border-e border-line px-3 py-1.5 text-xs ${x.id === editor.active ? "bg-bg" : "text-muted"}`}>
@@ -55,11 +55,12 @@ export default function EditorPane() {
           </div>
         )}
         {tab?.path && isWebPage(tab.path) && (
-          <button onClick={async () => { if (tab.content !== tab.saved) await saveBuffer(tab.id); useStore.getState().browse({ path: tab.path }); }}
+          <button onClick={async () => { if (tab.content !== tab.saved && !(await saveBuffer(tab.id))) return; useStore.getState().browse({ path: tab.path }); }}
             title={t("open_browser")} className="px-2 text-muted hover:text-fg"><Globe size={15} /></button>
         )}
         {tab?.path && <RevealButton path={tab.path} base={tab.base} size={15} className="px-2 text-muted hover:text-fg" />}
-        {tab?.path && (
+        {tab?.readonly && <span className="mx-1 shrink-0 whitespace-nowrap rounded-md bg-hover px-1.5 py-0.5 text-[11px] text-muted" title={t("ed_readonly_why")}>{t("ed_readonly")}</span>}
+        {tab?.path && !tab.readonly && (
           <button onClick={() => saveBuffer(tab.id)} title={t("save")} className="px-2 text-muted hover:text-fg"><Save size={15} /></button>
         )}
         <button onClick={() => toggle("editorOpen")} className="px-2 text-muted hover:text-fg"><X size={15} /></button>
@@ -75,7 +76,7 @@ export default function EditorPane() {
                 onChange={(v) => editBuffer(tab.id, v ?? "")}
                 theme={dark ? "vs-dark" : "vs"}
                 // Turkish and other non-Latin letters (ı, ş, ğ...) were boxed as "ambiguous characters" in every line
-                options={{ fontSize: 13, minimap: { enabled: view !== "split" }, automaticLayout: true, wordWrap: "on", tabSize: 2,
+                options={{ readOnly: !!tab.readonly, fontSize: 13, minimap: { enabled: view !== "split" }, automaticLayout: true, wordWrap: "on", tabSize: 2,
                   unicodeHighlight: { ambiguousCharacters: false, nonBasicASCII: false, invisibleCharacters: true } }}
               />
             </div>

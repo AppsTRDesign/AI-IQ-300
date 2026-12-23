@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Cloud, Copy, Cpu, Download, FileAudio, Globe2, Loader2, Mic, Pause, Play, Save, Search, Sparkles, Volume2 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
+import { copyText } from "../lib/clipboard";
+import { formatPercent } from "../lib/fileTypes";
 import { CLOUD_ENGINES, CUES, ENGINE_LABEL, MOODS, QUALITY_ORDER, clampRate, emotionOf, installVoice, langName, langOf, previewVoice, sampleFor, speaks, stopPreview, useAutoVoice, useVoices } from "../lib/voices";
 import { ownTone, withTone } from "../lib/voiceTone";
 import { Button, Modal, inputCls } from "./ui";
@@ -87,7 +89,7 @@ export function ToneSliders({ value, onChange, presets, voice, ownMood = false, 
     <div className="space-y-1.5">
       {part !== "fine" && row("rate", t("vl_rate"), 0.5, 2, 0.05, (v) => `${(+v).toFixed(2)}×`, 1)}
       {part !== "fine" && <MoodSelect value={value.mood} onChange={(m) => onChange({ ...value, mood: m })} voice={voice} own={ownMood} />}
-      {part !== "main" && row("emotion", t("vl_emotion"), 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`, 0.5)}
+      {part !== "main" && row("emotion", t("vl_emotion"), 0, 1, 0.05, (v) => formatPercent(v * 100), 0.5)}
       {part !== "main" && row("pitch", t("vl_pitch"), -6, 6, 0.5, (v) => `${v > 0 ? "+" : ""}${(+v).toFixed(1)}`, 0)}
       {part !== "main" && presets && (
         <div className="flex items-center gap-2 text-[11.5px] text-muted">
@@ -250,7 +252,7 @@ export function VoicePicker({ value, onChange, sample, height = "max-h-64", tone
               </span>
               <EngineBadge engine={v.engine} />
               {dl !== undefined ? (
-                <span className="flex w-14 shrink-0 items-center gap-1 text-[10.5px] text-accent"><Loader2 size={11} className="animate-spin" />{Math.round(dl * 100)}%</span>
+                <span className="flex w-14 shrink-0 items-center gap-1 text-[10.5px] text-accent"><Loader2 size={11} className="animate-spin" />{formatPercent(dl * 100)}</span>
               ) : v.installed === false ? (
                 <button onClick={(e) => { e.stopPropagation(); download(v); }} title={t("vl_download")}
                   className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-muted hover:bg-hover hover:text-fg"><Download size={13} /></button>
@@ -383,7 +385,7 @@ export function STTDialog() {
       setRec(mr);
     } catch (e) { st.notify(t("vl_mic_failed"), "error", e.message); }
   };
-  const dl = (text, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" })); a.download = name; a.click(); };
+  const dl = (text, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
   return (
     <Modal title={<span className="flex items-center gap-2"><FileAudio size={17} className="text-sky-500" />{t("vl_stt_title")}</span>} onClose={close} width="max-w-2xl"
       footer={<><Button variant="ghost" onClick={close}>{t("close")}</Button>
@@ -407,7 +409,7 @@ export function STTDialog() {
           <div className="space-y-2">
             <div className="flex items-center gap-2 text-[12px] text-muted">
               <span>{t("vl_detected", { lang: res.language || "?", s: Math.round(res.seconds || 0) })}</span>
-              <button onClick={() => { navigator.clipboard.writeText(res.text || ""); setCopied(true); setTimeout(() => setCopied(false), 1500); }} className="ms-auto flex items-center gap-1 rounded-lg bg-hover px-2 py-1 hover:bg-active">{copied ? <Check size={13} /> : <Copy size={13} />}{t("copy")}</button>
+              <button onClick={async () => { if (await copyText(res.text || "")) { setCopied(true); setTimeout(() => setCopied(false), 1500); } else st.notify(t("copy_failed"), "warn"); }} className="ms-auto flex items-center gap-1 rounded-lg bg-hover px-2 py-1 hover:bg-active">{copied ? <Check size={13} /> : <Copy size={13} />}{t("copy")}</button>
               <button onClick={() => dl(res.text || "", "transcript.txt")} className="flex items-center gap-1 rounded-lg bg-hover px-2 py-1 hover:bg-active"><Download size={13} />TXT</button>
               {res.srt && <button onClick={() => dl(res.srt, "subtitles.srt")} className="flex items-center gap-1 rounded-lg bg-hover px-2 py-1 hover:bg-active"><Download size={13} />SRT</button>}
             </div>

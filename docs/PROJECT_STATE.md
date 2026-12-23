@@ -6,12 +6,13 @@
 A full-scale software development and command center: autonomous, multi-agent, working with local and cloud LLMs.
 
 ## Current State
-- **Date:** 2026-12-23
-- **Current version:** v1.7.3 (2026-12-23, `VERSION` and frontend package files).
+- **Date:** 2026-12-24
+- **Current version:** v1.7.5 (2026-12-24, `VERSION` and frontend package files).
 - **`eval/`:** the benchmark and test harness stays on the developer's computer only: it is never committed or shipped (2026-12-16). What it found is summarised in the version sections below.
 - **Active task:** none open. Every run-dependent benchmark finding is closed; F13 (whether two NVIDIA keys share one quota) can only be checked in the account. The 429 wait from the server (N2) is in place but not yet run live.
-- **Last release:** v1.7.4 (2026-12-23): teams without idle waits, a performance page, pictures for every model (findings 364–377).
+- **Last release:** v1.7.5 (2026-12-24): real module switches, wide settings, the live card with thoughts (findings 378–459).
 - **Recent releases:**
+  - v1.7.5 (2026-12-24): switches that work, wide settings, a live card with thoughts
   - v1.7.4 (2026-12-23): teams wait less, pictures never stop a task
   - v1.7.3 (2026-12-23): agent teams that learn and are measured
   - v1.7.2 (2026-12-23): security fixes
@@ -52,6 +53,18 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
 
+## v1.7.5 (2026-12-24): switches that work, wide settings, a live card with thoughts
+
+- **Modules:** real state and a real on/off switch (`programs.py`). `winget_fetch.py` downloads with progress, cancel and resume, checks the SHA256 and keeps the file after a refused Windows permission; `winget` still installs.
+- **Local servers** (Ollama, LM Studio) start with the first request, not with the app (`localservers.wake`). Docker is started apart from the app's own process tree (`searx_local.start_docker_desktop`).
+- **Settings** use up to 1,720 px in two columns; `parts.jsx` holds the shared card and row.
+- **Live card:** opens in the chat again, shows what the models think, small window also from the browsers inside programs (`mcp_view.display` / `link`, `mcp_live.note(mind=)`, `duet._window`).
+- **Scan of backend, engine and frontend (384–443):** data that could be lost, Stop, coding-agent turns, provider errors, touch, keyboard and right-to-left.
+- **Tools (449–454):** one lock for PDFium (`docread.pdfium`), single characters in the browser summary, formulas of Excel files that were never calculated.
+- **Linux without a desktop (458):** `browser.start_problem` names the missing library, `installer._chromium_lacks` finds it with `ldd`.
+- **Formulas (378, 379):** KaTeX 0.19.1 through `overrides`, matrices inside `$$` (`mathText.js`).
+- **Tried for real:** cards in Claude and Codex, Android 16 emulator, Safari's engine, Ubuntu 24.04, a Docker update through the app. Not tried: VS Code, macOS, a physical phone.
+
 ## v1.7.4 (2026-12-23): teams wait less, pictures never stop a task
 
 - **Team** (`agents/team.py`): `Shared.sync` keeps the shared tasks at the members' real state (waiting, in_progress, done, failed). `team_tasks` "done" on the own part sets `handed` and calls `release`, so waiting parts start before the report is written. `Shared.finished` posts the result of a member that wrote nothing (`auto`, not repeated in the lead's answer).
@@ -79,7 +92,7 @@ A full-scale software development and command center: autonomous, multi-agent, w
 - **Requests (340):** `main._foreign` guards `/api`: the `Host` must be a loopback name or an allowed origin's (DNS rebinding sends no `Origin` on GET), and a cross-site request that is not a navigation is refused. `mcp_server.allowed_request` compares the whole origin.
 - **Files (341):** `policy.shown` answers `/fs/raw`, `/upload/raw` and the automations' files: `nosniff`, and `Content-Security-Policy: sandbox` without `allow-same-origin` for HTML, XML and SVG. Every new address that returns a file uses it.
 - **Patterns (342):** `factory.RUN_LINE`, `catalog.REPO_SPEC`, `stream_parser.ATTR`, the headings in `memory_import._sections` and the delivery line in `Runs.jsx` match in one way only.
-- **Packages (343):** `jspdf`, `exceljs`, `pptxgenjs`, `mathjs`, `echarts` and `zod` removed (nothing imported them), `sharp` 0.35, `dompurify` 3.5. `katex` stays at 0.16 (low; `rehype-katex` and `mermaid` need it).
+- **Packages (343):** `jspdf`, `exceljs`, `pptxgenjs`, `mathjs`, `echarts` and `zod` removed (nothing imported them), `sharp` 0.35, `dompurify` 3.5. `katex` is 0.19.1 everywhere since finding 378: an `overrides` entry gives `rehype-katex` and `mermaid` the same version, and `doc_assets/katex` (documents) holds the same files.
 - **GitHub (344):** CodeQL default setup and Dependabot alerts are on, `ci.yml` has `contents: read`. The triage of the 311 alerts: [BULGULAR_2026-12-23b_GUVENLIK.md](BULGULAR_2026-12-23b_GUVENLIK.md) (Turkish).
 
 ## v1.7.1 (2026-12-23): deleted chats go at once, one download name for good

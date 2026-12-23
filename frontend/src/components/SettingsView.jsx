@@ -47,10 +47,12 @@ const TABS = GROUPS.flatMap((g) => g.tabs);
 function SaveIndicator() {
   const t = useT();
   const { state, at, error } = useStore((s) => s.saveState);
+  const drafts = useStore((s) => s.drafts > 0);
   const time = at ? new Date(at).toLocaleTimeString(document.documentElement.lang || [], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : null;
   const cls = "flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium";
   if (state === "saving") return <span className={`${cls} bg-accent-soft text-accent`}><Loader2 size={13} className="animate-spin" /> {t("saving")}</span>;
   if (state === "error") return <span title={error} className={`${cls} bg-danger/10 text-danger`}><AlertCircle size={13} /> {t("save_failed")}</span>;
+  if (drafts) return <span className={`${cls} bg-warn/10 text-warn`}><Save size={13} /> {t("set_draft")}</span>;
   if (state === "saved") return <span className={`${cls} bg-ok/10 text-ok`}><CheckCircle2 size={13} /> {t("all_saved")} · {time}</span>;
   return <span className={`${cls} bg-hover text-muted`}><Save size={13} /> {t("autosave_hint")}</span>;
 }
@@ -70,7 +72,7 @@ export default function SettingsView() {
   return (
     <div className="@container/set flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 flex-row">
-      <nav aria-label={t("settings")} className="hidden w-56 shrink-0 flex-col overflow-y-auto border-e border-line px-3 py-5 @3xl/set:flex">
+      <nav aria-label={t("settings")} className="hidden w-56 shrink-0 flex-col @[1700px]/set:w-64 overflow-y-auto border-e border-line px-3 py-5 @3xl/set:flex">
         <h1 className="px-3 pb-1 text-lg font-semibold">{t("settings")}</h1>
         {GROUPS.map((g) => (
           <div key={g.key} className="pt-3">
@@ -89,7 +91,7 @@ export default function SettingsView() {
       </nav>
       {/* a page opened from another one starts at its top */}
       <div key={tab} className="@container min-h-0 min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-5xl px-3 py-4 @xl:px-6 @xl:py-8">
+        <div className="mx-auto max-w-[1720px] px-3 py-4 @xl:px-6 @xl:py-6 @[1500px]:px-9">
           <div className="sticky top-0 z-10 -mx-1 mb-5 flex flex-wrap items-center justify-between gap-2 bg-bg/90 px-1 py-2 backdrop-blur">
             <h2 className="hidden text-xl font-semibold tracking-tight @3xl/set:block">{t(cur.key)}</h2>
             {/* narrow window or phone: the same grouped list as one menu instead of a row that scrolls sideways */}

@@ -34,6 +34,8 @@ export function fileType(name = "") {
 }
 
 export const formatSize = (n = 0) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+// 45 -> "%45" in Turkish, "45%" in English, "45 %" in German: the sign stands where the language puts it
+export const formatPercent = (n = 0, digits = 0) => new Intl.NumberFormat(document.documentElement.lang || undefined, { style: "percent", maximumFractionDigits: digits }).format(n / 100);
 export const formatTokens = (n = 0) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}K` : `${n}`);
 
 // Coarse categories for the file manager filters.

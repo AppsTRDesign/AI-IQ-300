@@ -9,6 +9,7 @@ and otherwise an outline of the pages comes back. Extracted documents are cached
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import csv
 import io
 import re
@@ -16,9 +17,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import zipfile
 from dataclasses import dataclass, field
 from html import unescape
+from itertools import islice
 from pathlib import Path
 
 DOC_EXTS = {".pdf", ".docx", ".docm", ".xlsx", ".xlsm", ".pptx", ".odt", ".ods", ".odp", ".csv", ".tsv", ".txt", ".md",
@@ -253,23 +256,38 @@ def _guess_lang(text: str, fallback: str) -> str:
     return fallback
 
 
+_PDFIUM = threading.RLock()
+
+
+@contextlib.contextmanager
+def pdfium(source: bytes | str):
+    """A PDF opened with pdfium, one at a time in the whole app: pdfium has no thread safety and its calls let the other
+    threads run, so two PDFs read at the same moment (two models, two MCP programs) broke the heap and the app was gone
+    (2026-12-23, 0xC0000374; or every later drawing failed with 0xC000001D). Nothing of the document is used after it."""
+    import pypdfium2
+    with _PDFIUM:
+        pdf = pypdfium2.PdfDocument(source)
+        try:
+            yield pdf
+        finally:
+            pdf.close()
+
+
 def _pdf(data: bytes, lang: str, pages: tuple[int, int] | None) -> Document:
-    import pypdfium2 as pdfium
-    pdf = pdfium.PdfDocument(data)
-    doc = Document("pdf", title=(pdf.get_metadata_dict() or {}).get("Title", "") or "")
-    n = len(pdf)
-    lo, hi = pages or (1, n)
-    lo, hi = max(1, lo), min(n, hi)
-    unit = UNIT.get(lang, UNIT["en"])["page"]
-    texts, scans = {}, []
-    for i in range(lo - 1, hi):
-        page = pdf[i]
-        text = page.get_textpage().get_text_range().replace("\r\n", "\n").replace("\r", "\n")
-        texts[i] = text
-        if len(text.strip()) < 25 and len(scans) < MAX_OCR_PAGES:
-            scans.append(i)  # no text layer: a scanned page (or a picture)
+    with pdfium(data) as pdf:
+        doc = Document("pdf", title=(pdf.get_metadata_dict() or {}).get("Title", "") or "")
+        n = len(pdf)
+        lo, hi = pages or (1, n)
+        lo, hi = max(1, lo), min(n, hi)
+        unit = UNIT.get(lang, UNIT["en"])["page"]
+        texts, scans = {}, []
+        for i in range(lo - 1, hi):
+            text = pdf[i].get_textpage().get_text_range().replace("\r\n", "\n").replace("\r", "\n")
+            texts[i] = text
+            if len(text.strip()) < 25 and len(scans) < MAX_OCR_PAGES:
+                scans.append(i)  # no text layer: a scanned page (or a picture)
+        images = [pdf[i].render(scale=2).to_pil().convert("RGB") for i in scans]
     if scans:
-        images = [pdf[i].render(scale=2).to_pil() for i in scans]
         found, engine = ocr_images(images, lang)
         for i, t in zip(scans, found):
             if t.strip():
@@ -284,7 +302,9 @@ def _pdf(data: bytes, lang: str, pages: tuple[int, int] | None) -> Document:
         # Letters lost to a broken font map: read the affected pages with OCR and vote the right letter per code
         hit = [i for i in texts if any(b in texts[i] for b in bad)][:3]
         olang = _guess_lang(joined, lang)
-        found, engine = ocr_images([pdf[i].render(scale=2.5).to_pil() for i in hit], olang)
+        with pdfium(data) as pdf:
+            images = [pdf[i].render(scale=2.5).to_pil().convert("RGB") for i in hit]
+        found, engine = ocr_images(images, olang)
         if engine and any(t.strip() for t in found):
             ocr_all = "\n".join(found)
             _, mapping = repair_glyphs(joined, ocr_all, bad, olang)
@@ -323,11 +343,17 @@ def _docx(data: bytes, lang: str) -> Document:
 def _xlsx(data: bytes, lang: str) -> Document:
     import openpyxl
     wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    plain = openpyxl.load_workbook(io.BytesIO(data), read_only=True)  # a file no Excel has opened yet has no results
     u = UNIT.get(lang, UNIT["en"])
     doc = Document("xlsx")
     for ws in wb.worksheets:
-        rows = []
-        for r in ws.iter_rows(values_only=True):
+        rows, pairs = [], lambda: zip(ws.iter_rows(values_only=True), plain[ws.title].iter_rows(values_only=True))
+        # never calculated: not one formula of the sheet has a result (an empty one is the result of a calculated sheet)
+        formula = lambda b: isinstance(b, str) and b.startswith("=")  # noqa: E731
+        raw = not any(a is not None and formula(b) for r, f in islice(pairs(), 5000) for a, b in zip(r, f))
+        for r, f in pairs():
+            if raw:
+                r = [b if a is None and formula(b) else a for a, b in zip(r, f)]
             if any(v is not None for v in r):
                 rows.append("\t".join("" if v is None else str(v) for v in r).rstrip())
             if len(rows) >= 5000:
@@ -337,6 +363,7 @@ def _xlsx(data: bytes, lang: str) -> Document:
             doc.parts.append(Part(f"{u['sheet']} {ws.title} {u['lines']} {k + 1}-{min(k + 80, len(rows))}",
                                   "\n".join(rows[k:k + 80])))
     wb.close()
+    plain.close()
     return doc
 
 

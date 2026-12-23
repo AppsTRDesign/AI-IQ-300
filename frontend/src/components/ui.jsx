@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight, PenLine, X } from "lucide-react";
-import { useT } from "../lib/store";
+import { copyText } from "../lib/clipboard";
+import { useStore, useT } from "../lib/store";
 import { fileType, formatSize } from "../lib/fileTypes";
 
 // Small shared UI primitives.
@@ -17,6 +18,42 @@ export function useOutside(ref, onClose, active = true, anchor = null) {
     return () => { document.removeEventListener("mousedown", h); document.removeEventListener("keydown", k); };
   }, [active, onClose]);
 }
+
+// Keeps Tab inside an open dialog; returns what undoes it and gives the focus back to `had`, the element that had it
+export function trapFocus(box, had) {
+  const k = (e) => {
+    if (e.key !== "Tab" || e.defaultPrevented) return;
+    const all = [...box.querySelectorAll("a[href],button,input,select,textarea,iframe,[tabindex],[contenteditable=true]")]
+      .filter((x) => x.tabIndex >= 0 && !x.disabled && x.getClientRects().length);
+    const at = document.activeElement, end = e.shiftKey ? all[0] : all.at(-1);
+    if (all.length && at !== end && at !== box) return;
+    e.preventDefault();
+    (e.shiftKey ? all.at(-1) : all[0])?.focus();
+  };
+  box.addEventListener("keydown", k);
+  return () => { box.removeEventListener("keydown", k); if (box.contains(document.activeElement) || document.activeElement === document.body) had?.focus?.(); };
+}
+
+// For a dialog that is mounted when it opens: the focus moves in (unless a field took it already), stays, and goes back
+export function useDialogFocus() {
+  const box = useRef(null);
+  const [had] = useState(() => document.activeElement); // before the dialog's own autoFocus
+  useLayoutEffect(() => {
+    if (!box.current.contains(document.activeElement)) box.current.focus({ preventScroll: true });
+    return trapFocus(box.current, had);
+  }, []);
+  return box;
+}
+
+// Copies a text and says whether that worked
+export async function copyNote(text) {
+  const ok = await copyText(text), st = useStore.getState();
+  st.notify(st.t(ok ? "copied" : "copy_failed"), ok ? "ok" : "warn");
+}
+
+// A button on a `group` card: on hover, when the keyboard is on it, always on touch screens (in a list row: .row-action)
+export const ON_CARD = "opacity-0 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100";
+export const enterKey = (fn) => (e) => { if (e.key === "Enter" && e.target === e.currentTarget) fn(e); }; // a row that is a button
 
 export function Popover({ children, onClose, className = "", style }) {
   const ref = useRef(null);
@@ -65,16 +102,17 @@ export function MenuItem({ icon: Icon, label, desc, onClick, right, danger, acti
 
 export const MenuSep = () => <div className="mx-2 my-1 border-t border-line" />;
 
-// A menu entry that opens a nested menu to the side on hover/click (flips left near the screen edge).
+// A menu entry that opens a nested menu to the side on hover/click: where there is room, on a phone over the menu itself.
 export function SubMenu({ icon: Icon, label, children }) {
   const [open, setOpen] = useState(false);
-  const [left, setLeft] = useState(false);
+  const [place, setPlace] = useState("");
   const ref = useRef(null);
   const timer = useRef(null);
   const show = () => {
     clearTimeout(timer.current);
-    const r = ref.current?.getBoundingClientRect();
-    setLeft(!!r && r.right + 236 > innerWidth);
+    const r = ref.current.getBoundingClientRect(), right = r.right + 236 <= innerWidth, left = r.left >= 236;
+    setPlace(right && !(left && document.documentElement.dir === "rtl") ? "left-full top-[-6px] ml-1 w-56" : left ? "right-full top-[-6px] mr-1 w-56"
+      : r.bottom > innerHeight / 2 ? "inset-x-0 bottom-full" : "inset-x-0 top-full");
     setOpen(true);
   };
   const hide = () => { timer.current = setTimeout(() => setOpen(false), 160); };
@@ -87,7 +125,7 @@ export function SubMenu({ icon: Icon, label, children }) {
         <ChevronRight size={14} className="shrink-0 text-subtle" />
       </button>
       {open && (
-        <div className={`fade-in absolute top-[-6px] z-50 max-h-[60vh] w-56 overflow-y-auto rounded-2xl border border-line bg-elev p-1.5 shadow-xl shadow-black/15 ${left ? "end-full me-1" : "start-full ms-1"}`}>
+        <div className={`fade-in absolute z-50 max-h-[45vh] overflow-y-auto rounded-2xl border border-line bg-elev p-1.5 shadow-xl shadow-black/15 ${place}`}>
           {children}
         </div>
       )}
@@ -113,6 +151,8 @@ export function ContextMenu({ x, y, onClose, children }) {
 }
 
 export function Modal({ title, onClose, children, footer, width = "max-w-lg" }) {
+  const t = useT();
+  const box = useDialogFocus();
   // Escape closes the dialog, unless an inner control (e.g. an open Select) already handled it.
   const close = useRef(onClose);
   close.current = onClose;
@@ -122,15 +162,15 @@ export function Modal({ title, onClose, children, footer, width = "max-w-lg" }) 
     return () => window.removeEventListener("keydown", k);
   }, []);
   return (
-    <div role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 outline-none backdrop-blur-[2px] sm:items-center sm:p-4"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       {/* the width class alone: "max-w-[100vw]" next to it won in the built CSS and every dialog spread over the
           whole window (2026-12-15, MCP tool test); w-full inside the padded overlay already keeps it on screen */}
       <div className={`fade-in flex max-h-[90vh] w-full ${width} flex-col overflow-hidden rounded-t-3xl border border-line bg-elev shadow-2xl sm:rounded-3xl`}>
         <div className="flex items-center justify-between gap-3 px-5 pb-2 pt-4">
           <h2 className="min-w-0 break-words text-[15px] font-semibold [overflow-wrap:anywhere]">{title}</h2>
-          <button onClick={onClose} className="shrink-0 rounded-lg p-1 text-muted hover:bg-hover"><X size={18} /></button>
+          <button onClick={onClose} title={t("close")} aria-label={t("close")} className="shrink-0 rounded-lg p-1 text-muted hover:bg-hover"><X size={18} /></button>
         </div>
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-5 pb-4 [overflow-wrap:anywhere]">{children}</div>
         {footer && <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
@@ -149,10 +189,12 @@ export function Button({ variant = "default", className = "", ...p }) {
   return <button {...p} className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-[13px] font-medium transition ${v} ${className}`} />;
 }
 
+export const RowName = createContext(""); // a switch without a name of its own is read out with the name of its row
 export function Toggle({ checked, onChange, disabled, label }) {
+  const row = useContext(RowName);
   return (
-    <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}
-      className={`relative h-5 w-9 shrink-0 rounded-full transition ${checked ? "bg-accent" : "bg-subtle/45"} disabled:opacity-50`}>
+    <button type="button" role="switch" aria-checked={checked} aria-label={label || row || undefined} disabled={disabled} onClick={() => onChange(!checked)}
+      className={`relative h-5 w-9 shrink-0 rounded-full transition ${checked ? "bg-accent" : "bg-subtle/35"} disabled:opacity-50`}>
       <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${checked ? "start-[18px]" : "start-0.5"}`} />
     </button>
   );
@@ -166,7 +208,7 @@ export function FileChip({ file, onRemove, onEdit, compact }) {
   const Icon = ft.icon;
   return (
     <div className={`group relative flex shrink-0 items-center gap-2 rounded-xl border border-line bg-elev ${compact ? "px-2 py-1" : "w-44 p-2"} ${onEdit ? "cursor-pointer transition hover:border-accent/60" : ""}`}
-      onClick={onEdit} title={onEdit ? t("draw_edit_hint") : undefined}>
+      onClick={onEdit} title={onEdit ? t("draw_edit_hint") : undefined} role={onEdit && "button"} tabIndex={onEdit && 0} onKeyDown={onEdit && enterKey(onEdit)}>
       {file.kind === "image" && file.b64 && !compact
         ? (
           <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg">
@@ -184,7 +226,7 @@ export function FileChip({ file, onRemove, onEdit, compact }) {
         {!compact && <div className="text-[11px] text-subtle">{ft.label} · {formatSize(file.size)}</div>}
       </div>
       {onRemove && (
-        <button onClick={(e) => { e.stopPropagation(); onRemove(); }} title={t("remove")} className="absolute -end-1.5 -top-1.5 hidden rounded-full bg-fg p-0.5 text-bg group-hover:block"><X size={11} /></button>
+        <button onClick={(e) => { e.stopPropagation(); onRemove(); }} title={t("remove")} aria-label={t("remove")} className={`absolute -end-1.5 -top-1.5 rounded-full bg-fg p-0.5 text-bg ${ON_CARD}`}><X size={11} /></button>
       )}
     </div>
   );

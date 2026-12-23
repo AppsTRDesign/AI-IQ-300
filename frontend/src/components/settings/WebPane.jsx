@@ -4,7 +4,7 @@ import { useStore, useT } from "../../lib/store";
 import { api } from "../../lib/api";
 import { Button, Toggle, inputCls } from "../ui";
 import Select from "../Select";
-import { Advanced, Card, Row, Segmented } from "./parts";
+import { Advanced, Card, Col, Cols, Page, Row, Segmented } from "./parts";
 import { ServiceList, useServicesOn } from "./ServiceCard";
 
 // Settings page: Web and media. Two views: what the agent searches and browses with, and what makes pictures and video.
@@ -31,7 +31,7 @@ function BrowserAgentCard() {
     setBusy(name);
     try {
       const r = await fn();
-      if (r?.ok === false) st.notify(t("browser_reset_failed"), "error");
+      if (r?.ok === false) st.notify(name === "reset" ? t("browser_reset_failed") : t("pw_failed", { name: t("browser_agent") }), "error");
       else st.notify(t(name === "reset" ? "browser_reset_done" : "browser_closed"), "ok");
       await load();
     } catch (e) { st.notify(e.message, "error"); }
@@ -42,7 +42,8 @@ function BrowserAgentCard() {
   const set = (p) => st.updateSettings({ browser: p }).then(load);
   return (
     <Card title={<Title icon={AppWindow} text={t("browser_agent")} />} desc={t("browser_agent_desc")}>
-      {status?.mcp && <p className="px-4 py-2.5 text-xs text-muted @md:px-5">{t("browser_mcp_on")}</p>}
+      {status?.mcp && <p className="bg-hover/40 px-4 py-2.5 text-xs text-muted @md:px-5">{t("browser_mcp_on")}</p>}
+      <div className={`divide-y divide-line ${status?.mcp ? "opacity-55" : ""}`}>
       <Row tight label={t("browser_visible")} desc={t(fast ? "browser_channel_fast_hint" : "browser_visible_desc")}>
         <Toggle checked={!fast && cfg.visible !== false} disabled={fast} label={t("browser_visible")} onChange={(v) => set({ visible: v })} />
       </Row>
@@ -68,7 +69,9 @@ function BrowserAgentCard() {
           </div>
         </div>
       </Row>
+      </div>
       <Advanced>
+        <div className={`divide-y divide-line ${status?.mcp ? "opacity-55" : ""}`}>
         <Row tight label={t("browser_dismiss")} desc={t("browser_dismiss_desc")}>
           <Toggle checked={cfg.dismiss_popups !== false} label={t("browser_dismiss")} onChange={(v) => set({ dismiss_popups: v })} />
         </Row>
@@ -77,11 +80,11 @@ function BrowserAgentCard() {
             options={[{ value: "", label: t("browser_channel_bundled") }, { value: "fast", label: t("browser_channel_fast") },
               { value: "chrome", label: "Google Chrome" }, { value: "msedge", label: "Microsoft Edge" }]} />
         </Row>
+        </div>
         <Row label={t("browser_engine")} desc={t("browser_engine_desc")}>
-          <Select value={cfg.engine || "auto"} onChange={(v) => set({ engine: v })}
-            options={[{ value: "auto", label: t("browser_engine_auto") }, { value: "playwright_mcp", label: "Playwright MCP" },
-              { value: "builtin", label: t("browser_engine_builtin") }]} />
-          {cfg.engine === "playwright_mcp" && status && !status.mcp && <p className="mt-1.5 text-[11px] leading-snug text-warn">{t("browser_mcp_missing")}</p>}
+          {/* "Playwright MCP" of earlier versions did what "automatic" does */}
+          <Select value={cfg.engine === "builtin" ? "builtin" : "auto"} onChange={(v) => set({ engine: v })}
+            options={[{ value: "auto", label: t("browser_engine_auto") }, { value: "builtin", label: t("browser_engine_builtin") }]} />
         </Row>
       </Advanced>
       <p className="px-4 py-3 text-xs leading-relaxed text-muted @md:px-5">{t("browser_agent_note")}</p>
@@ -216,18 +219,20 @@ export default function Web() {
   useEffect(() => { loadSvcs(); }, [sig]);
   const media = { statusOf: (id) => svcs.find((s) => s.id === id), onTested: loadSvcs };
   return (
-    <div className="space-y-4">
+    <Page>
       <Segmented value={view} onChange={(v) => { lastView = v; setView(v); }}
         options={[{ id: "search", label: t("web_view_search"), icon: Search }, { id: "media", label: t("web_view_media"), icon: Image }]} />
-      {view === "search" ? <>
+      {view === "search" ? <Cols key="search"><Col>
         <ServicesCard key="search" icon={Search} title={t("web_engines")} desc={t("web_engines_desc")} list={SEARCH_SERVICES} section="search" kind="web"><SearchTest /></ServicesCard>
+        </Col><Col>
         <BrowserAgentCard />
         <ServicesCard key="maps" icon={MapPin} title={t("maps_services")} desc={t("maps_services_desc")} list={MAP_SERVICES} section="maps" kind="maps" />
-      </> : <>
+      </Col></Cols> : <Cols key="media"><Col>
         <ServicesCard key="media" icon={Image} title={t("image_services")} desc={t("image_services_desc")} list={MEDIA_SERVICES} section="media" kind="media" {...media} />
+        </Col><Col>
         <ServicesCard key="video" icon={Film} title={t("video_services")} desc={t("video_services_desc")} list={VIDEO_SERVICES} section="video" kind="video" {...media} />
         <ServicesCard key="stock" icon={Camera} title={t("stock_services")} desc={t("stock_services_desc")} list={STOCK_SERVICES} section="stock" kind="stock" {...media} />
-      </>}
-    </div>
+      </Col></Cols>}
+    </Page>
   );
 }

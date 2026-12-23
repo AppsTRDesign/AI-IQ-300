@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import secrets
 import shutil
 import subprocess
 from pathlib import Path
@@ -242,10 +243,12 @@ async def inspect(path: Path, work: Path, model: str, question: str = "", lang: 
     if ext == ".pdf":
         # How a generated document looks (models wrote PyMuPDF scripts to render a page and look at it): the first
         # pages side by side in one picture, inspected like any image (colours, OCR text, the vision description).
-        def sheet() -> tuple[Path, int]:
-            import pypdfium2 as pdfium
-            doc = pdfium.PdfDocument(str(path))
-            pages = [doc[i].render(scale=1.4).to_pil().convert("RGB") for i in range(min(3, len(doc)))]
+        def sheet() -> tuple[Path, int, Image.Image]:
+            from ..config import swap_in
+            from .docread import pdfium
+            with pdfium(str(path)) as doc:
+                n = len(doc)
+                pages = [doc[i].render(scale=1.4).to_pil().convert("RGB") for i in range(min(3, n))]
             w = sum(p.width for p in pages) + 12 * (len(pages) - 1)
             out = Image.new("RGB", (w, max(p.height for p in pages)), "#d9d9d9")
             x = 0
@@ -254,10 +257,11 @@ async def inspect(path: Path, work: Path, model: str, question: str = "", lang: 
                 x += p.width + 12
             target = work / "screenshots" / f"{path.stem}-pages.png"
             target.parent.mkdir(parents=True, exist_ok=True)
-            out.save(target)
-            return target, len(doc)
-        pic, n = await asyncio.to_thread(sheet)
-        img = Image.open(pic)
+            tmp = target.with_name(f"{target.stem}.{secrets.token_hex(4)}.png")  # two models may look at one PDF at once
+            out.save(tmp)
+            swap_in(tmp, target)
+            return target, n, out
+        pic, n, img = await asyncio.to_thread(sheet)
         res.update(kind="pdf", pages=n, sheet=str(pic), size=f"{img.width}x{img.height}")
         res.update(await asyncio.to_thread(_image_facts, img))
         seen = await describe_for("", pic, (question + " (the first pages of a PDF document, side by side)").strip(),

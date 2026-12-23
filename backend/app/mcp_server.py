@@ -650,11 +650,11 @@ def schemas(access: str | None = None, cards: bool = False, own_card: bool = Fal
                     "readOnlyHint": reading, "destructiveHint": not reading, "openWorldHint": True}} if n in ASKING else {})}
                 for n in tool_names(access) if n in OWN_TOOLS]
     # MCP Apps: a program that can shows the finished files as cards in the chat, the others ignore _meta
-    uri = {**dict.fromkeys(mcp_view.TOOLS, mcp_view.uri("files")), "show_progress": mcp_view.uri("live")}
+    uri = {**dict.fromkeys(mcp_view.TOOLS, "files"), "show_progress": "live"}
     if own_card:
-        uri |= dict.fromkeys(CARD_TOOLS, mcp_view.uri("live"))
+        uri |= dict.fromkeys(CARD_TOOLS, "live")
         out = [{**t, "description": t["description"].replace(CARD_FIRST, CARD_OWN)} if t["name"] in CARD_TOOLS else t for t in out]
-    return [{**t, "_meta": {"ui": {"resourceUri": uri[t["name"]]}}} if t["name"] in uri else t for t in out] + \
+    return [{**t, "_meta": mcp_view.link(uri[t["name"]])} if t["name"] in uri else t for t in out] + \
         (APP_TOOLS if cards else [])
 
 
@@ -893,9 +893,9 @@ async def _result(name: str, args: dict, session_id: str, access: str | None, vi
                              session_id, cancel)
     out = {"content": [{"type": "text", "text": text}, *pictures], "isError": not ok}
     if cards and name == "show_progress":
-        out["_meta"] = {"aiiq/live": cards[0], "aiiq/card": mcp_view.version("live")}
+        out["_meta"] = {**mcp_view.link("live"), "aiiq/live": cards[0], "aiiq/card": mcp_view.version("live")}
     elif cards and name in mcp_view.TOOLS:
-        out["_meta"] = {"aiiq/files": cards, "aiiq/card": mcp_view.version("files")}
+        out["_meta"] = {**mcp_view.link("files"), "aiiq/files": cards, "aiiq/card": mcp_view.version("files")}
     return out
 
 
@@ -1036,7 +1036,7 @@ async def _handle(msg, session_id: str = "", access: str | None = None, via: str
         if card:  # also with "still at work": the card goes on by itself
             tok = card["aiiq/live"]["token"]
             now = await asyncio.to_thread(mcp_live.state, tok, Path(cfg()["root"]), card_base(via))
-            out = {**out, "_meta": {**card, "aiiq/live": {**card["aiiq/live"], "state": now}}, "content": [*out["content"], {
+            out = {**out, "_meta": {**mcp_view.link("live"), **card, "aiiq/live": {**card["aiiq/live"], "state": now}}, "content": [*out["content"], {
                 "type": "text", "text": "[The user saw every step of this call on its live card, which is in the chat. When they ask for "
                 "the steps or the card, call show_progress with earlier=true and run nothing again. When the whole task is finished, "
                 "call task_result with id=\"done\" right before your last answer.]"}]}
@@ -1045,7 +1045,7 @@ async def _handle(msg, session_id: str = "", access: str | None = None, via: str
         return _ok(rid, out)
     if method == "resources/list":
         return _ok(rid, {"resources": [{"uri": mcp_view.uri(k), "name": f"AI IQ 300 {k}", "mimeType": mcp_view.MIME,
-                                        "_meta": {"ui": mcp_view.display(k)}}
+                                        "_meta": mcp_view.display(k)}
                                        for k in mcp_view.KINDS]})
     if method == "resources/read":
         # the address changes with the card, so that no program goes on with the copy it kept (2026-12-20: Claude showed
@@ -1054,7 +1054,7 @@ async def _handle(msg, session_id: str = "", access: str | None = None, via: str
         if not want:
             return _err(rid, -32002, "Resource not found")
         return _ok(rid, {"contents": [{"uri": params["uri"], "mimeType": mcp_view.MIME, "text": mcp_view.html_of(want[1]),
-                                       "_meta": {"ui": mcp_view.display(want[1])}}]})
+                                       "_meta": mcp_view.display(want[1])}]})
     # the other list requests clients send at start (Codex asks for resource templates too): empty, never an error
     # that a strict client could count as a broken server
     empty = {"resources/templates/list": "resourceTemplates", "prompts/list": "prompts"}
@@ -1129,7 +1129,7 @@ def _made(name: str, ctx, res, since: float) -> list[Path]:
             out.append(_path(ctx, str(rel)))
         except (PermissionError, OSError, ValueError):
             continue
-    if not out and res is not None and name in mcp_files.SCANNED:
+    if not out and res is not None and name in mcp_files.SCANNED and (res.ok or name != "edit_video"):  # a failed cut left its plan
         out = mcp_files.changed_since(ctx.root, since)
     return out
 

@@ -227,7 +227,7 @@ function McpKeyForm({ id, name, reason, onClose, onSaved, onSignIn }) {
 
 // ------------------------------------------------------------------------------------------------- install from a file
 function FieldInput({ f, value, onChange }) {
-  if (f.type === "boolean") return <Toggle checked={!!value} onChange={onChange} />;
+  if (f.type === "boolean") return <Toggle label={f.title || f.key} checked={!!value} onChange={onChange} />;
   if (f.multiple) return <textarea className={`${inputCls} h-16 font-mono`} value={(value || []).join("\n")} onChange={(e) => onChange(e.target.value.split("\n").map((x) => x.trim()).filter(Boolean))} />;
   return <input className={`${inputCls} ${f.type === "string" && !f.sensitive ? "" : "font-mono"}`} type={f.sensitive ? "password" : f.type === "number" ? "number" : "text"}
     value={value ?? ""} placeholder={f.type === "directory" ? "C:\\Users\\..." : ""} onChange={(e) => onChange(e.target.value)} />;
@@ -568,12 +568,19 @@ function ConnectorRow({ item, state, waiting, authUrl, flash, onOpen, onConnect,
 }
 
 // A group of connectors as one block with hairline dividers (one column, two on a wide pane)
-function ConnectorGrid({ children, count }) {
+function ConnectorGrid({ children, count, short }) {
+  const t = useT();
+  const [all, setAll] = useState(false);
+  const cut = short && !all && count > 6;
+  const n = cut ? 4 : count;
   return (
-    <div className="grid gap-px overflow-hidden rounded-xl border border-line bg-line @3xl:grid-cols-2">
-      {children}
-      {count % 2 === 1 && <div className="hidden bg-elev @3xl:block" />}
-    </div>
+    <>
+      <div className="grid gap-px overflow-hidden rounded-xl border border-line bg-line @3xl:grid-cols-2">
+        {cut ? children.slice(0, n) : children}
+        {n % 2 === 1 && <div className="hidden bg-elev @3xl:block" />}
+      </div>
+      {cut && <button type="button" onClick={() => setAll(true)} className="mt-1.5 rounded-lg px-2 py-1 text-xs text-accent hover:bg-hover">{t("mcpf_show_all")} ({count})</button>}
+    </>
   );
 }
 
@@ -968,7 +975,7 @@ export default function McpPane() {
                   {g.id !== "results" && head(g.id === "featured" ? "mcpx_featured" : `mcp_cat_${g.id}`, `mcpx_catdesc_${g.id}`, g.id === "featured" ? null : g.items.length)}
                   {g.id === "featured"
                     ? <div className="grid gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">{g.items.map((p) => <FeaturedTile key={p.id} {...propsFor(p)} />)}</div>
-                    : <ConnectorGrid count={g.items.length}>{g.items.map(rowFor)}</ConnectorGrid>}
+                    : <ConnectorGrid count={g.items.length} short={g.id !== "results"}>{g.items.map(rowFor)}</ConnectorGrid>}
                 </div>
               ))}
             </div>

@@ -930,7 +930,7 @@ def prompt_section(request: str = "", brief: bool = False) -> str:
             if i < len(v) and len(detailed) < DETAILED_MAX:
                 detailed.append((k, v[i]))
         i += 1
-    lines = [f"- {k}/{t['name']}: {(t.get('description') or '').strip().splitlines()[0][:160] if t.get('description') else ''} "
+    lines = [f"- {k}/{t['name']}: {((t.get('description') or '').strip().splitlines() or [''])[0][:160]} "
              f"args {_schema_hint(t.get('inputSchema') or {})}" for k, t in detailed]
     shown = {(k, t["name"]) for k, t in detailed}
     # the other tools: name + their own description's first sentence, so the model knows what every tool does

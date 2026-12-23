@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { api } from "../lib/api";
+import { copyText } from "../lib/clipboard";
 import { liveFiles } from "../lib/changes";
 import { providerHint, stripActionEcho } from "../lib/errors";
 import { formatTokens } from "../lib/fileTypes";
@@ -20,6 +21,7 @@ import { FileChip } from "./ui";
 import { SentChips, chipsFromText } from "./ComposerModes";
 import { ErrorNote } from "./Feedback";
 import FactoryBoard from "./FactoryBoard";
+import Broken from "./Broken";
 import TodoList from "./TodoList";
 import { DocCard } from "./DocPreview";
 import OutputGallery from "./OutputGallery";
@@ -123,7 +125,8 @@ function MessageActions({ m, align = "start" }) {
   const [copied, setCopied] = useState(false);
   const busy = useStore((s) => !!s.runs[s.sessionId] && m.role === "user" && s.messages.at(-1) === m);
   const copy = async () => {
-    try { await navigator.clipboard.writeText(m.content || ""); setCopied(true); setTimeout(() => setCopied(false), 1400); } catch {}
+    if (await copyText(m.content || "")) { setCopied(true); setTimeout(() => setCopied(false), 1400); }
+    else useStore.getState().notify(t("copy_failed"), "warn");
   };
   const btn = "grid h-7 w-7 place-items-center rounded-lg text-subtle hover:bg-hover hover:text-fg";
   return (
@@ -540,7 +543,8 @@ function RetryNotice({ step }) {
   const d = step.data || {};
   const end = useRef(0);
   const [, tick] = useState(0);
-  if (!end.current) end.current = Date.now() + (d.seconds || 0) * 1000;
+  // from when the wait began: coming back to the chat does not start it again
+  if (!end.current) end.current = Math.min(Date.now(), step.ts ? step.ts * 1000 : Infinity) + (d.seconds || 0) * 1000;
   useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(i); }, []);
   const left = Math.max(0, Math.ceil((end.current - Date.now()) / 1000));
   const k = `cd_${step.title}`;
@@ -759,6 +763,11 @@ function DropOverlay() {
   );
 }
 
+function SafeRun({ sid }) {
+  const step = useStore((s) => ((s.runs[sid]?.text?.length || 0) >> 8) + (s.runs[sid]?.steps?.length || 0)); // tried again as it grows
+  return <Broken on={step}><LiveRun sid={sid} /></Broken>;
+}
+
 export default function ChatView() {
   const t = useT();
   const sessionId = useStore((s) => s.sessionId);
@@ -771,7 +780,8 @@ export default function ChatView() {
   const loading = useStore((s) => s.loadingMessages);
   const hasMore = useStore((s) => s.hasMore);
   const loadingOlder = useStore((s) => s.loadingOlder);
-  const empty = messages.length === 0 && !hasRun && !loading;
+  const failed = useStore((s) => s.loadFailed);
+  const empty = messages.length === 0 && !hasRun && !loading && !failed;
   useFlash(scroller);
 
   // Older pages load while scrolling up; the view keeps its place when they are added above.
@@ -837,6 +847,11 @@ export default function ChatView() {
             <Loader2 size={22} className="animate-spin text-accent" />
             {t("loading_messages")}
           </div>
+        ) : failed && !messages.length && !hasRun ? (
+          <div className="flex h-full flex-col items-center justify-center gap-3 text-[13px] text-muted">
+            <WifiOff size={22} className="text-warn" />{t("chat_load_failed")}
+            <button onClick={() => useStore.getState().openSession(sessionId)} className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-fg hover:bg-hover"><RotateCw size={13} />{t("rc_retry")}</button>
+          </div>
         ) : empty ? (
           <div className="flex h-full flex-col items-center justify-center gap-5 px-4 pb-8 text-center">
             <Logo size={52} />
@@ -858,8 +873,8 @@ export default function ChatView() {
               </div>
             )}
             <SelectBar messages={messages} />
-            {shown.map((m, i) => <Selectable key={m.id} m={m}><Message m={m} last={!hasRun && i === shown.length - 1} /></Selectable>)}
-            {hasRun && <LiveRun sid={sessionId} />}
+            {shown.map((m, i) => <Selectable key={m.id} m={m}><Broken on={m}><Message m={m} last={!hasRun && i === shown.length - 1} /></Broken></Selectable>)}
+            {hasRun && <SafeRun sid={sessionId} />}
           </div>
         )}
       </div>

@@ -199,12 +199,16 @@ export default function LogoMaker() {
     return new Promise((ok) => trimmed(c).toBlob(ok, "image/png"));
   };
   const name = `${(s.brand || "logo").toLowerCase().replace(/[^a-z0-9ğüşöçı]+/gi, "-").replace(/^-|-$/g, "") || "logo"}-logo.png`;
-  const download = async () => { const b = await exportPng(); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name; a.click(); };
+  const download = async () => { const b = await exportPng(); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
   const save = async () => {
     const b = await exportPng();
     const fd = new FormData();
     fd.append("file", new File([b], name, { type: "image/png" }));
-    try { await fetch(st.fileApi("/fs/upload?path=logos"), { method: "POST", body: fd }); setSaved(`logos/${name}`); }
+    try {
+      const r = await fetch(st.fileApi("/fs/upload?path=logos"), { method: "POST", body: fd });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail?.message || `HTTP ${r.status}`);
+      setSaved(`logos/${name}`);
+    }
     catch (e) { st.notify(t("vl_save_failed"), "error", e.message); }
   };
   const bgCls = { check: "bg-elev bg-[repeating-conic-gradient(#8883_0_25%,transparent_0_50%)] bg-[length:20px_20px]", white: "bg-white", dark: "bg-[#111]" }[bg];

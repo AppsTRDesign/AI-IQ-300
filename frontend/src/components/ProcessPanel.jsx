@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, Check, ChevronLeft, Copy, CornerDownLeft, Eraser, Globe, Maximize2, Minimize2, RotateCcw, Search, Square, TerminalSquare, X } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
+import { copyText } from "../lib/clipboard";
 import ProcProgress, { clock } from "./ProcProgress";
 
 const STATE = { running: ["bg-ok", "text-ok"], queued: ["bg-subtle", "text-muted"], cancelling: ["bg-warn", "text-warn"], exited: ["bg-subtle", "text-muted"],
@@ -110,8 +111,8 @@ export default function ProcessPanel() {
   const stop = (id) => api.post(`/api/processes/${id}/stop`).catch((x) => notify(x.message, "error"));
   const clear = () => { const h = new Set([...all.filter((x) => !LIVE.includes(x.state)).map((x) => x.id)]); write(HIDE, [...h]); setHidden(h); setDetail(false); };
   const copy = async () => {
-    try { await navigator.clipboard.writeText(lines.map((l) => l.line).join("\n")); setCopied(true); setTimeout(() => setCopied(false), 1500); }
-    catch (x) { notify(x.message, "error"); }
+    if (await copyText(lines.map((l) => l.line).join("\n"))) { setCopied(true); setTimeout(() => setCopied(false), 1500); }
+    else notify(t("copy_failed"), "warn");
   };
   const btn = "grid h-10 w-10 shrink-0 place-items-center rounded-xl text-muted hover:bg-hover hover:text-fg disabled:opacity-40 md:h-7 md:w-7 md:rounded-lg";
 

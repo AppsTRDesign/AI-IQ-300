@@ -117,6 +117,12 @@ class CliAgent:
         return "\n".join(ln for ln in info.tail if not ln.startswith("[stderr]")).strip()
 
     @staticmethod
+    def muse(acc: dict, text, gap: str = "\n") -> None:
+        """More of what the program thinks or says between its steps, for the live card; the reader takes it out again."""
+        if isinstance(text, str) and text:
+            acc["mind"] = (acc.get("mind", "") + text + gap)[-4000:]
+
+    @staticmethod
     def _json(line: str) -> dict | None:
         if not line.startswith("{"):
             return None

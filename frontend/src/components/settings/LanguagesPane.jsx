@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Languages, Loader2, Palette, Trash2 } from "lucide-react";
 import { useStore, useT, useListTick } from "../../lib/store";
 import { api } from "../../lib/api";
+import { formatPercent } from "../../lib/fileTypes";
 import { langName } from "../../lib/voices";
 import { Button } from "../ui";
 import Select from "../Select";
-import { Card } from "./parts";
+import { Card, Col, Cols } from "./parts";
 
 // Settings page: Languages. What is installed, and adding one by machine translation. Which one the app uses is chosen
 // in Settings > General.
@@ -75,8 +76,8 @@ export default function LanguagesTab() {
   }, [langs, active]);
 
   return (
-    <div className="space-y-4">
-      <Card title={t("installed_languages")} desc={t("lang_pick_desc")}
+    <Cols>
+      <Col><Card title={t("installed_languages")} desc={t("lang_pick_desc")}
         action={<Button onClick={() => useStore.setState({ settingsTab: "general" })}><Palette size={14} /> {t("lang_pick_btn")}</Button>}>
         {langs.map((l) => (
           <div key={l.code} className="flex min-h-[46px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 @md:px-5">
@@ -91,8 +92,8 @@ export default function LanguagesTab() {
               className="rounded-md p-1 text-subtle hover:text-danger disabled:opacity-40"><Trash2 size={14} /></button>}
           </div>
         ))}
-      </Card>
-      <Card title={t("add_language")} desc={t("add_language_desc")}>
+      </Card></Col>
+      <Col><Card title={t("add_language")} desc={t("add_language_desc")}>
         <div className="flex gap-2 px-4 py-4 @md:px-5">
           <div className="min-w-0 flex-1"><Select value={code} onChange={setCode} options={options} searchable placeholder={t("lang_choose")} disabled={busy} /></div>
           <Button variant="primary" className="shrink-0" disabled={busy || !code} onClick={() => start(code, langName(code, true))}>
@@ -108,7 +109,7 @@ export default function LanguagesTab() {
                   : job.state === "catalog" ? t("lang_job_catalog")
                   : t("lang_job_running", { done: doneN, total: parts.length || "…" })}
               </span>
-              <span className="font-mono text-xs text-subtle">{pct}%</span>
+              <span className="font-mono text-xs text-subtle">{formatPercent(pct)}</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-hover">
               <div className={`h-full rounded-full transition-all ${job.state === "failed" ? "bg-danger" : job.state === "partial" ? "bg-warn" : "bg-accent"}`} style={{ width: `${pct}%` }} />
@@ -116,7 +117,7 @@ export default function LanguagesTab() {
             {job.error && <div className="text-xs text-danger">{job.error}</div>}
           </div>
         )}
-      </Card>
-    </div>
+      </Card></Col>
+    </Cols>
   );
 }

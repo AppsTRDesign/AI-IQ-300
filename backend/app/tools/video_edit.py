@@ -1027,6 +1027,21 @@ def _music_expr(kind: str) -> str:
 GENERATED = {"corporate", "upbeat", "lofi", "cinematic", "acoustic", "electronic", "ambient", "calm", "auto", "true"}
 
 
+async def _run_ffmpeg(args: list[str], cwd: str | None = None, timeout: float = TIMEOUT) -> tuple[int, bytes]:
+    """(exit code, stderr). It ends with its caller: after Stop the encoder went on at full load until its last frame."""
+    from ..process_manager import kill_tree
+    proc = await asyncio.create_subprocess_exec(*args, cwd=cwd, stdout=asyncio.subprocess.DEVNULL,
+                                                stderr=asyncio.subprocess.PIPE)
+    try:
+        _, err = await asyncio.wait_for(proc.communicate(), timeout)
+    except BaseException as e:
+        await asyncio.shield(asyncio.to_thread(kill_tree, proc.pid))
+        if isinstance(e, asyncio.TimeoutError):
+            raise RuntimeError(f"ffmpeg took longer than {int(timeout) // 60} minutes; shorten the video") from None
+        raise
+    return proc.returncode or 0, err
+
+
 async def make_music(kind: str, seconds: float, target: Path, seed: int = 0) -> Path:
     """Original background music of a style (tools/music.py: drums, bass, chords, arpeggios, reverb); the old ffmpeg
     pads only if numpy is missing."""
@@ -1040,9 +1055,8 @@ async def make_music(kind: str, seconds: float, target: Path, seed: int = 0) -> 
     args = [_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
             f"aevalsrc=exprs='{expr}|{expr}':s=44100:d={seconds + 1:.2f}",
             "-af", "lowpass=f=5200,aecho=0.8:0.6:70|140:0.22|0.12,volume=0.9", "-c:a", "pcm_s16le", str(target)]
-    proc = await asyncio.create_subprocess_exec(*args, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
-    _, err = await proc.communicate()
-    if proc.returncode != 0:
+    code, err = await _run_ffmpeg(args)
+    if code:
         raise RuntimeError(f"music generation failed: {err.decode(errors='replace')[-200:]}")
     return target
 
@@ -1083,10 +1097,8 @@ async def _burn_subs(target: Path, segs: list[tuple[float, float, str]], spec: d
     args = [_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", str(target),
             "-vf", f"subtitles=subs.srt:force_style='{_subs_style(spec)}'", "-c:a", "copy", "-c:v", "libx264",
             "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(tmp)]
-    proc = await asyncio.create_subprocess_exec(*args, cwd=str(workdir), stdout=asyncio.subprocess.DEVNULL,
-                                                stderr=asyncio.subprocess.PIPE)
-    _, err = await asyncio.wait_for(proc.communicate(), TIMEOUT)
-    if proc.returncode or not tmp.is_file():
+    code, err = await _run_ffmpeg(args, str(workdir))
+    if code or not tmp.is_file():
         tmp.unlink(missing_ok=True)
         raise RuntimeError("subtitles: " + err.decode("utf-8", "replace").strip()[-300:])
     tmp.replace(target)
@@ -1258,16 +1270,10 @@ async def render(spec: dict, root: Path, target: Path, lang: str = "tr") -> dict
         args += ["-c:v", "libx264", "-preset", preset, "-crf", crf, "-pix_fmt", "yuv420p", "-r", f"{pl['fps']:g}",
                  "-t", f"{pl['duration']:.3f}", "-movflags", "+faststart", str(target)]
         target.parent.mkdir(parents=True, exist_ok=True)
-        proc = await asyncio.create_subprocess_exec(*args, stdout=asyncio.subprocess.DEVNULL,
-                                                    stderr=asyncio.subprocess.PIPE)
-        try:
-            _, err = await asyncio.wait_for(proc.communicate(), TIMEOUT)
-        except asyncio.TimeoutError:
-            proc.kill()
-            raise RuntimeError(f"ffmpeg took longer than {TIMEOUT // 60} minutes; shorten the video") from None
-        if proc.returncode != 0 or not target.is_file():
+        code, err = await _run_ffmpeg(args)
+        if code or not target.is_file():
             tail = err.decode("utf-8", "replace").strip()[-600:]
-            raise RuntimeError(tail or f"exit code {proc.returncode}")
+            raise RuntimeError(tail or f"exit code {code}")
         if spec.get("subtitles") and subs:
             subs = [(a, min(b, pl["duration"]), s) for a, b, s in subs if a < pl["duration"]]
             await _burn_subs(target, subs, spec, textdir)
@@ -1327,9 +1333,7 @@ async def _preview(video: Path, seconds: float) -> Path | None:
     graph += ";" + "".join(f"[f{i}]" for i in range(n)) + f"xstack=inputs={n}:layout=0_0|w0_0|w0+w1_0|0_h0|w0_h0|w0+w1_h0[v]"
     args += ["-filter_complex", graph, "-map", "[v]", "-frames:v", "1", "-q:v", "3", str(target)]
     try:
-        proc = await asyncio.create_subprocess_exec(*args, stdout=asyncio.subprocess.DEVNULL,
-                                                    stderr=asyncio.subprocess.DEVNULL)
-        await asyncio.wait_for(proc.wait(), 120)
+        await _run_ffmpeg(args, timeout=120)
     except Exception:
         return None
     return target if target.is_file() else None

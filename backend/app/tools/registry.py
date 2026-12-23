@@ -437,6 +437,11 @@ def _path(ctx: ToolContext, rel: str) -> Path:
         raise
 
 
+def shown(ctx: ToolContext) -> str:
+    """Where the user sees a picture a tool took: a program that called over MCP gets it with the answer."""
+    return "The image comes with this answer. " if ctx.owner == "mcp-server" else "The image is already shown to the user in the chat. "
+
+
 def keep_shot(ctx: ToolContext, target: Path) -> str:
     """The chat's own copy of a screenshot (.aiiq/shots/), shown on the step card. 2026-12-16: Codex wrote its own
     desktop.png / mobile.png into screenshots/ and removed the app's shots, so two of four cards showed only their alt

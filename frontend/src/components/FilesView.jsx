@@ -47,14 +47,16 @@ const TreeNode = memo(function TreeNode({ path, name, depth, cwd, open, toggle, 
 function Preview({ item, onClose, onMenu }) {
   const t = useT();
   const st = useStore.getState();
-  const [text, setText] = useState(null);
+  const [text, setText] = useState(null); // false: it could not be read
   const cat = fileCategory(item.name);
   const raw = st.fileApi(`/fs/raw?path=${encodeURIComponent(item.path)}`);
   useEffect(() => {
+    let live = true; // the answer of the file chosen before can come last
     setText(null);
     if (isTextFile(item.name) && item.size < 400_000) {
-      api.get(st.fileApi(`/file?path=${encodeURIComponent(item.path)}`)).then((r) => setText(r.content)).catch(() => setText(""));
+      api.get(st.fileApi(`/file?path=${encodeURIComponent(item.path)}`)).then((r) => live && setText(r.content)).catch(() => live && setText(false));
     }
+    return () => { live = false; };
   }, [item.path, item.mtime]);
   return (
     <aside className="fade-in flex min-h-0 w-full flex-col border-line bg-panel pt-[env(safe-area-inset-top)] md:max-w-md md:border-s lg:w-[380px]">
@@ -70,8 +72,9 @@ function Preview({ item, onClose, onMenu }) {
         {isVideo(item.name) && <button onClick={() => st.playMedia(item.path)} className="group relative block w-full overflow-hidden rounded-xl border border-line bg-black"><video src={raw + "#t=0.5"} preload="metadata" muted className="pointer-events-none w-full" /><span className="absolute inset-0 grid place-items-center"><span className="grid h-12 w-12 place-items-center rounded-full bg-black/60 text-white ring-1 ring-white/20 transition group-hover:scale-110 group-hover:bg-accent"><Play size={20} fill="currentColor" className="ms-0.5" /></span></span></button>}
         {isAudio(item.name) && <audio src={raw} controls preload="metadata" className="w-full" />}
         {docKind(item.name) && <div className="h-[58dvh] md:h-80"><DocBody key={`${item.path}:${item.mtime}`} path={item.path} /></div>}
-        {text != null && text !== "" && <CodeBlock code={text.length > 60000 ? text.slice(0, 60000) + "\n…" : text} language={item.ext} path={item.path} />}
+        {text && <CodeBlock code={text.length > 60000 ? text.slice(0, 60000) + "\n…" : text} language={item.ext} path={item.path} />}
         {text === "" && <div className="text-xs text-subtle">{t("empty_file")}</div>}
+        {text === false && <div className="text-xs text-danger">{t("load_failed")}</div>}
         <dl className="mt-4 grid grid-cols-[90px_1fr] gap-y-1.5 text-xs">
           <dt className="text-subtle">{t("type")}</dt><dd>{fileType(item.name).label} · {t(`cat_${cat}`)}</dd>
           <dt className="text-subtle">{t("size")}</dt><dd>{formatSize(item.size)}</dd>

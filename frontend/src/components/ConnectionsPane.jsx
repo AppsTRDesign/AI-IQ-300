@@ -5,8 +5,11 @@ import {
 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
+import { copyText } from "../lib/clipboard";
+import { formatPercent } from "../lib/fileTypes";
 import { followAuth, openAuthTab, sendAuthTab } from "../lib/authTab";
-import { Button, Toggle, inputCls } from "./ui";
+import { Button, Toggle, copyNote, inputCls } from "./ui";
+import { Col, Cols, Page } from "./settings/parts";
 
 // Settings > Connections: the user's accounts (GitHub, Google, Microsoft 365). Signing in and out happens here and
 // nowhere else. Each account brings its own MCP servers; those are switched on and off in Settings > MCP, and the card
@@ -284,7 +287,7 @@ function GitHubRepos() {
                           <div className={`h-full rounded-full bg-accent transition-all duration-500 ${j.pct ? "" : "w-1/3 animate-pulse"}`} style={j.pct ? { width: `${j.pct}%` } : undefined} />
                         </div>
                         <div className="flex flex-wrap gap-x-3 text-[11px] tabular-nums text-subtle">
-                          <span className="font-medium text-muted">{j.pct || 0}%</span>
+                          <span className="font-medium text-muted">{formatPercent(j.pct || 0)}</span>
                           <span>{j.phase ? t(phaseKey[j.phase] || "conn_ph_count") + (j.objects ? ` (${j.objects})` : "") : t("conn_ph_connect")}</span>
                           {j.size && <span>{j.size}</span>}
                           {j.speed && <span>{j.speed.replace("/s", "/" + t("proc_per_sec").replace("/", ""))}</span>}
@@ -616,7 +619,7 @@ function MicrosoftCard({ s, reload }) {
           <div className="text-[12.5px]">{t("conn_ms_code")}</div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-lg bg-elev px-3 py-1.5 font-mono text-lg font-semibold tracking-widest">{login.code}</span>
-            <Button className="!px-2.5 !py-1" onClick={() => navigator.clipboard?.writeText(login.code)}><Copy size={13} />{t("copy")}</Button>
+            <Button className="!px-2.5 !py-1" onClick={() => copyNote(login.code)}><Copy size={13} />{t("copy")}</Button>
             <Button className="!px-2.5 !py-1" onClick={() => openUrl(login.url)}><ExternalLink size={13} />{t("conn_ms_open")}</Button>
             <Button className="!px-2.5 !py-1" onClick={cancel}><X size={13} />{t("cancel")}</Button>
           </div>
@@ -635,7 +638,10 @@ export function CopyCode({ text }) {
     <span className="flex min-w-0 items-center gap-1">
       <code className="min-w-0 break-all rounded bg-hover px-1 font-mono text-[11px]">{text}</code>
       <button title={t("copy")} aria-label={t("copy")} className="shrink-0 rounded p-1 text-subtle hover:bg-hover"
-        onClick={() => { navigator.clipboard?.writeText(text); setOk(true); setTimeout(() => setOk(false), 1200); }}>
+        onClick={async () => {
+          if (await copyText(text)) { setOk(true); setTimeout(() => setOk(false), 1200); }
+          else useStore.getState().notify(t("copy_failed"), "warn");
+        }}>
         {ok ? <Check size={12} className="text-ok" /> : <Copy size={12} />}
       </button>
     </span>
@@ -664,15 +670,20 @@ export default function ConnectionsPane() {
     ? <Button onClick={reload}><RefreshCw size={14} />{t("conn_repo_retry")}</Button>
     : <div className="flex items-center gap-2 text-xs text-muted"><Loader2 size={13} className="animate-spin" />{t("loading")}</div>;
   return (
-    <div className="space-y-4">
+    <Page>
       <p className="text-[12.5px] leading-relaxed text-muted">{t("conn_intro")}</p>
+      <Cols>
+      <Col>
       <GitHubCard s={s.github} reload={reload} />
+      </Col><Col>
       <GoogleCard s={s.google} reload={reload} />
       <MicrosoftCard s={s.microsoft} reload={reload} />
+      </Col>
+      </Cols>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[12px] text-muted">
         <span>{t("conn_more")}</span>
         <button onClick={() => useStore.setState({ settingsTab: "mcp", mcpView: "store" })} className="inline-flex items-center gap-1 text-accent hover:underline"><Plug size={12} />{t("conn_more_btn")}</button>
       </div>
-    </div>
+    </Page>
   );
 }

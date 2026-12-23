@@ -2,6 +2,7 @@ import { memo, useEffect, useState } from "react";
 import { Check, ChevronDown, Copy as CopyIcon, Database, ExternalLink, Factory, Globe, Images, Package, Smartphone, TerminalSquare, X } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
+import { copyText } from "../lib/clipboard";
 
 // Web Factory / App Factory (+ menu): the task's to-do list shown as the eight factory stages, with quick links to what
 // was built (backend agents/factory.py): the running site, its logs, database and package; or, for an Android / iPhone
@@ -33,7 +34,10 @@ function Copy({ value }) {
   const t = useT();
   const [ok, setOk] = useState(false);
   return (
-    <button onClick={() => { navigator.clipboard?.writeText(value); setOk(true); setTimeout(() => setOk(false), 1200); }}
+    <button onClick={async () => {
+      if (await copyText(value)) { setOk(true); setTimeout(() => setOk(false), 1200); }
+      else useStore.getState().notify(t("copy_failed"), "warn");
+    }}
       className="shrink-0 rounded-md p-1 text-muted hover:bg-hover hover:text-fg" title={t("copy")}>
       {ok ? <Check size={13} className="text-ok" /> : <CopyIcon size={13} />}
     </button>

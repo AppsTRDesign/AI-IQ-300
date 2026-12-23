@@ -2,6 +2,14 @@
 
 Uygulamanın bütün ekranları, açık ve koyu tema, masaüstü ve telefon. [README](../README.tr.md) sayfasına dön · [English](SCREENSHOTS.md)
 
+## v1.7.5 ile gelenler: gerçekten çalışan anahtarlar, geniş ayarlar, canlı kartta düşünceler
+
+| **Modüller: anahtarlar programları gerçekten başlatır ve durdurur** | **Geniş ekranda ayarlar: iki sütun** |
+|---|---|
+| ![Modüller](../screenshots/tr-83-modules.png) | ![Geniş ayarlar](../screenshots/tr-84-wide-settings.png) |
+
+<p align="center"><img src="../screenshots/tr-85-live-thoughts.png" alt="Düşünceleri gösteren canlı kart" width="75%"><br><i>Gerçek bir görev sırasında MCP'deki canlı kart: kodlama ajanı o anda ne düşünüyor</i></p>
+
 ## v1.7.0 ile gelenler: görev sürerken mesaj, yeni otomasyonlar, daha az RAM
 
 | **Görev sürerken gönderilen mesaj burada bekler ya da hemen okunur** | **Bir otomasyon: üç soru aynı anda araştırılıyor** |

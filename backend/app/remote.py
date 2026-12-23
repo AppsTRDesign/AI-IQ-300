@@ -29,7 +29,7 @@ import time
 from pathlib import Path
 
 from . import aside
-from .config import DATA_DIR, load_settings, save_settings
+from .config import DATA_DIR, atomic_write, load_settings, read_to_save, save_settings
 
 STATE_FILE = DATA_DIR / "remote.json"
 COOKIE = "aiiq_remote"
@@ -51,7 +51,7 @@ def conf() -> dict:
 
 def _read() -> dict:
     try:
-        d = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        d = json.loads(STATE_FILE.read_text(encoding="utf-8-sig"))
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -59,9 +59,7 @@ def _read() -> dict:
 
 def _write(d: dict) -> None:
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = STATE_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, STATE_FILE)
+    atomic_write(STATE_FILE, json.dumps(d, ensure_ascii=False, indent=1))
 
 
 def _hash(token: str) -> str:
@@ -94,7 +92,7 @@ def pair(code: str, name: str, ip: str = "") -> str:
     c.clear()  # single use
     token = secrets.token_urlsafe(32)
     with _LOCK:
-        d = _read()
+        d = read_to_save(STATE_FILE)
         devs = d.setdefault("devices", [])
         devs.append({"id": secrets.token_hex(6), "name": (name or "device")[:80], "hash": _hash(token),
                      "created": time.time(), "last_seen": time.time(), "ip": ip})
@@ -112,8 +110,9 @@ def check(token: str | None, ip: str = "") -> dict | None:
     for dev in d.get("devices", []):
         if hmac.compare_digest(dev.get("hash", ""), h):
             if time.time() - dev.get("last_seen", 0) > 60:
-                with _LOCK:
-                    d2 = _read()
+                # the time is only shown in the device list: a file held by another program never refuses the device
+                with _LOCK, contextlib.suppress(OSError):
+                    d2 = read_to_save(STATE_FILE)
                     for x in d2.get("devices", []):
                         if x.get("id") == dev["id"]:
                             x["last_seen"], x["ip"] = time.time(), ip or x.get("ip", "")
@@ -128,7 +127,7 @@ def devices() -> list[dict]:
 
 def forget(dev_id: str) -> bool:
     with _LOCK:
-        d = _read()
+        d = read_to_save(STATE_FILE)
         before = len(d.get("devices", []))
         d["devices"] = [x for x in d.get("devices", []) if x.get("id") != dev_id]
         _write(d)
@@ -480,13 +479,18 @@ async def _tunnel_end() -> None:
 
 async def install_cloudflared() -> tuple[bool, str]:
     winget = shutil.which("winget")
+    by_hand = "Install cloudflared: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/"
     if sys.platform != "win32" or not winget:
-        return False, "Install cloudflared: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/"
+        return False, by_hand
     p = await asyncio.create_subprocess_exec(
         winget, "install", "--id", "Cloudflare.cloudflared", "--exact", "--silent", "--accept-source-agreements",
         "--accept-package-agreements", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
         creationflags=0x08000000)
-    out, _ = await asyncio.wait_for(p.communicate(), 600)
+    try:
+        out, _ = await asyncio.wait_for(p.communicate(), 600)
+    except asyncio.TimeoutError:  # it waits for something nobody sees
+        p.kill()
+        return False, by_hand
     ok = bool(cloudflared())
     if ok:
         S.tunnel_error = ""  # it said "not installed" until the switch was turned off and on

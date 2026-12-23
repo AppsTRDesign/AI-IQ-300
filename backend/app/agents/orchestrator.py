@@ -627,9 +627,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
     # errors earlier tasks of this chat already hit: the same one coming back is named (tooling.recurring_error)
     run.prior_errs = {f["sig"]: f.get("task") for f in ledger.load(session["id"]).get("failures") or [] if f.get("sig")}
     visible: list[str] = []
-    # Images/pages that exist already are not this task's outputs (a folder walk: off the event loop, so other
-    # chats keep streaming while a large project folder is scanned).
-    before = await asyncio.to_thread(workspace.output_files, root)
+    before: dict = {}
     # The whole folder as it is now, taken in a worker thread while the model writes its first reply: at the end
     # every change shows in the review card, also those made by commands, scripts and formatters.
     from .. import changes as changes_mod
@@ -647,6 +645,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         steering.show(run, opts.get("steer_hints") or [])
     proc_manager.hold(f"{session['id']}:")  # this chat's servers stay up while it works again
     try:
+        # Images/pages that exist already are not this task's outputs (a folder walk: off the event loop, so other
+        # chats keep streaming while a large project folder is scanned).
+        before = await asyncio.to_thread(workspace.output_files, root)
         from . import handoff
         ctx.local_origin = router.is_local(model)
         # The task right before this message stopped early: its record goes along whatever the message says, and the
@@ -3246,26 +3247,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                                              for i, t in enumerate(run.todos)}}
             except Exception:  # noqa: BLE001 - bookkeeping never breaks the task's end
                 pass
-            if status == "cancelled":
-                # Stop: the model stops; its background jobs go on (no wake when they end - the user stopped the task;
-                # the next task of the chat is told they run)
-                for p in proc_manager.procs.values():
-                    if p.owner == ctx.owner and p.state == "running" and p.background and p.job:
-                        p.notify = False
-            # Sorun 55 (2026-12-19): what the task leaves behind is said, not left to the user ("close the code --wait
-            # window"): background processes that end with it are listed as stopped, jobs and servers as left running.
-            bg = [p for p in proc_manager.procs.values()
-                  if p.owner == ctx.owner and p.state == "running" and p.background]
-            await asyncio.shield(proc_manager.stop_owner(ctx.owner, keep_session=status != "cancelled", keep_jobs=True))
-            stopped = [p for p in bg if p.state != "running"]
-            kept = [p for p in bg if p.state == "running"]
-            if stopped or kept:
-                name = lambda p: f"{p.id} ({(p.label or ' '.join(p.argv))[:70]})"  # noqa: E731
-                _step(run, "note", "process", "done", ui_text(
-                    _ui(lang), "ai_note_bg_end", "Background processes at the end of the task - stopped: {stopped}; "
-                    "still running: {kept}.", stopped=", ".join(map(name, stopped)) or "—",
-                    kept=", ".join(f"{name(p)} · {p.kind or 'job'}" for p in kept) or "—"),
-                    {"role": "system", "source": "app"})
+            await task_record.end_processes(run, ctx, status, _ui(lang))
             task_record.end_activity(run, ctx, status, proc_manager)
             try:  # programs the task started outside the manager (Start-Process, `start`) that still run in its folder
                 from ..process_manager import reap_strays

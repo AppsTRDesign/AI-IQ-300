@@ -130,7 +130,10 @@ function ContextEditor({ id, max, current, onDone }) {
   const t = useT();
   const [v, setV] = useState(current || max || 32768);
   const presets = [8192, 16384, 32768, 65536, 131072, 262144].filter((n) => !max || n <= max);
-  const save = async (n) => { setV(n); await useStore.getState().setModelContext(id, n); onDone?.(); };
+  const save = async (n) => {
+    setV(n);
+    try { await useStore.getState().setModelContext(id, n); onDone?.(); } catch { setV(current || max || 32768); } // said by the store
+  };
   return (
     <div className="fade-in mx-1 mb-1.5 rounded-xl border border-line bg-bg p-2.5" onClick={(e) => e.stopPropagation()}>
       <div className="mb-1.5 flex items-center justify-between text-[12px]">
@@ -465,7 +468,14 @@ export default function Composer() {
     ta.current?.setText(t("tpl_creator_text"));
     ta.current?.focus();
   };
+  // A file is still on its way: the message waits for it (it went out without the file) and is sent when it is here.
+  const uploading = useStore((s) => s.uploading);
+  const [waits, setWaits] = useState(false);
+  useEffect(() => { if (waits && !uploading.length) { setWaits(false); submit(); } }, [waits, uploading.length]);
+  const chatWas = useRef(sessionId);
+  useEffect(() => { if (chatWas.current) setWaits(false); chatWas.current = sessionId; }, [sessionId]); // another chat was opened
   const submit = (override) => {
+    if (override == null && useStore.getState().uploading.length) return setWaits(true);
     const typed = (override ?? ta.current?.getMarkdown() ?? text).trim();
     if (!typed && !(mode && (tpl || image || mode.tool))) return; // while a task runs the message steers it (store.send)
     const prefix = modeInstruction(t, mode, tpl, image);
@@ -593,11 +603,15 @@ export default function Composer() {
     <div className="@container mx-auto w-full max-w-[60rem] px-2.5 pb-[max(10px,env(safe-area-inset-bottom))] sm:px-4 sm:pb-5">
       <SteerQueue sid={sessionId} />
       <div className="relative rounded-[26px] border border-line bg-elev shadow-[0_2px_12px_rgb(0_0_0/0.06)] transition focus-within:shadow-[0_4px_20px_rgb(0_0_0/0.09)]">
-        {attachments.length > 0 && (
+        {attachments.length + uploading.length > 0 && (
           <div className="flex gap-2 overflow-x-auto px-3 pt-3">
             {attachments.map((a, i) => (
               <FileChip key={i} file={a} onEdit={a.kind === "image" && a.b64 ? () => setEditing(i) : undefined}
                 onRemove={() => useStore.setState((s) => ({ attachments: s.attachments.filter((_, j) => j !== i) }))} />
+            ))}
+            {uploading.map((f) => (
+              <span key={f.id} className="flex max-w-48 shrink-0 items-center gap-2 self-center rounded-xl border border-line bg-panel px-3 py-2 text-xs text-muted">
+                <Loader2 size={13} className="shrink-0 animate-spin text-accent" /><span className="truncate">{f.name}</span></span>
             ))}
           </div>
         )}
@@ -738,7 +752,7 @@ export default function Composer() {
               <button onClick={st.cancelRun} title={t("stop")} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-fg text-bg"><Square size={11} fill="currentColor" /></button>
             </>
           ) : (
-            <button onClick={() => submit()} disabled={!text.trim() && !(mode && (tpl || image))} title={t("send")} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent text-accent-fg transition disabled:opacity-35"><ArrowUp size={17} /></button>
+            <button onClick={() => submit()} disabled={!text.trim() && !(mode && (tpl || image))} title={t("send")} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent text-accent-fg transition disabled:opacity-35">{waits ? <Loader2 size={16} className="animate-spin" /> : <ArrowUp size={17} />}</button>
           )}
         </div>
       </div>

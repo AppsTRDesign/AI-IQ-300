@@ -189,7 +189,7 @@ def plan(wf: dict, now: float, first: bool = False) -> tuple[bool, float | None]
 async def watch() -> None:
     """Background loop (started in the app's lifespan)."""
     from . import engine
-    from .nodes import Say, ui_lang
+    from .nodes import Say, shown, ui_lang
     first = True
     try:
         await asyncio.to_thread(store.close_cut_runs, Say(ui_lang())("app_closed", "The app was closed before this run finished."),
@@ -217,12 +217,15 @@ async def watch() -> None:
                     store.patch_state(wf["id"], next_at=nxt, **({"enabled": False} if over else {}))
                 if over:
                     _changed()
+                rare = bool(due) and (nxt or due + 86400) - due >= 6 * 3600  # not for every 15 minutes
                 if run and not engine.running_for(wf["id"]):
                     try:
                         engine.start(wf, {"kind": "schedule"})
                     except ValueError as e:  # said in the history and by a notification; the others still get their turn
                         engine.not_started(wf, {"kind": "schedule"}, str(e))
-                elif due and due <= now and not run and (nxt or due + 86400) - due >= 6 * 3600:  # not for every 15 minutes
+                elif run and rare:  # its last run still goes on: left out, and the history says so
+                    engine.not_started(wf, {"kind": "schedule"}, shown("err_wf_running", "This workflow is already running", ui_lang()), "missed")
+                elif due and due <= now and not run and rare:
                     engine.not_started(wf, {"kind": "schedule"}, Say(ui_lang())(
                         "missed", "Not run: the app was closed at {when}.", when=dt.datetime.fromtimestamp(due).strftime("%Y-%m-%d %H:%M")), "missed")
             _keep_awake(any_timed)

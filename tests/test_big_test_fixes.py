@@ -315,15 +315,20 @@ def test_reaper_stops_a_detached_program_of_the_task_folder(tmp_path):
     shutil.copy(shutil.which("ping" if win else "sh" if linux else "sleep"), exe)
     cmd = ([str(exe), "-n", "60", "127.0.0.1"] if win else [str(exe), "-c", "sleep 60; exit 0"] if linux
            else [str(exe), "60"])
-    p = subprocess.Popen(cmd, cwd=str(tmp_path), stdout=subprocess.DEVNULL)
+    import psutil
+    # detached: the one that started it is gone (a program with a living starter is left alone, finding 404)
+    pid = int(subprocess.run([sys.executable, "-c", "import subprocess, sys; print(subprocess.Popen(sys.argv[2:], "
+                              "cwd=sys.argv[1], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).pid)",
+                              str(tmp_path), *cmd], capture_output=True, text=True).stdout)
+    p = psutil.Process(pid)
     try:
         time.sleep(0.5)
         assert pm.reap_strays(tmp_path, since, {p.pid}) == []      # tracked: left alone
         stopped = pm.reap_strays(tmp_path, since, set())
         assert any(str(p.pid) in s for s in stopped)
-        p.wait(10)
+        psutil.wait_procs([p], timeout=10)
     finally:
-        if p.poll() is None:
+        if p.is_running() and p.status() != psutil.STATUS_ZOMBIE:
             p.kill()
 
 

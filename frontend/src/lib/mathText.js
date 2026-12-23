@@ -3,6 +3,9 @@
 
 const CODE = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)/g;
 const ENVS = "equation|align|gather|multline|eqnarray|split|cases|matrix|pmatrix|bmatrix|vmatrix|Bmatrix|Vmatrix|array|aligned|gathered|alignat";
+// what already has its dollars: $$ ... $$, a $$ still being written, $ ... \begin ... $ on one line
+const FORMULA = /(\$\$[\s\S]+?\$\$|\$\$[\s\S]*$|\$[^$\n]*\\begin\{[^$\n]*\$)/;
+const BARE_ENV = new RegExp(`\\\\begin\\{(${ENVS})\\*?\\}[\\s\\S]+?\\\\end\\{\\1\\*?\\}`, "g");
 
 function mathPart(s) {
   // "$...$" / "$$...$$" written as an example of the notation (only dots inside): text, not a formula
@@ -11,14 +14,13 @@ function mathPart(s) {
   // \[ ... \]  ->  $$ ... $$     \( ... \)  ->  $ ... $
   s = s.replace(/\\\[([\s\S]+?)\\\]/g, (_, m) => `\n$$\n${m.trim()}\n$$\n`);
   s = s.replace(/\\\(([\s\S]+?)\\\)/g, (_, m) => `$${m.trim()}$`);
-  // a bare \begin{align}...\end{align} block (no $$ around it)
-  s = s.replace(new RegExp(`(^|[^$])(\\\\begin\\{(${ENVS})\\*?\\}[\\s\\S]+?\\\\end\\{\\3\\*?\\})`, "g"),
-    (_, pre, env) => `${pre}\n$$\n${env}\n$$\n`);
-  // $$ ... $$ written inline in a sentence: keep it display math on its own lines. Pairs are taken left to right
-  // and a formula never spans a line break here: the old rule paired one block's CLOSING $$ with the next block's
-  // opening one ("= 1$$ ... **Next:** $$x=..."), every later formula was shifted and \boxed{...} showed as red raw TeX.
+  // a bare \begin{align}...\end{align} block; one inside a formula ("$$f(x) = \begin{cases}...$$") stays as it is
+  s = s.split(FORMULA).map((part, i) => (i % 2 ? part : part.replace(BARE_ENV, (env) => `\n$$\n${env}\n$$\n`))).join("");
+  // $$ ... $$ written inline in a sentence, or with TeX on the same line as its dollars: display math on its own lines
+  // (remark-math takes "$$x" for an opening line and swallows the rest). Pairs are taken left to right; an empty line
+  // inside means these two dollars are not a pair.
   s = s.replace(/\$\$([\s\S]+?)\$\$/g, (all, m, off, whole) => {
-    if (m.includes("\n")) return all; // a block already on its own lines
+    if (/^[ \t]*\n[\s\S]*\n[ \t]*$/.test(m) || /\n[ \t]*\n/.test(m)) return all; // already on its own lines
     const before = whole.slice(Math.max(0, off - 1), off);
     const after = whole.slice(off + all.length, off + all.length + 1);
     return `${before && before !== "\n" ? "\n" : ""}$$\n${m.trim()}\n$$${after && after !== "\n" ? "\n" : ""}`;

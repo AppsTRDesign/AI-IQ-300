@@ -78,6 +78,7 @@ function GuideTree({ g, current, open, toggle, pick }) {
 
 export function GuideView() {
   const lang = useStore((s) => s.prefs.lang);
+  const t = useT();
   const g = guideFor(lang);
   const all = useMemo(() => g.cats.flatMap((c) => c.articles.map((a) => ({ ...a, cat: c }))), [g]);
   const [current, setCurrent] = useState(() => {
@@ -129,7 +130,7 @@ export function GuideView() {
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={g.search} aria-label={g.search}
               onKeyDown={(e) => { if (e.key === "Escape") setQuery(""); if (e.key === "Enter" && hits[0]) pick(hits[0].a.id); }}
               className="w-full rounded-xl border border-line bg-elev py-2 ps-9 pe-8 text-[14px] outline-none focus:border-accent" />
-            {query && <button onClick={() => setQuery("")} aria-label="clear" className="absolute end-2 top-1/2 -translate-y-1/2 rounded p-1 text-subtle hover:bg-hover"><X size={14} /></button>}
+            {query && <button onClick={() => setQuery("")} title={t("clear")} aria-label={t("clear")} className="absolute end-2 top-1/2 -translate-y-1/2 rounded p-1 text-subtle hover:bg-hover"><X size={14} /></button>}
           </label>
         </div>
 

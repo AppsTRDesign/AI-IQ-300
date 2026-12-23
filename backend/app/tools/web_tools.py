@@ -16,7 +16,7 @@ from .. import policy
 from ..process_manager import manager
 
 from . import info_fields, registry
-from .registry import S, ToolResult, _network_gate, _path, _rel, clip, gate, keep_shot, tool  # noqa: F401
+from .registry import S, ToolResult, _network_gate, _path, _rel, clip, gate, keep_shot, shown, tool  # noqa: F401
 from .shell_tools import _port_busy
 
 
@@ -534,7 +534,17 @@ async def browser_check(ctx, args, body):
     if doc := document_instead(ctx, str(args["url"])):
         return doc
     url, local_note = local_page_instead(ctx, str(args["url"]).strip())
-    shot, review, console = await capture_and_review(url, body.strip(), ctx.session_dir or ctx.root)
+    try:
+        shot, review, console = await capture_and_review(url, body.strip(), ctx.session_dir or ctx.root)
+    except Exception as e:  # noqa: BLE001 - no browser, an address nobody answers: one line instead of a framed text
+        from .browser import start_problem
+        return ToolResult(False, start_problem(e) or f"the page did not open: {str(e).splitlines()[0][:300]}")
+    if shot and ctx.owner == "mcp-server":  # its own folder is hidden there: the program and its user get the picture
+        import shutil
+        seen = ctx.root / "screenshots" / Path(shot).name
+        seen.parent.mkdir(parents=True, exist_ok=True)
+        shot = str(shutil.copy2(shot, seen))
+        ctx.files_changed.append(_rel(ctx, seen))
     from .browser import is_local
     if console and "://" in url and not is_local(url):
         # someone else's site: its console is not the task's code (a Mixed Content warning on a public site became a
@@ -669,9 +679,8 @@ async def web_screenshot(ctx, args, body):
     except ImportError:
         return ToolResult(False, "Playwright is not installed (run install.bat / install.sh).")
     except Exception as e:  # navigation errors, missing browser, bad selector
-        msg = str(e).splitlines()[0][:300]
-        if "Executable doesn't exist" in str(e):
-            msg = "Chromium for Playwright is missing: run `python -m playwright install chromium`."
+        from .browser import start_problem
+        msg = start_problem(e) or str(e).splitlines()[0][:300]
         return ToolResult(False, f"screenshot failed: {msg}")
     out = _rel(ctx, target)
     ctx.files_changed.append(out)
@@ -681,7 +690,7 @@ async def web_screenshot(ctx, args, body):
             "If you describe the page, use ONLY the page content below (you may not be able to see the image); never "
             "guess colors, layout or elements that are not listed.\n")
     return ToolResult(True, local_note + f"saved {out} ({info['width']}x{info['height']}px) - {info['title'] or info['final_url']}\n"
-                            "The image is already shown to the user in the chat. " + look +
+                            + shown(ctx) + look +
                             f"Headings: {' | '.join(info.get('headings') or []) or '-'}\n"
                             f"Buttons/links: {' | '.join(info.get('buttons') or []) or '-'}\n"
                             f"Images on the page: {info.get('images', 0)}; page background: {info.get('background', '?')}\n"

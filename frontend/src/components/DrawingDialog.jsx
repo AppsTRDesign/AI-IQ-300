@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Circle, Eraser, Hand, Maximize, Minus, Pencil, Redo2, RectangleHorizontal, Send, Trash2, Type, Undo2, X, ZoomIn,
   ZoomOut } from "lucide-react";
 import { useT } from "../lib/store";
+import { formatPercent } from "../lib/fileTypes";
 
 // Sketch pad and image editor: freehand pen, shapes, arrows, text, eraser, colors, undo/redo.
 // Without `image` it is a blank sheet; with an attached image the marks are drawn over it and the result is
@@ -331,7 +332,7 @@ export default function DrawingDialog({ onClose, onSend, image }) {
           <div className="flex items-center gap-0.5 sm:ms-auto">
             <button title={`${t("zoom_out")} (-)`} onClick={() => zoomAt(0.8)} className={btn(false)}><ZoomOut size={16} /></button>
             <button title={`${t("zoom_fit")} (0)`} onClick={() => fitRef.current()}
-              className="h-8 min-w-[52px] rounded-lg px-1.5 font-mono text-[12px] text-muted hover:bg-hover hover:text-fg">{Math.round(scale * 100)}%</button>
+              className="h-8 min-w-[52px] rounded-lg px-1.5 font-mono text-[12px] text-muted hover:bg-hover hover:text-fg">{formatPercent(scale * 100)}</button>
             <button title={`${t("zoom_in")} (+)`} onClick={() => zoomAt(1.25)} className={btn(false)}><ZoomIn size={16} /></button>
             <button title={`${t("zoom_fit")} (0)`} onClick={() => fitRef.current()} className={btn(false)}><Maximize size={15} /></button>
             <button title={`${t("zoom_100")} (1)`} onClick={() => zoomTo(1)} className="h-8 rounded-lg px-1.5 text-[12px] font-medium text-muted hover:bg-hover hover:text-fg">1:1</button>

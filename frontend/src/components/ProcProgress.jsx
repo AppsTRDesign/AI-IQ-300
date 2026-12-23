@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Square } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
+import { formatPercent } from "../lib/fileTypes";
 
 // The live progress of a command (a download, an install): a bar from the percent the app read in its output, or a
 // moving stripe when it prints no percent, and the latest progress line. Shown under a running run/start step and
@@ -123,7 +124,7 @@ export default function ProcProgress({ processId, command, stepId, compact = fal
             ? <div className="proc-indeterminate absolute inset-y-0 w-1/3 rounded-full bg-accent/70" />
             : <div className="h-full rounded-full bg-accent transition-[width] duration-700" style={{ width: `${pct}%` }} />}
         </div>
-        <span className="w-10 shrink-0 text-end font-mono tabular-nums">{pct == null ? "…" : `${Math.round(pct)}%`}</span>
+        <span className="w-10 shrink-0 text-end font-mono tabular-nums">{pct == null ? "…" : formatPercent(pct)}</span>
       </div>
       {facts.length > 0 && (
         <div className="mt-0.5 flex flex-wrap gap-x-3 text-[11px] tabular-nums text-subtle">

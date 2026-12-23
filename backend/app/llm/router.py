@@ -476,12 +476,14 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
         elif effort in EFFORT_PROMPT:  # no API control: say it in the system prompt
             messages = with_effort_prompt(messages, effort, model_id)
     hide_thinking = opts.get("think") is False  # profile: thinking off (also hides it if the API still sends some)
-    prov = None
+    prov, written = None, False
     tokens = {"input": 0, "output": 0}
     try:
         prov = get_provider(pname)
         if prov.cfg.get("local"):
             await _switch_done(pname, cancel)
+            from . import localservers
+            await localservers.wake(pname, prov.cfg)
             if not await _lms_ready(model_id, cancel):
                 return
         else:
@@ -530,6 +532,7 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
                 if evt["type"] == "usage":
                     tokens["input"] = evt.get("input") or tokens["input"]
                     tokens["output"] = evt.get("output") or tokens["output"]
+                written = written or evt["type"] in ("text", "thinking", "tool_call", "tool_call_start")
                 yield evt
         finally:
             await _free_slot(slot)
@@ -581,8 +584,9 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
         usage.fail(model_id, e.code, str(e), usage.reset_hint(prov.base_url) if prov else None)
         fb = fallback()
         # The fallback model (Settings > Models) answers when the chosen provider cannot be reached or is
-        # overloaded; quota, key and request errors are the user's to fix and are reported instead.
-        if e.code in ("unavailable", "overloaded", "bad_gateway", "server", "model_down", "model_closed") and fb and fb != model_id:
+        # overloaded; quota, key and request errors are the user's to fix and are reported instead. Not in the middle of
+        # an answer: its text went on inside the half-written file; the caller keeps that part and has it continued.
+        if not written and e.code in ("unavailable", "overloaded", "bad_gateway", "server", "model_down", "model_closed") and fb and fb != model_id:
             if on_fallback:
                 on_fallback(fb)
             async for evt in stream_chat(fb, messages, caller, cancel):
@@ -695,6 +699,14 @@ async def models_for(name: str, refresh: bool = False) -> dict:
         out["error"], out["code"] = "timeout", "timeout"
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:  # unreachable, or an answer in another shape
         out["error"], out["code"] = f"{name}: {type(e).__name__}: {e}", "unavailable"
+    if out["local"]:
+        from . import localservers
+        if out["code"] == "unavailable" and localservers.asleep(name, cfg):
+            # closed until a model of it is asked for: the list comes from the disk, and is asked again once it runs
+            if rows := await asyncio.to_thread(localservers.known, name, cfg):
+                return _profiled(name, {**out, "models": rows, "error": None, "code": None})
+        elif not out["error"] and localservers.kind_of(name, cfg) in ("ollama", "lmstudio"):
+            await asyncio.to_thread(localservers.remember, name, out["models"])
     for m in out["models"]:
         m["context"] = m.get("context") or fallback_context(m["id"]) if not out["local"] else m.get("context")
     if not out["error"]:  # failures are not cached: the next request retries immediately
@@ -1067,10 +1079,15 @@ def local_programs() -> dict[str, bool]:
     return out
 
 
-async def _run(*argv: str) -> tuple[int, str]:
+async def _run(*argv: str, timeout: float = 600) -> tuple[int, str]:
     p = await asyncio.create_subprocess_exec(*argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
                                              env={**os.environ, "NO_COLOR": "1"})
-    out, _ = await p.communicate()
+    try:
+        out, _ = await asyncio.wait_for(p.communicate(), timeout)
+    except asyncio.TimeoutError:  # every local model waits while this one is being changed: not for ever
+        from ..process_manager import kill_tree
+        await asyncio.to_thread(kill_tree, p.pid)
+        return -1, f"no answer in {int(timeout)} s"
     # `lms` clears its progress line with terminal codes even without a terminal
     return p.returncode or 0, re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\r", "", out.decode(errors="replace")).strip()
 
@@ -1118,7 +1135,7 @@ async def reload_local(model_id: str, num_ctx: int) -> bool:
     except (httpx.HTTPError, ProviderError):
         pass
     if lms := _lms():
-        await _run(lms, "unload", model)
+        await _run(lms, "unload", model, timeout=60)
         code, _out = await _run(lms, "load", model, "--yes", "--context-length", str(num_ctx), *local_runtime.lms_cli_args(rt))
         _forget_ctx(model_id)
         return code == 0
@@ -1194,7 +1211,7 @@ async def _lms_load(prov, cfg: dict, model: str, num_ctx: int | None) -> bool:
         rt = {}
     lms = _lms()
     if lms:
-        await _run(lms, "unload", "--all")
+        await _run(lms, "unload", "--all", timeout=60)
     body = local_runtime.lms_rest_body(model, num_ctx, rt)
     if body and await _lms_rest_load(prov, body):
         return True  # its own REST load takes the flash-attention / KV / batch options

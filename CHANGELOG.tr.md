@@ -4,6 +4,21 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](docs/PROJECT_STATE.tr.md) dosyasında.
 
+## v1.7.5 ile gelenler (gerçekten çalışan anahtarlar, geniş ayarlar, düşünceleri gösteren canlı kart)
+
+- **Modüller doğruyu söyler:** Ayarlar > Modüller neyin gerçekten çalıştığını gösterir. Docker, SearXNG ve yerel model programlarının anahtarları artık programın kendisini açar ve kapatır; otomatik güncelleme ayrı bir seçimdir.
+- **İzlenebilen güncellemeler:** programın indirmesi yüzdeyi, hızı ve kalan süreyi gösterir, iptal edilebilir ve kaldığı yerden sürer. Windows iznine Hayır derseniz dosya kalır, yeniden indirilmez.
+- **Ollama ve LM Studio gerekince açılır:** uygulamayla değil, modellerinden birine giden ilk mesajla başlarlar. Kapalı Ollama'nın modelleri yine listelenir.
+- **Ayarlar bütün ekranı kullanır:** geniş ekranda iki sütun ve daha büyük yazı; sekiz dilde ve telefonda denetlendi.
+- **Canlı kart yeniden sohbetin içinde:** MCP ile bağlanan programlarda açılır ve çalışan her modelin ne düşündüğünü gösterir. Anahtarlar gizlenir, düşünceler kaydedilmez. "Küçük pencerede izle" bu programların içindeki tarayıcılardan da çalışır.
+- **Formüller:** matrisler ve denklem takımları sohbette görünür, KaTeX güvenlik düzeltmesiyle güncellendi.
+- **Hiçbir şey kaybolmaz:** düzenleyici dosyanın kendi kodlamasını korur ve kaydedilmemiş sekmeyi sormadan kapatmaz. Bozulan ayar dosyası boşuyla değiştirilmez, yedeği alınır. Mesaj yüklenmekte olan dosyayı bekler, kabul edilmeyen mesaj kutuya geri döner.
+- **Durdur gerçekten durdurur:** iş akışı adımlarını, video kodlayıcıyı ve Codex, Claude Code ile Antigravity turlarını. Yarıda kesilen Codex turu artık başarısız sayılır.
+- **Takım:** bir üyedeki beklenmeyen hata artık bütün takımı bitirmez, başarısız parça nedenini söyler. Yedek model yarım kalmış yanıtın içine yazmaz.
+- **Araçlar:** aynı anda okunan iki PDF uygulamayı kapatmaz, yeni Excel dosyaları formüllerini gösterir, tarayıcı özeti sepetteki "0" gibi tek karakterleri de gösterir.
+- **Telefon, klavye ve Arapça:** gizli düğmeler dokunmatik ekranda görünür, sohbetlere klavyeyle ulaşılır, Kopyala yerel ağda da çalışır, formüller ve kod Arapçada doğru yönde durur.
+- **Masaüstü olmayan Linux:** kurulum, tarayıcının gerek duyduğu sistem kitaplıklarına bakar. Eksikse uygulama adını ve çalıştırılacak komutu yazar.
+
 ## v1.7.4 ile gelenler (takım daha az bekler, resim görevi durdurmaz)
 
 - **Takım daha az bekler:** üye parçasını bitti olarak işaretlediği anda onu bekleyen parçalar başlar, raporu kimseyi durdurmaz. Görev listesi kimin beklediğini, çalıştığını, bitirdiğini ve başaramadığını gösterir.

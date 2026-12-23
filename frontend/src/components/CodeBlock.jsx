@@ -1,5 +1,6 @@
 import { memo, useEffect, useState } from "react";
 import { Check, Copy, SquareArrowOutUpRight } from "lucide-react";
+import { copyText } from "../lib/clipboard";
 import { useStore, useT } from "../lib/store";
 import { normalizeLanguage } from "../lib/languages";
 
@@ -22,11 +23,11 @@ function CodeBlock({ code, language, path }) {
 
   const lines = code.split("\n").length;
   const copy = async () => {
-    try { await navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {}
+    if (await copyText(code)) { setCopied(true); setTimeout(() => setCopied(false), 1500); }
   };
-  const open = () => useStore.getState().openBuffer(path
-    ? { id: path, path, content: code, saved: code }
-    : { id: `snippet-${Date.now()}`, title: `snippet.${language || "txt"}`, language: lang, content: code });
+  // A file is read again from the disk: what is shown here can be only its beginning, and saving that cut the file
+  const open = () => (path ? useStore.getState().openFile(path, true)
+    : useStore.getState().openBuffer({ id: `snippet-${Date.now()}`, title: `snippet.${language || "txt"}`, language: lang, content: code }));
 
   return (
     <div className="my-3 overflow-hidden rounded-2xl border border-line bg-code">
