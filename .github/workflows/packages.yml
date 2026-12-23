@@ -50,10 +50,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --draft --title "AI IQ 300 $GITHUB_REF_NAME" --notes "See CHANGELOG.md"
-          # The README links to names without a version, so a shared link keeps working after the next release
+          # Release files carry no version in their name: the README and shared links keep working after the next release
           v="${GITHUB_REF_NAME#v}"
           for f in packages/*; do
             b="$(basename "$f")"; b="${b/-$v/}"; b="${b/_$v/}"
-            [ "packages/$b" = "$f" ] || cp "$f" "packages/$b"
+            [ "packages/$b" = "$f" ] || mv "$f" "packages/$b"
           done
           gh release upload "$GITHUB_REF_NAME" packages/* --clobber

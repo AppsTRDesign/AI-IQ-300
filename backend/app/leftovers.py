@@ -109,8 +109,11 @@ async def purge(path: Path, title: str = "", since: float = 0.0, quiet: bool = F
     if not deletable(path) or not path.exists():
         _note(str(path), None)
         return {"left": 0}
+    from .tools import langserver
+    await langserver.release(path)  # the app's own code checker works in the folder and keeps it locked
     entry = {"title": title[:120], "since": since, "at": time.time()}
-    _note(str(path), entry)
+    told = (pending().get(str(path)) or {}).get("left")  # the user heard of files that stayed
+    _note(str(path), {**entry, "left": told} if told else entry)
     for wait in TRIES[:1] if quiet else TRIES:
         if wait:
             await asyncio.sleep(wait)
@@ -124,13 +127,13 @@ async def purge(path: Path, title: str = "", since: float = 0.0, quiet: bool = F
             if path.exists():  # written again after the delete
                 continue
         _note(str(path), None)
-        if quiet:
+        if quiet and told:
             bus.publish("session", "leftover_gone", {"title": title, "path": str(path)})
         return {"left": 0}
     info = await asyncio.to_thread(measure, path)
     out = {"title": title, "path": str(path), "left": info["files"], **info}
     _note(str(path), {**entry, "left": info["files"]})
-    if not quiet:
+    if not quiet and info["files"]:  # an empty folder is no news: it is tried again without a word
         bus.publish("session", "leftover", out)
     return out
 

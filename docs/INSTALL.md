@@ -132,9 +132,9 @@ With [Homebrew](https://brew.sh/): `brew install python@3.12 node git` · Ollama
 
 | System | File | What it does |
 |---|---|---|
-| Windows 10 / 11 | `AI-IQ-300-Setup-<version>.exe` | Installs for your user in `%LOCALAPPDATA%\Programs\AI IQ 300` (no admin rights), adds Start menu / desktop shortcuts and an uninstaller, then opens the setup wizard |
-| Debian / Ubuntu | `ai-iq-300_<version>_all.deb` | `sudo apt install ./ai-iq-300_<version>_all.deb`, then start **AI IQ 300** from the menu or with `ai-iq-300`; the app runs from `~/.local/share/ai-iq-300` |
-| Any Linux | `AI-IQ-300-<version>-linux.run` | `sh AI-IQ-300-<version>-linux.run`: no root, installs into `~/.local/share/ai-iq-300` with a menu entry |
+| Windows 10 / 11 | `AI-IQ-300-Setup.exe` | Installs for your user in `%LOCALAPPDATA%\Programs\AI IQ 300` (no admin rights), adds Start menu / desktop shortcuts and an uninstaller, then opens the setup wizard |
+| Debian / Ubuntu | `ai-iq-300_all.deb` | `sudo apt install ./ai-iq-300_all.deb`, then start **AI IQ 300** from the menu or with `ai-iq-300`; the app runs from `~/.local/share/ai-iq-300` |
+| Any Linux | `AI-IQ-300-linux.run` | `sh AI-IQ-300-linux.run`: no root, installs into `~/.local/share/ai-iq-300` with a menu entry |
 | macOS 12+ | the zip | Run `install.command` (below). The releases carry no `.dmg` / `.pkg`: they are built only on a Mac with `python packaging/build.py macos` |
 
 With the zip, the scripts below do the same:

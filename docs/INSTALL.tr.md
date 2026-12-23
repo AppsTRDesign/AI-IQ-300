@@ -132,9 +132,9 @@ docker run hello-world
 
 | Sistem | Dosya | Ne yapar |
 |---|---|---|
-| Windows 10 / 11 | `AI-IQ-300-Setup-<sürüm>.exe` | Kullanıcınız için `%LOCALAPPDATA%\Programs\AI IQ 300` klasörüne kurar (yönetici izni yok), Başlat menüsü / masaüstü kısayolları ve kaldırıcı ekler, sonra kurulum sihirbazını açar |
-| Debian / Ubuntu | `ai-iq-300_<sürüm>_all.deb` | `sudo apt install ./ai-iq-300_<sürüm>_all.deb`, sonra menüden **AI IQ 300** ya da `ai-iq-300`; uygulama `~/.local/share/ai-iq-300` klasöründen çalışır |
-| Her Linux | `AI-IQ-300-<sürüm>-linux.run` | `sh AI-IQ-300-<sürüm>-linux.run`: root gerekmez, menü girişiyle `~/.local/share/ai-iq-300` klasörüne kurar |
+| Windows 10 / 11 | `AI-IQ-300-Setup.exe` | Kullanıcınız için `%LOCALAPPDATA%\Programs\AI IQ 300` klasörüne kurar (yönetici izni yok), Başlat menüsü / masaüstü kısayolları ve kaldırıcı ekler, sonra kurulum sihirbazını açar |
+| Debian / Ubuntu | `ai-iq-300_all.deb` | `sudo apt install ./ai-iq-300_all.deb`, sonra menüden **AI IQ 300** ya da `ai-iq-300`; uygulama `~/.local/share/ai-iq-300` klasöründen çalışır |
+| Her Linux | `AI-IQ-300-linux.run` | `sh AI-IQ-300-linux.run`: root gerekmez, menü girişiyle `~/.local/share/ai-iq-300` klasörüne kurar |
 | macOS 12+ | zip | `install.command` betiğini çalıştırın (aşağıda). Sürümlerde `.dmg` / `.pkg` yok: yalnızca bir Mac'te `python packaging/build.py macos` ile derlenir |
 
 Zip ile aşağıdaki betikler aynı işi yapar:

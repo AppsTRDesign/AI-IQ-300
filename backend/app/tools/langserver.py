@@ -620,6 +620,17 @@ async def shutdown() -> None:
             await s.stop()
 
 
+async def release(folder: Path) -> None:
+    """Stops the servers working in this folder or below it: a running one keeps the folder locked on Windows, so a
+    deleted chat's empty folder stayed until the server had been idle for five minutes."""
+    base = Path(folder).resolve()
+    for key, s in list(_servers.items()):
+        root = Path(key[1]).resolve()
+        if root == base or base in root.parents:
+            _servers.pop(key, None)
+            await s.stop()
+
+
 # ---------- which files a change can break ----------
 def _project(root: Path, family: set[str]) -> dict[str, tuple] | None:
     """{path: stamp} of the project's files of this language; None for a project that is too big."""
