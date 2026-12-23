@@ -45,5 +45,7 @@ Only the newest release gets security fixes. Please update before reporting.
 - Everything runs locally; API keys stay in `data/secrets.json` on your computer and are never sent anywhere except to
   the provider they belong to.
 - Three permission modes, a fence for destructive commands, and child processes with a restricted environment.
+- The app answers only under this computer's own names and to the addresses you allowed, and an HTML or SVG file from a
+  chat is shown shut off from it.
 - Remote control works only with devices paired by QR code, and every pairing can be revoked.
 - `data/`, `chat/` and `workspace/` are never part of a release.

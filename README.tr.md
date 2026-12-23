@@ -117,16 +117,16 @@ flowchart LR
   S --> M["MCP bağlayıcılarınız<br/>GitHub · Google · Notion · 70 tane daha"]
 ```
 
-## 🆕 v1.7.1'de yeni
+## 🆕 v1.7.2'de yeni
 
-**Silinen sohbet hemen gidiyor, indirme bağlantıları da artık değişmiyor.** v1.7.0'ın üzerine küçük bir sürüm.
+**Güvenlik düzeltmeleri: lütfen güncelleyin.** GitHub'daki ilk kod taraması ve uygulamanın incelenmesi ortaya çıkardı; kullanıldıklarına dair bildiğimiz bir durum yok.
 
 | | |
 |---|---|
-| 🧹 | **Sohbet ya da proje silme:** klasörü yaklaşık bir saniyede gidiyor; uygulamanın kendi kod denetimi artık onu kilitli tutmuyor |
-| 🔕 | **Boş uyarı kalktı:** "0 dosya silinemedi" artık çıkmıyor, gerçekten açık olan dosya yine bildiriliyor |
-| 📦 | **İndirmeler:** dosya adlarında sürüm numarası yok, paylaşılan bağlantı sonraki sürümden sonra da çalışıyor |
-| 📖 | **Yeni README:** en başta gerçek bir görev, bütün belgeler bir arada `docs/` klasöründe |
+| 🛡️ | **Yeni sekmede dosya:** sohbetteki bir HTML ya da SVG dosyası artık uygulamaya komut veremiyor |
+| 🌐 | **Yabancı siteler:** uygulama yalnızca bu bilgisayara ve izin verdiğiniz adreslere yanıt veriyor |
+| ⏱️ | **Kötü hazırlanmış metin:** özel hazırlanmış bir README, adres ya da yanıt artık uygulamayı donduramıyor |
+| 📦 | **Paketler:** kullanılmayan altısı kaldırıldı, ikisi güncellendi; GitHub artık her değişikliği tarıyor |
 
 Her sürüm: [CHANGELOG.tr.md](CHANGELOG.tr.md)
 

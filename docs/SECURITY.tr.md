@@ -46,5 +46,7 @@ Güvenlik düzeltmeleri yalnızca en yeni sürüme gelir. Bildirmeden önce lüt
 - Her şey yerelde çalışır; API anahtarları bilgisayarınızda `data/secrets.json` içinde kalır ve ait oldukları
   sağlayıcı dışında hiçbir yere gönderilmez.
 - Üç izin modu, yıkıcı komutlar için bir çit ve kısıtlı ortamda çalışan alt süreçler.
+- Uygulama yalnızca bu bilgisayarın kendi adlarına ve izin verdiğiniz adreslere yanıt verir; sohbetteki bir HTML ya da
+  SVG dosyası uygulamadan yalıtılmış gösterilir.
 - Uzaktan kontrol yalnızca QR kodla eşleştirilmiş cihazlarla çalışır; her eşleşme geri alınabilir.
 - `data/`, `chat/` ve `workspace/` hiçbir sürüme dahil edilmez.

@@ -204,9 +204,9 @@ def _sqlite_file(root: Path) -> str:
     return str(best) if best else ""
 
 
-RUN_LINE = re.compile(r"^\s*(?:\$\s*|>\s*)?((?:npm (?:start|run (?:dev|start|serve))|node \S+\.m?js(?: --?[\w-]+)*|"
-                      r"python3? (?:\S+\.py)(?: (?:runserver|--?[\w-]+))*|php -S \S+(?: -t \S+)?|flask run|"
-                      r"uvicorn \S+(?: --?[\w-]+(?: \S+)?)*))\s*$", re.M)
+RUN_LINE = re.compile(r"^\s*(?:\$\s*|>\s*)?((?:npm (?:start|run (?:dev|start|serve))|node \S+\.m?js(?: -[\w-]+)*|"
+                      r"python3? (?:\S+\.py)(?: (?:runserver|-[\w-]+))*|php -S \S+(?: -t \S+)?|flask run|"
+                      r"uvicorn \S+(?: -[\w-]+(?: (?!-)\S+)?)*))\s*$", re.M)
 
 
 def start_command(root: Path) -> str:

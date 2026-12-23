@@ -765,7 +765,7 @@ def allowed_request(headers, client_host: str, remote: bool) -> str:
             client_host not in ("127.0.0.1", "::1", "localhost"):
         return "The AI IQ 300 MCP server answers programs on this computer only."
     origin = (headers.get("origin") or "").lower()
-    if origin and not any(origin.startswith(p) for p in ("http://127.0.0.1", "http://localhost", "http://[::1]")):
+    if origin and not re.fullmatch(r"http://(127\.0\.0\.1|localhost|\[::1\])(:\d+)?", origin):
         return "Origin not allowed."
     got = (headers.get("authorization") or "").removeprefix("Bearer ").removeprefix("bearer ").strip()
     want = token(create=False)

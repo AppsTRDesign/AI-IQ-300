@@ -220,7 +220,7 @@ def github_raw(url: str) -> str:
 REPO_SPEC = re.compile(
     r"^\s*(?:(?:npx|bunx|pnpm\s+dlx|yarn\s+dlx)\s+(?:-y\s+|--yes\s+)?skills(?:@[\w.-]+)?\s+(?:add|install)\s+)?"
     r"(?:https?://github\.com/)?([\w.-]+)/([\w.-]+?)(?:\.git)?(?:/tree/([^/\s]+)(?:/([^\s]*))?)?/?"
-    r"((?:\s+--?[\w-]+(?:[ =](?!-)\S+)?)*)\s*$", re.I)
+    r"((?:\s+-[\w-]+(?:[ =](?!-)\S+)?)*)\s*$", re.I)
 
 
 def repo_spec(spec: str) -> dict | None:

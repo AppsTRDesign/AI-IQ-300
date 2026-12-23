@@ -343,6 +343,24 @@ def _origin_ok(origin: str | None, host: str | None = None, remote: bool = False
     return bool(host) and origin == f"http://{host}" and host.rsplit(":", 1)[0] in LOOPBACK
 
 
+def _host_ok(host: str | None) -> bool:
+    """The name the browser asked for is this computer's own, or one of the allowed origins. A foreign page can point its
+    own name at 127.0.0.1 (DNS rebinding): its GET requests are then "same origin" and carry no Origin header, only
+    this name gives them away (finding 340). No name at all: not a browser."""
+    if not host or host.rsplit(":", 1)[0].lower() in LOOPBACK or host.lower() in LOOPBACK:
+        return True
+    return host.lower() in {o.split("://", 1)[-1].lower() for o in load_settings()["allowed_origins"]}
+
+
+def _foreign(request: Request) -> bool:
+    """A request to the control API that no page of this app made."""
+    h, remote = request.headers, bool(request.scope.get("aiiq_remote"))
+    if not _origin_ok(h.get("origin"), h.get("host"), remote) or not (remote or _host_ok(h.get("host"))):
+        return True
+    # another site's page asking in the background; opening an address (the return from a sign-in) is a navigation
+    return h.get("sec-fetch-site") == "cross-site" and h.get("sec-fetch-mode") != "navigate" and not h.get("origin")
+
+
 from . import config as app_config  # noqa: E402
 
 # A setting or key changed here, on the phone, by the model or by an MCP program: every open window reads it again
@@ -380,8 +398,7 @@ def _tell_windows(method: str, path: str, status: int) -> None:
 @app.middleware("http")
 async def origin_guard(request: Request, call_next):
     # Blocks cross-site browser requests to the control API (backend binds to loopback by default).
-    if request.url.path.startswith("/api") and not _origin_ok(request.headers.get("origin"), request.headers.get("host"),
-                                                              bool(request.scope.get("aiiq_remote"))):
+    if request.url.path.startswith("/api") and _foreign(request):
         return JSONResponse({"detail": "origin not allowed"}, status_code=403)
     from .config import REQUEST_LANG
     tok = REQUEST_LANG.set((request.headers.get("x-aiiq-lang") or "").strip()[:12])
@@ -2003,7 +2020,7 @@ def upload_raw(sid: str, name: str):
         raise fail(400, "bad_request", "Invalid name")
     if not dest.is_file():
         raise fail(404, "not_found", "Attachment not found")
-    return FileResponse(dest)
+    return policy.shown(dest)
 
 
 def _looks_text(data: bytes) -> bool:
@@ -2270,8 +2287,7 @@ def fs_raw(request: Request, sid: str, path: str, project_id: str | None = None,
                             headers=head)
         except (OSError, ValueError):
             pass  # SVG, GIF and other pictures Pillow cannot shrink: the file itself
-    return FileResponse(p, filename=p.name,  # always its name: saved from an open tab it was "raw", without an ending
-                        content_disposition_type="attachment" if download else "inline")
+    return policy.shown(p, download)  # always its name: saved from an open tab it was "raw", without an ending
 
 
 @lru_cache(maxsize=96)

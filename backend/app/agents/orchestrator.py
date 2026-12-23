@@ -3651,7 +3651,7 @@ async def _make_title(session_id: str, model: str, user_text: str, answer: str, 
 
 def clean_title(text: str) -> str:
     """No Markdown or quotes in a chat title."""
-    t = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text or "")
+    t = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", (text or "")[:2000])
     t = re.sub(r"[*_`#>~\"“”«»]+", "", t)
     return re.sub(r"\s+", " ", t).strip(" .:-")[:70]
 

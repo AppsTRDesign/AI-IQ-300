@@ -6,7 +6,6 @@ import re
 import time
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from .. import approvals, policy
@@ -207,7 +206,7 @@ def _file(wid: str, path: str):
 def file(wid: str, path: str, download: bool = False):
     p = _file(wid, path)
     # always with its name: without it the browser saved the file as "file", which nothing could open (2026-12-22)
-    return FileResponse(p, filename=p.name, content_disposition_type="attachment" if download else "inline")
+    return policy.shown(p, download)
 
 
 @router.get("/{wid}/fs/slides")

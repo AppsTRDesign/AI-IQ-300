@@ -97,8 +97,9 @@ def _sections(text: str) -> list[tuple[str, str]]:
     for i, ln in enumerate(lines):
         if ln.lstrip().startswith(("```", "~~~")):
             fence = not fence
-        elif not fence and (m := re.match(r"(#{1,3})\s+(.+?)\s*#*\s*$", ln)):
-            marks.append((i, len(m[1]), m[2]))
+        elif not fence and (m := re.match(r"(#{1,3})\s+(\S.*)$", ln)):
+            name = m[2].rstrip()
+            marks.append((i, len(m[1]), name.rstrip("#").rstrip() or name[0]))
     if not marks:
         return [("", text)]
     # a single title on top is the document's name: its parts are the level below

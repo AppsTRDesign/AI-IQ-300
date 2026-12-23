@@ -94,7 +94,7 @@ export function readable(st) {
   const drive = !s.link && out.match(/^Uploaded .* to Google: .*"webViewLink": "([^"]+)"/);
   if (drive) { s.link = drive[1]; s.output = drive[1]; }
   if (!s.sent) {
-    const m = out.match(/\n\n((?:(?:desktop|push|discord|telegram|sms): .*\n?)+)$/);
+    const m = out.match(/\n\n((?:(?:desktop|push|discord|telegram|sms): .*(?:\n|$))+)$/);
     if (m) { s.sent = Object.fromEntries(m[1].trim().split("\n").map((l) => l.split(/: (.*)/).slice(0, 2)).map(([c, r]) => [c, /switched off/.test(r) ? "off" : r])); s.output = out.slice(0, m.index); }
   }
   return s;

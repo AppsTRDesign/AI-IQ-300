@@ -4,6 +4,16 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](docs/PROJECT_STATE.md).
 
+## New in v1.7.2 (security fixes: please update)
+
+The first code scan on GitHub (CodeQL and Dependabot) and a review of the app's own addresses found these. We know of no case where they were used.
+
+- **Files opened in a new tab:** an HTML or SVG file in a chat's folder, for example one downloaded from the internet, could give the app orders when it was opened on the app's own address. It is now shown shut off from the app. Pictures and the preview look the same as before.
+- **Foreign sites:** the app answers only under this computer's own names (127.0.0.1, localhost) and to the addresses you allowed. Before, a site that pointed its own name at your computer could read the app's data, and another site's page could send requests in the background.
+- **Hostile text:** a crafted README, repository address, model reply or memory file could freeze the app. The same texts now take a few milliseconds.
+- **Interface packages:** six unused packages with known problems are gone, `sharp` and `dompurify` are up to date.
+- **On GitHub:** every change is scanned from now on, and the test workflow has read access only.
+
 ## New in v1.7.1 (deleted chats go at once, one download name for good)
 
 - **Deleting a chat or project:** its folder goes at once. The app's own JavaScript, TypeScript and Python code check kept working in the folder and locked it on Windows for up to five minutes; now it closes with the chat (a real task: still there after 40 s before, gone in 1.0 s now).

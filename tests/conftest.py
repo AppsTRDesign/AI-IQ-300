@@ -29,6 +29,12 @@ def pytest_sessionstart(session):
 
 
 import pytest  # noqa: E402
+from starlette import testclient as _testclient  # noqa: E402
+
+# The app answers only under this computer's own names; the test client's default name is "testserver"
+_init = _testclient.TestClient.__init__
+_init.__defaults__ = tuple(
+    "http://127.0.0.1" if d == "http://testserver" else d for d in _init.__defaults__ or ())
 
 
 @pytest.fixture(autouse=True)

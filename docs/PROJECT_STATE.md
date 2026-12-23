@@ -7,11 +7,12 @@ A full-scale software development and command center: autonomous, multi-agent, w
 
 ## Current State
 - **Date:** 2026-12-23
-- **Current version:** v1.7.1 (2026-12-23, `VERSION` and frontend package files).
+- **Current version:** v1.7.2 (2026-12-23, `VERSION` and frontend package files).
 - **`eval/`:** the benchmark and test harness stays on the developer's computer only: it is never committed or shipped (2026-12-16). What it found is summarised in the version sections below.
 - **Active task:** none open. Every run-dependent benchmark finding is closed; F13 (whether two NVIDIA keys share one quota) can only be checked in the account. The 429 wait from the server (N2) is in place but not yet run live.
-- **Last release:** v1.7.1 (2026-12-23): a deleted chat's folder goes at once, no warning about 0 files, release files without a version in the name, new README and documents in `docs/`.
+- **Last release:** v1.7.2 (2026-12-23): security fixes from the first CodeQL and Dependabot scan (findings 340–344).
 - **Recent releases:**
+  - v1.7.2 (2026-12-23): security fixes
   - v1.7.1 (2026-12-23): deleted chats go at once, one download name for good
   - v1.7.0 (2026-12-23): messages while a task runs, new automations, far less RAM
   - v1.6.0 (2026-12-22): a memory that stays, commands on any machine, faster models
@@ -48,6 +49,14 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - toggle popovers, a drawing pad, folder upload and goal mode
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
+
+## v1.7.2 (2026-12-23): security fixes
+
+- **Requests (340):** `main._foreign` guards `/api`: the `Host` must be a loopback name or an allowed origin's (DNS rebinding sends no `Origin` on GET), and a cross-site request that is not a navigation is refused. `mcp_server.allowed_request` compares the whole origin.
+- **Files (341):** `policy.shown` answers `/fs/raw`, `/upload/raw` and the automations' files: `nosniff`, and `Content-Security-Policy: sandbox` without `allow-same-origin` for HTML, XML and SVG. Every new address that returns a file uses it.
+- **Patterns (342):** `factory.RUN_LINE`, `catalog.REPO_SPEC`, `stream_parser.ATTR`, the headings in `memory_import._sections` and the delivery line in `Runs.jsx` match in one way only.
+- **Packages (343):** `jspdf`, `exceljs`, `pptxgenjs`, `mathjs`, `echarts` and `zod` removed (nothing imported them), `sharp` 0.35, `dompurify` 3.5. `katex` stays at 0.16 (low; `rehype-katex` and `mermaid` need it).
+- **GitHub (344):** CodeQL default setup and Dependabot alerts are on, `ci.yml` has `contents: read`. The triage of the 311 alerts: [BULGULAR_2026-12-23b_GUVENLIK.md](BULGULAR_2026-12-23b_GUVENLIK.md) (Turkish).
 
 ## v1.7.1 (2026-12-23): deleted chats go at once, one download name for good
 

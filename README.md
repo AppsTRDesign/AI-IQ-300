@@ -117,16 +117,16 @@ flowchart LR
   S --> M["Your MCP connectors<br/>GitHub · Google · Notion · 70 more"]
 ```
 
-## 🆕 What's new in v1.7.1
+## 🆕 What's new in v1.7.2
 
-**A deleted chat is gone at once, and download links stay the same from now on.** A small release on top of v1.7.0.
+**Security fixes: please update.** The first code scan on GitHub and a review of the app found them; we know of no case where they were used.
 
 | | |
 |---|---|
-| 🧹 | **Deleting a chat or project:** its folder goes in about a second; the app's own code check no longer keeps it locked |
-| 🔕 | **No more empty warning:** "0 files could not be deleted" is gone, and a file that is really open is still reported |
-| 📦 | **Downloads:** file names without a version, so a shared link keeps working after the next release |
-| 📖 | **New README:** a real task first, and all documents together in `docs/` |
+| 🛡️ | **Files in a new tab:** an HTML or SVG file from a chat can no longer give the app orders |
+| 🌐 | **Foreign sites:** the app answers only this computer and the addresses you allowed |
+| ⏱️ | **Hostile text:** a crafted README, address or reply can no longer freeze the app |
+| 📦 | **Packages:** six unused ones are gone, two are up to date, and GitHub now scans every change |
 
 Every version: [CHANGELOG.md](CHANGELOG.md)
 

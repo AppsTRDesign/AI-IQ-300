@@ -4,6 +4,16 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](docs/PROJECT_STATE.tr.md) dosyasında.
 
+## v1.7.2 ile gelenler (güvenlik düzeltmeleri: lütfen güncelleyin)
+
+Bunları GitHub'daki ilk kod taraması (CodeQL ve Dependabot) ile uygulamanın kendi adreslerinin incelenmesi ortaya çıkardı. Kullanıldıklarına dair bildiğimiz bir durum yok.
+
+- **Yeni sekmede açılan dosyalar:** sohbet klasöründeki bir HTML ya da SVG dosyası, örneğin internetten inen biri, uygulamanın kendi adresinde açılınca uygulamaya komut verebiliyordu. Artık uygulamadan yalıtılmış gösteriliyor. Resimler ve önizleme eskisi gibi görünüyor.
+- **Yabancı siteler:** uygulama yalnızca bu bilgisayarın kendi adlarına (127.0.0.1, localhost) ve izin verdiğiniz adreslere yanıt veriyor. Önceden, adını bilgisayarınıza yönlendiren bir site uygulamanın verisini okuyabiliyor, başka bir sitenin sayfası arka planda istek gönderebiliyordu.
+- **Kötü hazırlanmış metin:** özel hazırlanmış bir README, depo adresi, model yanıtı ya da bellek dosyası uygulamayı dondurabiliyordu. Aynı metinler artık birkaç milisaniye sürüyor.
+- **Arayüz paketleri:** bilinen sorunları olan, kullanılmayan altı paket kaldırıldı; `sharp` ve `dompurify` güncel.
+- **GitHub'da:** bundan sonra her değişiklik taranıyor, test iş akışının yalnızca okuma yetkisi var.
+
 ## v1.7.1 ile gelenler (silinen sohbet hemen gider, indirme adları artık değişmez)
 
 - **Sohbet ya da proje silme:** klasörü hemen gider. Uygulamanın kendi JavaScript, TypeScript ve Python kod denetimi klasörde çalışmayı sürdürüyor ve Windows'ta onu beş dakikaya kadar kilitliyordu; artık sohbetle birlikte kapanıyor (gerçek bir görevde önce 40 saniye sonra da duruyordu, şimdi 1,0 saniyede gitti).

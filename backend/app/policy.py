@@ -132,6 +132,18 @@ def expand_vars(rel: str) -> str:
     return value + (rest if os.name == "nt" else rest.replace("\\", "/"))
 
 
+def shown(p: Path, download: bool = False):
+    """A file of a chat or a workflow for the browser. A page or an SVG would run its script with the app's own address
+    and could then give the app orders: it is shown shut off from it (finding 341). As a picture an SVG is unchanged;
+    pages have their preview on an address of their own (preview_server.py)."""
+    from fastapi.responses import FileResponse
+    r = FileResponse(p, filename=p.name, content_disposition_type="attachment" if download else "inline",
+                     headers={"X-Content-Type-Options": "nosniff"})
+    if re.search(r"html|xml|svg", r.media_type or ""):
+        r.headers["Content-Security-Policy"] = "sandbox allow-scripts allow-popups allow-forms allow-modals"
+    return r
+
+
 def resolve_in(base: Path, rel: str, allow_outside: bool = False) -> Path:
     """Resolve a path (following symlinks/junctions) and reject escapes from base unless allowed."""
     base = base.resolve()

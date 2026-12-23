@@ -53,7 +53,7 @@ LONE_CLOSE = re.compile(r"</(?:think|thinking|reasoning)>")
 # A JSON object the same way (arguments={"owner": "x"}): runs to the last brace on the line.
 # A value with no quotes at all (<tool name=todo>, <tool name=run shell=python>, benchmark 2026-12-10: "Malformed tool
 # call" twice and a lost turn) runs to the next space or the tag's end; a trailing "/" of "/>" is not part of it.
-ATTR = re.compile(r'(\w+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|(\[[^\]\n<>]*\])|(\{[^\n<>]*\})'
+ATTR = re.compile(r'(?<!\w)(\w+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|(\[[^\]\n<>]*\])|(\{[^\n<>]*\})'
                   r'|([^\s"\'<>=\[{][^\s"\'<>]*?)(?=\s|/?>|/?$))')
 
 
