@@ -28,6 +28,7 @@
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==&logoColor=white" alt="Windows, Linux, macOS">
   <img src="https://img.shields.io/badge/MCP-server%20%2B%20client-7c3aed?logo=modelcontextprotocol&logoColor=white" alt="MCP server and client">
   <img src="https://img.shields.io/badge/languages-8-db2777?logo=googletranslate&logoColor=white" alt="8 languages">
+  <a href="https://glama.ai/mcp/servers/AppsTRDesign/AI-IQ-300"><img src="https://glama.ai/mcp/servers/AppsTRDesign/AI-IQ-300/badges/score.svg" alt="AI IQ 300 on Glama"></a>
 </p>
 
 <p align="center">
@@ -71,6 +72,8 @@ It is also an MCP server. Codex, Claude Desktop, Cursor and your other AI progra
 3. **Start** AI IQ 300 from the menu (or `run.bat` / `./run.sh`), pick a local model or add a cloud key in Settings > Providers, and ask.
 
 To let your other AI programs use it: **Settings > MCP > Other programs**, switch it on and press **Add** next to each program. Details for every system: [INSTALL.md](docs/INSTALL.md).
+
+On [Glama](https://glama.ai/mcp/servers/AppsTRDesign/AI-IQ-300) you can browse the MCP server's tools and see its quality score before you install anything.
 
 > **Windows says "Windows protected your PC"?** The installer is not signed yet. Choose **More info > Run anyway**, or use the zip and `install.bat`.
 >

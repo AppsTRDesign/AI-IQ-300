@@ -35,6 +35,7 @@ Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsaml
 
 - **Silme** (`leftovers.py`, `tools/langserver.py`): `purge()` önce `langserver.release(klasör)` çağırır; bu, o klasörde ya da altında çalışan dil sunucularını kapatır. Çalışma klasörleri olduğu için Windows'ta onu kilitliyorlardı. `leftover` olayı yalnızca dosya kaldıysa, `leftover_gone` yalnızca kullanıcı bunları duyduysa gönderilir (bulgu 339).
 - **Sürüm dosyaları:** tam dört tane, adlarında sürüm yok: `AI-IQ-300-Setup.exe`, `ai-iq-300_all.deb`, `AI-IQ-300-linux.run`, `AI_IQ_300.zip`. `packages.yml` ürettiğini yeniden adlandırır; kural `docs/TEMIZ_ZIP_KURALLARI.md` içinde.
+- **Glama:** `glama.json` (bakımcı) ve `backend/mcp_start.py`: uvicorn'u boş bir yerel portta başlatır, MCP sunucusunu açar (düzey `auto`, `AIIQ_MCP_ACCESS`) ve `mcp_stdio_proxy`'yi ona bağlar. Glama'daki derleme adımları: `uv venv --python 3.12 .venv`, `uv pip install --python .venv/bin/python -r requirements.txt`.
 - **Belgeler:** on belge çifti kökten `docs/` klasörüne taşındı; `set_version.py` `docs/PROJECT_STATE*.md` dosyalarına bakar. README örnekleri `screenshots/media/demo-en.gif` ve `demo-tr.gif` (yalnızca GitHub'da, zipte yok).
 
 ## v1.7.0 (2026-12-23): görev sürerken mesaj, yeni otomasyonlar, çok daha az RAM

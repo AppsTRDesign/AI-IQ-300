@@ -9,6 +9,7 @@ AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam dur
 - **Sohbet ya da proje silme:** klasörü hemen gider. Uygulamanın kendi JavaScript, TypeScript ve Python kod denetimi klasörde çalışmayı sürdürüyor ve Windows'ta onu beş dakikaya kadar kilitliyordu; artık sohbetle birlikte kapanıyor (gerçek bir görevde önce 40 saniye sonra da duruyordu, şimdi 1,0 saniyede gitti).
 - **Boş uyarı kalktı:** yalnızca boş bir klasör kaldığında "0 dosya silinemedi" uyarısı çıkmıyor; uygulama sessizce yeniden deniyor. Başka bir programın gerçekten açık tuttuğu dosya yine doğru sayıyla bildiriliyor.
 - **İndirmeler:** sürüm dosyalarının adında sürüm numarası yok, paylaşılan bağlantı sonraki sürümden sonra da çalışıyor.
+- **Tek MCP komutu:** `python backend/mcp_start.py`, AI IQ 300'ü penceresi olmadan, kendine ait bir veri klasörüyle stdio üzerinden MCP sunucusu olarak başlatır; konteynerler ve [Glama](https://glama.ai/mcp/servers/AppsTRDesign/AI-IQ-300) gibi dizinler için.
 - **Belgeler:** gerçek bir görevi en başta gösteren yeni README; README, sürüm notları ve lisans dışındaki bütün belgeler artık `docs/` klasöründe.
 
 ## v1.7.0 ile gelenler (görev sürerken mesaj, yeni otomasyonlar, çok daha az RAM)

@@ -28,6 +28,7 @@
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-555?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==&logoColor=white" alt="Windows, Linux, macOS">
   <img src="https://img.shields.io/badge/MCP-sunucu%20%2B%20istemci-7c3aed?logo=modelcontextprotocol&logoColor=white" alt="MCP sunucu ve istemci">
   <img src="https://img.shields.io/badge/dil-8-db2777?logo=googletranslate&logoColor=white" alt="8 dil">
+  <a href="https://glama.ai/mcp/servers/AppsTRDesign/AI-IQ-300"><img src="https://glama.ai/mcp/servers/AppsTRDesign/AI-IQ-300/badges/score.svg" alt="Glama'da AI IQ 300"></a>
 </p>
 
 <p align="center">
@@ -71,6 +72,8 @@ Aynı zamanda bir MCP sunucusudur. Codex, Claude Desktop, Cursor ve diğer yapay
 3. AI IQ 300'ü menüden (ya da `run.bat` / `./run.sh` ile) **başlatın**, yerel bir model seçin ya da Ayarlar > Sağlayıcılar'dan bir bulut anahtarı ekleyin ve isteyin.
 
 Diğer yapay zekâ programlarınızın da kullanması için: **Ayarlar > MCP > Başka programlar**, açın ve her programın yanındaki **Ekle**'ye basın. Her sistem için ayrıntılar: [INSTALL.tr.md](docs/INSTALL.tr.md).
+
+[Glama](https://glama.ai/mcp/servers/AppsTRDesign/AI-IQ-300) sayfasında, hiçbir şey kurmadan önce MCP sunucusunun araçlarına bakabilir ve kalite puanını görebilirsiniz.
 
 > **Windows "Windows kişisel bilgisayarınızı korudu" mu diyor?** Kurulum dosyası henüz imzalı değil. **Ek bilgi > Yine de çalıştır**'ı seçin ya da zip ile `install.bat`'ı kullanın.
 >

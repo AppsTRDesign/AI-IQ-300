@@ -9,6 +9,7 @@ What each AI IQ 300 version brought, newest first. The full state of the project
 - **Deleting a chat or project:** its folder goes at once. The app's own JavaScript, TypeScript and Python code check kept working in the folder and locked it on Windows for up to five minutes; now it closes with the chat (a real task: still there after 40 s before, gone in 1.0 s now).
 - **No more empty warning:** "0 files could not be deleted" no longer appears when only an empty folder is left; the app tries again without a word. A file another program really holds open is still reported, with the right number.
 - **Downloads:** the release files carry no version in their name, so a shared link keeps working after the next release.
+- **One MCP command:** `python backend/mcp_start.py` starts AI IQ 300 without its window as an MCP server over stdio, with a data folder of its own, for containers and directories such as [Glama](https://glama.ai/mcp/servers/AppsTRDesign/AI-IQ-300).
 - **Documents:** a new README that shows a real task first, and every document except the README, the release notes and the license is now in `docs/`.
 
 ## New in v1.7.0 (messages while a task runs, new automations, far less RAM)

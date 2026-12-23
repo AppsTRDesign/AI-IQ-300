@@ -53,6 +53,7 @@ A full-scale software development and command center: autonomous, multi-agent, w
 
 - **Deleting** (`leftovers.py`, `tools/langserver.py`): `purge()` first calls `langserver.release(folder)`, which stops the language servers working in that folder or below it; their working folder kept it locked on Windows. The `leftover` event is only sent when files are left, `leftover_gone` only when the user had heard of them (finding 339).
 - **Release files:** exactly four, without a version: `AI-IQ-300-Setup.exe`, `ai-iq-300_all.deb`, `AI-IQ-300-linux.run`, `AI_IQ_300.zip`. `packages.yml` renames what it builds; the rule is in `docs/TEMIZ_ZIP_KURALLARI.md`.
+- **Glama:** `glama.json` (maintainer) and `backend/mcp_start.py`: starts uvicorn on a free loopback port, switches the MCP server on (level `auto`, `AIIQ_MCP_ACCESS`) and runs `mcp_stdio_proxy` against it. Build steps on Glama: `uv venv --python 3.12 .venv`, `uv pip install --python .venv/bin/python -r requirements.txt`.
 - **Documents:** ten document pairs moved from the root to `docs/`; `set_version.py` checks `docs/PROJECT_STATE*.md`. The README demos are `screenshots/media/demo-en.gif` and `demo-tr.gif` (GitHub only, not in the zip).
 
 ## v1.7.0 (2026-12-23): messages while a task runs, new automations, far less RAM
