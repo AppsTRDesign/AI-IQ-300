@@ -4,6 +4,13 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](docs/PROJECT_STATE.md).
 
+## New in v1.7.1 (deleted chats go at once, one download name for good)
+
+- **Deleting a chat or project:** its folder goes at once. The app's own JavaScript, TypeScript and Python code check kept working in the folder and locked it on Windows for up to five minutes; now it closes with the chat (a real task: still there after 40 s before, gone in 1.0 s now).
+- **No more empty warning:** "0 files could not be deleted" no longer appears when only an empty folder is left; the app tries again without a word. A file another program really holds open is still reported, with the right number.
+- **Downloads:** the release files carry no version in their name, so a shared link keeps working after the next release.
+- **Documents:** a new README that shows a real task first, and every document except the README, the release notes and the license is now in `docs/`.
+
 ## New in v1.7.0 (messages while a task runs, new automations, far less RAM)
 
 - **Messages while a task runs:** they wait in a queue above the message box, where you can edit, delete or press "Read now". The message becomes a step at the point where the model really reads it, and it is read between two files of one reply instead of after the last. A message not read when you stop the task returns to the box.

@@ -114,22 +114,16 @@ flowchart LR
   S --> M["MCP bağlayıcılarınız<br/>GitHub · Google · Notion · 70 tane daha"]
 ```
 
-## 🆕 v1.7.0'da yeni
+## 🆕 v1.7.1'de yeni
 
-**Görev sürerken konuşun, daha iyi otomasyonlar kurun, çok daha az RAM ile açın.** Görev sırasında gönderilen mesaj kuyrukta bekliyor ve iki dosya arasında okunuyor, yanıt kesilince biten dosyalar korunuyor, yerel MCP sunucuları yalnızca gerekince başlıyor.
+**Silinen sohbet hemen gidiyor, indirme bağlantıları da artık değişmiyor.** v1.7.0'ın üzerine küçük bir sürüm.
 
 | | |
 |---|---|
-| 💬 | **Görev sürerken mesaj:** yazı kutusunun üstünde bekliyor (düzenle, sil, "Hemen oku") ve adımlarda modelin onu gerçekten okuduğu yerde görünüyor |
-| 💾 | **Biten dosyalar korunuyor:** yanıt kesilince sonuna kadar yazılmış her dosya kaydediliyor, yalnızca yarım kalan sürdürülüyor |
-| 🚀 | **Açılışta çok daha az RAM:** yerel MCP sunucuları ilk kullanımda başlıyor, boş kalınca kapanıyor; altısı açılışta 34 programla 1.085 MB tutuyordu, artık hiçbiri çalışmıyor |
-| 🔁 | **Otomasyonlar yeniden tasarlandı:** tek "Yeni" penceresi, üç sekme ve önce sonucu gösteren geçmiş |
-| 🧩 | **Yeni otomasyon adımları:** birkaç soruyla araştırma, Google Drive, e-posta ve Sheets, bildirime dosya ekleme, birkaç kurallı koşul, "bir kez" ve "her ay" zamanlaması |
-| ▶️ | **Dene ve sürdür:** tek bir adımı deneyin ya da yarıda kalan çalıştırmayı kaldığı yerden sürdürün |
-| 📂 | **Gezginde göster:** her dosya menüsü klasörü Gezgin'de, Finder'da ya da Linux dosya yöneticisinde açıyor |
-| ⚡ | **Daha hızlı kod denetimi:** değişiklik başına Java 1,27'den 0,66 saniyeye, PHP 6,9'dan 2,3–3,1 saniyeye, Kotlin 7,1'den yaklaşık 1,0 saniyeye indi |
-| 🧭 | **Daha düzenli adımlar:** başlıklarda kod yok, boş açılan adım yok, uzun liste her adımda baştan çizilmiyor |
-| 📏 | **Doğru bağlam göstergesi ve defter:** halka yeni bağlam boyutuna hemen uyuyor, süren görev "çalışıyor" görünüyor |
+| 🧹 | **Sohbet ya da proje silme:** klasörü yaklaşık bir saniyede gidiyor; uygulamanın kendi kod denetimi artık onu kilitli tutmuyor |
+| 🔕 | **Boş uyarı kalktı:** "0 dosya silinemedi" artık çıkmıyor, gerçekten açık olan dosya yine bildiriliyor |
+| 📦 | **İndirmeler:** dosya adlarında sürüm numarası yok, paylaşılan bağlantı sonraki sürümden sonra da çalışıyor |
+| 📖 | **Yeni README:** en başta gerçek bir görev, bütün belgeler bir arada `docs/` klasöründe |
 
 Her sürüm: [CHANGELOG.tr.md](CHANGELOG.tr.md)
 

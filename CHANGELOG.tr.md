@@ -4,6 +4,13 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](docs/PROJECT_STATE.tr.md) dosyasında.
 
+## v1.7.1 ile gelenler (silinen sohbet hemen gider, indirme adları artık değişmez)
+
+- **Sohbet ya da proje silme:** klasörü hemen gider. Uygulamanın kendi JavaScript, TypeScript ve Python kod denetimi klasörde çalışmayı sürdürüyor ve Windows'ta onu beş dakikaya kadar kilitliyordu; artık sohbetle birlikte kapanıyor (gerçek bir görevde önce 40 saniye sonra da duruyordu, şimdi 1,0 saniyede gitti).
+- **Boş uyarı kalktı:** yalnızca boş bir klasör kaldığında "0 dosya silinemedi" uyarısı çıkmıyor; uygulama sessizce yeniden deniyor. Başka bir programın gerçekten açık tuttuğu dosya yine doğru sayıyla bildiriliyor.
+- **İndirmeler:** sürüm dosyalarının adında sürüm numarası yok, paylaşılan bağlantı sonraki sürümden sonra da çalışıyor.
+- **Belgeler:** gerçek bir görevi en başta gösteren yeni README; README, sürüm notları ve lisans dışındaki bütün belgeler artık `docs/` klasöründe.
+
 ## v1.7.0 ile gelenler (görev sürerken mesaj, yeni otomasyonlar, çok daha az RAM)
 
 - **Görev sürerken mesaj:** mesajlar yazı kutusunun üstündeki kuyrukta bekler; orada düzenleyebilir, silebilir ya da "Hemen oku"ya basabilirsiniz. Mesaj, modelin onu gerçekten okuduğu yerde bir adım olur ve artık yanıtın son dosyasından sonra değil, iki dosya arasında okunur. Görevi durdurduğunuzda okunmamış mesaj kutuya döner.

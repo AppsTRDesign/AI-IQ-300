@@ -253,7 +253,7 @@ FILE_NAME = re.compile(r"(?<![\w/\\.-])([\w./\\-]+\.(?:txt|md|csv|json|ya?ml|xml
 # changes; these lines name the real alternatives so the next try is a different one.
 ERROR_PLAYBOOK = [
     # type C:\Users\John Doe\x.json: the path was split at the space ("cannot find a positional parameter that
-    # accepts argument 'GamePC\...'"; cmd: "The system cannot find the path specified").
+    # accepts argument 'Name\...'"; cmd: "The system cannot find the path specified").
     (re.compile(r"positional parameter cannot be found that accepts argument '[^']*[\\/]|"
                 r"A positional parameter cannot be found that accepts argument", re.I),
      "The path contains a space and was split into two arguments. Quote it: Get-Content -LiteralPath "

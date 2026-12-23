@@ -114,22 +114,16 @@ flowchart LR
   S --> M["Your MCP connectors<br/>GitHub · Google · Notion · 70 more"]
 ```
 
-## 🆕 What's new in v1.7.0
+## 🆕 What's new in v1.7.1
 
-**Talk to a task while it runs, build better automations, and start with far less RAM.** A message sent during a task waits in a queue and is read between two files, finished files are kept when a reply is cut, and local MCP servers start only when something needs them.
+**A deleted chat is gone at once, and download links stay the same from now on.** A small release on top of v1.7.0.
 
 | | |
 |---|---|
-| 💬 | **Messages while a task runs:** they wait above the message box (edit, delete, "Read now") and appear in the steps where the model really read them |
-| 💾 | **Finished files are kept:** when a reply is cut, every file written to its end is saved and only the unfinished one is continued |
-| 🚀 | **Far less RAM at start:** local MCP servers start at their first use and close when idle; six of them took 1,085 MB in 34 processes at start, now none run |
-| 🔁 | **Automations redesigned:** one "New" window, three tabs and a history that shows the result first |
-| 🧩 | **New automation steps:** research with several questions, Google Drive, e-mail and Sheets, files with a notification, conditions with several rules, "once" and "monthly" schedules |
-| ▶️ | **Try and resume:** try a single step, or continue a failed run from where it stopped |
-| 📂 | **Show in the file manager:** every file menu opens the folder in Explorer, Finder or the Linux file manager |
-| ⚡ | **Faster code check:** Java 1.27 to 0.66 s, PHP 6.9 to 2.3–3.1 s, Kotlin 7.1 to about 1.0 s per change |
-| 🧭 | **Tidier steps:** no code in titles, no empty steps to open, and long lists are not redrawn at every step |
-| 📏 | **Honest context meter and ledger:** the ring follows a new context size at once, and a running task is shown as running |
+| 🧹 | **Deleting a chat or project:** its folder goes in about a second; the app's own code check no longer keeps it locked |
+| 🔕 | **No more empty warning:** "0 files could not be deleted" is gone, and a file that is really open is still reported |
+| 📦 | **Downloads:** file names without a version, so a shared link keeps working after the next release |
+| 📖 | **New README:** a real task first, and all documents together in `docs/` |
 
 Every version: [CHANGELOG.md](CHANGELOG.md)
 

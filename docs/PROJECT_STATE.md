@@ -7,11 +7,12 @@ A full-scale software development and command center: autonomous, multi-agent, w
 
 ## Current State
 - **Date:** 2026-12-23
-- **Current version:** v1.7.0 (2026-12-23, `VERSION` and frontend package files).
+- **Current version:** v1.7.1 (2026-12-23, `VERSION` and frontend package files).
 - **`eval/`:** the benchmark and test harness stays on the developer's computer only: it is never committed or shipped (2026-12-16). What it found is summarised in the version sections below.
 - **Active task:** none open. Every run-dependent benchmark finding is closed; F13 (whether two NVIDIA keys share one quota) can only be checked in the account. The 429 wait from the server (N2) is in place but not yet run live.
-- **Last release:** v1.7.0 (2026-12-23): messages sent while a task runs wait in a queue and are read between two files, finished files survive a cut reply, automations redesigned with new steps and schedules, local MCP servers and Docker start only when needed, faster code check, show in the file manager.
+- **Last release:** v1.7.1 (2026-12-23): a deleted chat's folder goes at once, no warning about 0 files, release files without a version in the name, new README and documents in `docs/`.
 - **Recent releases:**
+  - v1.7.1 (2026-12-23): deleted chats go at once, one download name for good
   - v1.7.0 (2026-12-23): messages while a task runs, new automations, far less RAM
   - v1.6.0 (2026-12-22): a memory that stays, commands on any machine, faster models
   - v1.5.6 (2026-12-21): models no longer forget their own code
@@ -47,6 +48,12 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - toggle popovers, a drawing pad, folder upload and goal mode
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
+
+## v1.7.1 (2026-12-23): deleted chats go at once, one download name for good
+
+- **Deleting** (`leftovers.py`, `tools/langserver.py`): `purge()` first calls `langserver.release(folder)`, which stops the language servers working in that folder or below it; their working folder kept it locked on Windows. The `leftover` event is only sent when files are left, `leftover_gone` only when the user had heard of them (finding 339).
+- **Release files:** exactly four, without a version: `AI-IQ-300-Setup.exe`, `ai-iq-300_all.deb`, `AI-IQ-300-linux.run`, `AI_IQ_300.zip`. `packages.yml` renames what it builds; the rule is in `docs/TEMIZ_ZIP_KURALLARI.md`.
+- **Documents:** ten document pairs moved from the root to `docs/`; `set_version.py` checks `docs/PROJECT_STATE*.md`. The README demos are `screenshots/media/demo-en.gif` and `demo-tr.gif` (GitHub only, not in the zip).
 
 ## v1.7.0 (2026-12-23): messages while a task runs, new automations, far less RAM
 
