@@ -1,6 +1,6 @@
 # Davranış Kuralları
 
-[English](CODE_OF_CONDUCT.md) · **Türkçe** · [README](README.tr.md)
+[English](CODE_OF_CONDUCT.md) · **Türkçe** · [README](../README.tr.md)
 
 AI IQ 300 farklı dillerden, geçmişlerden ve deneyim seviyelerinden insanlarla açık olarak geliştirilir. Bu sayfa
 issue'larda, pull request'lerde, tartışmalarda ve projenin diğer tüm alanlarında birbirimize nasıl davrandığımızı

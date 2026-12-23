@@ -1,6 +1,6 @@
 # Accessibility
 
-**English** · [Türkçe](ACCESSIBILITY.tr.md) · [README](README.md)
+**English** · [Türkçe](ACCESSIBILITY.tr.md) · [README](../README.md)
 
 AI IQ 300 should be usable by everyone, with a keyboard, a screen reader, a phone or a voice. This page says what we
 aim for, what already works, what we know is missing and how to tell us about a barrier.

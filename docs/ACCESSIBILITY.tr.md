@@ -1,6 +1,6 @@
 # Erişilebilirlik
 
-[English](ACCESSIBILITY.md) · **Türkçe** · [README](README.tr.md)
+[English](ACCESSIBILITY.md) · **Türkçe** · [README](../README.tr.md)
 
 AI IQ 300 klavyeyle, ekran okuyucuyla, telefonla ya da sesle herkes tarafından kullanılabilmeli. Bu sayfa neyi
 hedeflediğimizi, neyin çalıştığını, neyin eksik olduğunu bildiğimizi ve bir engeli bize nasıl iletebileceğinizi anlatır.

@@ -17,4 +17,4 @@ Closes / Kapatır: #
 - [ ] Works on a phone and in light and dark themes (interface changes) / Telefonda, açık ve koyu temada çalışıyor (arayüz değişiklikleri)
 - [ ] No API keys, tokens, `data/`, `chat/` or `workspace/` files / API anahtarı, jeton, `data/`, `chat/` ya da `workspace/` dosyası yok
 
-See / Bakınız: [CONTRIBUTING.md](../CONTRIBUTING.md) · [CONTRIBUTING.tr.md](../CONTRIBUTING.tr.md)
+See / Bakınız: [CONTRIBUTING.md](../docs/CONTRIBUTING.md) · [CONTRIBUTING.tr.md](../docs/CONTRIBUTING.tr.md)

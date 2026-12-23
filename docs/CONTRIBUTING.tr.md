@@ -1,6 +1,6 @@
 # AI IQ 300'e katkı
 
-[English](CONTRIBUTING.md) · **Türkçe** · [README](README.tr.md)
+[English](CONTRIBUTING.md) · **Türkçe** · [README](../README.tr.md)
 
 Yardımınız için teşekkürler. Hata bildirimleri, düzeltmeler, çeviriler, beceriler, ajanlar ve yeni sağlayıcılar
 memnuniyetle karşılanır. Önce [Davranış Kuralları](CODE_OF_CONDUCT.tr.md) sayfasını okuyun; güvenlik sorunları herkese
@@ -54,7 +54,7 @@ npm run dev
 6. **Gizli bilgi yok:** `data/`, `chat/`, `workspace/`, `.env` dosyalarını, API anahtarlarını ya da jetonları asla
    commit etmeyin.
 
-CI her push ve pull request için aynı kontrolleri Windows'ta çalıştırır ([`ci.yml`](.github/workflows/ci.yml)).
+CI her push ve pull request için aynı kontrolleri Windows'ta çalıştırır ([`ci.yml`](../.github/workflows/ci.yml)).
 
 ## Kod stili
 
@@ -70,4 +70,4 @@ Emir kipinde kısa bir özet satırı ("Fix the MCP tool picker"), boş bir sat�
 
 ## Lisans
 
-Katkıda bulunarak katkınızın projenin [MIT lisansı](LICENSE) altında yayımlanmasını kabul etmiş olursunuz.
+Katkıda bulunarak katkınızın projenin [MIT lisansı](../LICENSE) altında yayımlanmasını kabul etmiş olursunuz.

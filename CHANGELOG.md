@@ -2,7 +2,7 @@
 
 **English** · [Türkçe](CHANGELOG.tr.md) · [README](README.md)
 
-What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](PROJECT_STATE.md).
+What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](docs/PROJECT_STATE.md).
 
 ## New in v1.7.0 (messages while a task runs, new automations, far less RAM)
 
@@ -144,7 +144,7 @@ What each AI IQ 300 version brought, newest first. The full state of the project
 - **Setup wizard:** Edge no longer offers to translate the wizard from English (the page is served in its own language and marked not to be translated), and the time left no longer grows during a long step whose counter stands still (`npm run build` at 1 / 12 packages); a step's time left is never more than the whole time left.
 - **Performance per kind of work:** a model's record in Settings > Models is also kept per kind of work: code, tests, review, research, analysis, writing, translation, documents, browser, media, commands, team and chat. A main task's kind comes from the tools it used (files written, tests run, pages searched...), a delegated answer gives its own (`kind` in `ask_model` and in each `ask_models` part, `review` for the reviewer). `list_models` shows it as "by kind: tests 2x 100% ok 1.3 s ...", so a lead can pick the member that is best at the job.
 - **Claude Desktop and Codex:** newer Claude Desktop builds read their configuration from `%LOCALAPPDATA%\Claude-Data\claude_<id>`; AI IQ 300 is added there and taken out of the copies the program no longer reads. Codex asked for resource templates when it started and got an error, so it marked the server's tools unusable; that list and the other start-up lists are now answered empty, and Activity shows whether each program received the tool list.
-- **A new README:** a short page that says what AI IQ 300 is in one line, with the English and Turkish videos, download buttons, the six strongest features, a diagram, a real MCP team run and install in three steps. The screenshots moved to [SCREENSHOTS.md](SCREENSHOTS.md), the full feature list, architecture and skill import to [FEATURES.md](FEATURES.md), requirements, installation and usage to [INSTALL.md](INSTALL.md).
+- **A new README:** a short page that says what AI IQ 300 is in one line, with the English and Turkish videos, download buttons, the six strongest features, a diagram, a real MCP team run and install in three steps. The screenshots moved to [SCREENSHOTS.md](docs/SCREENSHOTS.md), the full feature list, architecture and skill import to [FEATURES.md](docs/FEATURES.md), requirements, installation and usage to [INSTALL.md](docs/INSTALL.md).
 
 ## New in v1.5.0 (AI IQ 300 as an MCP server, subscription agents measured live, a Multi-agent team that shows its work)
 
@@ -402,7 +402,7 @@ v1.0.0 was released without a test run; this version is that release tested and 
 
 ## New in v1.0.0 (first stable release: honest to-do lists, documents that keep their text, fewer misleading app notes, faster local models)
 
-v1.0.0 brings together the stabilization rounds since v0.26.0 (below) and the fixes of the 8-9 December review ([docs/PLAN_2026-12-08b.md](docs/PLAN_2026-12-08b.md)).
+v1.0.0 brings together the stabilization rounds since v0.26.0 (below) and the fixes of the 8-9 December review (`docs/PLAN_2026-12-08b.md`).
 
 - **Dialogs:** long paths and words wrap inside every dialog; a dialog body is at most 80-90% of the screen and scrolls on its own; the undo confirmation lists its files in a scrollable list.
 - **To-do list without labels:** the verified / unverified / failed / stale badges are gone from the list and from what the model reads every turn; items show only pending / in progress / done. An item closes in the same step as the work that delivers it (a verified document, a written script, a lookup that answers it).
@@ -643,7 +643,7 @@ Four benchmark rounds on two NVIDIA models found these. Each is fixed, and the l
   - Stopping a task now also stops its servers at once.
 - **Same error, smarter help, still no circuit breaker:** when the same kind of error comes back for the 3rd, 6th… time, the model gets the list of what it already tried and how to find the root cause. An error an earlier task of the chat also hit is named. Nothing is stopped or switched off for it.
 - **Ledger as data:** file names, commands, errors and messages in the chat ledger are shown as quoted data, so text planted in a file name or a program's output cannot act as an instruction.
-- **Edge cases documented:** [WORKFLOW.md](WORKFLOW.md#4-edge-cases) has four diagrams: stop and undo, two agents on one file, a model switch mid-task, and a fix that does not work.
+- **Edge cases documented:** [WORKFLOW.md](docs/WORKFLOW.md#4-edge-cases) has four diagrams: stop and undo, two agents on one file, a model switch mid-task, and a fix that does not work.
 - **Quality checks:**
   - A stream / parser regression pack: real model streams fed in chunks of 1 to 64 characters must give the same calls and clean text.
   - GitHub Actions runs the version check, the frontend build and all tests on every push. A release tag must match `VERSION`.
@@ -672,7 +672,7 @@ Four benchmark rounds on two NVIDIA models found these. Each is fixed, and the l
   - **Edit code** puts a code editor next to a live preview, with an error line and a reset button.
 - **Flowchart skill:** models pick the right diagram type (flowchart, sequence, state, ER, Gantt, mind map…) and follow layout, quoting and colour rules, so the diagrams look professional and render without errors.
 - **`render_diagram` tool:** saves a diagram as a PNG or SVG file in the same style as the chat, for documents, PDFs and READMEs. An image model is never used for diagrams, because it writes unreadable fake text.
-- **Workflow page:** [WORKFLOW.md](WORKFLOW.md) shows how a message is handled, with diagrams.
+- **Workflow page:** [WORKFLOW.md](docs/WORKFLOW.md) shows how a message is handled, with diagrams.
 - **System info split into fast tools:**
   - `system_info` (summary), `hardware_info`, `software_info` and `mobile_info`; each one starts with the current date and time.
   - Results are cached and warmed at startup, so a repeat call returns at once.

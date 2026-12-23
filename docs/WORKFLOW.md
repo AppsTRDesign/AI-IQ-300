@@ -1,6 +1,6 @@
 # How AI IQ 300 works
 
-> [Türkçe](WORKFLOW.tr.md) · [README](README.md) · [Project state](PROJECT_STATE.md)
+> [Türkçe](WORKFLOW.tr.md) · [README](../README.md) · [Project state](PROJECT_STATE.md)
 
 This page shows the path a message takes, from the message box to the finished answer. The diagrams are Mermaid
 code, so GitHub draws them; the same code also draws in the app's chat.

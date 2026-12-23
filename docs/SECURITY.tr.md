@@ -1,6 +1,6 @@
 # Güvenlik Politikası
 
-[English](SECURITY.md) · **Türkçe** · [README](README.tr.md)
+[English](SECURITY.md) · **Türkçe** · [README](../README.tr.md)
 
 AI IQ 300 bilgisayarınızda komut çalıştırır, dosya düzenler ve tarayıcı kullanır; bu yüzden güvenlik bildirimleri
 ciddiye alınır.

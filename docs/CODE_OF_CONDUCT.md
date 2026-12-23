@@ -1,6 +1,6 @@
 # Code of Conduct
 
-**English** · [Türkçe](CODE_OF_CONDUCT.tr.md) · [README](README.md)
+**English** · [Türkçe](CODE_OF_CONDUCT.tr.md) · [README](../README.md)
 
 AI IQ 300 is built in the open by people with different languages, backgrounds and levels of experience. This page
 says how we treat each other in issues, pull requests, discussions and every other project space.

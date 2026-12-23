@@ -1,6 +1,6 @@
 # AI IQ 300 nasıl çalışır
 
-> [English](WORKFLOW.md) · [README](README.tr.md) · [Proje durumu](PROJECT_STATE.tr.md)
+> [English](WORKFLOW.md) · [README](../README.tr.md) · [Proje durumu](PROJECT_STATE.tr.md)
 
 Bu sayfa bir mesajın mesaj kutusundan bitmiş cevaba kadar izlediği yolu gösterir. Şemalar Mermaid kodudur; GitHub
 bunları çizer, aynı kod uygulamanın sohbetinde de çizilir.

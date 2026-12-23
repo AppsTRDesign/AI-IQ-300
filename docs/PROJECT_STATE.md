@@ -23,8 +23,8 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - v1.5.0 (2026-12-17): AI IQ 300 as an MCP server, subscription agents measured live, a Multi-agent team that shows its work
   - v1.4.9 (2026-12-17): every model knows the team, a clearer Multi-agent window
   - v1.4.8 (2026-12-17): one-click connectors, MCP from a file, Google with one button
-  - Older ones: the version sections below and [CHANGELOG.md](CHANGELOG.md)
-- **Release notes:** [CHANGELOG.md](CHANGELOG.md) (user-facing, newest first). The sections below are the technical record per version, newest first.
+  - Older ones: the version sections below and [CHANGELOG.md](../CHANGELOG.md)
+- **Release notes:** [CHANGELOG.md](../CHANGELOG.md) (user-facing, newest first). The sections below are the technical record per version, newest first.
 - **Older milestones:** v0.10.x–v0.16.0 (document engine, resume after interruption, parallel tools, weak-model tool parsing, RAM / VRAM guard, internet-drop recovery, AI video, MCP); v0.6 (uninterrupted orchestration, todo tool, automatic skills). Their earlier summary, kept for history:
 - **v0.16.0 and before:** v0.16.0 done (connection check of silent streams, paid + free AI video, media model pickers, live model lists without embeddings / retired models, MCP tabs, installer progress). v0.15.1 done (internet drops: detected, shown, tasks wait and resume on the same model; installer offline / proxy handling). v0.15.0 done (step-log fixes, modular orchestrator / registry, pro installer). v0.12.0 done (weak models: plain-text tool calls run, requested files checked on disk, system_info, chat search, model record, LM Studio memory relief, test suite, orchestrator split). v0.11.0 done (full audit: lean prompt, continuity after drops and model switches, RAM / VRAM guard that keeps the model loaded, exact WebSocket reconnects, race fixes). v0.10.7 done (bulk select/delete, abilities from the first message, tool detection in 14 languages, no-split writing). v0.10.6 done (web design + stock_photo, page JS/broken-image testing, context anchored on real counts, local window growth, Markdown live answers). v0.10.5 done (real token data, vision model, settings audit). v0.10.4 done (settings, local GPU, MCP, toolchain, skills). v0.10.3 done (live tests: Evren auto, NVIDIA Nemotron 3 Ultra 550B, Groq).
 - **v0.10.0** added:
@@ -56,13 +56,13 @@ A full-scale software development and command center: autonomous, multi-agent, w
 - **Browser drivers:** `tools/browser.py` and `tools/web.py` end the Playwright driver with its window.
 - **Automations:** `workflows/steps.py` (Google steps, several questions, rules), schedules `once` and `monthly`, `resume`, one-step try, `on_error`; frontend split into `components/workflows/`.
 - **Context:** window and compression point are published together; old steps of local models are shortened in batches; the ledger knows a running task.
-- **Findings:** [docs/BULGULAR_2026-12-22d_OTOMASYONLAR.md](docs/BULGULAR_2026-12-22d_OTOMASYONLAR.md) (open: 289 and 306, they need the user's devices and Google account) and [docs/BULGULAR_2026-12-23.md](docs/BULGULAR_2026-12-23.md) (partly: 330, 334, 337).
+- **Findings:** [docs/BULGULAR_2026-12-22d_OTOMASYONLAR.md](BULGULAR_2026-12-22d_OTOMASYONLAR.md) (open: 289 and 306, they need the user's devices and Google account) and [docs/BULGULAR_2026-12-23.md](BULGULAR_2026-12-23.md) (partly: 330, 334, 337).
 
 ## v1.6.0 (2026-12-22): a memory that stays, commands on any machine, faster models
 
 - **Memory:** one folder of `.md` notes per chat and per project with an index (`MEMORY.md`), written by a small call when a task ends (`agents/memory_keeper.py`); an exchange no model could be asked about is retried after 90 s, 7 min and 25 min. Import of other agents' files with a preview and hidden keys. Proven on an eight-message project with five compressions, two model changes and a restart: all five decisions were named without opening a file.
 - **Where commands run** (`backend/app/places.py`): this computer, WSL, SSH, Codespaces, Dev Tunnel, remote Windows (PowerShell). Files are synced both ways, ports forwarded to `localhost`, one connection kept open (4.9 to 1.1 s per command), passwords never stored.
-- **The model decides:** the word patterns over the user's text are gone; what remains and why is in [docs/MODEL_KARAR_SISTEMI.md](docs/MODEL_KARAR_SISTEMI.md).
+- **The model decides:** the word patterns over the user's text are gone; what remains and why is in [docs/MODEL_KARAR_SISTEMI.md](MODEL_KARAR_SISTEMI.md).
 - **Model facts** (`llm/template_facts.py`): the chat template is rendered with probe chats in jinja2's sandbox; call form, thinking switch, levels and sampling are read from the result. Local: the model's own file. Open cloud model: the publisher's repository on Hugging Face, kept in `data/model_facts.json` for 45 days. `llm/families.py` holds closed models and measured behaviour. A parameter refused by name is left out for that model.
 - **Tokens:** `agents/context_delta.py` sends only what changed in the context blocks; test output is condensed; the tool list only grows within a chat; history slides in steps, so the cached share rose from 33% to 84% in a chat of 30 tasks.
 - **Local speed:** `llm/warm.py` reads the prompt ahead when a model is chosen or typing starts; the local system prompt is about 1,640 tokens; thinking is limited per step.
@@ -70,7 +70,7 @@ A full-scale software development and command center: autonomous, multi-agent, w
 - **Factories:** `agents/factory.py` has two kinds. Mobile: plan, design, features, data, build, device test, review, release. Web: the earlier eight stages.
 - **Updates** (`backend/app/updates.py`): one row per updatable part, tied to its module; related parts move together (JDK, Gradle, Android level); the automatic check runs once a day.
 - **Live switches and notifications:** every change is announced over the WebSocket and followed in all windows; the page sends no notification of its own, only the channels switched on in Settings > Notifications do.
-- **Findings, all measured:** [docs/BULGULAR_2026-12-21.md](docs/BULGULAR_2026-12-21.md), [docs/BULGULAR_2026-12-22.md](docs/BULGULAR_2026-12-22.md), [docs/BULGULAR_2026-12-22b.md](docs/BULGULAR_2026-12-22b.md), [docs/BULGULAR_2026-12-22c_AYARLAR.md](docs/BULGULAR_2026-12-22c_AYARLAR.md). Partly verified: the Dev Tunnel line on a separate computer and the first password sign-in to a real Windows SSH server.
+- **Findings, all measured:** [docs/BULGULAR_2026-12-21.md](BULGULAR_2026-12-21.md), [docs/BULGULAR_2026-12-22.md](BULGULAR_2026-12-22.md), [docs/BULGULAR_2026-12-22b.md](BULGULAR_2026-12-22b.md), [docs/BULGULAR_2026-12-22c_AYARLAR.md](BULGULAR_2026-12-22c_AYARLAR.md). Partly verified: the Dev Tunnel line on a separate computer and the first password sign-in to a real Windows SSH server.
 
 ## v1.5.6 (2026-12-21): models no longer forget their own code
 

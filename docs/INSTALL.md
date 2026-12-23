@@ -1,6 +1,6 @@
 # AI IQ 300 · Installation and usage
 
-Requirements per system, the installers, the setup wizard and first steps. Back to the [README](README.md) · [Türkçe](INSTALL.tr.md)
+Requirements per system, the installers, the setup wizard and first steps. Back to the [README](../README.md) · [Türkçe](INSTALL.tr.md)
 
 ## 📦 Requirements
 
@@ -128,7 +128,7 @@ With [Homebrew](https://brew.sh/): `brew install python@3.12 node git` · Ollama
 
 ## 🛠️ Installation
 
-**Installers** (on GitHub releases; built with `python packaging/build.py`, see [packaging/README.md](packaging/README.md)):
+**Installers** (on GitHub releases; built with `python packaging/build.py`, see [packaging/README.md](../packaging/README.md)):
 
 | System | File | What it does |
 |---|---|---|

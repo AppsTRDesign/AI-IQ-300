@@ -1,6 +1,6 @@
 # Contributing to AI IQ 300
 
-**English** · [Türkçe](CONTRIBUTING.tr.md) · [README](README.md)
+**English** · [Türkçe](CONTRIBUTING.tr.md) · [README](../README.md)
 
 Thank you for helping. Bug reports, fixes, translations, skills, agents and new providers are all welcome. Please read
 the [Code of Conduct](CODE_OF_CONDUCT.md) first; security problems go through the [security policy](SECURITY.md), not
@@ -52,7 +52,7 @@ npm run dev
    detail to `PROJECT_STATE.md` / `PROJECT_STATE.tr.md`.
 6. **No secrets:** never commit `data/`, `chat/`, `workspace/`, `.env` files, API keys or tokens.
 
-CI runs the same checks on Windows for every push and pull request ([`ci.yml`](.github/workflows/ci.yml)).
+CI runs the same checks on Windows for every push and pull request ([`ci.yml`](../.github/workflows/ci.yml)).
 
 ## Code style
 
@@ -68,4 +68,4 @@ A short summary line in the imperative ("Fix the MCP tool picker"), an empty lin
 
 ## Licence
 
-By contributing you agree that your contribution is released under the project's [MIT licence](LICENSE).
+By contributing you agree that your contribution is released under the project's [MIT licence](../LICENSE).

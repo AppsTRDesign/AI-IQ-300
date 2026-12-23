@@ -2,7 +2,7 @@
 
 [English](CHANGELOG.md) · **Türkçe** · [README](README.tr.md)
 
-AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md) dosyasında.
+AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](docs/PROJECT_STATE.tr.md) dosyasında.
 
 ## v1.7.0 ile gelenler (görev sürerken mesaj, yeni otomasyonlar, çok daha az RAM)
 
@@ -144,7 +144,7 @@ AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam dur
 - **Kurulum sihirbazı:** Edge artık sihirbazı İngilizceden çevirmeyi önermiyor (sayfa kendi diliyle sunuluyor ve çevrilmeyecek diye işaretli), sayacı duran uzun bir adımda (`npm run build`, 1 / 12 paket) kalan süre artık büyümüyor; bir adımın kalan süresi hiçbir zaman toplam kalan süreden fazla değil.
 - **İş türüne göre performans:** bir modelin Ayarlar > Modeller'deki kaydı iş türüne göre de tutuluyor: kod, test, inceleme, araştırma, analiz, yazı, çeviri, belge, tarayıcı, medya, komut, ekip ve sohbet. Ana görevin türü kullandığı araçlardan çıkıyor (yazılan dosyalar, çalışan testler, aranan sayfalar...), devredilen cevap kendi türünü söylüyor (`ask_model` aracında ve her `ask_models` parçasında `kind`, denetçi için `review`). `list_models` bunu "by kind: tests 2x 100% ok 1.3 s ..." diye gösteriyor; böylece bir lider işe en uygun üyeyi seçebiliyor.
 - **Claude Desktop ve Codex:** yeni Claude Desktop sürümleri yapılandırmayı `%LOCALAPPDATA%\Claude-Data\claude_<kimlik>` klasöründen okuyor; AI IQ 300 oraya ekleniyor ve programın artık okumadığı kopyalardan çıkarılıyor. Codex açılırken kaynak şablonlarını istiyor ve hata alıyordu, bu yüzden sunucunun araçlarını kullanılamaz sayıyordu; bu liste ve diğer açılış listeleri artık boş cevaplanıyor, Etkinlik de her programın araç listesini alıp almadığını gösteriyor.
-- **Yeni README:** AI IQ 300'ün ne olduğunu tek satırda söyleyen kısa bir sayfa: İngilizce ve Türkçe videolar, indirme düğmeleri, en güçlü altı özellik, bir diyagram, gerçek bir MCP ekip çalışması ve üç adımda kurulum. Ekran görüntüleri [SCREENSHOTS.tr.md](SCREENSHOTS.tr.md), bütün özellik listesi, mimari ve beceri içe aktarma [FEATURES.tr.md](FEATURES.tr.md), gereksinimler, kurulum ve kullanım [INSTALL.tr.md](INSTALL.tr.md) dosyasına taşındı.
+- **Yeni README:** AI IQ 300'ün ne olduğunu tek satırda söyleyen kısa bir sayfa: İngilizce ve Türkçe videolar, indirme düğmeleri, en güçlü altı özellik, bir diyagram, gerçek bir MCP ekip çalışması ve üç adımda kurulum. Ekran görüntüleri [SCREENSHOTS.tr.md](docs/SCREENSHOTS.tr.md), bütün özellik listesi, mimari ve beceri içe aktarma [FEATURES.tr.md](docs/FEATURES.tr.md), gereksinimler, kurulum ve kullanım [INSTALL.tr.md](docs/INSTALL.tr.md) dosyasına taşındı.
 
 ## v1.5.0 ile gelenler (MCP sunucusu olarak AI IQ 300, abonelik ajanları canlı ölçülüyor, çalışmasını gösteren Çoklu ajan ekibi)
 
@@ -402,7 +402,7 @@ v1.0.0 test edilmeden yayımlanmıştı; bu sürüm o sürümün test edilip dü
 
 ## v1.0.0 ile gelenler (ilk kararlı sürüm: dürüst yapılacaklar listesi, metnini koruyan belgeler, daha az yanıltıcı uygulama notu, daha hızlı yerel modeller)
 
-v1.0.0, v0.26.0'dan bu yana yapılan stabilizasyon turlarını (aşağıda) ve 8-9 Aralık incelemesinin düzeltmelerini ([docs/PLAN_2026-12-08b.tr.md](docs/PLAN_2026-12-08b.tr.md)) bir araya getirir.
+v1.0.0, v0.26.0'dan bu yana yapılan stabilizasyon turlarını (aşağıda) ve 8-9 Aralık incelemesinin düzeltmelerini (`docs/PLAN_2026-12-08b.tr.md`) bir araya getirir.
 
 - **Pencereler:** uzun yollar ve sözcükler her pencerenin içinde satır kırar; pencere gövdesi ekranın en çok %80-90'ı kadardır ve kendi içinde kayar; geri al onayı dosyalarını kaydırılabilir bir listede gösterir.
 - **Etiketsiz yapılacaklar listesi:** doğrulandı / doğrulanmadı / başarısız / eskidi rozetleri listeden ve modelin her turda okuduğu metinden kalktı; maddeler yalnız bekliyor / sürüyor / bitti gösterir. Bir madde, onu teslim eden işle aynı adımda kapanır (doğrulanmış belge, yazılan betik, onu yanıtlayan arama).
@@ -655,7 +655,7 @@ Yeni özellik yok: ajan benchmark'ının ortaya çıkardığı güvenilirlik dü
   - Görevi durdurmak artık sunucularını da hemen kapatır.
 - **Aynı hata, daha akıllı yardım; devre kesici yine yok:** aynı türden hata 3., 6.… kez geri gelince model daha önce denediklerinin listesini ve kök nedeni nasıl bulacağını alır. Sohbetin önceki bir görevinin de yaşadığı hata belirtilir. Bunun için hiçbir şey durdurulmaz ya da kapatılmaz.
 - **Defter veri olarak gösterilir:** sohbet defterindeki dosya adları, komutlar, hatalar ve mesajlar tırnak içinde veri olarak gösterilir. Böylece bir dosya adına ya da program çıktısına yerleştirilen metin talimat gibi davranamaz.
-- **Uç durumlar belgelendi:** [WORKFLOW.tr.md](WORKFLOW.tr.md#4-uç-durumlar) dört şema içerir: durdurma ve geri alma, aynı dosyada iki ajan, görev ortasında model değişimi ve işe yaramayan düzeltme.
+- **Uç durumlar belgelendi:** [WORKFLOW.tr.md](docs/WORKFLOW.tr.md#4-uç-durumlar) dört şema içerir: durdurma ve geri alma, aynı dosyada iki ajan, görev ortasında model değişimi ve işe yaramayan düzeltme.
 - **Kalite denetimleri:**
   - Akış / ayrıştırıcı regresyon paketi: gerçek model akışları 1–64 karakterlik parçalarla verildiğinde aynı çağrıları ve temiz metni üretmeli.
   - GitHub Actions her push'ta sürüm denetimini, frontend derlemesini ve tüm testleri çalıştırır. Sürüm etiketi `VERSION` ile aynı olmalı.
@@ -684,7 +684,7 @@ Yeni özellik yok: ajan benchmark'ının ortaya çıkardığı güvenilirlik dü
   - **Kodu düzenle** kod düzenleyiciyi canlı önizlemenin yanına koyar; hata satırı ve sıfırlama düğmesi vardır.
 - **Akış şeması yeteneği:** modeller doğru şema türünü seçer (akış, sıralama, durum, ER, Gantt, zihin haritası…) ve yerleşim, tırnak ve renk kurallarına uyar; şemalar profesyonel görünür ve hatasız çizilir.
 - **`render_diagram` aracı:** şemayı sohbetteki stille PNG ya da SVG dosyası olarak kaydeder; belgeler, PDF'ler ve README'ler için. Şemalar için asla görsel modeli kullanılmaz, çünkü okunamayan sahte yazılar üretir.
-- **Çalışma şeması sayfası:** [WORKFLOW.tr.md](WORKFLOW.tr.md) bir mesajın nasıl işlendiğini şemalarla gösterir.
+- **Çalışma şeması sayfası:** [WORKFLOW.tr.md](docs/WORKFLOW.tr.md) bir mesajın nasıl işlendiğini şemalarla gösterir.
 - **Sistem bilgisi hızlı araçlara bölündü:**
   - `system_info` (özet), `hardware_info`, `software_info` ve `mobile_info`; her biri o anki tarih ve saatle başlar.
   - Sonuçlar önbelleğe alınır ve açılışta ısıtılır; tekrar çağrı anında döner.

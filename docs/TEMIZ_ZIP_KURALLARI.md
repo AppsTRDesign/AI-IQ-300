@@ -16,3 +16,4 @@ Komut / command: `python docs/make_clean_zip.py [cikti.zip]` (varsayılan / defa
 11. Her düzeltme turundan sonra yeni temiz zip alınır. / Make a fresh clean zip after every fix round.
 12. Sürüm `VERSION` dosyasından okunur; önce `set_version.py` ile güncelle. / Version comes from `VERSION`.
 13. Oturumlar arası devir notları girmez: `docs/DEVIR_*.md` (2026-12-22). / Hand-over notes between work sessions are left out.
+14. README sürümsüz dosya adlarına bağlanır. Her sürümde `AI_IQ_300_v<VERSION>.zip` dosyasının `AI_IQ_300.zip` adlı kopyası da yüklenir; diğer üç paketin sürümsüz kopyasını Packages iş akışı yükler (2026-12-23). / The README links to names without a version: upload a copy of the zip as `AI_IQ_300.zip` with every release; the Packages workflow does it for the other three.

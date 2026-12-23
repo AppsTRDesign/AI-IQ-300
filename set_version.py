@@ -28,8 +28,8 @@ def check() -> int:
     # Release notes live in CHANGELOG(.tr).md; the READMEs only link to them.
     for name, pattern in (("CHANGELOG.md", rf"New in v{re.escape(version)}\b"),
                           ("CHANGELOG.tr.md", rf"v{re.escape(version)} ile gelenler"),
-                          ("PROJECT_STATE.md", rf"## v{re.escape(version)}\b"),
-                          ("PROJECT_STATE.tr.md", rf"## v{re.escape(version)}\b")):
+                          ("docs/PROJECT_STATE.md", rf"## v{re.escape(version)}\b"),
+                          ("docs/PROJECT_STATE.tr.md", rf"## v{re.escape(version)}\b")):
         f = ROOT / name
         if f.exists() and not re.search(pattern, f.read_text(encoding="utf-8")):
             problems.append(f"{name} has no section for v{version}")

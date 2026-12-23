@@ -1,6 +1,6 @@
 # AI IQ 300 · Özellikler
 
-Bütün özellik listesi, mimari ve beceri içe aktarma. [README](README.tr.md) sayfasına dön · [English](FEATURES.md)
+Bütün özellik listesi, mimari ve beceri içe aktarma. [README](../README.tr.md) sayfasına dön · [English](FEATURES.md)
 
 ## 🚀 Özellikler
 
@@ -101,7 +101,7 @@ screenshots/ Bu README'deki banner ve ekran görüntüleri
 > Tur tur sıralama şeması ve ajan ekibi akışıyla tam çalışma şeması (GitHub şemaları çizer):
 > [WORKFLOW.tr.md](WORKFLOW.tr.md) · [English](WORKFLOW.md)
 
-<p align="center"><img src="screenshots/workflow-tr.png" width="640" alt="AI IQ 300 çalışma şeması"></p>
+<p align="center"><img src="../screenshots/workflow-tr.png" width="640" alt="AI IQ 300 çalışma şeması"></p>
 
 ## 🧩 Başka araçların komutlarıyla beceri ekleme (npx skills, hf skills, gradio skills)
 

@@ -1,6 +1,6 @@
 # AI IQ 300 · Features
 
-The full feature list, the architecture and skill import. Back to the [README](README.md) · [Türkçe](FEATURES.tr.md)
+The full feature list, the architecture and skill import. Back to the [README](../README.md) · [Türkçe](FEATURES.tr.md)
 
 ## 🚀 Features
 
@@ -101,7 +101,7 @@ screenshots/ Banners and screenshots used by this README
 > Full workflow with a turn-by-turn sequence and the agent-team flow (GitHub draws the diagrams):
 > [WORKFLOW.md](WORKFLOW.md) · [Türkçe](WORKFLOW.tr.md)
 
-<p align="center"><img src="screenshots/workflow-en.png" width="640" alt="AI IQ 300 workflow"></p>
+<p align="center"><img src="../screenshots/workflow-en.png" width="640" alt="AI IQ 300 workflow"></p>
 
 ## 🧩 Skills from other tools' commands (npx skills, hf skills, gradio skills)
 

@@ -1,6 +1,6 @@
 # Security Policy
 
-**English** · [Türkçe](SECURITY.tr.md) · [README](README.md)
+**English** · [Türkçe](SECURITY.tr.md) · [README](../README.md)
 
 AI IQ 300 runs commands, edits files and drives a browser on your computer, so security reports are taken seriously.
 

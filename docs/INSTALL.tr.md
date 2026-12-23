@@ -1,6 +1,6 @@
 # AI IQ 300 · Kurulum ve kullanım
 
-Sisteme göre gereksinimler, kurulum paketleri, kurulum sihirbazı ve ilk adımlar. [README](README.tr.md) sayfasına dön · [English](INSTALL.md)
+Sisteme göre gereksinimler, kurulum paketleri, kurulum sihirbazı ve ilk adımlar. [README](../README.tr.md) sayfasına dön · [English](INSTALL.md)
 
 ## 📦 Gereksinimler
 
@@ -128,7 +128,7 @@ docker run hello-world
 
 ## 🛠️ Kurulum
 
-**Kurulum paketleri** (GitHub sürümlerinde; `python packaging/build.py` ile derlenir, bkz. [packaging/README.tr.md](packaging/README.tr.md)):
+**Kurulum paketleri** (GitHub sürümlerinde; `python packaging/build.py` ile derlenir, bkz. [packaging/README.tr.md](../packaging/README.tr.md)):
 
 | Sistem | Dosya | Ne yapar |
 |---|---|---|

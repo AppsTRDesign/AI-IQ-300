@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting! Security problems go through the [security policy](https://github.com/AppsTRDesign/AI-IQ-300/blob/main/SECURITY.md), not here. Remove API keys and personal data from logs and screenshots.
-        Bildirdiğiniz için teşekkürler! Güvenlik sorunları burada değil [güvenlik politikası](https://github.com/AppsTRDesign/AI-IQ-300/blob/main/SECURITY.tr.md) üzerinden bildirilir. Kayıtlardan ve ekran görüntülerinden API anahtarlarını ve kişisel bilgileri silin.
+        Thanks for reporting! Security problems go through the [security policy](https://github.com/AppsTRDesign/AI-IQ-300/blob/main/docs/SECURITY.md), not here. Remove API keys and personal data from logs and screenshots.
+        Bildirdiğiniz için teşekkürler! Güvenlik sorunları burada değil [güvenlik politikası](https://github.com/AppsTRDesign/AI-IQ-300/blob/main/docs/SECURITY.tr.md) üzerinden bildirilir. Kayıtlardan ve ekran görüntülerinden API anahtarlarını ve kişisel bilgileri silin.
   - type: input
     id: version
     attributes:
