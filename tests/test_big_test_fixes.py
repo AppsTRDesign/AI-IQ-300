@@ -265,7 +265,7 @@ def test_a_run_where_every_step_was_skipped_is_not_ok(monkeypatch):
         {"id": "trigger", "type": "trigger", "params": {"kind": "manual"}},
         {"id": "a", "type": "delay", "params": {"seconds": 0}}], "edges": []})
     run = asyncio.run(engine.run_now(wf))
-    assert run.get("status") == "error" and "skipped" in run.get("error", "")
+    assert run.get("status") == "error" and run["error"] and run["nodes"]["a"]["status"] == "skipped"
 
 
 def test_ollama_gets_json_format(monkeypatch):

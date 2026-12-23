@@ -24,7 +24,7 @@ log = logging.getLogger("aiiq.jobs")
 def remember(session_id: str, opts: dict) -> None:
     """The latest task's options of a chat: a wake runs with the same model and settings."""
     _LAST_OPTS[session_id] = {k: v for k, v in (opts or {}).items()
-                              if k not in ("attachments", "images", "saved_attachments", "skip_user_msg", "steer_parts",
+                              if k not in ("attachments", "images", "saved_attachments", "skip_user_msg", "steer_hints",
                                            "display_text", "text", "chips", "app_event", "resume", "budget_add", "plan_mode",
                                            "goal_mode", "factory_mode", "team_mode", "team_members")}
 

@@ -5,12 +5,14 @@ import json
 import re
 import time
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from .. import policy
+from .. import approvals, policy
 from ..config import load_settings
+from ..connections import google_connected
+from ..errors import fail
 from . import engine, nodes, schedule, store, templates
 
 router = APIRouter(prefix="/api/workflows")
@@ -26,27 +28,38 @@ def _out(wf: dict) -> dict:
     from ..verification.workflow_check import verify_definition
     from . import inbox
     tp = (nodes.trigger_of(wf) or {}).get("params") or {}
-    msg = {"hook_path": inbox.hook_path(wf), "listen": inbox.STATE.get(tp.get("channel") or "", "")}         if tp.get("kind") == "message" else {}
+    msg = {"hook_path": inbox.hook_path(wf), "listen": inbox.STATE.get(tp.get("channel") or "", "")} if tp.get("kind") == "message" else {}
     return {**{k: v for k, v in wf.items() if k != "hook_key"}, **msg,
-            "problems": nodes.check(wf, lang=_lang()), "running": engine.running_for(wf["id"]),
+            "problems": nodes.check(wf, lang=_lang()), "upcoming": schedule.upcoming(tp), "running": engine.running_for(wf["id"]),
             "verification": verify_definition(wf).to_dict()}
 
 
 def _need(wid: str) -> dict:
     wf = store.get(wid)
     if not wf:
-        raise HTTPException(404, "Unknown workflow")
+        raise fail(404, "wf_gone", "This workflow no longer exists")
     return wf
 
 
 @router.get("")
 def list_workflows():
-    return {"workflows": [_out(w) for w in store.all_workflows()], "running": engine.running()}
+    return {"workflows": [_out(w) for w in store.all_workflows()], "running": engine.running(),
+            "approvals": [{**c, "workflow_id": wid} for rid, wid in engine.waiting_runs() for c in approvals.pending_for(rid)]}
+
+
+class ScheduleIn(BaseModel):
+    params: dict = {}
+
+
+@router.post("/upcoming")
+def upcoming(body: ScheduleIn):
+    """The next runs a trigger gives, while it is being set (the form shows them)."""
+    return {"upcoming": schedule.upcoming(body.params)}
 
 
 @router.get("/node-types")
 def node_types():
-    return nodes.catalogue()
+    return {**nodes.catalogue(), "google": google_connected()}
 
 
 @router.get("/templates")
@@ -65,7 +78,7 @@ def create(body: CreateIn):
     if body.template:
         wf = templates.build(body.template, _lang())
         if not wf:
-            raise HTTPException(404, "Unknown template")
+            raise fail(404, "wf_template_gone", "Unknown template")
     elif body.workflow:
         wf = {k: v for k, v in body.workflow.items() if k not in ("id", "next_at", "last_run")}
     else:
@@ -115,13 +128,38 @@ def remove(wid: str):
 @router.post("/{wid}/run")
 async def run(wid: str):
     wf = _need(wid)
-    if engine.running_for(wid):
-        raise HTTPException(409, "This workflow is already running")
+    return _start(wf, {"kind": "manual"})
+
+
+def _start(wf: dict, trigger: dict | None = None, **how) -> dict:
+    if engine.running_for(wf["id"]):
+        raise fail(409, "wf_running", "This workflow is already running")
     try:
-        rid = engine.start(wf, {"kind": "manual"})
+        return {"run_id": engine.start(wf, trigger, **how)}
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
-    return {"run_id": rid}
+
+
+@router.post("/{wid}/runs/{rid}/resume")
+async def resume(wid: str, rid: str):
+    """A new run that goes on where that one stopped: its finished steps are taken over, not run again."""
+    wf = _need(wid)
+    old = store.get_run(wid, rid)
+    if not old:
+        raise fail(404, "wf_run_gone", "This run is no longer in the history")
+    return _start(wf, reuse=old)
+
+
+@router.post("/{wid}/nodes/{nid}/try")
+async def try_step(wid: str, nid: str):
+    """One step alone, with the results of the newest run that has them."""
+    wf = _need(wid)
+    if not any(n["id"] == nid for n in wf["nodes"]):
+        raise fail(404, "wf_gone", "Unknown step")
+    olds = [r for r in (store.get_run(wid, x["id"]) for x in store.runs(wid, 8)) if r and r.get("nodes")]
+    before = nodes._ancestors(wf).get(nid, set())
+    best = max(olds, key=lambda r: sum(r["nodes"].get(b, {}).get("status") == "done" for b in before), default=None)
+    return _start(wf, {"kind": "manual"}, reuse=best or {"nodes": {}}, only=nid)
 
 
 @router.post("/runs/{rid}/stop")
@@ -137,26 +175,77 @@ def runs(wid: str):
 
 @router.get("/{wid}/runs/{rid}")
 def run_detail(wid: str, rid: str):
-    r = store.get_run(wid, rid)
+    live = engine._RUNNING.get(rid)  # while it runs, the file on the disk is a step behind
+    r = live["run"] if live else store.get_run(wid, rid)
     if not r:
-        live = next((x for x in engine._RUNNING.values() if x["run"]["id"] == rid), None)
-        if not live:
-            raise HTTPException(404, "Unknown run")
-        r = live["run"]
-    return r
+        raise fail(404, "wf_run_gone", "This run is no longer in the history")
+    root, info = store.files_dir(wid), {}
+    for f in {f for v in r["nodes"].values() for f in v.get("files") or []}:
+        try:
+            st = (root / f).stat()
+            # a later run wrote the same path: the file is that run's now, and the page says so
+            info[f] = {"size": st.st_size, "changed": bool(r.get("ended") and st.st_mtime > r["ended"] + 2)}
+        except OSError:
+            info[f] = {"gone": True}
+    return {**r, "file_info": info}
 
 
-@router.get("/{wid}/file")
-def file(wid: str, path: str, download: bool = False):
+def _file(wid: str, path: str):
     _need(wid)
     try:
         p = policy.resolve_in(store.files_dir(wid), path)
     except (PermissionError, ValueError):
-        raise HTTPException(403, "Outside the workflow folder") from None
+        raise fail(403, "path_escape", "Outside the workflow folder") from None
     if not p.is_file():
-        raise HTTPException(404)
-    return FileResponse(p, filename=p.name if download else None,
-                        content_disposition_type="attachment" if download else "inline")
+        raise fail(404, "file_not_found", "File not found")
+    return p
+
+
+# The same addresses the chat's files have (/fs/raw, /fs/slides), so the app's own viewers open a workflow's files too.
+@router.get("/{wid}/fs/raw")
+@router.get("/{wid}/file")
+def file(wid: str, path: str, download: bool = False):
+    p = _file(wid, path)
+    # always with its name: without it the browser saved the file as "file", which nothing could open (2026-12-22)
+    return FileResponse(p, filename=p.name, content_disposition_type="attachment" if download else "inline")
+
+
+@router.get("/{wid}/fs/slides")
+def slides(wid: str, path: str):
+    p = _file(wid, path)
+    from ..tools import slides_view
+    try:
+        return slides_view.slides(p)
+    except Exception as e:  # noqa: BLE001
+        raise fail(400, "bad_document", f"Unreadable presentation: {e}") from None
+
+
+@router.post("/{wid}/folder/open")
+def open_folder(wid: str):
+    _need(wid)
+    from .. import environment
+    try:
+        environment.reveal(store.files_dir(wid))
+    except OSError as e:
+        raise fail(500, "open_failed", str(e)) from None
+    return {"ok": True}
+
+
+class RevealIn(BaseModel):
+    path: str
+
+
+@router.post("/{wid}/fs/reveal")
+def reveal_file(wid: str, body: RevealIn, request: Request):
+    from .. import environment
+    if request.scope.get("aiiq_remote"):
+        raise fail(403, "reveal_local_only", "The file manager opens on the computer the app runs on, not here")
+    p = _file(wid, body.path)
+    try:
+        environment.reveal(p, select=True)
+    except OSError as e:
+        raise fail(500, "open_failed", str(e)) from None
+    return {"ok": True}
 
 
 @router.get("/{wid}/folder")
@@ -179,15 +268,21 @@ Node shapes (ids: short lowercase words, unique):
   and "days": [0-6, 0 = Sunday], kind "interval" with "minutes", kind "cron" with "cron": "m h dom mon dow", or kind
   "message" with "channel": "telegram|discord|whatsapp|sms|webhook" (a message someone sends starts the run; optional
   "match": "comma separated keywords", "allow": "allowed senders"). Exactly one.
+  Kind "monthly" has "day": 1-31 and "time"; kind "once" has "at": "YYYY-MM-DDTHH:MM" (one date, today is %TODAY%).
 - {"id": "...", "type": "reply", "label": "...", "params": {"text": "{{answer.output}}"}} answers the sender of the
   message that started the run, on the same channel (only with a "message" trigger). The message is {{trigger.text}},
   the sender {{trigger.name}} / {{trigger.from}}.
 - {"id": "...", "type": "ai", "label": "...", "params": {"prompt": "...", "json": false}} a model writes text; with
   "json": true it answers JSON and later nodes read fields as {{id.json.field}} or {{id.json.items.0.field}}.
 - {"id": "...", "type": "tool", "label": "...", "params": {"tool": "<name>", "args": {...}}} one of the tools below.
-- {"id": "...", "type": "condition", "label": "...", "params": {"left": "{{id.output}}", "op": "contains|not_contains|equals|not_equals|not_empty|empty|regex|gt|lt", "right": "..."}}
-  then edges with "cond": "true" or "false" choose the branch.
-- {"id": "...", "type": "delay", "params": {"seconds": 60}}
+- {"id": "...", "type": "gdrive", "label": "...", "params": {"file": "{{id.file}}", "folder": ""}} uploads a file to Google Drive.
+- {"id": "...", "type": "gmail", "label": "...", "params": {"to": "me", "subject": "...", "text": "...", "files": "{{id.file}}"}} sends an
+  e-mail ("me" = the user's own address; "files" is optional).
+- {"id": "...", "type": "gsheet", "label": "...", "params": {"sheet": "<address of the sheet>", "tab": "", "rows": "a | b | c"}} adds rows to
+  a Google sheet, one line per row; only when the user gave the sheet's address.
+- {"id": "...", "type": "condition", "label": "...", "params": {"match": "all|any", "rules": [{"left": "{{id.output}}", "op": "contains|not_contains|equals|not_equals|not_empty|empty|gt|lt|ai|regex", "right": "..."}]}}
+  then edges with "cond": "true" or "false" choose the branch. Op "ai": a model answers the yes / no question in "right" about "left".
+- {"id": "...", "type": "delay", "params": {"seconds": 60}} or {"until": "HH:MM"}
 - {"id": "...", "type": "notify", "label": "...", "params": {"title": "...", "text": "..."}} a notification on the computer and paired phones
   (the channels of Settings > Notifications); only when the request names channels add "channels": a list of
   desktop|push|discord|telegram|sms.
@@ -317,14 +412,15 @@ async def draft(body: DraftIn):
     from ..llm.providers import ProviderError
     text = body.text.strip()
     if not text:
-        raise HTTPException(400, "Describe the workflow")
+        raise fail(400, "wf_describe", "Describe the workflow")
     mid = body.model.strip()
     if not mid:
         mid, _ = await llm.pick("reasoning", 6000)
         mid = mid or load_settings().get("active_model") or ""
     if not mid:
-        raise HTTPException(400, "No model is set up")
+        raise fail(400, "wf_no_model", "No model is set up")
     prompt = DRAFT_PROMPT.replace("%LANG%", nodes.lang_name(_lang())).replace("%LCODE%", _lang() or "en") \
+        .replace("%TODAY%", time.strftime("%Y-%m-%d")) \
         .replace("%TOOLS%", _tool_lines()).replace("%TEXT%", text[:4000])
     problems: list[str] = []
     messages = [{"role": "system", "content": "You design automation workflows. Answer with JSON only."},
@@ -350,4 +446,4 @@ async def draft(body: DraftIn):
         messages += [{"role": "assistant", "content": answer},
                      {"role": "user", "content": "Fix these problems and answer with the whole JSON again: "
                                                  + " ".join(problems)}]
-    raise HTTPException(422, "The model could not make a valid workflow: " + " ".join(problems[:3]))
+    raise HTTPException(422, {"code": "wf_draft_bad", "message": "The model could not make a valid workflow", "problems": problems[:3]})

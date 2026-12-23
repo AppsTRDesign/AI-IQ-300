@@ -1,7 +1,7 @@
 # Bulgular 2026-12-22 (üçüncü liste): Sesler ve bütün Ayarlar
 
 Kapsam: Ayarlar'daki 14 sayfa, sesleri kullanan her yer ve ayarların arka uçta okunduğu yerler. Açma kapamada anlık eşitlik, sisteme uymayan ya da işe yaramayan ayarlar ve dağınık tasarım denetlendi.
-Durum: 186 kapalı, açık yok. Mevcut 1.113 test geçti. Yayımlanmadı.
+Durum: 186 kapalı, açık yok. Mevcut 1.113 test geçti. v1.6.0 ile yayımlandı.
 
 ## Açık kalanlar
 

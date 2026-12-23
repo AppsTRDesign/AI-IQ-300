@@ -88,6 +88,8 @@ def deliver(channel: str, msg: dict, only: str = "") -> list[str]:
                                           **{k: str(v)[:4000] for k, v in msg.items() if v is not None}}))
         except ValueError as e:
             log.warning("workflow %s did not start for a message: %s", wf["id"], e)
+            engine.not_started(wf, {"kind": "message", "channel": channel, "name": str(msg.get("name") or "")[:100],
+                                    "text": str(msg.get("text") or "")[:400]}, str(e))
     return rids
 
 

@@ -375,7 +375,7 @@ async def _sysinfo(ctx, args, part: str, name: str, query: str = "") -> ToolResu
     from . import sysinfo
     from .. import places
     at = places.for_ctx(ctx) if part != "now" else None
-    if at and str(args.get("machine") or "").strip().lower() != "local":
+    if at and str(args.get("machine") or "").strip().lower() != "user_pc":  # was "local", which models read as "the machine here" (2026-12-22)
         # While the chat works at a place, "this machine" is that one: with the report of the user's own PC first and a
         # warning on top, 120B still answered with the PC's name and drives twice (codespace, 2026-12-22).
         f = places.known_facts(at)
@@ -386,7 +386,7 @@ async def _sysinfo(ctx, args, part: str, name: str, query: str = "") -> ToolResu
         return ToolResult(True, f"This chat works on {places.line(at)}; this report is about that machine, as last read there ({seen}):\n"
                                 f"{rows or '(nothing read yet)'}\ninstalled: {tools or 'no common tool'}\n"
                                 f"For live numbers (free disk, memory in use, load, processes, other programs) run a command there in {shell}. "
-                                f"The user's own computer (where the app runs) is another machine: {name} with machine=local.")
+                                f"The user's own computer (where the app runs) is another machine: {name} with machine=user_pc.")
     if name == "hardware_info" and args.get("fields") is None and ctx.__dict__.get("sysinfo_overview"):
         # system_info already gave OS, RAM, drives and VRAM in this task (or in this same reply): only the details
         # it lacks come here - the donanım report carried the same ~1.5K tokens twice (2026-12-09).
@@ -401,7 +401,7 @@ async def _sysinfo(ctx, args, part: str, name: str, query: str = "") -> ToolResu
 
 
 MACHINE = {"machine": {"type": "string", "description": "Only when the chat works at another machine (WSL, SSH, codespace, tunnel): "
-                                                          "place (default) describes that machine, local the user's own computer"}}
+                                                          "left out, the tool describes that machine; user_pc describes the user's own computer instead"}}
 
 
 NOW_NOTE = "The default answer starts with now: today's date, time, weekday and time zone of this computer."

@@ -23,8 +23,9 @@ from .prompts import HISTORY_MESSAGES, LOCAL_HISTORY, OS_NAME, SHELLS, SUMMARY_T
 from .checks import error_playbook, LANG_NAMES, SCRIPTS, TR_CHARS, TR_WORDS, EN_WORDS, _CJK, _load_intents, INTENTS, intent_alt, _extend, _lang_rx, LANG_WORD_RX, _lang_counts, reply_language, CORE_TOOLS, GROUP_TOOLS, GROUPED, FENCE, CMD_START, FILE_NAME, ANNOUNCE, PROMISE, is_promise, is_announcement, ACTION_ECHO, CLAIMED_FILE, _shown_files, missing_deliverables, FOREIGN_SCRIPT, LATIN_LANGS, _LANG_FILES, ui_text, think_reply_reminder, language_rule  # noqa: F401
 from .learning import CTX_RATIO, LAST_REAL, _learn_ratio, _learn_speed, _shown_tokens, learn_text, text_ratio  # noqa: F401
 from .runstate import Run, _emit, _step  # noqa: F401
+from . import steering
 from .guards import _loop_cut  # noqa: F401
-from .continuity import _drop_partial_file, _file_loop_check, _persist_partial  # noqa: F401
+from .continuity import WRITERS, _drop_partial_file, _file_loop_check, _persist_partial, finished_calls  # noqa: F401
 
 
 TOOL_NAMES = TOOLS.keys()  # also recognized when a model writes a tool as its own tag
@@ -78,6 +79,7 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
     # provider's own output count at the end. Cheap: a counter per event, no tokenizer on the stream.
     gen = {"prose_chars": 0, "chars": 0, "t1": None, "out": None}
     local_work = work_tools and router.is_local(model)
+    local_cap = min(THINK_CAP, max(LOCAL_THINK_CAP, int((opts.get("max_tokens") or 0) * 2.4)))
     blank = {"n": 0, "since": 0.0}  # whitespace streamed since the last visible character
 
     def tps_now() -> float | None:
@@ -195,7 +197,7 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
             thinking.append(text)
             thinking_live = True
             out["think_len"] = out.get("think_len", 0) + len(text)
-            cap = LOCAL_THINK_CAP if local_work else THINK_CAP
+            cap = local_cap if local_work else THINK_CAP
             if ((local_work or opts.get("tools")) and out["think_len"] > cap and not tags and not calls
                     and run.overthought < (4 if local_work else 2)  # local: a long task has many turns to keep moving
                     and len("".join(visible).strip()) < 200):  # a line of text before the reasoning is no action either
@@ -316,6 +318,32 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
     try:
         async for evt in stream:
             t = evt["type"]
+            if run.steer:  # a message of the user waits: read now while the model only thinks (see steering.py)
+                wondering = (t == "thinking" or t == "idle" and not got_output
+                             or t == "text" and bool(splitter.open) and splitter.open[0] in THINK_OPENERS)
+                acting = not wondering or bool(tags or calls or run.partial_tag or run.partial_args
+                                               or "".join(visible).strip())
+                # Between two files of one reply: the finished ones run now and the message is read, instead of after
+                # the last file of the reply (EVREN, 2026-12-23: three files in one reply, 90 s of waiting).
+                opened = evt.get("name") if t == "tool_call_start" else None
+                if t == "text" and tags and splitter.open and len(splitter.buf) < 300:
+                    m = PREP_NAME.search(splitter.buf)
+                    opened = next((g for g in m.groups() if g), None) if m else None
+                between = opened in WRITERS and bool(tags or calls or run.partial_args)
+                if between:
+                    calls += finished_calls(run, calls)
+                    if not (tags or calls):
+                        between = False
+                if (between or steering.cut_due(run, acting)) and not re.search(r"</html>\s*$", splitter.buf[-40:], re.I):  # (whole: it closes now)
+                    calls += finished_calls(run, calls)
+                    if tags or calls:
+                        # calls of this turn are complete: they run, then the message is read; one still being written
+                        # is not run as if it were whole - its part is kept (see where the message is taken)
+                        run.truncated = {"name": "write_file", "by": "user"}
+                        if between:  # the next file has only its name so far: nothing of it to keep
+                            run.partial_args, run.partial_tag = {}, ""
+                        break
+                    raise ProviderError("steered", "the user sent a message; the task goes on with it")
             if local_name and memguard.pressure(local_name):
                 # RAM (or VRAM) is critically low: this request stops here, what was written is kept, and the task
                 # goes on in a smaller window (see the 'memory' branch in execute). The model stays loaded.
@@ -461,6 +489,7 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                         router.mark_streams_tool_args(model)
                     slot = run.partial_args.setdefault(evt.get("index", 0), {"name": evt.get("name"), "args": []})
                     slot["name"] = evt.get("name") or slot["name"]
+                    slot["id"], slot["extra"] = evt.get("id"), evt.get("extra")
                     slot["args"].append(evt["delta"])
                     slot["n"] = slot.get("n", 0) + len(evt["delta"])  # kept as it grows: summing every piece again on
                     # each delta made a 15K-token file write quadratic and slowed the stream (benchmark 2026-12-09)
@@ -598,14 +627,14 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
                     run.partial_tag = splitter.buf  # a tag call being written (text protocol): kept for a drop
                     _persist_partial(run)
                     _file_loop_check(run, loop_check)
-        if calls and not run.partial_args and not router.is_local(model):
+        if calls and not run.partial_args and not gen.get("streamed") and not router.is_local(model):
             # The provider sent a big tool call (a whole file) only when it was complete: every such call is minutes
             # of silence that a dropped connection throws away. Learned at once, not after the next 75 s stall.
             size = max(len(json.dumps(c.get("arguments") or {}, ensure_ascii=False)) for c in calls)
             if size > 1500:
                 run.whole_calls = True
-        if not (run.truncated and run.truncated.get("name")):
-            if run.partial_args or run.partial_tag:  # the call arrived complete: nothing to recover
+        if not (run.truncated and run.truncated.get("name")) or run.truncated.get("by") and not (run.partial_args or run.partial_tag):
+            if calls or run.partial_args or run.partial_tag:  # the call arrived complete: nothing to recover
                 _drop_partial_file(run.session["id"])
             run.partial_tag = ""
             run.partial_args = {}
@@ -631,7 +660,13 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
         # provider that ends every request after a fixed time is recognised (see router.request_cap).
         if e.code in ("stalled", "unavailable", "server", "timeout") and got_output and gen["chars"] > 8000:
             router.note_request_break(model, probe["last"] - t_req)
-        raise
+        if e.code not in TRANSIENT:
+            raise
+        calls += finished_calls(run, calls)
+        if not (tags or calls):
+            raise
+        # The calls written to their end run now; a file that was cut is continued from its saved part (next turn).
+        run.truncated = {"name": "write_file", "by": "connection"}
     finally:  # never leave a spinning step behind, also when the turn fails or is cancelled
         if probe["task"] is not None and not probe["task"].done():
             probe["task"].cancel()
@@ -676,6 +711,8 @@ async def _stream_turn(run: Run, model: str, messages: list[dict], visible: list
             past.append(_ws(run.last_thinking[-XTURN_KEEP:]))
             del past[:-XTURN_TURNS]
         run.think_secs = (think_span[1] - think_span[0]) if think_span[0] else 0.0
+    if tags and (run.truncated or {}).get("by") and gen.get("raw_at_call"):
+        raw = raw[:gen["raw_at_call"]]  # the cut call is told apart (_salvage): not left unclosed in the history
     return after_calls_cut(raw, gen.get("raw_at_call")), tags, calls
 
 
@@ -709,8 +746,9 @@ SILENT_TOOL_LIMIT = 75
 # 2026-12-22 on 243 cloud turns that acted: 240 stayed under 20,000 (the other three went over the same doubt about a
 # tool missing from the list); at 48,000 a small website cost EVREN's DeepSeek 537 s of thought and no file.
 THINK_CAP = 30000
-# The same for a local model: about 170 s on a CPU. A limit in seconds (40 s, one day in 2026-12) made tasks longer: the
-# request after the cut was read again and the thought started over (109-165 s with the cut, 61-80 s without it).
+# A local model may think until most of the room left in its window is used (local_cap: about 2.4 characters a token),
+# never less than this. At a fixed 6,000 characters a cut came after 92 s and cost 70 s of reading the prompt again plus
+# 30 s of the same thought (user's task, 2026-12-22): the limit made the task longer, not shorter.
 LOCAL_THINK_CAP = 6000
 VISIBLE_CAP = 64000  # characters of plain reply text in one turn with no tool call before it is cut (twice per task)
 VISIBLE_KEEP = 6000  # of which the start is kept and continued

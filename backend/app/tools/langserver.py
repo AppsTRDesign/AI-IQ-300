@@ -45,8 +45,19 @@ MAX_SERVERS = 3
 SHOWN = 8  # lines in a tool result
 
 _servers: dict[tuple[str, str], "_Server"] = {}
-_hard: set[str] = set()  # files that took too long: never asked again
+_hard: dict[str, tuple[float, int]] = {}  # files that took too long: {path: (left out until, how often)}
 _missing: set[str] = set()  # kinds said to be missing in the log already
+
+
+def _too_hard(path: Path) -> bool:
+    return _hard.get(str(path), (0.0, 0))[0] > time.monotonic()
+
+
+def _leave_out(path: Path) -> None:
+    """A file that held the checker up is left out for 10 minutes, then 40, then 160. For good was wrong: the first slow
+    start of a busy computer took a file out of every later check until the app was started again."""
+    often = _hard.get(str(path), (0.0, 0))[1]
+    _hard[str(path)] = (time.monotonic() + 600 * 4 ** min(often, 3), often + 1)
 
 
 def kind_of(path: Path) -> str | None:
@@ -205,7 +216,7 @@ class _Server:
         get to in time is not in the answer."""
         given = given or {}
         texts = {p: given[p] if p in given else src.decode("utf-8", errors="replace") for p in paths
-                 if str(p) not in _hard and (p in given or (src := syntax._read(p)) is not None)}
+                 if not _too_hard(p) and (p in given or (src := syntax._read(p)) is not None)}
         texts |= {p: s for p, s in given.items() if p not in texts}  # a file as it was: the others are read against it
         asked = [p for p in texts if p in paths]
         # JavaScript is only looked at when asked for, in the file itself or in the project's settings
@@ -225,7 +236,7 @@ class _Server:
                                          left if not self.checks else min(left, PER_FILE))
                 except asyncio.TimeoutError:
                     if time.monotonic() - began >= min(PER_FILE, left):
-                        _hard.add(str(p))
+                        _leave_out(p)
                         log.info("%s takes the %s language server too long; it is left out", p.name, self.kind)
                     await self.stop()  # it goes on with that file: a new one is ready sooner
                     break
@@ -302,6 +313,7 @@ class _Batch:
         self.ready = asyncio.get_running_loop().create_future()
         self.ready.set_result(None)
         self.checks, self.used, self.alive = 0, time.monotonic(), True
+        self.last: dict[Path, list[dict]] | None = None  # the answer just given for the files as they are now
 
     def sync(self, files: dict[str, tuple]) -> None:  # it reads the disk itself
         pass
@@ -330,33 +342,43 @@ class _Batch:
         self.checks += 1
         return out.decode("utf-8", errors="replace")
 
-    async def errors(self, paths: list[Path], until: float, given: dict[Path, str] | None = None) -> dict[Path, list[dict]]:
-        paths = [p for p in paths if str(p) not in _hard]
+    async def errors(self, paths: list[Path], until: float, given: dict[Path, str | None] | None = None) -> dict[Path, list[dict]]:
+        """given: files as they were ({path: text}, None for one that did not exist)."""
+        paths = [p for p in paths if not _too_hard(p)]
         if not paths:
             return {}
         root, where, tmp = self.root, {p: p for p in paths}, None
         if given:
+            import hashlib
             import shutil
             import tempfile
-            tmp = Path(tempfile.mkdtemp(prefix=f"aiiq-{self.kind}-"))
+            # always the same place, so the checker's own cache of the last such run helps (one at a time: self.lock)
+            tmp = Path(tempfile.gettempdir()).resolve() / f"aiiq-{self.kind}-{os.getpid()}-{hashlib.sha1(str(self.root).encode()).hexdigest()[:10]}"
+            await asyncio.to_thread(shutil.rmtree, tmp, True)
+            tmp.mkdir(parents=True)
             mine = await asyncio.to_thread(lambda: [Path(x) for x in (_project(self.root, FAMILY[self.kind]) or {})])
-            for p in dict.fromkeys(mine + list(given)):
-                dst = tmp / p.relative_to(self.root)
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                if p in given:
-                    dst.write_text(given[p], encoding="utf-8")
-                elif p.is_file():
-                    shutil.copyfile(p, dst)
-            root, where = tmp, {tmp / p.relative_to(self.root): p for p in paths}
+
+            def copy() -> None:  # up to 2000 files: not on the event loop
+                for p in dict.fromkeys(mine + list(given)):
+                    dst = tmp / p.relative_to(self.root)
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    if p in given:
+                        if given[p] is not None:
+                            dst.write_text(given[p], encoding="utf-8")
+                    elif p.is_file():
+                        shutil.copyfile(p, dst)
+            await asyncio.to_thread(copy)
+            root, where = tmp, {tmp / p.relative_to(self.root): p for p in paths if given.get(p, "") is not None}
         try:
             found = await self._run(root, list(where), until)
         finally:
             if tmp is not None:
                 import shutil
-                shutil.rmtree(tmp, ignore_errors=True)
+                await asyncio.to_thread(shutil.rmtree, tmp, True)
         if found is None:
+            log.info("the %s check ran out of time", self.kind)
             if len(paths) == 1:
-                _hard.add(str(paths[0]))
+                _leave_out(paths[0])
             return {}
         out: dict[Path, list[dict]] = {p: [] for p in paths}
         for p, rows in found.items():
@@ -395,7 +417,10 @@ class _Stan(_Batch):
                                 "--error-format=json", *map(str, paths)], root, until)
         if out is None:
             return None
-        data = json.loads(out[out.find("{"):] or "{}") if "{" in out else {}
+        if (at := out.find('{"totals"')) < 0:  # a PHP or configuration error, no result
+            log.info("PHPStan gave no result: %s", out.strip()[-300:])
+            return {}
+        data, _ = json.JSONDecoder().raw_decode(out[at:])
         by_name = {str(p).lower(): p for p in paths}
         found: dict[Path, list[dict]] = {}
         for name, rows in (data.get("files") or {}).items():
@@ -466,6 +491,36 @@ class _Kotlinc(_Batch):
         super().__init__(root)
         self.java = str(home / "bin" / ("java.exe" if sys.platform == "win32" else "java"))
         self.kotlin = kotlin
+        self.making: asyncio.Task | None = None
+
+    def _archive(self) -> Path:
+        """The compiler's classes as Java keeps them ready to use (class data sharing): 2.9 s -> 1.0 s a run. One file per
+        Java and compiler version; Java itself ignores one that does not fit."""
+        import hashlib
+        from ..config import DATA_DIR
+        parts = []
+        for p in (Path(self.java), self.kotlin / "lib" / "kotlin-compiler.jar"):
+            st = p.stat()
+            parts.append(f"{p}|{st.st_size}|{st.st_mtime_ns}")
+        return DATA_DIR / "cache" / f"kotlinc-{hashlib.sha1('|'.join(parts).encode()).hexdigest()[:12]}.jsa"
+
+    async def _make_archive(self, ready: Path, argv: list[str], start: list[str]) -> None:
+        """Once, in the background, on a small file of its own."""
+        import tempfile
+        try:
+            ready.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix="aiiq-kotlinc-") as d:
+                src, new = Path(d) / "A.kt", ready.with_suffix(f".{os.getpid()}.tmp")
+                src.write_text("class A(val x: List<Int>) {\n    fun f(): Int = x.map { it + 1 }.sum()\n}\nfun g() = A(listOf(1)).h()\n",
+                               encoding="utf-8")
+                await self._proc([*argv, f"-XX:ArchiveClassesAtExit={new}", *start, "-d", str(Path(d) / "out"), str(src)],
+                                 Path(d), time.monotonic() + 60)
+            if new.is_file():
+                for old in ready.parent.glob("kotlinc-*.jsa"):
+                    old.unlink(missing_ok=True)
+                os.replace(new, ready)
+        except OSError as e:  # the check works without it
+            log.info("no shared archive for kotlinc: %s", e)
 
     async def _run(self, root: Path, paths: list[Path], until: float) -> dict[Path, list[dict]] | None:
         import tempfile
@@ -473,15 +528,20 @@ class _Kotlinc(_Batch):
         if len(every) > 80:  # 310 files took 20 s a run: a big project gets only the files asked for (the changed one and
             every = list(dict.fromkeys(paths))  # its users), the same set before and after, so the comparison holds
         lib = self.kotlin / "lib"
+        jars = [lib / "kotlin-compiler.jar", *(p for n in ("kotlin-stdlib*.jar", "kotlin-script-runtime.jar", "kotlin-reflect.jar",
+                "kotlinx-coroutines-core-jvm.jar", "trove4j.jar", "annotations-*.jar", "kotlin-daemon-client.jar") for p in sorted(lib.glob(n)))]
+        argv = [self.java, "-Xmx1g", "-Xss4m", "-XX:TieredStopAtLevel=1", f"-Dkotlin.home={self.kotlin}"]
+        start = ["-cp", os.pathsep.join(map(str, jars)), "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-nowarn", "-no-reflect"]
+        ready = self._archive()
         with tempfile.TemporaryDirectory(prefix="aiiq-kotlinc-") as out_dir:
             args = Path(out_dir) / "files.txt"  # hundreds of paths do not fit a Windows command line (32K)
             args.write_text("\n".join('"' + str(p).replace("\\", "/") + '"' for p in every or paths), encoding="utf-8")
-            out = await self._proc([self.java, "-Xmx1g", "-Xss4m", "-XX:TieredStopAtLevel=1", f"-Dkotlin.home={self.kotlin}",
-                                    "-cp", str(lib / "kotlin-preloader.jar"), "org.jetbrains.kotlin.preloading.Preloader",
-                                    "-cp", str(lib / "kotlin-compiler.jar"), "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
-                                    "-nowarn", "-no-reflect", "-d", str(Path(out_dir) / "out"), f"@{args}"], root, until)
+            shared = [f"-XX:SharedArchiveFile={ready}", "-Xshare:auto", "-Xlog:disable", "-Xlog:all=off"] if ready.is_file() else []
+            out = await self._proc([*argv, *shared, *start, "-d", str(Path(out_dir) / "out"), f"@{args}"], root, until)
         if out is None:
             return None
+        if not shared and self.making is None:
+            self.making = asyncio.create_task(self._make_archive(ready, argv, start))
         want = {os.path.normcase(str(p)): p for p in paths}
         found: dict[Path, list[dict]] = {}
         # a message runs to the next "file.kt:line:col:" header (candidates and their mismatches follow on more lines)
@@ -920,10 +980,11 @@ def _guarded(text: str, line: int) -> bool:
         return True
 
 
-def _certain(kind: str, found: dict[Path, list[dict]], proj: _Project) -> dict[Path, list[dict]]:
+def _certain(kind: str, found: dict[Path, list[dict]], proj: _Project, was: dict[Path, str | None] | None = None) -> dict[Path, list[dict]]:
+    """was: the text of files that were checked as they had been, not as they are on disk."""
     out = {}
     for p, errs in found.items():
-        text = (syntax._read(p) or b"").decode("utf-8", errors="replace") if errs else ""
+        text = ((was or {}).get(p) or (syntax._read(p) or b"").decode("utf-8", errors="replace")) if errs else ""
         rows = [{"line": e["line"], "say": v[0], "later": v[1]} for e in errs if (v := _judge(kind, p, text, e, proj))]
         if any(UNRESOLVED.match(e["code"] if kind == "java" else e["message"]) for e in errs):
             rows = [r for r in rows if not r["say"].startswith(TYPED)]
@@ -955,7 +1016,7 @@ class watch:
         try:
             await self._before()
         except Exception as e:  # noqa: BLE001 - a check never stops a write
-            log.debug("not checked: %s: %s", type(e).__name__, e)
+            log.info("not checked: %s: %s", type(e).__name__, e)
             self._release()
         except BaseException:  # the task was stopped: the server is free for the next one
             self._release()
@@ -969,7 +1030,7 @@ class watch:
             if et is None:
                 await self._after()
         except Exception as e:  # noqa: BLE001
-            log.debug("not checked: %s: %s", type(e).__name__, e)
+            log.info("not checked: %s: %s", type(e).__name__, e)
         finally:
             self._release()
         return False
@@ -1010,11 +1071,35 @@ class watch:
         # what these files say before the change, once per task: errors they had already are not this task's
         base = self.ctx.uses_base
         ask = [p for p in [*near, *([self.target] if self.old is not None else [])] if self._rel(p) not in base]
+        if self.kind in BATCH:  # one run is seconds here: how the files were is looked at only if there are errors after
+            if self.old is None:
+                base.setdefault(self._rel(self.target), Counter())
+            return
         found = await asyncio.to_thread(_certain, self.kind, await server.errors(ask, until), _Project(self.root, files))
         for p, rows in found.items():
             base[self._rel(p)] = Counter(r["say"] for r in rows)
         if self.old is None:
             base.setdefault(self._rel(self.target), Counter())  # a file this task makes: all its errors are the task's
+
+    async def _base_after(self, look: list[Path], files: dict) -> None:
+        """For a checker that runs per check: the files as they are now; only when something is wrong in one whose state
+        before the task is not known yet, a second run on how they were. An edit that breaks nothing (most of them)
+        cost two runs, 5-7 s for PHP and Kotlin (2026-12-23)."""
+        base, server = self.ctx.uses_base, self.server
+        server.last = found = await server.errors(look, time.monotonic() + WARM)
+        rows = await asyncio.to_thread(_certain, self.kind, found, _Project(self.root, files, self.ctx.uses_gone))
+        unknown = [p for p in found if self._rel(p) not in base]
+        if any(rows.get(p) for p in unknown):
+            was = {self.target: None if self.old is None else self.old.decode("utf-8", errors="replace")}
+            before = await asyncio.to_thread(_certain, self.kind, await server.errors(look, time.monotonic() + FIRST, was),
+                                             _Project(self.root, files), was)
+            for p in unknown:
+                if p in before:
+                    base[self._rel(p)] = Counter(r["say"] for r in before[p])
+                else:  # not known how it was: nothing is said about it
+                    base[self._rel(p)] = Counter(r["say"] for r in rows.get(p, []))
+        else:
+            base.update({self._rel(p): Counter() for p in unknown})
 
     async def _after(self) -> None:
         if self.target.is_file() and await asyncio.to_thread(syntax.check_syntax, self.target, 3.0):
@@ -1027,6 +1112,8 @@ class watch:
         new = None if self.new is None else self.new.encode("utf-8", errors="replace")
         gone = await asyncio.to_thread(_gone, self.target, self.old, new) if self.old is not None else set()
         self.ctx.uses_gone |= gone
+        if self.kind in BATCH:
+            await self._base_after(look, files)
         rows = await _broken(self.server, look, files, self.ctx, time.monotonic() + WARM)
         before = {(rel, r["say"]) for rel, rs in open_now.items() for r in rs}
         for rel in rows:
@@ -1060,7 +1147,8 @@ class watch:
 
 async def _broken(server: _Server, look: list[Path], files: dict, ctx, until: float) -> dict[str, list[dict]]:
     """{relative path: what the task broke there, [] when nothing} of the files the server got to."""
-    found = await server.errors(look, until)
+    found = getattr(server, "last", None) or await server.errors(look, until)
+    server.last = None
     certain = await asyncio.to_thread(_certain, server.kind, found, _Project(server.root, files, ctx.uses_gone))
     out = {}
     for p, rows in certain.items():
@@ -1105,7 +1193,7 @@ async def still_broken(ctx) -> str:
                 rows = await _broken(server, look, files, ctx, time.monotonic() + FIRST)
                 server.used = time.monotonic()
         except Exception as e:  # noqa: BLE001 - not checked: nothing is claimed
-            log.debug("not checked: %s: %s", type(e).__name__, e)
+            log.info("not checked: %s: %s", type(e).__name__, e)
             for p in look:
                 ctx.broken_uses.pop(p.relative_to(root).as_posix(), None)
             continue
@@ -1187,5 +1275,5 @@ async def check_changed(root: Path, olds: dict[str, str | None]) -> str:
                 server.used = time.monotonic()
             out += [(p.relative_to(root).as_posix(), r) for p, rs in rows.items() for r in _new(base.get(p, Counter()), rs)]
         except Exception as e:  # noqa: BLE001 - not checked: nothing is claimed
-            log.debug("program changes not checked: %s: %s", type(e).__name__, e)
+            log.info("program changes not checked: %s: %s", type(e).__name__, e)
     return _lines(out)

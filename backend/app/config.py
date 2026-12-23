@@ -86,6 +86,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # a small window - the user's choice, for tests on a machine just short of memory).
     "local_guard": {"enabled": True, "spare_core": False, "emergency_unload": False, "low": 12, "reserve_gb": 0,
                     "load_check": "block"},
+    # lazy: MCP programs and the local search server's Docker / WSL start with their first use, not with the app
+    "performance": {"lazy": True},
     # One pool of local model files for Ollama, LM Studio, llama.cpp and Colibri (llm/localpool.py); folders: more places
     # with .gguf files the user names.
     "model_pool": {"enabled": True, "folders": []},

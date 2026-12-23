@@ -22,10 +22,10 @@ https://github.com/user-attachments/assets/da7a9fef-7175-43c6-bd39-2f601a33119f
 <p align="center">▶ <a href="https://www.youtube.com/watch?v=yKLe3h8cD8Y">YouTube'da <b>tam video</b></a> · <a href="https://www.youtube.com/watch?v=_nV8ldMJAvk">🇬🇧 English video</a></p>
 
 <p align="center">
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-Setup-1.6.0.exe"><img src="https://img.shields.io/badge/Windows-.exe%20indir-0078D4?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==&logoColor=white" alt="Windows için indir"></a>
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/ai-iq-300_1.6.0_all.deb"><img src="https://img.shields.io/badge/Linux-.deb%20indir-E95420?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Debian ve Ubuntu için indir"></a>
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-1.6.0-linux.run"><img src="https://img.shields.io/badge/Linux-.run%20indir-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Her Linux için indir"></a>
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI_IQ_300_v1.6.0.zip"><img src="https://img.shields.io/badge/macOS-.zip%20indir-111111?style=for-the-badge&logo=apple&logoColor=white" alt="macOS için indir"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-Setup-1.7.0.exe"><img src="https://img.shields.io/badge/Windows-.exe%20indir-0078D4?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==&logoColor=white" alt="Windows için indir"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/ai-iq-300_1.7.0_all.deb"><img src="https://img.shields.io/badge/Linux-.deb%20indir-E95420?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Debian ve Ubuntu için indir"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-1.7.0-linux.run"><img src="https://img.shields.io/badge/Linux-.run%20indir-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Her Linux için indir"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI_IQ_300_v1.7.0.zip"><img src="https://img.shields.io/badge/macOS-.zip%20indir-111111?style=for-the-badge&logo=apple&logoColor=white" alt="macOS için indir"></a>
 </p>
 
 ---
@@ -34,24 +34,22 @@ https://github.com/user-attachments/assets/da7a9fef-7175-43c6-bd39-2f601a33119f
 
 AI IQ 300 kendi bilgisayarınızda, sade bir sohbet arayüzünün arkasında çalışır. Bir hedef verirsiniz: planlar, dosyaları yazar ve düzenler, komutları çalıştırır, sonucu gerçek bir tarayıcıda test eder ve size raporlar. Araçları, model havuzu ve zaten ödediğiniz kodlama ajanları (Codex, Claude Code, Antigravity) bilgisayardaki diğer bütün yapay zekâ programlarına tek bir MCP adresiyle açıktır. Böylece Codex ya da Claude bir işin parçalarını bir model ekibine dağıtabilir ve yapılan işi denetletebilir.
 
-### 🆕 v1.6.0'da yeni
+### 🆕 v1.7.0'da yeni
 
-**Kalıcı bir bellek, istediğiniz makinede çalışan komutlar ve daha hızlı modeller.** Her sohbet ve her proje, kararların nedenleriyle birlikte kendi belleğini tutuyor. Komutlar bu bilgisayarda, WSL'de, SSH ile, bir GitHub Codespace'te ya da uzak bir Windows makinede çalışıyor. Her modelle kendi şablonunun anlattığı biçimde konuşuluyor, değişmeyen bağlam ikinci kez gönderilmiyor, yerel modeller daha çabuk yanıt veriyor.
+**Görev sürerken konuşun, daha iyi otomasyonlar kurun, çok daha az RAM ile açın.** Görev sırasında gönderilen mesaj kuyrukta bekliyor ve iki dosya arasında okunuyor, yanıt kesilince biten dosyalar korunuyor, yerel MCP sunucuları yalnızca gerekince başlıyor.
 
 | | |
 |---|---|
-| 🧠 | **Bellek yeniden kuruldu:** her sohbete ve her projeye ayrı, listeli `.md` notlar; kararlar nedenleriyle duruyor, Claude Code, Codex, Gemini CLI, Cursor ve diğerlerinin notları içe aktarılabiliyor |
-| 🖥️ | **Komutların çalışacağı yeri seçin:** bu bilgisayar, WSL, SSH, GitHub Codespaces, Dev Tunnel ya da uzak Windows; dosyalar eşit tutuluyor, sunucular `localhost` adresinde açılıyor |
-| 🎯 | **Kararı kelime listesi değil model veriyor:** araç açan ya da kural ekleyen yaklaşık 60 kelime kalıbı kaldırıldı |
-| 🧬 | **Her model kendi biçiminde:** araç çağrısı, düşünme düzeyleri ve örnekleme modelin kendi sohbet şablonundan okunuyor; yeni modeller güncelleme beklemeden çalışıyor |
-| ⚡ | **Daha hızlı yerel modeller:** sistem istemi yarıdan kısa ve siz yazarken okunuyor; aynı beş mesajlık sohbet GLM 4.7 Flash ile 692 yerine 399 saniye sürdü |
-| 💸 | **Daha az jeton:** değişmeyen bağlam yeniden gönderilmiyor, uzun test çıktısı model için kısaltılıyor; yerel bir sohbetin dördüncü mesajı 4.213'ten 2.531 jetona indi |
-| 🔌 | **Ollama, LM Studio, llama.cpp ve Colibri:** uygulamadan başlatılıyor, durduruluyor, yeniden başlatılıyor; kopyasız ortak model havuzu, model değişince boşalan RAM |
-| 📱 | **İki fabrika:** Uygulama Fabrikası artık yalnızca Android / iPhone uygulaması yapıyor, emülatörde deniyor ve kurulabilir APK veriyor; Web Fabrikası siteleri ve web uygulamalarını yapıyor |
-| 🔄 | **Güncellemeler tek yerde:** Ayarlar > Modüller kurulu 17 parçayı (Codex, Claude Code, Antigravity, JDK, Flutter, LM Studio…) denetliyor, elle ya da kendiliğinden güncelliyor; kodlama ajanlarının yeni modelleri kendiliğinden geliyor |
-| 🎛️ | **Ayarlar ve Sesler yeniden tasarlandı:** daha kısa sayfalar, bütün sesler tek sayfada; bir pencerede değişen anahtar hepsinde anında görünüyor |
-| 🔔 | **Bildirim yalnızca açık olandan:** bütün kanallar kapalıysa hiçbir şey gönderilmiyor |
-| 🌍 | **Çeviriler gözden geçirildi:** altı dilde yaklaşık 11.800 metin düzeltildi |
+| 💬 | **Görev sürerken mesaj:** yazı kutusunun üstünde bekliyor (düzenle, sil, "Hemen oku") ve adımlarda modelin onu gerçekten okuduğu yerde görünüyor |
+| 💾 | **Biten dosyalar korunuyor:** yanıt kesilince sonuna kadar yazılmış her dosya kaydediliyor, yalnızca yarım kalan sürdürülüyor |
+| 🪶 | **Açılışta çok daha az RAM:** yerel MCP sunucuları ilk kullanımda başlıyor, boş kalınca kapanıyor; altısı açılışta 34 programla 1.085 MB tutuyordu, artık hiçbiri çalışmıyor |
+| 🔁 | **Otomasyonlar yeniden tasarlandı:** tek "Yeni" penceresi, üç sekme ve önce sonucu gösteren geçmiş |
+| 🧩 | **Yeni otomasyon adımları:** birkaç soruyla araştırma, Google Drive, e-posta ve Sheets, bildirime dosya ekleme, birkaç kurallı koşul, "bir kez" ve "her ay" zamanlaması |
+| ▶️ | **Dene ve sürdür:** tek bir adımı deneyin ya da yarıda kalan çalıştırmayı kaldığı yerden sürdürün |
+| 📂 | **Gezginde göster:** her dosya menüsü klasörü Gezgin'de, Finder'da ya da Linux dosya yöneticisinde açıyor |
+| ⚡ | **Daha hızlı kod denetimi:** değişiklik başına Java 1,27'den 0,66 saniyeye, PHP 6,9'dan 2,3–3,1 saniyeye, Kotlin 7,1'den yaklaşık 1,0 saniyeye indi |
+| 🧭 | **Daha düzenli adımlar:** başlıklarda kod yok, boş açılan adım yok, uzun liste her adımda baştan çizilmiyor |
+| 📏 | **Doğru bağlam göstergesi ve defter:** halka yeni bağlam boyutuna hemen uyuyor, süren görev "çalışıyor" görünüyor |
 
 Her sürüm: [CHANGELOG.tr.md](CHANGELOG.tr.md)
 

@@ -31,6 +31,11 @@ LIVE_LIMIT = 4000  # characters sent with the live event
 _RUNNING: dict[str, dict] = {}  # rid -> {"task", "cancel", "workflow_id", "run"}
 
 
+# what a step tells beside its text; the run page shows these as cards, badges and buttons
+KEPT = ("results", "link", "links", "sent", "sent_to", "draft", "rows", "model", "tried", "rules", "branch", "started", "ended", "tolerated",
+        "reused")
+
+
 class Stopped(Exception):
     pass
 
@@ -40,18 +45,38 @@ def running_for(wid: str) -> str | None:
 
 
 def running() -> list[dict]:
-    return [{"id": rid, "workflow_id": r["workflow_id"], "nodes": {k: v.get("status") for k, v in r["run"]["nodes"].items()}}
+    return [{"id": rid, "workflow_id": r["workflow_id"], "started": r["run"]["started"], "status": "running",
+             "test": r["run"].get("test") or "", "nodes": {k: v.get("status") for k, v in r["run"]["nodes"].items()}}
             for rid, r in _RUNNING.items()]
+
+
+def waiting_runs() -> list[tuple[str, str]]:
+    """(the run id approvals know, the workflow's id) of every live run."""
+    return [(_ctx_run_id(rid), r["workflow_id"]) for rid, r in _RUNNING.items()]
+
+
+def _month(now: dt.datetime) -> str:
+    """"Aralık 2026": the month the way a search in the app's language writes it."""
+    names = _say("months", "January February March April May June July August September October November December").split()
+    return f"{names[now.month - 1]} {now.year}" if len(names) == 12 else now.strftime("%Y-%m")
 
 
 def _trigger_info(kind: str) -> dict:
     now = dt.datetime.now()
     return {"kind": kind, "datetime": now.strftime("%Y-%m-%d %H:%M"), "date": now.strftime("%Y-%m-%d"),
-            "time": now.strftime("%H:%M"), "weekday": now.strftime("%A"), "ts": time.time()}
+            "time": now.strftime("%H:%M"), "weekday": now.strftime("%A"),
+            "month": _month(now), "ts": time.time()}
 
 
-def start(wf: dict, trigger: dict | None = None) -> str:
-    """Start a run in the background and return its id. Raises ValueError when the graph cannot run."""
+def _say(key: str, fallback: str, **values) -> str:
+    return N.Say(ui_lang() or "en")(key, fallback, **values)
+
+
+def start(wf: dict, trigger: dict | None = None, reuse: dict | None = None, only: str = "") -> str:
+    """Start a run in the background and return its id. Raises ValueError when the graph cannot run.
+
+    reuse: an earlier run whose finished steps are taken over instead of run again (going on after a failed step).
+    only: with reuse, this one step alone runs with their results (trying a step); nothing of it goes to the history."""
     errs = N.check(wf, lang=N.ui_lang())
     if errs:
         raise ValueError(" ".join(errs[:4]))
@@ -60,18 +85,53 @@ def start(wf: dict, trigger: dict | None = None) -> str:
         # started by hand: a test message (the trigger's own sample), replies are shown instead of sent
         trigger = {"kind": "message", "channel": "test", "from": "test", "name": "Test", "chat": "test",
                    "text": str(tp.get("sample") or "").strip() or "Merhaba / Hello"}
+    if reuse:
+        trigger = {**(reuse.get("trigger") or {}), "ts": time.time()}  # the same date and message: files keep their names
     rid = store.new_id("r")
     cancel = asyncio.Event()
     run = {"id": rid, "workflow_id": wf["id"], "name": wf["name"], "status": "running", "started": time.time(),
            "ended": None, "trigger": {**_trigger_info((trigger or {}).get("kind") or "manual"), **(trigger or {})},
-           "nodes": {n["id"]: {"status": "waiting"} for n in wf["nodes"]}, "error": ""}
+           "nodes": {n["id"]: {"status": "waiting", **_what(n)} for n in wf["nodes"]}, "error": ""}
+    if reuse:
+        run["from_run"] = reuse.get("id")
+        for n in wf["nodes"]:
+            old = (reuse.get("nodes") or {}).get(n["id"]) or {}
+            if n["id"] != only and old.get("status") == "done":
+                run["nodes"][n["id"]] = {**old, **_what(n), "reused": True}
+    if only:
+        run["test"] = only
+        node = next(n for n in wf["nodes"] if n["id"] == only)
+        names = {n["id"]: n.get("label") or n["id"] for n in wf["nodes"]}
+        need = sorted({names[src] for src, _ in N.refs_in(node.get("params") or {})
+                       if src in names and src not in ("trigger", only) and run["nodes"][src].get("status") != "done"})
+        if need:
+            raise ValueError(_say("test_needs", "This step uses the result of: {steps}. Run the workflow once first.", steps=", ".join(need)))
     entry = {"cancel": cancel, "workflow_id": wf["id"], "run": run}
     _RUNNING[rid] = entry
     from .. import keepawake
     keepawake.set_reason(f"run:{rid}", True)  # a long video run is not cut by sleep mode (setting automation.keep_awake)
+    if not only:
+        store.save_run(run)  # in the history from the first second: a run the app's end cuts is not lost
     entry["task"] = asyncio.create_task(_run(wf, run, cancel))
     bus.publish("workflow", "run", _summary(run))
     return rid
+
+
+def _what(n: dict) -> dict:
+    """What a step was when it ran: the history still names it after the step is renamed or removed."""
+    return {"label": n.get("label") or "", "type": n["type"], **({"tool": (n.get("params") or {}).get("tool") or ""} if n["type"] == "tool" else {})}
+
+
+def not_started(wf: dict, trigger: dict, error: str, status: str = "error") -> None:
+    """A timed or message run that could not start (or was missed): written to the history and told like a failed one."""
+    now = time.time()
+    run = {"id": store.new_id("r"), "workflow_id": wf["id"], "name": wf["name"], "status": status, "started": now, "ended": now,
+           "trigger": {**_trigger_info(trigger.get("kind") or "schedule"), **trigger}, "nodes": {}, "error": error}
+    store.save_run(run)
+    store.patch_state(wf["id"], last_run={"id": run["id"], "status": status, "ended": now})
+    bus.publish("workflow", "run", _summary(run))
+    from .. import notifier
+    notifier.run_finished(wf, run)
 
 
 def stop(rid: str) -> bool:
@@ -90,12 +150,18 @@ async def run_now(wf: dict, trigger: dict | None = None) -> dict:
     return store.get_run(wf["id"], rid) or {}
 
 
+def workflow_of(ctx_run_id: str) -> str:
+    """The workflow whose run asks for an approval (approval cards carry only the run's id)."""
+    entry = _RUNNING.get(ctx_run_id.removeprefix("wf-"))
+    return entry["workflow_id"] if entry else ""
+
+
 def _ctx_run_id(rid: str) -> str:
     return f"wf-{rid}"
 
 
 def _summary(run: dict) -> dict:
-    return {k: run.get(k) for k in ("id", "workflow_id", "name", "status", "started", "ended", "error")} | \
+    return {k: run.get(k) for k in ("id", "workflow_id", "name", "status", "started", "ended", "error", "test", "warned")} | \
         {"nodes": {k: v.get("status") for k, v in run["nodes"].items()}}
 
 
@@ -104,7 +170,10 @@ def _publish_node(run: dict, nid: str) -> None:
     bus.publish("workflow", "node", {"run_id": run["id"], "workflow_id": run["workflow_id"], "node_id": nid,
                                      "status": st.get("status"), "output": str(st.get("output") or "")[:LIVE_LIMIT],
                                      "files": st.get("files") or [], "error": st.get("error") or "",
-                                     "attempts": st.get("attempts", 0)})
+                                     "attempts": st.get("attempts", 0),
+                                     **{k: st[k] for k in KEPT if st.get(k)}})
+    if not run.get("test") and st.get("status") != "running":
+        store.save_run(run)
 
 
 async def _run(wf: dict, run: dict, cancel: asyncio.Event) -> None:
@@ -119,7 +188,9 @@ async def _run(wf: dict, run: dict, cancel: asyncio.Event) -> None:
             if cancel.is_set():
                 raise Stopped
             node, st = by_id[nid], run["nodes"][nid]
-            if node["type"] != "trigger" and not any(_live(e, run) for e in incoming[nid]):
+            if st.get("reused") or (run.get("test") and nid != run["test"]):
+                continue
+            if node["type"] != "trigger" and not run.get("test") and not any(_live(e, run) for e in incoming[nid]):
                 st["status"] = "skipped"
                 _publish_node(run, nid)
                 continue
@@ -133,7 +204,9 @@ async def _run(wf: dict, run: dict, cancel: asyncio.Event) -> None:
             for attempt in range(node.get("retry", 0) + 1):
                 st["attempts"] = attempt + 1
                 try:
-                    out = await asyncio.wait_for(_exec(wf, node, ctx, root, run, cancel), node.get("timeout", 600))
+                    # a waiting step has its own time: with the limit of 600 s a wait of an hour always failed
+                    limit = None if node["type"] == "delay" else node.get("timeout", 600)
+                    out = await asyncio.wait_for(_exec(wf, node, ctx, root, run, cancel), limit)
                     st.update(out)
                     st["status"] = "done"
                     last_err = ""
@@ -141,29 +214,35 @@ async def _run(wf: dict, run: dict, cancel: asyncio.Event) -> None:
                 except Stopped:
                     raise
                 except asyncio.TimeoutError:
-                    last_err = f"Timed out after {node.get('timeout', 600)} s."
+                    last_err = _say("timeout", "Timed out after {s} s.", s=node.get("timeout", 600))
                 except Exception as e:  # noqa: BLE001  a node's failure is its result
                     last_err = str(e)[:2000] or type(e).__name__
                 if cancel.is_set():
                     raise Stopped
                 if attempt < node.get("retry", 0):
-                    st["error"] = f"{last_err} (retrying)"
+                    st["error"] = last_err + " " + _say("retrying", "(retrying)")
                     _publish_node(run, nid)
                     await asyncio.sleep(min(30, 3 * (attempt + 1)))
             if last_err:
                 st.update(status="error", error=last_err)
+                if node.get("on_error") == "continue":
+                    st["tolerated"], run["warned"] = True, True
+            else:
+                st.pop("error", None)  # the note of a try that failed before the one that worked
             st["ended"] = time.time()
             if isinstance(st.get("output"), str) and len(st["output"]) > OUT_LIMIT:
                 st["output"] = st["output"][:OUT_LIMIT] + f"\n...[{len(st['output']) - OUT_LIMIT} more characters]"
             _publish_node(run, nid)
-        failed = [k for k, v in run["nodes"].items() if v.get("status") == "error"]
+        failed = [k for k, v in run["nodes"].items() if v.get("status") == "error" and not v.get("tolerated")]
         run["status"] = "error" if failed else "ok"
         if failed:
-            run["error"] = f"{len(failed)} step(s) failed: " + ", ".join(by_id[k].get("label") or k for k in failed)
+            run["error"] = _say("steps_failed", "{n} step(s) failed: {steps}", n=len(failed),
+                                steps=", ".join(by_id[k].get("label") or k for k in failed))
         work = [k for k, n in by_id.items() if n["type"] != "trigger" and not n.get("disabled")]
-        if not failed and work and not any(run["nodes"][k].get("status") == "done" for k in work):
+        if not failed and not run.get("test") and work and not any(run["nodes"][k].get("status") == "done" for k in work):
             # every step was skipped: nothing was done, so the run is no success (big test 2026-12-08, B10)
-            run["status"], run["error"] = "error", "No step ran: every step was skipped (check the edges and conditions)."
+            run["status"], run["error"] = "error", _say(
+                "none_ran", "No step ran: every step was skipped (check the edges and conditions).")
     except (Stopped, asyncio.CancelledError):
         run["status"] = "stopped"
         for v in run["nodes"].values():
@@ -182,22 +261,25 @@ async def _run(wf: dict, run: dict, cancel: asyncio.Event) -> None:
                 run["status"], run["error"] = "error", "; ".join(v.problems()[:3])
         except Exception:  # noqa: BLE001 - the check must never lose the run record
             log.exception("workflow run verification")
-        store.save_run(run)
-        store.patch_state(wf["id"], last_run={"id": run["id"], "status": run["status"], "ended": run["ended"]})
+        if not run.get("test"):
+            store.save_run(run)
+            store.patch_state(wf["id"], last_run={"id": run["id"], "status": run["status"], "ended": run["ended"],
+                                                  **({"warned": True} if run.get("warned") else {})})
         _RUNNING.pop(run["id"], None)
         from .. import keepawake
         keepawake.set_reason(f"run:{run['id']}", False)
         bus.publish("workflow", "run", _summary(run))
         try:  # outside channels (desktop, push, Discord, Telegram, SMS) for a finished or failed run
             from .. import notifier
-            notifier.run_finished(wf, run)
+            if not run.get("test"):
+                notifier.run_finished(wf, run)
         except Exception:  # noqa: BLE001 - a notification never breaks the run record
             log.exception("workflow run notification")
 
 
 def _live(edge: dict, run: dict) -> bool:
     src = run["nodes"].get(edge["from"]) or {}
-    if src.get("status") != "done":
+    if src.get("status") != "done" and not src.get("tolerated"):
         return False
     if edge.get("cond") in ("true", "false"):
         return str(src.get("branch")) == edge["cond"]
@@ -213,32 +295,52 @@ async def _exec(wf: dict, node: dict, ctx: dict, root: Path, run: dict, cancel: 
         from . import inbox
         return {"output": await inbox.reply(run, str(p.get("text") or "")[:4000])}
     if t == "delay":
-        secs = max(0.0, min(86400.0, float(p.get("seconds") or 0)))
+        if re.fullmatch(r"\d{1,2}:\d\d", str(p.get("until") or "")):
+            from .schedule import next_due
+            secs = (next_due({"kind": "daily", "time": p["until"]}, time.time()) or time.time()) - time.time()
+        else:
+            secs = max(0.0, min(86400.0, float(p.get("seconds") or 0)))
         try:
             await asyncio.wait_for(cancel.wait(), secs)
             raise Stopped
         except asyncio.TimeoutError:
             pass
-        return {"output": f"waited {secs:g} s"}
+        return {"output": _say("waited", "Waited {s} s", s=round(secs))}
     if t == "condition":
-        ok = N.compare(p.get("left", ""), p.get("op") or "not_empty", p.get("right", ""))
-        return {"output": "true" if ok else "false", "branch": "true" if ok else "false"}
+        from . import steps
+        return await steps.condition(p, lambda q, text: _yes_no(p, q, text, cancel))
     if t == "notify":
         title = str(p.get("title") or wf["name"])[:200]
         text = str(p.get("text") or "")[:2000]
-        bus.publish("workflow", "notify", {"workflow_id": wf["id"], "run_id": run["id"], "title": title, "text": text})
-        out = f"{title}\n{text}".strip()
+        made = [f for v in run["nodes"].values() for f in v.get("files") or []]
+        bus.publish("workflow", "notify", {"workflow_id": wf["id"], "run_id": run["id"], "title": title, "text": text,
+                                           "files": made[:20]})
+        out = {"output": f"{title}\n{text}".strip()}
         from .. import notifier
         chans = p.get("channels") if isinstance(p.get("channels"), list) and p.get("channels") else None
+        sent = {c: "off" for c in chans or notifier.on_channels() or ["desktop"]}
         if notifier.wants("workflow_notify"):  # to the step's own channels, else to all that are on: desktop, push, Discord, Telegram, SMS (Settings > Notifications)
-            sent = await notifier.send(title, text, chans, url="/#workflows")
-            if sent:
-                out += "\n\n" + "\n".join(f"{k}: {v}" for k, v in sent.items())
-        return {"output": out}
+            files = [q for f in str(p.get("files") or "").split("\n") if f.strip() and (q := root / f.strip()).is_file()
+                     and q.resolve().is_relative_to(root.resolve())]
+            sent = await notifier.send(title, text, chans, url=notifier.run_link(wf["id"], run["id"]), files=files,
+                                       actions=notifier.run_actions(wf["id"], run["id"], made)) or sent
+        out["sent"] = sent
+        return out
     if t == "ai":
-        return await _ai(p, cancel)
+        def at_work(mid: str) -> None:  # a free model may take a minute to begin: the page names who is being waited for
+            run["nodes"][node["id"]]["model"] = mid
+            _publish_node(run, node["id"])
+        return await _ai(p, cancel, at_work)
+    if t in N.GOOGLE_STEPS:
+        from . import steps
+        return await steps.google(t, p, lambda tool, args: _tool(wf, node, {"tool": tool, "args": args}, root, run, cancel))
     if t == "tool":
         _check_filled(node, p, ctx)
+        if p.get("tool") == "research":
+            from . import steps
+            claimed: set = set()
+            return await steps.research(p.get("args") or {}, lambda tool, args: _tool(wf, node, {**p, "tool": tool, "args": args}, root, run,
+                                                                                     cancel, claimed))
         return await _tool(wf, node, p, root, run, cancel)
     raise ValueError(f"Unknown node type {t}")
 
@@ -267,17 +369,51 @@ def _check_filled(node: dict, p: dict, ctx: dict) -> None:
                                                 "ask for that exact JSON field in its prompt) or change the reference."))
 
 
-async def _ai(p: dict, cancel: asyncio.Event) -> dict:
+async def _yes_no(p: dict, question: str, text: str, cancel: asyncio.Event) -> bool:
+    out = await _ai({"model": p.get("model"), "need": "reasoning", "json": True, "system": "You decide one yes / no question about a text.",
+                     "prompt": f"Question: {question}\n\nText:\n{text[:12000]}\n\nAnswer as JSON: {{\"yes\": true}} or {{\"yes\": false}}"}, cancel)
+    v = out["json"].get("yes") if isinstance(out["json"], dict) else out["json"]
+    if not isinstance(v, bool):
+        raise ValueError(_say("no_yes_no", "The model gave no clear yes or no."))
+    return v
+
+
+async def _ai(p: dict, cancel: asyncio.Event, at_work=None) -> dict:
+    """The step's model; when it fails, up to two others of the pool (unless the step says to stay with it)."""
+    from ..llm import router
+    tried: list[dict] = []
+    while True:
+        try:
+            out = await _ai_once(p, cancel, {x["model"] for x in tried}, at_work)
+            return {**out, **({"tried": tried} if tried else {})}
+        except (Stopped, asyncio.CancelledError):
+            raise
+        except Exception as e:  # noqa: BLE001 - quota, sign-in, an empty or broken answer: another model may do it
+            mid = getattr(e, "model", "") or p.get("model") or ""
+            tried.append({"model": mid, "error": str(e)[:300]})
+            if cancel.is_set() or not mid or len(tried) > 2 or p.get("fallback") is False:
+                raise
+            nxt, _why = await router.pick(p.get("need") or "writing", len(str(p.get("prompt") or "")) // 3 + 2000,
+                                          exclude={x["model"] for x in tried})
+            if not nxt:
+                raise
+            log.info("workflow AI step: %s failed (%s), trying %s", mid, e, nxt)
+            p = {**p, "model": nxt}
+
+
+async def _ai_once(p: dict, cancel: asyncio.Event, not_these: set[str], at_work=None) -> dict:
     from ..llm import router
     prompt = str(p.get("prompt") or "").strip()
     want_json = bool(p.get("json"))
     mid = str(p.get("model") or "").strip()
     if not mid:
-        mid, _why = await router.pick(p.get("need") or "writing", len(prompt) // 3 + 2000)
+        mid, _why = await router.pick(p.get("need") or "writing", len(prompt) // 3 + 2000, exclude=not_these)
         mid = mid or load_settings().get("active_model") or ""
     if not mid:
         raise ValueError(N.Say(N.ui_lang())("no_model", "No model is set up: choose one in the step or in Settings > "
                                             "Models."))
+    if at_work:
+        at_work(mid)
     lang = ui_lang() or "en"
     system = str(p.get("system") or "").strip() or (
         "You are one step of an automated workflow. Do exactly the task and answer with the result only: no "
@@ -285,12 +421,18 @@ async def _ai(p: dict, cancel: asyncio.Event) -> dict:
         + " unless the task asks for another language.")
     if want_json:
         system += " Answer with ONE valid JSON value and nothing else (no code fence)."
-    text = (await router.complete(mid, [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
-                                  {}, cancel)).strip()
+    def bad(e: Exception) -> Exception:
+        e.model = mid  # which model it was, for the next try and for the run page
+        return e
+    try:
+        text = (await router.complete(mid, [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+                                      {}, cancel)).strip()
+    except Exception as e:  # noqa: BLE001
+        raise bad(e)
     if cancel.is_set():
         raise Stopped
     if not text:
-        raise ValueError(N.Say(lang)("empty_answer", "{model} returned an empty answer.", model=mid))
+        raise bad(ValueError(N.Say(lang)("empty_answer", "{model} returned an empty answer.", model=mid)))
     out = {"output": text, "model": mid}
     if want_json:
         raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
@@ -303,11 +445,11 @@ async def _ai(p: dict, cancel: asyncio.Event) -> dict:
             except ValueError:
                 out["json"] = None
         if out["json"] is None:
-            raise ValueError(N.Say(lang)("bad_json", "The model's answer is not valid JSON."))
+            raise bad(ValueError(N.Say(lang)("bad_json", "The model's answer is not valid JSON.")))
     return out
 
 
-async def _tool(wf: dict, node: dict, p: dict, root: Path, run: dict, cancel: asyncio.Event) -> dict:
+async def _tool(wf: dict, node: dict, p: dict, root: Path, run: dict, cancel: asyncio.Event, claimed: set | None = None) -> dict:
     from ..tools.registry import TOOLS, ToolContext, split_args
     name = p.get("tool") or ""
     spec = TOOLS.get(name)
@@ -327,11 +469,19 @@ async def _tool(wf: dict, node: dict, p: dict, root: Path, run: dict, cancel: as
                       step=lambda kind, data: steps.append({"kind": kind, **({"data": data} if data else {})}),
                       lang=ui_lang() or "en", goal=f"Workflow '{wf['name']}', step "
                       f"'{node.get('label') or node['id']}'", agent="workflow")
+    if claimed is not None:
+        ctx.read_urls = claimed  # several questions of one step share the pages they have read
     res = await spec.fn(ctx, args, body)
     if cancel.is_set():
         raise Stopped
     files = _files(root, ctx.files_changed, res.data)
     out = {"output": str(res.output or ""), "files": files}
+    if isinstance((res.data or {}).get("results"), list):
+        out["results"] = [{k: r.get(k) for k in ("title", "url", "snippet", "read") if r.get(k)} for r in res.data["results"]
+                          if isinstance(r, dict) and str(r.get("url") or "").startswith("http")][:12]
+        out["output"] = re.sub(r"\AEngines: [^\n]*\n+", "", out["output"])  # which search engines answered: not for the next step
+    if link := (res.data or {}).get("link"):
+        out["link"] = str(link)
     if not res.ok:
         raise ValueError(str(res.output or N.Say(N.ui_lang())("tool_failed", "The tool failed."))[:2000])
     return out

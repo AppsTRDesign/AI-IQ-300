@@ -53,6 +53,8 @@ const PROVIDER_HINTS = [
   [/not found for API version|is not supported for (generateContent|predict)|model .*not found|no such model/i, "hint_model_missing"],
   [/no longer available|deprecated|retired/i, "hint_model_retired"],
   [/timed? ?out|timeout|deadline/i, "hint_timeout"],
+  // the provider's own content filter is down for a moment: nothing was blocked
+  [/(safety|moderation|content).{0,60}(temporarily|unavailable|try again)/i, "hint_high_demand"],
   [/safety|blocked|moderation|content policy/i, "hint_safety"],
   [/api key not valid|invalid api key|unauthori[sz]ed|permission denied/i, "hint_auth"],
 ];

@@ -962,13 +962,18 @@ async def microsoft_connect(org: bool = False) -> dict:
     return microsoft_status()
 
 
-async def microsoft_check() -> None:
+async def microsoft_check(wake: bool = False) -> None:
     """Is the account still signed in? Microsoft's program runs and lists its tools without a sign-in too, so the card
     said "connected, 203 tools" while every call was refused (2026-12-22). Asked with the program's own read-only
     question; an answer that is about the network says nothing about the sign-in."""
     from . import mcp_client
     for sid in _managed("microsoft"):
         srv = mcp_client._servers.get(sid)
+        if wake and srv and srv.asleep:  # the page that shows the sign-in is open
+            try:
+                await asyncio.wait_for(asyncio.shield(mcp_client.ensure(sid)), 40)
+            except asyncio.TimeoutError:
+                continue
         if not srv or not srv.alive or not any(t.get("name") == "verify-login" for t in srv.tools):
             continue
         try:

@@ -9,6 +9,7 @@ import { api } from "../lib/api";
 import { inputCls } from "./ui";
 import Select from "./Select";
 import VideoPlayer from "./VideoPlayer";
+import RevealButton from "./Reveal";
 import { CueBar, MoodSelect, VoicePicker } from "./VoiceLibrary";
 import { loadVoices } from "../lib/voices";
 import { ownTone, swapNotes, withTone } from "../lib/voiceTone";
@@ -1470,6 +1471,7 @@ function RenderResult({ r, raw, t, onClose }) {
               <span className="font-mono">{res.path}</span>
               <span>· {res.duration.toFixed(1)} s · {res.width}×{res.height} · {(res.size / 1048576).toFixed(1)} MB · {(res.ms / 1000).toFixed(1)} s</span>
               <a href={`${raw(res.path)}&download=true`} className="ms-auto rounded-lg bg-accent px-2.5 py-1 text-accent-fg">{t("download")}</a>
+              <RevealButton path={res.path} />
             </div>
             {res.gaps?.length > 0 && <div className="rounded-lg bg-warn/10 px-2 py-1 text-[12px] text-warn">{t("vs_gaps", { spans: res.gaps.map((g) => `${g[0]}-${g[1]}s`).join(", ") })}</div>}
             {res.animated?.failed?.length > 0 && <div className="rounded-lg bg-warn/10 px-2 py-1 text-[12px] text-warn">{t("vs_animate_failed")}<div className="mt-0.5 font-mono text-[10.5px] opacity-80">{res.animated.failed.join(" · ")}</div></div>}

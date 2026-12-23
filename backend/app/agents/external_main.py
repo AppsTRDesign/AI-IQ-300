@@ -19,7 +19,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from .. import agent_bridge, db, external_agents, sessions, workspace
+from .. import agent_bridge, db, external_agents, places, sessions, workspace
 from ..cli_agents import REGISTRY
 from ..config import load_settings
 from ..tools.registry import ToolContext, split_args
@@ -177,7 +177,6 @@ def _system(lang: str, root: Path, agent: str, mode: str = "", place: dict | Non
 
 
 def _place_line(place: dict, root: Path) -> str:
-    from .. import places
     return (f"\n\n{places.section(place, root)}\nYour own command tool would run on the user's Windows computer, the wrong place: run "
             f"EVERY command, script, test and server with the '{agent_bridge.SERVER}' MCP server's run and start tools. Your own file "
             "tools (read, edit, search) are right for files. Do not read or list the app's own folders or other projects.\n\n")
@@ -706,6 +705,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
     mode = opts.get("permission_mode") or settings["permission_mode"]
     lang = opts.get("ui_lang") or settings.get("language") or "en"
     run.model = model_id
+    if opts.get("skip_user_msg"):
+        from . import steering
+        steering.show(run, opts.get("steer_hints") or [])
     try:  # the meter keeps the chat's last count until this turn's first request reports its own (the chat endpoint
         # starts every task at 0, which the app's own models replace at their first request)
         row = db.query("SELECT context_used, context_stats FROM sessions WHERE id=?", (session["id"],))
@@ -797,7 +799,6 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         if note := await task_environment.brief(ctx, selection, bridge.names):
             prompt = f"{note}\nWorking directory: {root}\n\n{prompt}"
         sigs: dict = dict(state) if resume else {}
-        from .. import places
         place = places.of_chat(ctx.project, session["id"], root)
         if extra := _context(session, ctx.project, root, user_text, not resume, sigs, model_id):
             prompt = f"{extra}\n\n[The user's message]\n{user_text}"
@@ -813,6 +814,8 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             sigs["wm_sig"] = wsig
         except Exception:  # noqa: BLE001 - a help, never a failure
             pass
+        if moved := places.moved_note(session["id"], run.user_msg_id, place):
+            prompt = f"{moved}\n\n{prompt}"
         if factory_note:  # every factory turn, resumed or not: the stages are this task's
             prompt = f"{prompt}\n\n{factory_note}"
         if opts.get("team_mode"):  # Multi-agent mode (+ menu), as the app's own models get it (2026-12-17)
@@ -1159,6 +1162,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
     try:
         answer_id = db.add_message(session["id"], "assistant", answer,
                        {"steps": run.steps, "status": status, "model": model_id, "todos": run.todos, "outputs": outputs,
+                        "place": (places.of_chat(ctx.project, session["id"], root) or {}).get("id") or "local",
                         **({"factory": run.factory} if run.factory else {}), "resumable": False, "timing": timing, **({"changes": changed} if changed else {}),
                         **({"docs": docs_made} if docs_made else {}),
                         **undoable,
@@ -1170,9 +1174,12 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
     _emit(run, "done", status=status, text=answer, steps=run.steps, context_used=used, todos=run.todos,
           factory=run.factory, outputs=outputs, timing=timing, changes=changed, resumable=False, model=model_id)
     RUNS.pop(run.id, None)
+    from . import steering
+    goes_on = steering.follow_up(run, session, status, opts)  # written while the program worked: the next turn at once
     try:
         from .. import notifier
-        notifier.chat_turn_finished(session, status, answer)
+        if not goes_on:
+            notifier.chat_turn_finished(session, status, answer)
     except Exception:  # noqa: BLE001
         pass
     if status in ("ok", "budget") and answer:

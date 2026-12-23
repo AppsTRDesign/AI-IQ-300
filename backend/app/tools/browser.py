@@ -590,18 +590,20 @@ class BrowserAgent:
             if time.monotonic() - self.last > (300 if self.headless else IDLE) and not self.lock.locked():
                 await self.close()
                 return
+        if self.pw is not None and not self.lock.locked():  # the user closed the window: its driver program ends too
+            await self.close()
 
     async def close(self):
         ctx, pw = self.context, self.pw
         self._closed()
         self.pw = None
-        try:
-            if ctx:
-                await ctx.close()
-            if pw:
-                await pw.stop()
-        except Exception:
-            pass
+        # each on its own: a window that was already gone raised here, and its driver program stayed for good
+        for end in (ctx and ctx.close, pw and pw.stop):
+            try:
+                if end:
+                    await asyncio.wait_for(end(), 15)
+            except Exception:  # noqa: BLE001
+                pass
 
     async def reset_profile(self) -> bool:
         """Forget every sign-in: close the window and delete the profile folder."""

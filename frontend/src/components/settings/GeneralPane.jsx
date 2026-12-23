@@ -60,6 +60,19 @@ function VoiceCard() {
   );
 }
 
+// Which programs run without being used.
+function Performance() {
+  const t = useT();
+  const lazy = useStore((s) => s.settings?.performance?.lazy !== false);
+  return (
+    <Card title={t("perf_title")}>
+      <Row tight label={t("perf_lazy")} desc={t("perf_lazy_desc")}>
+        <Toggle checked={lazy} onChange={(v) => useStore.getState().updateSettings({ performance: { lazy: v } }).catch(() => {})} />
+      </Row>
+    </Card>
+  );
+}
+
 export default function General() {
   const t = useT();
   const theme = useStore((s) => s.prefs.theme);
@@ -83,6 +96,7 @@ export default function General() {
       </Row>
     </Card>
     <VoiceCard />
+    <Performance />
     <GlobalRules />
     <Remains />
     </div>

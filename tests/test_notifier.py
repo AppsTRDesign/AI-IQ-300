@@ -82,7 +82,7 @@ def test_telegram_and_discord(sent):
     config.set_secret("notify_discord_webhook", "https://discord.com/api/webhooks/1/x")
     config.save_settings({"notify": {"channels": []}})
     res = asyncio.run(notifier.send("T", "body", ["telegram", "discord"]))
-    assert not sent and "switched off" in res["telegram"] and "switched off" in res["discord"]  # off = nothing goes out
+    assert not sent and res["telegram"] == "off" and res["discord"] == "off"  # off = nothing goes out
     config.save_settings({"notify": {"channels": ["telegram", "discord"]}})
     res = asyncio.run(notifier.send("T", "body", ["telegram", "discord"]))
     assert res == {"telegram": "ok", "discord": "ok"}
@@ -179,7 +179,7 @@ def test_notify_step_uses_its_channels(monkeypatch, tmp_path):
     monkeypatch.setattr(store, "files_dir", lambda wid: tmp_path)
     got = []
 
-    async def fake_send(title, text, channels=None, url="/"):
+    async def fake_send(title, text, channels=None, url="/", **kw):
         got.append((title, channels))
         return {c: "ok" for c in channels or []}
     monkeypatch.setattr(notifier, "send", fake_send)
@@ -188,4 +188,4 @@ def test_notify_step_uses_its_channels(monkeypatch, tmp_path):
           "edges": [{"from": "trigger", "to": "say"}]}
     run = asyncio.run(engine.run_now(wf))
     assert got == [("Hazır", ["telegram"])]
-    assert "telegram: ok" in run["nodes"]["say"]["output"]
+    assert run["nodes"]["say"]["sent"] == {"telegram": "ok"}

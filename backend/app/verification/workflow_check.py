@@ -27,7 +27,7 @@ def verify_run(wf: dict, run: dict) -> Result:
     by_id = {n.get("id"): n for n in wf.get("nodes") or []}
     findings = []
     for nid, st in (run.get("nodes") or {}).items():
-        if st.get("status") == "error":
+        if st.get("status") == "error" and not st.get("tolerated"):  # a step set to "go on when it fails" is a warning
             name = (by_id.get(nid) or {}).get("label") or nid
             findings.append(Finding("WORKFLOW_STEP_FAILED", "error", "the step done", "error",
                                     f"step '{name}' failed: {str(st.get('error') or '')[:160]}"))

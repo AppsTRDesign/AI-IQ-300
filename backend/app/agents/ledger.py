@@ -294,16 +294,38 @@ def _record(session_id: str, root: Path, *, request: str, answer: str, status: s
     return led
 
 
+def is_running(cur: dict) -> bool:
+    """The checkpoint of a task that works right now (only one whose task is gone was cut off by the app's end)."""
+    from .runstate import RUNS
+    return bool(cur.get("run")) and cur["run"] in RUNS
+
+
+def _keep_interrupted(led: dict, cur: dict) -> None:
+    """A task the app never finished goes into the task list when the next one starts to write its own checkpoint (its
+    record was simply overwritten)."""
+    led["tasks"] = n = int(led.get("tasks") or 0) + 1
+    led["task_log"] = (list(led.get("task_log") or []) + [{
+        "n": n, "at": cur.get("at"), "status": "interrupted", "model": cur.get("model") or "",
+        "request": cur.get("request") or "", "answer": ""}])[-MAX_TASKS:]
+    files = dict(led.get("files") or {})
+    for f in cur.get("files") or []:
+        files.setdefault(f, {"size": 0, "task": n, "at": cur.get("at")})
+    led["files"] = dict(list(files.items())[-MAX_FILES:])
+    led["commands"] = (list(led.get("commands") or []) + [{"task": n, "cmd": c} for c in cur.get("commands") or []])[-MAX_COMMANDS:]
+
+
 def checkpoint(session_id: str, *, request: str, files: list, commands: list, checks: list, todos: list,
-               model: str = "") -> None:
+               model: str = "", run: str = "") -> None:
     """The running task, written after every turn that did something: if the app stops mid-task (crash, power cut,
     closed window) the next task's ledger still shows what that task had done. Replaced by record() at the end.
     Never raises."""
     try:
         with _lock(session_id):
             led = load(session_id) or {"schema": SCHEMA, "notes": []}
+            if (was := led.get("current")) and was.get("run") != run:
+                _keep_interrupted(led, was)
             led["current"] = {
-                "at": time.strftime("%Y-%m-%d %H:%M"), "request": _one_line(request, 160), "model": model,
+                "run": run, "at": time.strftime("%Y-%m-%d %H:%M"), "request": _one_line(request, 160), "model": model,
                 "files": [str(f) for f in dict.fromkeys(files or []) if f and ".session" not in str(f)][-MAX_FILES:],
                 "commands": [_one_line(c, 200) for c in (commands or []) if c][-MAX_COMMANDS:],
                 "checks": [{"command": _one_line(c.get("command"), 200), "state": c.get("state")} for c in checks or []][-12:],
@@ -426,7 +448,7 @@ def view(session_id: str, lean: bool = False) -> str:
             f"{path_data(p)} {v.get('status')} ({', '.join(v.get('codes') or [])[:80]})" for p, v in vers))
     for t in (led.get("task_log") or [])[-(2 if lean else 4):]:
         lines.append(f"- Task {t['n']} ({t['at']}, {t['status']}): {data(t['request'], 100)} -> {data(t['answer'], 120)}")
-    if cur := led.get("current"):  # a task that never reached its end (the app stopped): what it had done
+    if (cur := led.get("current")) and not is_running(cur):  # a task that never reached its end (the app stopped)
         lines.append(f"- Interrupted task ({cur.get('at')}, the app stopped before it finished): "
                      f"{data(cur.get('request'), 100)}; files written: "
                      + (", ".join(path_data(f) for f in (cur.get("files") or [])[-8:]) or "none")

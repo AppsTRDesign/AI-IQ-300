@@ -7,12 +7,14 @@ self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { title: "AI IQ 300", body: e.data ? e.data.text() : "" }; }
   e.waitUntil(self.registration.showNotification(d.title || "AI IQ 300", {
-    body: d.body || "", tag: d.tag || "aiiq", icon: "/favicon.svg", badge: "/favicon.svg", data: { url: d.url || "/" },
+    body: d.body || "", tag: d.tag || "aiiq", icon: "/favicon.svg", badge: "/favicon.svg", data: { url: d.url || "/", go: (d.actions || []).map((a) => a[1]) },
+    actions: (d.actions || []).map(([title], i) => ({ action: String(i), title })),
   }));
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || "/";
+  const data = e.notification.data || {};
+  const url = (e.action !== "" && data.go && data.go[Number(e.action)]) || data.url || "/"; // a button, else the notification itself
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
     const open = list.find((c) => c.focused) || list.find((c) => c.visibilityState === "visible") || list.find((c) => "focus" in c);
     if (!open) return self.clients.openWindow(url);

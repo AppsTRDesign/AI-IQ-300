@@ -2,6 +2,14 @@
 
 Uygulamanın bütün ekranları, açık ve koyu tema, masaüstü ve telefon. [README](README.tr.md) sayfasına dön · [English](SCREENSHOTS.md)
 
+## v1.7.0 ile gelenler: görev sürerken mesaj, yeni otomasyonlar, daha az RAM
+
+| **Görev sürerken gönderilen mesaj burada bekler ya da hemen okunur** | **Bir otomasyon: üç soru aynı anda araştırılıyor** |
+|---|---|
+| ![Görev sürerken mesaj](screenshots/tr-79-messages-during-task.png) | ![Otomasyon adımları](screenshots/tr-80-automation-steps.png) |
+| **Biten çalıştırma: önce sonuç, sonra adımlar** | **MCP sunucuları ve Docker yalnızca gerekince başlar** |
+| ![Otomasyon çalıştırmaları](screenshots/tr-81-automation-runs.png) | ![Performans](screenshots/tr-82-performance.png) |
+
 ## v1.6.0 ile gelenler: komutların çalıştığı yer, yerel programlar, sadeleşen ayarlar
 
 | **Sohbetin komutlarının nerede çalışacağını seçin** | **Yerel programlar: anahtarla başlar ve durur, tek ortak model havuzu** |

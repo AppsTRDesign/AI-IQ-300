@@ -88,33 +88,45 @@ def node() -> str | None:
     return _NODE[0]
 
 
-def check(items: list[dict], timeout: float = 20) -> list[dict | None] | None:
+def _node_run(args: list[str], text: str, timeout: float) -> str:
+    """Node's output, or "" after the timeout. subprocess.run waits for the pipes without a limit once it has killed a
+    program on Windows: when something else held one open, the write of a file never came back (2026-12-23)."""
+    p = subprocess.Popen([node(), *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                         text=True, encoding="utf-8", errors="replace",
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    try:
+        return p.communicate(text, timeout=timeout)[0] or ""
+    except subprocess.TimeoutExpired:
+        p.kill()
+        try:
+            p.communicate(timeout=2)
+        except (subprocess.TimeoutExpired, OSError, ValueError):
+            pass
+        return ""
+
+
+def check(items: list[dict], timeout: float = 10) -> list[dict | None] | None:
     """[{"code", "module"}] -> per item None (it compiles) or {"line", "message"}; None when Node is not there."""
     exe = node()
     if not exe or not items:
         return None if not exe else []
     try:
-        r = subprocess.run([exe, "-e", CHECKER], input=json.dumps(items), capture_output=True, text=True,
-                           encoding="utf-8", timeout=timeout,
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        out = json.loads(r.stdout or "null")
+        out = json.loads(_node_run(["-e", CHECKER], json.dumps(items), timeout) or "null")
         return out if isinstance(out, list) and len(out) == len(items) else None
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
 
 
-def ts_parses(text: str, timeout: float = 20) -> bool | None:
+def ts_parses(text: str, timeout: float = 10) -> bool | None:
     """Does this TypeScript parse? None when Node is missing or too old to say."""
     exe = node()
     if not exe:
         return None
     try:
-        r = subprocess.run([exe, "--no-warnings", "-e", TS_CHECKER], input=text, capture_output=True, text=True,
-                           encoding="utf-8", timeout=timeout,
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        out = _node_run(["--no-warnings", "-e", TS_CHECKER], text, timeout)
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
-    return {"ok": True, "bad": False}.get(r.stdout.strip())
+    return {"ok": True, "bad": False}.get(out.strip())
 
 
 def _blank(m: re.Match, value: str = "") -> str:

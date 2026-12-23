@@ -4,6 +4,19 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](PROJECT_STATE.tr.md) dosyasında.
 
+## v1.7.0 ile gelenler (görev sürerken mesaj, yeni otomasyonlar, çok daha az RAM)
+
+- **Görev sürerken mesaj:** mesajlar yazı kutusunun üstündeki kuyrukta bekler; orada düzenleyebilir, silebilir ya da "Hemen oku"ya basabilirsiniz. Mesaj, modelin onu gerçekten okuduğu yerde bir adım olur ve artık yanıtın son dosyasından sonra değil, iki dosya arasında okunur. Görevi durdurduğunuzda okunmamış mesaj kutuya döner.
+- **Biten dosyalar kesintide kaybolmaz:** yanıt kesilince (kopan bağlantı, "Hemen oku", çıktı sınırı) sonuna kadar yazılmış dosyalar kaydedilir, yalnızca yarım kalan sürdürülür. Önceden bitenler kaybolabiliyordu.
+- **Adımlar:** başlıklara artık kod girmiyor, boş adımların oku yok, 60 adımı geçen liste her yeni adımda baştan çizilmiyor.
+- **Açılışta çok daha az RAM:** yerel program olan MCP sunucuları ilk kullanımda başlar, boş kalınca kapanır; Docker Desktop ilk yerel aramayla açılır. Altı sunucu açılışta 34 programla 1.085 MB tutuyordu, artık hiçbiri çalışmıyor. Anahtarı Ayarlar > Genel > Performans'ta.
+- **Otomasyonlar yeniden tasarlandı:** tek "Yeni" penceresi, üç sekme (Adımlar, Çalıştırmalar, Ayarlar) ve önce sonucu gösteren geçmiş. Yeni: birkaç soruyla araştırma, Google adımları (Drive'a yükle, e-posta gönder, tabloya satır ekle), bildirime dosya ekleme, birkaç kurallı ya da modele sorulan koşul, "bir kez" ve "her ay" zamanlaması, belirli saate kadar bekleme, tek adımı deneme, yarıda kalan çalıştırmayı kaldığı yerden sürdürme.
+- **Otomasyon düzeltmeleri:** inen dosyalar adını korur, bildirim kendi çalıştırmasını açar, başlayamayan çalıştırma ötekileri durdurmadan geçmişe yazılır, 1.250,50 gibi sayılar doğru okunur, bekleme 10 dakikadan uzun olabilir.
+- **Gezginde göster:** her dosya menüsü dosyanın klasörünü Gezgin'de, Finder'da ya da Linux dosya yöneticisinde açar.
+- **Daha hızlı kod denetimi:** değişiklik başına Java 1,27'den 0,66 saniyeye, PHP 6,9'dan 2,3–3,1 saniyeye, Kotlin 7,1'den yaklaşık 1,0 saniyeye indi.
+- **Yerel modeller:** düşünme sınırı pencerede kalan yere göre belirlenir, eski adımlar toplu kısaltılır; böylece daha az metin yeniden okunur (taklit modelle uzun bir görevde %19 daha az).
+- **Bağlam ve defter:** halka yeni bağlam boyutuna hemen uyar, sayaç yalnızca bir şey kısaltılınca düşer, defter süren görevi "çalışıyor" gösterir.
+
 ## v1.6.0 ile gelenler (kalıcı bellek, istediğiniz makinede komutlar, daha hızlı modeller)
 
 - **Bellek yeniden kuruldu:** projesiz her sohbetin kendi belleği, her projenin de bütün sohbetlerinin paylaştığı bir belleği var. Notlar `.md` dosyalarıdır; listeleri her görevin başında okunur. Kararlar nedenleriyle birlikte, görev bitince yapılan küçük bir çağrıyla saklanır.

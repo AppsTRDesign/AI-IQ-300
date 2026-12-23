@@ -103,7 +103,7 @@ class Run:
     carried_team: list = field(default_factory=list)  # team parts of that task (finished ones are not run again)
     started: float = field(default_factory=time.time)  # wall clock, for the live "1 min 30 s" in the chat
     budget_boost: float = 1.0  # adaptive growth of the per-request cap (orchestrator.request_cap)
-    steer: list = field(default_factory=list)  # messages the user sent while the task runs (guidance, not a new task)
+    steer: list = field(default_factory=list)  # messages the user sent while the task runs, not read yet (steering.py)
     # background jobs of the chat that ended while the task runs: (process, note) - told to the model at its next turn,
     # so it carries on with the result at once (agents.jobs.on_exit)
     job_notes: list = field(default_factory=list)
@@ -142,7 +142,8 @@ class Run:
     def snapshot(self) -> dict:
         return {"run_id": self.id, "session_id": self.session["id"], "text": self.text, "steps": self.steps,
                 "role": self.role, "todos": self.todos, "started": self.started, "factory": self.factory,
-                "approvals": approvals.pending_for(self.id), "seq": bus.last_seq, "budget": getattr(self, "budget", None)}
+                "approvals": approvals.pending_for(self.id), "seq": bus.last_seq, "budget": getattr(self, "budget", None),
+                "queue": [{k: h[k] for k in ("id", "mid", "text", "attachments", "at", "now")} for h in self.steer]}
 
 
 # The timing of recent tasks, for /api/perf (percentiles of first answer, model waits, tools, overhead).
@@ -231,6 +232,13 @@ def _emit(run: Run, type_: str, **payload) -> None:
         run.text = ""
     elif type_ == "context" and run.model:
         payload.setdefault("model", run.model)  # the meter compares against this model's window
+        # The provider's own count replaces the estimate a few percent lower: the meter fell from 11K to 10K although
+        # nothing had been removed. It only goes down when the context really was shortened (a new epoch).
+        was, now = run.__dict__.get("ctx_shown"), (run.ctx_epoch, payload["model"], int(payload.get("used") or 0))
+        if was and was[:2] == now[:2] and was[2] * 0.8 < now[2] < was[2]:
+            payload["used"] = was[2]
+        else:
+            run.__dict__["ctx_shown"] = now
     bus.publish("run", type_, {"run_id": run.id, "session_id": run.session["id"], **payload})
 
 

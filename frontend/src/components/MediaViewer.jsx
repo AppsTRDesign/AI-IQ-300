@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import Lightbox from "yet-another-react-lightbox";
+import Lightbox, { useLightboxState } from "yet-another-react-lightbox";
 import Zoom from "yet-another-react-lightbox/plugins/zoom";
 import Download from "yet-another-react-lightbox/plugins/download";
 import Counter from "yet-another-react-lightbox/plugins/counter";
@@ -11,12 +11,18 @@ import {
 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
+import RevealButton from "./Reveal";
 
 // Images the agent produced open in a zoomable lightbox; web pages open in an in-app browser that serves the
 // working folder from its own localhost origin (relative CSS/JS/images load, the page cannot reach the app API).
 
 const rawUrl = (path) => useStore.getState().fileApi(`/fs/raw?path=${encodeURIComponent(path)}`);
 const nameOf = (path) => path.split(/[\\/]/).pop();
+
+function RevealSlide({ paths }) {
+  const { currentIndex } = useLightboxState();
+  return <RevealButton path={paths[currentIndex] ?? paths[0]} size={24} className="yarl__button" />;
+}
 
 export function ImageViewer() {
   const dialog = useStore((s) => s.dialog);
@@ -25,6 +31,7 @@ export function ImageViewer() {
   return (
     <Lightbox open close={close} index={dialog.index || 0} plugins={[Zoom, Download, Counter]}
       slides={paths.map((p) => ({ src: rawUrl(p), alt: nameOf(p), download: { url: rawUrl(p) + "&download=true", filename: nameOf(p) } }))}
+      toolbar={{ buttons: [<RevealSlide key="reveal" paths={paths} />, "close"] }}
       zoom={{ maxZoomPixelRatio: 4, scrollToZoom: true }}
       carousel={{ finite: paths.length < 2, padding: "64px" }} // keeps the counter and toolbar off the image
       render={paths.length < 2 ? { buttonPrev: () => null, buttonNext: () => null } : undefined}
@@ -179,6 +186,7 @@ export function BrowserDialog() {
             {!errors && warns > 0 && <span className="rounded-full bg-warn px-1.5 text-[10px] font-semibold leading-4 text-white">{warns}</span>}
           </button>
           <a href={frameUrl || url || undefined} target="_blank" rel="noreferrer" title={t("open_new_tab")} aria-label={t("open_new_tab")} className="hidden rounded-lg p-1.5 text-muted hover:bg-hover sm:block"><ExternalLink size={15} /></a>
+          {dialog.path && <RevealButton path={dialog.path} base={dialog.base} size={15} className="hidden rounded-lg p-1.5 text-muted hover:bg-hover sm:block" />}
           <button onClick={close} title={t("close")} aria-label={t("close")} className="rounded-lg p-1.5 text-muted hover:bg-hover"><X size={18} /></button>
         </div>
         <div className="relative min-h-0 flex-1 overflow-auto bg-panel">

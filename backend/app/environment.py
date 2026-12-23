@@ -252,11 +252,32 @@ def folder(project: dict | None, sid: str | None) -> Path:
     return workspace.session_root(sess, (project or {}).get("id"))
 
 
-def reveal(path: Path) -> None:
+def reveal(path: Path, select: bool = False) -> None:
+    """The file manager of the computer the app runs on: opens a folder, or (select) shows a file or folder marked in
+    the folder it is in. Windows Explorer, macOS Finder, and on Linux the desktop's own file manager."""
+    quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
     if sys.platform == "win32":
-        os.startfile(str(path))  # noqa: S606 - Explorer on the local machine
-    else:
-        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)])
+        if select:  # one string: Explorer reads the quotes itself, and a Windows file name cannot hold one
+            subprocess.Popen(f'explorer /select,"{path}"')
+        else:
+            os.startfile(str(path))  # noqa: S606 - Explorer on the local machine
+        return
+    if sys.platform == "darwin":
+        subprocess.Popen(["open", *(["-R"] if select else []), str(path)], **quiet)
+        return
+    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        raise OSError("This computer has no desktop session to open a file manager in")
+    if select:  # GNOME Files, Dolphin, Nemo, Caja, Thunar: the common "show this item" call; else the folder opens
+        try:
+            if subprocess.run(["dbus-send", "--session", "--print-reply", "--reply-timeout=3000",
+                               "--dest=org.freedesktop.FileManager1", "/org/freedesktop/FileManager1",
+                               "org.freedesktop.FileManager1.ShowItems", f"array:string:{path.as_uri()}", "string:"],
+                              timeout=5, **quiet).returncode == 0:
+                return
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        path = path.parent
+    subprocess.Popen(["xdg-open", str(path)], **quiet)
 
 
 def browse(url: str) -> bool:

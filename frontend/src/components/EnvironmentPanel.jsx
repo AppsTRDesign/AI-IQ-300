@@ -13,6 +13,7 @@ import { FolderBrowser } from "./ProjectDialog";
 import { pickFolder } from "../lib/folders";
 import Markdown from "./Markdown";
 import MemoryImport from "./MemoryImport";
+import RevealButton from "./Reveal";
 import { Button, Toggle, inputCls } from "./ui";
 import { pendingBell } from "../lib/notify";
 
@@ -449,8 +450,8 @@ function LedgerTab({ sid }) {
       </div>
       <div className="rounded-xl bg-hover/50 px-3 py-2 text-[12px] text-muted">{t("ledger_evidence_hint")}</div>
       {cur && (
-        <div className="rounded-xl border border-amber-500/40 px-3 py-2 text-[12.5px]">
-          <div className="font-medium">{t("ledger_interrupted", { at: cur.at })}</div>
+        <div className={`rounded-xl border px-3 py-2 text-[12.5px] ${cur.running ? "border-accent/35 bg-accent-soft/40" : "border-amber-500/40"}`}>
+          <div className="flex items-center gap-1.5 font-medium">{cur.running && <Loader2 size={13} className="animate-spin text-accent" />}{t(cur.running ? "ledger_running" : "ledger_interrupted", { at: cur.at })}</div>
           <div className="mt-0.5 text-muted">{cur.request}</div>
           {(cur.files || []).length > 0 && <div className="mt-0.5 break-all font-mono text-[11.5px] text-subtle">{cur.files.join(", ")}</div>}
         </div>
@@ -683,10 +684,13 @@ function OutputsSection() {
   return (
     <div>
       {outputs.slice(0, more ? 200 : 6).map((o) => (
-        <button key={o.path} onClick={() => useStore.getState().openFile(o.path)} title={o.path}
-          className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-start text-[12.5px] hover:bg-hover">
-          <Code2 size={13} className="shrink-0 text-subtle" /><span className="truncate">{o.path.split(/[\\/]/).pop()}</span>
-        </button>
+        <div key={o.path} className="group flex items-center rounded-lg hover:bg-hover">
+          <button onClick={() => useStore.getState().openFile(o.path)} title={o.path}
+            className="flex min-w-0 flex-1 items-center gap-2 px-1.5 py-1.5 text-start text-[12.5px]">
+            <Code2 size={13} className="shrink-0 text-subtle" /><span className="truncate">{o.path.split(/[\\/]/).pop()}</span>
+          </button>
+          <RevealButton path={o.path} size={13} className="shrink-0 rounded-md p-1.5 text-subtle opacity-0 hover:text-fg focus-visible:opacity-100 group-hover:opacity-100" />
+        </div>
       ))}
       {outputs.length > 6 && <button onClick={() => setMore(!more)} className="px-1.5 py-1 text-[11.5px] text-muted hover:text-fg">{t(more ? "show_less" : "show_more")}</button>}
     </div>

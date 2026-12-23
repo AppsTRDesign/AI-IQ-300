@@ -27,6 +27,13 @@ export function saveDraft(key, text, attachments) {
   writeAll(all);
 }
 
+// Text and files that come back to the message box (a waiting message taken back, or a task stopped before it was read)
+export function addToDraft(key, text, attachments) {
+  const d = getDraft(key);
+  if (text && d?.text?.includes(text)) return; // another window has put it back already
+  saveDraft(key, [d?.text?.trim(), text].filter(Boolean).join("\n\n"), [...(d?.attachments || []), ...(attachments || [])]);
+}
+
 export function moveDraft(from, to) {
   const all = readAll();
   if (all[from]) { all[to] = all[from]; delete all[from]; writeAll(all); }

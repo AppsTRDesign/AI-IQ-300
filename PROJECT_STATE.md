@@ -6,12 +6,13 @@
 A full-scale software development and command center: autonomous, multi-agent, working with local and cloud LLMs.
 
 ## Current State
-- **Date:** 2026-12-22
-- **Current version:** v1.6.0 (2026-12-22, `VERSION` and frontend package files).
+- **Date:** 2026-12-23
+- **Current version:** v1.7.0 (2026-12-23, `VERSION` and frontend package files).
 - **`eval/`:** the benchmark and test harness stays on the developer's computer only: it is never committed or shipped (2026-12-16). What it found is summarised in the version sections below.
 - **Active task:** none open. Every run-dependent benchmark finding is closed; F13 (whether two NVIDIA keys share one quota) can only be checked in the account. The 429 wait from the server (N2) is in place but not yet run live.
-- **Last release:** v1.6.0 (2026-12-22): a memory per chat and per project, a choice of where commands run, the model decides instead of word patterns, model behaviour read from the model's own template, fewer tokens, faster local models, local programs run from the app, App Factory for mobile only, updates of installed parts, Settings and Voices redesigned.
+- **Last release:** v1.7.0 (2026-12-23): messages sent while a task runs wait in a queue and are read between two files, finished files survive a cut reply, automations redesigned with new steps and schedules, local MCP servers and Docker start only when needed, faster code check, show in the file manager.
 - **Recent releases:**
+  - v1.7.0 (2026-12-23): messages while a task runs, new automations, far less RAM
   - v1.6.0 (2026-12-22): a memory that stays, commands on any machine, faster models
   - v1.5.6 (2026-12-21): models no longer forget their own code
   - v1.5.5 (2026-12-20): the live card is the same in every view
@@ -46,6 +47,16 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - toggle popovers, a drawing pad, folder upload and goal mode
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
+
+## v1.7.0 (2026-12-23): messages while a task runs, new automations, far less RAM
+
+- **Steering** (`agents/steering.py`): queue in `run.steer`, endpoints for "read now" and delete, `steer_back` returns unread messages to the composer. `_stream_turn` stops between two writer calls of one reply when a message waits.
+- **Cut replies** (`agents/continuity.py` `finished_calls`): calls whose arguments are whole run; `_partial_call` takes the latest one; `run.truncated["by"]` (user / connection) tells `_salvage` why. Applies to transient provider errors too.
+- **Sleeping MCP servers** (`mcp_client.py`): tool lists in `data/cache/mcp/`, `wake()` / `sleep()` / `sleeper()` (60 s unused, 600 s after a call and only without a running task); setting `performance.lazy`. `searx_local.py` opens Docker once, at the first search. `app/__init__.py` imports numpy with one OpenBLAS thread (363 to 41 MB).
+- **Browser drivers:** `tools/browser.py` and `tools/web.py` end the Playwright driver with its window.
+- **Automations:** `workflows/steps.py` (Google steps, several questions, rules), schedules `once` and `monthly`, `resume`, one-step try, `on_error`; frontend split into `components/workflows/`.
+- **Context:** window and compression point are published together; old steps of local models are shortened in batches; the ledger knows a running task.
+- **Findings:** [docs/BULGULAR_2026-12-22d_OTOMASYONLAR.md](docs/BULGULAR_2026-12-22d_OTOMASYONLAR.md) (open: 289 and 306, they need the user's devices and Google account) and [docs/BULGULAR_2026-12-23.md](docs/BULGULAR_2026-12-23.md) (partly: 330, 334, 337).
 
 ## v1.6.0 (2026-12-22): a memory that stays, commands on any machine, faster models
 

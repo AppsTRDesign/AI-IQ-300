@@ -2,6 +2,14 @@
 
 Every screen of the app, light and dark, desktop and phone. Back to the [README](README.md) · [Türkçe](SCREENSHOTS.tr.md)
 
+## New in v1.7.0: messages while a task runs, new automations, less RAM
+
+| **A message sent while the task runs waits here, or is read at once** | **An automation: three questions researched together** |
+|---|---|
+| ![Messages during a task](screenshots/en-79-messages-during-task.png) | ![Automation steps](screenshots/en-80-automation-steps.png) |
+| **A finished run: the result first, then its steps** | **MCP servers and Docker start only when needed** |
+| ![Automation runs](screenshots/en-81-automation-runs.png) | ![Performance](screenshots/en-82-performance.png) |
+
 ## New in v1.6.0: where commands run, local programs, simpler settings
 
 | **Choose where the commands of a chat run** | **Local programs: started and stopped with a switch, one shared model pool** |

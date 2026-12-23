@@ -5,6 +5,7 @@ import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
 import { fileType, isAudio, isImage, isVideo, isWebPage } from "../lib/fileTypes";
 import VideoPlayer from "./VideoPlayer";
+import RevealButton from "./Reveal";
 import { AudioPlayer } from "./MediaPlayer";
 import { ToneSliders, VoicePicker } from "./VoiceLibrary";
 import { useVoices } from "../lib/voices";
@@ -84,6 +85,7 @@ function MediaCard({ path, tts }) {
         {tts && <button onClick={() => setPick(!pick)} className={`shrink-0 rounded-lg px-2 py-1 text-[11px] font-medium ${pick ? "bg-accent text-accent-fg" : "bg-hover text-muted hover:text-fg"}`}><Mic2 size={12} className="me-1 inline" />{t("voice_change")}</button>}
         {video && <button onClick={() => useStore.getState().openStudio(path)} title={t("vs_edit_in_studio")} className="flex shrink-0 items-center gap-1 rounded-lg bg-accent/10 px-2 py-1 text-[11px] font-medium text-accent hover:bg-accent/20"><Clapperboard size={12} />{t("vs_studio_short")}</button>}
         <a href={rawUrl(path) + "&download=true"} download={nameOf(path)} title={t("download")} className="shrink-0 rounded-lg p-1.5 text-subtle hover:bg-hover hover:text-fg"><Download size={14} /></a>
+        <RevealButton path={path} />
         <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); useStore.getState().playMedia(path); }} title={t("open")} className="shrink-0 rounded-lg p-1.5 text-subtle hover:bg-hover hover:text-fg"><SquareArrowOutUpRight size={14} /></button>
       </div>
       {/* the same players as the full-screen viewer: custom video controls, the audio waveform */}
@@ -125,8 +127,8 @@ export default function OutputGallery({ paths, steps }) {
           {pages.map((p) => {
             const Icon = fileType(p).icon;
             return (
-              <button type="button" key={p} onClick={() => st.browse({ path: p })} title={p}
-                className="group flex w-full max-w-sm items-center gap-3 rounded-2xl border border-line bg-elev p-2.5 pe-4 text-start shadow-[0_1px_4px_rgb(0_0_0/0.04)] transition hover:border-subtle hover:shadow-md">
+              <div key={p} className="group flex w-full max-w-sm items-center gap-1 rounded-2xl border border-line bg-elev p-2.5 shadow-[0_1px_4px_rgb(0_0_0/0.04)] transition hover:border-subtle hover:shadow-md">
+              <button type="button" onClick={() => st.browse({ path: p })} title={p} className="flex min-w-0 flex-1 items-center gap-3 text-start">
                 <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#e34f26] text-white shadow-sm"><Icon size={22} /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13.5px] font-semibold">{nameOf(p)}</span>
@@ -134,6 +136,8 @@ export default function OutputGallery({ paths, steps }) {
                 </span>
                 <span className="shrink-0 rounded-lg bg-hover px-2 py-1 text-[11px] font-medium text-muted group-hover:bg-accent group-hover:text-accent-fg">{t("open_browser")}</span>
               </button>
+              <RevealButton path={p} />
+              </div>
             );
           })}
         </div>

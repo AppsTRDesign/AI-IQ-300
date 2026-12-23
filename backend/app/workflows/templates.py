@@ -108,25 +108,26 @@ def uptime_check(lang: str) -> dict:
 def weekly_report(lang: str) -> dict:
     nodes, edges = _chain([
         {"id": "trigger", "type": "trigger", "label": _t(lang, "Pazartesi 09:00", "Monday 09:00"),
-         "params": {"kind": "cron", "cron": "0 9 * * 1"}},
+         "params": {"kind": "daily", "time": "09:00", "days": [1]}},
         {"id": "research", "type": "tool", "label": _t(lang, "Araştır", "Research"),
-         "params": {"tool": "research", "args": {"query": _t(lang, "bu haftanın yapay zekâ gelişmeleri",
-                                                               "this week's AI developments")}}},
+         "params": {"tool": "research", "args": {"query": _t(
+             lang, "yapay zekâ haberleri {{trigger.month}}\nyeni yapay zekâ modeli duyurusu {{trigger.month}}\n"
+                   "yapay zekâ şirketleri yatırım ve düzenleme haberleri {{trigger.month}}",
+             "artificial intelligence news {{trigger.month}}\nnew AI model release {{trigger.month}}\n"
+             "AI companies funding and regulation news {{trigger.month}}")}}},
         {"id": "write", "type": "ai", "label": _t(lang, "Raporu yaz", "Write the report"),
          "params": {"need": "writing", "prompt": _t(
-             lang, "Bu kaynaklardan başlıklı, maddeli, kaynak bağlantılı haftalık bir Markdown raporu yaz:\n\n"
-                   "{{research.output}}",
-             "Write a weekly Markdown report with headings, bullet points and source links from these sources:\n\n"
-             "{{research.output}}")}},
+             lang, "Bugün {{trigger.date}}. Bu kaynaklardan son bir haftanın gelişmelerini anlatan başlıklı, maddeli, kaynak "
+                   "bağlantılı bir Markdown raporu yaz. Konuyla ilgisi olmayan ya da eski kaynakları kullanma:\n\n{{research.output}}",
+             "Today is {{trigger.date}}. Write a Markdown report with headings, bullet points and source links on the last week's "
+             "developments from these sources. Leave out sources that are old or off the topic:\n\n{{research.output}}")}},
         {"id": "doc", "type": "tool", "label": "Word", "params": {"tool": "make_doc", "args": {
             "type": "docx", "path": "reports/report-{{trigger.date}}.docx", "content": "{{write.output}}",
             "theme": "corporate"}}},
-        {"id": "drive", "type": "tool", "label": "Google Drive", "params": {"tool": "google", "args": {
-            "method": "POST", "url": "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart",
-            "file": "reports/report-{{trigger.date}}.docx"}}},
+        {"id": "drive", "type": "gdrive", "label": "Google Drive", "params": {"file": "{{doc.file}}"}},
         {"id": "done", "type": "notify", "label": _t(lang, "Bildir", "Notify"),
          "params": {"title": _t(lang, "Haftalık rapor Drive'da", "The weekly report is on Drive"),
-                    "text": "{{doc.file}}"}},
+                    "text": "{{drive.link}}"}},
     ])
     return {"name": _t(lang, "Drive'a haftalık rapor", "Weekly report to Drive"),
             "description": _t(lang, "Her pazartesi araştırır, raporu yazar, Word belgesi yapar ve Google Drive'a yükler "
@@ -236,7 +237,7 @@ def listing(lang: str) -> list[dict]:
     out = []
     for tid, fn in TEMPLATES.items():
         wf = fn(lang)
-        out.append({"id": tid, "name": wf["name"], "description": wf["description"],
+        out.append({"id": tid, "name": wf["name"], "description": wf["description"], "types": [n["type"] for n in wf["nodes"]],
                     "steps": [n.get("label") or n["type"] for n in wf["nodes"]]})
     return out
 

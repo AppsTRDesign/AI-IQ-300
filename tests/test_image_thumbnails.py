@@ -30,4 +30,5 @@ def test_fit_thumbnail_is_small_whole_picture_and_revalidates():
     gif = BytesIO()
     Image.new("RGB", (40, 40)).save(gif, format="GIF")
     c.post(f"/api/sessions/{sid}/fs/upload", files={"file": ("a.gif", gif.getvalue(), "image/gif")})
-    assert c.get(f"/api/sessions/{sid}/fs/raw", params={"path": "a.gif", "thumbnail": "true", "fit": "true"}).status_code == 415
+    small = c.get(f"/api/sessions/{sid}/fs/raw", params={"path": "a.gif", "thumbnail": "true", "fit": "true"})
+    assert small.status_code == 200 and small.content == gif.getvalue()  # no thumbnail of this kind: the picture itself

@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import re
 import time
+import uuid
 from pathlib import Path
 
 from .. import db, sessions, workspace
@@ -223,7 +224,9 @@ def _partial_call(run: "Run") -> tuple[str, dict, bool] | None:
                 done["content"] = c.group(1)
             return m.group(1), {"path": done.get("path", "").strip(), "content": done.get("content", "")}, \
                 done.get("append", "").strip() == "true"
-    for slot in run.partial_args.values():
+    # The latest call first: the ones before it are written to their end (finished_calls). The first one was taken, so a
+    # break in the second file of a reply handed over the finished first file as cut and lost the second.
+    for _, slot in sorted(run.partial_args.items(), reverse=True):
         if slot.get("name") not in WRITERS:
             continue
         raw = "".join(slot["args"])
@@ -244,6 +247,23 @@ def _partial_call(run: "Run") -> tuple[str, dict, bool] | None:
         append = bool(re.search(r'"append"\s*:\s*(true|"true")', raw))
         return slot["name"], {"path": json.loads('"' + path.group(1) + '"'), "content": content}, append
     return None
+
+
+def finished_calls(run: "Run", have: list[dict]) -> list[dict]:
+    """The calls of a broken-off reply that were written to their end: they run like in any reply. Most providers hand
+    calls over only when the whole reply is done, so a break in the third file lost the first two as well."""
+    from ..llm.providers import _args
+    out = []
+    for i, slot in sorted(run.partial_args.items()):
+        raw = "".join(slot["args"])
+        args = _args(raw)
+        if not raw.strip() or not slot.get("name") or "_raw" in args:
+            continue
+        del run.partial_args[i]
+        if not any(c["name"] == slot["name"] and c.get("arguments") == args for c in have):  # (Claude's come at once)
+            out.append({"type": "tool_call", "id": slot.get("id") or uuid.uuid4().hex[:12], "name": slot["name"],
+                        "arguments": args, **({"extra": slot["extra"]} if slot.get("extra") else {})})
+    return out
 
 
 def live_path(ctx, rel: str) -> Path:
@@ -413,6 +433,7 @@ def _salvage(run: "Run", ctx, messages: list[dict], reason: str = "connection") 
     model's output limit) or "connection" (the stream broke). The note names the real one: told "the connection
     dropped" after an output-limit cut, a model looked for a network fault and thought for 127 s (2026-12-09)."""
     why = ("You reached the output limit of one reply while writing" if reason == "output_limit"
+           else "The user asked you to read their message at once while you were writing" if reason == "user"
            else "The connection dropped while you were writing")
     got = _partial_call(run)
     run.partial_args, run.partial_tag = {}, ""

@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Download, Loader2, X } from "lucide-react";
 import { useStore, useT } from "../lib/store";
 import { api } from "../lib/api";
-import { docKind, fileType, formatSize } from "../lib/fileTypes";
+import { docKind, fileType, formatSize, isWebPage } from "../lib/fileTypes";
+import Markdown from "./Markdown";
+import RevealButton from "./Reveal";
 
 // Office/PDF documents produced by the agent (make_doc) or found in the file manager, previewed in place:
 // Excel via SheetJS, Word via docx-preview, PDF via the browser's own viewer, PowerPoint as slide cards.
@@ -258,13 +260,31 @@ function Failed({ msg }) {
   );
 }
 
+// Text files: Markdown as it reads, everything else as written; a web page runs in a frame without access to the app
+function TextView({ path }) {
+  const [text, setText] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    fetch(rawUrl(path)).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`)))).then((s) => alive && setText(s.slice(0, 400000))).catch((e) => alive && setText({ error: e.message }));
+    return () => { alive = false; };
+  }, [path]);
+  if (text === null) return <Loading />;
+  if (text.error) return <Failed msg={text.error} />;
+  if (isWebPage(path)) return <iframe title={path} sandbox="allow-scripts" srcDoc={text} className="h-full w-full rounded-xl border border-line bg-white" />;
+  return (
+    <div className="h-full overflow-auto rounded-xl border border-line bg-bg px-4 py-3 sm:px-6 sm:py-5">
+      {/\.(md|markdown)$/i.test(path) ? <div className="mx-auto max-w-3xl"><Markdown text={text} /></div> : <pre className="whitespace-pre-wrap break-words font-mono text-[12.5px] leading-relaxed">{text}</pre>}
+    </div>
+  );
+}
+
 export function DocBody({ path }) {
   const kind = docKind(path);
   if (kind === "sheet") return <SheetView path={path} />;
   if (kind === "word") return <WordView path={path} />;
   if (kind === "slides") return <SlidesView path={path} />;
   if (kind === "pdf") return <iframe title={path} src={rawUrl(path)} className="h-full w-full rounded-xl border border-line bg-white" />;
-  return <Failed msg="?" />;
+  return <TextView path={path} />;
 }
 
 // Full-screen preview dialog: opened with useStore.getState().previewFile(path).
@@ -294,6 +314,7 @@ export default function DocPreviewDialog() {
           <a href={rawUrl(path) + "&download=true"} title={t("download")} className="flex items-center gap-1.5 rounded-xl border border-line px-3 py-1.5 text-[13px] font-medium hover:bg-hover">
             <Download size={14} /><span className="hidden sm:inline">{t("download")}</span>
           </a>
+          <RevealButton path={path} size={16} className="rounded-lg p-1.5 text-muted hover:bg-hover" />
           <button onClick={close} className="rounded-lg p-1.5 text-muted hover:bg-hover"><X size={18} /></button>
         </div>
         <div className="min-h-0 flex-1 p-3 sm:p-4"><DocBody path={path} /></div>
@@ -310,8 +331,8 @@ export function DocCard({ path }) {
   const kind = docKind(path);
   const open = () => (kind ? useStore.getState().previewFile(path) : useStore.getState().openFile(path));
   return (
-    <button onClick={open} title={path}
-      className="group flex w-full max-w-sm items-center gap-3 rounded-2xl border border-line bg-elev p-2.5 pe-4 text-start shadow-[0_1px_4px_rgb(0_0_0/0.04)] transition hover:border-subtle hover:shadow-md">
+    <div className="group flex w-full max-w-sm items-center gap-1 rounded-2xl border border-line bg-elev p-2.5 shadow-[0_1px_4px_rgb(0_0_0/0.04)] transition hover:border-subtle hover:shadow-md">
+    <button onClick={open} title={path} className="flex min-w-0 flex-1 items-center gap-3 text-start">
       <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-white shadow-sm" style={{ background: ft.color }}>
         <Icon size={22} />
       </span>
@@ -321,5 +342,7 @@ export function DocCard({ path }) {
       </span>
       <span className="shrink-0 rounded-lg bg-hover px-2 py-1 text-[11px] font-medium text-muted group-hover:bg-accent group-hover:text-accent-fg">{t("preview")}</span>
     </button>
+    <RevealButton path={path} />
+    </div>
   );
 }

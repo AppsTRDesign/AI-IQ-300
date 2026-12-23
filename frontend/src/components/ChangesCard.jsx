@@ -7,6 +7,7 @@ import { useStore, useT } from "../lib/store";
 import { fileCategory, fileType } from "../lib/fileTypes";
 import { fileCounts, opsByFile } from "../lib/changes";
 import { DiffView } from "./ActivityTrace";
+import RevealButton from "./Reveal";
 
 const STATUS = {
   added: ["A", "bg-ok/12 text-ok"], modified: ["M", "bg-warn/15 text-warn"], deleted: ["D", "bg-danger/12 text-danger"],
@@ -76,6 +77,7 @@ function Row({ f, ops, open, onToggle, view }) {
             <SquareArrowOutUpRight size={12} />
           </button>
         )}
+        {f.status !== "deleted" && <RevealButton path={f.path} size={12} className="shrink-0 rounded p-0.5 text-subtle hover:bg-hover hover:text-fg" />}
       </div>
       {open && hasDiff && (
         <div className="px-3 pb-2.5">

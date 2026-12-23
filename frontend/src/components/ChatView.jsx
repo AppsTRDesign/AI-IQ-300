@@ -138,30 +138,58 @@ function MessageActions({ m, align = "start" }) {
   );
 }
 
-// A message sent while a task was running: it steers that task (no new task). Marked as such, with its state:
-// waiting until the model picks it up at its next step, then applied.
-function SteerMessage({ m }) {
+// A message the user wrote while a task ran. It stands where the model read it, between the steps before and after it.
+function SteerBubble({ text, attachments, at, m }) {
   const t = useT();
-  const applied = useStore((s) => {
-    const r = s.runs[s.sessionId];
-    if (!r || !["running", "starting"].includes(r.status)) return true;
-    const text = (m.content || "").trim();
-    return (r.steps || []).some((x) => x.kind === "note" && x.title === "steer" && (x.detail || "").trim() === text);
-  });
+  const time = at ? new Date(at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
   return (
-    <div className="msg flex flex-col items-end gap-1" data-mid={m.id}>
-      <div className="max-w-[90%] overflow-hidden rounded-2xl rounded-ee-md border border-accent/35 bg-accent-soft/50 sm:max-w-[80%]">
-        <div className="flex items-center gap-1.5 border-b border-accent/20 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-accent">
-          <CornerDownRight size={12} />{t("steer_label")}
-          <span className={`ms-auto flex items-center gap-1 rounded-full px-1.5 py-px text-[10px] normal-case tracking-normal ${applied ? "bg-ok/15 text-ok" : "bg-accent/15 text-accent"}`}>
-            {applied ? <><Check size={10} />{t("steer_state_applied")}</> : <><Loader2 size={10} className="animate-spin" />{t("steer_state_waiting")}</>}
-          </span>
-        </div>
-        <Collapsible className="msg-body px-3.5 py-2"><Markdown text={m.content} mentions /></Collapsible>
+    <div className="msg my-4 flex flex-col items-end gap-1.5" data-mid={m?.id}>
+      {attachments?.length > 0 && <div className="flex max-w-[90%] flex-wrap justify-end gap-1.5">{attachments.map((a, i) => <FileChip key={i} file={a} compact />)}</div>}
+      <Collapsible className="msg-body max-w-[90%] rounded-3xl rounded-ee-lg bg-hover px-4 py-2.5 sm:max-w-[80%]"><Markdown text={text || ""} mentions /></Collapsible>
+      <div className="flex items-center gap-1 pe-1 text-[11.5px] text-subtle">
+        <CornerDownRight size={12} className="rtl:-scale-x-100" />{t("steer_label")}{time && <span className="tabular-nums">· {time}</span>}
       </div>
-      <MessageActions m={m} align="end" />
+      {m && <MessageActions m={m} align="end" />}
     </div>
   );
+}
+
+const isSteer = (x) => x.kind === "note" && x.title === "steer";
+// The stored message of a steering step: its id, or (older chats) the moment it arrived.
+const steerKey = (x) => (x.data?.mid ? `#${x.data.mid}` : `@${x.data?.received_at}`);
+
+// A task from top to bottom: its steps, cut where the user's messages were read and where an answer was finished before
+// the task went on. texts: the exact text of those answers (a stored message), else the steps' own.
+function Timeline({ steps, texts, live, timing, model, ...rest }) {
+  const parts = useMemo(() => {
+    const out = [];
+    let kept = 0;
+    for (const x of steps || []) {
+      if (isSteer(x)) out.push({ id: x.id, user: x });
+      else if (x.data?.kept && x.kind === "note" && (live || texts)) { out.push({ id: x.id, text: texts ? texts[kept] : x.detail }); kept += 1; }
+      else if (out.at(-1)?.steps) out.at(-1).steps.push(x);
+      else out.push({ id: `s-${x.id}`, steps: [x] });
+    }
+    return out;
+  }, [steps, texts, live]);
+  const cut = parts.length > 1;
+  const lastSteps = parts.findLastIndex((p) => p.steps);
+  const n = parts.length - 1;
+  return parts.map((p, i) => (p.user ? <SteerBubble key={p.id} text={p.user.detail} attachments={p.user.data?.attachments} at={p.user.data?.received_at} />
+    : p.steps ? <ActivityTrace key={p.id} steps={p.steps} part={cut} all={i === lastSteps ? steps : undefined} model={model} timing={i === lastSteps ? timing : undefined}
+      live={live && i === n} {...(live && i === n ? rest : {})} />
+      : p.text ? <div key={p.id} className="msg-body my-3"><Markdown text={p.text} /></div> : null));
+}
+
+// The answers that lead a stored message were already shown between the steps: what is left is the final one.
+const SEP = "\n\n---\n\n";
+function answerParts(m) {
+  const lens = m.meta?.kept;
+  if (!lens?.length || !m.content) return [undefined, m.content];
+  const texts = [];
+  let at = 0;
+  for (const len of lens) { texts.push(m.content.slice(at, at + len)); at += len + SEP.length; }
+  return [texts, m.content.slice(at)];
 }
 
 // Under an unfinished task: go on from its saved progress. Shown only when the server says there is one (Sorun 40).
@@ -234,7 +262,7 @@ function ResumeBar({ m }) {
 
 const Message = memo(function Message({ m, last }) {
   const t = useT();
-  if (m.role === "user" && m.meta?.steer) return <SteerMessage m={m} />;
+  if (m.role === "user" && m.meta?.steer) return <SteerBubble m={m} text={m.content} attachments={m.meta.attachments} at={m.meta.received_at} />;
   if (m.role === "user" && m.meta?.app_event) {
     // A background job (download, install) ended and woke the chat: written by the app, not by the user
     return (
@@ -262,11 +290,12 @@ const Message = memo(function Message({ m, last }) {
       </div>
     );
   }
+  const [texts, final] = answerParts(m);
   return (
     <div className="msg" data-mid={m.id}>
-      <ActivityTrace steps={m.meta?.steps} timing={m.meta?.timing} model={m.meta?.model} />
+      <Timeline steps={m.meta?.steps} texts={texts} timing={m.meta?.timing} model={m.meta?.model} />
       <TaskBoard steps={m.meta?.steps} />
-      {m.content && <div className="msg-body"><Markdown text={m.content} /></div>}
+      {final && <div className="msg-body"><Markdown text={final} /></div>}
       {m.meta?.factory ? <FactoryBoard todos={m.meta.todos} /> : <TodoList todos={m.meta?.todos} />}
       {docsOf(m.meta?.steps, m.meta?.docs).length > 0 && <div className="mt-3 flex flex-wrap gap-2">{docsOf(m.meta.steps, m.meta.docs).map((p) => <DocCard key={p} path={p} />)}</div>}
       <OutputGallery paths={factoryOutputs(withoutShots(m.meta?.outputs, m.meta?.steps), m.meta?.factory)} steps={m.meta?.steps} />
@@ -588,7 +617,7 @@ function LiveRun({ sid }) {
   // The latest note only while nothing newer happened: a model that wrote "Here is my plan:" once and then worked
   // for an hour through thinking + tool steps kept showing that first note as if it were what it was saying now.
   // the app's own notes (a handoff, the language, memory) are in the steps already: never shown as what the model says
-  const lastNoteAt = run.steps.findLastIndex((x) => x.kind === "note" && x.detail && !isAppNote(x));
+  const lastNoteAt = run.steps.findLastIndex((x) => x.kind === "note" && x.detail && !isAppNote(x) && !isSteer(x) && !x.data?.kept);
   const workAfter = lastNoteAt >= 0 && run.steps.slice(lastNoteAt + 1).some((x) => !["prepare", "retry", "thinking"].includes(x.kind));
   const lastNote = lastNoteAt >= 0 && !workAfter ? run.steps[lastNoteAt] : null;
   // The slot shows the streaming text, else the latest note. While the model reasons, the live reasoning box shows the
@@ -607,7 +636,7 @@ function LiveRun({ sid }) {
   const thought = false;
   return (
     <div>
-      <ActivityTrace steps={run.steps} live started={run.started} tps={run.tps} tpsAt={run.tpsAt} tpsHold={run.tpsHold} budget={run.budget} />
+      <Timeline steps={run.steps} live started={run.started} tps={run.tps} tpsAt={run.tpsAt} tpsHold={run.tpsHold} budget={run.budget} />
       <TaskBoard steps={run.steps} />
       {run.approvals.map((a) => <Approval key={a.approval_id} sid={sid} a={a} />)}
       {thinkLive && <LiveThinking text={thinking.detail} />}
@@ -785,6 +814,18 @@ export default function ChatView() {
     return () => ro.disconnect();
   }, [empty, loading]);
 
+  // A message sent during a task shows in that task's timeline (or in the queue above the message box), not a second
+  // time above the steps. One whose task is not on this page stays an ordinary message.
+  const liveSteer = useStore((s) => {
+    const r = s.runs[s.sessionId];
+    return r ? [...(r.queue || []).map((h) => `#${h.mid}`), ...r.steps.filter(isSteer).map(steerKey)].join(" ") : "";
+  });
+  const shown = useMemo(() => {
+    const placed = new Set(liveSteer.split(" "));
+    for (const m of messages) if (m.role === "assistant") for (const x of m.meta?.steps || []) if (isSteer(x)) placed.add(steerKey(x));
+    return messages.filter((m) => !(m.role === "user" && m.meta?.steer && (placed.has(`#${m.id}`) || placed.has(`@${m.meta.received_at}`))));
+  }, [messages, liveSteer]);
+
   const [dropping, drop] = useDropZone();
 
   return (
@@ -817,7 +858,7 @@ export default function ChatView() {
               </div>
             )}
             <SelectBar messages={messages} />
-            {messages.map((m, i) => <Selectable key={m.id} m={m}><Message m={m} last={!hasRun && i === messages.length - 1} /></Selectable>)}
+            {shown.map((m, i) => <Selectable key={m.id} m={m}><Message m={m} last={!hasRun && i === shown.length - 1} /></Selectable>)}
             {hasRun && <LiveRun sid={sessionId} />}
           </div>
         )}

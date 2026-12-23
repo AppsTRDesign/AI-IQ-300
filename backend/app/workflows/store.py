@@ -26,9 +26,20 @@ PERMISSION_MODES = ("ask", "auto", "full")
 def _read() -> dict:
     try:
         data = json.loads(FILE.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
+        return {k: _today(v) for k, v in data.items()} if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+def _today(wf: dict) -> dict:
+    """The plain upload call of older templates is the Google Drive step now: the same work, with a form of its own."""
+    for n in wf.get("nodes") or []:
+        p = n.get("params") or {}
+        a = p.get("args") if n.get("type") == "tool" and p.get("tool") == "google" else None
+        if isinstance(a, dict) and a.get("file") and not a.get("body") and not a.get("save") and a.get("method") == "POST" \
+                and str(a.get("url") or "").split("?")[0] == "https://www.googleapis.com/upload/drive/v3/files":
+            n["type"], n["params"] = "gdrive", {"file": str(a["file"])}
+    return wf
 
 
 def _write(data: dict) -> None:
@@ -77,6 +88,7 @@ def normalize(wf: dict) -> dict:
             "retry": max(0, min(5, int(n.get("retry") or 0))),
             "timeout": max(5, min(7200, int(n.get("timeout") or 600))),
             "disabled": bool(n.get("disabled")),
+            "on_error": "continue" if n.get("on_error") == "continue" else "stop",
         })
     pairs: set[tuple] = set()
     for e in wf.get("edges") or []:
@@ -92,7 +104,7 @@ def normalize(wf: dict) -> dict:
 
 def all_workflows() -> list[dict]:
     with _lock:
-        return sorted(_read().values(), key=lambda w: -w.get("updated", 0))
+        return sorted(_read().values(), key=lambda w: -w.get("created", 0))  # a list that keeps its order while one is edited
 
 
 def get(wid: str) -> dict | None:
@@ -152,6 +164,8 @@ def save_run(run: dict) -> None:
     d = RUNS_DIR / run["workflow_id"]
     d.mkdir(parents=True, exist_ok=True)
     atomic_write(d / f"{run['id']}.json", json.dumps(run, ensure_ascii=False, indent=1))
+    if run.get("status") == "running":
+        return
     old = sorted(d.glob("*.json"), key=lambda p: p.stat().st_mtime)
     for p in old[:-KEEP_RUNS]:
         p.unlink(missing_ok=True)
@@ -165,9 +179,34 @@ def runs(wid: str, limit: int = 40) -> list[dict]:
             r = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        out.append({k: r.get(k) for k in ("id", "workflow_id", "status", "started", "ended", "trigger", "error")}
-                   | {"nodes": {k: {"status": v.get("status")} for k, v in (r.get("nodes") or {}).items()}})
-    return out
+        trig = {k: str(v)[:200] for k, v in (r.get("trigger") or {}).items() if k in ("kind", "channel", "name", "text")}
+        out.append({k: r.get(k) for k in ("id", "workflow_id", "status", "started", "ended", "error", "warned", "from_run")}
+                   | {"trigger": trig, "files": [f for v in (r.get("nodes") or {}).values() for f in v.get("files") or []][:20],
+                      "nodes": {k: {"status": v.get("status")} for k, v in (r.get("nodes") or {}).items()}})
+    return sorted(out, key=lambda r: -(r.get("started") or 0))
+
+
+def close_cut_runs(text: str, alive: set[str] = frozenset()) -> int:
+    """Runs the app's end cut off: still "running" in the history though nothing runs any more."""
+    n = 0
+    for p in RUNS_DIR.glob("*/*.json"):
+        try:
+            if '"status": "running"' not in p.read_text(encoding="utf-8")[:400]:
+                continue
+            r = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if r.get("status") != "running" or r["id"] in alive:  # one started while the app was still opening
+            continue
+        last = max([r.get("started") or 0, *(v.get("ended") or v.get("started") or 0 for v in r["nodes"].values())])
+        r.update(status="stopped", ended=last, error=text)
+        for v in r["nodes"].values():
+            if v.get("status") in ("running", "waiting"):
+                v["status"] = "stopped"
+        atomic_write(p, json.dumps(r, ensure_ascii=False, indent=1))
+        patch_state(r["workflow_id"], last_run={"id": r["id"], "status": "stopped", "ended": last})
+        n += 1
+    return n
 
 
 def get_run(wid: str, rid: str) -> dict | None:

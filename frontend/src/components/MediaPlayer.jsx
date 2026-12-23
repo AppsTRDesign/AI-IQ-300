@@ -3,6 +3,7 @@ import { Download, Gauge, Pause, Play, Repeat, SkipBack, SkipForward, Volume2, V
 import { useStore, useT } from "../lib/store";
 import { fileType } from "../lib/fileTypes";
 import VideoPlayer from "./VideoPlayer";
+import RevealButton from "./Reveal";
 
 // Audio and video the agent produced (or files in the working folder): a video player and an audio player with a
 // waveform (click to seek), speed, loop, volume and download.
@@ -128,6 +129,7 @@ export function MediaPlayer() {
             <div className="truncate font-mono text-[11px] text-subtle">{dialog.path}</div>
           </div>
           <a href={url + "&download=true"} download={nameOf(dialog.path)} title={t("download")} className="grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-hover"><Download size={16} /></a>
+          <RevealButton path={dialog.path} size={16} className="grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-hover" />
           <button onClick={close} className="grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-hover"><X size={17} /></button>
         </div>
         <div className={video ? "bg-black" : "p-5"}>

@@ -8,6 +8,7 @@ import { loc, useStore, useT } from "../lib/store";
 import * as speech from "../lib/speech";
 import { api } from "../lib/api";
 import { formatTokens } from "../lib/fileTypes";
+import SteerQueue from "./SteerQueue";
 import { draftKey, getDraft, moveDraft, restoreImages, saveDraft } from "../lib/drafts";
 import { ImagePicker, McpToolPicker, MODES, ModeChips, TemplateGallery, chipsFromText, flagChips, modeChips, modeInstruction } from "./ComposerModes";
 import { McpArgFields, argsFromVals, valsFromArgs } from "./McpArgs";
@@ -386,6 +387,17 @@ export default function Composer() {
     addEventListener("pagehide", flush);
     return () => { removeEventListener("beforeunload", flush); removeEventListener("pagehide", flush); };
   }, []);
+  useEffect(() => { // a message that waited for the model comes back (to edit it, or because the task was stopped)
+    const back = (e) => {
+      const { text: again, attachments: files } = e.detail || {};
+      const now = ta.current?.getMarkdown()?.trim() || "";
+      ta.current?.setText([again, now].filter(Boolean).join("\n\n"));
+      if (files?.length) restoreImages(useStore.getState().sessionId, files).then((a) => useStore.setState((s) => ({ attachments: [...s.attachments, ...a] })));
+      ta.current?.focus();
+    };
+    addEventListener("aiiq:back", back);
+    return () => removeEventListener("aiiq:back", back);
+  }, []);
   useEffect(() => {
     const f = () => ta.current?.focus();
     addEventListener("aiiq:focus-composer", f);
@@ -578,6 +590,7 @@ export default function Composer() {
 
   return (
     <div className="@container mx-auto w-full max-w-[60rem] px-2.5 pb-[max(10px,env(safe-area-inset-bottom))] sm:px-4 sm:pb-5">
+      <SteerQueue sid={sessionId} />
       <div className="relative rounded-[26px] border border-line bg-elev shadow-[0_2px_12px_rgb(0_0_0/0.06)] transition focus-within:shadow-[0_4px_20px_rgb(0_0_0/0.09)]">
         {attachments.length > 0 && (
           <div className="flex gap-2 overflow-x-auto px-3 pt-3">

@@ -989,8 +989,25 @@ def section(p: dict, root) -> str:
                 "install it there first" if f.get("user") == "root" or f.get("sudo") == "yes" else
                 "there is no sudo without a password, so install into the home folder, or tell the user the exact command to run there")) if f.get("os") else "")
             + w.get("venv", ". Python packages go into a .venv in the folder (python3 -m venv .venv; every command uses it by itself)")
-            + ". A server started there opens at http://localhost:PORT in the app's browser. system_info, hardware_info, software_info and the "
-            "document / media tools speak about the user's own computer, not about this place.")
+            + ". A server started there opens at http://localhost:PORT in the app's browser. system_info, hardware_info and "
+            "software_info describe this place when called without a machine; the document / media tools run on the user's own computer. "
+            "The place can change during a chat: an answer given earlier about 'this machine' may be about another one, so read it again here.")
+
+
+def moved_note(session_id: str, before_id: int | None, p: dict | None) -> str:
+    """Said with the first message after the place changed. The answers above it are about the other machine, and models
+    copied them as if nothing had changed (2026-12-22: "which system is this?" got the Windows answer inside WSL, with
+    no tool call, even with the prompt section saying so)."""
+    from . import db
+    rows = db.query("SELECT json_extract(meta,'$.place') p FROM messages WHERE session_id=? AND role='assistant' AND id<? "
+                    "AND json_extract(meta,'$.place') IS NOT NULL ORDER BY id DESC LIMIT 1", (session_id, before_id or 1 << 60))
+    now = (p or {}).get("id") or "local"
+    if not rows or rows[0]["p"] == now:
+        return ""
+    was = None if rows[0]["p"] == "local" else by_id(rows[0]["p"])
+    return (f"[App note] Since your last answer the user moved this chat's work from {line(was)} to {line(p)}. What the answers above "
+            "say about 'this machine' (system, name, processor, disks, installed programs, paths, running servers) is about the "
+            "earlier one: read it again with the tools before you state it.")
 
 
 def line(p: dict | None) -> str:

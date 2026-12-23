@@ -6,6 +6,7 @@ import { docKind, formatTokens, isAudio, isImage, isSqlite, isTextFile, isVideo,
 // and only made Vite warn on every build.
 import * as speech from "./speech";
 import { pendingBell } from "./notify";
+import { addToDraft } from "./drafts";
 
 // The device's position for map searches (the browser asks the user's permission once; Wi-Fi/GPS through the OS).
 function answerLocation(id) {
@@ -81,7 +82,7 @@ const fmtBytes = (v) => {
   return `${n.toFixed(i < 2 ? 0 : 1)} ${u[i]}`;
 };
 
-export const emptyRun = (extra = {}) => ({ id: null, text: "", steps: [], todos: [], approvals: [], status: "starting", error: null, role: null, started: Date.now(), ...extra });
+export const emptyRun = (extra = {}) => ({ id: null, text: "", steps: [], todos: [], approvals: [], queue: [], status: "starting", error: null, role: null, started: Date.now(), ...extra });
 
 // Runs are kept per session, so a run keeps streaming in the background while another chat is open.
 // What browsers say when a request cannot reach the app at all (Chrome, Firefox, Safari)
@@ -120,6 +121,7 @@ export const useStore = create((set, get) => ({
   wfLive: {},
   wfApprovals: [],
   wfTick: 0,
+  wfOpen: null, // {wid, rid, file}: a notification leads to this run (WorkflowsView opens it)
   listTick: {}, // useListTick: what a page lists was changed in any window
   projects: [],
   sessions: [],
@@ -225,7 +227,8 @@ export const useStore = create((set, get) => ({
   },
   // File API base for the current chat; before a chat exists it targets the selected project (else no folder yet).
   fileApi(path) {
-    const { sessionId, scope, projectId, view, fileScope } = get();
+    const { sessionId, scope, projectId, view, fileScope, dialog } = get();
+    if (dialog?.base) return dialog.base + path; // a viewer opened on a file of an automation
     if (view === "files" && fileScope === "mcp") return `/api/sessions/mcp${path}`;
     const q = !sessionId && scope === "project" && projectId ? `project_id=${projectId}` : "";
     const sep = path.includes("?") ? "&" : "?";
@@ -482,10 +485,11 @@ export const useStore = create((set, get) => ({
   async setModelContext(model, n) {
     const r = await get().persist(() => api.put("/api/models/context", { model, num_ctx: n }));
     set((s) => ({
-      context: s.context?.model === model ? { ...s.context, current: r.current } : s.context,
+      context: s.context?.model === model ? { ...s.context, current: r.current, compress_at: 0 } : s.context, // its limit follows (loadContext)
       settings: s.settings ? { ...s.settings, context: { ...s.settings.context,
         num_ctx: { ...(s.settings.context?.num_ctx || {}), [model]: r.current } } } : s.settings,
     }));
+    get().loadContext();
     get().notify(get().t("context_size_saved", { n: r.current >= 1000 ? `${Math.round(r.current / 1000)}K` : r.current }), "ok");
     return r;
   },
@@ -501,7 +505,7 @@ export const useStore = create((set, get) => ({
       const keepLive = _ctxLiveAt !== asked && prev && get().runs[sid];
       // sid: whose numbers and Outputs these are - the panel shows another chat's list never (Bulgu 15)
       set({ context: { ...(keepLive ? { ...ctx, used: prev.used, stats: prev.stats ?? ctx.stats,
-        current: prev.current ?? ctx.current, threshold: prev.threshold ?? ctx.threshold,
+        current: prev.current ?? ctx.current, threshold: prev.threshold ?? ctx.threshold, compress_at: prev.compress_at ?? ctx.compress_at,
         model: prev.model ?? ctx.model } : ctx), sid: sid || null } });
     } catch {}
   },
@@ -613,7 +617,7 @@ export const useStore = create((set, get) => ({
     if (get().sessionId !== id) return;
     set((st) => {
       const runs = { ...st.runs };
-      if (active?.run_id && !runs[id]) runs[id] = emptyRun({ id: active.run_id, text: active.text, steps: active.steps, todos: active.todos || [], factory: active.factory, role: active.role, status: "running", started: active.started ? active.started * 1000 : Date.now() });
+      if (active?.run_id && !runs[id]) runs[id] = emptyRun({ id: active.run_id, text: active.text, steps: active.steps, todos: active.todos || [], factory: active.factory, role: active.role, queue: active.queue || [], status: "running", started: active.started ? active.started * 1000 : Date.now() });
       // Live events may have created the run first (after a reload) with "now" as its start: the server's start
       // time wins, so the elapsed time goes on instead of starting again at 0.
       else if (active?.run_id && active.started) runs[id] = { ...runs[id], id: runs[id].id || active.run_id, started: active.started * 1000 };
@@ -750,7 +754,11 @@ export const useStore = create((set, get) => ({
     const [what, id] = hash.split("=");
     if (!what) return false;
     if (location.hash) history.replaceState(null, "", location.pathname + location.search);
-    if (what === "workflows") { set({ view: "workflows", sidebarOpen: false }); return true; }
+    if (what === "workflows") { // "#workflows=<automation>.<run>[.file]": that run, with .file its document too
+      const [wid, rid, file] = (id || "").split(".");
+      set({ view: "workflows", sidebarOpen: false, dialog: null, wfOpen: wid ? { wid, rid: rid || "", file: file === "file" } : null });
+      return true;
+    }
     if (what === "settings") { set({ view: "settings", settingsTab: id || "general", sidebarOpen: false }); return true; }
     if (what !== "chat") return false;
     if (!get().sessions.some((x) => x.id === id)) await get().refreshSessions().catch(() => {});
@@ -843,24 +851,32 @@ export const useStore = create((set, get) => ({
     const images = attachments.filter((a) => a.kind === "image" && a.b64).map((a) => a.b64);
     if (images.length && get().modelCaps()?.vision === false) get().notify(get().t("no_vision_warning"), "warn");
     const meta = attachments.map(({ b64, ...a }) => a);
-    // The chat is working: the message is guidance for the running task (nothing stops, nothing restarts).
+    // The chat is working: the message goes to the running task. It waits in the queue above the message box until the
+    // model reads it, then it takes its place between the steps (see Timeline in ChatView).
     const busy = !!get().runs[sid] && get().runs[sid].status !== "error";
-    set((s) => ({
-      messages: [...s.messages, { id: `local-${Date.now()}`, role: "user", content: text, meta: { attachments: meta, steer: busy, ...(opts.chips?.length ? { chips: opts.chips } : {}) } }],
-      runs: busy ? s.runs : { ...s.runs, [sid]: emptyRun({ factory: opts.factoryMode || "" }) },
-      attachments: [],
-    }));
+    const localId = `local-${Date.now()}`;
+    const mine = { id: localId, role: "user", content: text, meta: { attachments: meta, ...(opts.chips?.length ? { chips: opts.chips } : {}) } };
+    const queued = (f) => set((s) => (s.runs[sid] ? { runs: { ...s.runs, [sid]: { ...s.runs[sid], queue: f(s.runs[sid].queue || []) } } } : {}));
+    if (busy) { queued((q) => [...q, { id: localId, text, attachments: meta, at: Date.now() / 1000 }]); set({ attachments: [] }); }
+    else set((s) => ({ messages: [...s.messages, mine], runs: { ...s.runs, [sid]: emptyRun({ factory: opts.factoryMode || "" }) }, attachments: [] }));
     try {
       const { run_id, steered } = await api.post(`/api/sessions/${sid}/chat`, {
         text, model: get().currentModel(), permission_mode: settings?.permission_mode,
         resume: !!opts.resume, plan_mode: !!opts.planMode, goal_mode: !!opts.goalMode, factory_mode: opts.factoryMode || "", team_mode: !!opts.teamMode, team_members: opts.teamMode?.members || [], images, attachments: meta, ui_lang: get().prefs.lang,
         chips: opts.chips || [], budget_add: opts.budgetAdd || 0,
       });
-      if (steered) { get().notify(get().t("steer_sent"), "ok"); return; }
+      if (steered) return;
+      if (busy) set((s) => ({ messages: [...s.messages, mine] })); // the task ended just before: an ordinary new request
       set((s) => ({ runs: { ...s.runs, [sid]: { ...(s.runs[sid] || emptyRun()), id: run_id, status: "running" } } }));
       if (!get().sessions.find((x) => x.id === sid)?.title) get().refreshSessions();
     } catch (e) {
-      if (e.status && !busy) {
+      if (busy) { // not taken: back into the message box, the running task goes on
+        queued((q) => q.filter((x) => x.id !== localId));
+        get().backToComposer(sid, text, attachments);
+        get().notify(e.message, "error");
+        return;
+      }
+      if (e.status) {
         // Sorun 40 (2026-12-19): the server answered and refused (no task to resume, chat busy...). That is no lost
         // connection: the message that was not taken is removed again, the chat stays as it was (the Continue button
         // comes back) and the real reason is shown - "could not send" over a locked chat hid a 409 no_checkpoint.
@@ -875,6 +891,20 @@ export const useStore = create((set, get) => ({
       }
       set((s) => ({ runs: { ...s.runs, [sid]: { ...s.runs[sid], status: "error", error: e.message, errorCode: e.status ? e.code || "request" : "request" } } }));
     }
+  },
+  // A message that waits for the model: "read it now", take it back to edit it, or delete it.
+  async steerNow(sid, id) {
+    try { await api.post(`/api/sessions/${sid}/steer/${id}/now`); } catch (e) { if (e.status !== 409) get().notify(e.message, "error"); }
+  },
+  async steerTake(sid, id, edit) {
+    try {
+      const r = await api.del(`/api/sessions/${sid}/steer/${id}`);
+      if (edit) get().backToComposer(sid, r.text, r.attachments);
+    } catch (e) { get().notify(e.status === 409 ? get().t("steer_gone") : e.message, e.status === 409 ? "info" : "error"); }
+  },
+  backToComposer(sid, text, attachments) {
+    if (get().sessionId === sid) dispatchEvent(new CustomEvent("aiiq:back", { detail: { text, attachments } }));
+    else addToDraft(sid, text, attachments);
   },
   // "Finish as it is" under a task that stopped at a limit: the saved progress is dropped, the answer stays.
   async finishTask(m) {
@@ -1078,7 +1108,7 @@ export const useStore = create((set, get) => ({
       if (e.topic === "run" && e.type === "snapshot") { // a running task as it is right now (see "hello")
         if (runs === s.runs) runs = { ...runs };
         runs[p.session_id] = emptyRun({ id: p.run_id, text: p.text || "", steps: p.steps || [], todos: p.todos || [], factory: p.factory, role: p.role,
-          budget: p.budget || null, chat: !!p.chat, approvals: p.approvals || [], status: "running", started: p.started ? p.started * 1000 : Date.now() });
+          queue: p.queue || [], budget: p.budget || null, chat: !!p.chat, approvals: p.approvals || [], status: "running", started: p.started ? p.started * 1000 : Date.now() });
         continue;
       }
       if (e.topic === "servers") { serversTick += 1; continue; }
@@ -1090,13 +1120,16 @@ export const useStore = create((set, get) => ({
           const cur = wfLive[p.id] || { nodes: {} };
           const nodes = { ...cur.nodes };
           for (const [k, v] of Object.entries(p.nodes || {})) nodes[k] = { ...(nodes[k] || {}), status: v };
-          wfLive[p.id] = { ...cur, workflow_id: p.workflow_id, status: p.status, error: p.error, started: p.started, ended: p.ended, nodes };
+          wfLive[p.id] = { ...cur, workflow_id: p.workflow_id, status: p.status, error: p.error, started: p.started, ended: p.ended, test: p.test || cur.test, nodes };
           if (p.status !== "running") wfTick += 1;
         } else if (e.type === "node") {
           const cur = wfLive[p.run_id] || { workflow_id: p.workflow_id, status: "running", nodes: {} };
-          wfLive[p.run_id] = { ...cur, nodes: { ...cur.nodes, [p.node_id]: { status: p.status, output: p.output, error: p.error, files: p.files, attempts: p.attempts } } };
+          wfLive[p.run_id] = { ...cur, nodes: { ...cur.nodes, [p.node_id]: p } };
         } else if (e.type === "notify" && Date.now() / 1000 - e.ts < 20) {
-          setTimeout(() => get().notify(p.title, "ok", p.text), 0);
+          const go = (file) => () => { get().dismiss(tid); get().openLink(`#workflows=${p.workflow_id}.${p.run_id}${file ? ".file" : ""}`); };
+          let tid = 0;
+          setTimeout(() => { tid = get().notify(p.title, "ok", p.text, { sticky: true, actions: [...(p.files?.length ? [{ label: get().t("wf_open_file"), run: go(true) }] : []), { label: get().t("wf_open_run"), run: go(false) }] });
+            setTimeout(() => get().dismiss(tid), 15000); }, 0);
         }
         continue;
       }
@@ -1155,6 +1188,8 @@ export const useStore = create((set, get) => ({
         continue;
       }
       if (e.topic === "model" && e.type === "context") { // the backend grew a local window: picker and panel follow
+        const c = context != null ? null : s.context; // the size and its limit change together, at once
+        if (c && c.model === p.model) windowStats = { ...(windowStats || {}), current: p.current, threshold: p.threshold ?? c.threshold, compress_at: p.compress_at || 0 };
         setTimeout(() => get().loadContext(), 0);
         continue;
       }
@@ -1202,7 +1237,7 @@ export const useStore = create((set, get) => ({
           && (lastMsg.content || "").trim() === (p.text || "").trim();
         if (sid === s.sessionId && !known) {
           messages = [...messages, { id: `run-${p.run_id}`, role: "assistant", content: p.text,
-            meta: { steps: p.steps, todos: p.todos, factory: p.factory, outputs: p.outputs, timing: p.timing, changes: p.changes, status: p.status, resumable: p.resumable, budget: p.budget, model: p.model, error: live?.error, errorCode: live?.errorCode } }];
+            meta: { steps: p.steps, todos: p.todos, factory: p.factory, outputs: p.outputs, timing: p.timing, changes: p.changes, status: p.status, resumable: p.resumable, budget: p.budget, model: p.model, ...(p.kept?.length ? { kept: p.kept } : {}), error: live?.error, errorCode: live?.errorCode } }];
           setTimeout(() => get().syncIds(sid), 400); // the stored ids replace the live ones (select, delete)
           context = p.context_used;
           setTimeout(() => get().loadContext(), 0); // refresh the detailed context stats
@@ -1261,11 +1296,20 @@ export const useStore = create((set, get) => ({
         }
         continue;
       }
+      if (e.type === "steer_back") { // stopped before the model read them: the messages return to the message box
+        const gone = new Set(p.ids || []);
+        if (sid === s.sessionId) messages = messages.filter((m) => !gone.has(m.id));
+        // a replayed event never types into the box again
+        if (Date.now() / 1000 - e.ts < 20) setTimeout(() => get().backToComposer(sid, p.text, p.attachments), 0);
+        continue;
+      }
+      if (e.type === "steer" && !runs[sid] && !(p.queue || []).length) continue; // the queue of a task that has ended
       const run = touchRun(sid);
       run.id = run.id || p.run_id;
       run.status = "running";
       if (e.type === "delta") run.text += p.text;
       else if (e.type === "reset_text") run.text = "";
+      else if (e.type === "steer") run.queue = p.queue || [];
       else if (e.type === "agent") run.role = p.role;
       else if (e.type === "todos") { run.todos = p.todos; if (p.factory) run.factory = p.factory; }
       else if (e.type === "step_remove") run.steps = run.steps.filter((x) => x.id !== p.step_id);
@@ -1290,7 +1334,7 @@ export const useStore = create((set, get) => ({
     }
     for (const id of logCopied) if (logs[id].length > 2000) logs[id] = logs[id].slice(-2000);
     // live counts and outputs come only for the open chat (sid === s.sessionId above): they are this chat's
-    let ctxNext = context != null ? { ...s.context, ...windowStats, used: context, sid: s.sessionId } : null;
+    let ctxNext = context != null ? { ...s.context, ...windowStats, used: context, sid: s.sessionId } : windowStats ? { ...s.context, ...windowStats } : null;
     if (newOut.length && (ctxNext || s.context)) {
       const base = ctxNext || s.context, seen = new Set();
       const mine = (base.sid ?? null) === (s.sessionId ?? null) ? base.outputs || [] : []; // never another chat's list

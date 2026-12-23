@@ -1,7 +1,7 @@
 import { thumbProps } from "../lib/thumb";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDown, ArrowUpDown, Bot, Check as CheckIcon, ChevronLeft, ChevronRight, Download, Eye, FilePlus2, Folder, FolderOpen, FolderPlus, HardDrive, History, LayoutGrid, List, ListChecks, Loader2,
+  ArrowDown, ArrowUpDown, Bot, Check as CheckIcon, ChevronLeft, ChevronRight, Download, Eye, FilePlus2, Folder, FolderOpen, FolderPlus, FolderSearch, HardDrive, History, LayoutGrid, List, ListChecks, Loader2,
   MoreHorizontal, PanelLeft, Pencil, Plus, RefreshCw, Search, SquareArrowOutUpRight, Trash2, Upload, X,
   Maximize2, Globe, Play,
 } from "lucide-react";
@@ -11,6 +11,7 @@ import { CATEGORIES, docKind, fileCategory, fileType, formatSize, isAudio, isIma
 import { DocBody } from "./DocPreview";
 import { ContextMenu, MenuItem, MenuSep, Modal } from "./ui";
 import CodeBlock from "./CodeBlock";
+import RevealButton, { canReveal, reveal } from "./Reveal";
 
 const fmtDate = (s) => new Date(s * 1000).toLocaleString([], { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -85,6 +86,7 @@ function Preview({ item, onClose, onMenu }) {
         {docKind(item.name) && <button onClick={() => st.previewFile(item.path, item.size)} className="flex min-w-[140px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-accent px-3 py-2 text-[13px] font-medium text-accent-fg hover:opacity-90"><Maximize2 size={14} className="shrink-0" /> <span className="truncate">{t("preview")}</span></button>}
         {isTextFile(item.name) && <button onClick={() => st.openFile(item.path, true)} className="flex min-w-[140px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-accent px-3 py-2 text-[13px] font-medium text-accent-fg hover:opacity-90"><SquareArrowOutUpRight size={14} className="shrink-0" /> <span className="truncate">{t("open_editor")}</span></button>}
         <a href={raw + "&download=true"} className="flex min-w-[140px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-line px-3 py-2 text-[13px] font-medium hover:bg-hover"><Download size={14} className="shrink-0" /> <span className="truncate">{t("download")}</span></a>
+        <RevealButton path={item.path} className="grid w-11 shrink-0 place-items-center rounded-xl border border-line text-muted hover:bg-hover hover:text-fg" />
       </div>
     </aside>
   );
@@ -567,6 +569,7 @@ export default function FilesView() {
               {!menu.it.dir && isWebPage(menu.it.name) && <MenuItem icon={Globe} label={t("open_browser")} onClick={() => st.browse({ path: menu.it.path })} />}
               {!menu.it.dir && isTextFile(menu.it.name) && <MenuItem icon={SquareArrowOutUpRight} label={t("open_editor")} onClick={() => st.openFile(menu.it.path, true)} />}
               <MenuItem icon={Download} label={t(menu.it.dir ? "files_zip" : "download")} onClick={() => downloadItem(menu.it)} />
+              {canReveal() && <MenuItem icon={FolderSearch} label={t("env_reveal")} onClick={() => reveal(menu.it.path)} />}
               {menu.it.dir && <MenuItem icon={FilePlus2} label={t("new_file_here")} onClick={() => startCreate("newfile", menu.it.path)} />}
               {menu.it.dir && <MenuItem icon={FolderPlus} label={t("new_folder_here")} onClick={() => startCreate("mkdir", menu.it.path)} />}
               {!menu.it.root && (home || data.items.some((i) => i.path === menu.it.path)) && <MenuItem icon={ListChecks} label={t("select")} onClick={() => mark(menu.it)} />}
@@ -593,6 +596,7 @@ export default function FilesView() {
                 <MenuSep />
                 <MenuItem icon={ListChecks} label={t("select_all")} onClick={() => setMarks(new Set(items.map((i) => i.path)))} />
                 <MenuItem icon={Download} label={t("files_zip")} onClick={() => download(st.fileApi(`/fs/zip?path=${encodeURIComponent(cwd || ".")}`))} />
+                {canReveal() && <MenuItem icon={FolderSearch} label={t("env_reveal")} onClick={() => reveal(cwd)} />}
                 {!mcp && <MenuItem icon={History} label={t("history")} onClick={showHistory} />}
                 <MenuItem icon={RefreshCw} label={t("refresh")} onClick={() => load(cwd)} />
               </>}

@@ -1,4 +1,5 @@
-"""Timed triggers: daily at a time (on chosen weekdays), every N minutes, or a 5-field cron expression.
+"""Timed triggers: daily at a time (on chosen weekdays), monthly on a day, once at a date, every N minutes, or a 5-field
+cron expression.
 
 The loop checks every 20 seconds while the app runs. Each enabled workflow keeps next_at (when it is due); a run
 that was missed while the app was closed runs once at start when the workflow asks for it (catch_up), otherwise the
@@ -7,6 +8,7 @@ Linux, macOS; setting automation.keep_awake, see keepawake.py), so a 09:00 run i
 from __future__ import annotations
 
 import asyncio
+import calendar
 import datetime as dt
 import logging
 
@@ -21,11 +23,28 @@ _NAMES = {"sun": 0, "mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6,
           "nov": 11, "dec": 12}
 
 
+def _say(key: str, fallback: str, **values) -> str:
+    from .nodes import Say, ui_lang
+    return Say(ui_lang())(key, fallback, **values)
+
+
+class CronError(ValueError):
+    """Told in the app's language, or in the page's own (nodes.check)."""
+
+    def __init__(self, key: str, fallback: str, **values):
+        super().__init__(fallback)
+        self.said = (key, fallback, values)
+
+    def __str__(self) -> str:
+        key, fallback, values = self.said
+        return _say(key, fallback, **values)
+
+
 def parse_cron(expr: str) -> list[set[int]]:
     """'*/15 9-17 * * mon-fri' -> one set of allowed values per field. Raises ValueError with a readable reason."""
     parts = expr.lower().split()
     if len(parts) != 5:
-        raise ValueError("A cron expression has 5 fields: minute hour day month weekday (e.g. 0 9 * * 1-5).")
+        raise CronError("cron_fields", "A cron expression has 5 fields: minute hour day month weekday (e.g. {ex}).", ex="0 9 * * 1-5")
     out = []
     for part, (lo, hi) in zip(parts, _FIELDS):
         vals: set[int] = set()
@@ -34,18 +53,21 @@ def parse_cron(expr: str) -> list[set[int]]:
             if "/" in item:
                 item, s = item.split("/", 1)
                 if not s.isdigit() or int(s) < 1:
-                    raise ValueError(f"Bad step in '{part}'.")
+                    raise CronError("cron_part", "'{part}' cannot be read", part=part)
                 step = int(s)
             if item in ("*", ""):
                 a, b = lo, hi
             elif "-" in item:
                 x, y = item.split("-", 1)
                 a, b = _val(x, lo, hi), _val(y, lo, hi)
+                if hi == 6 and b == 0 and a:  # "5-7", "mon-sun": Sunday closes the week here
+                    b = 6
+                    vals.add(0)
             else:
                 a = _val(item, lo, hi)
                 b = hi if step > 1 else a
             if a > b:
-                raise ValueError(f"Bad range in '{part}'.")
+                raise CronError("cron_part", "'{part}' cannot be read", part=part)
             vals.update(range(a, b + 1, step))
         if hi == 6 and 7 in vals:
             vals.add(0)
@@ -57,12 +79,12 @@ def _val(x: str, lo: int, hi: int) -> int:
     v = _NAMES.get(x, None)
     if v is None:
         if not x.isdigit():
-            raise ValueError(f"'{x}' is not a number.")
+            raise CronError("cron_part", "'{part}' cannot be read", part=x)
         v = int(x)
     if hi == 6 and v == 7:
         v = 0
     if not lo <= v <= hi:
-        raise ValueError(f"{v} is outside {lo}-{hi}.")
+        raise CronError("cron_range", "{v} is outside {lo}-{hi}", v=v, lo=lo, hi=hi)
     return v
 
 
@@ -87,7 +109,7 @@ def _cron_next(fields: list[set[int]], after: dt.datetime) -> dt.datetime:
             t += dt.timedelta(minutes=1)
             continue
         return t
-    raise ValueError("The cron expression never matches.")
+    raise CronError("cron_never", "this time never comes")
 
 
 def next_due(params: dict, after: float) -> float | None:
@@ -108,20 +130,47 @@ def next_due(params: dict, after: float) -> float | None:
                 return t.timestamp()
             t += dt.timedelta(days=1)
         return None
+    if kind == "monthly":
+        hh, mm = (int(x) for x in str(params.get("time") or "09:00").split(":")[:2])
+        for i in range(2):
+            y, m = divmod(now.year * 12 + now.month - 1 + i, 12)
+            day = min(int(float(params.get("day") or 1)), calendar.monthrange(y, m + 1)[1])  # the 31st in a shorter month: its last day
+            if (t := dt.datetime(y, m + 1, day, hh, mm)) > now:
+                return t.timestamp()
+        return None
+    if kind == "once":
+        t = dt.datetime.fromisoformat(str(params.get("at") or ""))
+        return t.timestamp() if t > now else None
     if kind == "cron":
         return _cron_next(parse_cron(str(params.get("cron") or "")), now).timestamp()
     return None
 
 
+def upcoming(params: dict, n: int = 3) -> list[float]:
+    """The next runs a trigger gives, for the screen; [] when it has none or cannot be read."""
+    out, t = [], dt.datetime.now().timestamp()
+    try:
+        while len(out) < n and (t := next_due(params, t)):
+            out.append(t)
+    except (ValueError, TypeError):
+        return out
+    return out
+
+
 def timed(wf: dict) -> bool:
     t = trigger_of(wf)
-    return bool(wf.get("enabled") and t and (t.get("params") or {}).get("kind") in ("daily", "interval", "cron"))
+    return bool(wf.get("enabled") and t and (t.get("params") or {}).get("kind") in ("daily", "monthly", "once", "interval", "cron"))
 
 
 # ---------- keep the computer awake while timed workflows are on (keepawake.py: every OS, setting) ----------
 def _keep_awake(on: bool) -> None:
     from .. import keepawake
     keepawake.set_reason("timed", on)
+
+
+def _changed() -> None:
+    from ..events import bus
+    bus.publish("lists", "changed", {"what": "workflows"})
 
 
 def plan(wf: dict, now: float, first: bool = False) -> tuple[bool, float | None]:
@@ -140,7 +189,13 @@ def plan(wf: dict, now: float, first: bool = False) -> tuple[bool, float | None]
 async def watch() -> None:
     """Background loop (started in the app's lifespan)."""
     from . import engine
+    from .nodes import Say, ui_lang
     first = True
+    try:
+        await asyncio.to_thread(store.close_cut_runs, Say(ui_lang())("app_closed", "The app was closed before this run finished."),
+                                {r["id"] for r in engine.running()})
+    except Exception:  # noqa: BLE001
+        log.exception("cut workflow runs")
     while True:
         try:
             now = dt.datetime.now().timestamp()
@@ -153,13 +208,23 @@ async def watch() -> None:
                 any_timed = True
                 try:
                     run, nxt = plan(wf, now, first)
-                except ValueError as e:
+                except (ValueError, TypeError) as e:
                     log.warning("workflow %s schedule: %s", wf["id"], e)
                     continue
-                if nxt != wf.get("next_at"):
-                    store.patch_state(wf["id"], next_at=nxt)
+                due = wf.get("next_at")
+                over = nxt is None and (trigger_of(wf).get("params") or {}).get("kind") == "once"
+                if nxt != due or over:  # a one-time workflow switches itself off when its time has passed
+                    store.patch_state(wf["id"], next_at=nxt, **({"enabled": False} if over else {}))
+                if over:
+                    _changed()
                 if run and not engine.running_for(wf["id"]):
-                    engine.start(wf, {"kind": "schedule"})
+                    try:
+                        engine.start(wf, {"kind": "schedule"})
+                    except ValueError as e:  # said in the history and by a notification; the others still get their turn
+                        engine.not_started(wf, {"kind": "schedule"}, str(e))
+                elif due and due <= now and not run and (nxt or due + 86400) - due >= 6 * 3600:  # not for every 15 minutes
+                    engine.not_started(wf, {"kind": "schedule"}, Say(ui_lang())(
+                        "missed", "Not run: the app was closed at {when}.", when=dt.datetime.fromtimestamp(due).strftime("%Y-%m-%d %H:%M")), "missed")
             _keep_awake(any_timed)
             first = False
         except asyncio.CancelledError:

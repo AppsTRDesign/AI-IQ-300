@@ -1,9 +1,9 @@
 import { memo, useEffect, useState } from "react";
 import {
   Hourglass,
-  AlertTriangle, Archive, Brain, Bug, Check, ChevronDown, ChevronRight, FileCode2, FileText, FolderTree, GitCommit, Globe,
+  AlertTriangle, Archive, Brain, Bug, ChevronRight, FileCode2, FileText, FolderTree, GitCommit, Globe,
   Image, ListChecks, Loader2, MessageSquareText, Play, Search, ShieldAlert, Terminal, X, Trash2, Square, Cloud, Sparkles, RotateCw,
-  FilePen, FileSearch, Users, BookMarked, Plug, Camera, MapPin, CornerDownRight, Cpu, Copy, Download,
+  FilePen, FileSearch, Users, BookMarked, Plug, Camera, MapPin, Cpu, Copy, Download,
   Wand2, Clapperboard, Film, ScanEye, AudioLines, FileAudio, Gauge, Network, Info,
 } from "lucide-react";
 import { useStore, useT } from "../lib/store";
@@ -13,7 +13,6 @@ import CodeBlock from "./CodeBlock";
 import { providerHint, stripActionEcho, toolErrorLine } from "../lib/errors";
 import Markdown from "./Markdown";
 import ThinkText from "./ThinkText";
-import Collapsible from "./Collapsible";
 import ProcProgress from "./ProcProgress";
 import { maskSecrets } from "../lib/secrets";
 
@@ -80,6 +79,26 @@ function stepKey(step) {
   if (step.status === "error" && (step.kind === "command" || step.kind === "process")) return "step_command_failed";
   if (step.status === "done") return DONE_KEY[step.kind] || key;
   return key;
+}
+
+// The words of a heading from what a model wrote: its first readable sentence, without Markdown, HTML tags and code.
+// "`$('#modal')` yanlış, düzeltiyorum" gave a heading full of code; a short name (`.env`, `admin.js`) stays. A sentence
+// that needs its code to be understood is passed over; with none left, the heading says what the tools did.
+const CUT = "\u0001";
+export function headline(text) {
+  const body = stripActionEcho(String(text || "")).replace(/```[\s\S]*?(?:```|$)/g, "\n");
+  for (const raw of body.split("\n")) {
+    const line = raw.replace(/^\s*(?:(?:[-*•>]|#{1,6})\s+|\d{1,2}[.)]\s+(?!\p{Ll}))/u, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|__|~~/g, "")
+      .replace(/`([^`]*)`/g, (_, c) => (/^[\w./@-]{2,40}$/.test(c) ? c : CUT))
+      .replace(/^(\s*<\/?[a-z!][^>]*>)+|(<\/?[a-z!][^>]*>\s*)+$/gi, "").replace(/<\/?[a-z!][^>]*>?|\$\([^)]*\)?/gi, CUT);
+    for (const part of line.split(/(?<=\D[.!?。！？…:])\s+|(?<=[。！？])/)) {
+      let l = part;
+      if (l.includes(CUT)) l = l.match(/^([^\u0001]{12,}?)\s*[:(,;][^:(,;]*\u0001/)?.[1] || "";
+      l = l.replace(/\s{2,}/g, " ").trim().replace(/[:,;(]+$/, "");
+      if (l.length >= 2 && /\p{L}{2}/u.test(l) && !/[{}]|=>|;$/.test(l)) return l;
+    }
+  }
+  return "";
 }
 
 // Internal titles that only repeat the step kind are not shown; error codes (retry) are shown by their name.
@@ -155,7 +174,7 @@ function barAt(steps, step) {
   return true;
 }
 
-const Step = memo(function Step({ step: given, bar = true }) {
+const Step = memo(function Step({ step: given, bar = true, ms }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   // A stored step whose long detail came cut (see the messages API): the whole of it loads when it is opened.
@@ -168,20 +187,6 @@ const Step = memo(function Step({ step: given, bar = true }) {
   // A reasoning step that is still running has nothing to open yet: its text streams in the live box under the steps
   // (written into both places at once, the stream could be followed in neither). It fills when thinking ends.
   const step = given2.kind === "thinking" && given2.status === "running" ? { ...given2, detail: "" } : given2;
-  if (step.kind === "note" && step.title === "steer") {
-    // A message the user sent while the task ran: shown as the user's own words, where the model picked it up.
-    return (
-      <div className="fade-in my-1 flex items-start gap-2 rounded-xl border border-accent/30 bg-accent-soft/60 px-2.5 py-1.5 text-[13px]">
-        <span className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-md bg-accent text-accent-fg"><CornerDownRight size={12} /></span>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-accent">
-            {step.data?.received_at && !step.data?.applied_at ? t("user") : <>{t("steer_applied")}<Check size={12} /></>}
-          </div>
-          <Collapsible max={180} className="break-words text-fg/90"><Markdown text={step.detail || ""} /></Collapsible>
-        </div>
-      </div>
-    );
-  }
   const [Icon] = isAppNote(step) ? [Info] : KIND[step.kind] || [AlertTriangle];
   // A stream that stopped mid-file is not a busy provider: its own heading (the file is kept and continued).
   const label = stepKey(step);
@@ -189,7 +194,7 @@ const Step = memo(function Step({ step: given, bar = true }) {
   const running = step.status === "running";
   const showTitle = !["thinking", "note", "compress"].includes(step.kind);
   const noteText = step.kind === "note" ? stripActionEcho(step.detail) : "";
-  const noteLine = step.kind === "note" ? noteText.split("\n").find((l) => l.trim())?.replace(/[#*`>]/g, "").trim() : "";
+  const noteLine = step.kind === "note" ? headline(noteText) : "";
   const lines = (step.kind === "edit" || step.kind === "file") && step.status === "done" && d.added != null ? ` · +${d.added} −${d.removed}` : "";
   // The live label already names the file and its characters: only the elapsed time is added here (it was shown twice).
   const chars = step.kind === "retry" ? (d.until_online ? (d.seconds != null ? ` · ${fmtDur(t, d.seconds * 1000)}` : "")
@@ -200,10 +205,10 @@ const Step = memo(function Step({ step: given, bar = true }) {
   const photos = d.tool === "stock_photo" && Array.isArray(d.photos) ? d.photos : [];
   return (
     <div className="text-[13px]">
-      <button onClick={() => step.detail && setOpen(!open)}
-        className="group flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-start text-muted hover:bg-hover">
-        <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-md ${step.status === "error" ? "bg-danger/10 text-danger" : running ? "bg-accent-soft text-accent" : "bg-hover"}`}>
-          {running ? <Loader2 size={12} className="animate-spin" /> : <Icon size={12} />}
+      <button onClick={() => step.detail && setOpen(!open)} aria-expanded={step.detail ? open : undefined}
+        className={`flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-start text-muted ${step.detail ? "hover:bg-hover" : "cursor-default"}`}>
+        <span className={`grid h-5 w-5 shrink-0 place-items-center ${step.status === "error" ? "text-danger" : running ? "text-accent" : "text-subtle"}`}>
+          {running ? <Loader2 size={14} className="animate-spin" /> : <Icon size={14} />}
         </span>
         <span className={`shrink-0 font-medium ${running ? "shimmer" : "text-fg/80"}`}>{t(label)}</span>
         {noteLine && <span className="truncate text-xs text-subtle">{noteLine}</span>}
@@ -217,8 +222,8 @@ const Step = memo(function Step({ step: given, bar = true }) {
         {!running && photos.length > 0 && <span className="shrink-0 whitespace-nowrap text-[11px] text-subtle">{t("photo_count", { n: photos.length })}</span>}
         <span className="ms-auto flex shrink-0 items-center gap-1">
           {step.status === "error" && <X size={13} className="text-danger" />}
-          {step.status === "done" && step.kind !== "thinking" && <Check size={13} className="text-ok opacity-0 group-hover:opacity-100" />}
-          {step.detail && (open ? <ChevronDown size={13} /> : <ChevronRight size={13} />)}
+          {ms >= 1000 && !running && <span className="text-[11.5px] tabular-nums text-subtle">{fmtDur(t, ms)}</span>}
+          <span className="grid w-3.5 place-items-center text-subtle">{step.detail ? <ChevronRight size={13} className={`transition-transform ${open ? "rotate-90" : "rtl:rotate-180"}`} /> : null}</span>
         </span>
       </button>
       {bar && ["run", "start", "process"].includes(d.tool) && (running || d.process_id) && <ProcProgress processId={d.process_id || d.args?.id || (d.tool === "process" ? (step.title || "").trim() : undefined)} command={d.command} stepId={step.id} />}
@@ -387,7 +392,7 @@ function prepareLabel(t, d, title) {
   const kb = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n));
   // The file it is about; a write / edit whose path has not arrived yet says so (the model wrote the content first).
   const fileTool = ["write_file", "edit_file", "make_doc", "read_file"].includes(d.tool || title);
-  const target = d.target ? ` · ${d.target}` : (fileTool && d.phase === "tool_stream" ? ` · ${t("prep_target_pending")}` : "");
+  const target = d.target && !/[<>{}\n]/.test(d.target) ? ` · ${d.target}` : (fileTool && d.phase === "tool_stream" ? ` · ${t("prep_target_pending")}` : "");
   const text = d.phase === "first" ? t("prep_first", { tok })
     : d.phase === "tool_stream" ? `${t("prep_tool_stream")}: ${toolLabel(t, title)}${target} · ${t("prep_chars", { n: kb(d.chars || 0) })}`
       : d.phase === "tool_silent"
@@ -488,7 +493,7 @@ const STEP_WINDOW = 60;
 // and outputs as they were stored (long stored details come cut; opened steps load in full).
 export function stepsMarkdown(t, given, timing, model) {
   const steps = visibleSteps(given);
-  const out = [`## ${t("steps", { n: steps.length })}` + (timing?.total_ms != null ? ` · ${fmtDur(t, timing.total_ms)}` : "")
+  const out = [`## ${t(steps.length === 1 ? "steps_one" : "steps", { n: steps.length })}` + (timing?.total_ms != null ? ` · ${fmtDur(t, timing.total_ms)}` : "")
     + (timing?.tps ? ` · ${fmtTps(timing.tps)} ${t("unit_tps")} ${t("speed_avg_short")}` : ""), ""];
   if (model) out.splice(1, 0, `${t("timing_model")}: ${model}`);
   const clockOf = (ts) => new Date(ts * 1000).toISOString().replace("T", " ").slice(0, 19) + "Z";
@@ -579,7 +584,9 @@ export function groupsOf(steps) {
   for (const s of steps) {
     const last = out[out.length - 1];
     const worked = last && last.steps.some((x) => !TALK.has(x.kind) && !WAIT.has(x.kind) || x.kind === "thinking" || x.kind === "note");
-    if (!last || (s.kind === "thinking" || s.kind === "prepare") && worked) out.push({ id: s.id, steps: [] });
+    // a model that does not show its reasoning starts its turn with what it says
+    const says = s.kind === "note" && !isAppNote(s) && last?.steps.some((x) => !TALK.has(x.kind) && !WAIT.has(x.kind));
+    if (!last || says || (s.kind === "thinking" || s.kind === "prepare") && worked) out.push({ id: s.id, steps: [] });
     out[out.length - 1].steps.push(s);
   }
   return out;
@@ -594,18 +601,17 @@ function groupFacts(t, g) {
     c.n += 1;
     counts.set(k, c);
   }
-  const said = g.steps.find((s) => s.kind === "note" && !isAppNote(s) && s.title !== "steer");
-  const line = said ? stripActionEcho(said.detail || "").split("\n").find((l) => l.trim())?.replace(/[#*`>_]/g, "").trim() : "";
+  const line = headline(g.steps.find((s) => s.kind === "note" && !isAppNote(s))?.detail);
   const summary = [...counts.values()].map((c) => (c.n > 1 ? `${t(c.key)} ×${c.n}` : t(c.key))).join(" · ");
   const first = g.steps[0], last = g.steps[g.steps.length - 1];
-  const ms = last.ts && (first.t0 || first.ts) ? Math.max(0, (last.ts - (first.t0 || first.ts)) * 1000 + (last.ms || 0)) : 0;
+  const ms = last.ts && (first.t0 || first.ts) ? Math.max(0, (last.ts - (first.t0 || first.ts)) * 1000) : 0;
   // While the turn waits for the model, the heading itself is the live line: what is happening now and for how long.
   const waiting = g.steps.findLast((s) => s.status === "running" && s.kind === "prepare");
-  const thinking = g.steps.some((s) => s.status === "running" && s.kind === "thinking");
   const live = waiting ? `${prepareLabel(t, waiting.data || {}, waiting.title)}${waiting.data?.seconds ? ` · ${fmtDur(t, waiting.data.seconds * 1000)}` : ""}` : "";
+  const main = [...counts.values()].sort((x, y) => y.n - x.n)[0]?.kind || (line ? "note" : "thinking");
   return {
-    title: line || summary || t(thinking ? "thinking" : waiting ? "step_prepare" : g.steps.some((s) => s.status === "running") ? "thinking" : "thought"),
-    summary: line ? summary || live : live, counts: [...counts.values()],
+    title: line || summary || live || t(g.steps.some((s) => s.status === "running") ? "thinking" : "thought"),
+    summary: line ? summary || live : summary ? live : "", main,
     running: g.steps.some((s) => s.status === "running"), errors: g.steps.filter((s) => s.status === "error").length, ms,
   };
 }
@@ -614,46 +620,41 @@ const Group = memo(function Group({ g, live, steps }) {
   const t = useT();
   const f = groupFacts(t, g);
   const [open, setOpen] = useState(null);  // null: follows the work (open while the turn runs), then the user's choice
-  const isOpen = open ?? (live && f.running);
   // the heading already says it: a running wait and a running reasoning step (its text streams in the box below)
   const inner = g.steps.filter((s) => !(s.status === "running" && (s.kind === "prepare" || s.kind === "thinking")));
+  // One finished step (a thought, one command) is its own row: a heading "Thought" that opened to a row "Thought"
+  // said nothing (user, 2026-12-23).
+  if (inner.length === 1 && !f.running) return <div className="px-1.5 py-0.5"><Step step={inner[0]} bar={barAt(steps, inner[0])} ms={f.ms} /></div>;
+  const opens = inner.length > 0;
+  const isOpen = opens && (open ?? (live && f.running));
+  const [Icon] = KIND[f.main] || [MessageSquareText];
   return (
-    <div className={`trace-group ${isOpen ? "open" : ""}`}>
-      <button type="button" onClick={() => setOpen(!isOpen)} aria-expanded={isOpen}
-        className="flex w-full items-center gap-2.5 px-3 py-2 text-start hover:bg-hover/70">
-        <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-lg ${f.running ? "bg-accent-soft text-accent" : f.errors ? "bg-danger/10 text-danger" : "bg-ok/10 text-ok"}`}>
-          {f.running ? <Loader2 size={13} className="animate-spin" /> : f.errors ? <AlertTriangle size={13} /> : <Check size={13} />}
+    <div className="px-1.5 py-0.5">
+      <button type="button" onClick={() => opens && setOpen(!isOpen)} aria-expanded={opens ? isOpen : undefined}
+        className={`flex w-full items-start gap-2 rounded-lg px-1.5 py-1 text-start ${opens ? "hover:bg-hover" : "cursor-default"}`}>
+        <span className={`grid h-5 w-5 shrink-0 place-items-center ${f.running ? "text-accent" : f.errors ? "text-danger" : "text-subtle"}`}>
+          {f.running ? <Loader2 size={14} className="animate-spin" /> : <Icon size={14} />}
         </span>
         <span className="min-w-0 flex-1">
-          <span className={`block truncate text-[13.5px] font-medium ${f.running ? "shimmer" : "text-fg/90"}`}>{f.title}</span>
-          {f.summary && <span className="block truncate text-[12px] text-subtle">{f.summary}</span>}
+          <span className={`block text-[13px] font-medium leading-5 ${isOpen ? "line-clamp-3" : "truncate"} ${f.running ? "shimmer" : "text-fg/85"}`}><bdi>{f.title}</bdi></span>
+          {f.summary && <span className="block truncate text-[12px] leading-[18px] text-subtle">{f.summary}</span>}
         </span>
-        <span className="hidden shrink-0 items-center gap-1 sm:flex">
-          {f.counts.slice(0, 4).map((c) => {
-            const [Icon] = KIND[c.kind] || [AlertTriangle];
-            return (
-              <span key={c.key} title={t(c.key)} className="inline-flex items-center gap-0.5 rounded-md bg-hover px-1.5 py-0.5 text-[11px] tabular-nums text-muted">
-                <Icon size={11} />{c.n > 1 ? c.n : ""}
-              </span>
-            );
-          })}
+        <span className="flex h-5 shrink-0 items-center gap-1.5 text-[11.5px] tabular-nums text-subtle">
+          {f.errors > 0 && <span className="text-danger">{t("steps_failed", { n: f.errors })}</span>}
+          {f.ms >= 1000 && !f.running && <span>{fmtDur(t, f.ms)}</span>}
+          <span className="grid w-3.5 place-items-center">{opens ? <ChevronRight size={13} className={`transition-transform ${isOpen ? "rotate-90" : "rtl:rotate-180"}`} /> : null}</span>
         </span>
-        {f.errors > 0 && <span className="shrink-0 rounded-md bg-danger/10 px-1.5 py-0.5 text-[11px] font-medium text-danger">{f.errors}</span>}
-        {f.ms >= 1000 && !f.running && <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-subtle">{fmtDur(t, f.ms)}</span>}
-        {isOpen ? <ChevronDown size={14} className="shrink-0 text-subtle" /> : <ChevronRight size={14} className="shrink-0 text-subtle" />}
       </button>
-      {f.running && live && (
-        // one thin moving bar instead of a "Hazırlanıyor" / "Düşünüyor" row under the same words in the heading
-        <div className="relative h-0.5 overflow-hidden bg-accent/10"><div className="proc-indeterminate absolute inset-y-0 w-1/3 rounded-full bg-accent/60" /></div>
-      )}
-      {isOpen && inner.length > 0 && (
-        <div className="fade-in border-t border-line/70 px-2 py-1.5">
+      {isOpen && (
+        <div className="fade-in ms-[15px] border-s border-line ps-2.5">
           {inner.map((s) => <Step key={s.id} step={s} bar={barAt(steps, s)} />)}
         </div>
       )}
     </div>
   );
-});
+  // Every word of the answer renders the list again: a turn whose steps are the same ones stays as it is (only a
+  // process's progress bar looks at the steps after it).
+}, (a, b) => a.live === b.live && a.g.steps.length === b.g.steps.length && a.g.steps.every((s, i) => s === b.g.steps[i] && !procOf(s)));
 
 // How much of the task's token budget is used (Sorun 37), once it matters (from 10%).
 function BudgetMeter({ budget }) {
@@ -666,7 +667,9 @@ function BudgetMeter({ budget }) {
   );
 }
 
-function ActivityTrace({ steps: given, live, timing, started, tps, tpsAt, tpsHold, budget, model }) {
+// part: this is one stretch of a longer task (the user wrote in between): its own time stands in the heading, and the
+// whole task's figures and export (all) are under the last stretch.
+function ActivityTrace({ steps: given, all: whole, part, live, timing, started, tps, tpsAt, tpsHold, budget, model }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
@@ -674,37 +677,43 @@ function ActivityTrace({ steps: given, live, timing, started, tps, tpsAt, tpsHol
   if (!steps.length) return null;
   // Long tasks have hundreds of steps: the open list shows the latest ones (older on demand), so the browser does
   // not lay out and re-render every step on each live update.
-  const shown = open && !all && steps.length > STEP_WINDOW ? steps.slice(-STEP_WINDOW) : steps;
+  // Cut between turns, never inside one: with every new step the cut moved, the first turn became another one, and
+  // the list faded in again and closed what the reader had opened (2026-12-23).
+  const groups = open ? groupsOf(steps) : [];
+  let from = 0;
+  if (!all) for (let n = 0, i = groups.length - 1; i >= 0; i -= 1) { n += groups[i].steps.length; if (n >= STEP_WINDOW) { from = i; break; } }
+  const hidden = groups.slice(0, from).reduce((n, g) => n + g.steps.length, 0);
   const errors = steps.filter((s) => s.status === "error").length;
+  const own = part ? (steps.at(-1).ts - (steps[0].t0 || steps[0].ts)) * 1000 : timing?.total_ms;
   // Closed, the list shows the step at work while the task runs; a finished task shows only its heading (the user, 2026-12-21).
   const current = live ? [...steps].reverse().find((s) => s.status === "running") || steps[steps.length - 1] : null;
   const shots = shotsOf(steps);
   return (
     <div className="mb-2">
-      <button onClick={() => setOpen(!open)} className="inline-flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-[13px] text-muted hover:bg-hover">
-        {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+      <button onClick={() => setOpen(!open)} aria-expanded={open} className="inline-flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-[13px] text-muted hover:bg-hover">
+        <ChevronRight size={13} className={`transition-transform ${open ? "rotate-90" : "rtl:rotate-180"}`} />
         {live && <Loader2 size={12} className="animate-spin text-accent" />}
-        {t(live ? "steps_live" : "steps", { n: steps.length })}
-        {errors > 0 && <span className="rounded bg-danger/10 px-1 text-[11px] text-danger">{errors}</span>}
+        {t((live ? "steps_live" : "steps") + (steps.length === 1 ? "_one" : ""), { n: steps.length })}
+        {errors > 0 && <span className="text-[12px] text-danger">· {t("steps_failed", { n: errors })}</span>}
         {live && <Elapsed since={started} />}
-        {!live && timing?.total_ms != null && <span className="text-[12px] text-subtle">· {fmtDur(t, timing.total_ms)}</span>}
+        {!live && own >= 1000 && <span className="text-[12px] text-subtle">· {fmtDur(t, own)}</span>}
         {live ? <SpeedMeter tps={tps} at={tpsAt} hold={tpsHold} /> : timing?.tps ? <SpeedMeter avg={timing.tps} /> : null}
         {live && <BudgetMeter budget={budget} />}
       </button>
-      <TraceExport steps={steps} timing={timing} model={model} />
+      {(!part || whole) && <TraceExport steps={whole || steps} timing={timing} model={model} />}
       {open && timing?.total_ms != null && <TimingRow timing={timing} />}
       {(open || current) && (
         <div className={open ? "mt-1.5" : "ms-2 mt-1 border-s border-line ps-2"}>
-          {open && shown.length < steps.length && (
+          {hidden > 0 && (
             <button onClick={() => setAll(true)} className="mb-1 rounded-lg px-1.5 py-0.5 text-[12px] text-accent hover:bg-hover">
-              {t("steps_earlier", { n: steps.length - shown.length })}
+              {t("steps_earlier", { n: hidden })}
             </button>
           )}
           {open ? (
-            <div className="trace-groups divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel/40">
-              {groupsOf(shown).map((g) => <Group key={g.id} g={g} live={live} steps={shown} />)}
+            <div className="overflow-hidden rounded-xl border border-line bg-panel/30 py-1">
+              {groups.slice(from).map((g) => <Group key={g.id} g={g} live={live} steps={steps} />)}
             </div>
-          ) : <Step key={current.id} step={current} />}
+          ) : <Step key="now" step={current} />}
         </div>
       )}
       {shots.length > 0 && <ShotStrip shots={shots} />}

@@ -22,10 +22,10 @@ https://github.com/user-attachments/assets/432c7c36-d5d4-4584-b428-7778c1c38847
 <p align="center">▶ <a href="https://www.youtube.com/watch?v=_nV8ldMJAvk"><b>Full video</b> on YouTube</a> · <a href="https://www.youtube.com/watch?v=yKLe3h8cD8Y">🇹🇷 Türkçe video</a></p>
 
 <p align="center">
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-Setup-1.6.0.exe"><img src="https://img.shields.io/badge/Windows-Download%20.exe-0078D4?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==&logoColor=white" alt="Download for Windows"></a>
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/ai-iq-300_1.6.0_all.deb"><img src="https://img.shields.io/badge/Linux-Download%20.deb-E95420?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Download for Debian and Ubuntu"></a>
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-1.6.0-linux.run"><img src="https://img.shields.io/badge/Linux-Download%20.run-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Download for any Linux"></a>
-  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI_IQ_300_v1.6.0.zip"><img src="https://img.shields.io/badge/macOS-Download%20.zip-111111?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-Setup-1.7.0.exe"><img src="https://img.shields.io/badge/Windows-Download%20.exe-0078D4?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==&logoColor=white" alt="Download for Windows"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/ai-iq-300_1.7.0_all.deb"><img src="https://img.shields.io/badge/Linux-Download%20.deb-E95420?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Download for Debian and Ubuntu"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI-IQ-300-1.7.0-linux.run"><img src="https://img.shields.io/badge/Linux-Download%20.run-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Download for any Linux"></a>
+  <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest/download/AI_IQ_300_v1.7.0.zip"><img src="https://img.shields.io/badge/macOS-Download%20.zip-111111?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS"></a>
 </p>
 
 ---
@@ -34,24 +34,22 @@ https://github.com/user-attachments/assets/432c7c36-d5d4-4584-b428-7778c1c38847
 
 AI IQ 300 runs on your own computer behind a clean chat. Give it a goal and it plans, writes and edits files, runs commands, tests the result in a real browser and reports back. Its tools, its model pool and the coding agents you already pay for (Codex, Claude Code, Antigravity) are one MCP address away for every other AI program on the computer, so Codex or Claude can hand parts of a job to a team of models and get their work checked.
 
-### 🆕 What's new in v1.6.0
+### 🆕 What's new in v1.7.0
 
-**A memory that stays, commands on any machine, and models that work faster.** Every chat and project keeps its own memory with the reasons for its decisions. Commands run on this computer, in WSL, over SSH, in a GitHub Codespace or on a remote Windows machine. Each model is spoken to in the form its own template describes, unchanged context is not sent twice, and local models answer sooner.
+**Talk to a task while it runs, build better automations, and start with far less RAM.** A message sent during a task waits in a queue and is read between two files, finished files are kept when a reply is cut, and local MCP servers start only when something needs them.
 
 | | |
 |---|---|
-| 🧠 | **Memory rebuilt:** one per chat, one per project, as `.md` notes with an index; decisions keep their reasons, and the notes of Claude Code, Codex, Gemini CLI, Cursor and others can be imported |
-| 🖥️ | **Choose where commands run:** this computer, WSL, SSH, GitHub Codespaces, a Dev Tunnel or remote Windows; files are kept equal and servers open at `localhost` |
-| 🎯 | **The model decides, not a word list:** about 60 word patterns that opened tools or added rules are gone |
-| 🧬 | **Each model in its own form:** tool calls, thinking levels and sampling are read from the model's own chat template, so new models work without an update |
-| ⚡ | **Faster local models:** the system prompt is less than half as long and is read while you type; the same five-message chat took 399 s instead of 692 s with GLM 4.7 Flash |
-| 💸 | **Fewer tokens:** unchanged context is not sent again and long test output is shortened for the model; the fourth message of a local chat went from 4,213 to 2,531 tokens |
-| 🔌 | **Ollama, LM Studio, llama.cpp and Colibri:** started, stopped and restarted from the app; one shared model folder without copies, and RAM is freed when you switch |
-| 📱 | **Two factories:** App Factory now makes only Android / iPhone apps, tested on an emulator, with an installable APK; Web Factory makes sites and web apps |
-| 🔄 | **Updates in one place:** Settings > Modules checks 17 installed parts (Codex, Claude Code, Antigravity, JDK, Flutter, LM Studio…) and updates them by hand or by itself; new coding-agent models appear on their own |
-| 🎛️ | **Settings and Voices redesigned:** shorter pages, one page for every voice, and a switch changed in one window shows in all of them at once |
-| 🔔 | **Notifications only through what is on:** with every channel off, nothing is sent |
-| 🌍 | **Translations reviewed:** about 11,800 texts corrected in six languages |
+| 💬 | **Messages while a task runs:** they wait above the message box (edit, delete, "Read now") and appear in the steps where the model really read them |
+| 💾 | **Finished files are kept:** when a reply is cut, every file written to its end is saved and only the unfinished one is continued |
+| 🪶 | **Far less RAM at start:** local MCP servers start at their first use and close when idle; six of them took 1,085 MB in 34 processes at start, now none run |
+| 🔁 | **Automations redesigned:** one "New" window, three tabs and a history that shows the result first |
+| 🧩 | **New automation steps:** research with several questions, Google Drive, e-mail and Sheets, files with a notification, conditions with several rules, "once" and "monthly" schedules |
+| ▶️ | **Try and resume:** try a single step, or continue a failed run from where it stopped |
+| 📂 | **Show in the file manager:** every file menu opens the folder in Explorer, Finder or the Linux file manager |
+| ⚡ | **Faster code check:** Java 1.27 to 0.66 s, PHP 6.9 to 2.3–3.1 s, Kotlin 7.1 to about 1.0 s per change |
+| 🧭 | **Tidier steps:** no code in titles, no empty steps to open, and long lists are not redrawn at every step |
+| 📏 | **Honest context meter and ledger:** the ring follows a new context size at once, and a running task is shown as running |
 
 Every version: [CHANGELOG.md](CHANGELOG.md)
 

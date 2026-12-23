@@ -4,6 +4,9 @@ Transports: stdio (a local command, newline-delimited JSON-RPC) and Streamable H
 JSON or an SSE stream). Servers start lazily on first use and are restarted after a crash or a settings change.
 The model reaches every MCP tool through the single `mcp` tool (server, tool, arguments), so the tool list and
 the prompt prefix stay stable while servers come and go.
+A server that is a program on this computer sleeps while nobody uses it (2026-12-23): its tool list is remembered
+(data/cache/mcp), the model sees the tools as always, and the program starts with the first call. Seven servers kept
+about 40 processes and 900 MB from the app's start on, most of them never called.
 """
 from __future__ import annotations
 
@@ -19,7 +22,7 @@ from dataclasses import dataclass, field
 
 
 from . import aside
-from .config import get_secret, load_settings
+from .config import DATA_DIR, get_secret, load_settings
 
 PROTOCOL = "2025-06-18"
 START_TIMEOUT = 20
@@ -99,6 +102,9 @@ class Server:
     # it ran and went down by itself (crash, local port closed): Settings shows this, the next use starts it again
     exited: str = ""
     starting: asyncio.Task | None = None
+    asleep: bool = False  # its tools are known, its program is not running: the first call starts it
+    used: float = field(default_factory=time.time)
+    calls: int = 0
     failed_at: float = 0
     proc: asyncio.subprocess.Process | None = None
     session: str | None = None  # Streamable HTTP: Mcp-Session-Id
@@ -133,7 +139,9 @@ class Server:
     # ------------------------------------------------------------------ lifecycle
     async def start(self) -> None:
         self.signed_out = False
-        self.error, self.exited, self.tools = None, "", []
+        self.error, self.exited = None, ""
+        if not self.asleep:  # woken up: what is known of it stays in the lists while it starts
+            self.tools = []
         hello = {"protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": CLIENT}
         try:
             if not self.http:
@@ -162,7 +170,8 @@ class Server:
                 if not cursor:
                     break
             self.tools = [t for t in tools if isinstance(t, dict) and t.get("name")]
-            self.started = True
+            self.started, self.asleep, self.used = True, False, time.time()
+            _remember(self)
         except Exception as e:  # any failure: report it in the UI and to the model, never crash the app
             # A program that exited at once ("OAuth credentials not found ...") wrote why on stderr: wait for that text
             # (it came after the error was composed, and the row said only "server is not running").
@@ -176,6 +185,7 @@ class Server:
                 e = MCPError(f"the program exited (code {self.proc.returncode})")
             self.error = _short(e) + (f" | {' '.join(self.stderr[-4:])[:700]}" if self.stderr else "")
             self.failed_at = time.time()
+            self.asleep, self.tools = False, []
             await self.stop()
         _changed()
 
@@ -228,12 +238,37 @@ class Server:
             self._sse_post = None
         if self.proc and self.proc.returncode is None:
             try:
+                # npx and uvx are only starters: the server itself is their child and outlived them when it did not
+                # watch its input
+                await asyncio.to_thread(_kill_children, self.proc.pid)
                 self.proc.kill()
                 await asyncio.wait_for(self.proc.wait(), 5)
             except Exception:
                 pass
         self.proc = None
         self.session = None
+
+    async def wake(self) -> None:
+        async with self._lock:  # not while it is still being put to sleep
+            if not self.alive:
+                await self.start()
+        if _servers.get(self.sid) is not self:  # switched off meanwhile
+            await self.stop()
+        elif self.cfg.get("managed") == "microsoft":
+            from . import connections
+            aside.background(connections.microsoft_check())
+
+    async def sleep(self) -> None:
+        async with self._lock:
+            if self.alive and not self._pending:
+                self.asleep = True
+                await self.stop()
+        _changed()
+
+    @property
+    def ready(self) -> bool:
+        """Its tools can be called: it runs, or it starts with the call."""
+        return self.alive or self.asleep
 
     @property
     def alive(self) -> bool:
@@ -549,9 +584,9 @@ def configured_down(names=None) -> dict[str, str]:
         if not cfg.get("enabled", True) or (names is not None and k not in names):
             continue
         s = _servers.get(k)
-        if s and s.alive and not s.signed_out:
+        if s and s.ready and not s.signed_out:
             continue
-        if s and s.alive:
+        if s and s.ready:
             out[k] = friendly_error(k, "SIGN_IN_REQUIRED")
             continue
         out[k] = friendly_error(k, s.error) if s and s.error else f"MCP server '{k}' is still starting."
@@ -581,12 +616,88 @@ def _short(e: Exception) -> str:
 
 # ---------------------------------------------------------------------- manager
 _servers: dict[str, Server] = {}
+IDLE_CALLED, IDLE_UNUSED = 600, 60  # s: how long a program without calls keeps running (one that was never called: a minute)
+
+
+def _kill_children(pid: int) -> None:
+    import psutil
+    try:
+        for p in psutil.Process(pid).children(recursive=True):
+            try:
+                p.kill()
+            except psutil.Error:
+                pass
+    except psutil.Error:
+        pass
+
+
+def lazy() -> bool:
+    """Settings > Providers > Memory: programs start when they are needed."""
+    return (load_settings().get("performance") or {}).get("lazy", True) is not False
+
+
+def _list_file(sid: str):
+    return DATA_DIR / "cache" / "mcp" / f"{sid}.json"
+
+
+def _mark(s: Server) -> str:
+    """Which command / settings a remembered list belongs to (a hash: the signature holds keys)."""
+    import hashlib
+    return hashlib.sha256(s.sig.encode()).hexdigest()
+
+
+def _remember(s: Server) -> None:
+    if s.http or not s.tools:
+        return
+    try:
+        f = _list_file(s.sid)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"of": _mark(s), "tools": s.tools, "info": s.cfg.get("_server_info") or {},
+                                   "says": s.cfg.get("_instructions") or ""}, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, f)
+    except (OSError, ValueError):
+        pass  # not remembered: it starts with the app next time
+
+
+def _recall(s: Server) -> bool:
+    """The tool list of the last run with these very settings: the server counts as ready without its program."""
+    if s.http:
+        return False
+    try:
+        d = json.loads(_list_file(s.sid).read_text(encoding="utf-8"))
+        if d["of"] != _mark(s) or not d["tools"]:
+            return False
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    s.tools, s.asleep = d["tools"], True
+    s.cfg["_server_info"], s.cfg["_instructions"] = d.get("info") or {}, d.get("says") or ""
+    return True
+
+
+async def sleeper() -> None:
+    """Puts the programs of unused servers to sleep. One that was called may hold something for the task that called it
+    (an open page, a chain of thoughts): it is left alone while any task runs."""
+    while True:
+        await asyncio.sleep(20)
+        if not lazy():
+            continue
+        from .agents.runstate import RUNS
+        for s in list(_servers.values()):
+            idle = time.time() - s.used
+            if s.http or not s.alive or s._pending or (s.starting and not s.starting.done()):
+                continue
+            if idle > (IDLE_CALLED if s.calls else IDLE_UNUSED) and not (s.calls and RUNS):
+                try:
+                    await s.sleep()
+                except Exception:  # noqa: BLE001 - tried again next round
+                    pass
 RETRY_AFTER = 60  # s: a server that could not be reached (no internet yet, a local program not open yet) is tried again
 
 
 def _settled(s: Server) -> bool:
     """Running, or failed for a reason that another try does not change (tried again by restart / a settings change)."""
-    if s.alive:
+    if s.ready:
         return True
     return bool(s.error) and not (error_kind(s.error) == "network" and time.time() - s.failed_at > RETRY_AFTER)
 
@@ -615,8 +726,18 @@ async def ensure(sid: str | None = None) -> None:
             if s.starting and not s.starting.done():
                 wait.append(s.starting)
                 continue
+            if s.asleep and (sid or not lazy()):  # asked for by name: it is about to be used
+                s.starting = asyncio.create_task(s.wake())
+                wait.append(s.starting)
+                continue
             if _settled(s):
                 continue
+            if not sid and s.exited and not s.error and lazy() and _recall(s):  # it stopped by itself: up again when called
+                continue
+        elif s is None and not sid and lazy() and _recall(new := Server(k, dict(cfg))):
+            _servers[k] = new
+            _changed()
+            continue
         new = _servers[k] = Server(k, dict(cfg))
         new.starting = asyncio.create_task(_begin(s, new))
         wait.append(new.starting)
@@ -688,10 +809,11 @@ def status() -> dict[str, dict]:
     out = {}
     for k, cfg in servers_cfg().items():
         s = _servers.get(k)
-        err = (s.error or (None if s.alive else s.exited) or None) if s else None
+        err = (s.error or (None if s.ready else s.exited) or None) if s else None
         info = (s.cfg.get("_server_info") if s else None) or {}
-        out[k] = {"enabled": cfg.get("enabled", True), "running": bool(s and s.alive and not s.signed_out), "error": err,
-                  "needs_auth": bool(err and "SIGN_IN_REQUIRED" in err) or bool(s and s.alive and s.signed_out),
+        out[k] = {"enabled": cfg.get("enabled", True), "running": bool(s and s.ready and not s.signed_out), "error": err,
+                  "asleep": bool(s and s.asleep),
+                  "needs_auth": bool(err and "SIGN_IN_REQUIRED" in err) or bool(s and s.ready and s.signed_out),
                   "error_kind": error_kind(err), "links": list(dict.fromkeys(_LINK.findall(err or "")))[:3],
                   "info": {"title": info.get("title") or info.get("name") or "", "version": str(info.get("version") or ""),
                            "website": info.get("websiteUrl") or "",
@@ -710,7 +832,7 @@ def status() -> dict[str, dict]:
 
 
 def available_tools() -> list[tuple[str, dict]]:
-    return [(k, t) for k, s in _servers.items() if s.alive for t in s.tools]
+    return [(k, t) for k, s in _servers.items() if s.ready for t in s.tools]
 
 
 def _schema_hint(schema: dict) -> str:
@@ -899,8 +1021,10 @@ async def call(server: str, tool: str, arguments: dict) -> tuple[bool, str]:
             raise MCPError(friendly_error(server, s.error))
         raise MCPError(f"MCP server '{server}' is not running" + ("" if server in servers_cfg() else
                                                                   " (not configured in Settings > MCP)"))
+    s.used, s.calls = time.time(), s.calls + 1
     try:
         ok, text = await s.call(tool, arguments)
+        s.used = time.time()
         if s.signed_out:  # the user may have signed in meanwhile
             from . import connections
             await connections.microsoft_check()

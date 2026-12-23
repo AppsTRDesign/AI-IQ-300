@@ -314,17 +314,22 @@ def save_url() -> None:
 
 
 _STARTING: asyncio.Task | None = None
+_OPENED = False  # this app run saw it running or opened Docker Desktop for it
 
 
 async def ensure(wait: float = 25, open_desktop: bool = False) -> bool:
     """Up again if it is ours and down: the WSL service is started (and the distro kept up), a stopped container
     started. Shared by concurrent searches; False when it is not installed here or did not come up in time."""
-    global _STARTING
+    global _STARTING, _OPENED
     if await answers_async(2):
+        _OPENED = True
         return True
     st = load()
     if st.get("backend") not in ("wsl", "docker"):
         return False
+    # Left closed at the app's start: the first search that needs it opens Docker Desktop, once. After that a closed
+    # one was closed by the user and stays closed (Sorun 62).
+    open_desktop, _OPENED = open_desktop or not _OPENED, True
     if _STARTING is None or _STARTING.done():
         _STARTING = asyncio.create_task(_start({**st, "open_desktop": open_desktop}))
     try:
@@ -348,8 +353,7 @@ async def _start(st: dict) -> None:
     if st["backend"] == "docker":
         exe = docker_exe()
         # In a thread: `docker info` takes up to 20 s while Docker Desktop is closed or starting, and it ran on the event
-        # loop - every other search, MCP call and page of the app stood still meanwhile. Docker Desktop itself is only
-        # opened at the app's start or from Settings: a search never opens a program the user has closed (Sorun 62).
+        # loop - every other search, MCP call and page of the app stood still meanwhile.
         if exe and (await asyncio.to_thread(docker_up, exe)
                     or (st.get("open_desktop") and await asyncio.to_thread(start_docker_desktop))):
             await _run([exe, "start", DOCKER_NAME], 120)
@@ -604,8 +608,13 @@ def switched() -> None:
     asyncio.run_coroutine_threadsafe(_follow(), loop)
 
 
-async def warm() -> None:
-    """At the app's start: a configured local SearXNG is started in the background (no wait for the first search)."""
+async def warm(start: bool = False) -> None:
+    """Started in the background, so the next search does not wait. At the app's start (start) only when the user wants
+    programs up from the beginning: Docker Desktop and its Linux machine took 2.7 GB for a search that often never came
+    (2026-12-23); the first search opens it and is answered by the other engines meanwhile."""
+    from .. import mcp_client
+    if start and mcp_client.lazy():
+        return
     try:
         # switched off in Settings > Web and media: not started (2026-12-15 audit: it was started anyway)
         if wanted() and load().get("backend"):

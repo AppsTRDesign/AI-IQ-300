@@ -1,27 +1,32 @@
 """The node catalogue and the graph helpers the engine and the editor share.
 
 Built-in node types:
-    trigger    how a run starts: manual, daily (time + weekdays), interval (minutes), cron (5 fields)
+    trigger    how a run starts: manual, daily (time + weekdays), monthly (day + time), once (date + time),
+               interval (minutes), cron (5 fields), message
     ai         a prompt to a model (any model, or the most available one of the pool); optional JSON answer
     tool       any tool of the registry (the same call the agents make), arguments as a form from its schema
-    condition  compares a template with a value; edges marked "true" / "false" pick the branch
-    delay      waits a number of seconds
+    gdrive     uploads files to Google Drive; gmail sends an e-mail; gsheet adds rows to a Google sheet
+    condition  one or more rules (all / any; a rule can be a question to a model); edges marked "true" / "false"
+               pick the branch
+    delay      waits a number of seconds, or until a time of day
     notify     a notification on every open app window (computer and paired phones)
     reply      an answer to the message that started the run (Telegram, Discord, WhatsApp, SMS, web hook)
 
 Templates: {{node_id}} or {{node_id.output}} is the text a node produced, {{node_id.files}} the files it wrote
-(one per line), {{node_id.json.key}} a field of an AI node's JSON answer, {{trigger.time}} / {{trigger.date}} /
+(one per line), {{node_id.link}} the address of what it made (Drive, a sheet), {{node_id.json.key}} a field of an AI node's JSON answer, {{trigger.time}} / {{trigger.date}} /
 {{now}} the run's start time, {{workflow.name}}; for a message trigger {{trigger.text}}, {{trigger.from}} (the
 sender), {{trigger.name}}, {{trigger.channel}} and {{trigger.chat}}."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 from collections import deque
 
-BUILTIN = ("trigger", "ai", "tool", "condition", "delay", "notify", "reply")
-CONDITION_OPS = ("contains", "not_contains", "equals", "not_equals", "not_empty", "empty", "regex", "gt", "lt")
-TRIGGER_KINDS = ("manual", "daily", "interval", "cron", "message")
+GOOGLE_STEPS = ("gdrive", "gmail", "gsheet")
+BUILTIN = ("trigger", "ai", "tool", *GOOGLE_STEPS, "condition", "delay", "notify", "reply")
+CONDITION_OPS = ("contains", "not_contains", "equals", "not_equals", "not_empty", "empty", "gt", "lt", "ai", "regex")
+TRIGGER_KINDS = ("manual", "daily", "monthly", "once", "interval", "cron", "message")
 # Where a "message received" trigger listens (workflows/inbox.py): a Telegram bot (polling), a Discord bot
 # (gateway), the WhatsApp Cloud API and SMS / any service through a web hook on the remote-control tunnel.
 MESSAGE_CHANNELS = ("telegram", "discord", "whatsapp", "sms", "webhook")
@@ -48,6 +53,20 @@ class Say:
         return ui_text(self.lang, "wf_e_" + key, fallback, **values)
 
 
+def shown(key: str, fallback: str, lang: str) -> str:
+    """A name as the editor shows it (wftn_ tools, wfa_ fields, wf_type_ steps)."""
+    from ..agents.checks import ui_text
+    return ui_text(lang, key, fallback)
+
+
+def titled(n: dict, lang: str = "en") -> str:
+    """How the editor names a step: its own name, else the name of what it does."""
+    if name := str(n.get("label") or "").strip():
+        return name
+    tool = str((n.get("params") or {}).get("tool") or "") if n.get("type") == "tool" else ""
+    return shown(f"wftn_{tool}", tool.replace("_", " "), lang) if tool else shown(f"wf_type_{n.get('type')}", n["id"], lang)
+
+
 def ui_lang() -> str:
     """The language of the request being served (X-AIIQ-Lang), else the saved setting (config.ui_lang)."""
     from ..config import ui_lang as request_lang
@@ -57,6 +76,8 @@ def ui_lang() -> str:
 # to the user in the browser): not offered as workflow nodes.
 AGENT_ONLY = {"todo", "need_tools", "use_skill", "team", "browser_handoff", "save_catalog", "remember", "recall",
               "symbols", "impact", "mcp_add", "mcp_search"}
+
+TIME = r"(?:[01]?\d|2[0-3]):[0-5]\d"
 
 # The palette groups tools by what they do (the editor shows the group as a heading).
 GROUPS = {
@@ -98,9 +119,9 @@ def check(wf: dict, strict: bool = False, lang: str = "en") -> list[str]:
     back to the model: English, steps named by id. The editor's (2026-12-16: "everything in the automation is in
     English") are in the app's language, steps named by their title."""
     from ..tools.registry import TOOLS
-    from .schedule import parse_cron
+    from .schedule import _cron_next, parse_cron
     say = Say("en" if strict else lang)
-    who = (lambda n: n["id"]) if strict else (lambda n: str(n.get("label") or n["id"]).strip())
+    who = (lambda n: n["id"]) if strict else (lambda n: titled(n, lang))
     errs = []
     nodes = wf.get("nodes") or []
     triggers = [n for n in nodes if n["type"] == "trigger"]
@@ -120,8 +141,21 @@ def check(wf: dict, strict: bool = False, lang: str = "en") -> list[str]:
                 errs += _arg_problems(n, TOOLS[name], strict, say, node)
         elif t == "ai" and not str(p.get("prompt") or "").strip():
             errs.append(say("ai_prompt", "{node}: the AI step needs a prompt.", node=node))
-        elif t == "condition" and p.get("op") not in CONDITION_OPS:
-            errs.append(say("choose_op", "{node}: choose a comparison.", node=node))
+        elif t == "condition":
+            from .steps import rules_of
+            for r in rules_of(p):
+                if r.get("op") not in CONDITION_OPS:
+                    errs.append(say("choose_op", "{node}: choose a comparison.", node=node))
+                elif r["op"] == "ai" and not str(r.get("right") or "").strip():
+                    errs.append(say("ask_what", "{node}: write the question the model answers with yes or no.", node=node))
+        elif t == "gdrive" and not str(p.get("file") or "").strip():
+            errs.append(say("drive_file", "{node}: choose the file to upload.", node=node))
+        elif t == "gsheet" and not (str(p.get("sheet") or "").strip() and str(p.get("rows") or "").strip()):
+            errs.append(say("sheet_what", "{node}: give the sheet's address and the row to add.", node=node))
+        elif t == "gmail" and not (str(p.get("subject") or "").strip() or str(p.get("text") or "").strip()):
+            errs.append(say("mail_what", "{node}: write the subject or the text of the e-mail.", node=node))
+        elif t == "delay" and p.get("until") and not re.fullmatch(TIME, str(p["until"])):
+            errs.append(say("time_fmt", "{node}: give the time as HH:MM.", node=node))
         elif t == "reply":
             if not str(p.get("text") or "").strip():
                 errs.append(say("reply_text", "{node}: write the reply (it can use {ref}).", node=node,
@@ -133,18 +167,25 @@ def check(wf: dict, strict: bool = False, lang: str = "en") -> list[str]:
             kind = p.get("kind") or "manual"
             if kind not in TRIGGER_KINDS:
                 errs.append(say("unknown_trigger", "{node}: unknown trigger '{kind}'.", node=node, kind=kind))
-            elif kind == "daily" and not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", str(p.get("time") or "")):
+            elif kind in ("daily", "monthly") and not re.fullmatch(TIME, str(p.get("time") or "")):
                 errs.append(say("time_fmt", "{node}: give the time as HH:MM.", node=node))
+            elif kind == "daily" and p.get("days") == []:
+                errs.append(say("no_day", "{node}: choose at least one day.", node=node))
+            elif kind == "monthly" and not 1 <= _num(p.get("day"), 0) <= 31:
+                errs.append(say("month_day", "{node}: the day of the month is 1 to 31.", node=node))
+            elif kind == "once" and not re.fullmatch(r"\d{4}-\d\d-\d\dT" + TIME, str(p.get("at") or "")):
+                errs.append(say("once_at", "{node}: choose the date and time.", node=node))
             elif kind == "interval" and not (1 <= _num(p.get("minutes"), 0) <= 10080):
                 errs.append(say("interval", "{node}: the interval is 1 to 10080 minutes.", node=node))
             elif kind == "message" and p.get("channel") not in MESSAGE_CHANNELS:
                 errs.append(say("msg_channel", "{node}: choose where the messages come from.", node=node))
             elif kind == "cron":
                 try:
-                    parse_cron(str(p.get("cron") or ""))
+                    _cron_next(parse_cron(str(p.get("cron") or "")), dt.datetime.now())
                 except ValueError as e:
+                    key, fallback, values = e.said
                     errs.append(say("cron", "{node}: the cron expression is not valid ({error}).", node=node,
-                                    error=e))
+                                    error=say(key, fallback, **values)))
     for e in wf.get("edges") or []:
         if e["to"] in {n["id"] for n in triggers}:
             errs.append(say("into_trigger", "Nothing can lead into the trigger."))
@@ -168,7 +209,8 @@ def _arg_problems(n: dict, spec, strict: bool, say=None, node: str = "") -> list
     has_body = bool(str(p.get("body") or "").strip())
     for r in spec.required:
         if str(args.get(r) if args.get(r) is not None else "").strip() == "" and not (r == spec.main and has_body):
-            out.append(say("needs_arg", "{node}: {tool} needs '{arg}'.", node=node, tool=spec.name, arg=r))
+            out.append(say("needs_arg", "{node}: {tool} needs '{arg}'.", node=node, tool=spec.name, arg=r) if strict else
+                       say("fill_field", "{node}: '{field}' is empty.", node=node, field=shown(f"wfa_{r}", r.replace("_", " "), say.lang)))
     if not strict:
         return out
     for k, v in args.items():
@@ -243,7 +285,7 @@ def ref_problems(wf: dict, strict: bool = False, lang: str = "en") -> list[str]:
     out = []
     for n in wf.get("nodes") or []:
         seen = set()
-        node = n["id"] if strict else str(n.get("label") or n["id"]).strip()
+        node = n["id"] if strict else titled(n, lang)
         for name, path in refs_in(n.get("params") or {}):
             if name in ("now", "trigger", "workflow") or (name, path) in seen:
                 continue
@@ -269,7 +311,7 @@ def ref_problems(wf: dict, strict: bool = False, lang: str = "en") -> list[str]:
                 if src["type"] != "ai" or not (src.get("params") or {}).get("json"):
                     out.append(say("ref_json", "{node}: {ref} reads JSON, but '{src}' does not answer JSON (turn on "
                                    "the JSON answer of that AI step, or use {out} for its text).", node=node, ref=ref,
-                                   src=str(src.get("label") or name) if not strict else name,
+                                   src=titled(src, lang) if not strict else name,
                                    out="{{" + name + ".output}}"))
                     continue
                 field = next((x for x in path.split(".")[1:] if x and not x.isdigit()), "")
@@ -359,6 +401,8 @@ def render(value, ctx: dict):
             return str(src.get("output") or "")
         if path == "files":
             return "\n".join(src.get("files") or [])
+        if path == "link":
+            return str(src.get("link") or "")
         if path == "file":
             return (src.get("files") or [""])[0]
         if path == "ok":
@@ -379,7 +423,28 @@ def render(value, ctx: dict):
     return TPL.sub(one, value)
 
 
-def compare(left: str, op: str, right: str) -> bool:
+def number(text: str, lang: str = "en") -> float | None:
+    """The first number in a text, in both ways of writing: 1.250,50 and 1,250.50. One separator before exactly three
+    digits (1.250) is read as the language writes it. "1 USD = 1.250,50 TL" is about what stands after the sign."""
+    text = str(text or "")
+    after = text.rsplit("=", 1)[-1]
+    m = re.search(r"-?\d[\d.,]*", after if re.search(r"\d", after) else text)
+    if not m:
+        return None
+    s = m.group(0).rstrip(".,")
+    dot, comma = s.rfind("."), s.rfind(",")
+    if dot >= 0 and comma >= 0:
+        dec = "." if dot > comma else ","
+    else:
+        sep = "." if dot >= 0 else ","
+        thousands = "." if lang in ("tr", "de", "fr", "pt") else ","
+        grouped = s.count(sep) > 1 or (sep == thousands and re.fullmatch(rf"-?[1-9]\d{{0,2}}{re.escape(sep)}\d{{3}}", s))
+        dec = "" if grouped else sep
+    s = "".join("." if c == dec else c for c in s if c not in ".," or c == dec)
+    return _num(s, 0.0)
+
+
+def compare(left: str, op: str, right: str, lang: str = "en") -> bool:
     left, right = str(left or ""), str(right or "")
     if op == "contains":
         return right.lower() in left.lower()
@@ -399,8 +464,8 @@ def compare(left: str, op: str, right: str) -> bool:
         except re.error:
             return False
     if op in ("gt", "lt"):
-        a, b = _num(re.sub(r"[^\d.,-]", "", left).replace(",", "."), float("nan")), _num(right.replace(",", "."), float("nan"))
-        if a != a or b != b:  # NaN: not a number on one side
+        a, b = number(left, lang), number(right, lang)
+        if a is None or b is None:  # not a number on one side
             return False
         return a > b if op == "gt" else a < b
     return False

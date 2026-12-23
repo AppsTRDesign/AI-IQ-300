@@ -383,7 +383,7 @@ function McpLocalScan({ onClose, onAdded, installedUrls, freeId }) {
 }
 
 // ------------------------------------------------------------------------------------------------- one server, in full
-const statusText = (t, s, waiting) => waiting ? t("mcpx_waiting_signin") : !s ? "" : s.running ? t("mcp_running", { n: s.tools?.length || 0 })
+const statusText = (t, s, waiting) => waiting ? t("mcpx_waiting_signin") : !s ? "" : s.running ? t(s.asleep ? "mcp_asleep" : "mcp_running", { n: s.tools?.length || 0 })
   : s.enabled === false && !s.broken ? t("mcp_disabled") : s.needs_auth ? t("mcpx_needs_signin") : s.error ? t("mcp_failed") : t("mcpx_starting");
 
 function ErrorBox({ s, onSignIn, onEdit, onRestart, homepage }) {

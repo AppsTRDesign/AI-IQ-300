@@ -5,6 +5,7 @@ import { isWebPage } from "../lib/fileTypes";
 import { useStore, useT } from "../lib/store";
 import { languageForPath } from "../lib/languages";
 import Markdown from "./Markdown";
+import RevealButton from "./Reveal";
 import "../lib/monaco";
 
 // .md files: Code | Preview | Split (2026-12-16 user request: a Markdown file opened only as raw code). The preview is
@@ -57,6 +58,7 @@ export default function EditorPane() {
           <button onClick={async () => { if (tab.content !== tab.saved) await saveBuffer(tab.id); useStore.getState().browse({ path: tab.path }); }}
             title={t("open_browser")} className="px-2 text-muted hover:text-fg"><Globe size={15} /></button>
         )}
+        {tab?.path && <RevealButton path={tab.path} base={tab.base} size={15} className="px-2 text-muted hover:text-fg" />}
         {tab?.path && (
           <button onClick={() => saveBuffer(tab.id)} title={t("save")} className="px-2 text-muted hover:text-fg"><Save size={15} /></button>
         )}

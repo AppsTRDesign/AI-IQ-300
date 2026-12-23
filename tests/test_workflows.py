@@ -81,7 +81,7 @@ def test_render_templates():
 @pytest.mark.parametrize("left,op,right,want", [
     ("Server error 500", "contains", "error", True), ("ok", "not_contains", "error", True),
     (" a ", "equals", "a", True), ("", "empty", "", True), ("x", "not_empty", "", True),
-    ("HTTP 503", "regex", r"50[0-4]", True), ("price 1.250,5", "gt", "1000", False), ("42", "gt", "41", True),
+    ("HTTP 503", "regex", r"50[0-4]", True), ("price 1.250,5", "gt", "1000", True), ("42", "gt", "41", True),
     ("abc", "lt", "5", False)])
 def test_compare(left, op, right, want):
     assert nodes.compare(left, op, right) is want
@@ -139,7 +139,7 @@ def test_failed_step_stops_its_branch_only_and_retries():
                [{"from": "trigger", "to": "bad"}, {"from": "bad", "to": "after_bad"}, {"from": "trigger", "to": "other"}],
                id="w_fail")
     r = run(wf)
-    assert r["status"] == "error" and "1 step(s) failed" in r["error"]
+    assert r["status"] == "error" and "bad" in r["error"]
     assert r["nodes"]["bad"]["status"] == "error" and r["nodes"]["bad"]["attempts"] == 2
     assert r["nodes"]["after_bad"]["status"] == "skipped"
     assert r["nodes"]["other"]["status"] == "done"
@@ -163,13 +163,19 @@ def test_stop_ends_a_waiting_run():
     assert engine.running_for("w_stop") is None
 
 
-def test_timeout_is_an_error():
-    wf = wf_of([TRIG, {"id": "slow", "type": "delay", "timeout": 5, "params": {"seconds": 30}}],
+def test_timeout_is_an_error(monkeypatch):
+    from app.llm import router
+
+    async def slow(*a, **k):
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(router, "complete", slow)
+    wf = wf_of([TRIG, {"id": "slow", "type": "ai", "timeout": 5, "params": {"prompt": "x", "model": "mock:m"}}],
                [{"from": "trigger", "to": "slow"}], id="w_timeout")
     wf["nodes"][1]["timeout"] = 0.3  # below the editor's minimum, only for the test
     store.save(wf, keep_state=False)
     r = asyncio.run(engine.run_now(wf))
-    assert r["nodes"]["slow"]["status"] == "error" and "Timed out" in r["nodes"]["slow"]["error"]
+    assert r["nodes"]["slow"]["status"] == "error" and "0.3" in r["nodes"]["slow"]["error"]
 
 
 def test_engine_refuses_a_broken_graph():

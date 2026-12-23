@@ -57,6 +57,7 @@ def test_empty_mcp_entry_is_skipped_and_shown_broken(monkeypatch):
 
 class _Srv:
     def __init__(self, cfg):
+        self.ready = True
         self.cfg, self.alive, self.tools = cfg, True, []
 
 

@@ -5,6 +5,7 @@ events so the chat shows a collapsible activity trace."""
 from __future__ import annotations
 
 import asyncio
+import copy
 import base64
 import hashlib
 import json
@@ -15,10 +16,10 @@ import uuid
 from collections import Counter
 from pathlib import Path
 
-from .. import approvals, db, external_agents, netwatch, sessions, tokens, workspace
+from .. import approvals, db, external_agents, netwatch, places, sessions, tokens, workspace
 from ..config import load_settings
 from ..process_manager import manager as proc_manager
-from . import ledger, trace
+from . import ledger, steering, trace
 from ..tools import langserver, undo
 from ..events import bus
 from ..llm import families, memguard, modelstats, router
@@ -306,8 +307,18 @@ async def _grow_local_window(run: "Run", model_id: str, info: dict, fixed: int, 
         lang, "ai_note_ctx_grown", "The context window ({old}) could not hold the instructions and tools; it was raised "
         "to {new} for this model (change it in the model picker or Settings > Context).",
         old=f"{info['current'] // 1024}K", new=f"{new // 1024}K"))
-    bus.publish("model", "context", {"model": model_id, "current": grown["current"]})
+    _window_changed(run, model_id, grown, fixed)
     return grown
+
+
+def _window_changed(run: "Run", model_id: str, info: dict, fixed: int = 0) -> None:
+    """The meter gets the new window together with the point where shortening starts in it: with the old point it stood
+    red at 49% after 8K had become 16K, until the next turn (user, 2026-12-22)."""
+    at = compress_point(info, int(fixed * CTX_RATIO.get(model_id, 1.0)))
+    if run.stats:
+        run.stats["_compress_at"] = at
+    bus.publish("model", "context", {"model": model_id, "current": info["current"], "compress_at": at,
+                                     "threshold": info["threshold"]})
 
 
 BUSY_CODES = {"overloaded", "rate_limit", "server", "bad_gateway", "timeout", "stalled"}
@@ -471,7 +482,7 @@ def _ledger_turn(run: "Run", ctx, request: str) -> None:
     if ctx.files_changed or ctx.commands or run.evidence.checks:
         ledger.checkpoint(run.session["id"], request=request, files=ctx.files_changed, commands=ctx.commands,
                           checks=run.evidence.summary(len(ctx.files_changed))["checks"], todos=run.todos,
-                          model=run.model or "")
+                          model=run.model or "", run=run.id)
 
 
 def cut_short(run: Run) -> bool:
@@ -521,6 +532,48 @@ def _close_context(run: "Run", messages: list[dict], first: int, note: str) -> i
     run.summarized_at = len(messages)
     run.ctx_epoch += 1
     return 1
+
+
+async def _see_images(run: "Run", msg: dict, model: str, settings: dict, sdir, root, about: str, lang: str) -> None:
+    """The pictures of a request: sent as they are to a model that sees, else described by the vision model of the
+    settings, else inspected by the app itself."""
+    vision = router.helper_on(settings.get("vision_model"))
+    if not router.supports_images(model) and vision and vision != model:
+        # The chat model cannot see pictures: the vision model of Settings > Models describes them and the
+        # description goes with the request (the pictures themselves are not sent to a model that drops them).
+        sid_v = _step(run, "visual", vision, "running")
+        try:
+            with _side(run):
+                seen = await asyncio.wait_for(router.complete(vision, [{"role": "user", "images": msg["images"],
+                    "content": "Describe these images exactly and completely for someone who cannot see them: "
+                               "all visible text (verbatim), numbers, tables, UI elements, layout, colours and "
+                               f"anything relevant to this request: {about[:600]}"}]), 120)
+            msg["content"] += f"\n\n[Attached image(s), described by the vision model {vision}]\n{seen.strip()}"
+            msg.pop("images", None)
+            _step(run, "visual", vision, "done", seen[:4000], step_id=sid_v)
+        except (ProviderError, asyncio.TimeoutError) as e:
+            _step(run, "visual", vision, "error", str(e)[:400], step_id=sid_v)
+    if "images" in msg and not router.supports_images(model):
+        # No vision model (or it failed): the app looks at the pictures itself - text (OCR), colours, light,
+        # sharpness, faces, EXIF - so even a text-only model knows what was attached.
+        sid_v = _step(run, "visual", "local", "running")
+        try:
+            from ..tools import media_inspect
+            parts = []
+            tmp_dir = sdir / "uploads"
+            tmp_dir.mkdir(parents=True, exist_ok=True)
+            for k, b64 in enumerate(msg["images"][:6]):
+                f = tmp_dir / f"attached-{run.id}-{k + 1}.png"
+                f.write_bytes(base64.b64decode(b64.split(",", 1)[-1]))
+                res = await media_inspect.inspect(f, root, "", about[:300], lang, transcript=False)
+                parts.append(media_inspect.report(res))
+            seen = "\n\n".join(parts)
+            msg["content"] += ("\n\n[Attached image(s), inspected by the app (you cannot see images: use "
+                                    "only these facts, never guess)]\n" + seen)
+            msg.pop("images", None)
+            _step(run, "visual", "local", "done", seen[:4000], step_id=sid_v)
+        except Exception as e:
+            _step(run, "visual", "local", "error", str(e)[:400], step_id=sid_v)
 
 
 async def execute(run: Run, user_text: str, opts: dict) -> None:
@@ -575,9 +628,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
     resume = bool(opts.get('resume'))  # the button; a typed "go on" is the model's to read (see soft below)
     _emit(run, "started", model=model, mode=mode, app_event=bool(opts.get("app_event")))
     if opts.get("skip_user_msg"):  # a follow-up made of messages sent while the last task was finishing
-        for i, part in enumerate(opts.get("steer_parts") or [user_text]):
-            receipts = opts.get("steer_receipts") or []
-            _step(run, "note", "steer", "done", part, receipts[i] if i < len(receipts) else None)
+        steering.show(run, opts.get("steer_hints") or [])
     proc_manager.hold(f"{session['id']}:")  # this chat's servers stay up while it works again
     try:
         from . import handoff
@@ -765,43 +816,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         user_msg = {"role": "user", "content": f"{clean_text}{skill_note}\n\n{reminder}"}
         if opts.get("images"):
             user_msg["images"] = opts["images"]
-            vision = router.helper_on(settings.get("vision_model"))
-            if not router.supports_images(model) and vision and vision != model:
-                # The chat model cannot see pictures: the vision model of Settings > Models describes them and the
-                # description goes with the request (the pictures themselves are not sent to a model that drops them).
-                sid_v = _step(run, "visual", vision, "running")
-                try:
-                    with _side(run):
-                        seen = await asyncio.wait_for(router.complete(vision, [{"role": "user", "images": opts["images"],
-                            "content": "Describe these images exactly and completely for someone who cannot see them: "
-                                       "all visible text (verbatim), numbers, tables, UI elements, layout, colours and "
-                                       f"anything relevant to this request: {clean_text[:600]}"}]), 120)
-                    user_msg["content"] += f"\n\n[Attached image(s), described by the vision model {vision}]\n{seen.strip()}"
-                    user_msg.pop("images", None)
-                    _step(run, "visual", vision, "done", seen[:4000], step_id=sid_v)
-                except (ProviderError, asyncio.TimeoutError) as e:
-                    _step(run, "visual", vision, "error", str(e)[:400], step_id=sid_v)
-            if "images" in user_msg and not router.supports_images(model):
-                # No vision model (or it failed): the app looks at the pictures itself - text (OCR), colours, light,
-                # sharpness, faces, EXIF - so even a text-only model knows what was attached.
-                sid_v = _step(run, "visual", "local", "running")
-                try:
-                    from ..tools import media_inspect
-                    parts = []
-                    tmp_dir = sdir / "uploads"
-                    tmp_dir.mkdir(parents=True, exist_ok=True)
-                    for k, b64 in enumerate(user_msg["images"][:6]):
-                        f = tmp_dir / f"attached-{run.id}-{k + 1}.png"
-                        f.write_bytes(base64.b64decode(b64.split(",", 1)[-1]))
-                        res = await media_inspect.inspect(f, root, "", clean_text[:300], lang, transcript=False)
-                        parts.append(media_inspect.report(res))
-                    seen = "\n\n".join(parts)
-                    user_msg["content"] += ("\n\n[Attached image(s), inspected by the app (you cannot see images: use "
-                                            "only these facts, never guess)]\n" + seen)
-                    user_msg.pop("images", None)
-                    _step(run, "visual", "local", "done", seen[:4000], step_id=sid_v)
-                except Exception as e:
-                    _step(run, "visual", "local", "error", str(e)[:400], step_id=sid_v)
+            await _see_images(run, user_msg, model, settings, sdir, root, clean_text, lang)
+        if moved := places.moved_note(session["id"], run.user_msg_id, places.of_chat(project, session["id"], root)):
+            user_msg["content"] = moved + "\n\n" + user_msg["content"]
         if prior and not resume:
             user_msg["content"] = resume_note(prior) + "\n\n" + user_msg["content"]
             run.carried_results = list(prior.get("results") or [])
@@ -1400,23 +1417,28 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             visible.clear()
             run.noted = False
             run.thinking_blocks = None
+            cut_by = (run.truncated or {}).get("by") or "output_limit"
             run.partial = run.truncated = None
+            if run.partial_tag or run.partial_args:  # a file that was cut behind calls that ran (streaming.py)
+                _salvage(run, ctx, messages, reason=cut_by)
             if run.steer:
                 # The user wrote while the task runs: guidance for this same task. All messages that came in are given
                 # at once, clearly fenced as the user's own words, with the to-do list as the app keeps it and a clear
                 # way to fold the guidance into the plan. (One bare note per message, next to an old carried plan and
                 # an old list, made weak models mix both plans, babble and loop.)
-                hints, run.steer[:] = list(run.steer), []
-                for event in [s for s in run.steps if s.get("title") == "steer"][-len(hints):]:
-                    event["data"]["applied_at"] = time.time()
-                    _emit(run, "step", step=event)
+                hints = steering.take(run)
                 run.__dict__["steer_open"] = True  # the user's message waits for its answer
                 run.__dict__["steer_turn"] = tool_turns  # see nudge_ok
+                run.__dict__["steer_asked"] = False
+                # New words of the user: limits an earlier loop of the model set do not stop what they ask for now
+                if run.end.get("closed_by") not in ("task_budget", "step_limit"):
+                    run.tools_off = False
+                run.todo_closed, run.same_raw, run.last_raw = False, 1, None
                 # A reasoning plan carried over from a break belongs to the old direction: it is dropped, the new
                 # guidance wins.
                 run.carry_thinking, run.no_think = "", False
                 messages[:] = [m for m in messages if not str(m.get("content") or "").startswith(THINK_CARRY)]
-                quoted = "\n".join(f"<user_message>\n{h.strip()}\n</user_message>" for h in hints)
+                quoted = "\n".join(f"<user_message>\n{h['for_model'].strip()}\n</user_message>" for h in hints)
                 board = (f"\nThe to-do list now (exact, kept by the app): {todo_board(run)}\n" if run.todos else "\n")
                 note = ("[App note: the user sent this while you were working - it is the user's own words and it has "
                         f"priority over your earlier plan]\n{quoted}{board}"
@@ -1428,8 +1450,19 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                         "- a question -> answer it in one or two sentences, then continue the task;\n"
                         "- it says the result is right or enough -> stop here and give the final answer now.\n"
                         "Never start over and never repeat finished steps. Answers you already wrote are shown to the "
-                        "user as they are: build on them instead of writing them again.")
-                if messages and messages[-1].get("role") == "user" and isinstance(messages[-1].get("content"), str) \
+                        "user as they are: build on them instead of writing them again. The task goes on until this "
+                        "message and everything still open before it are done.")
+                if len(thought := run.__dict__.pop("steer_thought", "")) >= 400:
+                    thought = thought if len(thought) <= 6000 else thought[:2500] + "\n[...]\n" + thought[-3500:]
+                    note += ("\nYou were reasoning when it arrived; this is what you had. Keep every decision the message "
+                             "does not change and do not think those through again: decide only what is new, then act."
+                             f"\n<previous_reasoning>\n{thought}\n</previous_reasoning>")
+                pictures = [i for h in hints for i in h["images"] or []]
+                if pictures:  # pictures sent with the message are seen like those of a first request
+                    seen_msg = {"role": "user", "content": note, "images": pictures}
+                    await _see_images(run, seen_msg, model, settings, sdir, root, quoted, lang)
+                    messages.append(seen_msg)
+                elif messages and messages[-1].get("role") == "user" and isinstance(messages[-1].get("content"), str) \
                         and messages[-1]["content"].startswith("Tool results:"):
                     messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + note}
                 else:
@@ -1742,8 +1775,18 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             # The hard trim below still keeps every request under its cap.
             pressed = (pre_est > budget * (0.6 if broken else 0.85) if t_info["local"]
                        else pre_est > min(budget, win) * 0.3)
-            if pressed and shrink_old_steps(
-                    messages, first_run_msg, read_room, None if t_info["local"] else run.__dict__.setdefault("shrink_memo", {})):
+            if pressed and t_info["local"]:
+                # Near the limit every turn made one more message "old" and shortened it alone: each time the CPU read
+                # everything after it again (13 of 15 re-reads of a 45-turn task, 2026-12-23). The old steps are
+                # shortened together, when that frees a fifth of the budget; until then the prompt just grows, up to
+                # the limit below, where trim and summary happen in one pass.
+                trial = copy.deepcopy(messages)
+                lost = shrink_old_steps(trial, first_run_msg, read_room)
+                if broken or estimate_tokens(messages) - estimate_tokens(trial) >= budget * 0.2:
+                    messages[:] = trial
+                    run.ctx_epoch += bool(lost)
+            elif pressed and shrink_old_steps(
+                    messages, first_run_msg, read_room, run.__dict__.setdefault("shrink_memo", {})):
                 run.ctx_epoch += 1  # shortened reads/pages may be asked for again (not a loop)
             est = estimate_tokens([system] + messages) + tool_tok
             # Only the conversation can shrink; the fixed part (system prompt + tool definitions) cannot. When the fixed
@@ -1784,7 +1827,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             hard = min(t_info["current"] - reply_room, tpm_cap) / eff
             limit_now = min(max(budget / eff, fixed + budget / eff * 0.35), hard)
             limit_now = min(limit_now, request_cap(t_info, run, fixed * eff) / eff)  # soft / adaptive / hard cap
-            trim_gain = 0
+            trim_gain, deep, est_was = 0, False, 0  # (not `before`: that is the folder's file list, read at the task's end)
             if est > limit_now * (0.8 if broken else 1.0) and shrink_messages(messages, keep_last=4, keep_reads=read_room):
                 ctx.__dict__.pop("sysinfo_overview", None)  # plan 5: the overview may be gone from the context now
                 run.ctx_epoch += 1
@@ -1794,11 +1837,11 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 if est2 > limit_now * 0.75 and shrink_messages(messages, keep_last=2, keep_reads=read_room // 2):
                     est2 = estimate_tokens([system] + messages) + tool_tok
                 forget_reads(ctx, messages)
-                if est2 < est * 0.92:  # a step only when it really made room
-                    _step(run, "compress", "context", "done",
-                          json.dumps({"before": real_of(est), "after": real_of(est2), "mode": "trim"}))
-                trim_gain = est - est2
+                est_was, trim_gain = est, est - est2
                 est = est2
+                # Locally every shortening makes the CPU read the whole prompt again: what is needed soon is done in the
+                # same pass (a trim to 85% was followed by a summary on the very next turn, two full reads).
+                deep = bool(t_info["local"]) and est > limit_now * 0.6
             # A summary again only after 8 new messages (sooner when the request would not fit the window at all:
             # a local server then cuts the oldest messages itself, the user's request with them). Also sooner when
             # trimming freed almost nothing: a few messages with long outputs (one big file) never reached 8 and the
@@ -1807,16 +1850,24 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             due = new_msgs > (3 if est > hard else 8) or (est > limit_now and trim_gain < est * 0.05 and new_msgs > 4)
             summary_opts = ({**base_opts, "num_ctx": t_info["current"], "think": False,
                              "effort": "off", "max_tokens": 512} if t_info["local"] else base_opts)
-            if est > limit_now and due and est - fixed > limit_now * 0.2:
+            if (est > limit_now and due or deep and new_msgs > 4) and est - fixed > limit_now * 0.2:
                 run.ctx_epoch += 1
+                trimmed = est
                 est = await _summarize_progress(run, turn_model, messages, first_run_msg, summary_opts, system,
-                                                est - tool_tok, len(ctx.files_changed),
+                                                (est_was or est) - tool_tok, len(ctx.files_changed),
                                                 shown=lambda n: real_of(n + tool_tok)) + tool_tok
+                if est == (est_was or -1):  # nothing old enough to sum up: the trim alone counts
+                    est = trimmed
+                else:
+                    est_was = 0  # one step for both: it says where the context was and where it is now
                 forget_reads(ctx, messages)
                 if est > limit_now and not t_info["local"]:
                     # Trimmed and summarized and still over the soft target: what is left is needed now. The cap
                     # grows by a quarter (adaptive), up to the hard limit, instead of cutting needed context again.
                     run.budget_boost = min(getattr(run, "budget_boost", 1.0) * 1.25, 16.0)
+            if est_was and est < est_was * 0.92:  # a step only when it really made room
+                _step(run, "compress", "context", "done",
+                      json.dumps({"before": real_of(est_was), "after": real_of(est), "mode": "trim"}))
             # Still larger than a local window after trimming and summaries (one big file in a short task leaves
             # nothing to compress): the local server would silently cut the start of the prompt, the task with it.
             # Grow the window to fit instead (the model reloads once at the new size).
@@ -2027,7 +2078,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                         if turn_model == model:
                             ctx_info = small
                         budget = _budget(small)
-                        bus.publish("model", "context", {"model": turn_model, "current": small["current"]})
+                        _window_changed(run, turn_model, small, run.fixed_est)
                         _step(run, "note", "memory", "done", ui_text(
                             lang, "ai_note_ram_shrunk", "Free memory ran critically low: the context window of this "
                             "model was reduced from {old} to {new} to give memory back. The model stays loaded and the "
@@ -2121,6 +2172,21 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                             base_opts, budget = {}, _budget(ctx_info)
                         prompts.clear()
                         continue
+                if e.code == "steered":
+                    # The user's message is read now: what was being written is kept (a file is continued from its saved
+                    # part), a thought that had only begun is dropped, and the next request carries the message.
+                    text = "".join(visible).strip()
+                    _salvage(run, ctx, messages, reason="user")
+                    if text and text != resume_text.strip():
+                        _step(run, "note", role, "done", text)
+                        messages.append({"role": "assistant", "content": text})
+                    resume_text = ""
+                    run.__dict__["steer_thought"] = run.last_thinking.strip()  # goes along with the message (below)
+                    run.last_thinking = ""
+                    run.hold = False
+                    _emit(run, "reset_text")
+                    run.free_steps += 1
+                    continue
                 if e.code == "user_switch":
                     # The button beside a model that does not answer: the same conversation goes on with the model named
                     alt = run.__dict__.pop("switch_to", "")
@@ -2424,11 +2490,34 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     # the steps at once), then the user's follow-up is handled - never thrown away and redone.
                     if text_now and not is_announcement(text_now):
                         run.kept_answers.append(ACTION_ECHO.sub("\n", text_now).strip())
-                        _step(run, "note", "assistant", "done", text_now)
+                        _step(run, "note", "assistant", "done", text_now, {"kept": True})
                         best = ""
                     messages.append({"role": "assistant", "content": raw or "(no reply)"})
                     run.hold = True
                     continue
+                if (run.__dict__.get("steer_turn") == tool_turns and not run.__dict__.get("steer_asked") and work_mode
+                        and text_now and not inline and not run.tools_off and not LEAK.search(text_now)):
+                    # The reply to a message sent during the task called no tool: right for a question, but it also ended
+                    # tasks whose work was still open ("Understood, I am redesigning it now."). Asked once; "ok" ends it.
+                    run.__dict__["steer_asked"] = True
+                    run.__dict__["steer_reply"] = text_now
+                    run.hold = True
+                    left = [t.get("content") for t in unresolved_todos()][:8]
+                    messages += [{"role": "assistant", "content": raw or text_now},
+                                 {"role": "user", "content": "[App note] That reply is shown to the user. No tool ran since "
+                                  "their message." + (" Items of the list still open: " + "; ".join(map(str, left)) + "."
+                                                      if left else "")
+                                  + " If their message asks for something to be done, or the task it interrupted is not "
+                                  "finished, go on now with the next tool call. If nothing is left to do, answer with one "
+                                  "word: ok (your reply stays as the answer)."}]
+                    continue
+                if (said_before := run.__dict__.pop("steer_reply", "")) and len(text_now) < min(40, len(said_before)):
+                    visible[:], text_now = [said_before], said_before  # "ok": nothing was left to do
+                    raw = said_before
+                    _emit(run, "reset_text")
+                    _emit(run, "delta", text=said_before)
+                elif said_before:
+                    _step(run, "note", role, "done", said_before)
                 from . import jobs as _jb
                 if waiting := _jb.open_jobs(ctx):
                     # A background job this task started (a download, an install) still runs: the task does not end
@@ -2773,6 +2862,8 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                "open_todos": len(open_todos)}
                     break
             used_tools = True
+            if reply_ := run.__dict__.pop("steer_reply", ""):  # it goes on working: what it had answered stays in the steps
+                _step(run, "note", role, "done", reply_)
             run.turn_idx += 1
             run.hold = False
             _emit(run, "reset_text")  # interim narration is kept in the trace, not in the final answer
@@ -2793,6 +2884,10 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 # note in the steps (user 2026-12-13: the research was missing from the final answer).
                 run.__dict__["steer_open"] = False
                 run.kept_answers.append(ACTION_ECHO.sub("\n", narration).strip())
+                for st in reversed(run.steps):
+                    if st["kind"] == "note" and st["detail"] == narration[:8000]:
+                        st["data"] = {**(st.get("data") or {}), "kept": True}
+                        break
             failure = None
             if calls:
                 messages.append({"role": "assistant", "content": narration, "by": turn_model,
@@ -3167,6 +3262,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     s["status"] = "done" if status == "ok" else "error"
                     _emit(run, "step", step=s)
             answer = ACTION_ECHO.sub("\n", "".join(visible)).strip()
+            kept_parts: list[int] = []
             if not answer and best and status in ("ok", "budget", "cancelled"):
                 # An earlier answer brought back because the last turn was empty: a check may have sent it back, so
                 # it never comes back without the engine's status of what is still open.
@@ -3215,6 +3311,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                                         e=last_err[0][:200])) if last_err[0] else "")
             if run.kept_answers:  # answers finished before a follow-up message came in: they lead the final message
                 answer = "\n\n---\n\n".join([*run.kept_answers, answer] if answer else run.kept_answers)
+                # the page shows each of them where it was written (before the message that followed it): their lengths,
+                # counted as JavaScript counts text
+                kept_parts = [len(a.encode("utf-16-le")) // 2 for a in run.kept_answers]
             # Images and web pages the task produced (also by scripts) are shown under the answer.
             outputs = await asyncio.to_thread(workspace.new_outputs, before, root) if ctx.files_changed or ctx.commands else []
             # The error is stored with the message, so it is still explained after a reload (not an empty reply).
@@ -3374,8 +3473,10 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 budget = {"limit": limit, "add": size, "text": task_record.budget_text(run, _ui(lang), limit, size)}
             answer_id = db.add_message(session["id"], "assistant", answer,
                            {"steps": run.steps, "status": status, "model": model, "todos": run.todos, "outputs": outputs,
+                            "place": (places.of_chat(project, session["id"], root) or {}).get("id") or "local",
                             "resumable": resumable, **({"budget": budget} if budget else {}),
                             **({"warn": True} if warned else {}),
+                            **({"kept": kept_parts} if kept_parts else {}),
                             **({"factory": run.factory} if run.factory else {}),
                             "timing": timing, **({"changes": changed} if changed else {}),
                             **({"docs": docs_made} if docs_made else {}),
@@ -3390,7 +3491,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     workspace.write_state(sessions.state_file(session["id"]), root, name, clean_text[:200],
                                           ctx.files_changed, ctx.commands, status)
                 if run.steps:  # the chat ledger: environment, files, commands, failures, tasks (next prompts carry it)
-                    ledger.record(session["id"], root, request=clean_text, answer=answer or "", status=status,
+                    # what the user asked while it ran belongs to the task: the record knew only the first message
+                    asked = " + ".join([clean_text[:90], *(s["detail"][:60] for s in run.steps if s["title"] == "steer" and s["kind"] == "note")])
+                    ledger.record(session["id"], root, request=asked if " + " in asked[90:] else clean_text, answer=answer or "", status=status,
                                   steps=run.steps, files=ctx.files_changed, commands=ctx.commands, todos=run.todos,
                                   model=model or "")
                 if run.steps or run.perf.get("turns"):  # the task's trace: turns and steps in order (evaluation)
@@ -3432,7 +3535,7 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                        (used, json.dumps(stored) if stored else None, session["id"]))
             _emit(run, "done", status=status, text=answer, steps=run.steps, context_used=used, todos=run.todos, factory=run.factory,
                   outputs=outputs, timing=timing, changes=changed, resumable=resumable,
-                  budget=budget, model=model)
+                  budget=budget, model=model, kept=kept_parts)
             done_sent = True
             # Over the threshold for the next message: compress now, in the background, instead of leaving the meter
             # red until the user writes again (the next task waits for it, see _await_bg_compress).
@@ -3448,15 +3551,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             except Exception:  # noqa: BLE001 - a notification never breaks the answer
                 logging.getLogger("aiiq.notify").exception("chat notification")
             RUNS.pop(run.id, None)
-            if run.steer and status != "cancelled":
-                # Messages that arrived after the last model turn had already ended the task (the race between "answer
-                # finished" and "message sent"): they are already in the chat, so they become the next task at once
-                # instead of being silently dropped. No await between the pop above and this check.
-                left, run.steer[:] = list(run.steer), []
-                receipts = [s["data"] for s in run.steps if s["title"] == "steer"][-len(left):]
-                start_run(session, "\n\n".join(left), {**opts, "skip_user_msg": True, "steer_parts": left, "steer_receipts": receipts, "attachments": [], "images": None,
-                                                       "display_text": None})
-            else:  # background jobs that ended while this task ran and asked to wake the chat (agents.jobs)
+            # Messages that arrived after the last model turn had already ended the task (the race between "answer
+            # finished" and "message sent") become the next task at once. No await between the pop above and this check.
+            if not steering.follow_up(run, session, status, opts):  # background jobs that ended while this task ran and asked to wake the chat (agents.jobs)
                 from . import jobs
                 jobs.drain(session, status, run)
             if status == "ok" and answer:  # the chat's first answer names it (a title typed by the user stays)
@@ -3472,6 +3569,15 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                 _BACKGROUND.add(task)  # keep a reference until it finishes
                 task.add_done_callback(_BACKGROUND.discard)
         except BaseException as e:  # noqa: BLE001 - a failure while storing the result: the chat is never left busy
+            if not isinstance(e, asyncio.CancelledError):
+                logging.getLogger("aiiq.run").exception("run %s: storing the result failed", run.id)
+                if not locals().get("answer_id"):  # what the model wrote stays in the chat, whatever broke
+                    try:
+                        db.add_message(session["id"], "assistant", (locals().get("answer") or "".join(visible)).strip(),
+                                       {"steps": run.steps, "status": "error", "model": model, "todos": run.todos,
+                                        "outputs": [], "error": f"{type(e).__name__}: {e}"[:2000], "errorCode": "internal"})
+                    except Exception:  # noqa: BLE001
+                        logging.getLogger("aiiq.run").exception("run %s: the answer could not be stored", run.id)
             if not done_sent:
                 _emit(run, "error", code="internal", message=f"{type(e).__name__}: {e}")
                 _emit(run, "done", status="error", text="".join(visible), steps=run.steps, context_used=0,
@@ -3548,18 +3654,6 @@ def clean_title(text: str) -> str:
     t = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text or "")
     t = re.sub(r"[*_`#>~\"“”«»]+", "", t)
     return re.sub(r"\s+", " ", t).strip(" .:-")[:70]
-
-
-def steer(session_id: str, text: str, display: str | None = None) -> Run | None:
-    """A message sent while the chat's task runs: stored in the chat and handed to the running task as guidance."""
-    run = next((r for r in RUNS.values() if r.session["id"] == session_id), None)
-    if not run:
-        return None
-    receipt = {"role": "user", "source": "steer", "received_at": time.time(), "run_id": run.id}
-    db.add_message(session_id, "user", display or text, {"steer": True, **receipt})
-    _step(run, "note", "steer", "done", display or text, receipt)
-    run.steer.append(text)
-    return run
 
 
 CODE_FENCE = re.compile(r"```[ \t]*([\w+#.-]*)[^\n]*\n(.*?)\n?```", re.S)
@@ -3666,7 +3760,8 @@ def live_context(session_id: str) -> dict | None:
     run = next((r for r in RUNS.values() if r.session["id"] == session_id), None)
     if not run or not run.model or run.session.get("context_used") is None:
         return None  # before the first model turn: the stored count (a 0 here made the meter jump to empty)
-    return {"used": run.session["context_used"], "model": run.model, "stats": run.stats}
+    return {"used": run.__dict__.get("ctx_shown", (0, 0, run.session["context_used"]))[2], "model": run.model,
+            "stats": run.stats, "window": run.ctx_window}
 
 
 def any_run_active() -> bool:
@@ -3680,8 +3775,9 @@ async def cancel_run(run_id: str, source: str = "user") -> bool:
     again = run.cancel.is_set()
     if not again:
         run.cancel_requested = time.time()
-        _step(run, "note", "cancel_request", "done", data={"role": source, "source": "cancel",
-              "requested_at": run.cancel_requested, "run_id": run.id})
+        if source != "steer":  # a coding agent's turn ended for the user's message: the task goes on, nobody stopped it
+            _step(run, "note", "cancel_request", "done", data={"role": source, "source": "cancel",
+                  "requested_at": run.cancel_requested, "run_id": run.id})
     run.cancel.set()
     approvals.cancel_all_for(run_id)
     # Cancelled once: a second stop (double click, the chat deleted right after, the app closing) must not interrupt

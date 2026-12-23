@@ -67,7 +67,7 @@ def sync(force: bool = False) -> bool:
     tools = []
     if want:
         s = mcp_client._servers.get(key)
-        if s and s.alive:
+        if s and s.ready:
             tools = [t for t in s.tools if t["name"].startswith("browser_") and t["name"] not in EXCLUDE]
     if not tools:
         _restore()

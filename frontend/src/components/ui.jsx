@@ -152,7 +152,7 @@ export function Button({ variant = "default", className = "", ...p }) {
 export function Toggle({ checked, onChange, disabled, label }) {
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}
-      className={`relative h-5 w-9 shrink-0 rounded-full transition ${checked ? "bg-accent" : "bg-active"} disabled:opacity-50`}>
+      className={`relative h-5 w-9 shrink-0 rounded-full transition ${checked ? "bg-accent" : "bg-subtle/45"} disabled:opacity-50`}>
       <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${checked ? "start-[18px]" : "start-0.5"}`} />
     </button>
   );

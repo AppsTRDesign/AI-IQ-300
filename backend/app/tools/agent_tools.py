@@ -443,7 +443,7 @@ def gmail_message(m: dict) -> dict:
     return {k: v for k, v in out.items() if v not in (None, "", [])}
 
 
-def gmail_raw(body: dict) -> dict:
+def gmail_raw(body: dict, files: list | None = None) -> dict:
     """{to, subject, text[, cc, bcc, html, threadId, inReplyTo]} -> the base64url RFC 822 message Gmail wants, so the
     model never builds MIME by hand. Returns the body unchanged when it already has raw/message."""
     if not isinstance(body, dict) or "raw" in body or "message" in body or not ({"to", "subject", "text", "html"} & set(body)):
@@ -459,6 +459,10 @@ def gmail_raw(body: dict) -> dict:
     msg.set_content(str(body.get("text") or re.sub(r"<[^>]+>", "", str(body.get("html") or ""))))
     if body.get("html"):
         msg.add_alternative(str(body["html"]), subtype="html")
+    for f in files or []:
+        import mimetypes
+        kind = (mimetypes.guess_type(f.name)[0] or "application/octet-stream").split("/")
+        msg.add_attachment(f.read_bytes(), maintype=kind[0], subtype=kind[1], filename=f.name)
     raw = {"raw": base64.urlsafe_b64encode(msg.as_bytes()).decode().rstrip("=")}
     if body.get("threadId"):
         raw["threadId"] = body["threadId"]
@@ -547,7 +551,17 @@ async def google(ctx, args, body):
     parts = urlsplit(url)
     params = parse_qsl(parts.query, keep_blank_values=True)
     url = urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+    shown = data  # the approval card shows the mail as written, not its encoded form
     if "gmail.googleapis.com" in url and isinstance(data, dict):
+        attached = []
+        if isinstance(data.get("attachments"), list):  # files of the working folder
+            for x in data["attachments"]:
+                f = _path(ctx, str(x))
+                if not f.is_file():
+                    return ToolResult(False, f"attachments: {x} was not found in the working folder.")
+                attached.append(f)
+            if sum(f.stat().st_size for f in attached) > 18 * 1024 * 1024:
+                return ToolResult(False, "attachments: Gmail takes 25 MB with the encoding, about 18 MB of files. Upload larger ones to Drive.")
         tgt = data.get("message") if isinstance(data.get("message"), dict) else data
         if str(tgt.get("to") or "").strip().lower() in SELF_ADDR:
             # "kendime taslak": nemotron wrote to="me", which Gmail keeps as a literal, undeliverable address
@@ -560,12 +574,12 @@ async def google(ctx, args, body):
         if url.rstrip("/").endswith("/drafts") and isinstance(data.get("message"), dict):
             data["message"] = gmail_raw(data["message"])
         else:
-            data = gmail_raw(data)
+            data = gmail_raw(data, attached)
             if url.rstrip("/").endswith("/drafts") and "raw" in data:
                 data = {"message": data}
     if method != "GET":
         always = bool(GOOGLE_ALWAYS_ASK.search(url)) or method == "DELETE"
-        op = {"tool": "google", "method": method, "url": url, "body": json.dumps(data, ensure_ascii=False)[:600] if data else ""}
+        op = {"tool": "google", "method": method, "url": url, "body": json.dumps(shown, ensure_ascii=False)[:600] if shown else ""}
         # 'full' (Tam erişim): never asked, sending / sharing / deleting included (user decision 2026-12-09).
         decision = policy.Decision("allow" if ctx.mode == "full" else "ask", "google",
                                    [f"{method} {url}" + (" (sends / shares / deletes)" if always else "")])

@@ -48,7 +48,7 @@ def test_strict_argument_values():
 
 def test_required_argument_missing():
     errs = nodes.check(_wf([TRIG, {"id": "v", "type": "tool", "params": {"tool": "text_to_speech", "args": {}}}]))
-    assert any("needs 'text'" in e for e in errs)
+    assert any("is empty" in e for e in errs)  # the editor names the field as its form does
 
 
 def test_empty_reference_names_the_cause(monkeypatch, tmp_path):
@@ -60,7 +60,7 @@ def test_empty_reference_names_the_cause(monkeypatch, tmp_path):
     wf["permission_mode"] = "full"
     from backend.app.llm import router
 
-    async def pick(need, size):
+    async def pick(need, size, **kw):
         return "fake:model", "test"
 
     async def complete(mid, messages, opts, cancel=None):

@@ -182,13 +182,28 @@ def _linux(title: str, text: str, url: str) -> None:
     subprocess.run([*base, title, text], check=True, capture_output=True, timeout=30)
 
 
-def _desktop(title: str, text: str, url: str = "/") -> None:
+def run_link(wid: str, rid: str, open_file: bool = False) -> str:
+    """The page address of one automation run (store.js openLink); with open_file its first document opens too."""
+    return f"/#workflows={wid}.{rid}" + (".file" if open_file else "")
+
+
+def run_actions(wid: str, rid: str, files: list[str]) -> list[tuple[str, str]]:
+    if not files:
+        return []
+    from .agents.checks import ui_text
+    return [(ui_text(load_settings().get("language") or "en", "wf_open_file", "Open the file"), run_link(wid, rid, True))]
+
+
+def _desktop(title: str, text: str, url: str = "/", actions: list[tuple[str, str]] | None = None) -> None:
     title, text = title[:120], text[:400]
     if sys.platform == "win32":
-        go = escape(_page(url), {'"': "&quot;"})
+        q = {'"': "&quot;"}
+        go = escape(_page(url), q)
         xml = (f'<toast activationType="protocol" launch="{go}"><visual>'
                "<binding template=\"ToastGeneric\"><text>" + escape(title) + "</text><text>"
-               + escape(text) + "</text></binding></visual></toast>")
+               + escape(text) + "</text></binding></visual>"
+               + ("<actions>" + "".join(f'<action activationType="protocol" content="{escape(a, q)}" arguments="{escape(_page(u), q)}"/>'
+                                        for a, u in actions[:3]) + "</actions>" if actions else "") + "</toast>")
         env = {**os.environ, "AIIQ_TOAST_XML": xml, "AIIQ_TOAST_APP": _toast_app()}
         r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _PS_TOAST], env=env,
                            capture_output=True, text=True, timeout=30, creationflags=0x08000000)  # no console window
@@ -285,7 +300,7 @@ def push_unsubscribe(endpoint: str) -> int:
         return len(subs)
 
 
-def _push(title: str, text: str, url: str = "/") -> int:
+def _push(title: str, text: str, url: str = "/", actions: list[tuple[str, str]] | None = None) -> int:
     subs = _subs()
     if not subs:
         raise NotifyError("no device has turned on push notifications")
@@ -293,7 +308,7 @@ def _push(title: str, text: str, url: str = "/") -> int:
     vapid = _vapid()
     contact = str((load_settings().get("notify") or {}).get("push_contact") or "mailto:admin@example.com")
     sent, gone, errors = 0, [], []
-    data = json.dumps({"title": title[:120], "body": text[:400], "url": url,
+    data = json.dumps({"title": title[:120], "body": text[:400], "url": url, "actions": (actions or [])[:2],
                        "tag": "aiiq-" + (url.split("chat=")[1] if "chat=" in url else str(int(time.time())))})
     for s in subs:
         try:
@@ -319,29 +334,47 @@ def _push(title: str, text: str, url: str = "/") -> int:
 
 
 # ---------- Discord / Telegram ----------
-async def _discord(title: str, text: str) -> None:
+SEND_MAX = {"discord": 9 * 1024 * 1024, "telegram": 49 * 1024 * 1024}  # the largest file a web hook / a bot may send
+
+
+def _sendable(channel: str, files: list, text: str) -> tuple[list, str]:
+    """The files this channel takes, and the text with a line for each one it does not: one large file kept the whole
+    message from going out."""
+    from .agents.checks import ui_text
+    big = [f for f in files if f.stat().st_size > SEND_MAX[channel]]
+    notes = [ui_text(load_settings().get("language") or "en", "nt_err_file_big", "{name} is too large to send here.", name=f.name) for f in big]
+    return [f for f in files if f not in big][:10], "\n".join([text[:3400 if channel == "telegram" else 1500], *notes]) if notes else text
+
+
+async def _discord(title: str, text: str, files: list | None = None) -> None:
     url = get_secret("notify_discord_webhook") or ""
     if not url.startswith(("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/",
                            "https://ptb.discord.com/api/webhooks/", "https://canary.discord.com/api/webhooks/")):
         raise NotifyError("save a Discord webhook URL (Server settings > Integrations > Webhooks)")
-    async with httpx.AsyncClient(timeout=20) as c:
-        r = await c.post(url, json={"username": "AI IQ 300", "content": f"**{title[:200]}**\n{text[:1800]}",
-                                    "allowed_mentions": {"parse": []}})
+    files, text = _sendable("discord", files or [], text)
+    body = {"username": "AI IQ 300", "content": f"**{title[:200]}**\n{text[:1800]}", "allowed_mentions": {"parse": []}}
+    async with httpx.AsyncClient(timeout=120 if files else 20) as c:
+        r = await (c.post(url, data={"payload_json": json.dumps(body)}, files={f"files[{i}]": (f.name, f.read_bytes()) for i, f in enumerate(files)})
+                   if files else c.post(url, json=body))
     if r.status_code >= 300:
         raise NotifyError(f"Discord {r.status_code}: {r.text[:200]}")
 
 
-async def _telegram(title: str, text: str) -> None:
+async def _telegram(title: str, text: str, files: list | None = None) -> None:
     token = get_secret("notify_telegram_token") or ""
     chat = str(config()["telegram"].get("chat_id") or "").strip()
     if not token or not chat:
         raise NotifyError("save the Telegram bot token (from @BotFather) and your chat id")
-    async with httpx.AsyncClient(timeout=20) as c:
+    files, text = _sendable("telegram", files or [], text)
+    async with httpx.AsyncClient(timeout=120 if files else 20) as c:
         r = await c.post(f"https://api.telegram.org/bot{token}/sendMessage",
                          json={"chat_id": chat, "text": f"{title[:200]}\n{text[:3800]}", "disable_web_page_preview": True})
-    data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
-    if not data.get("ok"):
-        raise NotifyError(f"Telegram: {data.get('description') or r.status_code}")
+        for f in [None, *files]:
+            if f is not None:
+                r = await c.post(f"https://api.telegram.org/bot{token}/sendDocument", data={"chat_id": chat}, files={"document": (f.name, f.read_bytes())})
+            data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+            if not data.get("ok"):
+                raise NotifyError(f"Telegram: {data.get('description') or r.status_code}")
 
 
 async def telegram_chat_ids() -> list[dict]:
@@ -488,25 +521,27 @@ async def _sms_one(cl: httpx.AsyncClient, prov: str, num: str, msg: str, key: st
 
 
 # ---------- sending ----------
-async def send(title: str, text: str = "", channels: list[str] | None = None, url: str = "/", test: bool = False) -> dict:
+async def send(title: str, text: str = "", channels: list[str] | None = None, url: str = "/", test: bool = False,
+               files: list | None = None, actions: list[tuple[str, str]] | None = None) -> dict:
     """Send to the given channels (default: all that are switched on). A switched-off channel sends nothing, also
-    when it is asked for by name; only the test button tries one as it is. Returns {channel: "ok" | error text}; one
-    failing channel never stops the others."""
+    when it is asked for by name; only the test button tries one as it is. Returns {channel: "ok" | "off" | error text};
+    one failing channel never stops the others. files go along on Discord and Telegram; actions are buttons
+    [(text, page address)] on the desktop and on phones."""
     on = on_channels()
     wanted = [c for c in (channels if channels is not None else on) if c in CHANNELS]
     chosen = wanted if test else [c for c in wanted if c in on]
-    out: dict[str, str] = {c: "switched off in Settings > Notifications" for c in wanted if c not in chosen}
+    out: dict[str, str] = {c: "off" for c in wanted if c not in chosen}
 
     async def one(ch: str) -> None:
         try:
             if ch == "desktop":
-                await asyncio.to_thread(_desktop, title, text, url)
+                await asyncio.to_thread(_desktop, title, text, url, actions)
             elif ch == "push":
-                await asyncio.to_thread(_push, title, text, url)
+                await asyncio.to_thread(_push, title, text, url, actions)
             elif ch == "discord":
-                await _discord(title, text)
+                await _discord(title, text, files)
             elif ch == "telegram":
-                await _telegram(title, text)
+                await _telegram(title, text, files)
             elif ch == "sms":
                 await _sms(title, text)
             out[ch] = "ok"
@@ -520,12 +555,12 @@ async def send(title: str, text: str = "", channels: list[str] | None = None, ur
     return {k: (v if v == "ok" else redact(v)) for k, v in out.items()}
 
 
-def _fire(title: str, text: str, channels: list[str] | None = None, url: str = "/") -> None:
+def _fire(title: str, text: str, channels: list[str] | None = None, url: str = "/", actions: list[tuple[str, str]] | None = None) -> None:
     try:
         loop = asyncio.get_running_loop()
     except RuntimeError:
         return
-    task = loop.create_task(send(title, text, channels, url))
+    task = loop.create_task(send(title, text, channels, url, actions=actions))
     _TASKS.add(task)
     task.add_done_callback(_TASKS.discard)
 
@@ -583,9 +618,11 @@ def approval_waiting(card: dict) -> None:
     rid, op = str(card.get("run_id") or ""), card.get("op") or {}
     run = RUNS.get(rid)
     sid = run.session.get("id") if run else ""
+    from .workflows.engine import workflow_of
+    wid = workflow_of(rid)
     _fire("⏳ " + ui_text(load_settings().get("language") or "en", "rc_n_approval", "Waiting for your approval"),
           str(card.get("summary") or op.get("command") or op.get("path") or op.get("tool") or "")[:240],
-          url=f"/#chat={sid}" if sid else "/#workflows")
+          url=f"/#chat={sid}" if sid else run_link(wid, rid.removeprefix("wf-")) if wid else "/#workflows")
 
 
 def wants(event: str) -> bool:
@@ -595,7 +632,10 @@ def wants(event: str) -> bool:
 def run_finished(wf: dict, run: dict) -> None:
     """A workflow run ended: an error (or, when asked, a success) goes to the switched-on channels."""
     st = run.get("status")
+    url = run_link(wf.get("id") or "", run.get("id") or "")
+    made = [f for v in (run.get("nodes") or {}).values() for f in v.get("files") or []]
     if st == "error" and wants("workflow_error"):
-        _fire(f"✗ {wf.get('name') or 'Workflow'}", str(run.get("error") or "")[:400], url="/#workflows")
+        _fire(f"✗ {wf.get('name') or 'Workflow'}", str(run.get("error") or "")[:400], url=url)
     elif st == "ok" and wants("workflow_ok"):
-        _fire(f"✓ {wf.get('name') or 'Workflow'}", "", url="/#workflows")
+        _fire(f"✓ {wf.get('name') or 'Workflow'}", ", ".join(f.split("/")[-1] for f in made[:4]), url=url,
+              actions=run_actions(wf.get("id") or "", run.get("id") or "", made))

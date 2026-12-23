@@ -4,6 +4,19 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](PROJECT_STATE.md).
 
+## New in v1.7.0 (messages while a task runs, new automations, far less RAM)
+
+- **Messages while a task runs:** they wait in a queue above the message box, where you can edit, delete or press "Read now". The message becomes a step at the point where the model really reads it, and it is read between two files of one reply instead of after the last. A message not read when you stop the task returns to the box.
+- **Finished files survive a cut:** when a reply is cut (a dropped connection, "Read now", the output limit), the files written to their end are saved and only the unfinished one is continued. Before, the finished ones could be lost.
+- **Steps:** code no longer gets into their titles, empty steps have no arrow, and a list longer than 60 steps is no longer redrawn at every new step.
+- **Much less RAM at start:** MCP servers that are local programs start at their first use and close when idle; Docker Desktop opens with the first local search. Six servers took 1,085 MB in 34 processes at start, now none run. The switch is in Settings > General > Performance.
+- **Automations redesigned:** one "New" window, three tabs (Steps, Runs, Settings) and a history that shows the result first. New: research with several questions, Google steps (upload to Drive, send an e-mail, add a row to a sheet), files with a notification, conditions with several rules or a question for the model, "once" and "monthly" schedules, wait until a time, try one step, continue a failed run where it stopped.
+- **Automation fixes:** downloaded files keep their name, a notification opens its run, a run that cannot start is recorded without stopping the others, numbers such as 1.250,50 are read correctly, and a wait may be longer than 10 minutes.
+- **Show in the file manager:** every file menu opens the file's folder in Explorer, Finder or the Linux file manager.
+- **Faster code check:** Java 1.27 to 0.66 s, PHP 6.9 to 2.3–3.1 s, Kotlin 7.1 to about 1.0 s per change.
+- **Local models:** the thinking limit follows the room left in the window, and older steps are shortened together, so less is read again (19% less in a long task with a stand-in model).
+- **Context and ledger:** the ring follows a new context size at once, the meter falls only when something was shortened, and the ledger shows the running task as running.
+
 ## New in v1.6.0 (a memory that stays, commands on any machine, faster models)
 
 - **Memory rebuilt:** every chat without a project has a memory of its own, every project one that all its chats share. Notes are `.md` files with an index that is read at the start of every task. Decisions are kept with their reasons, by a small call when a task ends.

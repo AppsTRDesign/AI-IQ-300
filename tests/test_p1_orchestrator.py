@@ -34,6 +34,7 @@ def test_narrative_mcp_is_bookkeeping():
 
 class _Srv:
     def __init__(self, cfg, alive=True):
+        self.ready = alive
         self.cfg, self.alive, self.tools = cfg, alive, [{"name": "echo"}]
 
 

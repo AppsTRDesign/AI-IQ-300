@@ -710,6 +710,7 @@ class _WarmBrowser:
             if not (self.browser and self.browser.is_connected()):
                 from playwright.async_api import async_playwright
                 from .browser import HIDDEN_ARGS
+                await self._end()  # it crashed: its driver program is still there
                 self.pw = await async_playwright().start()
                 try:  # the full Chromium in its new headless mode (the old headless shell crashed on heavy pages)
                     self.browser = await self.pw.chromium.launch(headless=True, channel="chromium", args=HIDDEN_ARGS)
@@ -730,14 +731,19 @@ class _WarmBrowser:
         while True:
             await asyncio.sleep(30)
             async with self.lock:
-                if time.monotonic() - self.last > self.IDLE and self.browser:
-                    try:
-                        await self.browser.close()
-                        await self.pw.stop()
-                    except Exception:
-                        pass
-                    self.pw = self.browser = None
+                if time.monotonic() - self.last > self.IDLE:
+                    await self._end()
                     return
+
+    async def _end(self) -> None:
+        b, pw = self.browser, self.pw
+        self.pw = self.browser = None
+        for end in (b and b.close, pw and pw.stop):  # each on its own: the driver ends when the browser is gone too
+            try:
+                if end:
+                    await asyncio.wait_for(end(), 15)
+            except Exception:  # noqa: BLE001
+                pass
 
     async def render(self, url: str, settle: float = 6) -> tuple[int, str, object]:
         """(status, html, context): the caller may read more from the page, then closes the context."""

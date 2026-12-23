@@ -26,7 +26,7 @@ from pydantic import BaseModel
 
 from . import approvals, aside, db, i18n, policy, sessions, workspace
 from .errors import fail, to_http
-from .agents import catalog, orchestrator
+from .agents import catalog, orchestrator, steering
 from .config import DATA_DIR, FRONTEND_DIST, LANG_DIR, load_settings, save_settings, secret_status, set_secret
 from .config import ui_lang
 from .events import bus
@@ -118,6 +118,7 @@ async def lifespan(app: FastAPI):
             await mcp_client.ensure()
             await connections.microsoft_check()
         _bg(_mcp_up())
+    _bg(mcp_client.sleeper())  # their programs run only while they are used
     from . import external_agents as _ext
     _bg(_ext.info())  # Codex CLI / Claude Code found and signed in: the model picker lists them from the start
 
@@ -141,7 +142,7 @@ async def lifespan(app: FastAPI):
     from .tools import wsl as _wsl
     sites = asyncio.create_task(_wsl.watch())  # WSL PHP sites stay reachable while the app runs
     from .tools import searx_local
-    _bg(searx_local.warm())  # this app's own SearXNG (WSL / Docker) up before the first web research
+    _bg(searx_local.warm(start=True))  # this app's own SearXNG (WSL / Docker)
     from .workflows import schedule as _wf_schedule
     flows = asyncio.create_task(_wf_schedule.watch())  # timed workflows (Workflow Studio) start on their own
     from .workflows import inbox as _wf_inbox
@@ -550,16 +551,14 @@ def put_project_rules(pid: str, body: RulesIn):
 
 @app.post("/api/projects/{pid}/reveal")
 def reveal_project(pid: str):
-    import os
-    import subprocess
-    import sys
+    from . import environment
     proj = workspace.get_project(pid)
     if not proj:
         raise HTTPException(404)
-    if sys.platform == "win32":
-        os.startfile(proj["path"])  # opens Explorer on the local machine
-    else:
-        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", proj["path"]])
+    try:
+        environment.reveal(Path(proj["path"]))
+    except OSError as e:
+        raise fail(500, "open_failed", str(e))
     return {"ok": True}
 
 
@@ -1487,6 +1486,8 @@ def get_ledger(sid: str):
     from .agents import ledger
     _ledger_sid(sid)
     led = ledger.load(sid)
+    if led and (cur := led.get("current")):
+        cur["running"] = ledger.is_running(cur)
     return {"schema": ledger.SCHEMA, "ledger": led, "view": ledger.view(sid), "servers": ledger.live_servers(sid)}
 
 
@@ -1589,7 +1590,9 @@ async def session_context(sid: str, model: str):
     try:  # plan 6: where trimming starts, in the meter's units (the panel's buffer)
         from .agents.history import FIXED_PARTS
         fixed = sum(int(v) for k, v in stats.items() if k in FIXED_PARTS)
-        compress_at = int(min(info["current"], (live and stats.get("_compress_at")) or orchestrator.compress_point(info, fixed)))
+        # the running turn's own point holds only for the window that turn ran with
+        turn_at = stats.get("_compress_at") if live and live.get("window") in (0, info["current"]) else 0
+        compress_at = int(min(info["current"], turn_at or orchestrator.compress_point(info, fixed)))
     except Exception:  # noqa: BLE001
         compress_at = 0
     return {**info, "used": used, "summarized": bool(sess.get("summary")), "stats": stats,
@@ -1833,9 +1836,11 @@ async def chat(sid: str, body: ChatIn, request: Request):
     if orchestrator.active_run(sid):
         # The chat is working: the message does not start a second task (two would write over each other) and does
         # not stop the first; it reaches the running task as guidance.
-        run = orchestrator.steer(sid, body.text)
-        if run:
-            return {"run_id": run.id, "steered": True, "cwd": str(workspace.session_root(session))}
+        root = workspace.session_root(session)
+        text = await asyncio.to_thread(_with_attachments, body.text, body.attachments, root)
+        if run := steering.of(sid):
+            hint = steering.add(run, text, body.text, body.attachments, body.images)
+            return {"run_id": run.id, "steered": True, "steer_id": hint["id"], "mid": hint["mid"], "cwd": str(root)}
         raise fail(409, "run_busy", "This chat is still working; wait for it or stop it first")
     if body.resume:
         from .agents.continuity import resumable_checkpoint
@@ -1859,6 +1864,29 @@ async def chat(sid: str, body: ChatIn, request: Request):
     text = await asyncio.to_thread(_with_attachments, body.text, body.attachments, root, saved)
     run = orchestrator.start_run(session, text, body.model_dump() | {"text": text, "display_text": body.text, "saved_attachments": saved})
     return {"run_id": run.id, "cwd": str(root)}
+
+
+@app.post("/api/sessions/{sid}/steer/{hid}/now")
+async def steer_now(sid: str, hid: str):
+    """"Read it now": the model stops what it writes (the written part is kept) and reads the waiting message."""
+    run = steering.of(sid)
+    if not run or not steering.hurry(run, hid):
+        raise fail(409, "steer_gone", "The message has already been read")
+    from . import external_agents
+    if external_agents.main_agent(run.model):  # a coding agent reads nothing while it works: its turn ends here and the
+        run.__dict__["steer_restart"] = True  # next one, in the same session, starts with the message
+        await orchestrator.cancel_run(run.id, "steer")
+    return {"ok": True}
+
+
+@app.delete("/api/sessions/{sid}/steer/{hid}")
+async def steer_withdraw(sid: str, hid: str):
+    """Deletes a waiting message, or takes it back to edit it."""
+    run = steering.of(sid)
+    hint = steering.withdraw(run, hid) if run else None
+    if not hint:
+        raise fail(409, "steer_gone", "The message has already been read")
+    return {"ok": True, "text": hint["text"], "attachments": hint["attachments"]}
 
 
 @app.post("/api/sessions/{sid}/finish")
@@ -2157,6 +2185,26 @@ def fs_op(sid: str, body: FsOp, project_id: str | None = None):
     raise fail(400, "unknown_op", "Unknown operation")
 
 
+class RevealIn(BaseModel):
+    path: str = ""
+
+
+@app.post("/api/sessions/{sid}/fs/reveal")
+def fs_reveal(sid: str, body: RevealIn, request: Request, project_id: str | None = None):
+    """Shows a file or folder in the computer's own file manager (Explorer, Finder, the Linux desktop's one)."""
+    from . import environment
+    _local_only(request, "reveal_local_only", "The file manager opens on the computer the app runs on, not here")
+    root = _root(sid, project_id).resolve()
+    p = _find_file(sid, body.path, project_id) if body.path else root
+    if not p.exists():
+        raise fail(404, "file_not_found", "File not found")
+    try:
+        environment.reveal(p, select=p.resolve() != root)
+    except OSError as e:
+        raise fail(500, "open_failed", str(e))
+    return {"ok": True}
+
+
 @app.get("/api/mcp-files")
 def mcp_files_overview():
     """Every MCP program's conversation folders, newest first."""
@@ -2221,8 +2269,8 @@ def fs_raw(request: Request, sid: str, path: str, project_id: str | None = None,
             return Response(_image_thumbnail(p, stat.st_mtime_ns, stat.st_size, fit), media_type="image/webp",
                             headers=head)
         except (OSError, ValueError):
-            raise HTTPException(415, "Thumbnail unavailable") from None
-    return FileResponse(p, filename=p.name if download else None,
+            pass  # SVG, GIF and other pictures Pillow cannot shrink: the file itself
+    return FileResponse(p, filename=p.name,  # always its name: saved from an open tab it was "raw", without an ending
                         content_disposition_type="attachment" if download else "inline")
 
 
@@ -4810,8 +4858,11 @@ def mcp_bundle_open_addons():
     from . import mcp_extras
     d = mcp_extras.BUNDLE_DIR / "_addons"
     d.mkdir(parents=True, exist_ok=True)
-    if sys.platform == "win32":
-        os.startfile(str(d))  # noqa: S606
+    from . import environment
+    try:
+        environment.reveal(d)
+    except OSError as e:
+        raise fail(500, "open_failed", str(e))
     return {"path": str(d)}
 
 
@@ -5080,7 +5131,7 @@ async def mcp_check():
     """The servers reached over HTTP are asked whether they still answer (a page that shows them was opened)."""
     from . import mcp_client
     from . import connections
-    await asyncio.gather(mcp_client.check(), connections.microsoft_check())
+    await asyncio.gather(mcp_client.check(), connections.microsoft_check(wake=True))
     return _mcp_view()
 
 
@@ -5148,6 +5199,12 @@ def patch_settings(body: dict):
     if was != now:
         from .tools import searx_local
         searx_local.switched()
+    if [(s.get("performance") or {}).get("lazy", True) for s in (before, out)] == [True, False]:
+        from . import background, mcp_client  # everything up from the start: what sleeps starts now
+        from .tools import searx_local
+        searx_local.switched()
+        if background.LOOP and not background.LOOP.is_closed():
+            asyncio.run_coroutine_threadsafe(mcp_client.ensure(), background.LOOP)
     return out
 
 
@@ -5703,9 +5760,10 @@ def sqlite_sql(sid: str, body: SqliteQuery):
 
 
 # ---------- remote control (remote.py) ----------
-def _local_only(request: Request) -> None:
+def _local_only(request: Request, code: str = "remote_local_only",
+                text: str = "Remote control settings can only be changed on the computer") -> None:
     if request.scope.get("aiiq_remote"):
-        raise fail(403, "remote_local_only", "Remote control settings can only be changed on the computer")
+        raise fail(403, code, text)
 
 
 @app.get("/api/remote")
@@ -5961,7 +6019,7 @@ def browser_status():
     from .tools.browser import AGENT
     srv = mcp_client._servers.get(pw_bridge.server_key() or "")
     # mcp: Playwright MCP is connected and would do the browsing (the built-in window's settings do not reach it)
-    return {**AGENT.status(), "mcp": bool(srv and srv.alive and pw_bridge.engine() != "builtin")}
+    return {**AGENT.status(), "mcp": bool(srv and srv.ready and pw_bridge.engine() != "builtin")}
 
 
 @app.post("/api/browser/close")

@@ -409,6 +409,10 @@ def classify_error(status: int, body: str) -> str:
     code = STATUS_CODES.get(status, "server" if status >= 500 else "http")
     if status in (400, 402, 403, 404, 413, 422, 429, 500, 503):
         for pattern, specific in BODY_PATTERNS:
+            if specific == "moderation" and status >= 500:
+                # A refused request is a 4xx. NVIDIA's 503 "content safety screening is temporarily unavailable" says that
+                # its own filter is down: shown as "blocked by the safety policy", and the task ended (2026-12-22).
+                continue
             if re.search(pattern, body, re.I):
                 if specific == "auth" and status not in (400, 401, 403):
                     continue
@@ -1305,7 +1309,7 @@ class OpenAICompatProvider(Provider):
                                     slot["args"] += fn.get("arguments") or ""
                                     yield {"type": "tool_call_start" if new else "tool_call_progress",
                                            "name": slot["name"], "chars": len(slot["args"]), "index": idx,
-                                           "delta": fn.get("arguments") or ""}
+                                           "delta": fn.get("arguments") or "", "id": slot["id"], "extra": slot["extra"]}
                             if u := d.get("usage"):
                                 # Some providers (Cloudflare) put a per-chunk usage on every chunk (prompt 0,
                                 # 1-2 output tokens): only the last one is the real total, sent once at the end.
