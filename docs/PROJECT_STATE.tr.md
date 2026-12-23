@@ -7,11 +7,12 @@ Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsaml
 
 ## Mevcut Durum
 - **Tarih:** 2026-12-23
-- **Güncel sürüm:** v1.7.2 (2026-12-23, `VERSION` ve frontend paket dosyaları).
+- **Güncel sürüm:** v1.7.3 (2026-12-23, `VERSION` ve frontend paket dosyaları).
 - **`eval/`:** benchmark ve test düzeneği yalnızca geliştiricinin bilgisayarında kalır: depoya ya da sürüme hiç girmez (2026-12-16). Bulduklarının özeti aşağıdaki sürüm bölümlerinde.
 - **Aktif görev:** açık görev yok. Benchmark bulgularının koşuya bağlı bütün maddeleri kapandı; F13 (iki NVIDIA anahtarının tek kotayı paylaşıp paylaşmadığı) yalnızca hesapta denetlenebilir. Sunucunun bildirdiği 429 beklemesi (N2) yerinde ama henüz canlı koşulmadı.
-- **Son sürüm:** v1.7.2 (2026-12-23): ilk CodeQL ve Dependabot taramasından çıkan güvenlik düzeltmeleri (bulgu 340–344).
+- **Son sürüm:** v1.7.3 (2026-12-23): notlu, deneyimli ve bağımlılık sırasıyla çalışan ajan takımları (bulgu 345, 347–363).
 - **Son sürümler:**
+  - v1.7.3 (2026-12-23): öğrenen ve ölçülen ajan takımları
   - v1.7.2 (2026-12-23): güvenlik düzeltmeleri
   - v1.7.1 (2026-12-23): silinen sohbet hemen gider, indirme adları artık değişmez
   - v1.7.0 (2026-12-23): görev sürerken mesaj, yeni otomasyonlar, çok daha az RAM
@@ -31,6 +32,17 @@ Otonom, çoklu ajan destekli, yerel ve bulut LLM'leri ile çalışan tam kapsaml
 - **v0.16.0 ve öncesi:** v0.16.0 tamamlandı (susan akışlarda bağlantı denetimi, ücretli + ücretsiz AI video, medya model seçiciler, gömme / kapatılmış modelsiz canlı listeler, MCP sekmeleri, kurulum ilerlemesi). v0.15.1 tamamlandı (internet kesintisi: algılanır, gösterilir, görev bekleyip aynı modelle kaldığı yerden sürer; kurulumda çevrimdışı / proxy desteği). v0.15.0 tamamlandı (adım kaydı düzeltmeleri, modüler orkestratör / registry, profesyonel kurulum). v0.12.0 tamamlandı (zayıf modeller: düz metin araç çağrıları çalıştırılır, istenen dosya diskte denetlenir, system_info, sohbet araması, model kaydı, LM Studio bellek koruması, test paketi, orkestratör bölündü); v0.11.0 tamamlandı (kapsamlı tarama: yalın istem, kopma ve model değişiminde süreklilik, modeli kapatmayan RAM / VRAM koruması, eksiksiz WebSocket yeniden bağlanma, yarış düzeltmeleri); v0.10.7 tamamlandı (toplu seçme/silme, ilk mesajda yetenekler, 14 dilde araç algılama, bölmeden yazım); v0.10.6 tamamlandı (web tasarımı + stock_photo, sayfa JS/kırık görsel testi, gerçek sayıya çapalı bağlam, yerel pencere büyütme, Markdown canlı yanıt); v0.10.5 tamamlandı (gerçek token verisi, görsel model, ayar denetimi); v0.10.4 tamamlandı (ayarlar, yerel GPU, MCP, araç zinciri, beceriler); v0.10.3 tamamlandı (canlı test: Evren auto, NVIDIA Nemotron 3 Ultra 550B, Groq)
 - **v0.10.0** ile gelenler: profesyonel belge motoru (Chromium PDF/HTML + KaTeX, tasarımlı DOCX/PPTX/XLSX), ayarlanabilir akış zaman aşımları ve parçalı yazma, run_state.json ile kesinti sonrası devam, paralel araç yürütme, canlı todos, çok dilli niyet tablosu, zengin mesaj kutusu, mesaj sayfalama/kopyala/sil/alıntı, sağ tık menüleri, gruplu değişiklik kartı, medya oynatıcılar, servis kartları, kota/bakiye ekranı.
 - **v0.6** ile gelenler: kesintisiz orkestrasyon (devam ettirme, sessiz araç yazımında heartbeat, görev içi bağlam kırpma/özetleme, canlı bağlam sayımı, takılı adım temizliği, tekrar eden çağrı koruması, asılsız dosya iddiası koruması), todo aracı + canlı yapılacaklar listesi, otomatik yetenek algılama (use_skill), bilgi sorularında salt-okuma araçlar, arama alaka filtresi + Bing URL çözümü, canlı gruplu adımlar, model seçiciden bağlam düzenleme (ayarlarla senkron), aç/kapat popover'lar, çizim ekranı, klasör yükleme, hedef modu, belge kartları ve önizleme (xlsx/docx/pdf/pptx), kökteki gereksiz docs/ kaldırıldı.
+
+## v1.7.3 (2026-12-23): öğrenen ve ölçülen ajan takımları
+
+- **Notlar** (`llm/modelstats.py`): `WORTH` sonucu 0–1 arasına çevirir; model ve iş türü başına son 30 `marks`, `grade()` değerini verir (başlangıç 75, ağırlık 4); `choice()` deneme payı ekler. `router.pick(kind=)` nota göre 5'erli basamaklarla sıralar; `agent_model` rolün iş türünü kullanır.
+- **Geriye bakış** (`agents/experience.py` `settle`): ekipli görevin sonunda, bir hatadan sonra liderin dosyasını düzelttiği üye `fixed`, denetimi geçen işteki üye `verified` olur (`modelstats.remark`).
+- **Deneyim** (`agents/experience.py`): `memory/<alan>/agents/<tür>.md`, en çok 30 ders; üyeye en çok 6 ders ya da 1.200 karakter verilir. Kaynak: rapordaki `LESSON:` satırları ve çalışmayan komutun ardından gelen çalışan komut. `OUTDATED: <numara>` dersi siler. Otomatik bellek kapalıyken ve MCP üzerinden kapalıdır.
+- **Takım** (`agents/team.py`): `after` bağımlılık sırası kurar (`_graph`), aşamalar da çalışır. `Shared.wrote` yeni tanımları ötekilere verir. `_collect(cap=)` ana görevin `THINK_CAP` sınırını üyelere koyar; ne çağrı ne söz içeren tur iki kez yönlendirilir, sonra parça başka modele geçer.
+- **Üye olarak kodlama ajanları:** plan, dosya haberleri, proje kuralları, rol ve dersler istemlerine girer; `sub_shell = False` (Claude Code), uygulamanın `run`, `start`, `process` ve `stop` araçlarını MCP köprüsünden verir.
+- **Arayüz:** `KindGrades.jsx`, Çoklu ajan penceresinde notlar ve "Önerilen ekip", daha dolu `TaskBoard.jsx`, Ajan deneyimi sekmesi (`GET /api/memory` `lessons`, `DELETE /api/memory/lessons/{role}/{id}`).
+- **Ajanlar ve beceriler:** ajan dosyalarında `kind:`, yeni `reviewer` ve `teamwork`; 12 ajan, 31 beceri. İnceleme ve bulgular: [COKLU_AJAN_PLANI_2026-12-23.md](COKLU_AJAN_PLANI_2026-12-23.md).
+- **İfadeler (345):** 13 ifade daha doğrusal sürede çalışıyor.
 
 ## v1.7.2 (2026-12-23): güvenlik düzeltmeleri
 

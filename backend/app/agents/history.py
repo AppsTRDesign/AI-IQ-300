@@ -94,7 +94,7 @@ def _kept_reads(messages: list[dict], first: int, budget: int) -> set:
             prev = messages[i - 1].get("content") if isinstance(messages[i - 1].get("content"), str) else ""
             asked = [attrs(t.group(3)) for t in _TAG_CALL.finditer(prev or "") if (t.group(1) or t.group(2)) in READ_TOOLS]
             n = 0
-            for j, b in enumerate(_RESULT_BLOCK.finditer(content)):
+            for j, b in enumerate(_RESULT_BLOCK.finditer(content, 0, content.rfind("</result>") + 9)):
                 if b.group(2) not in READ_TOOLS:
                     continue
                 head = _READ_HEAD.match(b.group(3))

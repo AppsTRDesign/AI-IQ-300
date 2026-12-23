@@ -75,6 +75,8 @@ Diğer yapay zekâ programlarınızın da kullanması için: **Ayarlar > MCP > B
 
 [Glama](https://glama.ai/mcp/servers/AppsTRDesign/AI-IQ-300) sayfasında, hiçbir şey kurmadan önce MCP sunucusunun araçlarına bakabilir ve kalite puanını görebilirsiniz.
 
+[![AI IQ 300 MCP sunucusu: Glama'daki kalite ve bakım puanı](https://glama.ai/mcp/servers/AppsTRDesign/AI-IQ-300/badges/card.svg)](https://glama.ai/mcp/servers/AppsTRDesign/AI-IQ-300)
+
 > **Windows "Windows kişisel bilgisayarınızı korudu" mu diyor?** Kurulum dosyası henüz imzalı değil. **Ek bilgi > Yine de çalıştır**'ı seçin ya da zip ile `install.bat`'ı kullanın.
 >
 > **Donanım:** bulut modelleri ekran kartı istemez. Yerel modeller için 16 GB veya üstü RAM önerilir.
@@ -117,16 +119,16 @@ flowchart LR
   S --> M["MCP bağlayıcılarınız<br/>GitHub · Google · Notion · 70 tane daha"]
 ```
 
-## 🆕 v1.7.2'de yeni
+## 🆕 v1.7.3'te yeni
 
-**Güvenlik düzeltmeleri: lütfen güncelleyin.** GitHub'daki ilk kod taraması ve uygulamanın incelenmesi ortaya çıkardı; kullanıldıklarına dair bildiğimiz bir durum yok.
+**Öğrenen ve ölçülen ajan takımları.** Modeller ve kodlama ajanları bir işte aynı anda çalışıyor, uygulama kimin neyi iyi yaptığını biliyor.
 
 | | |
 |---|---|
-| 🛡️ | **Yeni sekmede dosya:** sohbetteki bir HTML ya da SVG dosyası artık uygulamaya komut veremiyor |
-| 🌐 | **Yabancı siteler:** uygulama yalnızca bu bilgisayara ve izin verdiğiniz adreslere yanıt veriyor |
-| ⏱️ | **Kötü hazırlanmış metin:** özel hazırlanmış bir README, adres ya da yanıt artık uygulamayı donduramıyor |
-| 📦 | **Paketler:** kullanılmayan altısı kaldırıldı, ikisi güncellendi; GitHub artık her değişikliği tarıyor |
+| 📊 | **Notlar:** her model iş türüne göre not alıyor, parça en iyisine gidiyor |
+| 🧠 | **Deneyim:** ajanlar proje başına kısa dersler tutuyor ve sonraki işte kullanıyor |
+| ⚡ | **Gerçek paralel çalışma:** parça, gerek duyduğu biter bitmez başlıyor; üyeler birbirinin dosyasını görüyor |
+| 🔎 | **`@reviewer`:** biten işi denetleyen ve hiçbir şeyi değiştirmeyen yeni ajan |
 
 Her sürüm: [CHANGELOG.tr.md](CHANGELOG.tr.md)
 

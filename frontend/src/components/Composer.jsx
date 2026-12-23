@@ -19,6 +19,7 @@ import CatalogPicker from "./CatalogPicker";
 import ContextPanel from "./ContextPanel";
 import DrawingDialog from "./DrawingDialog";
 import { CapIcons } from "./Caps";
+import { KindGrades, gradeCls } from "./KindGrades";
 
 const PERMS = [
   { id: "ask", key: "perm_ask", icon: Shield },
@@ -793,6 +794,21 @@ function TeamPicker({ value, onClose, onPick }) {
   const agents = cliAgents.filter((c) => ext[c.id]?.enabled && c.id !== leadCli?.id)
     .map(({ id, name }) => ({ id, label: name, provider: ext[id]?.model || t("ext_program_default"), tags: [] }));
   const all = [...pool, ...agents];
+  const [stats, setStats] = useState(null); // what the app has measured of each model (Settings > Models)
+  useEffect(() => { api.get("/api/models/stats").then((r) => setStats(r.models || {})).catch(() => setStats({})); }, []);
+  const record = (o) => {
+    const cli = cliAgents.find((c) => c.id === o.id);
+    return stats?.[cli ? `${cli.pid}:${ext[o.id]?.model || ""}` : o.id];
+  };
+  // The best member of each kind of work, four at most; one that nobody has measured yet fills a free place.
+  const suggest = () => {
+    const best = {};
+    all.forEach((o) => Object.entries(record(o)?.kinds || {}).forEach(([k, v]) => {
+      if (["code", "tests", "review", "research", "analysis", "writing"].includes(k) && v.grade >= 60 && v.grade > (best[k]?.grade || 0)) best[k] = { id: o.id, grade: v.grade };
+    }));
+    const ids = [...new Set(Object.values(best).sort((a, b) => b.grade - a.grade).map((b) => b.id))];
+    setSel(new Set([...ids, ...all.filter((o) => !record(o)?.tasks).map((o) => o.id)].slice(0, 4)));
+  };
   const [sel, setSel] = useState(() => new Set((value?.members || all.map((o) => o.id)).filter((id) => all.some((o) => o.id === id))));
   const toggle = (id) => setSel((x) => { const n = new Set(x); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const setGroup = (rows, on) => setSel((x) => { const n = new Set(x); rows.forEach((o) => (on ? n.add(o.id) : n.delete(o.id))); return n; });
@@ -815,6 +831,8 @@ function TeamPicker({ value, onClose, onPick }) {
               <div className="flex items-center gap-2">
                 <span className="truncate text-[13px] font-medium">{o.label}</span>
                 <span className="shrink-0 rounded-md bg-hover px-1.5 py-px text-[10px] text-subtle">{o.provider}</span>
+                {stats && <span className="ms-auto shrink-0 text-[11px] text-subtle" title={t("ms_grade_hint")}>{record(o)?.tasks
+                  ? <>{t("ms_grade")} <b className={`tabular-nums ${gradeCls(record(o).grade)}`}>{record(o).grade}</b></> : t("team_new_model")}</span>}
               </div>
               {o.tags.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap gap-1">
@@ -822,6 +840,7 @@ function TeamPicker({ value, onClose, onPick }) {
                     <span key={x} className={`rounded-full px-1.5 py-px text-[10.5px] ${ROLE_TAGS.includes(x) ? "bg-violet-500/12 text-violet-700 dark:text-violet-300" : "bg-accent-soft text-accent"}`}>
                       {t(ROLE_TAGS.includes(x) ? `mm_role_${x}` : `mm_tag_${x}`)}</span>))}
                 </div>)}
+              <KindGrades kinds={record(o)?.kinds} />
             </div>
           </label>
         ))}
@@ -832,6 +851,7 @@ function TeamPicker({ value, onClose, onPick }) {
     <Modal title={t("team_mode")} onClose={onClose}
       footer={<>
         <span className="me-auto text-[12px] text-muted">{t("team_mode_selected", { n: sel.size })}</span>
+        {all.length > 1 && <Button onClick={suggest} disabled={!stats} title={t("team_suggest_hint")}><Sparkles size={14} /> {t("team_suggest")}</Button>}
         <Button onClick={onClose}>{t("cancel")}</Button>
         <Button variant="primary" onClick={() => onPick({ members: all.filter((o) => sel.has(o.id)).map((o) => o.id) })}><Users size={14} /> {t("team_mode_use")}</Button>
       </>}>

@@ -4,6 +4,20 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](docs/PROJECT_STATE.md).
 
+## New in v1.7.3 (agent teams that learn and are measured)
+
+- **A grade per kind of work:** every model and coding agent gets a grade from 0 to 100 for code, tests, review, research, analysis, writing and more, from its last 30 pieces of work on your computer. A part goes to the model with the best grade; a model with little work gets a try now and then. See Settings > Models > Model performance.
+- **Work that broke later counts less:** when the task's checks pass, a member's work counts in full. When the lead had to repair its file, it counts little.
+- **Agent experience:** agents keep short lessons per project, and the next agent with such work gets the ones that fit. Outdated ones are taken out. Read and delete them under Environment > Memory > Agent experience.
+- **No waiting for strangers:** a part starts as soon as the parts it needs are done, not when the whole stage is. If one it needs fails, it does not start and says why.
+- **Members see each other's files:** when a member writes a file, the others get its function names at once, so the parts fit together.
+- **Codex, Claude Code and Antigravity as members** now get the team plan, the project's rules, their role and the lessons. Claude Code can run its own tests, through the app's own approval rules.
+- **Multi-agent window:** grades beside every member, and "Suggested team" picks the best one for each kind of work. The task board shows the kind of work, tokens, time, what a member waits for and what it is doing now.
+- **No endless thinking:** a member that only thinks is sent on, then its part goes to another model. Before, it could hold up the whole team.
+- **A local model as the lead:** it can now hand parts to the cloud models and coding agents you chose, after your consent. Local models themselves stay out of the pool, because two of them do not fit in the memory of most computers.
+- **New:** the `@reviewer` agent checks finished work and changes nothing; the `teamwork` skill helps the lead split a job. The other agents and skills were checked against today's app.
+- **Hostile text:** 13 more places no longer slow down on very long runs of spaces or lines.
+
 ## New in v1.7.2 (security fixes: please update)
 
 The first code scan on GitHub (CodeQL and Dependabot) and a review of the app's own addresses found these. We know of no case where they were used.

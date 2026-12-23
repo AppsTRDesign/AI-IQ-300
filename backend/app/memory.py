@@ -37,7 +37,7 @@ TEXT_ROOM = {False: 6_000, True: 3_000}
 HISTORY_SHOWN = {False: 8, True: 4}
 HISTORY_LINES = 40
 _LOCK = threading.RLock()  # held over read + change + write: chats of one project save at the same time
-_HEAD = re.compile(r"^\ufeff?---\s*\n(.*?)\n---\s*\n?", re.S)
+_HEAD = re.compile(r"^\ufeff?---[^\S\n]*\n(.*?)\n---\s*\n?", re.S)
 GONE: set[str] = set()  # spaces deleted while the app runs
 SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{16,}|nvapi-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|"
                     r"gh[pousr]_[A-Za-z0-9]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|"

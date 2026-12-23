@@ -555,7 +555,7 @@ def clean_domain(raw: str) -> str:
     """'https://name.ngrok-free.app/' -> 'name.ngrok-free.app', also out of the whole command of ngrok's page
     ("ngrok http --url=name.ngrok-free.app 80"); '' stays ''. ValueError for anything else."""
     raw = raw.strip().lower()
-    m = re.search(r"[a-z0-9-]+\.ngrok(?:-free)?\.(?:app|dev|pizza|io)\b", raw)
+    m = re.search(r"(?<![a-z0-9-])[a-z0-9-]+\.ngrok(?:-free)?\.(?:app|dev|pizza|io)\b", raw)
     d = m[0] if m else re.sub(r"^https?://", "", raw).rstrip("/")
     if d and not fixed(d):
         raise ValueError("duet_domain_temp")  # the address of one session, copied from this very panel

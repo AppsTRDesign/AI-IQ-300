@@ -48,6 +48,8 @@ def _parse_text(text: str, stem: str = "") -> dict:
             k, _, v = line.partition(":")
             if re.fullmatch(r"(title|description)(_[a-z]{2,3})?", k.strip()):
                 meta[k.strip()] = v.strip().strip('"')
+            elif k.strip() == "kind":  # an agent's kind of work (modelstats.KINDS): its parts are measured and given out by it
+                meta["kind"] = v.strip().strip("'\"").lower()
             elif k.strip() == "source":  # where an imported skill came from (owner/repo/path/SKILL.md)
                 meta["source"] = v.strip()
             # (a `triggers:` regex line is ignored: skills are chosen by the model from their descriptions since

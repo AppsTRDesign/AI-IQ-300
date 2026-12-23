@@ -276,7 +276,7 @@ def roster(model_id: str, via: str = "") -> str:
     lines.append("- team: several parts at once, all in ONE call; each member is an agent with file and command tools. "
                  "agent = " + ("a pool model id, " if pool else "") + ", ".join(agents or ["codex", "claude", "agy"])
                  + ("; empty = the best free pool model" if pool else "")
-                 + ". A part that needs an earlier part's result gets a later stage (2, 3...).")
+                 + ". A part that needs another part's result names it in after.")
     if pool:
         lines.append("- ask_model: a text answer from one pool model (a review, a second opinion).")
     if agents:
@@ -288,20 +288,41 @@ def roster(model_id: str, via: str = "") -> str:
     return "\n".join(lines)
 
 
+def _record(member: str) -> str:
+    """What the app has measured of a team member, for the lead: " (measured: code 91, research 84)"; empty without a record."""
+    from ..cli_agents import REGISTRY
+    from ..llm import modelstats
+    from .. import external_agents as ext
+    key = member
+    if member in REGISTRY:
+        model = (ext._cfg().get(member) or {}).get("model") or ""
+        key = f"{REGISTRY[member].pid}:{model}"
+    rows = modelstats.best_kinds(key)[:4]
+    return f" (measured: {', '.join(f'{k} {g}' for k, g, _ in rows)})" if rows else ""
+
+
 def team_mode_note(members: list[str], lead: str, via: str = "") -> str:
     """Multi-agent mode (+ menu) for this request: split it over the chosen members, the lead excluded."""
     me = None
     from .. import external_agents as ext
+    from ..llm import router
     if m := ext.main_agent(lead):
         me = m[0]
     members = [x for x in members if x and x != lead and x != me][:6]
-    who = (", ".join(members) + ". Put each one in a part's \"agent\" field and give every one of them a part when the "
+    if not members:
+        members = [e["model"] for e in router.pool() if e["model"] != lead][:6] + [a for a in ext.enabled() if a != me]
+        who_all = "; ".join(x + _record(x) for x in members)
+        members = []
+    else:
+        who_all = ""
+    who = ("; ".join(x + _record(x) for x in members) + ". Put each one in a part's \"agent\" field and give every one of them a part when the "
            "work allows") if members else \
-        "the multi-model pool and the enabled Codex / Claude Code / Antigravity agents (agent field: model id, codex, claude or agy)"
+        (who_all or "the multi-model pool and the enabled Codex / Claude Code / Antigravity agents") + " (agent field: model id, codex, claude or agy)"
     return ("[Multi-agent mode: split this request into parts and hand them out with ONE team call"
             + (f" (the team tool of {via})" if via else "") + ": parts that "
-            "can run at the same time share stage 1 and touch different files; a part that needs another's result gets "
-            f"a later stage. Members: {who}. You lead and you are not a member: after the team, read every report and "
+            "can run at the same time touch different files; a part that needs another's result names it in \"after\". Decide the "
+            "names two parts share (files, functions, fields) and write them into both tasks, and set each part's \"kind\": give "
+            f"a kind of work to the member with the better record in it. Members: {who}. You lead and you are not a member: after the team, read every report and "
             "the files, check the result yourself (run / open / test), fix what is missing, then say which member did "
             "what.]")
 

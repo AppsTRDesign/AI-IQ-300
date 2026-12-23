@@ -4,6 +4,20 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](docs/PROJECT_STATE.tr.md) dosyasında.
 
+## v1.7.3 ile gelenler (öğrenen ve ölçülen ajan takımları)
+
+- **İş türüne göre not:** her model ve kodlama ajanı; kod, test, denetim, araştırma, analiz, yazı ve benzeri işler için 0–100 arası not alır. Not, bilgisayarınızdaki son 30 işten çıkar. Parça en iyi notu alan modele gider, az denenmiş modeller de ara sıra iş alır. Ayarlar > Modeller > Model performansı.
+- **Sonradan bozuk çıkan iş az sayılır:** görevin denetimleri geçerse üyenin işi tam sayılır. Lider dosyayı düzeltmek zorunda kaldıysa az sayılır.
+- **Ajan deneyimi:** ajanlar proje başına kısa dersler tutar, benzer işi yapan sonraki ajan ilgili olanları alır. Eskiyen dersler çıkarılır. Ortam > Bellek > Ajan deneyimi bölümünde okuyup silebilirsiniz.
+- **İlgisiz işi beklemek yok:** bir parça, bütün aşama değil, gerek duyduğu parçalar bitince başlar. Beklediği parça başarısız olursa başlamaz ve nedenini yazar.
+- **Üyeler birbirinin dosyasını görür:** bir üye dosya yazınca ötekiler içindeki fonksiyon adlarını hemen alır, parçalar birbirine uyar.
+- **Üye olarak Codex, Claude Code ve Antigravity** artık ekip planını, proje kurallarını, rolünü ve dersleri alır. Claude Code testlerini kendisi çalıştırabilir; komutlar uygulamanın onay kurallarından geçer.
+- **Çoklu ajan penceresi:** her üyenin yanında notu var, "Önerilen ekip" her iş türünün en iyisini seçer. Görev panosu iş türünü, tokeni, süreyi, neyi beklediğini ve üyenin o an ne yaptığını gösterir.
+- **Bitmeyen düşünme yok:** yalnız düşünen üye işe yönlendirilir, olmazsa parçası başka modele geçer. Önceden bütün ekibi bekletebiliyordu.
+- **Lider olarak yerel model:** onayınızla, seçtiğiniz bulut modellerine ve kodlama ajanlarına parça verebiliyor. Yerel modellerin kendisi havuza girmez, çünkü ikisi birden çoğu bilgisayarın belleğine sığmaz.
+- **Yeni:** `@reviewer` ajanı biten işi denetler ve hiçbir şeyi değiştirmez; `teamwork` becerisi liderin işi bölmesine yardım eder. Öteki ajanlar ve beceriler bugünkü uygulamaya göre denetlendi.
+- **Kötü hazırlanmış metin:** 13 yer daha çok uzun boşluk ya da satır dizilerinde yavaşlamıyor.
+
 ## v1.7.2 ile gelenler (güvenlik düzeltmeleri: lütfen güncelleyin)
 
 Bunları GitHub'daki ilk kod taraması (CodeQL ve Dependabot) ile uygulamanın kendi adreslerinin incelenmesi ortaya çıkardı. Kullanıldıklarına dair bildiğimiz bir durum yok.

@@ -1103,6 +1103,8 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
         external_agents.plan_note(agent, quota_5h=meter.get("quota_5h"), quota_week=meter.get("quota_week"),
                                   reset_5h=meter.get("reset_5h"), reset_week=meter.get("reset_week"),
                                   cost=turn.cost, window=window or None, model=model)
+        from . import experience
+        experience.settle(ctx, run.steps)
     except Exception:  # noqa: BLE001 - statistics never break a task
         pass
     if used:

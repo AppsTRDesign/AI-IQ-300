@@ -157,14 +157,21 @@ def tools_prompt(names: set[str] | None = None, compact: bool = False, lean: boo
 
 def tools_by_args(names: set[str] | None = None) -> str:
     """One line per tool with its argument names (* = required), for a model that writes calls in its own key / value
-    form: the tag usage lines name no key for the text inside the tag."""
+    form: the tag usage lines name no key for the text inside the tag. A list of objects shows their fields: with only
+    "members" to go by, a local GLM sent a team's fields flat and got two parts called "agent" and "kind" (2026-12-23)."""
+    def fields(p: dict) -> str:
+        items = p.get("items") or {}
+        need = items.get("required") or ()
+        names = sorted(items.get("properties") or {}, key=lambda k: k not in need)
+        return " = [{" + ", ".join(n + ("*" if n in need else "") for n in names) + "}, ...]" if names else ""
     rows = []
     for t in _pick(names):
         keys = [k for k in (t.required or ())] + [k for k in ([t.main] if t.main else []) if k not in t.required]
         keys += [k for k in t.params if k not in keys and k not in ("argv", "expected_outputs", "notify", "full", "rule")]
         rows.append(f"- {t.name}: " + ", ".join(
             k + ("*" if k in t.required or (t.name in ("run", "start") and k == "command") else "")
-            + (f" ({'|'.join(map(str, t.params[k]['enum']))})" if t.params.get(k, {}).get("enum") else "") for k in keys)
+            + (f" ({'|'.join(map(str, t.params[k]['enum']))})" if t.params.get(k, {}).get("enum") else "")
+            + fields(t.params.get(k, {})) for k in keys)
             + f" - {_short(t.description, 90)}")
     return "\n".join(rows)
 

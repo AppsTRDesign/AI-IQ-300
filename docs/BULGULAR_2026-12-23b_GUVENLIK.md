@@ -30,9 +30,16 @@ Durum: v1.7.2 ile düzeltildi, 1.113 test geçti.
   - Çözüm: Kullanılmayan altı paket kaldırılır, `sharp` ve `dompurify` güncellenir.
   - Kabul: `npm audit` yalnız gerekçesi yazılı olanı gösterir; arayüz derlenir, sohbet, formül ve diyagram görünür.
   - Kanıt: Dependabot'un 23 uyarısından yalnız düşük önemdeki `katex` kalıyor (gerekçesi B bölümünde). Arayüz derlendi; formül, diyagram, tablo ve resim konsol hatası olmadan göründü. `sharp` 0.35.6 ile resim üretildi.
-- [~] Bulgu 344: GitHub test iş akışı gerekenden geniş yetkiyle çalışıyordu.
+- [x] Bulgu 344: GitHub test iş akışı gerekenden geniş yetkiyle çalışıyordu.
   - Çözüm: `ci.yml` yalnız okuma yetkisi alır.
-  - Kanıt: Dosya hazır; GitHub'a gönderilince bir kez çalışması görülmeli.
+  - Kanıt: v1.7.2 gönderildi, testler okuma yetkisiyle geçti ve CodeQL uyarıyı kapattı.
+- [x] Bulgu 345: Çok uzun boşluk ya da satır dizisi olan metinler 13 yerde uygulamayı yavaşlatıyordu (v1.7.2'den sonra bulundu).
+  - Sebep: 342'deki ölçümde komut çalıştırma ifadeleri hata verip ölçülmeden geçmişti. Yeniden ölçünce, 20 bin karakterlik böyle bir metnin konuşma ayırmada 9,8, komut denetiminde 4,2, diğerlerinde 0,1–1,5 saniye sürdüğü görüldü.
+  - Çözüm: `shell_tools`, `voice/render`, `memory`, `memory_import`, `mcp_extras`, `duet` ve `history` içindeki ifadeler tek yoldan eşleşir. Ayrıca bellek listesinde açıklaması olmayan bir satır artık bir sonrakini yutmuyor.
+  - Kabul: Aynı metinler 10 ms altında biter; normal metinlerde sonuç değişmez.
+  - Kanıt: Hepsi 3 ms ve altında. Eski ve yeni sonuç normal örneklerde aynı (yalnız düzeltilen bellek satırı farklı), 1.113 test geçti. Henüz yayımlanmadı.
+- [~] Bulgu 346: Model çıktısındaki araç alanları okunurken tek satırda binlerce `{` olursa yaklaşık 0,25 saniye sürüyor (`stream_parser.ATTR`).
+  - Durum: Etkisi küçük; ayrıştırıcıyı değiştirmek riskli olduğundan olduğu gibi bırakıldı. GitHub'daki uyarısı açık.
 
 ## B. İncelendi, açık değil
 

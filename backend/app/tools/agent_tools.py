@@ -833,21 +833,25 @@ async def mcp_search(ctx, args, body):
     return ToolResult(True, f"MCP servers for {q!r} (best first):\n" + "\n".join(lines) + "\n" + tail, {"results": rows})
 
 
-@tool("team", '<tool name="team">[{"title": "Backend API", "task": "complete sub-task", "need": "code", "stage": 1}, ...]</tool>',
+@tool("team", '<tool name="team">[{"title": "Backend API", "task": "complete sub-task", "kind": "code", "after": []}, ...]</tool>',
       "Real multi-agent teamwork: 1-6 parts of a task, each done by its own agent on a different cloud model of the "
       "pool, or on your own model when no pool is set up (they read/write files, run commands and make documents in "
       "the same folder, and can message each other). "
-      "Parts with the same stage run at the same time and must touch different files; a part that needs another "
-      "part's result MUST get a later stage (2, 3...): it then starts after it and receives the earlier stages' "
-      "reports and file names (without a stage it would run at the same time and see nothing). Give each "
-      "a complete, self-contained task with the exact file paths and names from the user's request. You get every "
-      "report back with the model that did it.",
+      "Parts run at the same time and must touch different files. A part that needs another part's result MUST name it in "
+      "after (or get a later stage): it starts the moment that part is done and receives its report and file names; "
+      "without it, it would run at the same time and see nothing. Give each a complete, self-contained task with the "
+      "exact file paths and names from the user's request, and the names (functions, fields, routes) two parts share. You "
+      "get every report back with the model that did it.",
       {"members": {"type": "array", "description": "1-6 parts",
                    "items": {"type": "object", "properties": {"title": S("Short name"), "task": S("Complete sub-task"),
                              "need": S("Capability", enum=["code", "reasoning", "fast", "writing"]),
-                             "stage": {"type": "integer", "description": "Order: 1 first; parts of one stage run in parallel"},
-                             "agent": S("Optional: who does this part - a pool model id (provider:model), codex or "
-                                        "claude (the installed Codex CLI / Claude Code); empty = the best free pool model"),
+                             "after": {"type": "array", "items": {"type": "string"},
+                                       "description": "Titles of the parts whose result this part needs; empty = starts at once"},
+                             "stage": {"type": "integer", "description": "Instead of after: 1 first; parts of one stage run in parallel"},
+                             "kind": S("Kind of work, for choosing the model that does it best",
+                                       enum=["code", "tests", "review", "research", "analysis", "writing", "translation", "documents"]),
+                             "agent": S("Optional: who does this part - a pool model id (provider:model), codex, claude or agy "
+                                        "(the installed coding agents); empty = the pool model with the best record for the kind"),
                              "role": S("Optional specialist agent for this part (an @agent name from the Agents list)")},
                              "required": ["title", "task"]}}},
       main="members", required=("members",))
@@ -857,7 +861,7 @@ async def team(ctx, args, body):
     if not members:  # the list under another key of the call itself ({"agents": [...]}, {"roles": {...}})
         members = parse_members({k: v for k, v in args.items() if k != "members"})
     if not members and args.get("task"):  # one part sent flat ({"title", "task"}) instead of a members list
-        members = [{k: args[k] for k in ("title", "task", "need") if args.get(k)}]
+        members = [{k: args[k] for k in ("title", "task", "need", "kind", "after", "agent", "role", "stage") if args.get(k)}]
     res = await run_team(ctx, members)
     if not res.ok and not members:
         # what was received goes into the error (and so into the trace): 120B's refused shape was lost (I5)
@@ -931,7 +935,7 @@ async def ask_one(ctx, task: str, model: str = "", need: str | None = None, avoi
             return ToolResult(False, f"{named} cannot be used right now ({why}). Name another pool model or leave "
                               "model empty to let the app choose.", {"model": ""})
     for _ in range(1 if named else 3):  # the first choice may turn out busy or out of quota: try the next one
-        mid, why = (named, "") if named else await router.pick(need, len(task) // 3 + 2000, exclude=tried)
+        mid, why = (named, "") if named else await router.pick(need, len(task) // 3 + 2000, exclude=tried, kind=kind)
         if not mid and avoid and not named:  # fewer free models than parts: one of the avoided ones after all
             mid, why = await router.pick(need, len(task) // 3 + 2000, exclude=tried - set(avoid))
         if not mid:
@@ -1088,7 +1092,8 @@ async def external_agent(ctx, args, body):
     bridge, env = None, ext.child_env(agent)
     from .. import places
     place = places.for_ctx(ctx)
-    if ctx.grant is not None or place:
+    hands = write and not _CLI_REGISTRY[agent].sub_shell  # no command tool of its own: the app's
+    if ctx.grant is not None or place or hands:
         # an MCP program's call: the agent also gets that connection's tools (browser, documents...); a chat whose commands
         # run at another place: the app's run tools, its own shell would run them on this computer
         names = ctx.grant if ctx.grant is not None else frozenset({"run", "start", "process", "stop"} if write else ())
@@ -1109,6 +1114,9 @@ async def external_agent(ctx, args, body):
         if place:
             task += ("\n\nYour own command tool would run on the user's computer, the wrong place: run every command with the 'aiiq' MCP "
                      "server's run and start tools." if write else "\n\nRun no commands: this chat's commands run at another place.")
+        elif hands and ctx.grant is None:
+            task += ("\n\nYou have no command tool of your own: run commands (tests, checks) with the 'aiiq' MCP server's run "
+                     "tool and servers with its start tool.")
         if ctx.grant is not None:
             task += ("\n\nBesides your own tools, the 'aiiq' MCP server gives you the tools of AI IQ 300 ("
                  + ("reading and searching files, web research" if reads else "web research, a browser, documents, images, files")

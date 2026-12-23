@@ -7,6 +7,7 @@ import { errorText } from "../../lib/errors";
 import { Button, Toggle } from "../ui";
 import { CapBadges } from "../Caps";
 import RangeField from "../RangeField";
+import { KindGrades, gradeCls } from "../KindGrades";
 import { Advanced, Card, Row, Segmented, ModelSelect } from "./parts";
 
 // Settings page: Models.
@@ -198,6 +199,7 @@ function ModelStats() {
   // The columns once, for the table and the phone cards alike.
   const cols = [
     { key: "tasks", label: t("ms_tasks"), value: (v) => v.tasks || 0 },
+    { key: "grade", label: t("ms_grade"), hint: t("ms_grade_hint"), value: (v) => (v.tasks ? v.grade : "–"), cls: (v) => (v.tasks ? gradeCls(v.grade) : "") },
     { key: "fail", label: t("ms_fail"), value: (v) => (v.tasks ? t("ms_pct", { n: v.fail_pct }) : "–"), cls: (v) => pctCls(v.fail_pct, 15, 40) },
     { key: "partial", label: t("ms_partial"), hint: t("ms_partial_hint"), value: (v) => (v.tasks ? t("ms_pct", { n: v.partial_pct || 0 }) : "–"),
       cls: (v) => (v.partial_pct ? pctCls(v.partial_pct, 15, 40) : "text-subtle") },
@@ -222,12 +224,12 @@ function ModelStats() {
         <div className="hidden overflow-x-auto px-5 py-3 sm:block">
           <table className="w-full text-[12.5px]">
             <thead><tr className="text-start text-subtle">
-              <th className="py-1.5 pe-3 font-medium">{t("ms_model")}</th>
-              {cols.map((c) => <th key={c.key} className="whitespace-nowrap px-2 font-medium" title={c.hint}>{c.label}</th>)}
+              <th className="py-1.5 pe-3 text-start font-medium">{t("ms_model")}</th>
+              {cols.map((c) => <th key={c.key} className="whitespace-nowrap px-2 text-start font-medium" title={c.hint}>{c.label}</th>)}
             </tr></thead>
             <tbody>{rows.map(([m, v]) => (
               <tr key={m} className="border-t border-line" title={v.last_error ? `${t("ms_last_error")}: ${v.last_error}` : ""}>
-                <td className="max-w-[260px] truncate py-1.5 pe-3 font-mono text-[12px]" title={m}>{m}</td>
+                <td className="max-w-[320px] py-1.5 pe-3"><div className="truncate font-mono text-[12px]" title={m}>{m}</div><KindGrades kinds={v.kinds} /></td>
                 {cols.map((c) => <td key={c.key} className={`whitespace-nowrap px-2 tabular-nums ${c.cls?.(v) || ""}`}>{c.value(v)}</td>)}
               </tr>
             ))}</tbody>
@@ -237,6 +239,7 @@ function ModelStats() {
           {rows.map(([m, v]) => (
             <li key={m} className="rounded-xl border border-line bg-panel/60 px-3 py-2">
               <div className="break-all font-mono text-[12px] text-fg">{m}</div>
+              <KindGrades kinds={v.kinds} />
               <dl className="mt-1.5 grid grid-cols-3 gap-x-2 gap-y-1 text-[11.5px]">
                 {cols.map((c) => (
                   <div key={c.key} className="min-w-0">

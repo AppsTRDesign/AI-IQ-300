@@ -1,5 +1,6 @@
 ---
 name: writer
+kind: writing
 title: Article writer
 title_tr: Makale yazarı
 title_en: Article writer

@@ -157,6 +157,8 @@ class Claude(CliAgent):
         # 5.5 models with a 1M window; others (Fable) show the window only after a run here records it
         return 1_000_000 if re.fullmatch(r"(?:claude-)?(?:opus|sonnet|haiku)(?:-5-5)?", model_id) else None
 
+    sub_shell = False  # WRITE_TOOLS has no Bash on purpose
+
     def no_shell(self, argv):
         return [*argv, "--disallowedTools", "Bash,PowerShell,Monitor"]
 

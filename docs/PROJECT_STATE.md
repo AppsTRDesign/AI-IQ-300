@@ -7,11 +7,12 @@ A full-scale software development and command center: autonomous, multi-agent, w
 
 ## Current State
 - **Date:** 2026-12-23
-- **Current version:** v1.7.2 (2026-12-23, `VERSION` and frontend package files).
+- **Current version:** v1.7.3 (2026-12-23, `VERSION` and frontend package files).
 - **`eval/`:** the benchmark and test harness stays on the developer's computer only: it is never committed or shipped (2026-12-16). What it found is summarised in the version sections below.
 - **Active task:** none open. Every run-dependent benchmark finding is closed; F13 (whether two NVIDIA keys share one quota) can only be checked in the account. The 429 wait from the server (N2) is in place but not yet run live.
-- **Last release:** v1.7.2 (2026-12-23): security fixes from the first CodeQL and Dependabot scan (findings 340–344).
+- **Last release:** v1.7.3 (2026-12-23): agent teams with grades, experience and a dependency graph (findings 345, 347–363).
 - **Recent releases:**
+  - v1.7.3 (2026-12-23): agent teams that learn and are measured
   - v1.7.2 (2026-12-23): security fixes
   - v1.7.1 (2026-12-23): deleted chats go at once, one download name for good
   - v1.7.0 (2026-12-23): messages while a task runs, new automations, far less RAM
@@ -49,6 +50,17 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - toggle popovers, a drawing pad, folder upload and goal mode
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
+
+## v1.7.3 (2026-12-23): agent teams that learn and are measured
+
+- **Grades** (`llm/modelstats.py`): `WORTH` turns a result into 0–1, the last 30 `marks` per model and per kind make `grade()` (prior 75, weight 4), `choice()` adds an exploration bonus. `router.pick(kind=)` ranks by grade in steps of 5; `agent_model` uses the role's kind.
+- **Looking back** (`agents/experience.py` `settle`): at the end of a task with a team, a member whose file the lead repaired after a failure becomes `fixed`, one under passed checks `verified` (`modelstats.remark`).
+- **Experience** (`agents/experience.py`): `memory/<space>/agents/<kind>.md`, 30 lessons at most, 6 or 1,200 characters given. Sources: `LESSON:` lines of a report and a failed command followed by a working one. `OUTDATED: <id>` removes one. Off with auto memory off and over MCP.
+- **Team** (`agents/team.py`): `after` makes a dependency graph (`_graph`), stages still work. `Shared.wrote` hands new definitions to the others. `_collect(cap=)` puts the main task's `THINK_CAP` on members; a turn with neither a call nor a word is sent on twice, then the part goes to another model.
+- **Coding agents as members:** plan, file news, project rules, role and lessons go into their prompt; `sub_shell = False` (Claude Code) lends the app's `run`, `start`, `process` and `stop` over the MCP bridge.
+- **Interface:** `KindGrades.jsx`, grades and "Suggested team" in the Multi-agent window, a fuller `TaskBoard.jsx`, the Agent experience tab (`GET /api/memory` `lessons`, `DELETE /api/memory/lessons/{role}/{id}`).
+- **Agents and skills:** `kind:` in the agent files, new `reviewer` and `teamwork`; 12 agents, 31 skills. Study and findings: [COKLU_AJAN_PLANI_2026-12-23.md](COKLU_AJAN_PLANI_2026-12-23.md) (Turkish).
+- **Patterns (345):** 13 more expressions run in linear time.
 
 ## v1.7.2 (2026-12-23): security fixes
 

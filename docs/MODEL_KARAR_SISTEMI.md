@@ -74,6 +74,17 @@ düzeyleri, düşünmenin geri verilip verilmeyeceği, önerilen örnekleme.
 - Sunucu bir ayarı adıyla reddederse istek o ayar olmadan yeniden gider ve o model için hatırlanır (uygulama kapanana
   kadar).
 
+## 2c. Ekipte işi kim alıyor
+
+1. **Bölmeyi lider model yapar:** her parçaya görev, iş türü (`kind`) ve beklediği parçalar (`after`) yazar. Hangi modelin o
+   türde kaç not aldığını talimatında görür.
+2. **Modeli uygulama seçer, ölçülen sonuca göre:** kullanılabilir modeller iş türündeki notuna göre sıralanır (5 puanlık
+   basamaklarla), az denenmiş olana küçük bir deneme payı eklenir (`modelstats.choice`). Lider ya da kullanıcı bir üyeyi
+   adıyla isterse o kullanılır.
+3. **Not işin sonunda kesinleşir** (`experience.settle`): görevin denetimi geçti mi, lider üyenin dosyasını düzeltmek
+   zorunda kaldı mı.
+4. **Dersler türe göre verilir** (`experience.for_member`): seçim, parçanın metnine yakınlık ve dersin geçmişiyle yapılır.
+
 ## 3. Açık seçimler (kelime değil, düğme ya da komut)
 
 `/beceri`, `@ajan`, `#araç`, + menüsündeki kipler (Çoklu ajan, Web Fabrikası, Uygulama Fabrikası), "Devam et" düğmesi,

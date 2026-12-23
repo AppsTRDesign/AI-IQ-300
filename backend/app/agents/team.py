@@ -1,25 +1,29 @@
 """Agent teams (cloud multi-model pool): the main agent splits work into parts; each member runs its own tool loop
-on a pool model. Members of one stage run at the same time; a later stage (a part that needs an earlier result)
-starts when the earlier stages are finished and gets their reports and files. A live task board (one 'team' step)
-shows every member's stage, model, state, step count and report."""
+on a pool model. Parts that need nothing from each other run at the same time; one that names others in "after" (or has
+a later stage) starts the moment those are done and gets their reports and files. While they work the members see each
+other's files as they are written (Shared.wrote). Each part is measured per kind of work (llm/modelstats) and its role
+keeps what it learned (experience.py). A live task board (one 'team' step) shows every member's state and report."""
 from __future__ import annotations
 
 import asyncio
 from pathlib import Path
 import dataclasses
+import contextlib
 import functools
 import json
+import re
 import time
 
 from ..config import redact
-from ..llm import router
+from ..llm import modelstats, router
 from ..llm.providers import ProviderError
 from ..tools.browser_tools import BROWSER_TOOLS
 from ..tools.registry import TOOLS, ToolContext, ToolResult, clip, split_args, tool_schemas
 
 MEMBER_TOOLS = {"read_file", "list_dir", "search_code", "symbols", "impact", "write_file", "edit_file", "run",
                 "web_search", "fetch_url", "research", "web_screenshot", "make_doc", "places", "read_document",
-                "remember", "recall"} | BROWSER_TOOLS
+                "remember", "recall", "start", "process"} | BROWSER_TOOLS
+START_TOOLS = {"start", "process"}  # told about to a member that tests or debugs a running app; every member may call them
 
 
 def member_tools(ctx: ToolContext | None = None, task: str | None = None, window: int = 0) -> set[str]:
@@ -44,12 +48,12 @@ def report_chars(ctx: ToolContext) -> int:
 PAGE_TOOLS = {"browser_navigate", "browser_snapshot", "browser_click", "browser_type"}
 
 
-def first_tools() -> set[str]:
+def first_tools(kind: str = "") -> set[str]:
     """What a member of the app's own team is told about at first: all its tools, of the browser only the four that
     open and use a page. The other ten were 1,900 tokens in every request of every member, and most never open a page;
     they come with the first browser call (see _member)."""
     from .checks import GROUP_TOOLS
-    every = member_tools()
+    every = member_tools() - (set() if kind in ("tests", "browser") else START_TOOLS)
     browser = GROUP_TOOLS.get("browser", BROWSER_TOOLS)
     return (every - browser) | (every & PAGE_TOOLS) if PAGE_TOOLS <= every else every
 
@@ -62,10 +66,13 @@ MAX_TURNS = 24  # model turns of one member; at the limit it still writes its re
 MEMBER_IDLE_S, MEMBER_IDLE_LOCAL_S = 240, 900
 
 
-async def _collect(agen, idle: float, meter: dict | None = None) -> list:
+async def _collect(agen, idle: float, meter: dict | None = None, now=None, cap: int = 0) -> list:
     """Every event of a model stream; ProviderError('timeout') when no event arrives for `idle` seconds.
-    meter: first_ms (the first token of the first turn) and write_s (seconds of writing, over all turns)."""
-    out, it = [], agen.__aiter__()
+    meter: first_ms (the first token of the first turn) and write_s (seconds of writing, over all turns).
+    now(kind): called when the model starts to think ("thinking") or to write ("writing"), for its card.
+    cap: characters of reasoning without a word or a call after which the turn ends here (the main task's THINK_CAP)."""
+    thought = 0
+    out, it, doing = [], agen.__aiter__(), ""
     t0, began = time.monotonic(), 0.0
     try:
         while True:
@@ -74,6 +81,16 @@ async def _collect(agen, idle: float, meter: dict | None = None) -> list:
                 if meter is not None and not began and out[-1].get("type") in ("text", "thinking", "tool_call"):
                     began = time.monotonic()
                     meter.setdefault("first_ms", round((began - t0) * 1000, 1))
+                kind = {"thinking": "thinking", "text": "writing", "tool_call_start": "writing", "tool_call_progress": "writing",
+                        "tool_call": "writing"}.get(out[-1].get("type"), "")
+                if cap and kind:
+                    thought = thought + len(out[-1].get("text") or "") if kind == "thinking" and thought >= 0 else -1
+                    if thought > cap:
+                        meter["write_s"] = meter.get("write_s", 0) + time.monotonic() - began
+                        return [*out, {"type": "overthought"}]
+                if now and kind and kind != doing:
+                    doing = kind
+                    now(kind)
             except StopAsyncIteration:
                 if began:
                     meter["write_s"] = meter.get("write_s", 0) + time.monotonic() - began
@@ -132,6 +149,42 @@ class Shared:
         self.messages: list[dict] = []
         self.tasks = [{"id": i + 1, "text": c["title"], "owner": c["title"], "status": "in_progress"} for i, c in enumerate(board)]
         self.read: dict[str, int] = {}
+        self.news: list[dict] = []  # every file a member wrote whose definitions changed: {by, path, line}
+        self.news_read: dict[str, int] = {}
+        self.author: dict[str, str] = {}  # path -> the member that wrote it first in this task
+
+    def wrote(self, root: Path, me: str, path: str) -> str:
+        """A member wrote a file. The others get its definitions with their next tool results, once per change of the
+        definitions, so a name is used as it was written and nobody reads the whole file for it (2026-12-23). Returns
+        what the writer must know: the file is a teammate's."""
+        path = str(path).replace("\\", "/")
+        owner = self.author.setdefault(path, me)
+        try:
+            from ..tools.symbols import _entry
+            file = Path(root) / path
+            text = file.read_text(encoding="utf-8", errors="replace") if file.stat().st_size < 400_000 else ""
+            line = _entry(file, path, text)[:420]
+        except (OSError, ValueError):
+            line = path
+        last = next((n for n in reversed(self.news) if n["path"] == path), None)
+        if not last or last["line"] != line:
+            self.news.append({"by": me, "path": path, "line": line})
+        return "" if owner == me else f"\n[Team] {path} is {owner}'s file: tell them with team_message what you changed in it."
+
+    def file_news(self, me: str, limit: int = 1500) -> str:
+        """What the teammates wrote since this member last heard, the newest state of each file."""
+        start = self.news_read.get(me, 0)
+        self.news_read[me] = len(self.news)
+        new = {n["path"]: n for n in self.news[start:] if n["by"] != me}
+        out, size = [], 0
+        for n in new.values():
+            row = f"- {n['by']} wrote {n['line']}"
+            if size + len(row) > limit:
+                out.append(f"- and {len(new) - len(out)} more files (use symbols)")
+                break
+            out.append(row)
+            size += len(row)
+        return "\n".join(out)
 
     def inbox(self, me: str) -> str:
         start = self.read.get(me, 0)
@@ -192,6 +245,64 @@ def external_of(field) -> tuple[str, str] | None:
     return None
 
 
+def role_of(m: dict) -> str:
+    """The specialist a part is done as: its role, or an @agent named in the agent field."""
+    from . import catalog
+    for k in ("role", "agent"):
+        name = str(m.get(k) or "").lstrip("@").strip().lower()
+        if name and name in catalog.agents():
+            return name
+    return ""
+
+
+_TOOL_KIND = (("tests", {"browser_navigate", "browser_batch", "browser_click"}), ("research", {"research", "web_search", "fetch_url"}),
+              ("documents", {"make_doc"}), ("commands", {"run"}))
+
+
+def kind_of(m: dict, tools: set[str] = frozenset(), files: list | tuple = ()) -> str:
+    """The kind of work of a part (modelstats.KINDS): what the lead said, else what its specialist does, else what it
+    did with its tools."""
+    from . import catalog
+    if (k := str(m.get("kind") or "").strip().lower()) in modelstats.KINDS:
+        return k
+    if (role := role_of(m)) and (k := str(catalog.agents()[role].get("kind") or "")) in modelstats.KINDS:
+        return k
+    if files:
+        rows = [{"kind": "file", "data": {"args": {"path": f}}} for f in files]
+        return "documents" if all(str(f).lower().endswith((".docx", ".pdf", ".xlsx", ".pptx")) for f in files) else modelstats.task_kind(rows)
+    if tools:
+        return next((k for k, names in _TOOL_KIND if tools & names), "analysis")
+    return {"code": "code", "reasoning": "analysis", "writing": "writing"}.get(str(m.get("need") or ""), "")
+
+
+_KIND_NEED = {"code": "code", "tests": "code", "commands": "code", "browser": "code", "review": "reasoning", "analysis": "reasoning",
+              "research": "reasoning", "writing": "writing", "translation": "writing", "documents": "writing"}
+
+
+def need_of(m: dict) -> str:
+    """The capability a part asks of a pool model: what the lead said, else what its kind of work needs."""
+    return str(m.get("need") or "") or _KIND_NEED.get(kind_of(m), "code")
+
+
+def _measure(ctx: ToolContext, m: dict, card: dict, tools: set[str]) -> None:
+    """A finished part goes into its model's record, as a task of its own (2026-12-23, finding 347: no member was ever
+    recorded, so the choice of models learned nothing from teamwork)."""
+    if card.get("mark") or card["state"] not in ("done", "error") or not card.get("model") or card.get("declined"):
+        return
+    kind = kind_of(m, tools, card.get("files") or ())
+    meter = card.get("meter") or {}
+    secs = max(0.1, (card.get("finished") or time.time()) - (card.get("started") or time.time()))
+    out, wrote = int(meter.get("output") or 0), float(meter.get("write_s") or 0)
+    status = "error" if card["state"] == "error" else "partial" if card.get("limit") else "ok"
+    card["kind"], card["secs"] = kind or "other", round(secs, 1)
+    key = card.pop("key", "") or card["model"]
+    mark = modelstats.record(key, status, meter.get("first_ms"), secs * 1000 / max(1, int(meter.get("turns") or 1)),
+                             card["report"][:160] if status == "error" else "", out / wrote if out and wrote > 0.5 else None,
+                             kind or "other", tokens=int(card.get("tokens") or 0), task_ms=secs * 1000)
+    if mark:
+        card["mark"] = [key, kind or "other", mark]
+
+
 def _close_tasks(shared, title: str) -> None:
     """A finished member's shared tasks are finished with it (also the ones it added or claimed)."""
     for t in shared.tasks:
@@ -225,7 +336,7 @@ def memory_part(ctx: ToolContext, lean: bool = False) -> str:
 
 
 async def _external_member(ctx: ToolContext, m: dict, card: dict, push, agent: str, handover: str = "",
-                           model: str = "", shared=None) -> None:
+                           model: str = "", shared=None, board: list[dict] | None = None) -> None:
     """A part done by an installed coding agent (Codex CLI / Claude Code) in the task folder: it edits files itself
     and its final answer is the part's report."""
     import dataclasses as _dc
@@ -236,15 +347,40 @@ async def _external_member(ctx: ToolContext, m: dict, card: dict, push, agent: s
     name = {"codex": "Codex CLI", "claude": "Claude Code", "agy": "Antigravity CLI"}[agent]
     card.update(model=name + (f" · {model}" if model else ""), state="running", started=time.time())
     push()
+    from . import catalog, experience
+    from ..cli_agents import REGISTRY
+    card["key"] = f"{REGISTRY[agent].pid}:{model}" if model else ""
+    role, lessons_of = role_of(m), kind_of(m) or role_of(m) or experience.SHARED
     task = m["task"] if alone else (
-        f"{m['task']}\n\nYou are one member of a team working in this folder on: {ctx.goal[:1500]}\n"
+        f"{m['task']}\n\nYou are '{m['title']}', one member of a team working in this folder on: {ctx.goal[:1500]}\n"
         "Do only your part; other members work on other files at the same time.")
+    if not alone:  # until 2026-12-23 these programs knew neither their teammates' parts nor the project's rules
+        if plan := _plan(board or [], card):
+            task += "\nTheir parts (do not redo them, keep to the names they give):\n" + plan
+        if news := shared.file_news(m["title"]) if shared else "":
+            task += "\nFiles they have written so far:\n" + news
+        if ctx.project:
+            from .. import workspace
+            if r := workspace.read_rules(ctx.project).strip():
+                task += "\n\nProject rules:\n" + r[:3000]
+        if role and (spec := catalog.agents()[role].get("prompt")):
+            task += f"\n\nYou act as the specialist '{role}' (tool names in it are the app's; use your own tools):\n" + spec[:4000]
+        task += experience.for_member(ctx, lessons_of, m["task"], card) + "\n\n" + experience.ASK
     task += _user_rules()
+    tools: set[str] = set()
     last_push = [0.0]
+    pending: set[str] = set()  # files a started call names; the teammates hear of them once the next call shows it ended
+
+    def announce() -> None:
+        for path in sorted(pending):
+            if shared and (ctx.root / path).is_file():
+                shared.wrote(ctx.root, m["title"], path)
+        pending.clear()
 
     def progress(line: str, acc: dict) -> None:
         # Each tool call the program makes is a step of this card, as for a pool member (2026-12-17: CLI members
         # showed "0 steps" while working and after finishing). Pushes are limited to about two a second.
+        announce()
         for one in line.strip().splitlines():  # one message may carry several calls (Claude Code)
             if one.startswith(("$ ", "~ ", "search: ", "tool: ")):
                 card["steps"] += 1
@@ -253,6 +389,10 @@ async def _external_member(ctx: ToolContext, m: dict, card: dict, push, agent: s
                 for sep in ("\\", "/"):  # the task folder's own paths, relative (they filled the card)
                     short = short.replace(root + sep, "").replace(root.replace("\\", "/") + sep, "")
                 card["last"] = short[:120]
+                tools.add("run" if one.startswith("$ ") or short.startswith("Bash") else "web_search" if "search" in one[:16].lower() else "")
+                for path in _edited(ctx.root, one, short):
+                    card["files"] = sorted(set(card.get("files", [])) | {path})
+                    pending.add(path)
                 if tell:
                     tell("", {}, line=short)
         if acc.get("live_ctx"):
@@ -274,16 +414,54 @@ async def _external_member(ctx: ToolContext, m: dict, card: dict, push, agent: s
     if u := (res.data or {}).get("usage"):
         card["tokens"] = int(u.get("input") or 0) + int(u.get("output") or 0)
         card["context"] = card.get("context") or card["tokens"]
-    card.update(state="done" if res.ok else "error", report=res.output[:report_chars(ctx)] or "(no report)",
+        card["meter"] = {"input": int(u.get("input") or 0), "output": int(u.get("output") or 0)}
+    if not model and (used := (res.data or {}).get("model")) and used != "default":
+        card["key"] = f"{REGISTRY[agent].pid}:{used}"
+    announce()
+    report = res.output if alone else experience.take(
+        ctx, kind_of(m, tools, card.get("files") or ()) or lessons_of, res.output, card["model"], card)
+    card["files"] = [f for f in card.get("files") or [] if (ctx.root / f).exists()]
+    card.update(state="done" if res.ok else "error", report=report[:report_chars(ctx)] or "(no report)",
                 finished=time.time())
+    if not alone:
+        _measure(ctx, m, card, tools)
     if res.ok:
         _close_tasks(shared, m["title"])
     push()
 
 
+_EDIT_CALL = re.compile(r"^(?:~ |tool: (?:Write|Edit|MultiEdit|write_to_file|replace_file_content|multi_replace_file_content)\b)")
+
+
+def _edited(root: Path, line: str, short: str) -> list[str]:
+    """The files a coding agent's own edit call names, relative to the task folder."""
+    if not _EDIT_CALL.match(line):
+        return []
+    out = []
+    for part in re.split(r", (?=(?:add|update|delete|modify)\b)", short.removeprefix("~ ")):
+        path = re.sub(r"^(?:\w+)\s+", "", part.strip()).replace("\\", "/")
+        if path and not Path(path).is_absolute() and ".." not in path and len(path) < 200:
+            out.append(path)
+    return out
+
+
+def _plan(board: list[dict], card: dict) -> str:
+    """The teammates' parts as one member reads them."""
+    def when(c: dict) -> str:
+        if c["state"] in ("done", "error", "skipped"):
+            return c["state"]
+        if card["title"] in (c.get("after") or []):
+            return "waits for your part"
+        return "running now" if c["state"] == "running" else "comes before you" if c["title"] in (card.get("after") or []) \
+            else "at the same time as you" if c["stage"] == card["stage"] else f"stage {c['stage']}"
+    return "\n".join(f"- {c['title']} ({when(c)}): {c['task'][:220]}" for c in board if c is not card)
+
+
 async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, shared: Shared) -> None:
-    from . import handoff
+    from . import experience, handoff
     card = board[i]
+    lessons_of = kind_of(m) or role_of(m) or experience.SHARED  # coder and debugger share what they know of the code
+    used_tools: set[str] = set()
     if ctx.model and router.is_local(ctx.model):
         ctx.local_origin = True
 
@@ -299,7 +477,7 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
             return True
         # "declined" alone was told to the user as "the agents failed" (2026-12-22)
         card.update(state="error", report=f"Not started: the user did not allow this local task to be shared with {destination}. "
-                    "Nothing failed. Do this part yourself.", finished=time.time())
+                    "Nothing failed. Do this part yourself.", finished=time.time(), declined=True)
         push()
         return False
 
@@ -309,7 +487,7 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
         if who in external_agents.enabled():
             if not await permitted(who):
                 return
-            return await _external_member(ctx, m, card, push, who, model=ext[1], shared=shared)
+            return await _external_member(ctx, m, card, push, who, model=ext[1], shared=shared, board=board)
         card["note"] = f"{who} is not enabled; a pool model does this part"
     titles = [c["title"] for c in board]
     tried: set[str] = set()
@@ -332,10 +510,10 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
             model, why = card.pop("reserved"), ""
         else:
             busy = {c["model"] for c in board if c["state"] == "running" and c.get("model")}
-            model, why = await router.pick(m.get("need") or "code", len(m["task"]) // 3 + 4000, exclude=tried | busy,
-                                           avoid={x.partition(":")[0] for x in busy})
+            model, why = await router.pick(need_of(m), len(m["task"]) // 3 + 4000, exclude=tried | busy,
+                                           avoid={x.partition(":")[0] for x in busy}, kind=kind_of(m))
         if not model:  # every model busy in this team: share one rather than fail
-            model, why = await router.pick(m.get("need") or "code", 6000, exclude=tried)
+            model, why = await router.pick(need_of(m), 6000, exclude=tried, kind=kind_of(m))
         if not model:
             card.update(state="error", report=f"No pool model available ({why}).")
             push()
@@ -347,7 +525,7 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
         if ext := external_agents.main_agent(model):
             # the chat's own model is Codex CLI / Claude Code / Antigravity CLI (no pool): that program does the part
             # in the folder itself - the app's tool loop below needs an API model (2026-12-16: "Unknown provider")
-            return await _external_member(ctx, m, card, push, ext[0], model=ext[1], shared=shared)
+            return await _external_member(ctx, m, card, push, ext[0], model=ext[1], shared=shared, board=board)
         card.update(model=model, state="running", started=time.time())
         push()
         sub.model = model
@@ -358,7 +536,7 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                 rules += "\n\nProject rules:\n" + r[:3000]
         alone = bool(m.get("_alone"))
         window = int((await router.context_info(model)).get("max") or 0)
-        shown = member_tools(ctx, m["task"], window) if ctx.grant is not None else first_tools()
+        shown = member_tools(ctx, m["task"], window) if ctx.grant is not None else first_tools(kind_of(m))
         # a page's text reaches the model whole where its window has the room
         keep = 4000 if ctx.grant is None or window < 60_000 else 16_000
         if ctx.grant is not None and keep > 4000:
@@ -370,12 +548,13 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
         if alone:
             system = m.get("_system") or HELPER_SYSTEM.format(root=ctx.root, rules=rules, today=time.strftime("%Y-%m-%d"),
                                                               language=LANG_NAMES.get(ctx.lang, ctx.lang))
-        plan = "\n".join(f"- {c['title']} (stage {c['stage']}{', running now in parallel with you' if c['stage'] == card['stage'] else ''}): "
-                         f"{c['task'][:220]}" for c in board if c["title"] != m["title"] and not alone)
-        team_note = (f"\n\n[Team plan - your teammates and their parts. Do only YOUR part; do not redo theirs. Members of "
-                     f"your stage work at the same time: agree on shared names (files, functions) with team_message "
-                     f"right away when your parts touch, and read their messages.]\n{plan}") if plan else ""
-        if (role := str(m.get("role") or m.get("agent") or "").lstrip("@").strip()):
+        plan = "" if alone else _plan(board, card)
+        team_note = (f"\n\n[Team plan - your teammates and their parts. Do only YOUR part; do not redo theirs. "
+                     f"When your parts touch, agree on shared names (files, functions) with team_message right away. What "
+                     f"they write reaches you with your tool results: use the names in it.]\n{plan}") if plan else ""
+        if not alone:
+            team_note += experience.for_member(ctx, lessons_of, m["task"], card) + "\n\n" + experience.ASK
+        if (role := role_of(m)):
             # The lead model chose a specialist for this part (team member role=NAME): its instructions go along.
             from . import catalog
             if (spec := catalog.agents().get(role)) and spec.get("prompt"):
@@ -417,7 +596,13 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
         system += memory_part(ctx, window < 60_000)
         messages = [{"role": "system", "content": system},
                     {"role": "user", "content": m["task"] + team_note + progress}]
-        retries = 0
+        retries, pushed = 0, 0  # pushed: turns sent on because they ended without a call or a word
+
+        act_now = False  # the next request goes without reasoning: what it thought is already in the conversation
+
+        def doing(kind: str) -> None:  # a long first file looked like a stuck card ("0 steps")
+            card["doing"] = kind
+            push()
         try:
             for _ in range(MAX_TURNS):
                 if ctx.cancel.is_set():
@@ -428,17 +613,22 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                 info = await router.context_info(model)
                 if estimate_tokens(messages) > info["max"] * 0.6:
                     shrink_messages(messages, keep_last=4)
-                if note := shared.inbox(m["title"]):  # teammates' messages ride along with the tool results
-                    note = "[Messages from your team]\n" + note
+                note = shared.inbox(m["title"])  # teammates' messages and new files ride along with the tool results
+                note = "[Messages from your team]\n" + note if note else ""
+                if news := "" if alone else shared.file_news(m["title"]):
+                    note = (note + "\n\n" if note else "") + "[Files your team wrote just now: definitions as on disk]\n" + news
+                if note:
                     if messages[-1]["role"] == "tool":
                         messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + note}
                     else:
                         messages.append({"role": "user", "content": note})
                 text, calls, blocks, think = "", [], None, ""
+                from .streaming import THINK_CAP
                 try:
                     stream = await _collect(router.stream_chat(
-                        model, messages, {"tools": tool_schemas(shown, True) + ([] if alone else TEAM_TOOLS)} if native else {}, ctx.cancel),
-                        MEMBER_IDLE_LOCAL_S if router.is_local(model) else MEMBER_IDLE_S, card.setdefault("meter", {}))
+                        model, messages, {**({"tools": tool_schemas(shown, True) + ([] if alone else TEAM_TOOLS)} if native else {}),
+                                          **({"no_think": True} if act_now else {})}, ctx.cancel),
+                        MEMBER_IDLE_LOCAL_S if router.is_local(model) else MEMBER_IDLE_S, card.setdefault("meter", {}), doing, THINK_CAP)
                 except ProviderError as e:
                     # A busy or briefly failing provider: wait and retry the same model (its conversation is kept)
                     # before switching; quota/auth errors switch at once.
@@ -451,7 +641,8 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                         await asyncio.sleep(max(1, wait))
                         continue
                     raise
-                retries = 0
+                retries, card["doing"] = 0, ""
+                card["meter"]["turns"] = card["meter"].get("turns", 0) + 1
                 for evt in stream:
                     if evt["type"] == "text":
                         text += evt["text"]
@@ -471,11 +662,28 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                 text, tag_calls = _visible_and_calls(text, think, member_tools(ctx))
                 if not calls and tag_calls:  # written as text or inside the reasoning (GLM): still a real call
                     calls = tag_calls
+                act_now = False
+                if not calls and not text.strip() and (stream[-1:] == [{"type": "overthought"}] or not card.get("files")):
+                    # Only reasoning, no act and no word (finding 361): it held the whole team up, or counted as done
+                    # with "(no report)". Sent on twice with what it had thought, then another model gets the part.
+                    if pushed >= 2:
+                        raise ProviderError("looping", "it only reasoned and did nothing")
+                    pushed, act_now = pushed + 1, True
+                    messages.append({"role": "user", "content": (
+                        "[App] Your turn ended without a tool call or an answer." + (
+                            f" The end of what you had thought:\n<reasoning>\n{think.strip()[-4000:]}\n</reasoning>\n" if think.strip() else " ")
+                        + "Do not think it through again: make the next tool call now, or write your report if your part is done.")})
+                    continue
                 if not calls:
                     # No written report (some models just stop): say what the member really produced.
                     made = ", ".join(card.get("files", []))
+                    if not alone:
+                        text = experience.take(ctx, kind_of(m, used_tools, card.get("files") or ()) or lessons_of, text, model, card)
+                        experience.from_steps(sub, transfer_steps)
                     card.update(state="done", report=text.strip()[:report_chars(ctx)] or (f"Finished; files: {made}" if made else "(no report)"),
                                 finished=time.time())
+                    if not alone:
+                        _measure(ctx, m, card, used_tools)
                     _close_tasks(shared, m["title"])
                     push()
                     return
@@ -509,6 +717,7 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                     else:
                         res = pre.get(k) or await _run_tool(sub, c["name"], c["arguments"])
                     card["steps"] += 1
+                    used_tools.add(c["name"])
                     card["last"] = f"{c['name']} {c['arguments'].get('path') or ''}".strip()
                     a = c["arguments"] if isinstance(c.get("arguments"), dict) else {}
                     what = a.get("path") or a.get("url") or a.get("query") or a.get("command") or ""
@@ -518,6 +727,8 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                     if res.ok and res.data.get("path") and c["name"] in ("write_file", "edit_file", "make_doc"):
                         card["files"] = sorted(set(card.get("files", [])) | {res.data["path"]})
                         card["file_versions"] = handoff.snapshot(ctx, card["files"])
+                        if not alone and (told := shared.wrote(ctx.root, m["title"], res.data["path"])):
+                            res = dataclasses.replace(res, output=res.output + told)
                     push()
                     if native:
                         messages.append({"role": "tool", "tool_call_id": c["id"], "name": c["name"],
@@ -546,15 +757,25 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
             report = report.strip() or text.strip() or (
                 "Step limit reached before a written report. Steps made:\n" + "\n".join(f"- {x}" for x in log[-15:])
                 + (f"\nFiles: {made}" if made else ""))
+            if not alone:
+                report = experience.take(ctx, kind_of(m, used_tools, card.get("files") or ()) or lessons_of, report, model, card)
+                experience.from_steps(sub, transfer_steps)
             card.update(state="done", limit=True, report=report[:report_chars(ctx)], finished=time.time())
+            if not alone:
+                _measure(ctx, m, card, used_tools)
             _close_tasks(shared, m["title"])
             push()
             return
         except ProviderError as e:
             if len(tried) >= 3 or m.get("_only"):  # _only: the model the user named, or none
-                card.update(state="error", report=f"{model}: {str(e)[:300]}")
+                card.update(state="error", report=f"{model}: {str(e)[:300]}", finished=time.time())
+                if not alone:
+                    _measure(ctx, m, card, used_tools)
                 push()
                 return
+            if not alone:  # the model that left the part half done: its record says so, the part goes on elsewhere
+                modelstats.record(model, "switched", error=str(e), kind=kind_of(m, used_tools, card.get("files") or ()) or "other")
+                card["meter"] = {}
             card.update(note=f"{model} failed ({e.code}); switching")
             push()
 
@@ -691,12 +912,46 @@ def _stage(m: dict) -> int:
         return 1
 
 
-def _handover(board: list[dict], stage: int, chars: int = 1500) -> str:
-    """What a later stage gets from the earlier ones: each finished member's model, files and report."""
-    done = [c for c in board if c["stage"] < stage]
+def _after(m: dict) -> list[str]:
+    """The parts a part waits for, as models write them: a list, one title, titles with commas, numbers."""
+    v = next((m[k] for k in ("after", "needs", "depends_on") if m.get(k)), None)
+    if isinstance(v, (int, str)):
+        v = [v] if isinstance(v, int) else [v, *str(v).split(",")]
+    return [str(x).strip() for x in v if str(x).strip()] if isinstance(v, (list, tuple)) else []
+
+
+def _graph(members: list[dict], board: list[dict]) -> list[set[int]]:
+    """For each part the parts it waits for. "after" names them; without it a part waits for every earlier stage. A part
+    that waits for itself in a circle waits for nobody in it. The board's stage becomes the part's depth, 1 first."""
+    titles = {c["title"].casefold(): i for i, c in reversed(list(enumerate(board)))}
+    deps: list[set[int]] = []
+    for i, m in enumerate(members):
+        named = _after(m)
+        hits = {titles[x.casefold()] if x.casefold() in titles else int(x.lstrip("#")) - 1 for x in named
+                if x.casefold() in titles or (x.lstrip("#").isdigit() and 1 <= int(x.lstrip("#")) <= len(board))} - {i}
+        deps.append(hits if hits else {k for k, o in enumerate(members) if _stage(o) < _stage(m)})
+    depth: dict[int, int] = {}
+
+    def walk(i: int, trail: tuple[int, ...]) -> int:
+        if i in depth:
+            return depth[i]
+        for d in sorted(deps[i]):
+            if d in trail or d == i:
+                deps[i].discard(d)
+        depth[i] = 1 + max((walk(d, (*trail, i)) for d in sorted(deps[i])), default=0)
+        return depth[i]
+    for i, c in enumerate(board):
+        c["stage"] = walk(i, ())
+        c["after"] = [board[d]["title"] for d in sorted(deps[i])]
+        c["named"] = bool(_after(members[i]))
+    return deps
+
+
+def _handover(done: list[dict], chars: int = 1500) -> str:
+    """What a part gets from those it waited for: each finished member's model, files and report."""
     if not done:
         return ""
-    return "\n\nResults of the earlier stages (build on them; read their files when you need the details):\n" + "\n".join(
+    return "\n\nResults of the parts before yours (build on them; read their files when you need the details):\n" + "\n".join(
         f"- {c['title']} ({c['model'] or 'no model'}, {c['state']})"
         + (f", files: {', '.join(c.get('files', []))}" if c.get("files") else "") + f": {c['report'][:chars]}" for c in done)
 
@@ -735,15 +990,17 @@ async def run_team(ctx: ToolContext, members: list[dict]) -> ToolResult:
     if solo and not ctx.model and not (ctx.grant is not None and all(m.get("agent") for m in members)):
         return ToolResult(False, "The multi-model pool is off or empty, so there is no model to run the team on: the user turns "
                                  "it on in Settings > Models > Multi-model, or name an installed model for every part.")
-    if solo and router.is_local(ctx.model) and not any("stage" in m for m in members):
+    one_by_one = solo and router.is_local(ctx.model)
+    if one_by_one and not any("stage" in m or _after(m) for m in members):
         for k, m in enumerate(members):
             m["stage"] = k + 1
-    # Stages are renumbered 1..n in order, so a lone "stage": 2 is simply the first stage.
-    order = {s: i + 1 for i, s in enumerate(sorted({_stage(m) for m in members}))}
     board = [{"title": str(m.get("title") or f"#{i + 1}")[:60], "task": str(m["task"])[:400], "model": "", "state": "queued",
-              "steps": 0, "last": "", "report": "", "stage": order[_stage(m)]} for i, m in enumerate(members)]
-    for m, card in zip(members, board, strict=True):
+              "steps": 0, "last": "", "report": "", "stage": 1, "role": role_of(m), "kind": kind_of(m)} for i, m in enumerate(members)]
+    for i, (m, card) in enumerate(zip(members, board, strict=True)):
+        if any(c["title"] == card["title"] for c in board[:i]):  # messages, files and "after" go by title
+            card["title"] = f"{card['title'][:55]} {i + 1}"
         m["title"] = card["title"]
+    deps = _graph(members, board)
     # A task that resumes an interrupted one (power cut, crash, a provider that kept failing, the stop button): the
     # parts that had finished are taken over as they are - model, files and report - and are not run again; a part
     # that was cut off continues from the files it had written.
@@ -794,19 +1051,37 @@ async def run_team(ctx: ToolContext, members: list[dict]) -> ToolResult:
             taken.setdefault(card["stage"], set()).add(own)
             continue
         mine = taken.setdefault(card["stage"], set())
-        mid, _ = await router.pick(m.get("need") or "code", len(m["task"]) // 3 + 4000, exclude=set(mine),
-                                   avoid={x.partition(":")[0] for x in mine})
+        mid, _ = await router.pick(need_of(m), len(m["task"]) // 3 + 4000, exclude=set(mine),
+                                   avoid={x.partition(":")[0] for x in mine}, kind=kind_of(m))
         if mid:
             card["reserved"] = mid
             mine.add(mid)
     push()
     t0 = time.time()
-    for stage in sorted({c["stage"] for c in board}):  # a stage starts when the earlier ones are finished
-        if ctx.cancel.is_set():
-            break
-        handover = _handover(board, stage, 1500 if ctx.grant is None else 12_000)
-        await asyncio.gather(*(_member(ctx, {**m, "task": str(m["task"]) + handover}, board, i, push, shared)
-                               for i, m in enumerate(members) if board[i]["stage"] == stage and board[i]["state"] != "done"))
+    ended = [asyncio.Event() for _ in board]
+    turn = asyncio.Lock() if one_by_one else contextlib.nullcontext()
+
+    async def part(i: int, m: dict) -> None:
+        """One part from its waiting to its end (2026-12-23, finding 352: a whole stage waited for its slowest member)."""
+        card = board[i]
+        try:
+            if card["state"] == "done":
+                return  # finished in the interrupted task
+            for d in deps[i]:
+                await ended[d].wait()
+            if ctx.cancel.is_set():
+                return
+            before = [board[d] for d in sorted(deps[i])]
+            if card["named"] and (lost := [c["title"] for c in before if c["state"] != "done"]):
+                card.update(state="skipped", report=f"Not started: it needs the result of {', '.join(lost)}, which did not finish.")
+                push()
+                return
+            async with turn:
+                await _member(ctx, {**m, "task": str(m["task"]) + _handover(before, 1500 if ctx.grant is None else 12_000)},
+                              board, i, push, shared)
+        finally:
+            ended[i].set()
+    await asyncio.gather(*(part(i, m) for i, m in enumerate(members)))
     done_members = {c["title"] for c in board if c["state"] == "done"}
     for t in shared.tasks:  # a task whose owner finished (or that nobody took, with the whole team done) is closed
         if t["status"] != "done" and (t["owner"] in done_members or (not t["owner"] and len(done_members) == len(board))):
@@ -816,7 +1091,8 @@ async def run_team(ctx: ToolContext, members: list[dict]) -> ToolResult:
     lang = ctx.lang
     lines = [ui_text(lang, "ai_team_finished", "Team finished in {s} s:", s=f"{time.time() - t0:.0f}")]
     for c in board:
-        lines.append(f"\n## {c['title']} [{c['state']}] (stage {c['stage']}, model {c['model'] or 'none'}, {c['steps']} steps)"
+        cost = "".join([f", {c['tokens']:,} tokens" if c.get("tokens") else "", f", {c['secs']:.0f} s" if c.get("secs") else ""])
+        lines.append(f"\n## {c['title']} [{c['state']}] (stage {c['stage']}, model {c['model'] or 'none'}, {c['steps']} steps{cost})"
                      + (f"\n{ui_text(lang, 'ai_team_files', 'Files')}: {', '.join(c.get('files', []))}" if c.get("files") else "")
                      + f"\n{c['report']}")
     if shared.messages:
@@ -824,13 +1100,15 @@ async def run_team(ctx: ToolContext, members: list[dict]) -> ToolResult:
             f"- {x['from']} -> {x['to']}: {x['text'][:200]}" for x in shared.messages[-12:]))
     if len(shared.tasks) > len(board):
         lines.append(f"\n## {ui_text(lang, 'ai_team_tasks', 'Shared tasks')}\n" + shared.tasks_text())
-    lines.append("\nIn your answer, say which model did each part, exactly as listed above (stage, model).")
+    lines.append("\nA report is what a member says it did: read its files and run the check yourself before you call the "
+                 "task done. In your answer, say which model did each part, exactly as listed above (stage, model).")
     ok = any(c["state"] == "done" for c in board)
     return ToolResult(ok, clip("\n".join(lines), 8000 if ctx.grant is None else 400_000), {"members": board, "messages": shared.messages[-40:], "tasks": shared.tasks})
 
 
 LIST_KEYS = ("members", "agents", "team", "roles", "parts", "tasks")
 TITLE_KEYS = ("title", "name", "role", "agent")
+MEMBER_FIELDS = {"stage", "need", "role", "members", "agents", "team", "agent", "kind", "after", "model", "title", "name"}
 TASK_KEYS = ("task", "goal", "description", "instructions", "job", "prompt", "work")
 
 
@@ -865,7 +1143,7 @@ def parse_members(raw) -> list[dict]:
             if any(v.get(k) for k in TASK_KEYS):
                 v = [v]
             elif len(v) >= 2 and all(isinstance(x, (str, dict)) for x in v.values()) \
-                    and not set(v) & {"stage", "need", "role", "members", "agents", "team"}:
+                    and not set(v) & MEMBER_FIELDS:  # a part's own fields without its task: refused with the right shape
                 # {"Araştırmacı": "find ...", "Yazar": {"task": ...}}: each key names a part
                 v = [{"title": k, "task": x} if isinstance(x, str) else {"title": k, **x} for k, x in v.items()]
             else:

@@ -1,12 +1,16 @@
 import { memo, useState } from "react";
-import { AlertCircle, ArrowRight, Circle, CheckCircle2, ChevronDown, ChevronRight, Clock, FileCode2, ListChecks, Loader2, MessagesSquare, Users } from "lucide-react";
+import { AlertCircle, ArrowRight, Ban, Circle, CheckCircle2, ChevronDown, ChevronRight, Clock, FileCode2, ListChecks, Loader2, MessagesSquare, Users } from "lucide-react";
 import { useT } from "../lib/store";
 import { formatTokens } from "../lib/fileTypes";
+import { fmtDur } from "./ActivityTrace";
 
 const STATE = {
   queued: [Clock, "text-subtle", "team_queued"], running: [Loader2, "text-accent", "team_running"],
   done: [CheckCircle2, "text-ok", "team_done"], error: [AlertCircle, "text-danger", "team_error"],
+  skipped: [Ban, "text-subtle", "team_skipped"],
 };
+
+const SETTLED = { verified: ["text-ok", "team_verified"], fixed: ["text-warn", "team_fixed"] };
 
 function Member({ c, staged }) {
   const t = useT();
@@ -20,11 +24,20 @@ function Member({ c, staged }) {
         <span className="truncate text-[13px] font-medium">{c.title}</span>
         <span className={`ms-auto shrink-0 text-[11px] ${color}`}>{t(key)}</span>
       </div>
-      <div className="mt-1 truncate font-mono text-[11px] text-subtle" title={c.model}>{c.model || "—"}</div>
-      <div className="mt-1 flex items-center gap-2 text-[11px] text-muted">
+      <div className="mt-1 flex items-center gap-2">
+        {c.kind && <span className="shrink-0 rounded-md bg-accent-soft px-1.5 text-[10.5px] font-medium text-accent">{t(`kind_${c.kind}`)}</span>}
+        {c.model ? <span className="min-w-0 truncate font-mono text-[11px] text-subtle" title={c.model}>{c.model}</span>
+          : c.state === "queued" && c.after?.length > 0 ? <span className="min-w-0 truncate text-[11px] text-subtle" title={c.after.join(", ")}>{t("team_waits", { list: c.after.join(", ") })}</span>
+          : <span className="text-[11px] text-subtle">—</span>}
+      </div>
+      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted">
         <span>{t("team_steps", { n: c.steps })}</span>
         {c.limit && <span className="shrink-0 rounded-md bg-amber-500/12 px-1.5 text-amber-700 dark:text-amber-400" title={t("team_step_limit_hint")}>{t("team_step_limit")}</span>}
         {c.context > 0 && <span className="shrink-0" title={t("team_tokens_hint")}>{t("team_tokens", { ctx: formatTokens(c.context), total: formatTokens(c.tokens || 0) })}</span>}
+        {c.secs > 0 && <span className="shrink-0">{fmtDur(t, c.secs * 1000)}</span>}
+        {c.lessons?.length > 0 && <span className="shrink-0" title={t("team_lessons_hint")}>{t("team_lessons", { n: c.lessons.length })}</span>}
+        {SETTLED[c.settled] && <span className={`shrink-0 font-medium ${SETTLED[c.settled][0]}`}>{t(SETTLED[c.settled][1])}</span>}
+        {c.state === "running" && c.doing && <span className="shrink-0 text-accent">{t(c.doing === "thinking" ? "thinking" : "team_writing")}</span>}
         {c.last && (c.state === "running" || c.state === "queued") && <span className="truncate font-mono">{c.last}</span>}
       </div>
       {c.files?.length > 0 && (
@@ -49,12 +62,13 @@ function TaskBoard({ steps }) {
   if (!step) return null;
   const members = step.data.members;
   const done = members.filter((m) => m.state === "done").length;
+  const total = members.reduce((n, m) => n + (m.tokens || 0), 0);
   const staged = new Set(members.map((m) => m.stage || 1)).size > 1;
   return (
     <div className="fade-in my-2 rounded-2xl border border-line bg-elev p-3">
       <div className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold">
         <Users size={15} className="text-accent" />{t("team_board")}
-        <span className="ms-auto text-xs font-normal text-muted">{done}/{members.length}</span>
+        <span className="ms-auto text-xs font-normal text-muted">{total > 0 && `${t("team_total", { n: formatTokens(total) })} · `}{done}/{members.length}</span>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">{members.map((c, i) => <Member key={i} c={c} staged={staged} />)}</div>
       {(step.data.tasks?.length > 0 || step.data.messages?.length > 0) && (

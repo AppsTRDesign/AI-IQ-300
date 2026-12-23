@@ -3396,6 +3396,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                       tokens=int((timing.get("budget") or {}).get("used") or 0), task_ms=timing.get("total_ms"))
                 except Exception:  # noqa: BLE001 - statistics never break a task
                     pass
+            if any(s.get("kind") == "team" for s in run.steps) and ctx:
+                from . import experience
+                experience.settle(ctx, run.steps, timing.get("verified") or "")
             if ctx.files_changed and work_mode:
                 # F11: unused imports in the Python files this task wrote are removed by the app (safe fix), not left
                 # to a model that ignored the note in every benchmark run. R2 (FINDINGS2 §A): at every end that leaves

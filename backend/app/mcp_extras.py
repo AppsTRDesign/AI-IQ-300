@@ -359,7 +359,9 @@ def _subst(text: str, dirname: str, values: dict) -> str:
             v = values.get(k[12:], "")
             return " ".join(map(str, v)) if isinstance(v, list) else str(v)
         return rep.get(k, m[0])
-    return re.sub(r"\$\{([^}]+)\}", f, str(text))
+    text = str(text)
+    end = text.rfind("}") + 1
+    return re.sub(r"\$\{([^}]+)\}", f, text[:end]) + text[end:]
 
 
 async def install(token: str, sid: str, values: dict) -> dict:

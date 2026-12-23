@@ -1429,14 +1429,18 @@ def availability(model_id: str) -> tuple[bool, str]:
 
 
 async def pick(need: str | None = None, need_ctx: int = 0, exclude: set[str] | None = None,
-               tools: bool = False, avoid: set[str] | None = None) -> tuple[str | None, str]:
+               tools: bool = False, avoid: set[str] | None = None, kind: str = "") -> tuple[str | None, str]:
     """The most available pool model for a capability: not cooling down, within limits, with room for the
-    context, tagged for the capability when possible; ties go to the most headroom left, then pool order.
+    context, tagged for the capability when possible. kind (modelstats.KINDS): among those the one that has done this
+    kind of work best so far, with a try for one that has hardly been asked. Ties go to the most headroom left, then
+    pool order.
     Returns (model_id or None, explanation)."""
     exclude = exclude or set()
     limits = multi_settings().get("limits") or {}
     ranked = []
     skipped = []
+    measured = multi_settings().get("prefer_fast", True)
+    worth = modelstats.choice([e["model"] for e in pool()], kind) if measured and kind else {}
     for i, e in enumerate(pool()):
         mid = e["model"]
         if mid in exclude:
@@ -1468,7 +1472,12 @@ async def pick(need: str | None = None, need_ctx: int = 0, exclude: set[str] | N
         crowded = 1 if avoid and mid.partition(":")[0] in avoid else 0
         # Proven fast, reliable models first (measured first-token time and failure rate, Settings > Models);
         # with prefer_fast off the pool order decides, as before.
-        rel, speed = modelstats.rank_key(mid) if multi_settings().get("prefer_fast", True) else (0, 0)
+        rel, speed = modelstats.rank_key(mid) if measured else (0, 0)
+        if worth:  # steps of five points: a hair's breadth in the grade does not outweigh a model twice as fast
+            rel = -round(worth[mid] / 5)
+            g = modelstats.grade(mid, kind)
+            if g["n"] >= 4 and g["grade"] < 45:
+                match += 1  # tagged for it, but it has failed at it again and again
         ranked.append((waiting, crowded, match, rel, speed, -usage.headroom(mid, limits), i, mid))
     if not ranked:
         return None, "no available model in the pool" + (f": {', '.join(skipped)}" if skipped else "")
@@ -1477,6 +1486,7 @@ async def pick(need: str | None = None, need_ctx: int = 0, exclude: set[str] | N
 
 
 ROLES = ("planner", "coder", "debugger", "tester")
+ROLE_KIND = {"planner": "analysis", "coder": "code", "debugger": "code", "tester": "tests"}
 _FAST = re.compile(r"flash|haiku|mini|nano|lite|small|bolt|lightning|turbo|instant|\b[1-9]b\b|-[1-9]b-|\be\db\b", re.I)
 _CODE = re.compile(r"cod(?:er|e|ex|estral)|devstral|laguna|starcoder|qwen.*coder|kimi|glm|deepseek|minimax|nemotron|mistral-large", re.I)
 _REASON = re.compile(r"reason|think|\br1\b|ultra|opus|fable|pro\b|-pro|o\d\b|magistral|step-\d|deepseek-v", re.I)
@@ -1531,6 +1541,7 @@ def agent_model(role: str, main: str) -> str:
     tagged = [e["model"] for e in pool() if role in e["tags"]]
     if not tagged or main in tagged:
         return main
-    if ms.get("prefer_fast", True):
-        tagged.sort(key=lambda m: modelstats.rank_key(m))  # stable: pool order breaks ties
+    if ms.get("prefer_fast", True):  # stable: pool order breaks ties
+        worth = modelstats.choice(tagged, ROLE_KIND[role])
+        tagged.sort(key=lambda m: (-round(worth[m] / 5), modelstats.rank_key(m)))
     return next((m for m in tagged if not is_local(m) and availability(m)[0]), main)

@@ -362,7 +362,7 @@ def _perf(st: dict | None) -> str:
         per = []
         for k, v in sorted(kinds.items(), key=lambda kv: -kv[1].get("tasks", 0)):
             ok_pct = round(100 * v.get("ok", 0) / v["tasks"]) if v.get("tasks") else 0
-            per.append(f"{k} {v.get('tasks', 0)}x {ok_pct}% ok" + (f" {v['turn_ms'] / 1000:.1f} s" if v.get("turn_ms") else "")
+            per.append(f"{k} {v.get('tasks', 0)}x {ok_pct}% ok" + (f" grade {v['grade']}" if v.get("grade") is not None else "") + (f" {v['turn_ms'] / 1000:.1f} s" if v.get("turn_ms") else "")
                        + (f" {v['tps']:.0f} t/s" if v.get("tps") else ""))
         line += "; by kind: " + ", ".join(per)
     return line
@@ -459,7 +459,7 @@ async def ask_models(ctx, arguments: dict) -> tuple[bool, str, str]:
     for i, p in enumerate(parts):
         if str(p.get("model") or "").strip():
             continue
-        mid, _ = await router.pick(p.get("need") or None, len(str(p["task"])) // 3 + 2000, exclude=taken)
+        mid, _ = await router.pick(p.get("need") or None, len(str(p["task"])) // 3 + 2000, exclude=taken, kind=str(p.get("kind") or ""))
         chosen[i] = mid or ""
         taken |= {mid} if mid else set()
     t0 = time.monotonic()

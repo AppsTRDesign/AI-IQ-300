@@ -1167,7 +1167,22 @@ class MemoryImportIn(EnvWhere):
 def list_memory(project_id: str | None = None, sid: str | None = None):
     from . import memory
     proj, sid = _env_where(sid, project_id)
-    return {"notes": memory.notes_for(proj["id"] if proj else None, sid) if proj or sid else memory.all_notes()}
+    from .agents import experience
+    if not (proj or sid):
+        return {"notes": memory.all_notes()}
+    return {"notes": memory.notes_for(proj["id"] if proj else None, sid),
+            "lessons": experience.listing(memory.own_scope(proj["id"] if proj else None, sid))}
+
+
+@app.delete("/api/memory/lessons/{role}/{lesson_id}")
+def delete_lesson(role: str, lesson_id: str, project_id: str | None = None, sid: str | None = None):
+    """What the agents of a team learned in this project (or chat): one lesson is thrown away."""
+    from . import memory
+    from .agents import experience
+    proj, sid = _env_where(sid, project_id)
+    if not experience.remove(memory.own_scope(proj["id"] if proj else None, sid), role, lesson_id):
+        raise fail(404, "memory_not_found", "This lesson no longer exists")
+    return {"ok": True}
 
 
 @app.get("/api/memory/import/sources")

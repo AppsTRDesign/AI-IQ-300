@@ -393,8 +393,8 @@ def test_team_member_stream_stall_times_out():
 
     async def quick():
         for i in range(3):
-            yield i
-    assert asyncio.run(team._collect(quick(), 1)) == [0, 1, 2]
+            yield {"type": "text", "text": str(i)}
+    assert [e["text"] for e in asyncio.run(team._collect(quick(), 1))] == ["0", "1", "2"]
 
 
 # ---------------------------------------------------------------- open items I1-I8 (docs/INCELENECEKLER_2026-12-08)

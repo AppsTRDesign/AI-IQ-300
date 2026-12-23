@@ -3,6 +3,7 @@ Kept in data/model_stats.json; shown in Settings > Models and used by the pool t
 from __future__ import annotations
 
 import json
+import math
 import re
 import threading
 import time
@@ -91,16 +92,84 @@ def task_stage(steps: list[dict]) -> str:
     return "verify" if ran else ""
 
 
+# The grade of a model for one kind of work (2026-12-23, finding 348): what its last MARKS pieces of such work were worth.
+# Only what the app saw counts: a check that passed, a part the lead had to repair, a call that failed.
+WORTH = {"verified": 1.0, "ok": 0.9, "partial": 0.5, "fixed": 0.4, "switched": 0.3, "error": 0.0}  # switched: its provider was busy or out of quota, which is not all the model's doing
+MARKS = 30  # older work is forgotten: a model a provider has improved is not held to last month's failures
+_PRIOR, _PRIOR_N = 0.75, 4  # a model nobody has tried starts here and moves to its own numbers as they come in
+_LAST_MARK = 0
+
+
+def _mark(k: dict, status: str, verified: bool) -> str:
+    global _LAST_MARK
+    _LAST_MARK = max(_LAST_MARK + 1, int(time.time() * 1000))
+    worth = WORTH["verified"] if verified and status == "ok" else WORTH.get(status, 0.0)
+    k["marks"] = [*(k.get("marks") or [])[-(MARKS - 1):], [_LAST_MARK, worth]]
+    return str(_LAST_MARK)
+
+
+def _worth(k: dict) -> tuple[float, int]:
+    """(sum, count) of a kind's marks; a record from before the marks counts as its totals say, up to MARKS tasks."""
+    marks = [float(m[1]) for m in k.get("marks") or [] if isinstance(m, list) and len(m) == 2]
+    old = max(0, (k.get("tasks") or 0) - len(marks)) if len(marks) < MARKS else 0
+    total = sum(k.get(x) or 0 for x in ("ok", "partial", "failed"))
+    if old and total:
+        old = min(old, MARKS - len(marks))
+        rate = (WORTH["ok"] * (k.get("ok") or 0) + WORTH["partial"] * (k.get("partial") or 0)) / total
+        return sum(marks) + rate * old, len(marks) + old
+    return sum(marks), len(marks)
+
+
+def grade(model: str, kind: str = "") -> dict:
+    """{"grade": 0-100, "n": pieces of this kind of work behind it}. Few pieces pull less: the grade starts at what the
+    model does in all its work (itself starting at 75) and moves to its record in this kind."""
+    _file()
+    with _LOCK:
+        s = _STATS.get(model) or {}
+        got, n = _worth(s)
+        base = (_PRIOR * _PRIOR_N + got) / (_PRIOR_N + n)
+        if not kind:
+            return {"grade": round(100 * base), "n": n}
+        got, n = _worth((s.get("kinds") or {}).get(kind) or {})
+        return {"grade": round(100 * (base * _PRIOR_N + got) / (_PRIOR_N + n)), "n": n}
+
+
+def choice(models: list[str], kind: str = "") -> dict[str, float]:
+    """What each model is worth trying for this kind of work: its grade and a bonus for work it has hardly been given
+    (UCB1), so a new model gets its chance and one that failed early gets another."""
+    rows = {m: grade(m, kind) for m in models}
+    total = sum(r["n"] for r in rows.values())
+    return {m: r["grade"] + 6 * math.sqrt(math.log(total + 1) / (r["n"] + 1)) for m, r in rows.items()}
+
+
+def remark(model: str, kind: str, mark: str, status: str) -> bool:
+    """A piece of work turned out better or worse than it looked when it ended: verified | fixed."""
+    _file()
+    with _LOCK:
+        k = ((_STATS.get(model) or {}).get("kinds") or {}).get(kind) or {}
+        row = next((m for m in k.get("marks") or [] if str(m[0]) == str(mark)), None)
+        if row is None or status not in WORTH:
+            return False
+        row[1] = WORTH[status]
+        for own in ((_STATS[model]).get("marks") or []):
+            if str(own[0]) == str(mark):
+                own[1] = WORTH[status]
+        k[status] = (k.get(status) or 0) + 1
+        _save()
+    return True
+
+
 def record(model: str, status: str, first_ms: float | None = None, turn_ms: float | None = None,
            error: str = "", tps: float | None = None, kind: str = "", stage: str = "", verified: bool = False,
-           tokens: int = 0, task_ms: float | None = None) -> None:
+           tokens: int = 0, task_ms: float | None = None) -> str:
     """One finished task (or one failure that moved the task to another model: status 'switched').
     status 'partial': the task stopped at the step limit or went out under a "not finished" warning - neither a
     success nor a provider failure, counted on its own (U5, user decision 2026-12-09). tps: output tokens per second
-    over the task's generation time."""
+    over the task's generation time. Returns the mark of this piece of work (see remark)."""
     global _DIRTY
+    mark = ""
     if not model or model == "?":
-        return
+        return mark
     _file()
     with _LOCK:
         s = _STATS.setdefault(model, {"tasks": 0, "ok": 0, "failed": 0, "first_ms": None, "turn_ms": None})
@@ -112,6 +181,7 @@ def record(model: str, status: str, first_ms: float | None = None, turn_ms: floa
         elif status in ("error", "switched", "stalled"):
             s["failed"] += 1
             s["last_error"] = error[:160]
+        mark = _mark(s, status, verified)
         s["first_ms"] = _ema(s.get("first_ms"), first_ms)
         s["turn_ms"] = _ema(s.get("turn_ms"), turn_ms)
         if tps and model.split(":", 1)[0] in CLI_PREFIXES and tps > CLI_TPS_MAX:
@@ -138,11 +208,15 @@ def record(model: str, status: str, first_ms: float | None = None, turn_ms: floa
                 k["partial"] = (k.get("partial") or 0) + 1
             elif status in ("error", "switched", "stalled"):
                 k["failed"] += 1
+            k["marks"] = [*(k.get("marks") or [])[-(MARKS - 1):], list(s["marks"][-1])]
+            if tokens:
+                k["tokens"] = int(k.get("tokens") or 0) + int(tokens)
             k["turn_ms"] = _ema(k.get("turn_ms"), turn_ms)
             k["tps"] = _ema(k.get("tps"), tps)
         _DIRTY += 1
         if _DIRTY >= 3 or s["tasks"] <= 3:
             _save()
+    return mark
 
 
 def _save() -> None:
@@ -193,12 +267,25 @@ def all_stats() -> dict:
         for m, s in _STATS.items():
             n = s.get("tasks") or 0
             times = sorted(s.get("times") or [])
-            out[m] = {**{k: v for k, v in s.items() if k != "times"},
+            out[m] = {**{k: v for k, v in s.items() if k not in ("times", "marks", "kinds")},
+                      "kinds": {k: {x: y for x, y in v.items() if x != "marks"} for k, v in (s.get("kinds") or {}).items()},
                       "median_ms": times[len(times) // 2] if times else None,
                       "tokens_per_verified": round(s["tokens"] / s["verified"]) if s.get("verified") and s.get("tokens") else None,
                       "fail_pct": round(100 * (s.get("failed") or 0) / n) if n else 0,
                       "partial_pct": round(100 * (s.get("partial") or 0) / n) if n else 0}
-        return out
+    for m, v in out.items():
+        v["grade"] = grade(m)["grade"]
+        for k, row in v["kinds"].items():
+            row["grade"] = grade(m, k)["grade"]
+    return out
+
+
+def best_kinds(model: str, least: int = 2) -> list[tuple[str, int, int]]:
+    """[(kind, grade, pieces)] of what this model has done at least `least` times, the best first ("other" says nothing)."""
+    _file()
+    rows = [(k, g["grade"], g["n"]) for k in ((_STATS.get(model) or {}).get("kinds") or {})
+            if k not in ("other", "chat", "team") and (g := grade(model, k))["n"] >= least]
+    return sorted(rows, key=lambda r: (-r[1], -r[2]))
 
 
 def reset(model: str | None = None) -> None:

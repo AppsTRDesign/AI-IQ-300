@@ -343,7 +343,7 @@ export function MemoryDialog({ env, sid, onClose, onChanged, onAuto }) {
       ) : <p className="py-10 text-center text-[13px] text-subtle">{t("env_pick_note")}</p>}
     </div>
   );
-  const tabs = sid ? ["notes", "ledger", "workmem"] : ["notes"];
+  const tabs = sid === null && !env.project ? ["notes"] : sid ? ["notes", "lessons", "ledger", "workmem"] : ["notes", "lessons"];
   return (
     <Dialog wide title={t("env_memory")} onClose={onClose} back={tab === "notes" && mobileDetail ? () => { setMobileDetail(false); setEdit(null); } : undefined}
       footer={tab === "notes" ? <div className="flex w-full items-center gap-2 text-[12.5px] text-muted">
@@ -361,9 +361,46 @@ export function MemoryDialog({ env, sid, onClose, onChanged, onAuto }) {
         </div>
       )}
       {tab === "notes" && <div className="flex min-h-[55vh] flex-col gap-3 sm:h-[60vh] sm:min-h-0 sm:flex-row">{list}{detail}</div>}
+      {tab === "lessons" && <LessonsTab key={sid} sid={sid} project={env.project} />}
       {tab === "ledger" && <LedgerTab key={sid} sid={sid} />}
       {tab === "workmem" && <WorkmemTab key={sid} sid={sid} />}
     </Dialog>
+  );
+}
+
+// What the agents of a team learned in this project (or chat): given to the next one that does such work, thrown away here.
+function LessonsTab({ sid, project }) {
+  const t = useT();
+  const st = useStore.getState();
+  const [rows, setRows] = useState(null);
+  const q = sid ? `sid=${sid}` : `project_id=${project?.id || project || ""}`;
+  const load = useCallback(() => api.get(`/api/memory?${q}`).then((r) => setRows(r.lessons || [])).catch(() => setRows([])), [q]);
+  useEffect(() => { load(); }, [load]);
+  const del = async (r) => {
+    try { await api.del(`/api/memory/lessons/${encodeURIComponent(r.role)}/${r.id}?${q}`); await load(); }
+    catch (e) { st.notify(t("env_note_failed"), "error", e.message); }
+  };
+  if (!rows) return <div className="grid h-40 place-items-center"><Loader2 size={18} className="animate-spin text-accent" /></div>;
+  return (
+    <div className="space-y-2 sm:h-[60vh] sm:overflow-y-auto">
+      <p className="text-[12.5px] text-muted">{t("lessons_desc")}</p>
+      {rows.length === 0 && <p className="py-8 text-center text-[12.5px] text-subtle">{t("lessons_empty")}</p>}
+      <ul className="space-y-1.5">
+        {rows.map((r) => (
+          <li key={r.role + r.id} className="flex items-start gap-2 rounded-xl border border-line px-3 py-2">
+            <div className="min-w-0 flex-1">
+              <div className="break-words text-[13px]">{r.text}</div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-subtle">
+                <span className="rounded-md bg-accent-soft px-1.5 py-px font-medium text-accent">{t(`kind_${r.role}`) === `kind_${r.role}` ? r.role : t(`kind_${r.role}`)}</span>
+                {r.good + r.bad > 0 && <span>{t("lessons_used", { good: r.good, bad: r.bad })}</span>}
+                {r.by && <span className="truncate">{r.by === "app" ? t("env_by_app") : r.by}</span>}
+              </div>
+            </div>
+            <IconBtn icon={Trash2} title={t("delete")} onClick={() => del(r)} />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

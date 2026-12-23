@@ -173,7 +173,7 @@ def _resample(x: np.ndarray, sr: int, to: int) -> np.ndarray:
 def parse_dialog(text: str, speakers: dict) -> list[tuple[str, str]] | None:
     """'Ayşe: Merhaba!' lines -> [(speaker, text)] when speakers are given (or two or more names repeat)."""
     lines = [ln for ln in text.splitlines() if ln.strip()]
-    hits = [DIALOG.match(ln) for ln in lines]
+    hits = [DIALOG.match(ln.strip()) for ln in lines]
     names = {m.group(1).strip() for m in hits if m}
     if not lines or sum(1 for m in hits if m) < max(2, len(lines) * 0.6):
         return None

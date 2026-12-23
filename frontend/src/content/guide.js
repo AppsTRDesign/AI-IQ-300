@@ -169,6 +169,7 @@ Varsayılan asistan sohbete göre davranır: sohbet ederseniz sohbet eder, iş i
 | @planner | Plan çıkarır |
 | @researcher | Web araştırması |
 | @comparer | Ürün karşılaştırma |
+| @reviewer | Biten işi kanıtla denetler, hiçbir şeyi değiştirmez |
 | @writer | Makale yazar |
 | @prompt-wizard | Prompt hazırlar |
 | @skill-maker / @agent-maker | Yeni yetenek / ajan üretir |
@@ -314,7 +315,7 @@ Hepsi için önce bir **çoklu model havuzu** kurmanız gerekir (bkz. *Havuz kur
 4. **Ajan başına model**: örneğin @coder için bir model, @tester için başka bir model atayın.
 5. **Kotalar** bölümü her sağlayıcının son 5 saatlik ve haftalık kullanımını gösterir; sınır girerseniz dolunca o sağlayıcı atlanır.
 
-> Takım üyeleri için **yerel araç çağrısını destekleyen** modeller seçilir. Araç desteği olmayan modeller (ör. EVREN \`auto\`) üye olmaz, ama ana model ya da ask_model için kullanılabilir.
+> **Yerel araç çağrısı** olmayan bir model de üye olabilir: araç çağrısını metin olarak yazar, uygulama çalıştırır.
 ` },
       { id: "ask-model", title: "Başka modele sorma (ask_model)", summary: "Tek bir alt işi başka modele vermek.", md: `
 Model, kendi içinde çözmek yerine bir alt işi havuzdaki başka bir modele verebilir: kod incelemesi, analiz, uzun metin, ikinci görüş.
@@ -374,13 +375,14 @@ Mesaj kutusundaki **+** menüsünden **Uygulama Fabrikası**'nı seçip isteği 
 Panonun altındaki düğmeler: **Cihazda çalıştır** (APK'yı emülatöre kurar ve açar), **Süreçler**, **Ekran görüntüleri**, **Uygulama dosyası**. iPhone derlemesi yalnız Mac'te yapılabilir; başka bilgisayarda proje derlemeye hazır teslim edilir.
 ` },
       { id: "pipeline", title: "Aşamalı takım (sıralı iş akışı)", summary: "1. takımın çıktısını 2. takımın kullandığı zincirler.", md: `
-Bazı işler birbirine bağlıdır: 2. takım 1. takımın çıktısına ihtiyaç duyar. Bunun için üyelere **aşama** (\`stage\`) verilir.
+Bazı işler birbirine bağlıdır: 2. takım 1. takımın çıktısına ihtiyaç duyar. Model bunun için parçaya **hangi parçaları beklediğini** (\`after\`) ya da **aşamasını** (\`stage\`) yazar.
 
 - Aynı aşamadaki üyeler **aynı anda** çalışır.
 - Bir aşama, öncekiler **bitince** başlar.
 - Sonraki aşamadaki üyeye önceki aşamaların **raporları, modelleri ve dosya adları** otomatik verilir; gerekirse dosyaları kendisi okur.
 - Görev panosunda her kartın başında **Aşama 1, Aşama 2…** etiketi görünür.
-- Model aşama vermeyi unutsa bile, bir parçanın görevi öncekine dayanıyorsa ("1. takımın yazdığı sayfayı analiz et") parçalar otomatik olarak sırayla çalıştırılır.
+- \`after\` ile bağlı parça yalnız kendi beklediklerini bekler: onlar biter bitmez başlar, yavaş bir komşu onu durdurmaz.
+- Beklediği parça başarısız olursa parça başlamaz ve kartında nedeni yazar.
 
 ## Örnek: HTML → analiz → Word
 İstem: *"Çoklu model ve ajanla takım çalışması yap: 1. takım basit bir HTML sayfası yazsın, 2. takım bu kodu analiz etsin, 3. takım analizi Word belgesine yazsın."*
@@ -394,6 +396,32 @@ Bazı işler birbirine bağlıdır: 2. takım 1. takımın çıktısına ihtiya�
 Üç üye üç farklı modelde çalışır ve her biri kendi araçlarını kullanır. Ana model yalnızca takımı kurar ve sonucu özetler.
 
 > İpucu: İsteminizde "takım", "ekip", "grup" ya da "çoklu ajan" demeniz yeterli; aşamaları model kurar. Belirli bir sıra istiyorsanız "önce…, sonra…" diye yazın.
+` },
+      { id: "team-grades", title: "Notlar ve iş dağıtımı", summary: "Hangi model hangi işi iyi yapıyor, parça kime gider.", md: `
+Uygulama her modelin ve kodlama ajanının işini **türüne göre** ölçer: kod, test, denetim, araştırma, analiz, yazı, çeviri, belge.
+
+| Sonuç | Nota etkisi |
+|---|---|
+| Görevin denetimleri geçti | Tam puan |
+| Bitti, denetim yok | Tama yakın |
+| Adım sınırında kaldı | Yarım |
+| Lider dosyasını düzeltmek zorunda kaldı | Az |
+| Hata verdi | Sıfır |
+
+- Not **0–100** arasıdır ve son 30 işten çıkar. Az denenmiş model 75'e yakın başlar.
+- Parça, o işte **en iyi notu alan** modele gider. Az denenmiş modellere ara sıra iş verilir, böylece yeni bir model de kendini gösterir.
+- **(+) > Çoklu ajan** penceresinde notları görürsünüz. **Önerilen ekip** her iş türünün en iyisini seçer.
+- Ayrıntı: **Ayarlar > Modeller > Model performansı**.
+` },
+      { id: "team-experience", title: "Ajan deneyimi", summary: "Ajanların projede öğrendikleri ve yeniden kullanılması.", md: `
+Ekipteki ajanlar çalışırken öğrendiklerini kısa derslere çevirir ve **projede** saklar (projesiz sohbette o sohbette).
+
+- Ders iki yoldan gelir: ajan raporunun sonuna yazar ya da uygulama "bu komut burada çalışmadı, şu çalıştı" durumunu kendisi görür.
+- Aynı türden bir iş gelince ajan **işiyle ilgili** birkaç dersi alır.
+- İşe yarayan ders yükselir. Verildiği işler başarısız olan ders silinir.
+- **Ortam > Bellek > Ajan deneyimi** sekmesinde hepsini okur, istemediğinizi silersiniz. **Otomatik bellek** kapalıysa ders tutulmaz.
+
+Dosyalar düz metindir: belleğin klasöründeki \`agents/\`.
 ` },
       { id: "team-chat", title: "Takım içi haberleşme", summary: "Üyeler arası mesajlar ve ortak görev listesi.", md: `
 - **team_message**: bir üye başka bir üyeye (adıyla) ya da herkese mesaj gönderir; örneğin API'nin adresini, dosya adını ya da biten bir parçayı bildirir.
@@ -1063,6 +1091,7 @@ The default assistant adapts to the conversation: it chats when you chat and doe
 | @planner | Makes a plan |
 | @researcher | Web research |
 | @comparer | Product comparison |
+| @reviewer | Checks finished work with evidence, changes nothing |
 | @writer | Writes articles |
 | @prompt-wizard | Builds prompts |
 | @skill-maker / @agent-maker | Creates new skills / agents |
@@ -1208,7 +1237,7 @@ All of them need a **multi-model pool** first (see *Setting up the pool*). Local
 4. **Per-agent models**: e.g. one model for @coder and another for @tester.
 5. The **Quotas** section shows each provider's last 5 hours and week of usage; with a limit set, a provider is skipped once it is used up.
 
-> Team members use models with **native tool calling**. Models without it (e.g. EVREN \`auto\`) never become members, but can be the main model or answer ask_model.
+> A model without **native tool calling** can be a member too: it writes its tool calls as text and the app runs them.
 ` },
       { id: "ask-model", title: "Asking another model (ask_model)", summary: "Handing one sub-task to another model.", md: `
 Instead of doing everything itself, the model can hand a sub-task to another pool model: a code review, an analysis, a long text, a second opinion.
@@ -1268,13 +1297,14 @@ Pick **App Factory** in the **+** menu of the message box and write the request 
 The buttons under the board: **Run on device** (installs the APK on the emulator and opens it), **Processes**, **Screenshots**, **App file**. An iPhone build needs a Mac; on another computer the project is delivered ready to build.
 ` },
       { id: "pipeline", title: "Staged team (a pipeline)", summary: "Chains where team 2 uses team 1's output.", md: `
-Some jobs depend on each other: team 2 needs what team 1 made. For that, members get a **stage**.
+Some jobs depend on each other: team 2 needs what team 1 made. For that the model writes down **which parts a part waits for** (\`after\`) or its **stage** (\`stage\`).
 
 - Members of the same stage run **at the same time**.
 - A stage starts when the earlier ones are **finished**.
 - A later member automatically gets the earlier stages' **reports, models and file names**, and reads the files when it needs them.
 - On the task board every card starts with a **Stage 1, Stage 2…** label.
-- Even when the model forgets the stages, parts whose task builds on an earlier one ("analyze the page team 1 wrote") are run in order automatically.
+- A part tied with \`after\` waits only for the ones it names: it starts as soon as they are done, and a slow neighbour does not hold it up.
+- When a part it waits for fails, it does not start and its card says why.
 
 ## Example: HTML → analysis → Word
 Prompt: *"Do a team job with several models and agents: team 1 writes a simple HTML page, team 2 analyzes that code, team 3 writes the analysis into a Word document."*
@@ -1288,6 +1318,32 @@ Prompt: *"Do a team job with several models and agents: team 1 writes a simple H
 Three members run on three different models, each with its own tools. The main model only forms the team and sums up the result.
 
 > Tip: just say "team", "group" or "several agents" in your prompt; the model sets the stages. For a fixed order write "first…, then…".
+` },
+      { id: "team-grades", title: "Grades and who gets the work", summary: "Which model does which work well, and where a part goes.", md: `
+The app measures every model and coding agent **per kind of work**: code, tests, review, research, analysis, writing, translation, documents.
+
+| Result | Effect on the grade |
+|---|---|
+| The task's checks passed | Full points |
+| Finished, nothing checked it | Almost full |
+| Stopped at the step limit | Half |
+| The lead had to repair its file | Little |
+| Failed | None |
+
+- The grade goes from **0 to 100** and comes from the last 30 pieces of work. A model with little work starts near 75.
+- A part goes to the model with the **best grade** in that work. Models with little work get a part now and then, so a new model can show what it does.
+- **(+) > Multi-agent** shows the grades. **Suggested team** picks the best member for each kind of work.
+- Details: **Settings > Models > Model performance**.
+` },
+      { id: "team-experience", title: "Agent experience", summary: "What agents learned in a project, used again.", md: `
+Agents of a team turn what they learn into short lessons and keep them **in the project** (in the chat when there is no project).
+
+- A lesson comes in two ways: the agent writes it under its report, or the app sees that one command did not run here and another one did.
+- When work of the same kind comes up, the agent gets the few lessons **about its part**.
+- A lesson that helps moves up. One given to parts that failed is dropped.
+- Read them all and delete what you do not want under **Environment > Memory > Agent experience**. With **Auto memory** off no lessons are kept.
+
+The files are plain text: \`agents/\` in the memory's folder.
 ` },
       { id: "team-chat", title: "Team messages", summary: "Messages between members and the shared task list.", md: `
 - **team_message**: a member sends a message to one teammate (by name) or to all, e.g. an API address, a file name or a finished part.

@@ -1,5 +1,6 @@
 ---
 name: comparer
+kind: research
 title: Product comparer
 title_tr: Ürün karşılaştırıcı
 title_en: Product comparer

@@ -137,7 +137,8 @@ def parse(name: str, text: str, agent: str, lines: dict[str, str] | None = None)
     """The notes of one Markdown file. lines: what the index said about each file (file name -> text)."""
     p = Path(name.replace("\\", "/"))
     meta, body = memory.head_fields(text.replace("\r\n", "\n"))
-    body = re.sub(r"<!--.*?-->", "", body, flags=re.S).strip()
+    end = body.rfind("-->") + 3  # nothing after the last end mark is a comment: thousands of open ones are not searched
+    body = (re.sub(r"<!--.*?-->", "", body[:end], flags=re.S) + body[end:] if end > 2 else body).strip()
     if not body:
         return []
     rules = p.stem.upper() in ("CLAUDE", "CLAUDE.LOCAL", "AGENTS", "AGENTS.OVERRIDE", "GEMINI") or "rule" in name.lower() or "instruction" in name.lower()
@@ -167,7 +168,7 @@ def parse(name: str, text: str, agent: str, lines: dict[str, str] | None = None)
 
 
 def _index_lines(text: str) -> dict[str, str]:
-    return {Path(m[1]).name: m[2].strip() for m in re.finditer(r"(?m)^\s*[-*]\s*\[[^\]]*\]\(([^)]+\.md)\)\s*[—–:-]*\s*(.*)$", text)}
+    return {Path(m[1]).name: m[2].strip() for m in re.finditer(r"(?m)^[^\S\n]*[-*]\s*\[[^\]]*\]\(([^)]+\.md)\)[^\S\n]*[—–:-]*[^\S\n]*(.*)$", text)}
 
 
 def _read(p: Path) -> str:

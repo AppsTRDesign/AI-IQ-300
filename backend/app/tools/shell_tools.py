@@ -206,7 +206,7 @@ def ps_chain(line: str) -> str:
 # "Remove-Item x -ErrorAction SilentlyContinue", "Get-Command ruflo -ea 0", "ls a, b 2>$null": the error was silenced
 # on purpose (delete if there, look if it exists), yet PowerShell still sets $? to false and the run came back as
 # exit 1 / failed - the app then started debugging and held the final answer as "the last command failed".
-PS_QUIET = re.compile(r"-(?:ErrorAction|EA)\s*:?\s*(?:SilentlyContinue|Ignore|0)\b|\b2>\s*\$null\b|\*>\s*\$null\b", re.I)
+PS_QUIET = re.compile(r"-(?:ErrorAction|EA)\s*(?::\s*)?(?:SilentlyContinue|Ignore|0)\b|\b2>\s*\$null\b|\*>\s*\$null\b", re.I)
 
 
 def _last_statement(command: str) -> str:
@@ -364,13 +364,13 @@ CD_ONLY = re.compile(r"\s*(?:cd|chdir|Set-Location|sl|pushd)(?:\s+/d)?\s+(?:-Pat
 
 
 PY_START = re.compile(r"(?:import [A-Za-z_][\w.]*(?:\s*,\s*[\w.]+)*(?: as \w+)?|from [A-Za-z_.][\w.]* import .+"
-                      r"|def \w+\(.*\):|class \w+.*:|async def \w+\(.*\):)\s*$")
+                      r"|def \w+\(.*\):|class \w.*:|async def \w+\(.*\):)\s*$")
 
 
 PS_HINT = re.compile(r"(?m)^\s*(?:\$\w+\s*=|[A-Z][a-z]+-[A-Z]\w+\b|param\s*\()")
 
 
-FFMPEG_NO_Y = re.compile(r"(?m)(?:^|(?<=[;&|(]))\s*(?:&\s*)?[\"']?(?:[\w:\\/. -]*[\\/])?ffmpeg(?:\.exe)?[\"']?(?=\s)(?![^\n;&|]*\s-[yn]\b)")
+FFMPEG_NO_Y = re.compile(r"(?m)(?:^|(?<=[;&|(]))[^\S\n]*(?:&\s*)?[\"']?(?:(?! )[\w:\\/. -]*[\\/])?ffmpeg(?:\.exe)?[\"']?(?=\s)(?![^\n;&|]*\s-[yn]\b)")
 
 
 def looks_python(command: str) -> bool:
@@ -380,14 +380,14 @@ def looks_python(command: str) -> bool:
 
 
 # pip / pip3 / python -m pip / py -m pip / python3 -m pip at the start of a command or after ; && || | (
-PIP_CALL = re.compile(r"(?P<pre>^|[;&|(]\s*|\n\s*)(?:(?:python3?|py)(?:\.exe)?\s+(?:-\d(?:\.\d+)?\s+)?-m\s+pip3?|pip3?(?:\.exe)?)"
+PIP_CALL = re.compile(r"(?P<pre>^|[;&|(]\s*|\n[^\S\n]*)(?:(?:python3?|py)(?:\.exe)?\s+(?:-\d(?:\.\d+)?\s+)?-m\s+pip3?|pip3?(?:\.exe)?)"
                       r"(?=\s)", re.I)
 
 
 # A command line that starts with a Python call (python -c / -m / x.py): never the first line of Python source
 PY_CMDLINE = re.compile(r"(?:python3?|py)(?:\.exe)?\s+(?:-[a-zA-Z]\b|[\w./\\:-]+\.py\b)", re.I)
 # python / python3 / py as a command at the start of a line or after ; && || | ( - not "-m pip" (venv_pip does that)
-PY_CALL = re.compile(r"(?P<pre>^|[;&|(]\s*|\n\s*)(?:python3?|py)(?:\.exe)?(?=\s+(?!-m\s+pip))", re.I)
+PY_CALL = re.compile(r"(?P<pre>^|[;&|(]\s*|\n[^\S\n]*)(?:python3?|py)(?:\.exe)?(?=\s+(?!-m\s+pip))", re.I)
 
 
 def venv_pip(command: str, shell: str) -> str:

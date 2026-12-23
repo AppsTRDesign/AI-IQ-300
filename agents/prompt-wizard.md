@@ -1,5 +1,6 @@
 ---
 name: prompt-wizard
+kind: writing
 title: Prompt wizard
 title_tr: Prompt sihirbazı
 title_en: Prompt wizard

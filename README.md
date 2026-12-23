@@ -75,6 +75,8 @@ To let your other AI programs use it: **Settings > MCP > Other programs**, switc
 
 On [Glama](https://glama.ai/mcp/servers/AppsTRDesign/AI-IQ-300) you can browse the MCP server's tools and see its quality score before you install anything.
 
+[![AI IQ 300 MCP server: quality and maintenance score on Glama](https://glama.ai/mcp/servers/AppsTRDesign/AI-IQ-300/badges/card.svg)](https://glama.ai/mcp/servers/AppsTRDesign/AI-IQ-300)
+
 > **Windows says "Windows protected your PC"?** The installer is not signed yet. Choose **More info > Run anyway**, or use the zip and `install.bat`.
 >
 > **Hardware:** cloud models need no graphics card. For local models 16 GB of RAM or more is recommended.
@@ -117,16 +119,16 @@ flowchart LR
   S --> M["Your MCP connectors<br/>GitHub · Google · Notion · 70 more"]
 ```
 
-## 🆕 What's new in v1.7.2
+## 🆕 What's new in v1.7.3
 
-**Security fixes: please update.** The first code scan on GitHub and a review of the app found them; we know of no case where they were used.
+**Agent teams that learn and are measured.** Models and coding agents work on one job at the same time, and the app knows who does what well.
 
 | | |
 |---|---|
-| 🛡️ | **Files in a new tab:** an HTML or SVG file from a chat can no longer give the app orders |
-| 🌐 | **Foreign sites:** the app answers only this computer and the addresses you allowed |
-| ⏱️ | **Hostile text:** a crafted README, address or reply can no longer freeze the app |
-| 📦 | **Packages:** six unused ones are gone, two are up to date, and GitHub now scans every change |
+| 📊 | **Grades:** every model gets a grade per kind of work, and each part goes to the best one |
+| 🧠 | **Experience:** agents keep short lessons per project and use them in the next job |
+| ⚡ | **Real parallel work:** a part starts as soon as what it needs is done, and members see each other's files |
+| 🔎 | **`@reviewer`:** a new agent that checks finished work and changes nothing |
 
 Every version: [CHANGELOG.md](CHANGELOG.md)
 

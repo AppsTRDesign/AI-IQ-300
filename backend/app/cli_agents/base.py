@@ -91,6 +91,10 @@ class CliAgent:
         """One main-model turn with the app's MCP bridge; resume = the program's session id (or "")."""
         raise NotImplementedError
 
+    # A write run has a command tool of its own. False: the app lends its run tools instead (each command passes the app's
+    # own rules and approvals); without them a team member wrote 22 tests and could not run one (finding 359).
+    sub_shell = True
+
     def no_shell(self, argv: list[str]) -> list[str]:
         """The same command line without the program's own command tool: the chat's commands run at another place, through
         the app's run tool (places.py). Programs without such a switch are told so in their prompt."""

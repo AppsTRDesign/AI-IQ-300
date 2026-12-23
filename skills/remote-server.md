@@ -24,6 +24,10 @@ Work on the server the user named, with the host, port, user and key or password
 credentials in files of the project: pass them through environment variables of one `run` call
 (`env` field or os.environ in the script) and never print them.
 
+This chat may already work on that server (the place for commands chosen under the message box; the system prompt then says so):
+then `run`, `read_file` and `edit_file` act there and you connect to nothing. If the user will work on it for longer, say
+that they can choose it there (SSH). Otherwise:
+
 ## Connect (Python, paramiko; works on Windows, macOS, Linux)
 ```python
 import os, paramiko

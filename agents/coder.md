@@ -1,5 +1,6 @@
 ---
 name: coder
+kind: code
 title: Coder
 title_tr: Kodlayıcı
 title_en: Coder

@@ -6,7 +6,7 @@ title_en: Code and security review
 description: Reviews a project or its latest changes for bugs, security holes (OWASP), performance and maintainability, runs the tests and linters, and fixes what the user approves.
 description_tr: Bir projeyi veya son değişikliklerini hata, güvenlik açığı (OWASP), performans ve bakım kolaylığı açısından inceler, testleri ve lint araçlarını çalıştırır, kullanıcının onayladıklarını düzeltir.
 description_en: Reviews a project or its latest changes for bugs, security holes (OWASP), performance and maintainability, runs the tests and linters, and fixes what the user approves.
-tools: run, read_file, list_dir, search_code, symbols, impact, edit_file, write_file, todo, make_doc
+tools: run, read_file, list_dir, search_code, symbols, impact, edit_file, write_file, todo, make_doc, team
 title_de: Code- und Sicherheitsprüfung
 description_de: Prüft ein Projekt oder seine letzten Änderungen auf Fehler, Sicherheitslücken (OWASP), Leistung und Wartbarkeit, führt Tests und Linter aus und behebt, was der Nutzer freigibt.
 title_fr: Revue de code et de sécurité
@@ -38,6 +38,9 @@ installed, `composer audit`). Report their real output.
   logs, weak crypto, unsafe deserialization, CORS and cookie settings, file upload validation.
 - Performance: N+1 queries, work in loops, missing indexes, blocking calls in async code, large payloads.
 - Maintainability only when it causes bugs (duplicated logic that diverged, dead code paths).
+Before you call a changed function wrong or right, look at who uses it (`impact`) and what it really is (`symbols`).
+A large change with parts that have nothing to do with each other: when other models are set up, hand each part to a
+`team` member with role=reviewer and check every finding yourself before it goes into the report.
 
 ## 4. Report
 A table sorted by severity (critical, high, medium, low): file:line, problem, concrete failure scenario, fix.
