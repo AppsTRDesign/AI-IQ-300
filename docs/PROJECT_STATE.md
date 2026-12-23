@@ -10,8 +10,9 @@ A full-scale software development and command center: autonomous, multi-agent, w
 - **Current version:** v1.7.3 (2026-12-23, `VERSION` and frontend package files).
 - **`eval/`:** the benchmark and test harness stays on the developer's computer only: it is never committed or shipped (2026-12-16). What it found is summarised in the version sections below.
 - **Active task:** none open. Every run-dependent benchmark finding is closed; F13 (whether two NVIDIA keys share one quota) can only be checked in the account. The 429 wait from the server (N2) is in place but not yet run live.
-- **Last release:** v1.7.3 (2026-12-23): agent teams with grades, experience and a dependency graph (findings 345, 347–363).
+- **Last release:** v1.7.4 (2026-12-23): teams without idle waits, a performance page, pictures for every model (findings 364–377).
 - **Recent releases:**
+  - v1.7.4 (2026-12-23): teams wait less, pictures never stop a task
   - v1.7.3 (2026-12-23): agent teams that learn and are measured
   - v1.7.2 (2026-12-23): security fixes
   - v1.7.1 (2026-12-23): deleted chats go at once, one download name for good
@@ -50,6 +51,17 @@ A full-scale software development and command center: autonomous, multi-agent, w
   - toggle popovers, a drawing pad, folder upload and goal mode
   - document cards and preview (xlsx/docx/pdf/pptx)
   - removal of the unneeded docs/ folder from the project root
+
+## v1.7.4 (2026-12-23): teams wait less, pictures never stop a task
+
+- **Team** (`agents/team.py`): `Shared.sync` keeps the shared tasks at the members' real state (waiting, in_progress, done, failed). `team_tasks` "done" on the own part sets `handed` and calls `release`, so waiting parts start before the report is written. `Shared.finished` posts the result of a member that wrote nothing (`auto`, not repeated in the lead's answer).
+- **Coding agents in the team:** `external_agent(_lend=(schemas, fn))` and `agent_bridge.Bridge(extra=)` lend them `team_message` and `team_tasks`.
+- **Record** (`llm/modelstats.py`): `by` (chat / team / asked) and the last 30 `recent` rows; `brief()` rounds grades to five and keeps them six hours (prompt cache), `performance()` is the text of the MCP tool `model_performance`.
+- **Grades for everyone:** `prompting.roster` and the MCP tool descriptions carry them.
+- **Live card** (`mcp_live._sub`, `_talk`, `_jobs`, `mcp_card.js`): kind, tokens, `after`, reason, messages, shared tasks; `skipped` has its own state. `CLI_TOOLS` maps the coding agents' tool names to the app's.
+- **Helpers** (`llm/router.py`): `vision_helper` / `pool_eyes` (cloud models only; a local model's pictures stay with the chosen vision model), `fallback()`.
+- **Pictures (376, 377):** `orchestrator._see_images` never sends pictures to a model that takes none: helpers one after another, then the app's own reading; `run.blind` remembers a server that refused them. `docread.enlarge` and `_rows` read small screenshots row by row.
+- **Interface:** `settings/PerformancePane.jsx`, one box per provider in `MultiModelPane.jsx`, simpler helper models in `ModelsPane.jsx`.
 
 ## v1.7.3 (2026-12-23): agent teams that learn and are measured
 

@@ -195,9 +195,9 @@ def _vision_candidates(configured: str, exclude: str) -> list[str]:
 async def describe_for(model: str, image: Path, request: str = "", budget: float = 70) -> tuple[str, str] | None:
     """When the model running the task cannot see images, a vision model looks at the screenshot and describes it.
     Settings > Models' vision model is asked first; when it is slow, busy or answers empty, the next vision-capable
-    cloud model takes over (fastest known first), all within `budget` seconds. Returns (model, description), or
-    None when not needed / no vision model is set. Tall pages are cut to their first 2400 px, 1280 px wide."""
-    vision = load_settings().get("vision_model") or ""
+    cloud model takes over (fastest known first), all within `budget` seconds. Without one the pool's models that see are
+    asked. Returns (model, description), or None when not needed / none is there. Tall pages are cut to their first 2400 px, 1280 px wide."""
+    vision = load_settings().get("vision_model") or router.vision_helper(model)
     # (The vision model may be the chat model itself: when that model is not marked as seeing images in the chat, it
     # still gets the picture here, in its own request; before, nothing described the page then.)
     if not vision or (model and router.supports_images(model)) or not image.is_file():  # model "": always describe
@@ -239,7 +239,8 @@ async def describe_for(model: str, image: Path, request: str = "", budget: float
     # starts. No racing requests: a provider queues the requests of one key (a 4 s model waited 55 s behind another).
     sp = _speeds()
     deadline = time.monotonic() + budget
-    for cand in _vision_candidates(router.helper_on(vision), model):  # its provider off: the others are asked
+    chosen = load_settings().get("vision_model")
+    for cand in _vision_candidates(router.helper_on(vision), model) if chosen else router.pool_eyes(model)[:3]:  # its provider off: the others are asked
         left = deadline - time.monotonic()
         if left < 5:
             break

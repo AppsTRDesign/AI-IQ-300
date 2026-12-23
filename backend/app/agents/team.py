@@ -12,6 +12,7 @@ import contextlib
 import functools
 import json
 import re
+import textwrap
 import time
 
 from ..config import redact
@@ -109,10 +110,11 @@ MEMBER_SYSTEM = (
     "Other members handle the other parts at the same time; do ONLY your part and do not touch files outside it.\n"
     "Use the tools to do real work (write/edit files, run commands to check them). Write complete files, never "
     "placeholders. When your part is done, reply with a short report: what you did, which files you changed, "
-    "anything left open. Think, write notes and write the report in {language}.\n"
+    "anything left open. That report ends your part and reaches your teammates and the lead by itself: no message and no "
+    "team_tasks call before it to say that you are finished. Think, write notes and write the report in {language}.\n"
     "The user's whole request (for context; use its exact paths and file names): {goal}\n"
-    "Teamwork: your teammates are {mates}. Use team_message to tell them what they need from you (an API shape, a "
-    "file name, a finished part) and team_tasks for the shared task list (add extra work you find, claim a task "
+    "Teamwork: your teammates are {mates}. Use team_message to tell them what they need from you while you work (an API "
+    "shape, a file name) and team_tasks for the shared task list (add extra work you find, claim a task "
     "before doing it, mark it done). Their messages to you arrive together with your tool results.{rules}"
 )
 
@@ -134,10 +136,11 @@ TEAM_TOOLS = [
      "parameters": {"type": "object", "properties": {
          "to": {"type": "string", "description": "A teammate's title, or 'all'"},
          "text": {"type": "string", "description": "The message"}}, "required": ["text"]}},
-    {"name": "team_tasks", "description": "The team's shared task list: list it, add a task, claim one, or mark one done.",
+    {"name": "team_tasks", "description": "The team's shared task list: list it, add a task, claim one, or mark one done. Your own "
+                                          "part marked done, with your whole report as text, ends it: who waits for it starts at once.",
      "parameters": {"type": "object", "properties": {
          "action": {"type": "string", "enum": ["list", "add", "claim", "done"]},
-         "text": {"type": "string", "description": "Task text (add)"},
+         "text": {"type": "string", "description": "Task text (add); your report (done, for your own part)"},
          "id": {"type": "integer", "description": "Task number (claim / done)"}}, "required": ["action"]}},
 ]
 
@@ -147,7 +150,9 @@ class Shared:
 
     def __init__(self, board: list[dict]):
         self.messages: list[dict] = []
-        self.tasks = [{"id": i + 1, "text": c["title"], "owner": c["title"], "status": "in_progress"} for i, c in enumerate(board)]
+        self.board = board
+        self.tasks = [{"id": i + 1, "text": c["title"], "owner": c["title"], "status": "waiting"} for i, c in enumerate(board)]
+        self.release = lambda title: None  # run_team: the parts that wait for this member may start
         self.read: dict[str, int] = {}
         self.news: list[dict] = []  # every file a member wrote whose definitions changed: {by, path, line}
         self.news_read: dict[str, int] = {}
@@ -186,10 +191,29 @@ class Shared:
             size += len(row)
         return "\n".join(out)
 
+    def sync(self) -> None:
+        """Each part's own task shows what the part is really doing (2026-12-23, finding 366: queued parts showed as at work)."""
+        for t, c in zip(self.tasks, self.board):
+            t["status"] = "done" if c.get("handed") else {"running": "in_progress", "done": "done", "error": "failed",
+                                                           "skipped": "failed"}.get(c["state"], "waiting")
+
+    def finished(self, card: dict) -> None:
+        """A member that told its team nothing: its result in a few words goes to the messages (finding 365)."""
+        # as it reads: without a program's cost line, the addresses of links and Markdown's signs
+        text = re.sub(r"^\[[^\]\n]* · [^\]\n]*\]\s*", "", str(card.get("report") or "").strip())
+        text = re.sub(r"\[([^\]\n]+)\]\([^)\n]*\)", r"\1", text)
+        text = " ".join(re.sub(r"\*\*|`|^#+ |^[-*] ", "", text, flags=re.M).split())
+        if len(self.board) > 1 and card["state"] == "done" and text and not any(m["from"] == card["title"] for m in self.messages):
+            self.messages.append({"from": card["title"], "to": "all", "text": textwrap.shorten(text, 300, placeholder=" …"),
+                                  "ts": time.time(), "auto": True})
+
     def inbox(self, me: str) -> str:
         start = self.read.get(me, 0)
         self.read[me] = len(self.messages)
-        new = [m for m in self.messages[start:] if m["from"] != me and m["to"] in ("all", me)]
+        # the result of a part this one waited for is in its task already, with the files
+        known = set(next((c.get("after") or [] for c in self.board if c["title"] == me), []))
+        new = [m for m in self.messages[start:] if m["from"] != me and m["to"] in ("all", me)
+               and not (m.get("auto") and m["from"] in known)]
         return "\n".join(f"- {m['from']}{'' if m['to'] == 'all' else ' (to you)'}: {m['text']}" for m in new)
 
     def tasks_text(self) -> str:
@@ -209,15 +233,28 @@ class Shared:
             self.messages.append({"from": me, "to": to, "text": text, "ts": time.time()})
             return ToolResult(True, f"Message sent to {to}.")
         action = args.get("action", "list")
+        self.sync()
         if action == "add":
             text = str(args.get("text", "")).strip()[:300]
             if not text:
                 return ToolResult(False, "Give the task text.")
             self.tasks.append({"id": len(self.tasks) + 1, "text": text, "owner": "", "status": "open"})
         elif action in ("claim", "done"):
-            t = next((t for t in self.tasks if t["id"] == int(args.get("id") or 0)), None)
+            mine = next((k for k, c in enumerate(self.board) if c["title"] == me), -1)
+            num = str(args.get("id") or "").lstrip("#")  # no number: its own part
+            t = next((t for t in self.tasks if str(t["id"]) == num), None) if num else self.tasks[mine] if mine >= 0 else None
             if not t:
                 return ToolResult(False, "No such task number.\n" + self.tasks_text())
+            if (k := self.tasks.index(t)) < len(self.board):  # a part's own task: only its member speaks for it
+                if k != mine:
+                    return ToolResult(False, f"Task #{t['id']} belongs to {t['owner']}.")
+                if action == "claim":
+                    return ToolResult(True, "That is your part already. Do it.")
+                self.board[k].setdefault("handed", time.time())
+                self.sync()
+                self.release(me)
+                return ToolResult(True, "Your part is marked done and those who wait for it have started. Only your short report is "
+                                        "missing: write it now as your answer, without more tool calls.", {"handed": True})
             if action == "claim":
                 if t["owner"] and t["owner"] != me and t["status"] != "done":
                     return ToolResult(False, f"Task #{t['id']} belongs to {t['owner']}.")
@@ -298,7 +335,8 @@ def _measure(ctx: ToolContext, m: dict, card: dict, tools: set[str]) -> None:
     key = card.pop("key", "") or card["model"]
     mark = modelstats.record(key, status, meter.get("first_ms"), secs * 1000 / max(1, int(meter.get("turns") or 1)),
                              card["report"][:160] if status == "error" else "", out / wrote if out and wrote > 0.5 else None,
-                             kind or "other", tokens=int(card.get("tokens") or 0), task_ms=secs * 1000)
+                             kind or "other", tokens=int(card.get("tokens") or 0), task_ms=secs * 1000,
+                             source="team", role=card.get("role") or "", what=card["title"])
     if mark:
         card["mark"] = [key, kind or "other", mark]
 
@@ -366,9 +404,22 @@ async def _external_member(ctx: ToolContext, m: dict, card: dict, push, agent: s
         if role and (spec := catalog.agents()[role].get("prompt")):
             task += f"\n\nYou act as the specialist '{role}' (tool names in it are the app's; use your own tools):\n" + spec[:4000]
         task += experience.for_member(ctx, lessons_of, m["task"], card) + "\n\n" + experience.ASK
+        if shared and len(board or []) > 1:
+            if got := shared.inbox(m["title"]):
+                task += "\n\nMessages from your team so far:\n" + got
+            task += ("\n\nThe 'aiiq' MCP server has team_message (tell a teammate or all what they need from you while you work: a "
+                     "name, an API shape, a problem you found in their part) and team_tasks (the shared list). Your final answer "
+                     "reaches the team by itself.")
     task += _user_rules()
     tools: set[str] = set()
     last_push = [0.0]
+
+    async def team_call(name: str, args: dict) -> tuple[bool, str]:
+        got = shared.handle(m["title"], [c["title"] for c in board or []], name, args)
+        note = "\n".join(x for x in (shared.inbox(m["title"]), shared.file_news(m["title"])) if x)
+        push()
+        return got.ok, got.output + (f"\n\n[News from your team]\n{note}" if note else "")
+    lent = {"_lend": (TEAM_TOOLS, team_call)} if shared and not alone and len(board or []) > 1 else {}
     pending: set[str] = set()  # files a started call names; the teammates hear of them once the next call shows it ended
 
     def announce() -> None:
@@ -405,7 +456,7 @@ async def _external_member(ctx: ToolContext, m: dict, card: dict, push, agent: s
                                                      # an MCP connection below full access: its own hands only read, it
                                                      # writes through the app's tools, under that connection's rules
                                                      "mode": "write" if ctx.grant is None or ctx.mode == "full" else "read",
-                                                     "_team": True, "_progress": progress,
+                                                     "_team": True, "_progress": progress, **lent,
                                                      **({"model": model} if model else {})}, "")
     except Exception as e:  # noqa: BLE001 - one member's failure is its report, the team goes on
         card.update(state="error", report=f"{name} failed: {e}"[:1500], finished=time.time())
@@ -427,10 +478,11 @@ async def _external_member(ctx: ToolContext, m: dict, card: dict, push, agent: s
         _measure(ctx, m, card, tools)
     if res.ok:
         _close_tasks(shared, m["title"])
+        shared.finished(card)
     push()
 
 
-_EDIT_CALL = re.compile(r"^(?:~ |tool: (?:Write|Edit|MultiEdit|write_to_file|replace_file_content|multi_replace_file_content)\b)")
+_EDIT_CALL = re.compile(r"^(?:~ |tool: (?:Write|Edit|MultiEdit|write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content)\b)")
 
 
 def _edited(root: Path, line: str, short: str) -> list[str]:
@@ -603,6 +655,20 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
         def doing(kind: str) -> None:  # a long first file looked like a stuck card ("0 steps")
             card["doing"] = kind
             push()
+
+        def end(report: str, **more) -> None:
+            made = ", ".join(card.get("files", []))
+            if not alone:
+                report = experience.take(ctx, kind_of(m, used_tools, card.get("files") or ()) or lessons_of, report, model, card)
+                experience.from_steps(sub, transfer_steps)
+            # No written report (some models just stop): say what the member really produced.
+            card.update(state="done", report=report.strip()[:report_chars(ctx)] or (f"Finished; files: {made}" if made else "(no report)"),
+                        finished=time.time(), **more)
+            if not alone:
+                _measure(ctx, m, card, used_tools)
+            _close_tasks(shared, m["title"])
+            shared.finished(card)
+            push()
         try:
             for _ in range(MAX_TURNS):
                 if ctx.cancel.is_set():
@@ -675,18 +741,7 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                         + "Do not think it through again: make the next tool call now, or write your report if your part is done.")})
                     continue
                 if not calls:
-                    # No written report (some models just stop): say what the member really produced.
-                    made = ", ".join(card.get("files", []))
-                    if not alone:
-                        text = experience.take(ctx, kind_of(m, used_tools, card.get("files") or ()) or lessons_of, text, model, card)
-                        experience.from_steps(sub, transfer_steps)
-                    card.update(state="done", report=text.strip()[:report_chars(ctx)] or (f"Finished; files: {made}" if made else "(no report)"),
-                                finished=time.time())
-                    if not alone:
-                        _measure(ctx, m, card, used_tools)
-                    _close_tasks(shared, m["title"])
-                    push()
-                    return
+                    return end(text)
                 if native and ctx.grant is None and any(c["name"] in shown and c["name"].startswith("browser_") for c in calls):
                     shown = member_tools(ctx)  # it works in a page now: the other browser tools too, from here on
                 if native:
@@ -711,14 +766,25 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                     idx = [k for k, c in enumerate(calls) if c["name"] in PARALLEL_SAFE]
                     got = await asyncio.gather(*(_run_tool(sub, calls[k]["name"], calls[k]["arguments"]) for k in idx))
                     pre = dict(zip(idx, got))
+                failed, said = "", ""  # a change that failed in this turn; the report that came with "my part is done"
                 for k, c in enumerate(calls):
                     if c["name"] in ("team_message", "team_tasks"):
-                        res = shared.handle(m["title"], titles, c["name"], c["arguments"])
+                        mine = c["arguments"] if isinstance(c.get("arguments"), dict) else {}
+                        if failed and mine.get("action") == "done":
+                            res = ToolResult(False, f"Not marked done: {failed} failed just before. Put that right first.")
+                        else:
+                            res = shared.handle(m["title"], titles, c["name"], mine)
+                        if res.data.get("handed"):
+                            # 2026-12-23 (finding 364): the message, the mark and the report were a turn of 60-80 s each on a
+                            # slow model, while two parts waited for it
+                            said = max(str(mine.get("text") or "").strip(), text.strip(), key=len)
                     else:
                         res = pre.get(k) or await _run_tool(sub, c["name"], c["arguments"])
                     card["steps"] += 1
                     used_tools.add(c["name"])
                     card["last"] = f"{c['name']} {c['arguments'].get('path') or ''}".strip()
+                    if not res.ok and c["name"] not in PARALLEL_SAFE:
+                        failed = c["name"]
                     a = c["arguments"] if isinstance(c.get("arguments"), dict) else {}
                     what = a.get("path") or a.get("url") or a.get("query") or a.get("command") or ""
                     transfer_steps.append({"status": "done" if res.ok else "error", "title": what,
@@ -735,6 +801,8 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                                          "content": clip(res.output, keep)})
                     else:
                         tag_results.append(f'<result tool="{c["name"]}" ok="{str(res.ok).lower()}">\n{clip(res.output, keep)}\n</result>')
+                if len(said) >= 60 and said != m["title"]:
+                    return end(said)
                 if tag_results:
                     messages.append({"role": "user", "content": "Tool results:\n" + "\n".join(tag_results)})
             # Step limit (2026-12-17, user: "Stopped after the step limit - what is this?"): the member's work so
@@ -754,19 +822,12 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
             except Exception:  # noqa: BLE001 - the record below is the report then
                 report = ""
             made = ", ".join(card.get("files", []))
-            report = report.strip() or text.strip() or (
+            return end(report.strip() or text.strip() or (
                 "Step limit reached before a written report. Steps made:\n" + "\n".join(f"- {x}" for x in log[-15:])
-                + (f"\nFiles: {made}" if made else ""))
-            if not alone:
-                report = experience.take(ctx, kind_of(m, used_tools, card.get("files") or ()) or lessons_of, report, model, card)
-                experience.from_steps(sub, transfer_steps)
-            card.update(state="done", limit=True, report=report[:report_chars(ctx)], finished=time.time())
-            if not alone:
-                _measure(ctx, m, card, used_tools)
-            _close_tasks(shared, m["title"])
-            push()
-            return
+                + (f"\nFiles: {made}" if made else "")), limit=True)
         except ProviderError as e:
+            if card.get("handed"):  # its work was finished; only the report was lost with the provider
+                return end(" ".join(x["text"] for x in shared.messages if x["from"] == m["title"]))
             if len(tried) >= 3 or m.get("_only"):  # _only: the model the user named, or none
                 card.update(state="error", report=f"{model}: {str(e)[:300]}", finished=time.time())
                 if not alone:
@@ -774,7 +835,8 @@ async def _member(ctx: ToolContext, m: dict, board: list[dict], i: int, push, sh
                 push()
                 return
             if not alone:  # the model that left the part half done: its record says so, the part goes on elsewhere
-                modelstats.record(model, "switched", error=str(e), kind=kind_of(m, used_tools, card.get("files") or ()) or "other")
+                modelstats.record(model, "switched", error=str(e), kind=kind_of(m, used_tools, card.get("files") or ()) or "other",
+                                  source="team", role=card.get("role") or "", what=m["title"])
                 card["meter"] = {}
             card.update(note=f"{model} failed ({e.code}); switching")
             push()
@@ -849,7 +911,8 @@ async def run_alone(ctx: ToolContext, jobs: list[dict]) -> list[ToolResult]:
             return ToolResult(ok, card["report"], {"model": used, "input": card.get("tokens", 0), "output": 0, "secs": secs})
         out, wrote = int(meter.get("output") or 0), meter.get("write_s") or 0
         modelstats.record(used, "ok" if ok else "error", meter.get("first_ms"), secs * 1000, "" if ok else card["report"][:200],
-                          out / wrote if out and wrote > 0.5 else None, str(j.get("kind") or "other"))
+                          out / wrote if out and wrote > 0.5 else None, str(j.get("kind") or "other"),
+                          tokens=int(meter.get("input") or 0) + out, task_ms=secs * 1000, source="asked", what=card["title"])
         head = " · ".join([used, f"{int(meter.get('input') or 0):,} in / {out:,} out tokens", f"{secs} s"]
                           + ([f"{card['steps']} tool calls"] if card["steps"] else []))
         files = f"\nFiles it made: {', '.join(card['files'])}" if card.get("files") else ""
@@ -952,8 +1015,9 @@ def _handover(done: list[dict], chars: int = 1500) -> str:
     if not done:
         return ""
     return "\n\nResults of the parts before yours (build on them; read their files when you need the details):\n" + "\n".join(
-        f"- {c['title']} ({c['model'] or 'no model'}, {c['state']})"
-        + (f", files: {', '.join(c.get('files', []))}" if c.get("files") else "") + f": {c['report'][:chars]}" for c in done)
+        f"- {c['title']} ({c['model'] or 'no model'}, {'done' if c.get('handed') else c['state']})"
+        + (f", files: {', '.join(c.get('files', []))}" if c.get("files") else "")
+        + f": {c['report'][:chars] or 'its work is finished, only its report is still being written: read its files'}" for c in done)
 
 
 def _once(members: list[dict]) -> list[dict]:
@@ -1023,6 +1087,7 @@ async def run_team(ctx: ToolContext, members: list[dict]) -> ToolResult:
     shared = Shared(board)
 
     def push():  # updates the team tool's own trace step (one row, titled with the members)
+        shared.sync()
         if ctx.live and ctx.step_id:
             ctx.live("team", title, "running", {"tool": "team", "members": board, "messages": shared.messages[-40:],
                                                  "tasks": shared.tasks}, ctx.step_id)
@@ -1059,6 +1124,7 @@ async def run_team(ctx: ToolContext, members: list[dict]) -> ToolResult:
     push()
     t0 = time.time()
     ended = [asyncio.Event() for _ in board]
+    shared.release = lambda title: next(e for e, c in zip(ended, board) if c["title"] == title).set()
     turn = asyncio.Lock() if one_by_one else contextlib.nullcontext()
 
     async def part(i: int, m: dict) -> None:
@@ -1072,7 +1138,7 @@ async def run_team(ctx: ToolContext, members: list[dict]) -> ToolResult:
             if ctx.cancel.is_set():
                 return
             before = [board[d] for d in sorted(deps[i])]
-            if card["named"] and (lost := [c["title"] for c in before if c["state"] != "done"]):
+            if card["named"] and (lost := [c["title"] for c in before if c["state"] != "done" and not c.get("handed")]):
                 card.update(state="skipped", report=f"Not started: it needs the result of {', '.join(lost)}, which did not finish.")
                 push()
                 return
@@ -1083,7 +1149,7 @@ async def run_team(ctx: ToolContext, members: list[dict]) -> ToolResult:
             ended[i].set()
     await asyncio.gather(*(part(i, m) for i, m in enumerate(members)))
     done_members = {c["title"] for c in board if c["state"] == "done"}
-    for t in shared.tasks:  # a task whose owner finished (or that nobody took, with the whole team done) is closed
+    for t in shared.tasks[len(board):]:  # an added task whose owner finished (or that nobody took, with the whole team done) is closed
         if t["status"] != "done" and (t["owner"] in done_members or (not t["owner"] and len(done_members) == len(board))):
             t["status"] = "done"
     push()
@@ -1095,9 +1161,9 @@ async def run_team(ctx: ToolContext, members: list[dict]) -> ToolResult:
         lines.append(f"\n## {c['title']} [{c['state']}] (stage {c['stage']}, model {c['model'] or 'none'}, {c['steps']} steps{cost})"
                      + (f"\n{ui_text(lang, 'ai_team_files', 'Files')}: {', '.join(c.get('files', []))}" if c.get("files") else "")
                      + f"\n{c['report']}")
-    if shared.messages:
-        lines.append(f"\n## {ui_text(lang, 'ai_team_messages', 'Team messages')} ({len(shared.messages)})\n" + "\n".join(
-            f"- {x['from']} -> {x['to']}: {x['text'][:200]}" for x in shared.messages[-12:]))
+    if told := [x for x in shared.messages if not x.get("auto")]:  # an automatic one repeats the report above
+        lines.append(f"\n## {ui_text(lang, 'ai_team_messages', 'Team messages')} ({len(told)})\n" + "\n".join(
+            f"- {x['from']} -> {x['to']}: {x['text'][:200]}" for x in told[-12:]))
     if len(shared.tasks) > len(board):
         lines.append(f"\n## {ui_text(lang, 'ai_team_tasks', 'Shared tasks')}\n" + shared.tasks_text())
     lines.append("\nA report is what a member says it did: read its files and run the check yourself before you call the "

@@ -192,7 +192,8 @@ let live=null,timer=0,open_steps=false,open_files=false,miss=0;
 // how much it shows where the program limits the height: [steps, files, steps of a working model]
 const LEVELS=[[6,4,3],[5,3,3],[4,3,2],[3,2,2],[2,2,1],[2,1,1],[1,1,1],[1,1,1,1],[1,1,0,1]];let level=0; // the last ones: models on one line, one button
 const span=s=>s<60?Math.floor(s)+' '+W.sec:Math.floor(s/60)+' '+W.min+(s%60>=1?' '+Math.floor(s%60)+' '+W.sec:'');
-const mark=s=>{const m=el('span','mk '+s);m.append(svg(s==='ok'?OK:s==='bad'?X:SPIN));return m};
+const mark=s=>{const m=el('span','mk '+s);m.append(svg({ok:OK,bad:X,wait:LIVE,skip:'M6 12h12'}[s]||SPIN));return m};
+const big=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1000?Math.round(n/1000)+'K':String(n);
 // the new look is laid over the old one: what did not change stays as it is (2026-12-20: the whole card was drawn again every
 // two seconds, so it flickered and its spinners jumped)
 function lay(o,n){if(o.nodeType!==n.nodeType||o.nodeName!==n.nodeName||(o.dataset&&o.dataset.k)!==(n.dataset&&n.dataset.k)){o.replaceWith(n);return}
@@ -237,15 +238,21 @@ function pagesOf(x,inner){x={...x,web:x.web.slice().reverse()};const w=el(inner?
  if(on){const g=el('div','found');for(const p of x.web){const c=el('button','src'),h=el('span','sh');h.append(site(hostOf(p.url)),el('span','mut',hostOf(p.url)));if(p.read)h.append(el('span','read',W.read));
   c.append(h,el('b','',p.title||p.url));if(p.text)c.append(el('span','mut two',p.text));c.onclick=()=>go(p.url);g.append(c)}if(inner)w.grid=g;else w.append(g)}return w}
 // one model at work: what it does now, its last steps (all of them when opened), the pages it found and the files it wrote
-function modelOf(m,id,s){const r=el('div','sub'),st=m.state==='wait'?'busy':m.state,busy=st==='busy',all=shown.has(id+'t'),tr=m.trail||[],w=el('div','txt'),h=el('div','sh2'),tm=el('span','mut t',m.secs?span(m.secs+(busy?since():0)):'');r.dataset.k=id;
+function modelOf(m,id,s){const r=el('div','sub '+m.state),st=m.state,busy=st==='busy',all=shown.has(id+'t'),tr=m.trail||[],w=el('div','txt'),h=el('div','sh2'),tm=el('span','mut t',m.secs?span(m.secs+(busy?since():0)):'');r.dataset.k=id;
  if(busy&&m.secs)tm.dataset.s=m.secs;h.append(el('b','',m.model||m.name));if(m.name&&m.model&&m.name!==m.model)h.append(el('span','mut one',m.name));h.append(tm);w.append(h);
- if(!tr.length)w.append(el('span','mut one',dots([m.now,m.steps?W.steps.replace('{n}',m.steps):''])));
+ const tg=el('div','tags');if(m.kind)tg.append(el('span','tag',m.kind));if(m.reporting)tg.append(el('span','tag hot',W.reporting));if(m.tokens)tg.append(el('span','mut',W.tokens.replace('{n}',big(m.tokens))));if(tg.children.length&&!LEVELS[level][3])w.append(tg);
+ if(st==='wait'&&m.after&&m.after.length)w.append(el('span','mut one',W.waits.replace('{list}',m.after.join(', '))));if(m.why){const y=el('span','mut two',m.why);y.title=m.why;w.append(y)}
+ if(!tr.length&&(m.now||m.steps))w.append(el('span','mut one',dots([m.now,m.steps?W.steps.replace('{n}',m.steps):''])));
  const rows=(all?tr:busy&&LEVELS[level][2]?tr.slice(-LEVELS[level][2]):[]).slice().reverse();if(rows.length){const o=el('ul','trail');o.dataset.k='trail';rows.forEach((t,i)=>{const l=el('li');const q=el('span','mut one',short(t.what));q.title=t.what;l.append(mark(t.state),el('b','',t.label),q);o.append(l)});w.append(o)}
  const bar=el('div','chips');bar.dataset.k='chips';let grid=null;
  if(tr.length){const b=el('button','chip');b.dataset.k='st';b.setAttribute('aria-expanded',all);b.append(el('span','',W.steps.replace('{n}',Math.max(m.steps||0,tr.length))),svg(all?UP:DN));b.onclick=()=>more_(()=>all?shown.delete(id+'t'):shown.add(id+'t'));bar.append(b)}
  if(m.web&&m.web.length){const p=pagesOf({id:id+'w',web:m.web},true);grid=p.grid;bar.append(p)}
  for(const f of(m.files||[]).slice().reverse()){const c=s.files.find(y=>y.path===f);if(!c)continue;const b=el('button','chip file');b.dataset.k=f;b.title=c.name;b.append(badge(extOf(c)),el('span','one',c.name));b.onclick=()=>look(c,newest(s));bar.append(b)}
  if(bar.children.length&&(!LEVELS[level][3]||all||grid))w.append(bar);if(grid){grid.dataset.k='grid';w.append(grid)}r.append(mark(st),w);return r}
+// what the members told each other and the extra tasks they found: one line, opened it shows all of it
+function talkOf(x){const id=x.id+'talk',on=shown.has(id),w=el('div','talk');w.dataset.k='talk';const b=el('button','chip');b.setAttribute('aria-expanded',on);b.append(svg(TALK),el('span','',dots([x.talk.length?W.messages.replace('{n}',x.talk.length):'',x.jobs.length?W.tasks.replace('{n}',x.jobs.length):''])),svg(on?UP:DN));b.onclick=()=>more_(()=>on?shown.delete(id):shown.add(id));w.append(b);
+ if(on){for(const m of x.talk.slice().reverse()){const d=el('div','msg');d.append(el('b','',m.from+' → '+(m.to||W.all)),el('span','mut',m.text));w.append(d)}for(const j of x.jobs){const d=el('div','job');d.append(mark(j.state),el('span','',j.text),el('span','mut',j.who));w.append(d)}}return w}
+const TALK='M4 5h16v11H9l-5 4zM8 9h8M8 12h5';
 const newest=s=>s.files.slice().reverse();
 // what a step works on, short: an address without its tail, a model without its maker, a path's last part (all of it on hover)
 const short=w=>{if(/^https?:/.test(w)){try{const u=new URL(w),p=decodeURI(u.pathname).replace(/\/$/,'');return u.hostname.replace(/^www\./,'')+p}catch(e){return w}}
@@ -263,10 +270,10 @@ function paint(s){const c=el('div','card live '+s.state),h=el('div','lhead'),t=e
  const steps=s.steps,groups=[];for(const x of steps){const g=groups[groups.length-1],alone=(x.sub||[]).length||(x.web||[]).length;
   if(g&&!alone&&!g.alone&&g.kind===x.kind)g.m.push(x);else groups.push({kind:x.kind,alone,m:[x]})}
  const list=el('ol','steps'),n=open_steps?groups.length:lim[0],gs=groups.slice(-n),rest=s.count-gs.reduce((a,g)=>a+g.m.reduce((c,x)=>c+x.n,0),0);list.dataset.k='steps';
- const row=(x,li)=>{const b=el('div','txt'),l=el('div','st'),name=el('b','');name.append(svg(KINDS[x.kind]||KINDS.tool,'kd'));name.append(el('span','',x.label));if(x.n>1)name.append(el('span','mut x','×'+x.n));l.append(name);
+ const row=(x,li)=>{const b=el('div','txt'),l=el('div','st'),name=el('b','');name.append(svg(KINDS[x.kind]||KINDS.tool,'kd'));name.append(el('span','',x.label));if(x.n>1)name.append(el('span','mut x','×'+x.n));const sb=x.sub||[];if(sb.length>1)name.append(el('span','mut x',sb.filter(m=>m.state==='ok').length+'/'+sb.length));l.append(name);
   const w=short(x.what||'');if(w&&!((x.sub||[]).length&&x.sub.every(m=>w.includes(m.model)||m.name&&w.includes(m.name)))){const q=el('span','mut what',w);q.title=x.what;l.append(q)}
   const secs=el('span','mut t',x.secs>=1?span(x.secs+(x.state==='busy'?since():0)):'');if(x.state==='busy')secs.dataset.s=x.secs;l.append(secs);b.append(l);
-  (x.sub||[]).forEach((m,i)=>b.append(modelOf(m,x.id+'m'+i,s)));
+  (x.sub||[]).forEach((m,i)=>b.append(modelOf(m,x.id+'m'+i,s)));if(((x.talk||[]).length||(x.jobs||[]).length)&&!lim[3])b.append(talkOf(x));
   if(x.web&&x.web.length)b.append(pagesOf(x));
   li.append(mark(x.state),b);return li};
  // the newest work on top, the first step at the bottom (the user's choice)

@@ -113,18 +113,20 @@ Gösterge simgeli **Çaba** menüsü modelin desteklediği düşünme seviyeleri
 ## Model profilleri
 **Ayarlar > Modeller > Model profilleri**: model başına düşünme, görsel girdi, akış, araç çağrı biçimi, sıcaklık ve en fazla çıktı uzunluğu. **Otomatik** sağlayıcının bildirdiğini kullanır.
 
+## Yardımcı modeller
+**Ayarlar > Modeller > Yardımcı modeller** etkin modelin yapamadığını tamamlar. Model havuzu açıksa ikisi de **Otomatik** çalışır:
+
+- **Görsel model:** etkin model resim göremiyorsa resimleri ona anlatır. Yerel modelde resimler yalnız burada sizin seçtiğiniz modele gider.
+- **Yedek model:** etkin model yanıt vermezse, meşgulse ya da kotası dolarsa işi sürdürür. Seçtiğiniz yedek önce, havuz sonra denenir.
+
 ## Model performansı
-**Ayarlar > Modeller > Model performansı** her modelin bu bilgisayardaki kaydını gösterir:
+**Ayarlar > Model performansı** her modelin bu bilgisayardaki işlerinden ölçülür:
 
-| Sütun | Anlamı |
-|---|---|
-| Görev / Hata | Görev sayısı; hata oranına başka modele geçmek zorunda kalınan görevler de girer |
-| Yarım | Adım sınırında duran ya da "bitmedi" uyarısıyla biten görevler (hata sayılmaz) |
-| İlk token / Tur | Cevap başlayana kadar bekleme ve bir model turunun ortalama süresi |
-| Okuma / 1K | 1.000 istem tokenini okuma süresi; önbellekten gelen tokenlar sayılmaz |
-| Hız | Model cevap yazarken saniyede ürettiği token (tk/sn) |
+- **Hangi işte kim iyi:** her iş türünde en yüksek notlu üç model (0–100). Takım üyelerini buna göre seçer.
+- **Modeller:** her satırda not, iş sayısı, başarı ve hız. **Sohbet**, **Takım** ve **Danışma** ile ayırabilirsiniz.
+- **Ayrıntı:** satıra dokununca iş türüne göre notlar, sonuçlar, ilk token, okuma ve yazma hızı, token ve son işler açılır.
 
-Telefonda tablo, her model için bir kart olarak görünür.
+Bütün modeller bu notları bilir. MCP ile bağlanan programlar \`model_performance\` aracıyla sorabilir.
 ` },
       { id: "tour", title: "Arayüz turu", summary: "Kenar çubuğu, sohbet, adım listesi, paneller.", md: `
 - **Sol menü:** projeler, sohbetler, Dosyalar, Yetenekler, Ajanlar, Ayarlar, Rehber, Hakkımızda.
@@ -411,7 +413,7 @@ Uygulama her modelin ve kodlama ajanının işini **türüne göre** ölçer: ko
 - Not **0–100** arasıdır ve son 30 işten çıkar. Az denenmiş model 75'e yakın başlar.
 - Parça, o işte **en iyi notu alan** modele gider. Az denenmiş modellere ara sıra iş verilir, böylece yeni bir model de kendini gösterir.
 - **(+) > Çoklu ajan** penceresinde notları görürsünüz. **Önerilen ekip** her iş türünün en iyisini seçer.
-- Ayrıntı: **Ayarlar > Modeller > Model performansı**.
+- Ayrıntı: **Ayarlar > Model performansı**.
 ` },
       { id: "team-experience", title: "Ajan deneyimi", summary: "Ajanların projede öğrendikleri ve yeniden kullanılması.", md: `
 Ekipteki ajanlar çalışırken öğrendiklerini kısa derslere çevirir ve **projede** saklar (projesiz sohbette o sohbette).
@@ -1035,18 +1037,20 @@ The **Effort** menu (gauge icon) shows the thinking levels the model supports. O
 ## Model profiles
 **Settings > Models > Model profiles**: per-model thinking, image input, streaming, tool-call format, temperature and maximum output length. **Auto** uses what the provider reports.
 
+## Helper models
+**Settings > Models > Helper models** fill in where the active model cannot. With the model pool on, both work on **Automatic**:
+
+- **Vision model:** describes pictures to an active model that cannot see them. With a local model, pictures go only to the model you choose here.
+- **Fallback model:** carries on when the active model does not answer, is busy or out of quota. Your own choice comes first, then the pool.
+
 ## Model performance
-**Settings > Models > Model performance** shows each model's record on this computer:
+**Settings > Model performance** is measured from each model's work on this computer:
 
-| Column | Meaning |
-|---|---|
-| Tasks / Failures | Number of tasks; the failure rate includes tasks that had to move to another model |
-| Partial | Tasks that stopped at the step limit or ended under a "not finished" warning (not counted as failures) |
-| First token / Turn | Wait until the answer starts, and the average length of one model turn |
-| Read / 1K | Time to read 1,000 prompt tokens; tokens served from the cache are not counted |
-| Speed | Tokens the model writes per second while it answers (tk/s) |
+- **Who is good at what:** the three models with the best grade (0–100) for each kind of work. Teams choose their members by it.
+- **Models:** each row has the grade, number of jobs, success and speed. **Chat**, **Team** and **Consulted** show them apart.
+- **Details:** select a row for grades per kind of work, results, first token, reading and writing speed, tokens and recent work.
 
-On a phone the table shows as one card per model.
+Every model knows these grades. Programs connected over MCP can ask with the \`model_performance\` tool.
 ` },
       { id: "tour", title: "A tour of the UI", summary: "Sidebar, chat, step list, panels.", md: `
 - **Sidebar:** projects, chats, Files, Skills, Agents, Settings, Guide, About.
@@ -1333,7 +1337,7 @@ The app measures every model and coding agent **per kind of work**: code, tests,
 - The grade goes from **0 to 100** and comes from the last 30 pieces of work. A model with little work starts near 75.
 - A part goes to the model with the **best grade** in that work. Models with little work get a part now and then, so a new model can show what it does.
 - **(+) > Multi-agent** shows the grades. **Suggested team** picks the best member for each kind of work.
-- Details: **Settings > Models > Model performance**.
+- Details: **Settings > Model performance**.
 ` },
       { id: "team-experience", title: "Agent experience", summary: "What agents learned in a project, used again.", md: `
 Agents of a team turn what they learn into short lessons and keep them **in the project** (in the chat when there is no project).

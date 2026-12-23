@@ -58,7 +58,7 @@ It is also an MCP server. Codex, Claude Desktop, Cursor and your other AI progra
 | 🏠 **Local first** | Ollama, LM Studio, llama.cpp and Colibri on your own hardware, no telemetry, keys encrypted on disk; 29 cloud providers when you want them |
 | 🤝 **A team, not a chatbot** | Parts of a job run in parallel on different models, an independent model reviews them when one is free, staged teams pass results on, and Multi-agent mode mixes cloud models with your coding agents |
 | 📡 **You see the work** | A live card in the chat shows each step, model, page and file while it happens, and finished files open right there |
-| 🔌 **One MCP server for every AI program** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI and Antigravity get 65 tools, the model pool and the coding agents with one click |
+| 🔌 **One MCP server for every AI program** | Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI and Antigravity get 66 tools, the model pool and the coding agents with one click |
 | 🧠 **Remembers why** | Each chat and project has its own memory of decisions, reasons and your corrections, shared by every model, team member and coding agent |
 | 🖥️ **Works where your code is** | Commands, files and servers on this computer, in WSL, over SSH, in a Codespace or on a remote Windows machine |
 | 🌐 **Your computer from anywhere** | Claude, Claude Duet, Codex or Cursor on another computer reach the same tools through one secret https address, at the access level you choose |
@@ -111,7 +111,7 @@ flowchart LR
   You -- "MCP · one address · one token" --> S["AI IQ 300"]
   U --> S
   D["Claude · Claude Duet<br/>programs on other computers"] -- "secret https address" --> S
-  S --> T["65 tools<br/>files · commands · web · browser<br/>documents · media · memory"]
+  S --> T["66 tools<br/>files · commands · web · browser<br/>documents · media · memory"]
   S --> P["Cloud model pool<br/>parallel parts · review · quota"]
   S --> L["Local models<br/>Ollama · LM Studio · llama.cpp · Colibri"]
   S --> A["Coding agents<br/>Codex · Claude Code · Antigravity"]
@@ -119,16 +119,16 @@ flowchart LR
   S --> M["Your MCP connectors<br/>GitHub · Google · Notion · 70 more"]
 ```
 
-## 🆕 What's new in v1.7.3
+## 🆕 What's new in v1.7.4
 
-**Agent teams that learn and are measured.** Models and coding agents work on one job at the same time, and the app knows who does what well.
+**Teams wait less, and pictures never stop a task.** Every model now knows who is good at what, and the numbers have their own page.
 
 | | |
 |---|---|
-| 📊 | **Grades:** every model gets a grade per kind of work, and each part goes to the best one |
-| 🧠 | **Experience:** agents keep short lessons per project and use them in the next job |
-| ⚡ | **Real parallel work:** a part starts as soon as what it needs is done, and members see each other's files |
-| 🔎 | **`@reviewer`:** a new agent that checks finished work and changes nothing |
+| ⚡ | **Less waiting:** the next part starts the moment a member marks its part done |
+| 📊 | **Model performance page:** grades, speed, reliability and tokens of every model |
+| 🖼️ | **Pictures:** a model that cannot see gets a description, or the text the app reads itself |
+| 🔌 | **Over MCP:** a fuller live card and the new `model_performance` tool |
 
 Every version: [CHANGELOG.md](CHANGELOG.md)
 

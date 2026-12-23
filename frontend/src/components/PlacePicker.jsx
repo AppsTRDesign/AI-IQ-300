@@ -113,7 +113,7 @@ export const PlaceButton = memo(function PlaceButton({ look = "bar", mcp = false
           : `flex h-8 max-w-[190px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[13px] hover:bg-hover @xl:px-2.5 ${cur.id === "local" ? "text-muted" : "text-accent"}`}>
         <Icon size={hero ? 14 : 15} className="shrink-0" />
         <span className={hero || look === "card" ? "truncate" : `truncate ${cur.id === "local" ? "hidden @3xl:inline" : "hidden max-w-[130px] @md:inline"}`}>{label}</span>
-        <ChevronDown size={13} className="shrink-0 text-subtle" />
+        <ChevronDown size={13} className={`shrink-0 text-subtle ${look === "bar" ? "hidden @min-[430px]:block" : ""}`} />
       </button>
       {open && (
         <Popover onClose={() => !dialog && setOpen(false)} style={at}

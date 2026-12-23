@@ -44,7 +44,7 @@ const PermissionMenu = memo(function PermissionMenu() {
     <div className="relative">
       <button onClick={() => setOpen(!open)}
         title={t(cur.key)} className={`flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[13px] hover:bg-hover @xl:px-2.5 ${mode === "full" ? "text-warn" : "text-muted"}`}>
-        <cur.icon size={15} className="shrink-0" /><span className="hidden whitespace-nowrap @xl:inline">{t(cur.key)}</span><ChevronDown size={13} className="shrink-0" />
+        <cur.icon size={15} className="shrink-0" /><span className="hidden whitespace-nowrap @xl:inline">{t(cur.key)}</span><ChevronDown size={13} className="hidden shrink-0 @min-[430px]:block" />
       </button>
       {open && (
         <Popover onClose={() => setOpen(false)} className="bottom-full start-0 mb-2 w-[300px]">
@@ -191,7 +191,7 @@ const ModelPicker = memo(function ModelPicker() {
     || (local ? Math.min(m.default_ctx || 32768, m.context || Infinity) : m.context);
 
   return (
-    <div className="relative min-w-[92px] max-w-[150px] shrink @lg:max-w-[240px]">
+    <div className="relative min-w-[52px] max-w-[150px] shrink @min-[430px]:min-w-[92px] @lg:max-w-[240px]">
       {/* the model's own name first: in a narrow bar "nvidia:nvi..." did not say which model runs */}
       <button onClick={() => setOpen(!open)} title={model || ""} className={`flex h-8 max-w-full items-center gap-1 rounded-full px-2 text-[13px] hover:bg-hover @lg:px-2.5 ${open ? "bg-hover text-fg" : "text-muted"}`}>
         {switching ? <Loader2 size={13} className="shrink-0 animate-spin text-accent" /> : null}

@@ -1,13 +1,12 @@
-import { useEffect, useState } from "react";
-import { AlertTriangle, Cloud, Cpu, Loader2, RefreshCw, RotateCcw, Server, Trash2 } from "lucide-react";
-import { useStore, useT, useListTick } from "../../lib/store";
+import { useState } from "react";
+import { AlertTriangle, Cloud, Cpu, Loader2, RefreshCw, RotateCcw, Server } from "lucide-react";
+import { useStore, useT } from "../../lib/store";
 import { api } from "../../lib/api";
 import { formatTokens } from "../../lib/fileTypes";
 import { errorText } from "../../lib/errors";
-import { Button, Toggle } from "../ui";
+import { Button } from "../ui";
 import { CapBadges } from "../Caps";
 import RangeField from "../RangeField";
-import { KindGrades, gradeCls } from "../KindGrades";
 import { Advanced, Card, Row, Segmented, ModelSelect } from "./parts";
 
 // Settings page: Models.
@@ -44,6 +43,8 @@ export function useModelTrouble() {
   };
 }
 
+const name = (id) => id.slice(id.indexOf(":") + 1).split("/").pop();
+const Hint = ({ children }) => <div className="mt-2 text-xs leading-snug text-muted">{children}</div>;
 const Warn = ({ children }) => <div className="mt-2 flex items-start gap-1.5 text-xs text-warn"><AlertTriangle size={13} className="mt-px shrink-0" /><span className="min-w-0">{children}</span></div>;
 
 // One line under the active model: how many models there are to choose from, and which provider does not answer
@@ -72,7 +73,12 @@ export default function Models() {
   const active = useStore((x) => x.prefs.model || x.settings?.active_model || "");
   const trouble = useModelTrouble();
   const st = useStore.getState();
-  const visionBad = trouble(s.vision_model), backupBad = trouble(s.fallback_model);
+  // Both helpers work by themselves through the pool; a model chosen here comes first (2026-12-23, finding 372)
+  const mm = s.multi_model || {}, local = !!useStore((x) => x.models[active.split(":")[0]]?.local);
+  const pool = mm.enabled ? (mm.pool || []).map((e) => e.model || e).filter((m) => m && m !== active) : [];
+  const eyes = local ? [] : pool.filter((m) => st.modelCaps(m)?.vision), next = local || mm.auto_switch === false ? [] : pool;
+  const backup = s.cloud_fallback ? s.fallback_model : "";
+  const visionBad = trouble(s.vision_model), backupBad = trouble(backup);
   const blind = !visionBad && s.vision_model && st.modelCaps(s.vision_model)?.vision === false;
   return (
     <div className="space-y-4">
@@ -83,24 +89,20 @@ export default function Models() {
         </div>
         <ProvidersLine />
       </Card>
-      <Card title={t("helper_models")}>
+      <Card title={t("helper_models")} desc={t("helper_models_desc")}>
         <Row stack label={t("vision_model")} desc={t("vision_model_desc")}>
-          <ModelSelect value={s.vision_model} allowEmpty vision noAgents onChange={(v) => st.updateSettings({ vision_model: v })} />
-          {visionBad ? <Warn>{t(visionBad)}</Warn> : blind ? <Warn>{t("vision_model_no_vision")}</Warn> : null}
+          <ModelSelect value={s.vision_model} allowEmpty emptyLabel={t(eyes.length ? "helper_auto" : "helper_none")} vision noAgents onChange={(v) => st.updateSettings({ vision_model: v })} />
+          {visionBad ? <Warn>{t(visionBad)}</Warn> : blind ? <Warn>{t("vision_model_no_vision")}</Warn>
+            : !s.vision_model && <Hint>{eyes.length ? t("helper_auto_vision", { model: name(eyes[0]) }) : t("helper_none_vision")}</Hint>}
         </Row>
-        <Row tight label={t("fallback_model")} desc={t("fallback_model_desc")}>
-          <Toggle checked={!!s.cloud_fallback} label={t("fallback_model")} onChange={(v) => st.updateSettings({ cloud_fallback: v })} />
+        <Row stack label={t("fallback_model")} desc={t("fallback_model_desc")}>
+          <ModelSelect value={backup} allowEmpty emptyLabel={t(next.length ? "helper_auto" : "helper_none")} noAgents without={[active]}
+            onChange={(v) => st.updateSettings({ fallback_model: v, cloud_fallback: !!v })} />
+          {backupBad ? <Warn>{t(backupBad)}</Warn> : backup && backup === active ? <Warn>{t("fallback_same")}</Warn>
+            : !backup && <Hint>{next.length ? t("helper_auto_backup", { n: next.length }) : t("helper_none_backup")}</Hint>}
         </Row>
-        {s.cloud_fallback && (
-          <div className="px-4 py-3.5 @md:px-5">
-            <ModelSelect value={s.fallback_model} allowEmpty noAgents without={[active]} onChange={(v) => st.updateSettings({ fallback_model: v })} />
-            {!s.fallback_model ? <Warn>{t("fallback_pick")}</Warn> : backupBad ? <Warn>{t(backupBad)}</Warn>
-              : s.fallback_model === active ? <Warn>{t("fallback_same")}</Warn> : null}
-          </div>
-        )}
       </Card>
       <ModelProfiles active={active} />
-      <Card><Advanced title={t("ms_title")} desc={t("ms_desc")}><ModelStats /></Advanced></Card>
     </div>
   );
 }
@@ -176,83 +178,5 @@ function ModelProfiles({ active }) {
         </Advanced>
       )}
     </Card>
-  );
-}
-
-// Measured per-model record (tasks, failures, first-token wait, turn time, prompt reading speed).
-const fmtMs = (v) => (v == null ? "–" : v >= 10000 ? `${Math.round(v / 1000)} s` : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`);
-const fmtTps = (v) => (v >= 100 ? Math.round(v) : v.toFixed(1));
-function ModelStats() {
-  const t = useT();
-  const [data, setData] = useState(null);
-  const load = () => api.get("/api/models/stats").then((r) => setData(r.models || {})).catch(() => setData({}));
-  const tick = useListTick("models");
-  useEffect(() => { load(); }, [tick]);
-  const rows = Object.entries(data || {}).sort((a, b) => (b[1].tasks || 0) - (a[1].tasks || 0));
-  const reset = async () => {
-    const st = useStore.getState();
-    if (!(await st.confirm({ title: t("ms_reset"), message: t("ms_reset_confirm"), confirmLabel: t("ms_reset"), danger: true }))) return;
-    await api.del("/api/models/stats").catch((e) => st.notify(e.message, "error"));
-    load();
-  };
-  const pctCls = (p, warn, bad) => (p >= bad ? "text-danger" : p >= warn ? "text-warn" : "text-ok");
-  // The columns once, for the table and the phone cards alike.
-  const cols = [
-    { key: "tasks", label: t("ms_tasks"), value: (v) => v.tasks || 0 },
-    { key: "grade", label: t("ms_grade"), hint: t("ms_grade_hint"), value: (v) => (v.tasks ? v.grade : "–"), cls: (v) => (v.tasks ? gradeCls(v.grade) : "") },
-    { key: "fail", label: t("ms_fail"), value: (v) => (v.tasks ? t("ms_pct", { n: v.fail_pct }) : "–"), cls: (v) => pctCls(v.fail_pct, 15, 40) },
-    { key: "partial", label: t("ms_partial"), hint: t("ms_partial_hint"), value: (v) => (v.tasks ? t("ms_pct", { n: v.partial_pct || 0 }) : "–"),
-      cls: (v) => (v.partial_pct ? pctCls(v.partial_pct, 15, 40) : "text-subtle") },
-    { key: "median", label: t("ms_median"), hint: t("ms_median_hint"), value: (v) => fmtMs(v.median_ms) },
-    { key: "tokok", label: t("ms_tok_ok"), hint: t("ms_tok_ok_hint"), value: (v) => (v.tokens_per_verified ? formatTokens(v.tokens_per_verified) : "–") },
-    { key: "stages", label: t("ms_stages"), hint: t("ms_stages_hint"), value: (v) => ["new", "repair", "verify"].map((k) => {
-      const g = v.stages?.[k]; return g?.n ? `${g.ok}/${g.n}` : "–"; }).join(" · ") },
-    { key: "first", label: t("ms_first"), value: (v) => fmtMs(v.first_ms) },
-    { key: "turn", label: t("ms_turn"), value: (v) => fmtMs(v.turn_ms) },
-    { key: "read", label: t("ms_read"), hint: t("ms_read_hint"), value: (v) => fmtMs(v.read_ms_per_1k) },
-    { key: "tps", label: t("ms_speed"), hint: t("ms_speed_hint"), value: (v) => (v.tps ? `${fmtTps(v.tps)} ${t("ms_tps_unit")}` : "–") },
-  ];
-  return (
-    <div>
-      {rows.length > 0 && <div className="flex justify-end gap-1 px-4 pt-2 @md:px-5">
-        <button onClick={load} title={t("refresh")} className="rounded-lg p-1.5 text-muted hover:bg-hover"><RefreshCw size={15} /></button>
-        <button onClick={reset} title={t("ms_reset")} className="rounded-lg p-1.5 text-muted hover:bg-hover hover:text-danger"><Trash2 size={15} /></button>
-      </div>}
-      {!data ? <div className="grid h-20 place-items-center"><Loader2 size={16} className="animate-spin text-accent" /></div>
-        : rows.length === 0 ? <div className="px-5 py-6 text-center text-[13px] text-muted">{t("ms_empty")}</div> : (<>
-        {/* Wide screens: one table. Phones (< 640 px): one card per model, the full name on top (U6). */}
-        <div className="hidden overflow-x-auto px-5 py-3 sm:block">
-          <table className="w-full text-[12.5px]">
-            <thead><tr className="text-start text-subtle">
-              <th className="py-1.5 pe-3 text-start font-medium">{t("ms_model")}</th>
-              {cols.map((c) => <th key={c.key} className="whitespace-nowrap px-2 text-start font-medium" title={c.hint}>{c.label}</th>)}
-            </tr></thead>
-            <tbody>{rows.map(([m, v]) => (
-              <tr key={m} className="border-t border-line" title={v.last_error ? `${t("ms_last_error")}: ${v.last_error}` : ""}>
-                <td className="max-w-[320px] py-1.5 pe-3"><div className="truncate font-mono text-[12px]" title={m}>{m}</div><KindGrades kinds={v.kinds} /></td>
-                {cols.map((c) => <td key={c.key} className={`whitespace-nowrap px-2 tabular-nums ${c.cls?.(v) || ""}`}>{c.value(v)}</td>)}
-              </tr>
-            ))}</tbody>
-          </table>
-        </div>
-        <ul className="grid gap-2 px-4 py-3 sm:hidden">
-          {rows.map(([m, v]) => (
-            <li key={m} className="rounded-xl border border-line bg-panel/60 px-3 py-2">
-              <div className="break-all font-mono text-[12px] text-fg">{m}</div>
-              <KindGrades kinds={v.kinds} />
-              <dl className="mt-1.5 grid grid-cols-3 gap-x-2 gap-y-1 text-[11.5px]">
-                {cols.map((c) => (
-                  <div key={c.key} className="min-w-0">
-                    <dt className="truncate text-subtle">{c.label}</dt>
-                    <dd className={`tabular-nums ${c.cls?.(v) || ""}`}>{c.value(v)}</dd>
-                  </div>
-                ))}
-              </dl>
-              {v.last_error && <div className="mt-1.5 break-words text-[11px] text-danger/80">{t("ms_last_error")}: {v.last_error}</div>}
-            </li>
-          ))}
-        </ul>
-      </>)}
-    </div>
   );
 }

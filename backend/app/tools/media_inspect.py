@@ -104,8 +104,8 @@ def _exif(img) -> dict:
 
 def _ocr(images: list, lang: str) -> list[str]:
     try:
-        from .docread import ocr_images
-        texts, _ = ocr_images(images, lang)
+        from .docread import enlarge, ocr_images
+        texts, _ = ocr_images([enlarge(i) for i in images], lang, rows=True)
         return [(t or "").strip() for t in texts]
     except Exception:
         return ["" for _ in images]

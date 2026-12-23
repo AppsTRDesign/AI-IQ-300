@@ -37,7 +37,8 @@ function Member({ c, staged }) {
         {c.secs > 0 && <span className="shrink-0">{fmtDur(t, c.secs * 1000)}</span>}
         {c.lessons?.length > 0 && <span className="shrink-0" title={t("team_lessons_hint")}>{t("team_lessons", { n: c.lessons.length })}</span>}
         {SETTLED[c.settled] && <span className={`shrink-0 font-medium ${SETTLED[c.settled][0]}`}>{t(SETTLED[c.settled][1])}</span>}
-        {c.state === "running" && c.doing && <span className="shrink-0 text-accent">{t(c.doing === "thinking" ? "thinking" : "team_writing")}</span>}
+        {c.state === "running" && c.handed && <span className="shrink-0 font-medium text-ok">{t("team_reporting")}</span>}
+        {c.state === "running" && !c.handed && c.doing && <span className="shrink-0 text-accent">{t(c.doing === "thinking" ? "thinking" : "team_writing")}</span>}
         {c.last && (c.state === "running" || c.state === "queued") && <span className="truncate font-mono">{c.last}</span>}
       </div>
       {c.files?.length > 0 && (
@@ -80,6 +81,8 @@ function TaskBoard({ steps }) {
                 <div key={x.id} className="flex items-start gap-1.5 py-0.5 text-xs">
                   {x.status === "done" ? <CheckCircle2 size={13} className="mt-px shrink-0 text-ok" />
                     : x.status === "in_progress" ? <Loader2 size={13} className="mt-px shrink-0 animate-spin text-accent" />
+                    : x.status === "waiting" ? <Clock size={13} className="mt-px shrink-0 text-subtle" />
+                    : x.status === "failed" ? <Ban size={13} className="mt-px shrink-0 text-danger" />
                     : <Circle size={13} className="mt-px shrink-0 text-subtle" />}
                   <span className={`min-w-0 flex-1 ${x.status === "done" ? "text-muted line-through" : ""}`}>{x.text}</span>
                   {x.owner && x.owner !== x.text && <span className="shrink-0 text-[11px] text-subtle">{x.owner}</span>}

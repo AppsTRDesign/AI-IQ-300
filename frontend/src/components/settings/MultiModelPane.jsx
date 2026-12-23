@@ -24,7 +24,7 @@ function fmtIn(t, ts, now) {
   const s = Math.max(0, ts - now);
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.max(1, Math.round((s % 3600) / 60));
   const rel = d ? `${d} ${t("unit_d")} ${h} ${t("unit_h")}` : h ? `${h} ${t("unit_h")} ${m} ${t("unit_min")}` : `${m} ${t("unit_min")}`;
-  const at = new Date(ts * 1000).toLocaleString(undefined, d ? { weekday: "short", hour: "2-digit", minute: "2-digit" } : { hour: "2-digit", minute: "2-digit" });
+  const at = new Date(ts * 1000).toLocaleString(document.documentElement.lang || [], d ? { weekday: "short", hour: "2-digit", minute: "2-digit" } : { hour: "2-digit", minute: "2-digit" });
   return t("quota_in", { rel, at });
 }
 
@@ -45,7 +45,7 @@ function PlanBars({ t, plan, now, onSync }) {
   const sync = async () => { setBusy(true); try { await onSync?.(); } finally { setBusy(false); } };
   const head = (
     <div className="flex flex-wrap items-center gap-2 text-[11px] text-subtle">
-      <span>{t("quota_plan")}{plan.at ? ` · ${t("quota_plan_at", { time: new Date(plan.at * 1000).toLocaleString() })}` : ""}</span>
+      <span>{t("quota_plan")}{plan.at ? ` · ${t("quota_plan_at", { time: new Date(plan.at * 1000).toLocaleString(document.documentElement.lang || []) })}` : ""}</span>
       {onSync && <button onClick={sync} disabled={busy} title={t("quota_sync_hint")}
         className="ms-auto flex items-center gap-1 rounded-md px-1.5 py-0.5 text-accent hover:bg-hover disabled:opacity-50">
         {busy ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />}{t("quota_sync")}</button>}
@@ -75,7 +75,7 @@ function PlanBars({ t, plan, now, onSync }) {
 
 function QuotaWindow({ t, name, w, limits, now }) {
   return (
-    <div className="min-w-0 flex-1 space-y-2 rounded-xl border border-line p-3">
+    <div className="min-w-0 flex-1 space-y-2 rounded-xl bg-panel p-3">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[12px] font-semibold">{t(`quota_${name}`)}</span>
         <span className="truncate text-[11px] text-subtle">{w.reset_at ? fmtIn(t, w.reset_at, now) : t("quota_unused")}</span>
@@ -116,13 +116,14 @@ function QuotaPanel({ data, limits, applied, onLimit, onClear, onSync }) {
   const t = useT();
   const now = useClock();
   const providers = Object.entries(data?.providers || {});
-  if (!data) return <div className="grid h-24 place-items-center"><Loader2 size={18} className="animate-spin text-accent" /></div>;
-  if (!providers.length) return <div className="px-5 py-6 text-center text-[13px] text-muted">{t("quota_empty")}</div>;
+  const box = "overflow-hidden rounded-2xl border border-line bg-elev"; // each provider in a box of its own
+  if (!data) return <div className={`${box} grid h-24 place-items-center`}><Loader2 size={18} className="animate-spin text-accent" /></div>;
+  if (!providers.length) return <div className={`${box} px-5 py-6 text-center text-[13px] text-muted`}>{t("quota_empty")}</div>;
   return providers.map(([pid, p]) => {
     const hdr = p.headers || {}, own = limits[pid] || {}; // the saved limits, not the last count's copy of them
     const nLimits = Object.values(own).filter(Boolean).length, nModels = Object.keys(p.models || {}).length;
     return (
-      <div key={pid}>
+      <section key={pid} aria-label={p.name} className={box}>
       <div className="space-y-2.5 px-4 py-4 @md:px-5">
         <div className="flex flex-wrap items-center gap-2">
           {p.local ? <Cpu size={14} className="text-muted" /> : <Cloud size={14} className="text-muted" />}
@@ -168,7 +169,7 @@ function QuotaPanel({ data, limits, applied, onLimit, onClear, onSync }) {
             {!p.subscription && p.plan.quota_5h != null && <span>{t("quota_plan_5h", { n: Math.round(p.plan.quota_5h) })}</span>}
             {!p.subscription && p.plan.quota_week != null && <span>{t("quota_plan_week", { n: Math.round(p.plan.quota_week) })}</span>}
             {p.plan.cost_total != null && <span>{t("quota_plan_cost", { n: Number(p.plan.cost_total).toFixed(4) })}</span>}
-            {!p.subscription && p.plan.at && <span className="text-subtle">{t("quota_plan_at", { time: new Date(p.plan.at * 1000).toLocaleString() })}</span>}
+            {!p.subscription && p.plan.at && <span className="text-subtle">{t("quota_plan_at", { time: new Date(p.plan.at * 1000).toLocaleString(document.documentElement.lang || []) })}</span>}
           </div>
         )}
       </div>
@@ -203,7 +204,7 @@ function QuotaPanel({ data, limits, applied, onLimit, onClear, onSync }) {
           </Advanced>
         </div>
       )}
-      </div>
+      </section>
     );
   });
 }
@@ -315,14 +316,15 @@ export default function MultiModel() {
 
       <ExternalAgentsLink />
 
-      <Card title={t("quota_title")} desc={t("quota_desc")}
-        action={<button onClick={load} title={t("refresh")} className="rounded-lg p-1.5 text-muted hover:bg-hover"><RefreshCw size={15} /></button>}>
+      <div className="flex items-start justify-between gap-3 px-1 pt-3">
+        <div className="min-w-0"><h3 className="text-[14px] font-semibold">{t("quota_title")}</h3><p className="mt-0.5 text-xs text-muted">{t("quota_desc")}</p></div>
+        <button onClick={load} title={t("refresh")} aria-label={t("refresh")} className="rounded-lg p-1.5 text-muted hover:bg-hover"><RefreshCw size={15} /></button>
+      </div>
         <QuotaPanel data={usage} limits={mm.limits || {}} applied={!!mm.enabled} onClear={clear} onSync={async () => {
           try { await api.post("/api/external-agents/quota/sync"); } catch (e) { st.notify(e.message, "error"); }
           load();
         }}
           onLimit={(pid, k, v) => save({ limits: { [pid]: { [k]: v } } })} />
-      </Card>
     </div>
   );
 }

@@ -240,9 +240,14 @@ def roster(model_id: str, via: str = "") -> str:
     """Who can work with whom, for every model of the app (local, cloud) and for a CLI main model (2026-12-17): the
     multi-model pool with its capability tags and agent roles, the subscription agents switched on, and which one of
     them is the model reading this. via: where a CLI finds these tools ("the 'aiiq' MCP server"), empty for the
-    app's own models. Empty when there is neither a pool nor an agent. Settings only: stable between requests."""
+    app's own models. Empty when there is neither a pool nor an agent. Settings and the slowly changing grades only
+    (modelstats.brief): stable between requests."""
     from .. import external_agents as ext
-    from ..llm import router
+    from ..cli_agents import REGISTRY
+    from ..llm import modelstats, router
+
+    def graded(text: str) -> str:
+        return f" (measured: {text})" if text else ""
     me = ext.main_agent(model_id)
     pool = [e for e in router.pool() if e["model"] != model_id]
     agents = [a for a in ext.enabled() if not (me and me[0] == a)]
@@ -258,15 +263,19 @@ def roster(model_id: str, via: str = "") -> str:
     if pool:
         lines.append("Multi-model pool (cloud):")
         lines += [f"- {e['model']}" + (f" - {', '.join(_TAG_WORDS.get(x, x) for x in e['tags'])}" if e["tags"] else "")
-                  for e in pool[:12]]
+                  + graded(modelstats.brief(e["model"])) for e in pool[:12]]
     if agents:
         lines.append("Subscription agents on this computer (the user's own plans):")
         seen = ext.cached()
         for a in agents:
             row = seen.get(a) or {}
-            lines.append(f"- {a} = {ext.NAMES[a]}, model {(cfg.get(a) or {}).get('model') or row.get('default_model') or 'its default'}"
+            named = (cfg.get(a) or {}).get("model") or row.get("default_model") or ""
+            lines.append(f"- {a} = {ext.NAMES[a]}, model {named or 'its default'}"
+                         + graded(modelstats.brief(f"{REGISTRY[a].pid}:{named}") or modelstats.brief("", REGISTRY[a].pid))
                          + (" - NOT signed in (the user signs in under Settings > Providers > Subscription agents)"
                             if row.get("signed_in") is False else ""))
+    if any(" (measured: " in x for x in lines):
+        lines.append("measured = how well its work of that kind held up here, 0-100; give a kind of work to the better one.")
     lines.append("Call them only when the user wants other agents or models on the task, or when Multi-agent mode is on; "
                  "otherwise do the task yourself. The tools" + (f" ({via})" if via else
                  # Described here but absent from the tool list, three of three 120B runs argued with themselves about
@@ -298,7 +307,8 @@ def _record(member: str) -> str:
         model = (ext._cfg().get(member) or {}).get("model") or ""
         key = f"{REGISTRY[member].pid}:{model}"
     rows = modelstats.best_kinds(key)[:4]
-    return f" (measured: {', '.join(f'{k} {g}' for k, g, _ in rows)})" if rows else ""
+    text = ", ".join(f"{k} {g}" for k, g, _ in rows) or (modelstats.brief("", REGISTRY[member].pid) if member in REGISTRY else "")
+    return f" (measured: {text})" if text else ""
 
 
 def team_mode_note(members: list[str], lead: str, via: str = "") -> str:

@@ -37,7 +37,7 @@ Durum: v1.7.2 ile düzeltildi, 1.113 test geçti.
   - Sebep: 342'deki ölçümde komut çalıştırma ifadeleri hata verip ölçülmeden geçmişti. Yeniden ölçünce, 20 bin karakterlik böyle bir metnin konuşma ayırmada 9,8, komut denetiminde 4,2, diğerlerinde 0,1–1,5 saniye sürdüğü görüldü.
   - Çözüm: `shell_tools`, `voice/render`, `memory`, `memory_import`, `mcp_extras`, `duet` ve `history` içindeki ifadeler tek yoldan eşleşir. Ayrıca bellek listesinde açıklaması olmayan bir satır artık bir sonrakini yutmuyor.
   - Kabul: Aynı metinler 10 ms altında biter; normal metinlerde sonuç değişmez.
-  - Kanıt: Hepsi 3 ms ve altında. Eski ve yeni sonuç normal örneklerde aynı (yalnız düzeltilen bellek satırı farklı), 1.113 test geçti. Henüz yayımlanmadı.
+  - Kanıt: Hepsi 3 ms ve altında. Eski ve yeni sonuç normal örneklerde aynı (yalnız düzeltilen bellek satırı farklı), 1.113 test geçti. v1.7.3 ile yayımlandı. GitHub taraması 8 yeri yine uyarıyor; taramanın kendi örnek metinleri yeniden ölçüldü, en uzunu 4 ms. Yanlış alarm olarak kapatıldılar.
 - [~] Bulgu 346: Model çıktısındaki araç alanları okunurken tek satırda binlerce `{` olursa yaklaşık 0,25 saniye sürüyor (`stream_parser.ATTR`).
   - Durum: Etkisi küçük; ayrıştırıcıyı değiştirmek riskli olduğundan olduğu gibi bırakıldı. GitHub'daki uyarısı açık.
 

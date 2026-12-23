@@ -46,7 +46,7 @@ VS Code ve Claude Duet görüntüleri gerçek bir işten: MCP üzerinden görev 
 
 ## v1.5 ile gelenler: çoklu ajan ve MCP sunucusu
 
-| **MCP sunucusu olarak AI IQ 300: Codex, Claude, Cursor ve diğerleri 65 aracını kullanıyor** | **Aynı ekran koyu temada** |
+| **MCP sunucusu olarak AI IQ 300: Codex, Claude, Cursor ve diğerleri 66 aracını kullanıyor** | **Aynı ekran koyu temada** |
 |---|---|
 | ![MCP sunucusu](../screenshots/tr-55-mcp-server.png) | ![MCP sunucusu, koyu](../screenshots/tr-56-mcp-server-dark.png) |
 | **Programlar: tek tıkla AI IQ 300'ü bu bilgisayardaki her programa ekleyin** | **Araçlar: bağlı programların seçilen erişim düzeyinde kullanabildikleri** |
@@ -77,7 +77,7 @@ VS Code ve Claude Duet görüntüleri gerçek bir işten: MCP üzerinden görev 
 | **Yalan "bitti" yok: istenen PDF diskte yoksa cevabın başında uyarı** | **Zayıf model bile gerçek PDF üretir: `system_info` + `make_doc`** |
 |---|---|
 | ![Sahte "hazır" yakalandı](../screenshots/tr-41-false-ready-caught.png) | ![Donanım raporu PDF](../screenshots/tr-40-hardware-pdf.png) |
-| **Sohbetlerde tam metin araması** | **Model karnesi: hız ve hata oranı** |
+| **Sohbetlerde tam metin araması** | **Model performansı: kim hangi işte iyi, hız ve başarı** |
 | ![Sohbet araması](../screenshots/tr-42-chat-search.png) | ![Model performansı](../screenshots/tr-43-model-performance.png) |
 | **Tarayıcı ajanı: gerçek pencerede siteye girip form dolduruyor, kendi ekran görüntüsünü alıyor** | **Rehber: tarayıcı ajanı makalesi** |
 | ![Tarayıcı ajanı canlı iz](../screenshots/tr-39-browser-agent-trace.png) | ![Rehber: tarayıcı ajanı](../screenshots/tr-38-guide-browser.png) |
@@ -105,7 +105,7 @@ VS Code ve Claude Duet görüntüleri gerçek bir işten: MCP üzerinden görev 
 | ![Onaydan önce fark](../screenshots/tr-14-approval-diff.png) | ![Ajan takımı](../screenshots/tr-18-agent-team.png) |
 | **Modelin API'sinden gelen çaba seviyeleri** | **Model profilleri** |
 | ![Çaba](../screenshots/tr-15-effort-dark.png) | ![Model profilleri](../screenshots/tr-16-model-profiles.png) |
-| **MCP sunucuları** | **Çoklu model havuzu ve kotalar** |
+| **MCP sunucuları** | **Kotalar: her sağlayıcı kendi kutusunda** |
 | ![MCP](../screenshots/tr-17-mcp-dark.png) | ![Çoklu model](../screenshots/tr-19-multi-model-dark.png) |
 | **Proje kuralları (AIIQ.md)** | **Model seçiciden bağlam ayarı** |
 | ![Proje kuralları](../screenshots/tr-20-project-rules.png) | ![Model ve bağlam](../screenshots/tr-11-model-context-dark.png) |

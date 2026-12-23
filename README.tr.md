@@ -111,7 +111,7 @@ flowchart LR
   You -- "MCP · tek adres · tek token" --> S["AI IQ 300"]
   U --> S
   D["Claude · Claude Duet<br/>başka bilgisayardaki programlar"] -- "gizli https adresi" --> S
-  S --> T["65 araç<br/>dosyalar · komutlar · web · tarayıcı<br/>belgeler · medya · hafıza"]
+  S --> T["66 araç<br/>dosyalar · komutlar · web · tarayıcı<br/>belgeler · medya · hafıza"]
   S --> P["Bulut model havuzu<br/>paralel parçalar · denetim · kota"]
   S --> L["Yerel modeller<br/>Ollama · LM Studio · llama.cpp · Colibri"]
   S --> A["Kodlama ajanları<br/>Codex · Claude Code · Antigravity"]
@@ -119,16 +119,16 @@ flowchart LR
   S --> M["MCP bağlayıcılarınız<br/>GitHub · Google · Notion · 70 tane daha"]
 ```
 
-## 🆕 v1.7.3'te yeni
+## 🆕 v1.7.4'te yeni
 
-**Öğrenen ve ölçülen ajan takımları.** Modeller ve kodlama ajanları bir işte aynı anda çalışıyor, uygulama kimin neyi iyi yaptığını biliyor.
+**Takım daha az bekliyor, resim artık görevi durdurmuyor.** Her model kimin neyi iyi yaptığını biliyor, sayıların da kendi sayfası var.
 
 | | |
 |---|---|
-| 📊 | **Notlar:** her model iş türüne göre not alıyor, parça en iyisine gidiyor |
-| 🧠 | **Deneyim:** ajanlar proje başına kısa dersler tutuyor ve sonraki işte kullanıyor |
-| ⚡ | **Gerçek paralel çalışma:** parça, gerek duyduğu biter bitmez başlıyor; üyeler birbirinin dosyasını görüyor |
-| 🔎 | **`@reviewer`:** biten işi denetleyen ve hiçbir şeyi değiştirmeyen yeni ajan |
+| ⚡ | **Daha az bekleme:** üye parçasını bitti olarak işaretlediği anda sıradaki parça başlıyor |
+| 📊 | **Model performansı sayfası:** her modelin notu, hızı, güvenilirliği ve tokeni |
+| 🖼️ | **Resimler:** göremeyen model resmin anlatımını ya da uygulamanın okuduğu yazıyı alıyor |
+| 🔌 | **MCP'de:** daha dolu canlı kart ve yeni `model_performance` aracı |
 
 Her sürüm: [CHANGELOG.tr.md](CHANGELOG.tr.md)
 

@@ -63,12 +63,13 @@ def _lean(node):
 class Bridge:
     """One task's bridge. call(name, args) runs a tool with the task's ToolContext through `runner`."""
 
-    def __init__(self, runner, approve, names: list[str]):
+    def __init__(self, runner, approve, names: list[str], extra: tuple | None = None):
         self.token = secrets.token_hex(16)
         self.port = 0
         self.runner = runner  # async (name, arguments) -> (ok, text)
         self.approve = approve  # async (tool_name, input) -> (allowed, message)
         self.names = names
+        self.extra, self.extra_fn = extra or ([], None)  # tools of this run alone (a team member's team_message)
         self._server: asyncio.base_events.Server | None = None
 
     async def start(self) -> "Bridge":
@@ -89,7 +90,7 @@ class Bridge:
         from .tools.registry import tool_schemas
         out = [{"name": s["name"], "description": s["description"],
                 "inputSchema": _lean({"type": "object", **{k: v for k, v in s["parameters"].items() if k != "type"}})}
-               for s in tool_schemas(set(self.names), compact=True)]
+               for s in [*(tool_schemas(set(self.names), compact=True) if self.names else []), *self.extra]]
         out.append({"name": APPROVE, "description": "Permission check of this app (used by Claude Code itself).",
                     "inputSchema": {"type": "object", "properties": {"tool_name": {"type": "string"},
                                                                      "input": {"type": "object"}}}})
@@ -121,10 +122,11 @@ class Bridge:
             decision = ({"behavior": "allow", "updatedInput": args.get("input") or {}} if allowed
                         else {"behavior": "deny", "message": msg or "The user did not allow this."})
             return {"ok": True, "text": json.dumps(decision)}
-        if name not in self.names:
+        own = any(s["name"] == name for s in self.extra)
+        if not own and name not in self.names:
             return {"ok": False, "text": f"Unknown tool: {name}"}
         try:
-            ok, text = await self.runner(name, args if isinstance(args, dict) else {})
+            ok, text = await (self.extra_fn if own else self.runner)(name, args if isinstance(args, dict) else {})
         except Exception as e:  # noqa: BLE001 - a tool bug goes back to the agent as its result
             ok, text = False, f"{type(e).__name__}: {e}"
         return {"ok": ok, "text": text}

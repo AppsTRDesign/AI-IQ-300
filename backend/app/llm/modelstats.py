@@ -95,6 +95,8 @@ def task_stage(steps: list[dict]) -> str:
 # The grade of a model for one kind of work (2026-12-23, finding 348): what its last MARKS pieces of such work were worth.
 # Only what the app saw counts: a check that passed, a part the lead had to repair, a call that failed.
 WORTH = {"verified": 1.0, "ok": 0.9, "partial": 0.5, "fixed": 0.4, "switched": 0.3, "error": 0.0}  # switched: its provider was busy or out of quota, which is not all the model's doing
+SOURCES = ("chat", "team", "asked")  # a task of a chat, a part of a team, a question of another model or program
+RECENT = 30  # the last pieces of work kept by name, for Settings > Model performance
 MARKS = 30  # older work is forgotten: a model a provider has improved is not held to last month's failures
 _PRIOR, _PRIOR_N = 0.75, 4  # a model nobody has tried starts here and moves to its own numbers as they come in
 _LAST_MARK = 0
@@ -155,17 +157,20 @@ def remark(model: str, kind: str, mark: str, status: str) -> bool:
             if str(own[0]) == str(mark):
                 own[1] = WORTH[status]
         k[status] = (k.get(status) or 0) + 1
+        for r in _STATS[model].get("recent") or []:
+            if str(r.get("mark")) == str(mark):
+                r["status"] = status
         _save()
     return True
 
 
 def record(model: str, status: str, first_ms: float | None = None, turn_ms: float | None = None,
            error: str = "", tps: float | None = None, kind: str = "", stage: str = "", verified: bool = False,
-           tokens: int = 0, task_ms: float | None = None) -> str:
+           tokens: int = 0, task_ms: float | None = None, source: str = "chat", role: str = "", what: str = "") -> str:
     """One finished task (or one failure that moved the task to another model: status 'switched').
     status 'partial': the task stopped at the step limit or went out under a "not finished" warning - neither a
     success nor a provider failure, counted on its own (U5, user decision 2026-12-09). tps: output tokens per second
-    over the task's generation time. Returns the mark of this piece of work (see remark)."""
+    over the task's generation time. source, role, what: where the work came from, as whom and its short name. Returns the mark of this piece of work (see remark)."""
     global _DIRTY
     mark = ""
     if not model or model == "?":
@@ -188,6 +193,14 @@ def record(model: str, status: str, first_ms: float | None = None, turn_ms: floa
             tps = None  # a burst, not a speed
         s["tps"] = _ema(s.get("tps"), tps)
         s["last"] = time.time()
+        src = source if source in SOURCES else "chat"
+        by = s.setdefault("by", {}).setdefault(src, {"n": 0, "ok": 0})
+        by["n"] += 1
+        by["ok"] += status == "ok"
+        s["recent"] = [*(s.get("recent") or [])[-(RECENT - 1):], {
+            "at": int(time.time()), "kind": kind if kind in KINDS else "other", "status": "verified" if verified and status == "ok" else status,
+            "secs": round((task_ms or 0) / 1000, 1), "tokens": int(tokens or 0), "source": src, "role": role[:40],
+            "what": " ".join(what.split())[:80], "mark": mark}]
         if task_ms:  # the last 40 task times: their median is not moved by one very long task
             s["times"] = [*(s.get("times") or [])[-39:], int(task_ms)]
         if stage in STAGES:
@@ -288,10 +301,66 @@ def best_kinds(model: str, least: int = 2) -> list[tuple[str, int, int]]:
     return sorted(rows, key=lambda r: (-r[1], -r[2]))
 
 
+_BRIEF: dict[str, tuple[float, str]] = {}
+BRIEF_S = 6 * 3600
+
+
+def brief(model: str, agent: str = "") -> str:
+    """"code 90, research 85": what this model is good at here, for the models that hand out work; "" without a record.
+    Rounded to fives and kept for six hours: it stands in system prompts, and a prompt that changes after every task would
+    lose the provider's and the local program's prompt cache. agent: a subscription agent's prefix without a chosen model -
+    the one it used last."""
+    _file()
+    if agent:
+        mine = [(s.get("last") or 0, k) for k, s in _STATS.items() if k.startswith(agent + ":")]
+        model = max(mine)[1] if mine else ""
+    at, text = _BRIEF.get(model, (0.0, ""))
+    if not text or time.time() - at > BRIEF_S:
+        text = ", ".join(f"{k} {5 * round(g / 5)}" for k, g, _ in best_kinds(model)[:4])
+        _BRIEF[model] = (time.time(), text)
+    return text
+
+
+def performance(model: str = "", kind: str = "") -> str:
+    """The record in words, for a model that chooses who does what (the MCP tool model_performance)."""
+    stats = {m: v for m, v in all_stats().items() if v.get("tasks")}
+    if model:
+        words = model.lower().split()
+        stats = {m: v for m, v in stats.items() if all(w in m.lower() for w in words)}
+        if not stats:
+            return f"No record of a model named {model!r}. Call it without a model to see all of them."
+    if not stats:
+        return "Nothing measured yet: the record grows with every task, team part and question."
+    out = ["Grades are 0-100 and come from results: checks that passed, parts that had to be repaired, calls that failed. A "
+           "grade behind few pieces of work says little.", "", "# Best for each kind of work"]
+    for k in [kind] if kind else [k for k in KINDS if k not in ("other", "chat", "team")]:
+        rows = sorted(((v["kinds"][k]["grade"], v["kinds"][k]["tasks"], m) for m, v in stats.items() if k in v["kinds"]), reverse=True)
+        if rows:
+            out.append(f"- {k}: " + "; ".join(f"{m} {g} ({n} done)" for g, n, m in rows[:5]))
+    team = [(m, v) for m, v in stats.items() if (v.get("by") or {}).get("team")]
+    if team:
+        out += ["", "# As members of a team"]
+        for m, v in sorted(team, key=lambda x: -x[1]["by"]["team"]["n"]):
+            mine = [r for r in v.get("recent") or [] if r["source"] == "team"]
+            checked, fixed = (sum(r["status"] == s for r in mine) for s in ("verified", "fixed"))
+            t = v["by"]["team"]
+            out.append(f"- {m}: {t['n']} parts, {t['ok']} finished" + (f", {checked} passed a check" if checked else "")
+                       + (f", {fixed} had to be repaired by the lead" if fixed else "")
+                       + (f"; last parts: {', '.join(r['kind'] + ' ' + r['status'] for r in mine[-4:])}" if mine else ""))
+    out += ["", "# Each model"]
+    for m, v in sorted(stats.items(), key=lambda x: -(x[1].get("last") or 0))[:1 if model and len(stats) == 1 else 25]:
+        by = ", ".join(f"{n} {x['n']}" for n, x in (v.get("by") or {}).items())
+        kinds = ", ".join(f"{k} {x['grade']} ({x['tasks']})" for k, x in sorted(v["kinds"].items(), key=lambda x: -x[1]["grade"]) if k != "other")
+        out.append(f"- {m}: grade {v['grade']}, {v['tasks']} pieces of work" + (f" ({by})" if by else "") + (f"; {kinds}" if kinds else "")
+                   + (f"; first word after {v['first_ms'] / 1000:.1f} s" if v.get("first_ms") else "") + (f", {v['tps']:.0f} tokens/s" if v.get("tps") else ""))
+    return "\n".join(out)
+
+
 def reset(model: str | None = None) -> None:
     with _LOCK:
         if model:
             _STATS.pop(model, None)
         else:
             _STATS.clear()
+        _BRIEF.clear()
         _save()

@@ -46,7 +46,7 @@ The VS Code and Claude Duet pictures are a real task: Nemotron 3.5 120B, asked o
 
 ## New in v1.5: multi-agent and the MCP server
 
-| **AI IQ 300 as an MCP server: Codex, Claude, Cursor and others use its 65 tools** | **The same screen in dark mode** |
+| **AI IQ 300 as an MCP server: Codex, Claude, Cursor and others use its 66 tools** | **The same screen in dark mode** |
 |---|---|
 | ![MCP server](../screenshots/en-55-mcp-server.png) | ![MCP server, dark](../screenshots/en-56-mcp-server-dark.png) |
 | **Programs: one click adds AI IQ 300 to each program on this computer** | **Tools: what connected programs can use at the chosen access level** |
@@ -77,7 +77,7 @@ The VS Code and Claude Duet pictures are a real task: Nemotron 3.5 120B, asked o
 | **No false "done": a plain warning when the PDF asked for is not on disk** | **Even a weak model makes a real PDF: `system_info` + `make_doc`** |
 |---|---|
 | ![False "ready" caught](../screenshots/en-41-false-ready-caught.png) | ![Hardware report PDF](../screenshots/en-40-hardware-pdf.png) |
-| **Full-text chat search** | **Model report card: speed and failure rate** |
+| **Full-text chat search** | **Model performance: who is good at what, speed and success** |
 | ![Chat search](../screenshots/en-42-chat-search.png) | ![Model performance](../screenshots/en-43-model-performance.png) |
 | **Browser agent: opens a real window, fills in a form, takes its own screenshot** | **Guide: the browser agent article** |
 | ![Browser agent live trace](../screenshots/en-39-browser-agent-trace.png) | ![Guide: browser agent](../screenshots/en-38-guide-browser.png) |
@@ -105,7 +105,7 @@ The VS Code and Claude Duet pictures are a real task: Nemotron 3.5 120B, asked o
 | ![Diff before approval](../screenshots/en-14-approval-diff.png) | ![Agent team](../screenshots/en-18-agent-team.png) |
 | **Effort levels from the model's API** | **Model profiles** |
 | ![Effort](../screenshots/en-15-effort-dark.png) | ![Model profiles](../screenshots/en-16-model-profiles.png) |
-| **MCP servers** | **Multi-model pool and quotas** |
+| **MCP servers** | **Quotas: one box per provider** |
 | ![MCP](../screenshots/en-17-mcp-dark.png) | ![Multi-model](../screenshots/en-19-multi-model-dark.png) |
 | **Project rules (AIIQ.md)** | **Context size from the model picker** |
 | ![Project rules](../screenshots/en-20-project-rules.png) | ![Model and context](../screenshots/en-11-model-context-dark.png) |

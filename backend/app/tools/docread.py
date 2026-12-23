@@ -49,7 +49,31 @@ class Document:
 
 
 # --------------------------------------------------------------------------------------------------- OCR
-def _ocr_windows(images: list, lang: str) -> list[str] | None:
+def enlarge(img):
+    """A small picture (a phone screenshot, a cut-out) two or three times as large: the engines miss its small print, whole
+    numbers were left out at 390 x 844 (2026-12-23, finding 377)."""
+    k = min(3, 4200 // max(img.size, default=1))
+    return img.resize((img.width * k, img.height * k), 1) if k > 1 else img  # 1 = Lanczos
+
+
+def _rows(lines) -> str:
+    """The recognised lines as they stand on the picture: what is on one height is one row ("Requests | 856"). The engine
+    gives a table or a card column by column, and a number stood far from its label."""
+    boxes = []
+    for x in lines:
+        if r := [w.bounding_rect for w in x.words]:
+            top, end = min(b.y for b in r), max(b.y + b.height for b in r)
+            boxes.append(((top + end) / 2, end - top, min(b.x for b in r), x.text))
+    rows: list[list] = []
+    for b in sorted(boxes, key=lambda b: b[0]):
+        if rows and b[0] - rows[-1][0][0] < 0.5 * min(b[1], rows[-1][0][1]):
+            rows[-1].append(b)
+        else:
+            rows.append([b])
+    return "\n".join(" | ".join(b[3] for b in sorted(r, key=lambda b: b[2])) for r in rows)
+
+
+def _ocr_windows(images: list, lang: str, rows: bool = False) -> list[str] | None:
     if sys.platform != "win32":
         return None
     try:
@@ -77,7 +101,7 @@ def _ocr_windows(images: list, lang: str) -> list[str] | None:
         bmp = SoftwareBitmap.create_copy_from_buffer(w.detach_buffer(), BitmapPixelFormat.RGBA8, img.width, img.height,
                                                      BitmapAlphaMode.PREMULTIPLIED)
         res = await engine.recognize_async(bmp)
-        return "\n".join(line.text for line in res.lines)
+        return _rows(res.lines) if rows else "\n".join(line.text for line in res.lines)
 
     async def all_() -> list[str]:
         return [await one(i) for i in images]
@@ -120,9 +144,10 @@ def _ocr_rapid(images: list) -> list[str] | None:
     return out
 
 
-def ocr_images(images: list, lang: str = "tr") -> tuple[list[str], str]:
-    """OCR text per image and the engine used ("" when no engine is available)."""
-    for name, fn in (("Windows OCR", lambda: _ocr_windows(images, lang)), ("Tesseract", lambda: _ocr_tesseract(images, lang)),
+def ocr_images(images: list, lang: str = "tr", rows: bool = False) -> tuple[list[str], str]:
+    """OCR text per image and the engine used ("" when no engine is available). rows: for screenshots, see _rows (a page
+    with two columns of text keeps the engine's order)."""
+    for name, fn in (("Windows OCR", lambda: _ocr_windows(images, lang, rows)), ("Tesseract", lambda: _ocr_tesseract(images, lang)),
                      ("RapidOCR", lambda: _ocr_rapid(images))):
         try:
             texts = fn()
@@ -409,7 +434,7 @@ def _text(data: bytes, ext: str, lang: str) -> Document:
 def _image(data: bytes, lang: str) -> Document:
     from PIL import Image
     img = Image.open(io.BytesIO(data))
-    found, engine = ocr_images([img], lang)
+    found, engine = ocr_images([enlarge(img.convert("RGB"))], lang)
     doc = Document("image", parts=[Part("image", found[0], True)])
     doc.notes.append(f"OCR ({engine})" if engine else "no OCR engine is available")
     return doc

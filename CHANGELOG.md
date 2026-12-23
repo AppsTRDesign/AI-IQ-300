@@ -4,6 +4,17 @@
 
 What each AI IQ 300 version brought, newest first. The full state of the project is in [PROJECT_STATE.md](docs/PROJECT_STATE.md).
 
+## New in v1.7.4 (teams wait less, pictures never stop a task)
+
+- **Teams wait less:** a member that marks its part done starts the parts that wait for it at once; its report no longer holds them up. The task list shows who waits, works, is done or failed.
+- **Codex, Claude Code and Antigravity write to the team:** they can send team messages and use the shared task list, like the pool models. A member that sent nothing leaves its result as a message.
+- **Model performance has its own page** (Settings > Model performance): who is good at what, then every model with its grades, speed, reliability, tokens and recent work, apart for chats, teams and consultations.
+- **Every model knows the grades:** local, cloud and subscription models see them beside the pool, and so do programs connected over MCP. New MCP tool: `model_performance` (66 tools now).
+- **Quotas:** every provider stands in its own box, with its limits and models at the bottom.
+- **The live card over MCP** shows each member's kind of work, tokens, what it waits for, team messages and shared tasks. A part that never started no longer looks like an error. The coding agents' steps read in your language.
+- **Helper models work by themselves:** with no vision model chosen, a pool model that sees looks at pictures for a cloud model that cannot. With no fallback chosen, the pool takes over. A local model's pictures still go only to a vision model you chose.
+- **Pictures never stop a task:** when the vision service is down or a model takes no pictures, the app reads the picture itself and the task goes on. It now reads small print and numbers in screenshots, row by row.
+
 ## New in v1.7.3 (agent teams that learn and are measured)
 
 - **A grade per kind of work:** every model and coding agent gets a grade from 0 to 100 for code, tests, review, research, analysis, writing and more, from its last 30 pieces of work on your computer. A part goes to the model with the best grade; a model with little work gets a try now and then. See Settings > Models > Model performance.

@@ -901,7 +901,8 @@ def _stats(mid: str, status: str, t0: float, meter: dict, error: str = "", kind:
     first = meter.get("first_ms")
     writing = (total - (first or 0)) / 1000
     out = int(meter.get("output") or 0)
-    modelstats.record(mid, status, first, total, error, out / writing if out and writing > 0.5 else None, kind or "other")
+    modelstats.record(mid, status, first, total, error, out / writing if out and writing > 0.5 else None, kind or "other",
+                      tokens=int(meter.get("input") or 0) + out, task_ms=total, source="asked")
 
 
 async def ask_one(ctx, task: str, model: str = "", need: str | None = None, avoid: set[str] | None = None,
@@ -1093,10 +1094,12 @@ async def external_agent(ctx, args, body):
     from .. import places
     place = places.for_ctx(ctx)
     hands = write and not _CLI_REGISTRY[agent].sub_shell  # no command tool of its own: the app's
-    if ctx.grant is not None or place or hands:
+    own_tools = args.get("_lend") if isinstance(args.get("_lend"), tuple) else None  # a team member's (not the model's)
+    if ctx.grant is not None or place or hands or own_tools:
         # an MCP program's call: the agent also gets that connection's tools (browser, documents...); a chat whose commands
         # run at another place: the app's run tools, its own shell would run them on this computer
-        names = ctx.grant if ctx.grant is not None else frozenset({"run", "start", "process", "stop"} if write else ())
+        names = ctx.grant if ctx.grant is not None else frozenset(
+            {"run", "start", "process", "stop"} if write and (place or hands) else ())
         # its own tools stay on beside them (user decision 2026-12-20); a connection that may only read: in their read mode
         reads = "write_file" not in ctx.grant if ctx.grant is not None else not write
         write = write and not reads
@@ -1109,7 +1112,7 @@ async def external_agent(ctx, args, body):
 
         async def refuse(_tool: str, _data: dict) -> tuple[bool, str]:
             return False, "Not allowed at this connection's access level; use the aiiq tools."
-        bridge = await agent_bridge.Bridge(lend, refuse, sorted(names - {"external_agent"})).start()
+        bridge = await agent_bridge.Bridge(lend, refuse, sorted(names - {"external_agent"}), own_tools).start()
         await _CLI_REGISTRY[agent].prepare(ext.find(agent), bridge, env)
         if place:
             task += ("\n\nYour own command tool would run on the user's computer, the wrong place: run every command with the 'aiiq' MCP "

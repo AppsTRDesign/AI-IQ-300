@@ -33,7 +33,7 @@ NAME = "aiiq-300"  # the server's name in the clients' configurations
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 ACCESS = ("read", "auto", "full")
 # Looking up only: nothing on disk or elsewhere changes
-READ_TOOLS = {"show_progress", "task_result", "open_folder", "send_file", "health_check", "app_settings", "list_models", "read_file", "read_document", "list_dir", "search_code", "symbols", "impact", "web_search", "fetch_url",
+READ_TOOLS = {"show_progress", "task_result", "open_folder", "send_file", "health_check", "app_settings", "list_models", "model_performance", "read_file", "read_document", "list_dir", "search_code", "symbols", "impact", "web_search", "fetch_url",
               "research", "system_info", "hardware_info", "software_info", "mobile_info", "recall", "inspect_media",
               "mcp_search", "places"}
 # Hand work to models, which then use this connection's tools themselves. At the read level too: they get READ_TOOLS.
@@ -56,7 +56,7 @@ GROUPS = {
     "media": ["inspect_media", "generate_image", "edit_video", "animate_image", "generate_video", "speech_to_text",
               "text_to_speech"],
     "system": ["app_settings", "health_check", "system_info", "hardware_info", "software_info", "mobile_info", "mobile_env", "wsl_env"],
-    "agents": ["list_models", "ask_model", "ask_models", "team", "external_agent"],
+    "agents": ["list_models", "model_performance", "ask_model", "ask_models", "team", "external_agent"],
     "memory": ["remember", "recall"],
     "mcp": ["mcp", "mcp_search"],
 }
@@ -222,15 +222,28 @@ def grant(access: str) -> frozenset:
 def _pool_note() -> str:
     """The models ask_model / team can reach now (2026-12-18): an outside program has no app prompt that lists them,
     so it could not name one the user asked for."""
-    from .llm import router
+    from . import external_agents as ext
+    from .cli_agents import REGISTRY
+    from .llm import modelstats, router
     try:
-        pool = router.pool()
+        pool, agents = router.pool(), ext.enabled()
     except Exception:  # noqa: BLE001
         return ""
-    if not pool:
-        return "\nThe multi-model pool is off or empty now: the user turns it on in Settings > Models > Multi-model."
-    return ("\nMulti-model pool now (give one as model / a member's agent, by id or words of it):\n"
-            + "\n".join(f"- {e['model']}" + (f" ({', '.join(e['tags'])})" if e["tags"] else "") for e in pool[:20]))
+
+    def row(name: str, tags: list, grades: str) -> str:
+        return f"- {name}" + (f" ({', '.join(tags)})" if tags else "") + (f" - measured: {grades}" if grades else "")
+    out = ["\nMulti-model pool now (give one as model / a member's agent, by id or words of it):",
+           *(row(e["model"], e["tags"], modelstats.brief(e["model"])) for e in pool[:20])] if pool else [
+        "\nThe multi-model pool is off or empty now: the user turns it on in Settings > Multi-model."]
+    if agents:
+        cfg_a = ext._cfg()
+        out += ["Coding agents, named the same way:",
+                *(row(a, [], modelstats.brief(f"{REGISTRY[a].pid}:{(cfg_a.get(a) or {}).get('model') or ''}")
+                      or modelstats.brief("", REGISTRY[a].pid)) for a in agents)]
+    if any("measured: " in x for x in out):
+        out.append("measured = how well its work of that kind held up here (0-100): give each kind of work to the better one. "
+                   "More: model_performance.")
+    return "\n".join(out)
 
 
 # 2026-12-18 ("a tool to reach the model pool and pick the model it wants", then Codex's own list: parallel
@@ -283,6 +296,18 @@ OWN_TOOLS = {
                       "description": "Files, relative to the conversation's folder; a folder is sent as one .zip"},
             "folder": _FOLDER}, "required": ["paths"]},
         "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
+    "model_performance": {
+        "name": "model_performance", "title": "Model performance",
+        "description": "How well each model and coding agent of this computer has really worked, measured by the app: a grade per kind "
+                       "of work (code, tests, review, research, writing...), its record as a member of a team (parts finished, passed a "
+                       "check, had to be repaired), speed. Call it before you hand out work with team or ask_models and give each part "
+                       "to the model with the better grade for its kind. Quota and availability: list_models.",
+        "inputSchema": {"type": "object", "properties": {
+            "model": {"type": "string", "description": "Only this one (id or words of it); empty = all"},
+            "kind": {"type": "string", "description": "Rank for this kind of work only",
+                     "enum": ["code", "tests", "review", "research", "analysis", "writing", "translation", "documents", "browser",
+                              "media", "commands"]}}},
+        "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}},
     "ask_models": {
         "name": "ask_models", "title": "Ask models in parallel",
         "description": CARD_FIRST + "Hand 1-6 self-contained parts to pool models AT THE SAME TIME (each on a different model when "
@@ -320,10 +345,11 @@ DESCRIPTIONS = {
                  "complete answer comes back with the model's name. model: an id or words of it (e.g. 'nemotron 120b') when "
                  "the user names one; empty = the most available pool model for the need.",
     "team": CARD_FIRST + "A team of 1-6 models on one job, in the same folder: each part is done by its own agent, with the same tools and "
-            "the same access as you here (web, files, commands, browser, documents); they can message each other. Parts with the "
-            "same stage run at the same time and must touch different files; a part that needs another part's result gets a "
-            "later stage (2, 3...) and receives the earlier reports and files. Give each part a complete task with exact file "
-            "names. agent: who does it (a model id or words of it, codex, claude or agy); empty = the best free pool model. "
+            "the same access as you here (web, files, commands, browser, documents); they can message each other. Parts "
+            "run at the same time and must touch different files; a part that needs another part's result names it in after, starts "
+            "the moment that part is done and receives its report and files. Give each part a complete task with exact file "
+            "names, and its kind of work. agent: who does it (a model id or words of it, codex, claude or agy); empty = the free "
+            "pool model with the best record for the kind. "
             "You get every report with the model that wrote it. For separate questions without teamwork: ask_models.",
 }
 
@@ -729,7 +755,7 @@ async def gate(name: str, session: str, via: str) -> str:
     over the internet. After two refusals in a row the call goes through and the server opens the card itself ("open"), so
     that no program is stuck."""
     own = _sessions.get(session) or {}
-    if not own.get("client") or own.get("inner") and mcp_live.asking() or name in mcp_live.QUIET | {"send_file", "remember", "recall"}:
+    if not own.get("client") or own.get("inner") and mcp_live.asking() or name in mcp_live.QUIET | {"send_file", "remember", "recall", "list_models", "model_performance"}:
         return ""
     for wait in (0.8, 0, None):  # show_progress may have been sent together with this call
         if mcp_live.covered(session) or name in LOOKS and not mcp_live.begun(session):
@@ -802,7 +828,7 @@ INSTRUCTIONS = ("AI IQ 300 lends its tools. A task with more than two steps star
                 "have no tools or no web access. The tools: files in a folder of this conversation (open_folder names it, first; read, write, edit, search, code symbols), "
                 "commands and servers, web search, page reading and research, documents (Word, Excel, PowerPoint, "
                 "PDF), images and video, the computer's hardware and software, the browser, other MCP servers the "
-                "user connected, its memory, its model pool and the installed coding agents. list_models shows the "
+                "user connected, its memory, its model pool and the installed coding agents. model_performance shows who has done which kind of work well; list_models shows the "
                 "pool (with quota use) and the agents; ask_model asks one pool model, ask_models several at the same "
                 "time with an optional review by another model, team lets several work together on one job, external_agent hands a task to Codex / Claude Code / "
                 "Antigravity; app_settings has the user's own settings, health_check tells what works now. A call that says it is still working goes on: fetch its answer with "
@@ -1163,7 +1189,8 @@ async def call(name: str, arguments: dict, client: str = "", access: str | None 
     where = here.relative_to(root).as_posix() if here != root else ""
     step = mcp_live.begin(name, redact(mcp_live.target(name, arguments)), where, session, client_label(client) if client else "")
     # the models at work inside this call (team.py) report here: the live card shows what each of them does
-    ctx.step_id, ctx.live = step["id"], lambda _k, _t, _s, data, sid=None: step.update(sub=data.get("members") or []) or sid or ""
+    ctx.step_id, ctx.live = step["id"], lambda _k, _t, _s, data, sid=None: step.update(
+        sub=data.get("members") or [], talk=data.get("messages") or [], jobs=data.get("tasks") or []) or sid or ""
     # what each model does, finds and writes, for its own place on the live card
     ctx.web_fn = report = lambda tool, a, r=None, **kw: mcp_live.note(step, ctx.root, tool, a, r, **kw)
     ctx.job_fn = lambda info: step.update(job=info)  # a coding agent that goes on after this call (external_agent wait=false)
@@ -1184,6 +1211,10 @@ async def call(name: str, arguments: dict, client: str = "", access: str | None 
             text = "Give paths=[...]." if not want else ("Not found: " + ", ".join(gone) + "\n" if gone else "")
         elif name == "ask_models":
             ok, text, used = await ask_models(ctx, arguments)
+        elif name == "model_performance":
+            from .llm import modelstats
+            kind = str(arguments.get("kind") or "").strip().lower()
+            ok, text = True, modelstats.performance(str(arguments.get("model") or ""), kind if kind in modelstats.KINDS else "")
         else:
             args, body = split_args(name, path_alias(name, arguments))
             issue = invalid_call(name, args, body)

@@ -4,6 +4,17 @@
 
 AI IQ 300'ün her sürümünün getirdikleri, en yenisi üstte. Projenin tam durumu [PROJECT_STATE.tr.md](docs/PROJECT_STATE.tr.md) dosyasında.
 
+## v1.7.4 ile gelenler (takım daha az bekler, resim görevi durdurmaz)
+
+- **Takım daha az bekler:** üye parçasını bitti olarak işaretlediği anda onu bekleyen parçalar başlar, raporu kimseyi durdurmaz. Görev listesi kimin beklediğini, çalıştığını, bitirdiğini ve başaramadığını gösterir.
+- **Codex, Claude Code ve Antigravity takıma yazar:** havuz modelleri gibi takım mesajı gönderebilir ve ortak görev listesini kullanabilirler. Hiç yazmayan üyenin sonucu mesaj olarak eklenir.
+- **Model performansının kendi sayfası var** (Ayarlar > Model performansı): üstte kimin hangi işte iyi olduğu, altında her modelin notları, hızı, güvenilirliği, tokeni ve son işleri. Sohbet, takım ve danışma ayrı görünür.
+- **Notları her model bilir:** yerel, bulut ve abonelik modelleri notları havuzun yanında görür, MCP ile bağlanan programlar da. Yeni MCP aracı: `model_performance` (artık 66 araç).
+- **Kotalar:** her sağlayıcı kendi kutusunda, sınırları ve modelleri kutunun altında.
+- **MCP'deki canlı kart** her üyenin iş türünü, tokenini, kimi beklediğini, takım mesajlarını ve ortak görevleri gösterir. Hiç başlamamış parça artık hata gibi görünmez. Kodlama ajanlarının adımları sizin dilinizde yazılır.
+- **Yardımcı modeller kendiliğinden çalışır:** görsel modeli seçilmediyse resim göremeyen bulut modeline havuzdaki gören model yardım eder. Yedek seçilmediyse havuz devreye girer. Yerel modelin resimleri yine yalnız sizin seçtiğiniz görsel modele gider.
+- **Resim artık görevi durdurmaz:** görsel servis çalışmıyorsa ya da model resim kabul etmiyorsa resmi uygulama kendisi okur, görev sürer. Ekran görüntülerindeki küçük yazıları ve sayıları artık satır satır okur.
+
 ## v1.7.3 ile gelenler (öğrenen ve ölçülen ajan takımları)
 
 - **İş türüne göre not:** her model ve kodlama ajanı; kod, test, denetim, araştırma, analiz, yazı ve benzeri işler için 0–100 arası not alır. Not, bilgisayarınızdaki son 30 işten çıkar. Parça en iyi notu alan modele gider, az denenmiş modeller de ara sıra iş alır. Ayarlar > Modeller > Model performansı.

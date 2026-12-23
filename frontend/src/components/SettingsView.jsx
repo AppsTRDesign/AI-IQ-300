@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { AlertCircle, Bot, CheckCircle2, Gauge, Globe, Info, Languages, Loader2, Palette, Save, Server, ShieldCheck, Network, Plug, HardDrive, AudioLines, Link2, Smartphone, Bell } from "lucide-react";
+import { AlertCircle, BarChart3, Bot, CheckCircle2, Gauge, Globe, Info, Languages, Loader2, Palette, Save, Server, ShieldCheck, Network, Plug, HardDrive, AudioLines, Link2, Smartphone, Bell } from "lucide-react";
 import ConnectionsPane from "./ConnectionsPane";
 import McpPane from "./McpPane";
 import RemotePane from "./RemotePane";
@@ -16,6 +16,7 @@ import Web from "./settings/WebPane";
 import Security from "./settings/SecurityPane";
 import LanguagesTab from "./settings/LanguagesPane";
 import MultiModel from "./settings/MultiModelPane";
+import Performance from "./settings/PerformancePane";
 
 // Settings: the list of pages and the frame around them. Each page is its own file (settings/*, *Pane).
 const GROUPS = [
@@ -30,6 +31,7 @@ const GROUPS = [
     { id: "providers", icon: Server, key: "providers" },
     { id: "models", icon: Bot, key: "set_models" },
     { id: "multi", icon: Network, key: "set_multi" },
+    { id: "performance", icon: BarChart3, key: "ms_title" },
     { id: "context", icon: Gauge, key: "context" },
     { id: "voices", icon: AudioLines, key: "set_voices" },
   ] },
@@ -53,7 +55,7 @@ function SaveIndicator() {
   return <span className={`${cls} bg-hover text-muted`}><Save size={13} /> {t("autosave_hint")}</span>;
 }
 
-const PANES = { general: General, models: Models, multi: MultiModel, providers: Providers, context: Context, web: Web, voices: VoicesPane, connections: ConnectionsPane, mcp: McpPane, security: Security, remote: RemotePane, notify: NotifyPane, modules: ModulesPane, languages: LanguagesTab };
+const PANES = { general: General, models: Models, multi: MultiModel, performance: Performance, providers: Providers, context: Context, web: Web, voices: VoicesPane, connections: ConnectionsPane, mcp: McpPane, security: Security, remote: RemotePane, notify: NotifyPane, modules: ModulesPane, languages: LanguagesTab };
 
 export default function SettingsView() {
   const t = useT();

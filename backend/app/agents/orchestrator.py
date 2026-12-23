@@ -338,7 +338,7 @@ async def _busy_alternative(model: str, exclude: set[str], need_tokens: int) -> 
     s = load_settings()
     # The fallback model only with the user's explicit switch (Settings > Models > cloud fallback): it used to be
     # taken here even when that switch was off.
-    cands = [router.helper_on(s.get("fallback_model")) if s.get("cloud_fallback") else ""]
+    cands = [router.fallback()]
     mm = s.get("multi_model") or {}
     if mm.get("enabled") and mm.get("auto_switch", True):  # off: the task never moves to a pool model by itself
         alt, _ = await router.pick(None, need_tokens, exclude)
@@ -534,13 +534,23 @@ def _close_context(run: "Run", messages: list[dict], first: int, note: str) -> i
     return 1
 
 
+# A server's words for "this model takes no pictures here" (vLLM: "multimodal processing is not enabled")
+IMAGE_REJECT = re.compile(r"multi-?modal|\bimages?\b|image_url|vision|content safety screening", re.I)
+
+
+def _sees(run: "Run", model: str) -> bool:
+    return router.supports_images(model) and model not in run.__dict__.get("blind", ())
+
+
 async def _see_images(run: "Run", msg: dict, model: str, settings: dict, sdir, root, about: str, lang: str) -> None:
     """The pictures of a request: sent as they are to a model that sees, else described by the vision model of the
-    settings, else inspected by the app itself."""
-    vision = router.helper_on(settings.get("vision_model"))
-    if not router.supports_images(model) and vision and vision != model:
-        # The chat model cannot see pictures: the vision model of Settings > Models describes them and the
-        # description goes with the request (the pictures themselves are not sent to a model that drops them).
+    settings or a pool model that sees, else inspected by the app itself."""
+    if not msg.get("images") or _sees(run, model):
+        return
+    # The chat model cannot see pictures: the vision model of Settings > Models, else one of the pool, describes them and
+    # the description goes with the request. A helper that fails is followed by the next one.
+    own = router.helper_on(settings.get("vision_model"))
+    for vision in list(dict.fromkeys(v for v in (own, *router.pool_eyes(model)) if v and v != model and _sees(run, v)))[:3]:
         sid_v = _step(run, "visual", vision, "running")
         try:
             with _side(run):
@@ -551,9 +561,10 @@ async def _see_images(run: "Run", msg: dict, model: str, settings: dict, sdir, r
             msg["content"] += f"\n\n[Attached image(s), described by the vision model {vision}]\n{seen.strip()}"
             msg.pop("images", None)
             _step(run, "visual", vision, "done", seen[:4000], step_id=sid_v)
+            return
         except (ProviderError, asyncio.TimeoutError) as e:
-            _step(run, "visual", vision, "error", str(e)[:400], step_id=sid_v)
-    if "images" in msg and not router.supports_images(model):
+            _step(run, "visual", vision, "error", str(e)[:400] or "timeout", step_id=sid_v)
+    if msg.get("images"):
         # No vision model (or it failed): the app looks at the pictures itself - text (OCR), colours, light,
         # sharpness, faces, EXIF - so even a text-only model knows what was attached.
         sid_v = _step(run, "visual", "local", "running")
@@ -572,7 +583,12 @@ async def _see_images(run: "Run", msg: dict, model: str, settings: dict, sdir, r
                                     "only these facts, never guess)]\n" + seen)
             msg.pop("images", None)
             _step(run, "visual", "local", "done", seen[:4000], step_id=sid_v)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - the task goes on without the picture
+            # The pictures never go to a model that takes none: the server refuses the whole request (400), and the task
+            # ended there (2026-12-23, finding 376).
+            msg.pop("images", None)
+            msg["content"] += ("\n\n[Image(s) were attached, but nothing here could look at them. Tell the user so in one sentence "
+                               "and go on with what the text says; never guess what they show.]")
             _step(run, "visual", "local", "error", str(e)[:400], step_id=sid_v)
 
 
@@ -1533,6 +1549,9 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
             if run.model and run.model != turn_model:
                 messages.append({"role": "user", "content": await asyncio.to_thread(_handover, run)})
             ctx.model = turn_model
+            for m in [user_msg, *messages]:  # another model may have taken over, or this one's server refused pictures
+                if m.get("images"):
+                    await _see_images(run, m, turn_model, settings, sdir, root, clean_text, lang)
             pool_others = [e for e in router.pool() if e["model"] != turn_model] if multi.get("enabled") else []
             # the team tool runs subscription agents as members without a pool too (2026-12-17: every model is told
             # of them, so the tool they are reached with must be there)
@@ -2098,6 +2117,12 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                     _step(run, "note", "tools", "done", ui_text(_ui(lang), "ai_note_tool_opened",
                           "The model called {tool}, which was not offered yet: it is opened and the turn is asked "
                           "again.", tool=wanted_tool))
+                    continue
+                if (e.code in ("bad_request", "not_found", "overloaded", "server", "no_tools") and not "".join(visible)
+                        and turn_model not in run.__dict__.setdefault("blind", set()) and IMAGE_REJECT.search(str(e))
+                        and any(m.get("images") for m in [user_msg, *messages])):
+                    run.blind.add(turn_model)  # its pictures are described for it at the start of the next turn
+                    run.free_steps += 1
                     continue
                 if t_native and not "".join(visible) and (e.code == "no_tools" or (
                         e.code == "bad_request" and NATIVE_REJECT.search(str(e)))):
@@ -3393,7 +3418,8 @@ async def execute(run: Run, user_text: str, opts: dict) -> None:
                                       (timing.get("model_ms") or 0) / turns, str(failed.get("error") or "") if status == "error" else "",
                                       tps=timing.get("tps"), kind=modelstats.task_kind(run.steps),
                                       stage=modelstats.task_stage(run.steps), verified=timing.get("verified") == "yes",
-                                      tokens=int((timing.get("budget") or {}).get("used") or 0), task_ms=timing.get("total_ms"))
+                                      tokens=int((timing.get("budget") or {}).get("used") or 0), task_ms=timing.get("total_ms"),
+                                      what=str(session.get("title") or ""))
                 except Exception:  # noqa: BLE001 - statistics never break a task
                     pass
             if any(s.get("kind") == "team" for s in run.steps) and ctx:

@@ -579,12 +579,10 @@ async def stream_chat(model_id: str, messages: list[dict], opts: dict | None = N
         if e.code in ("overloaded", "rate_limit"):
             provider_busy(pname)
         usage.fail(model_id, e.code, str(e), usage.reset_hint(prov.base_url) if prov else None)
-        settings = load_settings()
-        fb = helper_on(settings.get("fallback_model"))
+        fb = fallback()
         # The fallback model (Settings > Models) answers when the chosen provider cannot be reached or is
         # overloaded; quota, key and request errors are the user's to fix and are reported instead.
-        if e.code in ("unavailable", "overloaded", "bad_gateway", "server", "model_down", "model_closed") and settings.get("cloud_fallback") \
-                and fb and fb != model_id:
+        if e.code in ("unavailable", "overloaded", "bad_gateway", "server", "model_down", "model_closed") and fb and fb != model_id:
             if on_fallback:
                 on_fallback(fb)
             async for evt in stream_chat(fb, messages, caller, cancel):
@@ -1359,12 +1357,33 @@ def helper_on(model_id: str | None) -> str:
     return model_id if model_id and usable(pid, load_settings()["providers"].get(pid) or {}) else ""
 
 
+def pool_eyes(model: str) -> list[str]:
+    """The pool models that see pictures, the soonest to answer first, for a cloud model that does not (2026-12-23, finding
+    372: with no vision model chosen nobody looked, while the pool had one). None for a local model: its user's pictures
+    leave this computer only for the vision model they chose themselves."""
+    if not model or is_local(model):
+        return []
+    mine = [m for m in (e["model"] for e in pool()) if m != model and supports_images(m) and availability(m)[0]]
+    return sorted(mine, key=lambda m: modelstats.first_ms(m) or 5000)
+
+
+def vision_helper(model: str) -> str:
+    """Who looks at pictures for a model that cannot: the vision model of Settings > Models, else one of the pool."""
+    return helper_on(load_settings().get("vision_model")) or next(iter(pool_eyes(model)), "")
+
+
+def fallback() -> str:
+    """The fallback model, when that switch is on and one is chosen that can be used."""
+    s = load_settings()
+    return helper_on(s.get("fallback_model")) if s.get("cloud_fallback") else ""
+
+
 def side_model() -> str:
     """A cloud model for small side jobs (chat titles) while a local model works: the vision model, the fallback
     model (only while the fallback is switched on) or the first pool model the user set up, if it is usable now.
     Empty when there is none."""
     s = load_settings()
-    for mid in [s.get("vision_model"), s.get("fallback_model") if s.get("cloud_fallback") else "",
+    for mid in [s.get("vision_model"), fallback(),
                 *[e["model"] for e in pool()]]:
         if not mid or ":" not in mid or is_local(mid):
             continue

@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import secrets
+import textwrap
 import threading
 import time
 from collections import deque
@@ -48,7 +49,9 @@ def _plain(row: dict) -> dict:
         return {"web": list(w["web"].values())[:24], "trail": [{**t, "key": 0} for t in w["trail"][-24:]], "files": list(w["files"])[-12:]}
     return {**{k: row[k] for k in ("id", "tool", "what", "folder", "session", "client", "at", "ms", "ok")},
             "files": [str(p) for p in row["files"]], "web": list(row["web"].values())[:24],
-            "sub": [{**{k: c.get(k) for k in ("title", "model", "state", "steps", "last", "started", "finished")},
+            "talk": list(row.get("talk") or [])[-20:], "jobs": list(row.get("jobs") or [])[:20],
+            "sub": [{**{k: c.get(k) for k in ("title", "model", "state", "steps", "last", "started", "finished", "kind", "after", "tokens",
+                                              "report", "note")},
                      "who": who(w) if (w := row["who"].get(id(c))) else None} for c in list(row["sub"])[:6]]}
 
 
@@ -121,7 +124,8 @@ SIGN = {**dict.fromkeys(("web_search", "research", "fetch_url", "places", "googl
         **dict.fromkeys(("write_file", "read_file", "edit_file", "delete_file", "list_dir", "search_code", "symbols", "impact"), "file"),
         **dict.fromkeys(("make_doc", "read_document", "doc_template"), "doc"), "send_file": "send",
         **dict.fromkeys(("run", "start", "stop", "process", "wsl_env", "mobile_env"), "run"),
-        **dict.fromkeys(("ask_model", "ask_models", "team", "external_agent", "list_models"), "model"),
+        **dict.fromkeys(("ask_model", "ask_models", "team", "external_agent", "list_models", "model_performance",
+                         "team_message", "team_tasks"), "model"),
         **dict.fromkeys(("generate_image", "generate_video", "edit_video", "animate_image", "stock_photo", "render_diagram",
                          "inspect_media", "text_to_speech", "speech_to_text"), "media"), "web_screenshot": "browser",
         **dict.fromkeys(("software_info", "hardware_info", "system_info", "mobile_info", "health_check", "app_settings"), "info")}
@@ -145,7 +149,7 @@ def target(name: str, args: dict, used: str = "") -> str:
 
 def begin(tool: str, what: str, folder: str, session: str, client: str) -> dict:
     row = {"id": secrets.token_hex(6), "tool": tool, "what": what, "folder": folder, "session": session, "client": client,
-           "at": time.time(), "ms": None, "ok": None, "files": [], "sub": [], "web": {}, "who": {}}
+           "at": time.time(), "ms": None, "ok": None, "files": [], "sub": [], "web": {}, "who": {}, "talk": [], "jobs": []}
     ROWS.append(row)
     if "/" in folder:
         moved(session, folder)
@@ -162,6 +166,12 @@ def end(row: dict, ok: bool, what: str = "", files: list[Path] | None = None) ->
 
 
 CLI_LINES = {"$": "run", "~": "edit_file", "search:": "web_search"}  # how the agents' adapters write their steps
+# the coding agents' own tools by the app's names, so that their steps read like everybody's, in the user's language
+CLI_TOOLS = {"Bash": "run", "PowerShell": "run", "run_command": "run", "command_status": "run", "Write": "write_file", "write_to_file": "write_file",
+             "Edit": "edit_file", "MultiEdit": "edit_file", "replace_file_content": "edit_file", "multi_replace_file_content": "edit_file",
+             "Read": "read_file", "view_file": "read_file", "LS": "list_dir", "Glob": "list_dir", "find_by_name": "list_dir",
+             "Grep": "search_code", "grep_search": "search_code", "codebase_search": "search_code", "WebSearch": "web_search",
+             "search_web": "web_search", "WebFetch": "fetch_url", "read_url_content": "fetch_url", "TodoWrite": "team_tasks"}
 
 
 def note(row: dict, root: Path, tool: str, args: dict, res=None, card: dict | None = None, trail: bool = True,
@@ -177,7 +187,8 @@ def note(row: dict, root: Path, tool: str, args: dict, res=None, card: dict | No
     args = args if isinstance(args, dict) else {}
     if line:  # a coding agent's own step, as its adapter writes it
         head, _, what = line.partition(" ")
-        tool = CLI_LINES.get(head, head.removeprefix("mcp__aiiq__"))
+        head = head.removeprefix("mcp__aiiq__").removeprefix("aiiq/")
+        tool = CLI_LINES.get(head) or CLI_TOOLS.get(head, head)
         for t in who["trail"]:
             t["ok"] = True if t["ok"] is None else t["ok"]
         who["trail"].append({"tool": tool, "what": redact(" ".join(what.split()))[:120], "ok": None, "key": 0})
@@ -429,7 +440,7 @@ def _joined(steps: list[dict]) -> list[dict]:
     for s in steps:
         p = out[-1] if out else None
         if p and p["state"] == s["state"] == "ok" and (p["label"], p["what"]) == (s["label"], s["what"]) \
-                and not (p["sub"] or s["sub"] or p["web"] or s["web"]):
+                and not any(x[k] for x in (p, s) for k in ("sub", "web", "talk")):
             p.update(n=p["n"] + 1, secs=round(p["secs"] + s["secs"], 1))
         else:
             out.append({**s, "n": 1})
@@ -438,21 +449,42 @@ def _joined(steps: list[dict]) -> list[dict]:
 
 def _sub(card: dict, lang: str, who: dict | None = None, web: list | None = None) -> dict:
     """One model at work inside a call (ask_model, ask_models, team): its name, what it does now, its steps."""
+    from .agents.checks import ui_text
+    from .config import redact
     tool, _, what = str(card.get("last") or "").removeprefix("mcp__aiiq__").partition(" ")
     provider, _, model = str(card.get("model") or "").rsplit("/", 1)[-1].partition(":")
     trail = (who or {}).get("trail") or []
     if card.get("state") == "running" and trail and (at := next((t for t in reversed(trail) if t["ok"] is None), None)):
         tool, what = at["tool"], at["what"]
-    over = card.get("state") in ("done", "error")
+    over = card.get("state") in ("done", "error", "skipped")
     t0, t1 = card.get("started"), card.get("finished")
     return {"web": web or [], "files": list((who or {}).get("files") or {})[-8:],
             "trail": [{"label": (finished if t["ok"] or over and t["ok"] is None else label)(t["tool"], lang), "what": t["what"],
                        "state": "bad" if t["ok"] is False else "ok" if t["ok"] or over else "busy"} for t in trail[-24:]],
             "secs": round((t1 or time.time()) - t0, 1) if t0 and (t1 or not over) else 0,
             "name": str(card.get("title") or "")[:60], "model": (model if len(model) > 4 else f"{provider}:{model}" if model else provider)[:60],
-            "state": {"done": "ok", "error": "bad", "running": "busy"}.get(card.get("state"), "wait"),
+            "state": {"done": "ok", "error": "bad", "running": "busy", "skipped": "skip"}.get(card.get("state"), "wait"),
+            "kind": ui_text(lang, f"kind_{card['kind']}", card["kind"]) if card.get("kind") not in (None, "", "other") else "",
+            "after": [str(x)[:60] for x in card.get("after") or []][:5] if card.get("state") in ("queued", "skipped") else [],
+            "tokens": int(card.get("tokens") or 0), "reporting": bool(card.get("handed")) and card.get("state") == "running",
+            "why": redact(" ".join(str(card.get("report") or card.get("note") or "").split()))[:220] if card.get("state") in ("error", "skipped") else "",
             "steps": int(card.get("steps") or 0),
             "now": (label(tool, lang) + (f": {what}" if what else ""))[:120] if tool and card.get("state") == "running" else ""}
+
+
+def _talk(row: dict) -> list[dict]:
+    """What the members of a team told each other, the newest last."""
+    from .config import redact
+    return [{"from": str(m.get("from") or "")[:60], "to": "" if m.get("to") == "all" else str(m.get("to") or "")[:60],
+             "text": textwrap.shorten(redact(str(m.get("text") or "")), 400, placeholder=" …")} for m in list(row.get("talk") or [])[-12:]]
+
+
+def _jobs(row: dict) -> list[dict]:
+    """The team's shared tasks beside its parts (those are the members themselves)."""
+    from .config import redact
+    return [{"text": redact(str(t.get("text") or ""))[:140], "who": str(t.get("owner") or "")[:60],
+             "state": "ok" if t.get("status") == "done" else "busy" if t.get("status") == "in_progress" and row["ms"] is None else "wait"}
+            for t in list(row.get("jobs") or [])[len(row["sub"]):][:12]]
 
 
 def changed(data: dict, have: str) -> dict:
@@ -498,7 +530,8 @@ def state(tok: str, root: Path, base: str = "") -> dict | None:
                       "state": "busy" if r["ms"] is None else "ok" if r["ok"] else "bad",
                       "web": web[r["id"]],
                       "secs": round((now - r["at"]) if r["ms"] is None else r["ms"] / 1000, 1),
-                      "sub": [_sub(c if r["ms"] is None or c.get("state") in ("done", "error") else {**c, "state": "error"}, lang,
+                      "talk": _talk(r), "jobs": _jobs(r),
+                      "sub": [_sub(c if r["ms"] is None or c.get("state") in ("done", "error", "skipped") else {**c, "state": "error"}, lang,
                                    r["who"].get(id(c)), web.get(id(c)))
                               for c in list(r["sub"])[:6]]} for r in rows[-200:]])[-100:]
     return {"title": v["title"], "state": "done" if over else "busy" if busy else "wait",
