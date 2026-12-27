@@ -18,9 +18,9 @@
 
 <p align="center"><sub>Ücretsiz ve açık kaynak (MIT) · telemetri yok · 8 dil</sub></p>
 
-<p align="center"><img src="screenshots/media/demo-tr.gif" alt="AI IQ 300'de gerçek bir görev: tek cümle, tarayıcıda denenmiş çalışan bir dükkân sayfasına dönüşüyor" width="100%"></p>
+<p align="center"><img src="screenshots/media/demo-tr.gif" alt="28 saniyede AI IQ 300: tek cümle denenmiş bir dükkân sayfasına dönüşür, sanal ofis işi paylaşır, otomasyonlar kendi kendine çalışır, belge ve video hazırlanır, modelleri siz seçersiniz" width="100%"></p>
 
-<p align="center"><sub>Gerçek bir çalışma, hızlandırılmış: tek cümle, üç dosya, tarayıcıda denenmiş hâlde 150 saniyede (NVIDIA API'sinde Nemotron 3.5 Super 120B).</sub></p>
+<p align="center"><sub>Ofis uygulamadan kaydedildi; öteki sahneler örnek içerikle çizildi.</sub></p>
 
 <p align="center">
   <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest"><img src="https://img.shields.io/github/v/release/AppsTRDesign/AI-IQ-300?logo=github&label=s%C3%BCr%C3%BCm&color=2563eb" alt="son sürüm"></a>

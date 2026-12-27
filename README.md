@@ -18,9 +18,9 @@
 
 <p align="center"><sub>Free and open source (MIT) · no telemetry · 8 languages</sub></p>
 
-<p align="center"><img src="screenshots/media/demo-en.gif" alt="A real task in AI IQ 300: one sentence becomes a working shop page, tested in the browser" width="100%"></p>
+<p align="center"><img src="screenshots/media/demo-en.gif" alt="AI IQ 300 in 28 seconds: one sentence becomes a tested shop page, a virtual office shares the work, automations run by themselves, documents and videos are made, and you choose the models" width="100%"></p>
 
-<p align="center"><sub>A real run, sped up: one sentence, three files, tested in the browser in 130 seconds (Nemotron 3.5 Super 120B on NVIDIA's API).</sub></p>
+<p align="center"><sub>The office is recorded in the app; the other scenes are drawn with sample content.</sub></p>
 
 <p align="center">
   <a href="https://github.com/AppsTRDesign/AI-IQ-300/releases/latest"><img src="https://img.shields.io/github/v/release/AppsTRDesign/AI-IQ-300?logo=github&label=release&color=2563eb" alt="latest release"></a>
